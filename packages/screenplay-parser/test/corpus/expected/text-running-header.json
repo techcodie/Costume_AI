@@ -1,0 +1,87 @@
+{
+  "notes": "A production running header repeated at the top of all three pages: 'THE ROWAN HOUSE / BLUE REVISED / 12.03.25'. It is OUTSIDE the known furniture vocabulary — not CONTINUED:, not (MORE), not a bare page number — so nothing but the repetition rule can catch it, and nothing else in the corpus contains such a line. That is the case cleanup:repetition was written for and the reason it read UNGUARDED under mutation. (1) The document is custom style, so the header recurs by text three times at the action margin with a blank line under it, and slug.custom.v1 claims it the moment repetition detection stops running: three phantom scenes named after the draft colour, and the header text leaks into three scene bodies. (2) Repetition needs enough pages to BE evidence — the rule is switched off below three pages, precisely so a two-page excerpt does not lose a legitimately repeated heading, which is what text-short-excerpt.txt guards. This fixture sits at exactly three pages, the minimum where the rule is allowed to run at all. (3) THE KITCHEN appears twice — page 1 top and page 3 mid-page — which is what seeds slug.custom.v1's shape recurrence; THE ALLOTMENT and THE LANE each appear once and are reached through SHAPE rather than text. The rule needs at least one verbatim-recurring header to bootstrap from, and a version of this fixture where every header was unique produced no scenes at all. Note the second THE KITCHEN is deliberately NOT at a page top: a heading that legitimately opens two of three pages is indistinguishable from a running header, and would be marked furniture by the very rule this fixture tests. (4) Printed page numbers 1-3 match the physical indices here, unlike text-continued.txt. EIGHTHS: not covered — page breaks are measured, line height and page depth are not.",
+  "sourceFormat": "text",
+  "expectedStyle": "custom",
+  "pageCount": 3,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "THE KITCHEN",
+      "intExt": null,
+      "location": "THE KITCHEN",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "printedPageStart": "1",
+      "printedPageEnd": "1",
+      "characters": [
+        "COLM",
+        "WYN"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "THE ALLOTMENT",
+      "intExt": null,
+      "location": "THE ALLOTMENT",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 2,
+      "printedPageStart": "2",
+      "printedPageEnd": "2",
+      "characters": [
+        "WYN",
+        "COLM"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "THE LANE",
+      "intExt": null,
+      "location": "THE LANE",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 3,
+      "pageEnd": 3,
+      "printedPageStart": "3",
+      "printedPageEnd": "3",
+      "characters": [
+        "COLM",
+        "WYN"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "THE KITCHEN",
+      "intExt": null,
+      "location": "THE KITCHEN",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 3,
+      "pageEnd": 3,
+      "printedPageStart": "3",
+      "printedPageEnd": "3",
+      "characters": [
+        "WYN",
+        "COLM"
+      ]
+    }
+  ],
+  "mustNotAppearInBody": [
+    "THE ROWAN HOUSE / BLUE REVISED / 12.03.25"
+  ]
+}

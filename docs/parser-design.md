@@ -1,0 +1,428 @@
+# Screenplay parser — design rules
+
+A map, not a manual. These are the rules the build produced, most of them
+learned by getting it wrong first. The code has the detail; this has the
+reasons.
+
+**The one rule above all others: the parser is the product, the LLM is a
+garnish.** Scene boundaries, scene numbers, page ranges and speaking-character
+extraction are never a model's job. A costume director who finds one missing
+scene stops trusting the tool permanently.
+
+---
+
+## 1. Segregate non-body text BEFORE the margin histogram
+
+The margin histogram clusters left edges to recover a document's tab stops. It
+has **no way to recognise noise once it is in** — every left edge it is given
+is evidence, and a column of non-body text is indistinguishable from a column
+of body text by the only thing it can see.
+
+Three bugs had exactly this shape:
+
+| Noise | How it was found | Fix |
+|---|---|---|
+| **Watermarks** | `pdf-watermarked` — a diagonal `CONFIDENTIAL` clustered into whichever body line its baseline crossed, and formed its own peak | Remove in `layout/watermark.ts`, before line reconstruction |
+| **Title-page contact block** | Five right-aligned lines became a peak competing for a body role | Run title-page detection before margins; took one document 0.95 → 1.00 confidence and removed three phantom peaks |
+| **Dual columns** | `pdf-dual-dialogue` — a six-line block added peaks at 23/25/49/53 on top of the real 15/19, and the left-hand cue then fell in no bucket at all | Exclude `columnCount > 1` lines from the histogram; classify them positionally |
+
+A **fifth** is different in kind and worth stating separately, because the
+first four were all non-body text and this one is **real body text at a fake
+position**.
+
+One exporter emits the last word of every wrapped line on its own baseline at
+the frame's left edge. On a 124-page script that produced a peak of 320 single
+words averaging four characters, sitting 88pt left of the real body margin —
+and being LEFTMOST, it took the action role unopposed. All 84 scene headings
+then failed `atActionMargin`, `slug.intext.v1` returned zero candidates, and
+the parser reported **one scene for the whole script**.
+
+Four signals identify them, in `findOrphanWrapFragments`: very short; left of
+two neighbours that sit at the same x as each other; on the same baseline grid
+as the body; and — the one that makes it safe — **recurring at a column almost
+nothing else uses**. Any of the first three alone would catch ordinary writing;
+a one-word paragraph of action is a legitimate thing, and three hundred of them
+at one x is a producer.
+
+**Not rejoined to their source lines.** That would be guessing, it changes no
+boundary and no character, and the only consumer that would notice is scene
+body text going to a model later, where a stray line break is harmless.
+
+A **fourth** turned up later and in a different measurement: `computeBodyRightEdge`.
+When a heading's two printed margins disagree, reconstruction correctly refuses
+to read a scene number off it and keeps all three fragments so the oddity stays
+visible downstream. The orphaned numeral then sat 14pt beyond the true text
+block, pushed the measured right edge past the margin, and
+`slug.marginnumber.v1` read every scene number in the document as being INSIDE
+the text block. One typo on page three silently cost the `OMITTED` scene on
+page one.
+
+**When the next one appears, segregate it upstream. Never teach the histogram
+to ignore things.** The rule is stated at the top of `layout/margins.ts`, and
+it applies to every measurement taken off the page, not only to the
+histogram.
+
+### And the general defence, which matters more than any of the five
+
+Segregation is a list of things we have already seen. It cannot protect against
+the sixth exporter. What does is making the *consumer* of the histogram robust:
+
+**A margin is defined by the TEXT IT CARRIES, not by where it sits or how many
+lines land on it.** The action margin was `peaks[0]` — the leftmost, always.
+That is a positional claim with nothing behind it. It is now the leftmost peak
+that carries prose, ranked on **character mass and median line length**, never
+on raw count: 320 four-character fragments outnumber 739 fifty-character lines
+on a headcount and carry a fortieth of the text. Ordering is still the gate, it
+is just applied to candidates that look like body text.
+
+Verified separately, and the order matters: **the ranking change alone recovered
+the failing script in full, with segregation not yet written.** Segregation was
+then added as a second, independent defence — it removes the phantom peak from
+the histogram entirely rather than merely declining to promote it. Neither is
+dead code; each alone is sufficient, which is exactly why one-at-a-time mutation
+reports both as unguarded. See the allowlist.
+
+**The corollary — margin confidence collapse.** Segregating lines can tip a
+short document into content-only fallback, because what is left is too sparse
+to cluster. Peak detection needs a population; remove a title page and an NDA
+footer from a three-page extract and the histogram may have twenty left edges
+to work from, at which point `MarginProfile.confidence` drops below 0.5 and
+every geometry-gated rule stops trusting it.
+
+This is not a test artifact. It is a real property with a real product
+consequence: **the shorter and more heavily furnished the document, the more
+the parser falls back on text alone** — and short, heavily furnished documents
+(a few revised pages, watermarked, under NDA) are exactly what a costume
+director is sent first. The behaviour is correct — a low-confidence profile
+should not be trusted — but the user needs to be told, not silently given a
+worse parse. `low_margin_confidence` exists for that.
+
+Rules that fail closed on low confidence must therefore be genuinely
+conservative, since they are the ones still running when this happens. See
+`slug.marginnumber.v1`.
+
+## 2. Prefer structural rules over statistical ones
+
+Every one of these replaced a statistical guess **after the guess had already
+caused a bug**:
+
+- **Dialogue is the column that most often directly follows a cue** — not the
+  most populated column. A script that indents action away from the heading
+  margin has a heavily populated action column, and "most populated" handed it
+  the dialogue role.
+- **A running header occupies a fixed slot on every page**; a scene heading
+  lands wherever pagination puts it. Repetition is keyed on `(text, slot)`, not
+  text. Text alone deleted `INT. WAR ROOM - NIGHT` as a running header because
+  it recurred near the top of two pages out of four.
+- **The first line in a dual column is the cue.** A dual block is six lines —
+  far too few for peak detection or role ordering. It is a tiny, highly
+  constrained structure and a human reads it positionally.
+- **A heading counts as the first real heading only if body follows it.**
+  Forward-looking, not retroactive. `FIRST DRAFT - 12 MARCH 2025` is followed
+  by more title material; `INT. WAR ROOM - NIGHT` is followed by action.
+
+## 3. Every boundary records the rule that made it
+
+`Scene.boundaryRuleId` is non-negotiable and its type is derived from the rule
+registry via `typeof RULES[number]['id']`, so adding a rule extends the union
+and deleting one is a compile error everywhere it was referenced.
+
+**Rule ids are stable forever.** They appear in stored breakdowns, in
+`--classify` output and in bug reports. Version them (`slug.intext.v1`) rather
+than editing them in place.
+
+**A rule's justification is a claim about behaviour, and an unenforced claim is
+a comment, not a guarantee.** `slug.marginnumber.v1` shipped with a doc comment
+reading *"the margins are outside the text block, so nothing but a scene number
+is ever printed there"* — and no code anywhere checked that the numbers were
+outside anything. It produced twelve false boundaries, and the comment read as
+protection through every review it survived.
+
+Every rule therefore has a negative test in `test/rules/justifications.test.ts`
+derived from its own stated claim, each test naming the claim it enforces. The
+file has a completeness check that fails when a rule is added without one. The
+tests were themselves verified by removing each guard and confirming a named
+test goes red — a negative test that passes for the wrong reason is worth less
+than no test, because it also reads as protection.
+
+Two guards survived that check by masking each other, which is worth knowing:
+redundancy between two conditions is invisible to a one-at-a-time mutation and
+shows up only when both are removed together.
+
+### The hazard: guards that silently stop applying
+
+Three separate bugs, one shape. **A guard that is still in the code, still
+reads as protection in review, and no longer applies to anything.** None of the
+three announced itself; all three were found by something outside the guard.
+
+| # | Guard | How it stopped applying |
+|---|---|---|
+| 1 | `slug.marginnumber.v1` requires the numbers to be outside the text block | `atActionMargin()` returns `true` when margins are unavailable. The guard evaporated on exactly the low-confidence documents it was written for, and **failed OPEN** |
+| 2 | Same rule's "nothing but a scene number is printed in the margins" | The claim lived in a doc comment. Nothing enforced it. 12 false boundaries |
+| 3 | `slug.numbered.v1` rejects a heading whose two printed numbers disagree | Reconstruction started lifting the second number out of `line.text` into `ctx.marginNumbers`. The rule kept running the check — against data that was no longer where it looked |
+
+The third is the general case and the most dangerous, because nothing about the
+guard changed. **When data moves between pipeline layers, every guard that
+depended on its old location fails open, and it fails open silently** — the
+check still executes, still passes, and now passes vacuously. `12 SOMETHING 47`
+was rejected in a text file and matched in the identical PDF.
+
+Two things follow.
+
+**`identicalTo` pairs are what catch this**, and they are the only thing that
+does. A rule test asserts what a rule does with the input it is handed; it
+cannot know the pipeline stopped handing it something. A single-format fixture
+passes because the whole format degraded together. Only running the same
+content down two paths and demanding the same answer exposes a guard that one
+path has quietly lost. **Every mechanism that moves data between layers needs a
+cross-format pair over it.**
+
+**When you move a field, grep for its readers before you move it** — including
+the ones that read it implicitly, like a regex capture group that used to find
+a number in the text. `harvestedNumber()` exists to make that dependency
+explicit and greppable rather than incidental.
+
+The eighths bug is the same hazard in a fourth guise: making the fixtures
+paginate faithfully moved where page boundaries fell, and a measurement that
+had been correct on uniformly full pages started billing inter-page margin to
+scenes. See §9.
+
+Non-splitters are checked **before** any rule. `INTERCUT WITH: INT. SUBMARINE
+B-59 - CONTROL ROOM - NIGHT` contains a complete valid heading; the
+non-splitter must win, and the trailing heading is captured into
+`Scene.intercutWith` rather than becoming a boundary.
+
+## 4. Corpus discipline
+
+- **Expectations are hand-written, never generated.** The moment a tool can
+  produce the expected output, the corpus stops being an independent statement
+  of what the parser owes us and becomes a record of what it already does.
+- **Editing `expected/` requires the owner's approval and a `CHANGELOG.md`
+  entry** with old value, new value and evidence. Two expectations were wrong
+  for several review rounds behind a promise that they had been fixed; that is
+  why the audit trail exists.
+- **`corpus:lint`** checks that a fixture and its expectation agree. It authors
+  neither, has no `--fix`, and never will.
+- **`corpus:mutate` measures the CORPUS, not the parser.** It disables one
+  mechanism at a time and asks whether anything fails. A mechanism whose
+  removal breaks nothing is untested. All 30-odd fixtures passing at 1.000 is
+  not evidence of coverage — a suite that catches nothing also passes at 1.000.
+- **The mutation allowlist is a debt register, not an excuse list.** Each entry
+  names the fixture that would close it. A permanently red command is a command
+  nobody runs; a stale entry that has since become guarded fails the run.
+- **`identicalTo` is a BUG DETECTOR, not an expectation.** When it fails, the
+  PDF path is disagreeing with a text baseline trusted at 1.000 across 25
+  fixtures. **The default assumption is that the parser is wrong.**
+  Re-authoring a PDF expectation to resolve an `identicalTo` failure is the
+  same forbidden move as editing `expected/` to make a test pass, one level up.
+
+  It has earned that standing. Three PDF fixtures disagreed with their twins at
+  once and it was **one parser bug and one fixture bug**, neither of which any
+  single-format test could have seen:
+
+  | Fixture | Cause | Fix |
+  |---|---|---|
+  | `pdf-numbered`, `pdf-numbered-irregular-leading` | Reconstruction lifts a margin-printed number out of `line.text` into `ctx.marginNumbers`; `slug.numbered.v1` read only the text, so it could no longer run its leading/trailing agreement check. `12 SOMETHING 47` was rejected in text and matched in PDF. | Rules read `harvestedNumber(ctx)` when the text has no trailing number |
+  | `pdf-continued` | The renderer paginated at 55 lines while the source's own furniture declares 42-line pages, putting two printed page numbers on one physical page and none on another | Render page breaks at the source's printed numbers |
+
+  Note which way each one went. Only the second was a fixture problem, and it
+  was fixed by making the ARTIFACT match the expectation that already described
+  it correctly — not by rewriting the expectation to match the artifact.
+
+  The genuine exception is a property of the rendered artifact rather than of
+  the parse — a physical page count, for instance. Those get authored, and the
+  fixture's notes have to say which kind of change is being made.
+
+## 5. The two-space page model
+
+Two independent page numbers, and they disagree routinely:
+
+- `pageStart` / `pageEnd` — **physical** index, 1-based, always consistent with
+  `pageCount`. All arithmetic (eighths, strip boards) uses these.
+- `printedPageStart` / `printedPageEnd` — **what is printed on the page**, and
+  a **string**, because revised scripts carry A-pages: 22, 22A, 22B. A numeric
+  type silently truncates `"22A"` to `22` and collapses two distinct pages.
+
+An extract beginning on printed page 22 has `pageStart: 1`. Disagreement is
+normal; never reconcile them. Harvesting the printed number and assigning
+physical pages are **separate jobs** — coupling them meant the printed space
+was discarded entirely whenever pagination came from the source.
+
+`eighths` carries `eighthsSource: 'measured' | 'estimated'`. An estimate
+presented as a measurement is a day of shooting nobody costed.
+
+## 6. Approaches that failed
+
+Negative results are the cheapest thing to lose and the most expensive to
+rediscover.
+
+- **Two position-based NDA-footer rules.** "Isolated line at a page edge"
+  deleted a real scene heading at the foot of page one. "Below the one-inch
+  bottom margin" deleted the last body line of every full page, because a
+  55-line page puts its last baseline at 727pt and the margin starts at 720. A
+  footer and a heading at a page foot are geometrically indistinguishable. Font
+  size is what separates them — screenplays are 12pt throughout and footers are
+  set smaller. Known limit: a footer at exactly body size is not caught.
+- **Fixed relative margin bands** (dialogue 0.25–0.45 W right of action). The
+  bands assume W reaches a transition margin; a document without one collapses
+  W onto the character margin and every band mis-assigns. Replaced by
+  evidence-first assignment with an ordering sanity gate.
+- **Per-column histograms for dual dialogue.** A dual block has neither the
+  volume for peak detection nor enough columns for role ordering. Ordinal
+  position within the block is correct and cheap. Per-block margin derivation
+  may be worth building if we ever meet an inserted document — a letter, a
+  telegram — set in its own block. Not built speculatively.
+- **A density-only profiling gate.** Rejected twelve of twenty-nine valid
+  fixtures, because page count is an estimate for most text and density cannot
+  separate a compact document from an over-matching rule. Replaced by a
+  relative gate and a structural gate that need no page count, with density
+  kept only for a *measured* count of five pages or more.
+- **Selecting a header style by candidate count.** The loosest rule matches
+  most. Precedence decides; count is only a tie-break.
+
+## 7. What the parser deliberately does NOT do
+
+These are the LLM's job in M2 and **must not leak into rules**:
+
+- **Alias resolution.** `VIKTORIA` / `CAPT. VIKTORIA` / `THE CAPTAIN` are three
+  roster entries here. `SceneCharacter.normalized` is mechanical only —
+  uppercase, punctuation stripped, Unicode-aware.
+- **Mood, tone, costume briefs.**
+- **Non-speaking presence.** A character described in action but never cued
+  does not appear in the roster. The parser reports who *speaks* and, from the
+  cue extension, whether they are physically present.
+
+The parser's contract is: every scene, every cue, every number, exactly as
+printed, or an honest error. `SCANNED_PDF_NO_TEXT_LAYER` exists because a
+confident wrong breakdown is worse than a refusal.
+
+## 8. A product finding: PDFs that lie about their text
+
+Building `pdf-no-tounicode` turned up something that belongs in the product
+conversation, not just the test suite.
+
+A PDF embedding macOS **DevanagariMT** comes back from extraction with the
+layout perfectly intact — right line count, right positions, right margins,
+histogram converging at full confidence — and **89% of the characters wrong**.
+The glyphs go through a CID encoding and the ToUnicode map does not survive.
+
+Nothing about this document looks broken at any stage before the text is read.
+A parser without `assertReadable` would return a complete, confident, entirely
+fictional breakdown, and every check downstream would agree with it. There is
+no partial-credit answer available: the layout is not the problem.
+
+Three consequences we should act on:
+
+1. **Non-Latin scripts are the high-risk case**, and the risk is not the script
+   — it is the exporter. Indian production offices are a target market and this
+   is what their PDFs may do.
+2. **The refusal must name the cause.** "Re-export with fonts embedded, or send
+   us the .fdx" is actionable; "could not parse" gets us an angry email.
+3. **The 89% threshold is a guess** and has one data point behind it. Worth
+   revisiting against real files before we rely on it.
+
+Still owed: a fixture proving Devanagari **does** round-trip, blocked on
+vendoring Noto Sans Devanagari (OFL) into `test/corpus/fonts/`. Until then the
+CID path is unproven and only the refusal is guarded. Do not read
+`pdf-no-tounicode` passing as "Devanagari works".
+
+## 9. Eighths: the formula, written down once
+
+Contested twice. Settled here so it is not re-argued.
+
+**A scene's length in eighths is:**
+
+1. **Height is summed PER PAGE.** For each page the scene touches, take the
+   first content baseline on that page and the last, and use that extent.
+   **Never** one first-to-last measurement across a page boundary.
+2. **Each per-page extent gets ONE LINE added.** An extent is the distance
+   between baselines, so a one-line scene spans zero points while occupying one
+   line of the page.
+3. **Normalise against the PAGE** — 55 lines — then `× 8`, round to nearest,
+   minimum 1.
+4. **Page furniture and title-page lines contribute nothing.** They are printed
+   by the page, not written by the author, and nobody shoots them.
+
+Without geometry the numerator is reconstructed from `blankBefore` rather than
+measured, and `eighthsSource` says so. The denominator does not change. An
+estimate presented as a measurement is a day of shooting nobody costed.
+
+### The two things it got wrong, and why each was invisible
+
+**Measuring across the page break.** Between the last baseline of one page and
+the first of the next lie a bottom margin and a top margin — about two inches,
+thirteen lines. A single measurement across that gap bills all of it to the
+scene. Invisible while every fixture page was rendered to exactly 55 lines,
+because then the gap is the same on every page and the error is constant.
+
+**Normalising against the content instead of the page.** The denominator was
+the vertical extent of the fullest page — first per page, then document-wide.
+Both are properties of the CONTENT. A page that stops early inflates every
+scene on it, and *a document where no page is completely full is completely
+ordinary*: `text-realistic-density` runs 38 to 46 lines a page and its fullest
+page is still 9 lines short of a page.
+
+The observed maximum is a **lower bound** for lines-per-page and nothing more.
+Deriving the unit from the data is the instinct to resist here — the whole
+point of an eighth is that it does not vary between documents, or a strip board
+cannot add two of them together.
+
+### A page constant is never derived from the content printed on the page
+
+Fault 2 generalises past eighths and is worth stating on its own.
+
+**Lines per page, the text block height, the page width, the margins a template
+declares — these are properties of the PAGE. They must not be inferred from how
+much text a document happens to put on it.** The observed maximum is a LOWER
+BOUND and nothing more.
+
+The failure is quiet in both directions. Measure the fullest page and a
+document where no page is full inflates every figure; measure an average and a
+document with one dense page deflates. Neither produces an obviously wrong
+number — they produce plausible ones, which is why this survived two
+implementations.
+
+The tell is a unit that stops being comparable between documents. An eighth
+whose size depends on the document cannot be added to another document's
+eighth, and a strip board does nothing but add them together.
+
+Where the page genuinely varies, derive the constant from PAGE geometry — page
+height, margins, leading — which the format supplies, and fall back to the
+stated convention. Never from the content.
+
+### Confirmation
+
+Ten hand-authored values on `pdf-realistic-density`, unchanged since before any
+of this. Under the old code: two wrong by a quarter page. Under the formula
+above: **six exact, four within the ±1 tolerance, none wrong** — and the text
+estimate and the PDF measurement now return *identical* numbers for all ten,
+which they did not before.
+
+Both disputed scenes span a page break, which was the tell. Scene 6 lands
+exactly on its hand-authored 6/8; scene 1 comes back 8 against a hand-authored
+9, inside tolerance. **The expectations were right and were not edited.**
+
+Known limit: 55 lines is the US Letter / Courier 12 convention, and a document
+set to another page or type size is measured against the wrong page. Fix that
+by deriving lines-per-page from page height and leading where the format
+supplies both — **not** by going back to measuring the content.
+
+### What this says about the corpus
+
+**The hand-authored expectations were more correct than two successive
+implementations of the thing they were checking.** They were written once, by
+hand, from the source; the code was rewritten twice and was wrong both times,
+and the second rewrite was a deliberate fix for the first.
+
+That is the argument for hand-writing expectations, and it is stronger than the
+usual one. The usual argument is that generated expectations cannot catch a
+regression. This is the other half: a hand-authored expectation is an
+INDEPENDENT derivation, and when it disagrees with the code it is genuinely
+evidence, not noise. Twice the disagreement was flagged as "the expectation
+looks stale" and twice the expectation was right.
+
+Corollary for how to read a failure: an expectation that disagrees by a
+consistent, structured amount — here two scenes off by exactly a quarter page,
+both spanning page breaks — is describing a systematic fault, not drift. Drift
+is scattered and unpatterned. **Look at the shape of the disagreement before
+deciding which side is wrong.**

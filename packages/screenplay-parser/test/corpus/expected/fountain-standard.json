@@ -1,0 +1,18 @@
+{
+  "notes": "Fountain with a title page and two forced headings. Traps: (1) '.SUBMARINE PEN NINE' is a FORCED scene heading — the leading dot makes it a slugline even though it has no INT/EXT and no time of day. The dot is syntax and must be stripped from the slug. A parser that only recognises INT./EXT. loses this scene entirely. (2) '.BACK ABOARD THE SVETLANA - LATER' is the nastier case, twice over. First: LATER is normally a secondary slugline that must NOT start a scene, but the forcing dot overrides that. The forcing rule has to be checked BEFORE the secondary-slugline suppression rule, not after. Second: bare LATER is UNRESOLVABLE, not inheriting — it can cross a time boundary, so timeOfDay stays null, timeOfDayRaw keeps \"LATER\", timeOfDayInherited is false, and the parser must emit unresolved_relative_time. Contrast MOMENTS LATER, which does inherit. (3) The title page block (Title:/Credit:/Author:/Draft date:) must be classified title_page and must not become scene content or a character cue — 'Author: A. Grigorenko' at the top of a file is not action. (4) 'CUT TO:' is a transition, not a boundary. (5) 'SUBMARINE B-59' again carries an internal hyphen that must survive location parsing. (6) Fountain has no pagination, so pageCount is 1. (7) Scene 5 has no dialogue and must still be a scene. EIGHTHS: not covered by this fixture — eighths is a sub-page measure and this source does not carry the pagination needed to verify one by hand. Hand-guessing a value would certify arithmetic nobody checked, so the field is omitted and the runner skips it.",
+  "sourceFormat": "fountain",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. ANALYSIS BAY - DAY", "intExt": "INT", "location": "ANALYSIS BAY", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["MARIA", "ALEXEI"] },
+    { "displayNumber": null, "slug": "EXT. MURMANSK HARBOUR - DAY", "intExt": "EXT", "location": "MURMANSK HARBOUR", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["SERGEI"] },
+    { "displayNumber": null, "slug": "SUBMARINE PEN NINE", "intExt": null, "location": "SUBMARINE PEN NINE", "subLocation": null, "timeOfDay": null, "omitted": false, "characters": ["MARIA", "SERGEI"] },
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["DUBROV", "ALEXEI"] },
+    { "displayNumber": null, "slug": "EXT. ROCK BANK - DAWN", "intExt": "EXT", "location": "ROCK BANK", "subLocation": null, "timeOfDay": "DAWN", "omitted": false, "characters": [] },
+    { "displayNumber": null, "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY", "intExt": "INT", "location": "SUBMARINE B-59", "subLocation": "CONTROL ROOM", "timeOfDay": "DAY", "omitted": false, "characters": ["YEVGENI", "VIKTORIA"] },
+    { "displayNumber": null, "slug": "BACK ABOARD THE SVETLANA - LATER", "intExt": null, "location": "BACK ABOARD THE SVETLANA", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": "LATER", "timeOfDayInherited": false, "omitted": false, "characters": ["OSIPOV"] },
+    { "displayNumber": null, "slug": "INT. RADIO ROOM - NIGHT", "intExt": "INT", "location": "RADIO ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["SERGEI"] }
+  ],
+  "mustNotSplitOn": ["CUT TO:", "FADE OUT."],
+  "mustWarn": ["unresolved_relative_time"]
+}

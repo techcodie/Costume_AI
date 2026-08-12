@@ -1,0 +1,21 @@
+{
+  "notes": "Fountain working draft carrying outline scaffolding. Traps: (1) '# ACT ONE' and '# ACT TWO' are Fountain SECTIONS and '## Sequence A - The Bank' etc. are nested sections. They are outline structure, not screenplay content, and must never become scenes — a parser that splits on them reports 10 scenes instead of 5 and every page count downstream is wrong. Note that '## Sequence A - The Bank' looks exactly like a slugline once the hashes are stripped: all caps words, a dash, a location-shaped phrase. (2) Lines beginning '=' are SYNOPSES. They are author notes attached to the outline and must be dropped entirely — they must not become action, and critically must not contribute characters. The synopsis under scene 1 contains no cues, but 'Alexei learns the trawler was never fishing' in the act-one synopsis names ALEXEI in prose; if synopses leak into scene bodies, character extraction starts inventing appearances. (3) A synopsis appears BETWEEN a scene heading and its first action line in scenes 1 and 2 — dropping it must not also drop the action that follows. (4) The Notes: field in the title page block spans two lines and must stay title_page. (5) Five real scenes only. (6) Fountain has no pagination so pageCount is 1. EIGHTHS: not covered by this fixture — eighths is a sub-page measure and this source does not carry the pagination needed to verify one by hand. Hand-guessing a value would certify arithmetic nobody checked, so the field is omitted and the runner skips it.",
+  "sourceFormat": "fountain",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["ALEXEI", "MARIA"] },
+    { "displayNumber": null, "slug": "EXT. ROCK BANK - DAY", "intExt": "EXT", "location": "ROCK BANK", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": [] },
+    { "displayNumber": null, "slug": "INT. TRAWLER SVETLANA - HOLD - DAY", "intExt": "INT", "location": "TRAWLER SVETLANA", "subLocation": "HOLD", "timeOfDay": "DAY", "omitted": false, "characters": ["PETYA", "OSIPOV"] },
+    { "displayNumber": null, "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT", "intExt": "INT", "location": "SUBMARINE B-59", "subLocation": "CONTROL ROOM", "timeOfDay": "NIGHT", "omitted": false, "characters": ["YEVGENI", "VIKTORIA"] },
+    { "displayNumber": null, "slug": "EXT. ROCK BANK - NIGHT", "intExt": "EXT", "location": "ROCK BANK", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": [] }
+  ],
+  "mustNotSplitOn": [
+    "# ACT ONE",
+    "# ACT TWO",
+    "## Sequence A - The Bank",
+    "## Sequence B - The Hold",
+    "## Sequence C - Contact",
+    "FADE OUT."
+  ]
+}

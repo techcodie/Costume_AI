@@ -1,0 +1,13 @@
+{
+  "notes": "Three DualDialogue blocks in four scenes. Traps: (1) A <DualDialogue> element contains TWO complete speeches — character, optional parenthetical, dialogue, then a second character, parenthetical, dialogue. The first speech is the LEFT column and the second is the RIGHT. Both speakers are equally present in the scene; a parser that reads only the first cue loses DUBROV in scene 1, VIKTORIA in scene 2 and PETYA in scene 3 — and losing a speaking character is exactly the failure that makes a costume director stop trusting the tool. (2) The two speeches must share a dualGroupId so the pairing survives; two unlinked columns are not the same thing as simultaneous dialogue. (3) Column position is orthogonal to element type: the left column here holds a Character line AND a Parenthetical line AND a Dialogue line, so 'left' cannot itself be the element type. (4) Scene 2's dual block has a parenthetical '(overlapping)' on BOTH sides — parentheticals inside a dual block must not be mistaken for the start of the second column. (5) Scene 1 has a dual block followed by ordinary single-column dialogue from MARIA; the parser must exit dual mode at the close of the element. (6) Scene 2 is printed CONTINUOUS and inherits NIGHT from scene 1. (7) fdx has no page geometry so pageCount is 1 and there are no real x coordinates — dual dialogue must be detected structurally here, not by clustering left margins. EIGHTHS: not covered by this fixture — eighths is a sub-page measure and this source does not carry the pagination needed to verify one by hand. Hand-guessing a value would certify arithmetic nobody checked, so the field is omitted and the runner skips it.",
+  "sourceFormat": "fdx",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["ALEXEI", "DUBROV", "MARIA"] },
+    { "displayNumber": null, "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - CONTINUOUS", "intExt": "INT", "location": "SUBMARINE B-59", "subLocation": "CONTROL ROOM", "timeOfDay": "NIGHT", "timeOfDayRaw": "CONTINUOUS", "timeOfDayInherited": true, "omitted": false, "characters": ["YEVGENI", "VIKTORIA"] },
+    { "displayNumber": null, "slug": "EXT. ROCK BANK - NIGHT", "intExt": "EXT", "location": "ROCK BANK", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["OSIPOV", "PETYA"] },
+    { "displayNumber": null, "slug": "INT. RADIO ROOM - NIGHT", "intExt": "INT", "location": "RADIO ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["SERGEI"] }
+  ],
+  "mustNotSplitOn": ["CUT TO:"]
+}

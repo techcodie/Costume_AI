@@ -1,0 +1,15 @@
+{
+  "notes": "Two consecutive omitted slots inside a locked numbered sequence. Traps: (1) '47    OMITTED                                             47' and the identical line for 48 are REAL SCENES. They carry a locked number, no heading, no location, no time and no body. They must survive as scenes with omitted true, because the numbering 45, 46, 47, 48, 49, 50, 51 is what the schedule and every department's paperwork reference — dropping 47 and 48 makes the parser's scene list disagree with the call sheet, and nothing downstream will notice until somebody is on set. (2) Both omitted lines have the SAME slug, 'OMITTED', so slug-based matching cannot tell them apart and the ordinal is doing real work. (3) An omitted scene has no content, so a boundary rule that requires a scene to contain at least one line drops both. (4) 'OMITTED' is a bare all-caps word with no INT/EXT and no dash — the same shape as a custom-style header, and the number in both margins is the only thing marking it as a scene. (5) omitted is a boolean and NOT a sceneKind: these are numbering placeholders, and sceneKind stays 'standard' on both. (6) Style is numbered, action sits at column 6 and cues at column 22, as in text-numbered.txt. EIGHTHS: not covered — the source is numbered but not paginated. An omitted scene would be zero eighths, which is exactly the value most likely to be wrong by default, so it is left unasserted rather than guessed.",
+  "sourceFormat": "text",
+  "expectedStyle": "numbered",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": "45", "slug": "INT. FOUNDRY - PATTERN SHOP - DAY", "intExt": "INT", "location": "FOUNDRY", "subLocation": "PATTERN SHOP", "timeOfDay": "DAY", "omitted": false, "characters": ["ESME", "HOLT"] },
+    { "displayNumber": "46", "slug": "EXT. FOUNDRY - LOADING BAY - DAY", "intExt": "EXT", "location": "FOUNDRY", "subLocation": "LOADING BAY", "timeOfDay": "DAY", "omitted": false, "characters": [] },
+    { "displayNumber": "47", "slug": "OMITTED", "intExt": null, "location": null, "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "sceneKind": "standard", "omitted": true, "characters": [] },
+    { "displayNumber": "48", "slug": "OMITTED", "intExt": null, "location": null, "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "sceneKind": "standard", "omitted": true, "characters": [] },
+    { "displayNumber": "49", "slug": "INT. FOUNDRY - OFFICE - NIGHT", "intExt": "INT", "location": "FOUNDRY", "subLocation": "OFFICE", "timeOfDay": "NIGHT", "omitted": false, "characters": ["HOLT", "ESME"] },
+    { "displayNumber": "50", "slug": "EXT. FOUNDRY - GATE - NIGHT", "intExt": "EXT", "location": "FOUNDRY", "subLocation": "GATE", "timeOfDay": "NIGHT", "omitted": false, "characters": [] },
+    { "displayNumber": "51", "slug": "INT. FOUNDRY - PATTERN SHOP - DAWN", "intExt": "INT", "location": "FOUNDRY", "subLocation": "PATTERN SHOP", "timeOfDay": "DAWN", "omitted": false, "characters": [] }
+  ]
+}

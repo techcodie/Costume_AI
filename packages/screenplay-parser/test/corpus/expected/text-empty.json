@@ -1,0 +1,8 @@
+{
+  "notes": "Whitespace only: spaces, tabs and newlines, no printable character anywhere. This must THROW ParseError EMPTY_DOCUMENT, not return an empty result. Traps: (1) The file is not zero bytes — it is 18 bytes of whitespace — so a byte-length check passes it through. Emptiness has to be decided after trimming. (2) The distinction from text-single-scene.txt is deliberate: prose with no headings gets one scene and a warning, because there is content to break down. Nothing at all gets an error, because there is not. Returning a single empty scene here would put a phantom scene on a real breakdown. (3) A thrown error is the expectation, so the runner scores zero scenes against zero expected scenes — the fixture passes only if the correct ParseError code comes back, and a successful parse fails it. EIGHTHS: not applicable — no document.",
+  "sourceFormat": "text",
+  "expectedStyle": "none",
+  "pageCount": 0,
+  "scenes": [],
+  "expectError": "EMPTY_DOCUMENT"
+}

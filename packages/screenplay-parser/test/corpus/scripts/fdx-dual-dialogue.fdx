@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. WAR ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Everyone has been awake for nineteen hours and has stopped pretending otherwise. The telephone on the map table has been ringing for some time.</Text>
+    </Paragraph>
+
+    <DualDialogue>
+      <Paragraph Type="Character">
+        <Text>ALEXEI</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>Somebody answer that before I throw it at the wall.</Text>
+      </Paragraph>
+      <Paragraph Type="Character">
+        <Text>DUBROV</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>Nobody touch it. It is Leningrad and I know what they want.</Text>
+      </Paragraph>
+    </DualDialogue>
+
+    <Paragraph Type="Action">
+      <Text>MARIA answers it. The room watches her not react, which is worse than reacting.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It is Murmansk. The Svetlana has stopped transmitting.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SUBMARINE B-59 - CONTROL ROOM - CONTINUOUS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The boat is at fifty metres and rising without being told to. Two men reach for the same valve.</Text>
+    </Paragraph>
+
+    <DualDialogue>
+      <Paragraph Type="Character">
+        <Text>YEVGENI</Text>
+      </Paragraph>
+      <Paragraph Type="Parenthetical">
+        <Text>(overlapping)</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>Blow forward, blow forward, she is going up by the bow.</Text>
+      </Paragraph>
+      <Paragraph Type="Character">
+        <Text>VIKTORIA</Text>
+      </Paragraph>
+      <Paragraph Type="Parenthetical">
+        <Text>(overlapping)</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>Do not blow anything. Hands off the board. Let her come up.</Text>
+      </Paragraph>
+    </DualDialogue>
+
+    <Paragraph Type="Action">
+      <Text>YEVGENI takes his hands off the board. The boat comes up on her own, slowly, almost politely.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>There. She knows the way.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. ROCK BANK - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The trawler is dark and low and has taken on a list she will not come back from. OSIPOV and PETYA are shouting at each other across four metres of deck.</Text>
+    </Paragraph>
+
+    <DualDialogue>
+      <Paragraph Type="Character">
+        <Text>OSIPOV</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>Cut it loose. Cut it loose and get to the rail.</Text>
+      </Paragraph>
+      <Paragraph Type="Character">
+        <Text>PETYA</Text>
+      </Paragraph>
+      <Paragraph Type="Dialogue">
+        <Text>It is bolted, it is bolted through the frames, I cannot cut a bolt with a knife.</Text>
+      </Paragraph>
+    </DualDialogue>
+
+    <Paragraph Type="Action">
+      <Text>The sea takes the argument away from both of them.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>CUT TO:</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RADIO ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SERGEI alone, headphones on, listening to a frequency that has nothing on it and refusing to accept that.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Svetlana, Murmansk. Svetlana, Murmansk. Come back.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

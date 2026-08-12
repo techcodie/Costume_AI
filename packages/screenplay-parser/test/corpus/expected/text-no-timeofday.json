@@ -1,0 +1,13 @@
+{
+  "notes": "Sluglines with no time of day anywhere in the document. Traps: (1) Every heading is 'INT. WAITING AREA' or 'EXT. CAR PARK' — location only, no trailing dash, no DAY/NIGHT. timeOfDay is null on all five scenes and so is timeOfDayRaw: the value is ABSENT, not relative. This is the class the inheritance rule must NOT touch. Nothing is inherited, timeOfDayInherited is false everywhere, and unresolved_relative_time must NOT be raised — that code is for markers we could not resolve, not for headings that never claimed a time. A parser that inherits forward through this file invents a time of day for all five scenes and puts a night shoot on the schedule out of nothing. (2) With no dash in the heading there is no dash to split on, so a location parser that requires one returns null for location too. (3) 'INT. CAR' is a two-word heading and the shortest slugline in the corpus. (4) Scene 5 is the only scene with a single speaker. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAITING AREA", "intExt": "INT", "location": "WAITING AREA", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["DEVLIN", "CARSTAIRS"] },
+    { "displayNumber": null, "slug": "INT. CONSULTING ROOM", "intExt": "INT", "location": "CONSULTING ROOM", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["CARSTAIRS", "THE REGISTRAR"] },
+    { "displayNumber": null, "slug": "EXT. CAR PARK", "intExt": "EXT", "location": "CAR PARK", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["DEVLIN", "CARSTAIRS"] },
+    { "displayNumber": null, "slug": "INT. STAIRWELL", "intExt": "INT", "location": "STAIRWELL", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["DEVLIN", "CARSTAIRS"] },
+    { "displayNumber": null, "slug": "INT. CAR", "intExt": "INT", "location": "CAR", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["DEVLIN"] }
+  ]
+}

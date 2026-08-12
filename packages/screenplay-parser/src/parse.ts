@@ -1,0 +1,438 @@
+import { createHash } from 'node:crypto';
+
+import type {
+  CharacterRosterEntry,
+  ClassifiedLine,
+  ElementType,
+  HeaderStyle,
+  ParseOptions,
+  ParseProfile,
+  ParseResult,
+  ParseWarning,
+  Scene,
+  SourceFormat,
+} from './types.js';
+import { ParseError } from './errors.js';
+import { CASELESS_SCRIPTS, detectLanguageHints } from './text-utils.js';
+import { extractFdx } from './extract/fdx.js';
+import { extractFountain } from './extract/fountain.js';
+import { extractText } from './extract/text.js';
+import { extractPdf } from './extract/pdf.js';
+import { buildNormalizedText } from './extract/common.js';
+import type { ExtractedDocument } from './extract/types.js';
+import { analyzeMargins, type MarginAnalysis } from './layout/margins.js';
+import { markPageFurniture } from './layout/cleanup.js';
+import { markTitlePage } from './layout/titlePage.js';
+import { classifyLines, promoteSluglines } from './layout/classify.js';
+import { assembleScenes, wholeDocumentScene } from './scenes.js';
+import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocument } from './profile.js';
+
+/** US Letter is 8.5in wide; at 72pt per inch that is 612pt. */
+const LETTER_WIDTH_PT = 8.5 * 72;
+
+export const PARSER_VERSION = '0.1.0';
+
+/** Fraction of caseless lines above which the case heuristics are unreliable. */
+const CASELESS_WARN_RATIO = 0.2;
+
+/** Fraction of page_furniture lines above which extraction is suspect. */
+const FURNITURE_WARN_RATIO = 0.2;
+
+// ---------------------------------------------------------------------------
+// Format sniffing
+// ---------------------------------------------------------------------------
+
+const PDF_MAGIC = '%PDF-';
+
+function sniffFormat(text: string): SourceFormat {
+  if (text.startsWith(PDF_MAGIC)) return 'pdf';
+  const head = text.slice(0, 4096);
+  if (/<FinalDraft\b/.test(head) || (/^\s*<\?xml/.test(head) && /<Paragraph\b/.test(text))) {
+    return 'fdx';
+  }
+  // Fountain is plain text with markers. Only claim it when a marker is
+  // actually present — an unmarked plain-text screenplay is 'text', and
+  // guessing fountain would skip the geometry work that file needs.
+  if (/^(Title|Credit|Author|Draft date|Source|Notes)\s*:/m.test(head)) return 'fountain';
+  if (/^[.>@~#=]\S/m.test(text)) return 'fountain';
+  return 'text';
+}
+
+// ---------------------------------------------------------------------------
+// Profiling
+// ---------------------------------------------------------------------------
+
+const RE_INTEXT = /^(INT\.?\/EXT|EXT\.?\/INT|I\.?\/E|INT|EXT|EST)[.\s/]/i;
+const RE_SCENE_KEYWORD = /^SCENE\s+\S+/i;
+const RE_LEADING_NUMBER = /^\d+[A-Z]?[.\s]/;
+
+/**
+ * Decide which header style the document uses.
+ *
+ * Counting candidates is not enough on its own — a hybrid regional heading
+ * like `SCENE 12 - INT. RAILWAY STATION - DAY` fires the intext and
+ * scene_keyword detectors on the same line. The keyword is the OUTER
+ * structure: it carries the scene number and appears on every heading,
+ * while INT/EXT is an inner attribute of the location. So scene_keyword wins
+ * whenever it covers the sluglines, regardless of the intext count.
+ */
+export function profileHeaders(sluglines: string[]): {
+  style: HeaderStyle;
+  confidence: number;
+  candidateCounts: Record<HeaderStyle, number>;
+} {
+  const candidateCounts: Record<HeaderStyle, number> = {
+    intext: 0,
+    numbered: 0,
+    scene_keyword: 0,
+    custom: 0,
+    none: 0,
+  };
+  for (const slug of sluglines) {
+    if (RE_SCENE_KEYWORD.test(slug)) candidateCounts.scene_keyword += 1;
+    if (RE_INTEXT.test(slug)) candidateCounts.intext += 1;
+    if (RE_LEADING_NUMBER.test(slug)) candidateCounts.numbered += 1;
+  }
+  const total = sluglines.length;
+  if (total === 0) return { style: 'none', confidence: 0, candidateCounts };
+
+  const keywordShare = candidateCounts.scene_keyword / total;
+  if (keywordShare >= 0.5) {
+    return { style: 'scene_keyword', confidence: keywordShare, candidateCounts };
+  }
+  const intextShare = candidateCounts.intext / total;
+  if (intextShare >= 0.5) return { style: 'intext', confidence: intextShare, candidateCounts };
+  const numberedShare = candidateCounts.numbered / total;
+  if (numberedShare >= 0.5) {
+    return { style: 'numbered', confidence: numberedShare, candidateCounts };
+  }
+  return { style: 'custom', confidence: 0.5, candidateCounts };
+}
+
+function countTypes(lines: ClassifiedLine[]): Record<ElementType, number> {
+  const counts: Record<ElementType, number> = {
+    slugline: 0,
+    action: 0,
+    character: 0,
+    dialogue: 0,
+    parenthetical: 0,
+    transition: 0,
+    shot: 0,
+    page_furniture: 0,
+    title_page: 0,
+    unknown: 0,
+  };
+  for (const line of lines) counts[line.type] += 1;
+  return counts;
+}
+
+function buildRoster(scenes: Scene[]): CharacterRosterEntry[] {
+  const byName = new Map<string, CharacterRosterEntry>();
+  for (const scene of scenes) {
+    for (const character of scene.characters) {
+      const entry = byName.get(character.normalized) ?? {
+        normalized: character.normalized,
+        cues: [],
+        sceneCount: 0,
+        speakingSceneCount: 0,
+      };
+      if (!entry.cues.includes(character.cue)) entry.cues.push(character.cue);
+      entry.sceneCount += 1;
+      if (character.speaking) entry.speakingSceneCount += 1;
+      byName.set(character.normalized, entry);
+    }
+  }
+  return [...byName.values()];
+}
+
+// ---------------------------------------------------------------------------
+// Text pipeline
+// ---------------------------------------------------------------------------
+
+/**
+ * extract -> clean up -> measure margins -> classify.
+ *
+ * Scene assembly is NOT part of this yet: slugline detection for text lands
+ * with the boundary rules, so a text document currently produces a fully
+ * classified line stream and zero scenes. That is the intended state.
+ */
+function runTextPipeline(
+  text: string,
+  warn: (w: ParseWarning) => void,
+): { doc: ExtractedDocument; margins: MarginAnalysis } {
+  const extraction = extractText(text);
+  const hasFormFeeds = text.includes('\f');
+
+  if (!extraction.hasGeometry) {
+    warn({
+      code: 'low_margin_confidence',
+      message:
+        `Only ${(extraction.indentedShare * 100).toFixed(0)}% of lines are indented, so the ` +
+        'document is flush-left and carries no usable horizontal geometry. ' +
+        'Classification falls back to content rules.',
+      severity: 'warn',
+    });
+  }
+
+  return runLayoutPipeline(extraction.lines, {
+    warn,
+    pagesAlreadyAssigned: hasFormFeeds,
+    ...(hasFormFeeds ? { pageCount: extraction.formFeedPages } : {}),
+    hasGeometry: extraction.hasGeometry,
+  });
+}
+
+/**
+ * clean up -> title page -> measure margins -> classify.
+ *
+ * Shared verbatim by the text and PDF paths. Both produce x, xEnd and y in
+ * points from the page's top-left, which is the whole reason nothing below
+ * extraction had to change when PDF arrived.
+ */
+function runLayoutPipeline(
+  lines: ClassifiedLine[],
+  options: {
+    warn: (w: ParseWarning) => void;
+    pagesAlreadyAssigned: boolean;
+    pageCount?: number;
+    pageWidth?: number;
+    hasGeometry?: boolean;
+    sceneNumbers?: Map<number, string>;
+  },
+): { doc: ExtractedDocument; margins: MarginAnalysis } {
+  const { warn } = options;
+  const cleanup = markPageFurniture(lines, { hasFormFeeds: options.pagesAlreadyAssigned });
+  // Before margins, deliberately: a contact block is a column of its own and
+  // would otherwise form a peak and compete for a body role.
+  const pageCount = options.pageCount ?? cleanup.pageCount;
+  markTitlePage(lines, { paginationKnown: pageCount > 1 });
+  const margins = analyzeMargins(lines, options.pageWidth ?? LETTER_WIDTH_PT);
+  if (margins.profile.confidence < 0.5 && options.hasGeometry !== false) {
+    warn({
+      code: 'low_margin_confidence',
+      message:
+        'The left-edge clusters did not separate into a usable action / dialogue / ' +
+        'character ordering. Classification falls back to content rules.',
+      severity: 'warn',
+    });
+  }
+  classifyLines(lines, margins.profile);
+
+  const { normalizedText, lineOffsets } = buildNormalizedText(lines);
+  return {
+    margins,
+    doc: {
+      lines,
+      sceneNumbers: options.sceneNumbers ?? new Map(),
+      sceneLengths: new Map(),
+      normalizedText,
+      lineOffsets,
+      pageCount,
+      printedPageNumbers: cleanup.printedPageNumbers,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse a screenplay into a {@link ParseResult}.
+ *
+ * fdx and fountain are complete. text is extracted, cleaned, measured and
+ * classified but has no slugline detection yet, so it returns zero scenes.
+ * pdf throws.
+ */
+export async function parseScreenplay(
+  input: string | Uint8Array,
+  options: ParseOptions = {},
+): Promise<ParseResult> {
+  const startedAt = process.hrtime.bigint();
+
+  const text =
+    typeof input === 'string' ? input : new TextDecoder('utf8', { fatal: false }).decode(input);
+  const sourceHash = createHash('sha256').update(text, 'utf8').digest('hex');
+
+  // Emptiness is decided after trimming. A whitespace-only file is not zero
+  // bytes, so a length check passes it straight through into extraction.
+  if (text.trim() === '') {
+    throw new ParseError('EMPTY_DOCUMENT', 'The document contains no text.');
+  }
+
+  const format = options.format ?? sniffFormat(text);
+  const warnings: ParseWarning[] = [];
+  const warn = (warning: ParseWarning): void => {
+    warnings.push(warning);
+    options.onWarning?.(warning);
+  };
+
+  let margins: MarginAnalysis | null = null;
+  let pageMeasured = false;
+  let marginNumbers: Map<number, import('./rules/types.js').MarginNumberInfo> | undefined;
+  let doc: ExtractedDocument;
+  if (format === 'fdx') {
+    doc = extractFdx(text);
+    pageMeasured = /<SceneProperties[^>]*\bPage=/.test(text);
+  } else if (format === 'fountain') {
+    doc = extractFountain(text);
+  } else if (format === 'pdf') {
+    if (typeof input === 'string') {
+      throw new ParseError(
+        'CORRUPT_FILE',
+        'A PDF must be supplied as bytes, not as a decoded string.',
+      );
+    }
+    const extraction = await extractPdf(input, {
+      ...(options.maxPages === undefined ? {} : { maxPages: options.maxPages }),
+      ...(options.password === undefined ? {} : { password: options.password }),
+      onWarning: (w) => {
+        warn({ code: w.code, message: w.message, severity: w.severity, ...(w.page === undefined ? {} : { page: w.page }) });
+      },
+    });
+    ({ doc, margins } = runLayoutPipeline(extraction.lines, {
+      warn,
+      sceneNumbers: extraction.sceneNumbers,
+      // The PDF states its own pagination; do not re-derive it from printed
+      // page numbers, which may not agree with the physical page count.
+      pagesAlreadyAssigned: true,
+      pageCount: extraction.pageCount,
+      pageWidth: extraction.pageWidth,
+    }));
+    marginNumbers = extraction.marginNumbers;
+    pageMeasured = true;
+  } else {
+    ({ doc, margins } = runTextPipeline(text, warn));
+    pageMeasured = doc.pageCount > 1;
+  }
+
+  if (doc.lines.length === 0) {
+    throw new ParseError('EMPTY_DOCUMENT', 'The document contains no readable lines.');
+  }
+
+  // --- profiling and scene assembly ---------------------------------------
+  // fdx and fountain DECLARE their headings, so profiling only has to name the
+  // style for the report; the boundaries are already known. text has to earn
+  // every boundary from a rule.
+  const declared = format === 'fdx' || format === 'fountain';
+  const textCounts = buildTextCounts(doc.lines);
+  const shapeCounts = buildShapeCounts(doc.lines);
+  const bodyRightEdge = computeBodyRightEdge(doc.lines);
+  const profiled = profileDocument(doc.lines, margins?.profile ?? null, doc.pageCount, warn, {
+    declared,
+    rawLineCount: text.split('\n').length,
+    marginNumbers,
+    ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }),
+    // Measured means the document SAID so: a form feed, printed page
+    // furniture, or (later) real PDF geometry. fdx SceneProperties Page counts
+    // too. Anything else is an estimate and must not gate on density.
+    pageCountMeasured: pageMeasured,
+    ...(options.forceHeaderStyle !== undefined
+      ? { forceHeaderStyle: options.forceHeaderStyle }
+      : {}),
+  });
+
+  let scenes;
+  if (declared) {
+    scenes = assembleScenes(doc, {
+      boundaries: new Map(),
+      declaredRuleId: format === 'fdx' ? 'declared.fdx' : 'declared.fountain',
+      warn,
+    });
+  } else if (profiled.style === 'none') {
+    scenes = wholeDocumentScene(doc);
+  } else {
+    const boundaries = promoteSluglines(
+      doc.lines,
+      profiled.style,
+      margins?.profile ?? null,
+      textCounts,
+      shapeCounts,
+      marginNumbers,
+      bodyRightEdge,
+    );
+    scenes =
+      boundaries.size === 0
+        ? wholeDocumentScene(doc)
+        : assembleScenes(doc, { boundaries, warn });
+  }
+
+  // Detect scripts from the EXTRACTED text, not the raw input. For a PDF the
+  // raw input is binary decoded as UTF-8, which is full of stray codepoints —
+  // it reported "arabic, han" on an English screenplay. normalizedText is the
+  // actual words, for every format.
+  const hints = detectLanguageHints(doc.normalizedText);
+  const caselessHints = hints.filter((h) => CASELESS_SCRIPTS.has(h));
+  const caseless = doc.lines.filter((l) => l.isCaseless).length;
+  const caselessShare = doc.lines.length === 0 ? 0 : caseless / doc.lines.length;
+  if (caselessHints.length > 0 || caselessShare >= CASELESS_WARN_RATIO) {
+    // Presence is INFO: one foreign word in an English script is worth
+    // recording and not worth alarming about. A fifth of the document being
+    // caseless escalates the same code to WARN, because at that point margin
+    // is carrying the classification alone and the result deserves a look.
+    const severity = caselessShare >= CASELESS_WARN_RATIO ? 'warn' : 'info';
+    warn({
+      code: 'non_latin_script',
+      message:
+        `Caseless script detected (${caselessHints.join(', ') || 'unrecognised'}); ` +
+        `${(caselessShare * 100).toFixed(0)}% of lines carry no case signal, so those ` +
+        'lines were classified from margin and position alone.',
+      severity,
+    });
+  }
+
+  const classifiedCounts = countTypes(doc.lines);
+  if (classifiedCounts.page_furniture / doc.lines.length >= FURNITURE_WARN_RATIO) {
+    warn({
+      code: 'excessive_page_furniture',
+      message:
+        'More than 20% of lines classified as page furniture, which usually means ' +
+        'extraction failed upstream. Page counts and eighths are unreliable.',
+      severity: 'warn',
+    });
+  }
+
+  const profile: ParseProfile = {
+    style: profiled.style,
+    confidence: profiled.confidence,
+    candidateCounts: profiled.candidateCounts,
+    hasSceneNumbers: doc.sceneNumbers.size > 0 || scenes.some((sc) => sc.displayNumber !== null),
+    isShootingScript:
+      scenes.some((sc) => sc.displayNumber !== null) && doc.lines.some((l) => l.revisionMark),
+    margins: margins?.profile ?? null,
+    detectedLanguageHints: hints,
+    gates: {
+      run: profiled.gatesRun,
+      rejections: profiled.scores
+        .filter((sc) => sc.rejectedBy !== null)
+        .map((sc) => ({ style: sc.style, by: sc.rejectedBy as 'relative' | 'dialogue' | 'density' })),
+    },
+    warnings,
+  };
+
+  const parseMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+
+  return {
+    sourceFormat: format,
+    parserVersion: PARSER_VERSION,
+    sourceHash,
+    sourceName: null,
+    normalizedText: doc.normalizedText,
+    profile,
+    ...(options.diagnostics === true
+      ? { diagnostics: { marginNumbers: marginNumbers ?? new Map() } }
+      : {}),
+    ...(doc.revision ? { revision: doc.revision } : {}),
+    scenes,
+    lines: doc.lines,
+    characters: buildRoster(scenes),
+    pageCount: doc.pageCount,
+    truncated: false,
+    warnings,
+    stats: {
+      lineCount: doc.lines.length,
+      parseMs,
+      classifiedCounts,
+    },
+  };
+}

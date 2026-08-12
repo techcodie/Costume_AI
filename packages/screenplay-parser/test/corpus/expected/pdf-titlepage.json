@@ -1,0 +1,49 @@
+{
+  "notes": "Rendered from text-titlepage.txt, and BESPOKE rather than identicalTo for a specific reason: rendering puts it through a DIFFERENT CODE PATH than its text original. text-titlepage has no pagination, so it exercises the FALLBACK title-page mechanism — forward-looking, where a candidate heading counts as the first real heading only if screenplay body follows it within a few lines. Rendered to PDF it has real pagination, so it goes through the PRIMARY mechanism instead: the title page is a PAGE, identified by page one having no body-margin prose, no repeated cue-and-dialogue column pair, few content lines and at least two shape signals, while page two onward looks like a screenplay. THAT PATH IS TESTED BY NOTHING ELSE. Had both fixtures used identicalTo there would be two files testing one mechanism and believing they tested two. The assertion that matters: three scenes, and the title block — centred title, credit, the slugline-shaped 'FIRST DRAFT - 12 March 2025', and the right-aligned contact block — contributes none of them. PAGE COUNT is 2, and this value is AUTHORED rather than corrected. It is a property of the rendered artifact, not of the parse: text-titlepage.txt is 59 lines and the renderer paginates at 55, so the PDF has two physical pages where the text twin — which declares no pagination at all — has one. The break falls mid-scene and is arbitrary, but it is harmless here because this fixture is about WHICH title-page mechanism fires, and the primary mechanism needs only that page one is a title page and page two onward is not. Contrast pdf-continued and pdf-realistic-density, whose page counts looked like the same kind of problem and were not: those sources declare their own pagination in their furniture, and the fix was to make the ARTIFACT match the expectation rather than the other way round. This one has nothing to declare. EIGHTHS: not asserted; covered by pdf-standard and pdf-realistic-density, and this fixture is about which mechanism fires.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. MURMANSK HARBOUR - DAWN",
+      "intExt": "EXT",
+      "location": "MURMANSK HARBOUR",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. ANALYSIS BAY - DAY",
+      "intExt": "INT",
+      "location": "ANALYSIS BAY",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "MARIA"
+      ]
+    }
+  ],
+  "mustNotAppearInBody": [
+    "FIRST DRAFT - 12 March 2025",
+    "Grigorenko / Pashina"
+  ]
+}

@@ -1,0 +1,69 @@
+# ---------------------------------------------------------------------------
+# Dependencies
+# ---------------------------------------------------------------------------
+node_modules/
+
+# pnpm-lock.yaml is COMMITTED, deliberately. Do not add it here.
+
+# ---------------------------------------------------------------------------
+# Build output
+# ---------------------------------------------------------------------------
+dist/
+.turbo/
+coverage/
+*.tsbuildinfo
+*.log
+
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ---------------------------------------------------------------------------
+# Parser corpus
+#
+# test/corpus/scripts/** and test/corpus/expected/** ARE tracked, including
+# .fdx and .pdf fixtures. The corpus is the product's safety net; it is
+# worthless if it is not in version control. Never add a blanket *.pdf or
+# *.fdx rule to this file.
+#
+# Only the harness's scratch output is ignored:
+# ---------------------------------------------------------------------------
+packages/screenplay-parser/test/corpus-out/
+
+# ---------------------------------------------------------------------------
+# !!  CONFIDENTIAL  —  DO NOT COMMIT  !!
+#
+# packages/screenplay-parser/test/real/ holds REAL CLIENT SCREENPLAYS:
+# unreleased, pre-production scripts we hold under NDA. Leaking one is a
+# breach of contract and ends the client relationship, not just the ticket.
+#
+# Everything in that directory is ignored except .gitkeep and README.md.
+# If you ever find yourself adding a negation here to commit a script file,
+# stop — the answer is no. Put shareable fixtures in test/corpus/ instead.
+# ---------------------------------------------------------------------------
+packages/screenplay-parser/test/real/*
+!packages/screenplay-parser/test/real/.gitkeep
+!packages/screenplay-parser/test/real/README.md
+
+# ---------------------------------------------------------------------------
+# macOS
+# ---------------------------------------------------------------------------
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# ---------------------------------------------------------------------------
+# Editors
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# ---------------------------------------------------------------------------
+# Claude Code — shared settings tracked, local overrides ignored
+# ---------------------------------------------------------------------------
+.claude/settings.local.json

@@ -1,0 +1,218 @@
+{
+  "notes": "Fragmented text runs, as real PDF exporters produce. It renders text-standard.txt through a PDF pathology, so its correct output is BY CONSTRUCTION whatever the text twin produces. identicalTo asserts that directly: the runner parses both and deep-compares every scene field and the whole character roster, not a summary. Four hand-written copies of one expectation would drift apart silently — each would still pass on its own — and would compare only the fields they happened to list. GUARDS: pdfjs synthesises whitespace items to signal a positioning jump between text-showing operators, and gives them a width spanning the whole jump — a single space run reporting 158 points. Fed into the word-joining heuristic they poisoned the cursor, drove every subsequent gap negative and inserted spaces mid-word: 'table the size of a bed' came back as 'tab le th e si ze of a bed', and 'INT. RADIO ROOM' as 'INT . RADIO ROOM', which no slugline rule matches. The tidy renderer could never have found this, because it emits one run per line and nothing is fragmented. This fixture splits mid-word, jitters each run's x by up to a third of a point so no gap is an exact multiple of the advance width, and emits runs shuffled within each line so ordering cannot be relied on. Generation is deterministic — an LCG, not Math.random — so the fragmentation is authored and stable. EIGHTHS: excepted from the identity comparison; PDF measures eighths and text estimates them, so the two legitimately differ. Real eighths coverage lands with the rendered twins.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 4,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RADIO ROOM - CONTINUOUS",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "CONTINUOUS",
+      "timeOfDayInherited": true,
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. MURMANSK HARBOUR - DAWN",
+      "intExt": "EXT",
+      "location": "MURMANSK HARBOUR",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "CONTROL ROOM",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "YEVGENI",
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. ANALYSIS BAY - DAY",
+      "intExt": "INT",
+      "location": "ANALYSIS BAY",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "MARIA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROCK BANK - DAY",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. TRAWLER SVETLANA - WHEELHOUSE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "WHEELHOUSE",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "OSIPOV",
+        "PETYA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - DAY",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "DUBROV",
+        "MARIA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROOFTOP - DUSK",
+      "intExt": "EXT",
+      "location": "ROOFTOP",
+      "subLocation": null,
+      "timeOfDay": "DUSK",
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "MARIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SUBMARINE B-59 - TORPEDO ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "TORPEDO ROOM",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "YEVGENI",
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. TRAWLER SVETLANA - HOLD - DAY",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "HOLD",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "PETYA",
+        "OSIPOV"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "SERGEI",
+        "DUBROV",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROCK BANK - NIGHT",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RADIO ROOM - DAWN",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. KREMLIN COURTYARD - DAWN",
+      "intExt": "EXT",
+      "location": "KREMLIN COURTYARD",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "MARIA",
+        "DUBROV",
+        "ALEXEI"
+      ]
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-standard",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  }
+}

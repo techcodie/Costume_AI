@@ -1,0 +1,18 @@
+{
+  "notes": "INTERCUT WITH: and BACK TO SCENE inside scenes. Traps: (1) 'INTERCUT WITH: INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT', 'BACK TO SCENE' and 'END INTERCUT' are all caps at the action margin with blank lines around them. None starts a scene — four scenes total. The INTERCUT WITH: line is the hardest of the three because it CONTAINS a complete, valid slugline: strip the six-character prefix and it is indistinguishable from a real heading. (2) Scenes 1 and 3 get sceneKind 'intercut'. (3) intercutWith carries the far location read literally off that line — scene 1 cuts to the submarine, scene 3 cuts back to the war room — so the pairing is deterministic and never inferred from who is speaking. This exists to fix a specific wrong output: scene 1 is headed INT. WAR ROOM and VIKTORIA speaks in it from a submarine, so reporting 'VIKTORIA, WAR ROOM' to the AD is false. Presence and place are separate facts. (4) VIKTORIA in scene 1 and ALEXEI in scene 3 are physicallyPresent TRUE — an intercut puts a camera on them, so they are on screen and need costuming. This is deliberately the OPPOSITE call from (FILTERED) in text-vo-os.txt, where the far end of a radio link is only heard. The distinction is whether the format puts a camera there, not whether the character is at the heading's location. (5) The intercut dialogue is ordinary cue-and-dialogue at the normal margins with nothing marking it, so the only thing binding it to the far location is the INTERCUT WITH: line above it. (6) Scenes 2 and 4 have no dialogue. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "sceneKind": "intercut", "intercutWith": ["INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT"], "omitted": false, "characters": ["ALEXEI", "VIKTORIA"] },
+    { "displayNumber": null, "slug": "EXT. MURMANSK HARBOUR - DAWN", "intExt": "EXT", "location": "MURMANSK HARBOUR", "subLocation": null, "timeOfDay": "DAWN", "intercutWith": [], "omitted": false, "characters": [] },
+    { "displayNumber": null, "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT", "intExt": "INT", "location": "SUBMARINE B-59", "subLocation": "CONTROL ROOM", "timeOfDay": "NIGHT", "sceneKind": "intercut", "intercutWith": ["INT. WAR ROOM - NIGHT"], "omitted": false, "characters": ["VIKTORIA", "ALEXEI"] },
+    { "displayNumber": null, "slug": "INT. RADIO ROOM - DAWN", "intExt": "INT", "location": "RADIO ROOM", "subLocation": null, "timeOfDay": "DAWN", "intercutWith": [], "omitted": false, "characters": [] }
+  ],
+  "mustNotSplitOn": [
+    "INTERCUT WITH: INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT",
+    "INTERCUT WITH: INT. WAR ROOM - NIGHT",
+    "BACK TO SCENE",
+    "END INTERCUT"
+  ]
+}

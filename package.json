@@ -1,0 +1,24 @@
+{
+  "name": "costume-ai",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "corpus": "pnpm --filter @costume/screenplay-parser run corpus",
+    "corpus:lint": "pnpm --filter @costume/screenplay-parser run corpus:lint",
+    "corpus:mutate": "pnpm --filter @costume/screenplay-parser run corpus:mutate"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "turbo": "^2.1",
+    "tsx": "^4.19",
+    "typescript": "^5.6",
+    "vitest": "^2.1"
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "notes": "GUARDS pdf:modal-leading. Leading varies 11.25-12.75pt line to line with page 2 at a 13pt base, so blankBefore has to be derived from the MODAL baseline gap PER PAGE rather than from fontSize * 1.2. WHY THIS DOCUMENT AND NOT pdf-numbered-irregular-leading: that fixture's note claims the same thing and no longer delivers it. slug.numbered.v1 consults blankBefore only when geometry is UNUSABLE, and on a PDF geometry is always usable, so the switch could be flipped with the whole corpus still green. slug.custom.v1 has no such escape hatch — hasSeparationAbove gates every match it makes — and recurrence-based headers are exactly the case where a drifted blankBefore turns a heading into an action line. Rendered from text-custom-headers.txt as a CONDENSED EXPORT — 12pt type on 10pt leading, blank runs collapsed to one, item order shuffled, leading jittered line to line. Both condensations are needed and neither is decoration: at 12-on-12 the fontSize * 1.2 fallback of 14.4 still rounds a blank gap to one blank line, and with TWO blank lines above each heading blankBefore merely drifts 2 -> 1, which every rule still accepts. Only single-blank separation at tight leading drifts 1 -> 0. With the mechanism disabled this document yields TWO scenes instead of five. Collapsing blank runs is parse-neutral — every rule tests blankBefore >= 1 — which is what keeps identicalTo against the uncollapsed text twin honest. identicalTo asserts it parses to the SAME ParseResult as its text twin rather than to a hand-copied summary of it. PAGE COUNT is a property of the render, not of the parse: the twin has no pagination at all and the render paginates at 55 lines. That is a property of the rendered artifact, which is why pageCount is in the identicalTo exception list. EIGHTHS: excepted — PDF measures them from real geometry, text can only estimate.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "custom",
+  "pageCount": 2,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "THE ALLOTMENT",
+      "intExt": null,
+      "location": "THE ALLOTMENT",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "WYN",
+        "COLM"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "THE KITCHEN",
+      "intExt": null,
+      "location": "THE KITCHEN",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "COLM",
+        "WYN"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "THE ALLOTMENT",
+      "intExt": null,
+      "location": "THE ALLOTMENT",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "WYN"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "THE LANE",
+      "intExt": null,
+      "location": "THE LANE",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "COLM",
+        "WYN"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "THE KITCHEN",
+      "intExt": null,
+      "location": "THE KITCHEN",
+      "subLocation": null,
+      "timeOfDay": null,
+      "timeOfDayRaw": null,
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": []
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-custom-headers",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  }
+}

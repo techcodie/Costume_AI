@@ -1,0 +1,77 @@
+{
+  "notes": "GUARDS cleanup:repetition-slot. 'INT. WAR ROOM - NIGHT' appears at the top edge of TWO pages, at DIFFERENT SLOTS: page one opens on it at top0, page two reaches it at top1 behind one line of continuing action. Repetition-based furniture detection keyed on text ALONE deletes both as a running header and two real scenes vanish — five scenes become three, which is the parse this fixture exists to prevent. Keyed on (text, SLOT) they survive: a running header occupies a FIXED slot on every page, a recurring scene heading lands wherever pagination puts it. THREE THINGS ARE TUNED HERE AND ALL THREE ARE LOAD-BEARING; the fixture looks arbitrary otherwise. (1) THREE PAGES. Repetition detection does not run below MIN_PAGES_FOR_REPETITION, so the two-page version of this fixture exercised nothing at all and read UNGUARDED under mutation while passing. (2) SEVENTEEN-PLUS non-blank lines per page. The edge is ceil(lines * 0.06), so a short page has an edge of ONE and only slot top0 exists — two headings cannot land at different slots when there is only one slot. (3) The heading at top0 on one page and top1 on another. Same slot on both pages is keyed identically either way and distinguishes nothing. Page three ends the document with an unrelated scene so the repetition share is measured against three pages rather than two. EIGHTHS: not asserted; this fixture is about furniture keying.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 3,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RADIO ROOM - CONTINUOUS",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": true,
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ],
+      "timeOfDayRaw": "CONTINUOUS"
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "DUBROV",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. KREMLIN COURTYARD - DAWN",
+      "intExt": "EXT",
+      "location": "KREMLIN COURTYARD",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "MARIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. ARCHIVE - MORNING",
+      "intExt": "INT",
+      "location": "ARCHIVE",
+      "subLocation": null,
+      "timeOfDay": "MORNING",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "MARIA",
+        "DUBROV"
+      ]
+    }
+  ]
+}

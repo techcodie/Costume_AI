@@ -1,0 +1,206 @@
+{
+  "notes": "A LOCKED SHOOTING SCRIPT rendered to PDF, with the scene numbers emitted as SEPARATE TEXT OBJECTS from the heading — which is what a real production exporter does and is the entire point of the fixture. Emitted as part of the line run they would arrive as one string and the case would never be tested; as three objects on one baseline they arrive as three fragments. THE DEFECT THIS GUARDS: line reconstruction clustered purely by baseline with no column model, so `47  INT. WAR ROOM - NIGHT  47` collapsed into one line that no slugline rule matches. That is not a dual-dialogue edge case — it is the single most common document a costume director receives from a production office, and every heading in the file would have been corrupted. Our only other shooting-script fixture is FDX, which is declared and carries no geometry, so nothing in the corpus could have caught it. (1) Numbers appear in BOTH margins and must agree; reconstruction cross-checks them, the same check slug.intext.v1 makes for inline numbers. (2) displayNumber survives on every scene and NO slug contains an embedded number. (3) 12A and 12B are inserted scenes and keep their letters; the sequence 10, 11, 12, 12A, 12B, 13 then jumps to 46 and must never be renumbered or 'fixed'. (4) '47 OMITTED 47' is the interesting one: three fragments whose middle is a single WORD, not a heading. It is promoted by slug.marginnumber.v1, which exists precisely because a number in both true margins is a STRONGER signal than an inline one — the margins sit outside the text block, so nothing but a scene number is ever printed there — and which deliberately does not care what the text between them says. Making slug.numbered.v1 lenient instead would have widened our highest-false-positive rule to cover a stronger signal, which is the wrong direction. (5) Revision asterisks in the right margin set revisionMarked on 12A, 12B and 48 and on nothing else. Some templates set the mark close enough to the number that it never separates into its own fragment, so '12A*' is parsed leniently — number 12A, revisionMarked true — rather than rejected; a trailing change bar '|' is handled the same way. (6) isShootingScript must be true: numbered scenes plus revision marks. (7) PAGE 3 IS A REVISED PAGE with the mark ABUTTING the number, so `50*` and `50A|` arrive as ONE text run rather than two fragments. This is what closes the lines:lenient-margin-number mutation: with a strict parse that fragment matches nothing, the baseline is not seen to carry a scene number at all, and the scene loses the locked number the shooting schedule hangs off. Scene 51 on the same page is unmarked, so the fixture proves where the mark STOPS and not merely that we can find one. 50A repeats the slug of scene 46, so ordinal keying is required to tell them apart. revisionMarked is now asserted on EVERY scene, true and false alike: 'marked on 12A, 12B, 48, 50 and 50A and on nothing else' is two claims, and listing only the true ones tests one of them. (8) DISAGREEING MARGIN NUMBERS: the last heading is printed `52 ... 53`, a production-office typo. displayNumber is NULL — one of the two is wrong and we cannot tell which, and inventing an answer puts a wrong locked number on a strip board. The scene itself must still be found, via slug.intext.v1 on the surviving text. This closes lines:dual-content-only: a baseline splitting into three fragments is only DUAL DIALOGUE if two or more of them are content. Count raw fragments instead and this baseline is read positionally — left number as the cue, heading as dialogue — and the scene vanishes. Every other numbered baseline in the corpus agrees across its margins, so the margin-number branch consumed it before the dual grouping could matter and the mechanism read as untested. (9) printedPageStart/End are asserted NULL on every scene: this renderer prints no page numbers at all. Found by the CLI, not by the corpus. The stray `53` from trap (8) is a bare numeral set hard right, which is exactly the shape of a printed page number, and it was harvested as one — every scene on page three reported printed page 53. A page number is ALONE ON ITS BASELINE; this one shares a baseline with a heading. Asserting the nulls is what stops the next such fragment being read the same way. EIGHTHS: not asserted here; covered by pdf-standard and pdf-realistic-density, and this fixture is about the column model.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 3,
+  "scenes": [
+    {
+      "displayNumber": "10",
+      "slug": "INT. TRAWLER SVETLANA - WHEELHOUSE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "WHEELHOUSE",
+      "timeOfDay": "NIGHT",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": [
+        "OSIPOV",
+        "PETYA"
+      ]
+    },
+    {
+      "displayNumber": "11",
+      "slug": "EXT. TRAWLER SVETLANA - DECK - CONTINUOUS",
+      "intExt": "EXT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "DECK",
+      "timeOfDay": "NIGHT",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": [],
+      "timeOfDayRaw": "CONTINUOUS",
+      "timeOfDayInherited": true
+    },
+    {
+      "displayNumber": "12",
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": [
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": "12A",
+      "slug": "INT. WAR ROOM - MAP ALCOVE - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": "MAP ALCOVE",
+      "timeOfDay": "NIGHT",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": true,
+      "omitted": false,
+      "characters": [
+        "DUBROV"
+      ]
+    },
+    {
+      "displayNumber": "12B",
+      "slug": "INT. RADIO ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": true,
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": "13",
+      "slug": "EXT. ROCK BANK - DAWN",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": "46",
+      "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "CONTROL ROOM",
+      "timeOfDay": "DAY",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": [
+        "YEVGENI"
+      ]
+    },
+    {
+      "displayNumber": "47",
+      "slug": "OMITTED",
+      "intExt": null,
+      "location": null,
+      "subLocation": null,
+      "timeOfDay": null,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": true,
+      "characters": []
+    },
+    {
+      "displayNumber": "48",
+      "slug": "INT. TRAWLER SVETLANA - HOLD - DAY",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "HOLD",
+      "timeOfDay": "DAY",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": true,
+      "omitted": false,
+      "characters": [
+        "PETYA",
+        "OSIPOV"
+      ]
+    },
+    {
+      "displayNumber": "49",
+      "slug": "EXT. ROCK BANK - DAY",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": "50",
+      "slug": "INT. SUBMARINE B-59 - TORPEDO ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "TORPEDO ROOM",
+      "timeOfDay": "DAY",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": true,
+      "omitted": false,
+      "characters": [
+        "YEVGENI"
+      ]
+    },
+    {
+      "displayNumber": "50A",
+      "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "CONTROL ROOM",
+      "timeOfDay": "DAY",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": true,
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": "51",
+      "slug": "EXT. ROCK BANK - DUSK",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "DUSK",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SUBMARINE B-59 - WARDROOM - NIGHT",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "WARDROOM",
+      "timeOfDay": "NIGHT",
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "revisionMarked": false,
+      "omitted": false,
+      "characters": []
+    }
+  ]
+}

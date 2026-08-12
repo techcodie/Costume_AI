@@ -1,0 +1,400 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. WAR ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Low ceiling, green lamps, a map table the size of a bed. Somewhere behind the walls a ventilation fan turns over and gives up, turns over and gives up.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Read it again.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Fourteen words, Comrade Deputy Minister. Then the carrier drops. That is the whole of it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(not looking up)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It stops because someone wanted it to stop. Fourteen words is a decision, not an accident.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. KREMLIN COURTYARD - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Snow coming down in the flat way it does when there is no wind at all. DUBROV walks with his coat open, which he thinks people notice.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You will not put that woman on a boat.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>She has been on four. You signed two of the orders.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RADIO ROOM - CONTINUOUS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SERGEI alone with the sets. He has written the fourteen words out longhand nine times, looking for a tenth reading.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEI</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(to himself)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Depth. Depth. Why say depth twice.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. WAR ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The map table has been cleared and reset for the Barents. VIKTORIA stands where the fleet used to be.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Captain. You understand this is not a rescue.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I understand it is not being called one.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>CUT TO:</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. MURMANSK HARBOUR - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Black water, grey light, a hull that looks longer than the pier it is tied to. VIKTORIA reads the weld seams the way other people read faces.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SUBMARINE B-59 - CONTROL ROOM - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Every surface is a handle. YEVGENI has the trim board and the expression of a man who has already lost an argument he has not had yet.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YEVGENI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Sixty metres and she still lists to port.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then stop correcting her and let her list.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. ANALYSIS BAY - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Paper everywhere, in a system only MARIA can see. She has pinned the fourteen words at eye height and stopped looking at them.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It is not a distress call. The spacing is wrong. Someone keyed it slowly enough to be copied by an amateur.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Meaning it was meant for us.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Meaning it was meant for whoever was listening. That is not the same compliment.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. WAR ROOM - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Daylight does the room no favours. The green lamps are off and everything looks like furniture.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The analyst has a theory. The analyst always has a theory.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>I have a transcript. You have a theory.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Enough.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. ROOFTOP - DUSK</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Six floors up, the city going orange. MARIA smokes badly, like a person who took it up for the breaks.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>If you are right, we are sending her to meet something that knows she is coming.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>If I am wrong, we are sending her to meet nothing at all. Pick which one you would rather explain.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SUBMARINE B-59 - TORPEDO ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Bunks slung between the tubes. Men sleeping in their boots. YEVGENI squeezes through sideways and finds VIKTORIA already there.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YEVGENI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The crew think we are going to Cuba.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Let them. Cuba is warm.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RADIO ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SERGEI has the handset against his ear and his eyes shut, which is how he listens.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA (V.O.)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Sergei. The spacing on the second group. Read it to me exactly as it came.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Long. Long. Then a gap you could park a truck in.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. WAR ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Third night running. The ashtrays have been emptied and refilled twice.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>It repeated at 0340. Same fourteen words. Same gap.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then it is a beacon and we are chasing a machine.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Machines do not leave a gap you could park a truck in.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. SUBMARINE B-59 - SURFACE - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The boat rides high in a grey sea. VIKTORIA on the bridge with binoculars she is not using.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YEVGENI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Nothing on the horizon in any direction.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Good. Stay up here and keep being disappointed.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. DUBROV'S OFFICE - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Wood, brass, a window that has not been opened since the war. DUBROV does not offer ALEXEI a chair and ALEXEI takes one.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>When it goes wrong, and it will, your name is on the order and mine is on the objection.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You have been writing that objection for eleven years. One day you will have to file it.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. ANALYSIS BAY - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>MARIA has taken the fourteen words down and laid them on the floor in a circle, which is the only way the gap makes sense.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Oh.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. MURMANSK HARBOUR - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Gulls, cranes, a berth with nothing in it. SERGEI has run the whole way and is trying not to show it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>SERGEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>They sailed at four.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then we tell them at sea and hope somebody is awake.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Red lighting. The hull ticks as it cools. Everyone is speaking more quietly than the situation requires.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YEVGENI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Signal from Moscow. Priority, but the group count is wrong.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Wrong how.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YEVGENI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Fourteen words, Captain.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. WAR ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The map table is covered over. Only the lamp above the Barents is still lit, and nobody has thought to switch it off.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>File it as an exercise.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>No.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>INT. RADIO ROOM - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>SERGEI has not gone home. The sets are quiet in the particular way that means they are working perfectly.</Text>
+    </Paragraph>
+
+    <Paragraph Type="Scene Heading">
+      <Text>EXT. KREMLIN COURTYARD - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The snow has stopped. Three sets of footprints go out to the gate and none come back.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Fourteen words. It was never a message. It was a count.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>A count of what.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Of boats.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>FADE OUT.</Text>
+    </Paragraph>
+
+  </Content>
+
+</FinalDraft>

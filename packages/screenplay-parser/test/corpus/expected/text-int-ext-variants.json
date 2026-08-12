@@ -1,0 +1,14 @@
+{
+  "notes": "Every interior/exterior spelling the normalizer has to fold, one per scene. Traps: (1) 'I/E.', 'INT./EXT.', 'EXT./INT.' and 'INT/EXT.' must ALL normalize to the single value INT/EXT. Note EXT./INT. is reversed and still normalizes to INT/EXT — the Scene.intExt union has no EXT/INT member, so preserving source order here would produce a value no consumer can handle. (2) 'EST.' is establishing and normalizes to EST, a fifth value distinct from EXT even though an establishing shot is always exterior. Folding EST into EXT loses the distinction the schedule uses. (3) The slashes are the trap: a parser that splits the heading on non-alphanumerics, or that matches /^(INT|EXT)\\.?/ and stops, reads 'I/E.' as no match and 'EXT./INT.' as plain EXT. (4) Scene 4 is a four-token heading, 'EXT./INT. LIGHTHOUSE - GALLERY - DUSK', combining the reversed form with a sublocation. (5) 'EST. THE LIGHTHOUSE' recurs at DAWN and NIGHT as scenes 1 and 6. (6) 'KEEPER'S COTTAGE' carries an apostrophe and 'LANDROVER' is one word by design. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "EST. THE LIGHTHOUSE - DAWN", "intExt": "EST", "location": "THE LIGHTHOUSE", "subLocation": null, "timeOfDay": "DAWN", "omitted": false, "characters": [] },
+    { "displayNumber": null, "slug": "I/E. KEEPER'S COTTAGE - DAY", "intExt": "INT/EXT", "location": "KEEPER'S COTTAGE", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["AILSA", "MURDO"] },
+    { "displayNumber": null, "slug": "INT./EXT. SUPPLY BOAT - DAY", "intExt": "INT/EXT", "location": "SUPPLY BOAT", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["MURDO", "SKIPPER"] },
+    { "displayNumber": null, "slug": "EXT./INT. LIGHTHOUSE - GALLERY - DUSK", "intExt": "INT/EXT", "location": "LIGHTHOUSE", "subLocation": "GALLERY", "timeOfDay": "DUSK", "omitted": false, "characters": [] },
+    { "displayNumber": null, "slug": "INT/EXT. LANDROVER - NIGHT", "intExt": "INT/EXT", "location": "LANDROVER", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["MURDO", "AILSA"] },
+    { "displayNumber": null, "slug": "EST. THE LIGHTHOUSE - NIGHT", "intExt": "EST", "location": "THE LIGHTHOUSE", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": [] }
+  ]
+}

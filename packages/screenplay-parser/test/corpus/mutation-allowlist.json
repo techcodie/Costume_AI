@@ -1,0 +1,46 @@
+{
+  "$comment": [
+    "Known-unguarded mechanisms. pnpm corpus:mutate exits 0 when the ONLY",
+    "unguarded results are listed here, and exits 1 the moment anything else",
+    "comes back unguarded — including a mechanism on this list that has since",
+    "been guarded and then regressed, and including a mechanism that is",
+    "guarded today and stops being so.",
+    "",
+    "This is a debt register, not an excuse list. A command that always exits 1",
+    "is a command people stop running, which is worse than the gap it reports.",
+    "Every entry names the fixture that would close it. Removing an entry",
+    "without writing that fixture turns the register back into a decoration."
+  ],
+  "allowed": [
+    {
+      "mutation": "gate:relative",
+      "why": "No fixture contains two styles where a lower-priority one exceeds a higher-priority one by 3x or more. The gate is written for a 90-page script with 90 real INT/EXT headings and 400 numbered list items; nothing in the corpus has that co-occurrence.",
+      "fixtureNeeded": "A script with real intext headings PLUS a long numbered list (a prop list, a beat sheet, a shot list). Critically it must be built so ONLY this gate fires: the over-matching style's spans must still contain character cues, so the structural gate passes, and the document must be under 5 MEASURED pages, so the density gate never runs. Otherwise the three gates mask each other and all three keep reading UNGUARDED however many fixtures are added.",
+      "owner": "deferred to after PDF, by agreement 2026-08-12 — PDF fixtures may exercise some of this naturally"
+    },
+    {
+      "mutation": "gate:dialogue",
+      "why": "No fixture has a style that carves the document into spans containing no character cue. Every text fixture is a screenplay with dialogue in every scene, which is exactly the case this gate is NOT for.",
+      "fixtureNeeded": "A document where a rule matches many lines whose spans hold no cue — an outline, a treatment, or a shot list with numbered entries. Must be isolated from gate:relative: the over-matching style's count must stay under 3x the next style's, or the relative gate rejects it first and this one never gets a vote.",
+      "owner": "deferred to after PDF, by agreement 2026-08-12"
+    },
+    {
+      "mutation": "gate:density",
+      "why": "text-realistic-density.txt is the only fixture with a MEASURED pageCount of 5 or more, and its ratio of 1.25 scenes per page is plausible, so the gate runs and passes. Nothing exercises it rejecting anything.",
+      "fixtureNeeded": "A document with 5+ measured pages and an implausible scenes-per-page ratio. Must be isolated from both other gates: the over-matching style's spans must contain cues, and its count must stay under 3x the next style's.",
+      "owner": "deferred to after PDF, by agreement 2026-08-12"
+    },
+    {
+      "mutation": "margins:action-prose-rank",
+      "why": "GUARDED IN SUBSTANCE, not isolable one-at-a-time. pdf-orphaned-wraps depends on it: disable this AND margins:orphan-segregation together and the fixture collapses from 4 scenes to 1 at action x=102. Alone it passes, because orphan segregation removes the phantom column before the ranking is ever asked about it. Two independent defences against one failure, deliberately — the same redundancy the montage guards have, and invisible to a mutation harness that flips one switch at a time.",
+      "fixtureNeeded": "A phantom column that orphan segregation DECLINES but ranking must reject: median line length above MAX_ORPHAN_LENGTH (20) so it is not orphan-shaped, and character mass under 10% of the largest peak so ranking still refuses it. An exporter wrapping at a wider measure would produce exactly that.",
+      "owner": "deferred 2026-08-13 — the pair is guarded; this closes the isolation gap only"
+    },
+    {
+      "mutation": "margins:orphan-segregation",
+      "why": "The other half of the same masking. Disabling it alone changes nothing because the prose ranking already refuses the phantom column; disabling both loses the document. It is not redundant in effect — it removes the phantom peak from the histogram entirely, which keeps it from being handed dialogue or character and keeps margin coverage honest — but no single-switch mutation can show that.",
+      "fixtureNeeded": "A phantom orphan column that PASSES the prose ranking: median length at or above 15 and character mass at or above 10% of the largest peak, which a short document with many orphans reaches. Then only segregation prevents it taking the action role.",
+      "owner": "deferred 2026-08-13 — the pair is guarded; this closes the isolation gap only"
+    }
+  ]
+}

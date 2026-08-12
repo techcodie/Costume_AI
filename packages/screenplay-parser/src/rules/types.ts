@@ -1,0 +1,166 @@
+import type { ClassifiedLine, HeaderStyle, MarginProfile, Scene } from '../types.js';
+
+/** What a rule gets to look at. Deliberately the whole document, not one line. */
+export interface RuleContext {
+  line: ClassifiedLine;
+  index: number;
+  lines: ClassifiedLine[];
+  margins: MarginProfile | null;
+  /**
+   * How many times each normalized line text occurs in the document.
+   * slug.custom.v1 needs recurrence; a lone all-caps line is not a header.
+   */
+  textCounts: Map<string, number>;
+  /**
+   * How many times each line SHAPE occurs. A custom header appearing once
+   * among recurring peers is still a header, so recurrence has to be measured
+   * on shape, not only on exact text.
+   */
+  shapeCounts?: Map<string, number>;
+  /**
+   * Scene numbers harvested from page margins, by line index.
+   *
+   * A line with a scene number printed in BOTH margins is a scene, whatever
+   * the text between them says — `47  OMITTED  47` is the case that proves it.
+   * Without this the number has already been lifted out of the text by the
+   * time a rule sees the line, and nothing is left to match on.
+   */
+  marginNumbers?: Map<number, MarginNumberInfo>;
+  /**
+   * Right edge of the body text block, in points. Needed to tell "a number in
+   * the page margin" from "a number at the end of a line".
+   */
+  bodyRightEdge?: number;
+  /** Set by the registry, per rule, when explaining a decision. */
+  decline?: DeclineSink;
+}
+
+/**
+ * Records WHY a rule declined a line. Diagnostics only; absent in a normal
+ * parse, and every check is one optional call.
+ *
+ * It lives here rather than in a separate explain path on purpose. A second
+ * implementation of the guards, written to describe them, drifts from the
+ * guards themselves — and then `--why` confidently prints the reason a line
+ * WOULD have been rejected by code that is no longer the code doing the
+ * rejecting. One source of truth: the `return` that rejects the line is the
+ * same statement that says why.
+ */
+export type DeclineSink = (reason: string) => void;
+
+/** Record a decline reason and reject. Every `return null` in a rule is one. */
+export function decline(ctx: RuleContext, reason: string): null {
+  ctx.decline?.(reason);
+  return null;
+}
+
+/** `col 10 (x 180.0)`, or `col ?` where the format has no geometry. */
+export function describeX(x: number | null): string {
+  return x === null ? 'col ?' : `col ${Math.round(x / 7.2)} (x ${x.toFixed(1)})`;
+}
+
+export interface MarginNumberInfo {
+  value: string;
+  /** x of each numeric fragment, for the outside-the-body-block test. */
+  numberXs: number[];
+  /** x of the text fragment between them. */
+  bodyX: number;
+}
+
+/**
+ * The shape of a line, for recurrence testing: which column it sits in, how
+ * long it is, and whether it stands alone between blank lines.
+ *
+ * Standing alone is the load-bearing part. A bare location header is followed
+ * by a blank line; the first line of an action paragraph is followed
+ * immediately by its own wrap. Both are all-caps-capable, both sit at a
+ * margin, and only this separates them.
+ */
+export function lineShape(line: ClassifiedLine, next: ClassifiedLine | undefined): string {
+  const column = line.x === null ? 'x?' : String(Math.round(line.x / 7.2));
+  const band = line.text.length <= 20 ? 0 : line.text.length <= 40 ? 1 : 2;
+  const standsAlone = next === undefined || next.blankBefore >= 1;
+  return `${column}|${band}|${standsAlone ? 'alone' : 'run'}`;
+}
+
+export interface RuleMatch {
+  /** The heading text with structural affixes (numbers, keyword) removed. */
+  slug: string;
+  displayNumber: string | null;
+  confidence: number;
+  /** Set when the rule itself resolved INT/EXT; otherwise heading.ts does it. */
+  intExt?: Scene['intExt'];
+}
+
+export interface SluglineRule {
+  readonly id: string;
+  readonly style: HeaderStyle;
+  /** Higher wins when two rules match the same line. */
+  readonly priority: number;
+  readonly description: string;
+  /**
+   * True when the rule runs regardless of the winning style. Used only where a
+   * heading form is orthogonal to header style — a titled MONTAGE header is a
+   * scene in an intext script and in a numbered one alike.
+   */
+  readonly alwaysRuns?: boolean;
+  test(ctx: RuleContext): RuleMatch | null;
+}
+
+/**
+ * The scene number reconstruction lifted OUT of this line's text, if any.
+ *
+ * The PDF path removes a margin-printed number from `line.text` and files it
+ * under {@link RuleContext.marginNumbers}. A rule that reads only the text
+ * therefore sees a heading carrying ONE number where the document printed two.
+ * That costs more than confidence: the leading/trailing agreement check is a
+ * GUARD, and a rule that cannot see the second number cannot run it, so
+ * `12  SOMETHING  47` — rejected outright in a text file — matched in a PDF.
+ * The evidence did not disappear when reconstruction moved it; the rules that
+ * depend on it have to ask for it in its new place.
+ */
+export function harvestedNumber(ctx: RuleContext): string | null {
+  return ctx.marginNumbers?.get(ctx.index)?.value ?? null;
+}
+
+/** True when the line sits at the action margin, or geometry is unavailable. */
+export function atActionMargin(ctx: RuleContext): boolean {
+  const { margins, line } = ctx;
+  if (margins === null || margins.action === null || line.x === null) return true;
+  return Math.abs(line.x - margins.action) <= 10.8;
+}
+
+/** True when geometry is good enough to rely on. */
+export function hasUsableGeometry(ctx: RuleContext): boolean {
+  return ctx.margins !== null && ctx.margins.confidence >= 0.5 && ctx.line.x !== null;
+}
+
+/**
+ * Is this line separated from what precedes it?
+ *
+ * The FIRST line of a document has nothing above it and therefore
+ * `blankBefore: 0` forever. A rule that requires a blank line above will never
+ * fire on it — which silently drops the opening scene of every document whose
+ * style needs that guard. Start-of-document counts as separated.
+ */
+export function hasSeparationAbove(ctx: RuleContext): boolean {
+  if (ctx.line.blankBefore >= 1) return true;
+  for (let i = ctx.index - 1; i >= 0; i -= 1) {
+    const previous = ctx.lines[i];
+    if (!previous) continue;
+    if (previous.type === 'page_furniture' || previous.type === 'title_page') continue;
+    return false;
+  }
+  return true;
+}
+
+/** The next line that is not blank-separated furniture. */
+export function nextBodyLine(ctx: RuleContext): ClassifiedLine | null {
+  for (let i = ctx.index + 1; i < ctx.lines.length; i += 1) {
+    const line = ctx.lines[i];
+    if (!line) continue;
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    return line;
+  }
+  return null;
+}

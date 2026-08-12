@@ -1,0 +1,14 @@
+{
+  "notes": "Four transition forms between five scenes. Traps: (1) 'CUT TO:', 'DISSOLVE TO:', 'SMASH CUT TO:' and 'MATCH CUT TO:' plus a closing 'FADE OUT.' — all all-caps, all with blank lines around them, none of them a scene boundary. Five scenes; a parser that splits on transitions reports ten. (2) THE RIGHT-EDGE TEST: all five are flush RIGHT, so their LEFT edges are all different — 'CUT TO:' starts at column 55, 'DISSOLVE TO:' at 50, 'SMASH CUT TO:' at 49, 'MATCH CUT TO:' at 49, 'FADE OUT.' at 53. They will never cluster into a single left-margin bucket, which is exactly why MarginProfile.transitionRight exists and MarginProfile.transition does not do this job. (3) A transition sits directly above the next scene heading with only a blank line between, so a boundary rule keying on 'all caps after a blank line' fires on the transition first and attributes the heading to the wrong scene. (4) 'INT. REHEARSAL ROOM - DAY' is scenes 1 and 5 with an identical slug, so ordinal matching is required — and scene 5 is the one immediately after MATCH CUT TO:, the transition most likely to be swallowed. (5) 'EXT. THEATRE - STAGE DOOR - NIGHT' and 'INT. THEATRE - AUDITORIUM - DAY' share a location with different sublocations. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. REHEARSAL ROOM - DAY", "intExt": "INT", "location": "REHEARSAL ROOM", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["PAVEL"] },
+    { "displayNumber": null, "slug": "INT. REHEARSAL ROOM - NIGHT", "intExt": "INT", "location": "REHEARSAL ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": [] },
+    { "displayNumber": null, "slug": "EXT. THEATRE - STAGE DOOR - NIGHT", "intExt": "EXT", "location": "THEATRE", "subLocation": "STAGE DOOR", "timeOfDay": "NIGHT", "omitted": false, "characters": ["IRINA", "PAVEL"] },
+    { "displayNumber": null, "slug": "INT. THEATRE - AUDITORIUM - DAY", "intExt": "INT", "location": "THEATRE", "subLocation": "AUDITORIUM", "timeOfDay": "DAY", "omitted": false, "characters": ["IRINA", "PAVEL"] },
+    { "displayNumber": null, "slug": "INT. REHEARSAL ROOM - DAY", "intExt": "INT", "location": "REHEARSAL ROOM", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": [] }
+  ],
+  "mustNotSplitOn": ["CUT TO:", "DISSOLVE TO:", "SMASH CUT TO:", "MATCH CUT TO:", "FADE OUT."]
+}

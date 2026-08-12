@@ -1,0 +1,12 @@
+{
+  "notes": "Flashbacks marked two different ways in one file, only one of which is a scene. Traps: (1) A bare 'FLASHBACK' line in scene 1 opens a flashback beat WITHOUT a slugline, and 'BACK TO PRESENT' closes it. Both are all caps at the action margin. Neither splits: scene 1 is one scene that travels to 1984 and back inside itself. 'END FLASHBACK' at the foot of scene 3 is the same shape and also does not split. (2) 'INT. KITCHEN - DAY (FLASHBACK)' IS a real scene heading — same word, opposite answer, because here it is attached to a slugline rather than standing alone. Three scenes total; a parser that treats every FLASHBACK line as a boundary reports six, and one that treats none of them as boundaries reports two. (3) The (FLASHBACK) qualifier sits in the time-of-day slot. timeOfDay resolves to DAY and timeOfDayRaw keeps 'DAY (FLASHBACK)' — dropping the qualifier loses the only signal that this scene is period, which is a costume decision, not a scheduling one. (4) Scene 1 cues BRIDIE normally and again as BRIDIE (V.O.) over the flashback beat. One roster entry, and she is physically present in the office. (5) YOUNG BRIDIE in scene 2 is a separate character from BRIDIE and must not be merged with her — same person, different casting, different costume. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. SOLICITOR'S OFFICE - DAY", "intExt": "INT", "location": "SOLICITOR'S OFFICE", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["BRIDIE", "SOLICITOR"] },
+    { "displayNumber": null, "slug": "INT. KITCHEN - DAY (FLASHBACK)", "intExt": "INT", "location": "KITCHEN", "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY (FLASHBACK)", "timeOfDayInherited": false, "omitted": false, "characters": ["FATHER", "YOUNG BRIDIE"] },
+    { "displayNumber": null, "slug": "EXT. THE HOUSE - DAY", "intExt": "EXT", "location": "THE HOUSE", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["BRIDIE"] }
+  ],
+  "mustNotSplitOn": ["FLASHBACK", "BACK TO PRESENT", "END FLASHBACK"]
+}

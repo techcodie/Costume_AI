@@ -1,0 +1,37 @@
+{
+  "notes": "Two GENUINE side-by-side dialogue columns, which no text fixture has and which is the hardest layout case in the corpus. Two speeches occupy the SAME vertical band at different x — left cue at column 8, right cue at column 38, on identical rows — and that overlap is the only thing distinguishing dual dialogue from two consecutive speeches. fdx DECLARES dual dialogue structurally, so fdx-dual-dialogue tests the reader; this is the first time it has to be INFERRED from geometry, which is what MarginProfile.isDualDialoguePresent and the column/dualGroupId pair exist for. Both speakers must appear in the scene roster: dropping the right-hand column loses a speaking character, which is precisely the failure that makes a costume director stop trusting the tool. The fixture carries substantial ORDINARY single-column material as well, and that is not padding: once dual columns are correctly excluded from the margin histogram, a document made mostly of dual dialogue has too few remaining lines to find a character margin at all. An earlier 25-line version failed exactly that way, and real scripts that use dual dialogue are not made of it. EIGHTHS: not asserted; a single short page makes the measurement uninteresting and this fixture is about columns.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "MARIA",
+        "DUBROV"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROCK BANK - NIGHT",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "OSIPOV",
+        "PETYA"
+      ]
+    }
+  ]
+}

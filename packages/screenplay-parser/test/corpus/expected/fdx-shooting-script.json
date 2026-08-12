@@ -1,0 +1,169 @@
+{
+  "notes": "Locked shooting script. Traps: (1) Scene numbers are LOCKED and non-contiguous — 10, 11, 12, 12A, 12B, 13, then a jump to 46, 47, 48, 49. The parser must read displayNumber from the Number attribute and must never renumber, resequence, or 'fix' the gap between 13 and 46. (2) Inserted scenes 12A and 12B sort between 12 and 13, not after 12B > 13 lexically and not as separate numbers 12 and A. (3) Scene 47 is 'OMITTED' — a real, numbered slot with no heading, no location and no content. It must survive as a scene, because deleting it silently breaks the locked numbering that the whole shooting schedule hangs off. Its slug is the literal word OMITTED and intExt/location/timeOfDay are all null. (4) Revision asterisks: paragraphs carry RevisionID=\"1\" against the Blue Revised set. Scenes 12A, 12B and 48 contain revised text and must come back revisionMarked; 10, 11, 12, 13, 46 and 49 must not. The revision marks must not be mistaken for content or for page furniture. (5) SceneProperties Page attributes give real pagination here (pages 1-5), unlike fdx-standard which has none — pageCount is 5. (6) 'TRAWLER SVETLANA - WHEELHOUSE' and '- DECK' and '- HOLD' are sublocations of the same vessel; 'SUBMARINE B-59' again carries an internal hyphen. (7) Scene 11 is printed CONTINUOUS and inherits NIGHT from scene 10, timeOfDayRaw \"CONTINUOUS\", timeOfDayInherited true. EXT. ROCK BANK recurs at DAWN and at DAY and the two must not collapse into one scene. (8) Physical pagination comes from the SceneProperties Page attributes: pages 1-5. The fdx prints no page numbers of its own, so printedPageStart/printedPageEnd are null throughout — unlike text-continued.txt, where the two page spaces diverge. EIGHTHS: not covered by this fixture — eighths is a sub-page measure and this source does not carry the pagination needed to verify one by hand. Hand-guessing a value would certify arithmetic nobody checked, so the field is omitted and the runner skips it.",
+  "sourceFormat": "fdx",
+  "expectedStyle": "intext",
+  "pageCount": 5,
+  "scenes": [
+    {
+      "displayNumber": "10",
+      "slug": "INT. TRAWLER SVETLANA - WHEELHOUSE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "WHEELHOUSE",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": [
+        "OSIPOV",
+        "PETYA"
+      ]
+    },
+    {
+      "displayNumber": "11",
+      "slug": "EXT. TRAWLER SVETLANA - DECK - CONTINUOUS",
+      "intExt": "EXT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "DECK",
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "CONTINUOUS",
+      "timeOfDayInherited": true,
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": []
+    },
+    {
+      "displayNumber": "12",
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 2,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": [
+        "ALEXEI",
+        "MARIA"
+      ]
+    },
+    {
+      "displayNumber": "12A",
+      "slug": "INT. WAR ROOM - MAP ALCOVE - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": "MAP ALCOVE",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 2,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": [
+        "DUBROV"
+      ]
+    },
+    {
+      "displayNumber": "12B",
+      "slug": "INT. RADIO ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 2,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": []
+    },
+    {
+      "displayNumber": "13",
+      "slug": "EXT. ROCK BANK - DAWN",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "pageStart": 3,
+      "pageEnd": 3,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": [
+        "OSIPOV"
+      ]
+    },
+    {
+      "displayNumber": "46",
+      "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "CONTROL ROOM",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "pageStart": 4,
+      "pageEnd": 4,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": [
+        "YEVGENI",
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": "47",
+      "slug": "OMITTED",
+      "intExt": null,
+      "location": null,
+      "subLocation": null,
+      "timeOfDay": null,
+      "omitted": true,
+      "pageStart": 4,
+      "pageEnd": 4,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": []
+    },
+    {
+      "displayNumber": "48",
+      "slug": "INT. TRAWLER SVETLANA - HOLD - DAY",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "HOLD",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "pageStart": 4,
+      "pageEnd": 4,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": [
+        "PETYA",
+        "OSIPOV"
+      ]
+    },
+    {
+      "displayNumber": "49",
+      "slug": "EXT. ROCK BANK - DAY",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "pageStart": 5,
+      "pageEnd": 5,
+      "printedPageStart": null,
+      "printedPageEnd": null,
+      "characters": []
+    }
+  ],
+  "mustNotSplitOn": [
+    "SMASH CUT TO:"
+  ]
+}

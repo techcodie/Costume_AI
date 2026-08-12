@@ -1,0 +1,13 @@
+{
+  "notes": "The 'custom' header style: bare all-caps location lines at the action margin, no INT/EXT, no keyword, no number, no time of day. Traps: (1) 'THE ALLOTMENT', 'THE KITCHEN' and 'THE LANE' are scene headings and the only thing that makes them headings is that they RECUR. A single all-caps line at the action margin is ambiguous; three of them, two appearing twice, at consistent intervals, with blank lines around, is a pattern. That is what style detection has to find here, and it cannot be done line by line — it needs the whole document. (2) THE_ALLOTMENT and THE KITCHEN each appear twice, so ordinal matching is required, and the pattern-detection rule that identifies them as headings depends on the same repetition. (3) intExt, timeOfDay and timeOfDayRaw are null on every scene: none of them is stated and none may be inferred. Nothing here is a relative time marker either, so nothing inherits and unresolved_relative_time must not fire. (4) Character cues are also all caps but at column 22 — the same case, a different column — so this fixture is the clearest case in the corpus of x doing the work that case cannot. (5) A parser that falls back to style 'none' on this file returns one scene instead of five and loses the location changes entirely, which for a costume breakdown is the difference between one look and five. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "custom",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "THE ALLOTMENT", "intExt": null, "location": "THE ALLOTMENT", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["WYN", "COLM"] },
+    { "displayNumber": null, "slug": "THE KITCHEN", "intExt": null, "location": "THE KITCHEN", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["COLM", "WYN"] },
+    { "displayNumber": null, "slug": "THE ALLOTMENT", "intExt": null, "location": "THE ALLOTMENT", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["WYN"] },
+    { "displayNumber": null, "slug": "THE LANE", "intExt": null, "location": "THE LANE", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["COLM", "WYN"] },
+    { "displayNumber": null, "slug": "THE KITCHEN", "intExt": null, "location": "THE KITCHEN", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": [] }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "notes": "Relative time markers in both positions they can occupy, and they behave differently in each. Traps: (1) STANDALONE: 'LATER', 'MOMENTS LATER' and 'SAME' appear alone at the action margin inside scene 1. They are secondary sluglines — they mark a time jump WITHIN a scene and must not split it. Scene 1 is one scene containing all three. (2) IN A HEADING: scene 2 is 'INT. WAR ROOM - MOMENTS LATER' and scene 3 is 'INT. WAR ROOM - LATER'. These are real boundaries, and here the two markers diverge. MOMENTS LATER is an INHERITING marker: timeOfDay resolves to NIGHT from scene 1, timeOfDayRaw keeps 'MOMENTS LATER', timeOfDayInherited is true. Bare LATER is UNRESOLVABLE: it can cross a time boundary, so timeOfDay stays null, timeOfDayRaw keeps 'LATER', timeOfDayInherited is false, and unresolved_relative_time must be raised. Treating them the same is wrong in both directions. (3) 'INT. WAR ROOM' is the location of scenes 1, 2 and 3 with three different time values, so ordinal matching cannot lean on the location alone. (4) Scene 4 has no dialogue. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "DUBROV", "MARIA"] },
+    { "displayNumber": null, "slug": "INT. WAR ROOM - MOMENTS LATER", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "MOMENTS LATER", "timeOfDayInherited": true, "omitted": false, "characters": ["MARIA"] },
+    { "displayNumber": null, "slug": "INT. WAR ROOM - LATER", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": "LATER", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI", "MARIA"] },
+    { "displayNumber": null, "slug": "EXT. ROOFTOP - DAWN", "intExt": "EXT", "location": "ROOFTOP", "subLocation": null, "timeOfDay": "DAWN", "timeOfDayRaw": "DAWN", "timeOfDayInherited": false, "omitted": false, "characters": [] }
+  ],
+  "mustNotSplitOn": ["LATER", "MOMENTS LATER", "SAME"],
+  "mustWarn": ["unresolved_relative_time"]
+}

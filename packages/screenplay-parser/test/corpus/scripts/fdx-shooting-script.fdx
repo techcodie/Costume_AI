@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+
+  <Content>
+
+    <Paragraph Number="10" Type="Scene Heading">
+      <SceneProperties Length="6/8" Page="1" Title=""/>
+      <Text>INT. TRAWLER SVETLANA - WHEELHOUSE - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Rain on glass, the wipers losing. KAPITAN OSIPOV keeps one hand on the wheel and the other flat on the chart to stop it lifting.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OSIPOV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Sixteen miles and we turn for home. Sixteen, not seventeen.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>PETYA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>You said fourteen this morning.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OSIPOV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>This morning the sea was a different shape.</Text>
+    </Paragraph>
+
+    <Paragraph Number="11" Type="Scene Heading">
+      <SceneProperties Length="3/8" Page="1" Title=""/>
+      <Text>EXT. TRAWLER SVETLANA - DECK - CONTINUOUS</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>PETYA works the winch in weather that has stopped being weather and become a policy.</Text>
+    </Paragraph>
+
+    <Paragraph Number="12" Type="Scene Heading">
+      <SceneProperties Length="1 2/8" Page="2" Title=""/>
+      <Text>INT. WAR ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>ALEXEI has the trawler's position pinned and does not like where it is.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>ALEXEI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>A fishing boat does not fish there. There is nothing on that bank but rock.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>MARIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then it is not fishing.</Text>
+    </Paragraph>
+
+    <Paragraph Number="12A" Type="Scene Heading">
+      <SceneProperties Length="4/8" Page="2" Title=""/>
+      <Text>INT. WAR ROOM - MAP ALCOVE - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text RevisionID="1">DUBROV has taken the alcove and the only working lamp. He is reading the same page he was reading an hour ago.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text RevisionID="1">DUBROV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text RevisionID="1">Whoever put a trawler on that bank did it knowing we would count the days before we asked why.</Text>
+    </Paragraph>
+
+    <Paragraph Number="12B" Type="Scene Heading">
+      <SceneProperties Length="2/8" Page="2" Title=""/>
+      <Text RevisionID="1">INT. RADIO ROOM - NIGHT</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text RevisionID="1">SERGEI writes down a bearing, looks at it, and writes it down again on a second sheet in case the first one is taken from him.</Text>
+    </Paragraph>
+
+    <Paragraph Number="13" Type="Scene Heading">
+      <SceneProperties Length="7/8" Page="3" Title=""/>
+      <Text>EXT. ROCK BANK - DAWN</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>Grey on grey. The trawler sits at anchor over water far too deep for the nets she is carrying.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OSIPOV</Text>
+    </Paragraph>
+    <Paragraph Type="Parenthetical">
+      <Text>(into the handset)</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Svetlana to shore. We are where you said. There is nothing here.</Text>
+    </Paragraph>
+
+    <Paragraph Number="46" Type="Scene Heading">
+      <SceneProperties Length="5/8" Page="4" Title=""/>
+      <Text>INT. SUBMARINE B-59 - CONTROL ROOM - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>VIKTORIA reads the intercept twice and hands it back without comment, which is how YEVGENI knows it is bad.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>YEVGENI</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>The trawler is directly above us.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>VIKTORIA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Then she has been above us for two days and told nobody.</Text>
+    </Paragraph>
+
+    <Paragraph Number="47" Type="Scene Heading">
+      <SceneProperties Length="0" Page="4" Title=""/>
+      <Text>OMITTED</Text>
+    </Paragraph>
+
+    <Paragraph Number="48" Type="Scene Heading">
+      <SceneProperties Length="1 1/8" Page="4" Title=""/>
+      <Text>INT. TRAWLER SVETLANA - HOLD - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text RevisionID="1">Ice, empty crates, and against the far bulkhead a steel case bolted to the frames. PETYA has found it and cannot stop looking at it.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>PETYA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Kapitan. What are we carrying.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OSIPOV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text RevisionID="1">Fish.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>PETYA</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text>Kapitan.</Text>
+    </Paragraph>
+    <Paragraph Type="Character">
+      <Text>OSIPOV</Text>
+    </Paragraph>
+    <Paragraph Type="Dialogue">
+      <Text RevisionID="1">Fish, Petya. Go up on deck and catch some so it stays true.</Text>
+    </Paragraph>
+    <Paragraph Type="Transition">
+      <Text>SMASH CUT TO:</Text>
+    </Paragraph>
+
+    <Paragraph Number="49" Type="Scene Heading">
+      <SceneProperties Length="6/8" Page="5" Title=""/>
+      <Text>EXT. ROCK BANK - DAY</Text>
+    </Paragraph>
+    <Paragraph Type="Action">
+      <Text>The sea lifts once, from underneath, the way it does when something very large has changed its mind about depth.</Text>
+    </Paragraph>
+
+  </Content>
+
+  <Revisions ActiveSet="1" Location="Right" RevisionMode="Yes" ShowAllMarks="No" ShowAllSets="No">
+    <Revision Color="#FFFFBFBFFFFF" FullSet="No" ID="1" Mark="*" Name="Blue Revised" PageColor="#FFFFBFBFFFFF" Style=""/>
+  </Revisions>
+
+</FinalDraft>

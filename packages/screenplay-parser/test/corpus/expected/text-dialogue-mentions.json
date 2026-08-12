@@ -1,0 +1,22 @@
+{
+  "notes": "Slugline-shaped text everywhere except in sluglines. Five scenes; anything more is a false positive. Traps: (1) A WITNESS quotes a slugline inside dialogue: '\"int. the house was cold and the / door was open.\" Those words.' It is lowercase and sits at the dialogue margin, so column alone rules it out — but a content-first rule that greps for 'int.' splits here. (2) Scene 1's action opens 'EXTERIOR shots were discussed at the briefing and then', at the action margin, first word all caps, first line of the scene. That is the exact shape of a slugline in a custom-header script. (3) Scene 4's action opens 'INTERIOR decoration was never this family's concern.' — same trap, and note INTERIOR/EXTERIOR are legitimate slugline keywords in some house styles, so this cannot be fixed by adding them to a keyword list. (4) A CHARACTER IS NAMED INT. The cue 'INT' appears alone at the character margin in scenes 2, 3 and 4, and inside dialogue as 'INT. Stay by the car.' — a cue that is also a slugline prefix, spoken by another character, at the dialogue margin. Both are guarded separately in mustNotSplitOn: the bare 'INT' entry covers the three cue lines, 'INT. Stay by the car.' covers the dialogue line, because normalizing the latter strips its trailing period and it would never have matched the former. (5) HALLORAN reads a slugline aloud verbatim in scene 4: 'Page one. \"EXT. THE HOUSE - / NIGHT. Cold, as advertised.\"' — uppercase, quoted, at the dialogue margin, and textually identical to scene 3's real heading. Slug text alone cannot tell them apart. (6) 'Dissolve to me not answering' is dialogue that begins with a transition keyword. (7) INT. THE HOUSE - NIGHT and EXT. THE HOUSE - NIGHT are both real scenes, so a parser cannot suppress 'THE HOUSE' wholesale. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. INTERVIEW ROOM - NIGHT", "intExt": "INT", "location": "INTERVIEW ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["HALLORAN", "WITNESS"] },
+    { "displayNumber": null, "slug": "INT. HALLORAN'S CAR - NIGHT", "intExt": "INT", "location": "HALLORAN'S CAR", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["INT", "HALLORAN"] },
+    { "displayNumber": null, "slug": "EXT. THE HOUSE - NIGHT", "intExt": "EXT", "location": "THE HOUSE", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["HALLORAN", "INT"] },
+    { "displayNumber": null, "slug": "INT. THE HOUSE - NIGHT", "intExt": "INT", "location": "THE HOUSE", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["HALLORAN", "INT"] },
+    { "displayNumber": null, "slug": "INT. INTERVIEW ROOM - DAY", "intExt": "INT", "location": "INTERVIEW ROOM", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["THE KILLER", "HALLORAN"] }
+  ],
+  "mustNotSplitOn": [
+    "EXTERIOR shots were discussed at the briefing and then",
+    "INTERIOR decoration was never this family's concern.",
+    "\"int. the house was cold and the",
+    "Page one. \"EXT. THE HOUSE -",
+    "INT",
+    "INT. Stay by the car.",
+    "Dissolve to me not answering"
+  ]
+}

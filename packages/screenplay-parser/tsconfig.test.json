@@ -1,0 +1,12 @@
+{
+  // The build tsconfig has rootDir "src" and cannot see test/. Without this,
+  // the corpus harness — several hundred lines of scoring logic — would never
+  // be typechecked at all.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src", "test"]
+}

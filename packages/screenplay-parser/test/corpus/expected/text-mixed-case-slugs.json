@@ -1,0 +1,13 @@
+{
+  "notes": "Sluglines in title case, which is what comes out of Word templates and writers who never turned caps lock on. Traps: (1) 'Int. War Room - Night' is a scene heading. Four of the five headings here are title case and only one, 'INT. RADIO ROOM - NIGHT', is shift-locked, so all-caps cannot be a REQUIREMENT for a slugline — at most a confidence bonus. A parser that demands caps finds one scene out of five. (2) The character cues ARE all caps at column 22, so within this document case actually separates cues from headings in the opposite direction from usual: the caps lines are dialogue cues and the mixed-case lines are headings. Any rule that ranks 'is all caps' above 'is at the action margin' inverts the whole file. (3) Scene.slug preserves what was printed — 'Int. War Room - Night', not uppercased — while location and timeOfDay are normalized to 'WAR ROOM' and 'NIGHT'. Preserving the printed form matters because a breakdown that silently shouts back at the writer looks like a different document. (4) Character names appear in the action in title case too ('Alexei has been here since four'), and must not be picked up as cues. (5) Scene 5 has no dialogue. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "Int. War Room - Night", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["ALEXEI", "SERGEI"] },
+    { "displayNumber": null, "slug": "Ext. Kremlin Courtyard - Night", "intExt": "EXT", "location": "KREMLIN COURTYARD", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["DUBROV"] },
+    { "displayNumber": null, "slug": "Int. Analysis Bay - Day", "intExt": "INT", "location": "ANALYSIS BAY", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["MARIA"] },
+    { "displayNumber": null, "slug": "INT. RADIO ROOM - NIGHT", "intExt": "INT", "location": "RADIO ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["SERGEI"] },
+    { "displayNumber": null, "slug": "Ext. Murmansk Harbour - Dawn", "intExt": "EXT", "location": "MURMANSK HARBOUR", "subLocation": null, "timeOfDay": "DAWN", "omitted": false, "characters": [] }
+  ]
+}

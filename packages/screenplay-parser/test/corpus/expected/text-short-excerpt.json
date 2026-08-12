@@ -1,0 +1,10 @@
+{
+  "notes": "A two-page excerpt, which is what users actually upload — a single sequence pulled out of a draft, not a whole screenplay. THE TRAP: 'INT. WAR ROOM - NIGHT' is the first content line on BOTH pages, sitting inside the top page edge, and it is textually identical on both. A repetition rule that treats 'appears at a page edge on >= 40% of pages' as furniture marks it furniture on a two-page file, because 40% of two pages rounds down to one occurrence and both occurrences clear it trivially. That destroys BOTH scenes and returns an empty breakdown for a document that plainly has two. Repetition needs enough pages to be evidence: below three pages the repetition rule is switched off entirely and only the known furniture vocabulary applies, so the page numbers 12 and 13 are still furniture while the headings survive. (2) The two scenes have identical slugs, so ordinal matching is required to tell them apart — and the ordinal is the ONLY thing that can. (3) Printed page numbers are 12 and 13 while the physical indices are 1 and 2, the same two-space split as text-continued.txt but with no CONTINUED: furniture to help. (4) There is no form feed, so pagination comes from the page-number lines alone. EIGHTHS: not covered — the page breaks are known but line height and page depth are not, so a by-hand eighths figure would be a guess.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayInherited": false, "omitted": false, "pageStart": 1, "pageEnd": 1, "printedPageStart": "12", "printedPageEnd": "12", "characters": ["ALEXEI", "SERGEI"] },
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayInherited": false, "omitted": false, "pageStart": 2, "pageEnd": 2, "printedPageStart": "13", "printedPageEnd": "13", "characters": ["ALEXEI", "SERGEI"] }
+  ]
+}

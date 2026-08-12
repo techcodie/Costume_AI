@@ -1,0 +1,12 @@
+{
+  "notes": "A template that prints (MORE) at the CHARACTER margin rather than centred, which real production templates do. Without the (MORE)/(CONT'D) merge the marker is not furniture, so it classifies as a character cue on the strength of its column alone and lands inside the scene body. (1) The observable consequence is body contamination, not a phantom character: parseCue strips the parentheses and is left with an empty name, so the roster is unchanged either way. The roster is also unaffected by the merge in general, because characters are deduplicated by normalized name and DUBROV appears on both sides of the break regardless. That is why this fixture asserts mustNotAppearInBody rather than a roster difference — an earlier plan to catch a phantom MORE character would not have caught anything. Scene body is what a costume director reads and what later goes to the model, so furniture in it is a product defect. (2) 'DUBROV (CONT'D)' resumes one speech across the page break: one speaking appearance, not two, and the roster lists DUBROV once. (3) The scene spans printed pages 41-42, physical pages 1-2 — the two page spaces diverge as in text-continued.txt. (4) 'CONTINUED:' and '(CONTINUED)' are caught by the content vocabulary, not by repetition, since two pages is below the repetition threshold. EIGHTHS: not covered — page breaks are measured, line height and page depth are not.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayInherited": false, "omitted": false, "pageStart": 1, "pageEnd": 2, "printedPageStart": "41", "printedPageEnd": "42", "characters": ["DUBROV", "MARIA"] },
+    { "displayNumber": null, "slug": "INT. RADIO ROOM - NIGHT", "intExt": "INT", "location": "RADIO ROOM", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayInherited": false, "omitted": false, "pageStart": 2, "pageEnd": 2, "printedPageStart": "42", "printedPageEnd": "42", "characters": ["SERGEI"] }
+  ],
+  "mustNotSplitOn": ["CONTINUED:", "(CONTINUED)", "(MORE)", "DUBROV (CONT'D)"],
+  "mustNotAppearInBody": ["(MORE)", "(CONTINUED)", "CONTINUED:"]
+}

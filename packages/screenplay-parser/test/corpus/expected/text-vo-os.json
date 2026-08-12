@@ -1,0 +1,47 @@
+{
+  "notes": "Every cue extension the parser has to distinguish, and the distinction is a costume decision, not a formatting one. PRESENCE RULES applied here: (V.O.) voice-over — heard, never on screen, physicallyPresent false. (O.S.) off-screen — in the location, out of frame, physicallyPresent TRUE; they still need a costume. (O.C.) off-camera — same as O.S., present. (FILTERED) — the far end of a phone or radio link, physicallyPresent false. (INTO PHONE) — a direction to the character we can see, not an extension at all: present and speaking. (CONT'D) — the same speaker resuming, one roster entry not two. Traps: (1) Scene 1: MARIA is V.O.-only, SERGEI is in the room. A flat string list cannot express that difference, which is why this fixture needs the object form — 'MARIA' as a bare string would assert she is physically present and put a costume on someone who is never seen. (2) Scene 2 puts DUBROV (O.S.) shouting from the corridor — present — in the same scene as VIKTORIA (FILTERED) on the radio — not present. Same scene, same all-caps cue shape, opposite answers. (3) Scene 3 inverts scene 2: VIKTORIA is on the pier saying '(into phone)' and is present; ALEXEI is the (FILTERED) voice and is not; YEVGENI (O.C.) is four paces away and IS. Three characters, three extensions, and the naive rule 'parenthetical after a cue means absent' gets two of the three wrong. (4) Scene 4 has VIKTORIA then VIKTORIA (CONT'D) with no page break between them — one character, one entry, and lineCount must not double-count. (5) Scene 5 has exactly one cue, NARRATOR (V.O.), who is not a person in the scene at all; MARIA is named in the action but has no cue and must NOT appear in the character list. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null, "slug": "INT. RADIO ROOM - NIGHT", "intExt": "INT",
+      "location": "RADIO ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false,
+      "characters": [
+        { "name": "MARIA", "speaking": true, "physicallyPresent": false },
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT",
+      "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false,
+      "characters": [
+        "DUBROV",
+        "ALEXEI",
+        { "name": "VIKTORIA", "speaking": true, "physicallyPresent": false }
+      ]
+    },
+    {
+      "displayNumber": null, "slug": "EXT. MURMANSK PIER - DAWN", "intExt": "EXT",
+      "location": "MURMANSK PIER", "subLocation": null, "timeOfDay": "DAWN", "omitted": false,
+      "characters": [
+        "VIKTORIA",
+        { "name": "ALEXEI", "speaking": true, "physicallyPresent": false },
+        "YEVGENI"
+      ]
+    },
+    {
+      "displayNumber": null, "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY", "intExt": "INT",
+      "location": "SUBMARINE B-59", "subLocation": "CONTROL ROOM", "timeOfDay": "DAY", "omitted": false,
+      "characters": ["VIKTORIA", "YEVGENI"]
+    },
+    {
+      "displayNumber": null, "slug": "INT. ANALYSIS BAY - NIGHT", "intExt": "INT",
+      "location": "ANALYSIS BAY", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false,
+      "characters": [
+        { "name": "NARRATOR", "speaking": true, "physicallyPresent": false }
+      ]
+    }
+  ],
+  "mustNotSplitOn": ["VIKTORIA (CONT'D)"]
+}

@@ -1,0 +1,91 @@
+{
+  "notes": "Three- and four-part sluglines plus a hyphenated proper noun. Traps: (1) 'NIZAMUDDIN-BASTI CLINIC' contains a hyphen with no spaces around it, inside the LOCATION segment of a heading whose segments are themselves separated by ' - '. Splitting on '-' rather than on ' - ' shreds it into 'NIZAMUDDIN' and 'BASTI CLINIC' and produces a location that does not exist. (2) FOUR-PART HEADINGS: 'INT. NIZAMUDDIN-BASTI CLINIC - DISPENSARY - STORE - NIGHT' and 'INT. STATE HOSPITAL - ADMINISTRATION - THIRD FLOOR - DAY' have three segments before the time. locationParts is the authoritative form and carries the segments in order: ['STATE HOSPITAL', 'ADMINISTRATION', 'THIRD FLOOR']. Grouping every scene at STATE HOSPITAL is how a breakdown is scheduled and how costume continuity is tracked, and a rejoined string cannot be re-split reliably — trap (1) on this very fixture is a segment containing its own hyphen. location and subLocation are DERIVED from it: location is the FIRST segment, subLocation is everything between it and the time, rejoined with ' - ', so subLocation is 'DISPENSARY - STORE' and 'ADMINISTRATION - THIRD FLOOR'. Taking only the last pre-time segment loses DISPENSARY and puts two different rooms under the same STORE. (3) The time of day is always the LAST segment, never the second, so a parser that takes segment[2] as the time reads 'STORE' as a time of day. (4) Scenes 1 and 5 are the same location and sublocation at NIGHT and DAWN. (5) 'DR. SAHAY' carries a period inside the cue and normalizes to DR SAHAY. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "WAITING ROOM"
+      ],
+      "subLocation": "WAITING ROOM",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "DR. SAHAY"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. NIZAMUDDIN-BASTI CLINIC - DISPENSARY - STORE - NIGHT",
+      "intExt": "INT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "DISPENSARY",
+        "STORE"
+      ],
+      "subLocation": "DISPENSARY - STORE",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "FARIDA",
+        "DR. SAHAY"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. NIZAMUDDIN-BASTI CLINIC - REAR YARD - NIGHT",
+      "intExt": "EXT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "REAR YARD"
+      ],
+      "subLocation": "REAR YARD",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "DR. SAHAY",
+        "FARIDA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. STATE HOSPITAL - ADMINISTRATION - THIRD FLOOR - DAY",
+      "intExt": "INT",
+      "location": "STATE HOSPITAL",
+      "locationParts": [
+        "STATE HOSPITAL",
+        "ADMINISTRATION",
+        "THIRD FLOOR"
+      ],
+      "subLocation": "ADMINISTRATION - THIRD FLOOR",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "THE ADMINISTRATOR",
+        "DR. SAHAY"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - DAWN",
+      "intExt": "INT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "WAITING ROOM"
+      ],
+      "subLocation": "WAITING ROOM",
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": []
+    }
+  ]
+}

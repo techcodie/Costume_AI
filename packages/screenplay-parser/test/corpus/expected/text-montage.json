@@ -1,0 +1,20 @@
+{
+  "notes": "A montage with lettered beats. THE TRAP: 'MONTAGE - THE LONG WINTER' is ONE scene containing four beats, not four scenes and not five. Each beat line — 'A) EXT. HARBOUR - DAWN', 'B) INT. FACTORY FLOOR - DAY', 'C) EXT. TRAIN YARD - DUSK', 'D) INT. WAR ROOM - NIGHT' — is all caps, sits at the action margin, and contains a literal INT./EXT. plus a dash plus a time of day. Every single one will fire the intext slugline rule unless the parser recognises that it is inside a montage. Getting this wrong inflates the scene count by four and, worse, splits one costume continuity unit into four separate ones. Secondary traps: (1) The 'A)' prefix means the line does not START with INT/EXT, which is the cheapest available discriminator. (2) The beat bodies are indented three spaces relative to the beat labels — a real formatting signal that these are subordinate. (3) 'END MONTAGE' closes the block and is not a scene either. (4) 'D) INT. WAR ROOM - NIGHT' inside the montage is textually identical to the real scene heading 'INT. WAR ROOM - NIGHT' that follows it — so slug-based matching alone cannot tell the beat from the genuine scene, only position can. (5) The montage header itself has no INT/EXT and no time of day: intExt is null, location is the montage title. Its sceneKind is 'montage', not 'standard': it is scheduled as one unit but spans a harbour at dawn, a factory in daylight, a train yard at dusk and the war room at night, which for a costume breakdown means four looks inside one scene. (6) Scene 4 is cued 'VIKTORIA (V.O.)' with no other cue in the scene — she speaks but is NOT physically present and must not generate a costume. (7) Scene 5 has no dialogue. EIGHTHS: not covered by this fixture — eighths is a sub-page measure and this source does not carry the pagination needed to verify one by hand. Hand-guessing a value would certify arithmetic nobody checked, so the field is omitted and the runner skips it.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. ANALYSIS BAY - NIGHT", "intExt": "INT", "location": "ANALYSIS BAY", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["MARIA"] },
+    { "displayNumber": null, "slug": "MONTAGE - THE LONG WINTER", "intExt": null, "location": "THE LONG WINTER", "subLocation": null, "timeOfDay": null, "sceneKind": "montage", "omitted": false, "characters": [] },
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["ALEXEI", "DUBROV"] },
+    { "displayNumber": null, "slug": "EXT. ROCK BANK - DAWN", "intExt": "EXT", "location": "ROCK BANK", "subLocation": null, "timeOfDay": "DAWN", "omitted": false, "characters": [{ "name": "VIKTORIA", "physicallyPresent": false }] },
+    { "displayNumber": null, "slug": "INT. RADIO ROOM - DAY", "intExt": "INT", "location": "RADIO ROOM", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": [] }
+  ],
+  "mustNotSplitOn": [
+    "A) EXT. HARBOUR - DAWN",
+    "B) INT. FACTORY FLOOR - DAY",
+    "C) EXT. TRAIN YARD - DUSK",
+    "D) INT. WAR ROOM - NIGHT",
+    "END MONTAGE"
+  ]
+}

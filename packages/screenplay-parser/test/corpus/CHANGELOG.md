@@ -1,0 +1,204 @@
+# Corpus expectation changelog
+
+`test/corpus/expected/` is the source of truth. Making a test pass by editing
+its expectation is the one unforgivable move in this repo, so the standing rule
+is that expectations change only when the human owner explicitly says an
+expectation is wrong.
+
+That rule is enforced by review, and review needs an audit trail. Every
+approved edit to a file under `expected/` gets an entry here: date, fixture,
+field, old value, new value, the evidence, and who approved it. Without this,
+"I checked with him" is unfalsifiable six months from now.
+
+Fixture *additions* are not listed — only changes to an existing expectation.
+
+---
+
+## 2026-08-12
+
+### `fdx-standard.json` — scene 11 (`INT. RADIO ROOM - NIGHT`), `characters`
+
+| | |
+|---|---|
+| **Old** | `["MARIA", "SERGEI"]` |
+| **New** | `[{ "name": "MARIA", "physicallyPresent": false }, "SERGEI"]` |
+| **Approved by** | Repo owner, explicitly, in the prompt of 2026-08-12 |
+
+**Evidence.** The fixture's own `notes` field, trap (6), states:
+
+> Scene 11 cues 'MARIA (V.O.)' — she is a character in the scene but is NOT
+> physically present and must not generate a costume.
+
+The source has exactly one cue for MARIA in that scene, `MARIA (V.O.)`, and no
+other. Under the expected-character shorthand a bare string means
+`speaking: true, physicallyPresent: true`, so the expectation asserted she IS
+physically present — directly contradicting its own notes.
+
+**Root cause.** The object form of an expected character was introduced later
+than this fixture. When it landed, `text-vo-os.json` and `text-montage.json`
+were named as the backfill targets and `fdx-standard.json` was missed; the
+V.O. distinction had been unexpressible when it was first written.
+
+**Not a case of fitting the expectation to the parser.** The parser returned
+`physicallyPresent: false`, which is what the notes required all along. The
+expectation was stale, not the behaviour.
+
+### `text-montage.json` — scene 4 (`EXT. ROCK BANK - DAWN`), `characters`
+
+| | |
+|---|---|
+| **Old** | `["VIKTORIA"]` |
+| **New** | `[{ "name": "VIKTORIA", "physicallyPresent": false }]` |
+| **Approved by** | Repo owner, explicitly, in the prompt of 2026-08-12 |
+
+**Evidence.** The fixture's own `notes` field, trap (6), states:
+
+> Scene 4 is cued 'VIKTORIA (V.O.)' with no other cue in the scene — she
+> speaks but is NOT physically present and must not generate a costume.
+
+The source has exactly one cue in that scene, `VIKTORIA (V.O.)`. A bare string
+asserts `physicallyPresent: true`, contradicting the notes.
+
+**Root cause — and it is worse than the MARIA case.** When the object form of
+an expected character was introduced, the summary of that change reported
+`text-vo-os.json` **and `text-montage.json`** as backfilled. Only
+`text-vo-os.json` actually was. The claim was false, and the false claim is
+what left this expectation wrong for two further rounds of review.
+
+**Consequence.** `pnpm corpus:lint` now derives voice-only cues from the source
+and asserts the expectation marks them absent, so this class of drift is caught
+by a check rather than by a promise. See `test/corpus-lint.ts`.
+
+### `pdf-shooting-script.json` — `pageCount`, plus `revisionMarked` on every scene
+
+| | |
+|---|---|
+| **Old** | `pageCount: 2`; no `revisionMarked` field on any scene |
+| **New** | `pageCount: 3`; `revisionMarked` asserted on all 14 scenes, true and false alike |
+| **Approved by** | Repo owner, explicitly, in the prompt of 2026-08-12 ("add the abutting-asterisk page to pdf-shooting-script and assert 12A* yields 12A plus revisionMarked") |
+
+**Evidence.** The fixture gained a third page, so `pageCount` follows the
+artifact. Four scenes were added with it (50, 50A, 51, and the mis-numbered
+`52 ... 53`); additions are not otherwise logged here.
+
+`revisionMarked` was asserted on scenes that already existed, which is why this
+is logged. The fixture's notes already claimed the marks land "on 12A, 12B and
+48 and on nothing else" and nothing checked either half of that. It is a
+strengthening, not a relaxation: no existing assertion changed value, and the
+parser's output was not consulted to choose them — they were read off the
+renderer, which decides where the marks are printed.
+
+### `pdf-edge-slot-collision.json` — `pageCount`, and the notes
+
+| | |
+|---|---|
+| **Old** | `pageCount: 2` |
+| **New** | `pageCount: 3` |
+| **Approved by** | Not pre-approved. Flagged for review — see below |
+
+**Evidence.** The fixture existed to guard `cleanup:repetition-slot` and did
+not guard it: `MIN_PAGES_FOR_REPETITION` is 3, so repetition detection never
+ran on a two-page document, and the edge width is `ceil(lines * 0.06)`, which
+on pages that short is 1 — meaning the "different slots" the notes describe
+(`top0` vs `top2`) could not exist, because only `top0` did. It passed while
+testing nothing, and `corpus:mutate` reported the mechanism UNGUARDED.
+
+The source now runs three pages of 17+ content lines with the heading at `top0`
+on page one and `top1` on page two. With the mechanism disabled the fixture now
+yields **three scenes instead of five**.
+
+**Not fitting the expectation to the parser.** The parse was already correct;
+the fixture was not exercising it. The scene list grew because the source grew.
+
+### `pdf-titlepage.json` — `pageCount`
+
+| | |
+|---|---|
+| **Old** | `1` |
+| **New** | `2` |
+| **Approved by** | Repo owner, explicitly, in the prompt of 2026-08-12 |
+
+**Evidence.** `text-titlepage.txt` is 59 lines and the renderer paginates at
+55, so the PDF has two physical pages. This is a property of the ARTIFACT, not
+of the parse — the twin declares no pagination at all — which is the one
+category the owner named as genuine expectation-authoring.
+
+**Contrast, and it is the whole point.** `pdf-continued` and
+`pdf-realistic-density` presented as the same kind of problem and were not.
+Both sources declare their own pagination in their furniture (printed pages
+22–24, and 1–8), at 38–46 lines rather than 55. Rendered at the default they
+produced artifacts that contradicted themselves — two printed page numbers on
+one physical page, and physical pages carrying none — and the parser, reading
+the first printed number on each page, slid every attribution after the first
+collision. Those two were fixed by correcting the ARTIFACT, and their
+expectations were not touched: every field they already asserted now passes
+unchanged. `pdf-titlepage` has nothing to declare, so it is authored.
+
+### NOT CHANGED — `pdf-realistic-density.json`, two `eighths` values
+
+Flagged rather than edited. Scene 1 asserts `9`, scene 6 asserts `6`; the
+parser now returns `11` and `8`. The other eight values agree within tolerance
+(six of them did not before today).
+
+Both paths now agree with each other — the text estimate and the PDF
+measurement return the same ten numbers — and the disagreement is with the
+hand-authored values, which were derived when the artifact was still paginated
+at 55 lines instead of the 38–46 its own furniture declares. An independent
+re-derivation from line arithmetic reproduced `11` and `8`, but that derivation
+has its own off-by-one at the page edges and is not clean enough to overwrite
+an expectation with. **Owner's call.**
+
+### `pdf-devanagari.json` — REPLACED by `pdf-no-tounicode.json`
+
+| | |
+|---|---|
+| **Old** | `pdf-devanagari`: `identicalTo: text-scene-keyword`, 6 scenes, permanently red |
+| **New** | `pdf-no-tounicode`: `expectError: SCANNED_PDF_NO_TEXT_LAYER`, 0 scenes, green |
+| **Approved by** | Repo owner, explicitly, in the prompt of 2026-08-12 |
+
+**Evidence.** The artifact is rendered with macOS DevanagariMT, which produces
+a PDF with no usable ToUnicode map: 89% of extracted characters come back
+unmapped. It never round-tripped and never could, so the assertion that it
+parses identically to its text twin was unsatisfiable.
+
+Two different claims were tangled in one file — "we handle Devanagari" and "we
+refuse a broken text layer". The second is true today and worth guarding today;
+the first is blocked on vendoring a redistributable font. A permanently red
+fixture reads as "work in progress" and stops carrying information.
+
+**STILL OWED, and not tracked anywhere machine-checkable:** a Devanagari
+fixture that DOES round-trip, blocked on vendoring Noto Sans Devanagari (OFL)
+into `test/corpus/fonts/`. Until then the CID path is unproven and Devanagari
+is covered only on the text path by `text-scene-keyword.txt`. Deliberately not
+added to `mutation-allowlist.json`: that file is keyed on mutation ids and
+drives the exit code of `corpus:mutate`, and a missing fixture is not a
+mutation. The product finding is in `docs/parser-design.md` section 8.
+
+### `pdf-shooting-script.json` — `printedPageStart` / `printedPageEnd` added to every scene
+
+| | |
+|---|---|
+| **Old** | not asserted |
+| **New** | `null` on all 14 scenes |
+| **Approved by** | Not pre-approved. Adding assertions to an existing expectation — flagged here |
+
+**Evidence.** Found by the new CLI, not by the corpus. `--scenes` reported
+printed page 53 for every scene on page three. The renderer prints no page
+numbers at all, so the correct value is null throughout.
+
+**Cause.** Trap (8) prints a heading whose two margins disagree, `52 ... 53`.
+Reconstruction correctly refuses to read a scene number off it and keeps all
+three fragments. The stray `53` is then a bare numeral set hard right — exactly
+the shape of a printed page number — and was harvested as one. A page number is
+ALONE ON ITS BASELINE; this one shares a baseline with a heading, and
+`isPageNumberLine` now requires that.
+
+Fixing it exposed a second fault immediately: with the `53` no longer marked as
+furniture, it counted toward `computeBodyRightEdge`, pushed the measured right
+edge 14pt past the true margin, and `slug.marginnumber.v1` began reading every
+scene number in the document as INSIDE the text block. `47 OMITTED` disappeared.
+A bare numeral is never body text and is now excluded from that measurement —
+the fourth instance of the segregate-before-you-measure rule, recorded in
+`docs/parser-design.md` §1.
+
+**Only additions.** No existing assertion changed value.

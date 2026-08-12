@@ -1,0 +1,64 @@
+{
+  "notes": "AN EXPORTER THAT ORPHANS THE LAST WORD OF EVERY WRAPPED LINE. Anonymised from a real 124-page script; every character and location is invented and the GEOMETRY is copied exactly, because the geometry is the bug and the words are not.\n\nWHAT IT COST. The parser returned ONE scene for 124 pages. The exporter emits each wrapped body line's final word alone on the NEXT baseline at the frame's left edge (x 101.2), ~88pt left of the real body margin (x 189.3). Those orphans formed a peak of 320 single words averaging four characters. Action was assigned to the LEFTMOST peak unconditionally, so the phantom took the role, all 84 scene headings then failed atActionMargin, slug.intext.v1 produced ZERO candidates, style profiling fell through to 'none', and the whole-document fallback emitted one scene.\n\nGEOMETRY REPRODUCED EXACTLY, and none of it is the US Letter / Courier 12 this corpus is otherwise built on: A4 at 595.92 x 842.88pt, 9.75pt type on 17.25pt leading, body margin 189.3, dialogue 249, parenthetical 276, character 318, orphan column 101.2, first baseline 68.2. The orphan-to-body-line ratio is ~0.43, matching the source. `CUT TO:` is split across two baselines the way the source splits it — `CUT` flush right at 500.4, then `TO:` alone at 101.2 on the line below — which matters because those `TO:` lines sit in the phantom column and are NOT orphan-wrap-shaped, so they are what a purity ratio over that column trips on.\n\nWHAT IT GUARDS, and honestly: TWO mechanisms, which MASK EACH OTHER under one-at-a-time mutation. Disable margins:action-prose-rank alone and this still parses; disable margins:orphan-segregation alone and it still parses; disable BOTH and it collapses to one scene at action x=102. They are independent defences against the same failure, which is deliberate, and it is the same redundancy the montage guards have. See the allowlist for the fixtures that would isolate each.\n\nNOT ATTEMPTED: rejoining the orphans to the lines they came from. It would be guessing, it changes no boundary and no character, and the only consumer that would notice is scene body text going to a model later, where a stray line break is harmless.\n\nEIGHTHS: not asserted. The leading and page size are unlike anything else here and the hand-derivation is not worth the confidence it would imply.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "EXT. HARBOUR ROAD - NIGHT",
+      "intExt": "EXT",
+      "location": "HARBOUR ROAD",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "MARLOWE"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. HARBOUR OFFICE - NIGHT",
+      "intExt": "INT",
+      "location": "HARBOUR OFFICE",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "TEALE",
+        "MARLOWE"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. SEA WALL - DAWN",
+      "intExt": "EXT",
+      "location": "SEA WALL",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "TEALE"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. HARBOUR OFFICE - DAY",
+      "intExt": "INT",
+      "location": "HARBOUR OFFICE",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "MARLOWE"
+      ]
+    }
+  ],
+  "mustNotSplitOn": [
+    "CUT"
+  ]
+}

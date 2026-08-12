@@ -1,0 +1,221 @@
+{
+  "notes": "Three forms of NDA watermark, all of them TEXT in the PDF rather than images. It renders text-standard.txt through a PDF pathology, so its correct output is BY CONSTRUCTION whatever the text twin produces. identicalTo asserts that directly: the runner parses both and deep-compares every scene field and the whole character roster, not a summary. Four hand-written copies of one expectation would drift apart silently — each would still pass on its own — and would compare only the fields they happened to list. GUARDS: pre-production scripts under NDA are almost always watermarked, and a diagonal 'CONFIDENTIAL' set across the body clusters into whichever body line its baseline lands nearest, corrupting that line's text, x and xEnd, and forming its own column in the margin histogram. Removal therefore runs BEFORE line reconstruction. Detection is by GEOMETRY, not a keyword list: the words vary — a distributor, a recipient, a serial number — and a list only catches the ones we imagined. Signals: a run at an angle other than the page's dominant one; a run far larger than the modal body size; a wide run that is also oversized; and a run set SMALLER than the body, which is what catches the recipient footer. TWO POSITION-BASED APPROACHES FAILED FIRST, and both failed the same way, because a scene heading at the foot of a page is geometrically indistinguishable from a one-line footer. (a) 'isolated line at a page edge' deleted INT. ANALYSIS BAY - DAY, a real heading with two blank lines above it at the foot of page one. (b) 'below the one-inch bottom margin' deleted the last body line of every full page, because a 55-line page puts its last baseline at 727pt and the margin starts at 720. Font size is what actually separates them: a screenplay is monospaced 12pt throughout and footers are set smaller. KNOWN LIMIT, recorded here as well as in the module: a footer set at exactly body size is not caught, and cannot be by this route — repetition would catch it, and a per-page recipient name defeats repetition by design. A THIRD bug fell out of this fixture: the repetition rule marked 'INT. WAR ROOM - NIGHT' as a running header because it recurred near the top of two pages out of four, so repetition is now keyed on (text, SLOT) — a running header occupies a fixed slot on every page, a recurring heading lands wherever pagination puts it. EIGHTHS: excepted.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 4,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RADIO ROOM - CONTINUOUS",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "CONTINUOUS",
+      "timeOfDayInherited": true,
+      "omitted": false,
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. MURMANSK HARBOUR - DAWN",
+      "intExt": "EXT",
+      "location": "MURMANSK HARBOUR",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "CONTROL ROOM",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "YEVGENI",
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. ANALYSIS BAY - DAY",
+      "intExt": "INT",
+      "location": "ANALYSIS BAY",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "MARIA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROCK BANK - DAY",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. TRAWLER SVETLANA - WHEELHOUSE - NIGHT",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "WHEELHOUSE",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "OSIPOV",
+        "PETYA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - DAY",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "DUBROV",
+        "MARIA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROOFTOP - DUSK",
+      "intExt": "EXT",
+      "location": "ROOFTOP",
+      "subLocation": null,
+      "timeOfDay": "DUSK",
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "MARIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SUBMARINE B-59 - TORPEDO ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "TORPEDO ROOM",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "YEVGENI",
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. TRAWLER SVETLANA - HOLD - DAY",
+      "intExt": "INT",
+      "location": "TRAWLER SVETLANA",
+      "subLocation": "HOLD",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "PETYA",
+        "OSIPOV"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "SERGEI",
+        "DUBROV",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROCK BANK - NIGHT",
+      "intExt": "EXT",
+      "location": "ROCK BANK",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RADIO ROOM - DAWN",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. KREMLIN COURTYARD - DAWN",
+      "intExt": "EXT",
+      "location": "KREMLIN COURTYARD",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "MARIA",
+        "DUBROV",
+        "ALEXEI"
+      ]
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-standard",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  },
+  "mustWarn": [
+    "watermark_detected"
+  ]
+}

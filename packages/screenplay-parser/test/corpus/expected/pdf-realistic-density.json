@@ -1,0 +1,174 @@
+{
+  "notes": "Rendered from text-realistic-density.txt: 8 pages, 10 scenes of realistic length. BESPOKE, not identicalTo, and deliberately so — measured pagination means the DENSITY GATE actually runs here, which it cannot on the text twin where pageCount is an estimate. EIGHTHS ARE ASSERTED HERE, and this is the fixture that closes the coverage gap open since the field was added. The values were derived from the SOURCE by an independent implementation of the documented formula — each scene's page span from its first and last occupied row, normalised against that page's own text block — and NOT copied from parser output. Tolerance +/-1 eighth. eighthsSource must be 'measured': a PDF supplies real vertical geometry, and an estimate labelled as a measurement is a day of shooting nobody costed. The values are checkable by counting: scene 1 runs a full page and a third into the next, so 9/8; the two closing scenes are a few lines each, so 1/8. Scene lengths vary from 1/8 to 9/8 on purpose — a fixture where every scene were the same length would not test the measurement at all.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 8,
+  "expectedLanguageHints": [
+    "latin"
+  ],
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. ROWAN HOUSE - KITCHEN - DAWN",
+      "intExt": "INT",
+      "location": "ROWAN HOUSE",
+      "subLocation": "KITCHEN",
+      "timeOfDay": "DAWN",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 2,
+      "characters": [
+        "EDIE",
+        "DECLAN"
+      ],
+      "eighths": 9
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROWAN HOUSE - YARD - DAY",
+      "intExt": "EXT",
+      "location": "ROWAN HOUSE",
+      "subLocation": "YARD",
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 3,
+      "characters": [
+        "DECLAN",
+        "EDIE"
+      ],
+      "eighths": 5
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SOLICITOR'S OFFICE - DAY",
+      "intExt": "INT",
+      "location": "SOLICITOR'S OFFICE",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 3,
+      "pageEnd": 4,
+      "characters": [
+        "FEENEY",
+        "DECLAN"
+      ],
+      "eighths": 6
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. ROWAN HOUSE - PARLOUR - NIGHT",
+      "intExt": "INT",
+      "location": "ROWAN HOUSE",
+      "subLocation": "PARLOUR",
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 4,
+      "pageEnd": 4,
+      "characters": [
+        "EDIE",
+        "DECLAN"
+      ],
+      "eighths": 3
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. LOWER FIELD - DAWN",
+      "intExt": "EXT",
+      "location": "LOWER FIELD",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 4,
+      "pageEnd": 5,
+      "characters": [
+        "DECLAN"
+      ],
+      "eighths": 2
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. CO-OPERATIVE OFFICE - DAY",
+      "intExt": "INT",
+      "location": "CO-OPERATIVE OFFICE",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 5,
+      "pageEnd": 6,
+      "characters": [
+        "NUALA",
+        "DECLAN"
+      ],
+      "eighths": 6
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROWAN HOUSE - YARD - DUSK",
+      "intExt": "EXT",
+      "location": "ROWAN HOUSE",
+      "subLocation": "YARD",
+      "timeOfDay": "DUSK",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 6,
+      "pageEnd": 6,
+      "characters": [
+        "EDIE",
+        "DECLAN"
+      ],
+      "eighths": 5
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. ROWAN HOUSE - KITCHEN - NIGHT",
+      "intExt": "INT",
+      "location": "ROWAN HOUSE",
+      "subLocation": "KITCHEN",
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 7,
+      "pageEnd": 7,
+      "characters": [
+        "EDIE",
+        "DECLAN"
+      ],
+      "eighths": 6
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. LOWER FIELD - DAY",
+      "intExt": "EXT",
+      "location": "LOWER FIELD",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 8,
+      "pageEnd": 8,
+      "characters": [],
+      "eighths": 1
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. ROWAN HOUSE - YARD - DUSK",
+      "intExt": "EXT",
+      "location": "ROWAN HOUSE",
+      "subLocation": "YARD",
+      "timeOfDay": "DUSK",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 8,
+      "pageEnd": 8,
+      "characters": [],
+      "eighths": 1
+    }
+  ]
+}

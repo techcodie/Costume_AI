@@ -1,0 +1,14 @@
+{
+  "notes": "Numbered style with the scene number in BOTH margins. Traps: (1) expectedStyle is numbered. Each heading reads '10    INT. HOUSE - KITCHEN - DAY                          10' — the same number leads and trails the line. The parser must recognise the pair, take one number into displayNumber, and strip BOTH from the slug. Taking the trailing number as part of the time of day gives 'DAY 10'. (2) The whole script is indented: headings and numbers at column 0, action at column 6, dialogue at column 16, character cues at column 22. The action margin is NOT column 0 here, so a rule that assumes action sits flush left mis-buckets every action line in the file. (3) 12A and 12B are inserted scenes between 12 and 13. They must keep their letters and must not renumber. (4) Scene 12A is printed CONTINUOUS and inherits DAY from scene 12 — not NIGHT, and not the literal string CONTINUOUS. (5) 'INT. HOUSE - KITCHEN' recurs three times at DAY, CONTINUOUS and NIGHT; 'EXT. HOUSE - YARD - DAY' appears twice, as scenes 11 and 12B, with identical slugs, so ordinal matching is required. (6) HOUSE is the location and KITCHEN/YARD/HALLWAY are sublocations. EIGHTHS: not covered — the source carries scene numbers but no pagination, so no eighths value here can be verified by hand.",
+  "sourceFormat": "text",
+  "expectedStyle": "numbered",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": "10", "slug": "INT. HOUSE - KITCHEN - DAY", "intExt": "INT", "location": "HOUSE", "subLocation": "KITCHEN", "timeOfDay": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["NELL"] },
+    { "displayNumber": "11", "slug": "EXT. HOUSE - YARD - DAY", "intExt": "EXT", "location": "HOUSE", "subLocation": "YARD", "timeOfDay": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": [] },
+    { "displayNumber": "12", "slug": "INT. HOUSE - HALLWAY - DAY", "intExt": "INT", "location": "HOUSE", "subLocation": "HALLWAY", "timeOfDay": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["GRAHAM", "NELL"] },
+    { "displayNumber": "12A", "slug": "INT. HOUSE - KITCHEN - CONTINUOUS", "intExt": "INT", "location": "HOUSE", "subLocation": "KITCHEN", "timeOfDay": "DAY", "timeOfDayRaw": "CONTINUOUS", "timeOfDayInherited": true, "omitted": false, "characters": ["GRAHAM"] },
+    { "displayNumber": "12B", "slug": "EXT. HOUSE - YARD - DAY", "intExt": "EXT", "location": "HOUSE", "subLocation": "YARD", "timeOfDay": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": [] },
+    { "displayNumber": "13", "slug": "INT. HOUSE - KITCHEN - NIGHT", "intExt": "INT", "location": "HOUSE", "subLocation": "KITCHEN", "timeOfDay": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["NELL", "GRAHAM"] }
+  ]
+}

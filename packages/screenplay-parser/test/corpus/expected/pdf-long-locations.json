@@ -1,0 +1,112 @@
+{
+  "notes": "Four-part headings and a hyphenated proper noun, through PDF word joining — the case where a spurious space would silently split a location. Rendered from text-long-locations.txt at US Letter, Courier 12pt, 1.5in left margin, 55 lines per page. identicalTo asserts it parses to the SAME ParseResult as its text twin: the runner parses both and deep-compares every scene field and the whole character roster, not a summary. Hand-copying the twin's expectation instead would let the two drift apart silently, each still passing on its own, and would compare only the fields the copy happened to list. EIGHTHS: excepted from the identity comparison, because PDF MEASURES eighths from real vertical geometry while a text file can only estimate them from line counts — the two legitimately differ, and that difference is the point of eighthsSource. Asserted directly on pdf-standard and pdf-realistic-density.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "WAITING ROOM"
+      ],
+      "subLocation": "WAITING ROOM",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "DR. SAHAY"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. NIZAMUDDIN-BASTI CLINIC - DISPENSARY - STORE - NIGHT",
+      "intExt": "INT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "DISPENSARY",
+        "STORE"
+      ],
+      "subLocation": "DISPENSARY - STORE",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "FARIDA",
+        "DR. SAHAY"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. NIZAMUDDIN-BASTI CLINIC - REAR YARD - NIGHT",
+      "intExt": "EXT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "REAR YARD"
+      ],
+      "subLocation": "REAR YARD",
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "DR. SAHAY",
+        "FARIDA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. STATE HOSPITAL - ADMINISTRATION - THIRD FLOOR - DAY",
+      "intExt": "INT",
+      "location": "STATE HOSPITAL",
+      "locationParts": [
+        "STATE HOSPITAL",
+        "ADMINISTRATION",
+        "THIRD FLOOR"
+      ],
+      "subLocation": "ADMINISTRATION - THIRD FLOOR",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "THE ADMINISTRATOR",
+        "DR. SAHAY"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - DAWN",
+      "intExt": "INT",
+      "location": "NIZAMUDDIN-BASTI CLINIC",
+      "locationParts": [
+        "NIZAMUDDIN-BASTI CLINIC",
+        "WAITING ROOM"
+      ],
+      "subLocation": "WAITING ROOM",
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": []
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-long-locations",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  }
+}

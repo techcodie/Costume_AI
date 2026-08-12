@@ -1,0 +1,16 @@
+{
+  "notes": "A full title page in plain text before the first scene. Traps: (1) 'THE FOURTEENTH WORD' is all caps, alone on a line, with blank lines around it — the exact shape of a custom-style scene heading. It is centred at roughly column 28 rather than at the action margin, and it comes before any recognisable slugline, so position in the document plus column are what rule it out. If it becomes a scene the breakdown opens with a phantom scene named after the film. (2) The contact block is right-aligned at column 44: 'Grigorenko / Pashina', an address, a phone number and an email. Five consecutive short lines at a consistent non-action margin is also the shape of dialogue, and the phone number is digits-only with no letters, which the isAllCaps rule must exclude. (3) 'FIRST DRAFT - 12 March 2025' contains ' - ' and would parse as a slugline with location FIRST DRAFT and time '12 March 2025'. (4) 'Based on the report / of the Naval Board of Inquiry, / Murmansk, 1963' is centred prose that must not become action attached to scene 1. (5) Everything above the first 'INT. WAR ROOM - NIGHT' classifies as title_page and contributes nothing to scene 1's body, its character list, or its page range. Three scenes only. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "omitted": false, "characters": ["ALEXEI", "SERGEI"] },
+    { "displayNumber": null, "slug": "EXT. MURMANSK HARBOUR - DAWN", "intExt": "EXT", "location": "MURMANSK HARBOUR", "subLocation": null, "timeOfDay": "DAWN", "omitted": false, "characters": ["VIKTORIA"] },
+    { "displayNumber": null, "slug": "INT. ANALYSIS BAY - DAY", "intExt": "INT", "location": "ANALYSIS BAY", "subLocation": null, "timeOfDay": "DAY", "omitted": false, "characters": ["MARIA"] }
+  ],
+  "mustNotSplitOn": [
+    "THE FOURTEENTH WORD",
+    "FIRST DRAFT - 12 March 2025",
+    "Grigorenko / Pashina"
+  ]
+}

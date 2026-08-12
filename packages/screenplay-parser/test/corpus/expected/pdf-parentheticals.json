@@ -1,0 +1,82 @@
+{
+  "notes": "Four-line wrapping parentheticals, where only the first line opens with a bracket. Rendered from text-parentheticals.txt at US Letter, Courier 12pt, 1.5in left margin, 55 lines per page. identicalTo asserts it parses to the SAME ParseResult as its text twin: the runner parses both and deep-compares every scene field and the whole character roster, not a summary. Hand-copying the twin's expectation instead would let the two drift apart silently, each still passing on its own, and would compare only the fields the copy happened to list. EIGHTHS: excepted from the identity comparison, because PDF MEASURES eighths from real vertical geometry while a text file can only estimate them from line counts — the two legitimately differ, and that difference is the point of eighthsSource. Asserted directly on pdf-standard and pdf-realistic-density.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. RECORDING BOOTH - DAY",
+      "intExt": "INT",
+      "location": "RECORDING BOOTH",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "ANNIKA",
+        "DIRECTOR"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. CONTROL ROOM - CONTINUOUS",
+      "intExt": "INT",
+      "location": "CONTROL ROOM",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "CONTINUOUS",
+      "timeOfDayInherited": true,
+      "omitted": false,
+      "characters": [
+        "DIRECTOR",
+        "ENGINEER"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. FIRE ESCAPE - DUSK",
+      "intExt": "EXT",
+      "location": "FIRE ESCAPE",
+      "subLocation": null,
+      "timeOfDay": "DUSK",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "ANNIKA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RECORDING BOOTH - NIGHT",
+      "intExt": "INT",
+      "location": "RECORDING BOOTH",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": []
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-parentheticals",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  }
+}

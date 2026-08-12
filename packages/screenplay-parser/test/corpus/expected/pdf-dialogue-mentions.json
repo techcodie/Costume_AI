@@ -1,0 +1,94 @@
+{
+  "notes": "Slugline-shaped text everywhere except in sluglines, including a character named INT. Rendered from text-dialogue-mentions.txt at US Letter, Courier 12pt, 1.5in left margin, 55 lines per page. identicalTo asserts it parses to the SAME ParseResult as its text twin: the runner parses both and deep-compares every scene field and the whole character roster, not a summary. Hand-copying the twin's expectation instead would let the two drift apart silently, each still passing on its own, and would compare only the fields the copy happened to list. EIGHTHS: excepted from the identity comparison, because PDF MEASURES eighths from real vertical geometry while a text file can only estimate them from line counts — the two legitimately differ, and that difference is the point of eighthsSource. Asserted directly on pdf-standard and pdf-realistic-density.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. INTERVIEW ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "INTERVIEW ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "HALLORAN",
+        "WITNESS"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. HALLORAN'S CAR - NIGHT",
+      "intExt": "INT",
+      "location": "HALLORAN'S CAR",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "INT",
+        "HALLORAN"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. THE HOUSE - NIGHT",
+      "intExt": "EXT",
+      "location": "THE HOUSE",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "HALLORAN",
+        "INT"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. THE HOUSE - NIGHT",
+      "intExt": "INT",
+      "location": "THE HOUSE",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "HALLORAN",
+        "INT"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. INTERVIEW ROOM - DAY",
+      "intExt": "INT",
+      "location": "INTERVIEW ROOM",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "THE KILLER",
+        "HALLORAN"
+      ]
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-dialogue-mentions",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  }
+}

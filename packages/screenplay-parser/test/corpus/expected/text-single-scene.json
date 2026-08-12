@@ -1,0 +1,10 @@
+{
+  "notes": "Prose with no scene headings of any kind. Traps: (1) There is nothing in this file that looks like a slugline: no INT/EXT, no all-caps heading, no scene numbers, no keyword. Every candidate detector must come back empty, style resolves to 'none', and the parser must emit no_header_style_detected. (2) The required behaviour is ONE scene covering the whole document, not zero scenes. A costume director who uploads a treatment and gets an empty breakdown assumes the tool is broken; one scene plus a visible warning is recoverable. The synthetic scene has an empty slug and null location, intExt and timeOfDay — none of those may be invented. (3) 'WALTER' is all caps in the body but sits at column 0 inside a paragraph, not at the character margin, and has no dialogue under it. He must NOT become a character cue: the roster for this scene is empty. Same for 'Cramond' and the 1974 bench — proper nouns in action are not characters. (4) The file is deliberately long enough that a lines-per-page heuristic would want to split it. It has no form feed and no page furniture, so pageCount is 1 however many lines it runs to; the runner enforces this as a hard assertion. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "none",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "", "intExt": null, "location": null, "subLocation": null, "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": [] }
+  ],
+  "mustWarn": ["no_header_style_detected"]
+}

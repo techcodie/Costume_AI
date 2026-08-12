@@ -1,0 +1,432 @@
+import type { ClassifiedLine, HeaderStyle, MarginProfile, ParseWarning } from './types.js';
+import { RULES, type RuleContext } from './rules/registry.js';
+import { lineShape, type MarginNumberInfo } from './rules/types.js';
+import { matchNonSplitter } from './rules/nonSplitters.js';
+import { isCustomHeaderShape } from './rules/slugCustom.js';
+import { collapseWhitespace, isBareNumericToken } from './text-utils.js';
+import { isDisabled } from './mutation.js';
+
+/**
+ * Two-pass header-style profiling.
+ *
+ * Pass 1 scores every style and picks a winner. Pass 2 parses with the winner
+ * only. Counting alone is not enough: slug.numbered.v1 will happily match four
+ * hundred numbered list items in a ninety-page document and win on volume.
+ *
+ * THREE GATES, in this order. An earlier version used only the density
+ * ceiling, and it rejected twelve of twenty-nine corpus fixtures — because
+ * page count is an ESTIMATE for most text documents, and density cannot
+ * separate a compact test fixture (3-6 scenes per estimated page) from a rule
+ * matching list items (4-5 per page). Both look identical to a density test.
+ * The two new gates need no page count at all.
+ */
+
+/** Scenes per page in a normal screenplay. */
+const EXPECTED_SCENES_PER_PAGE = 1.2;
+const MIN_SCENES_PER_PAGE = 0.6;
+const MAX_SCENES_PER_PAGE = 2.5;
+
+/** Below this plausibility a style is rejected by the density gate. */
+const MIN_PLAUSIBILITY = 0.25;
+
+/** Lines per printed page, INCLUDING blank lines. */
+const LINES_PER_PAGE = 45;
+
+/**
+ * A lower-priority style must not exceed a higher-priority one by this factor.
+ *
+ * The 400-list-items document is not characterised by 400 matches; it is
+ * characterised by containing BOTH 90 real intext headings AND 400 numbered
+ * false matches at once. That co-occurrence is the tell, and it is scale-free:
+ * it holds on a 5-page excerpt and a 200-page script alike.
+ */
+const RELATIVE_REJECT_FACTOR = 3;
+
+/**
+ * Share of a style's candidate scenes that must contain a character cue.
+ *
+ * Real scenes mostly contain dialogue. A numbered list never contains a
+ * character cue; a screenplay almost always does. Needs no page count.
+ */
+const MIN_DIALOGUE_SHARE = 0.2;
+
+/** Minimum MEASURED pages before the density ceiling is allowed to run. */
+const MIN_PAGES_FOR_DENSITY = 5;
+
+/** Tie-break order, and the priority order the relative gate uses. */
+const STYLE_PRECEDENCE: HeaderStyle[] = ['intext', 'scene_keyword', 'numbered', 'custom'];
+
+export type GateName = 'relative' | 'dialogue' | 'density';
+
+export interface StyleScore {
+  style: HeaderStyle;
+  count: number;
+  /** Share of candidate scenes containing at least one character cue. */
+  dialogueShare: number;
+  plausibility: number;
+  rejected: boolean;
+  /** Which gate rejected it, if any. */
+  rejectedBy: GateName | null;
+}
+
+export interface ProfileResult {
+  style: HeaderStyle;
+  confidence: number;
+  candidateCounts: Record<HeaderStyle, number>;
+  scores: StyleScore[];
+  /** Which gates were eligible to run on this document. */
+  gatesRun: GateName[];
+  usedLineEstimate: boolean;
+  pagesUsed: number;
+  /** True when pageCount came from form feeds, furniture or real geometry. */
+  pageCountMeasured: boolean;
+}
+
+export interface ProfileOptions {
+  forceHeaderStyle?: HeaderStyle;
+  /**
+   * The format DECLARED its headings (fdx, fountain), so the scene count is a
+   * fact rather than a guess. No gate may veto it, and — more importantly —
+   * the style must come from the DECLARED headings rather than from voting.
+   * A file that states its own structure is not a thing to take opinions on.
+   */
+  declared?: boolean;
+  /** Raw line count including blanks, for the page estimate. */
+  rawLineCount?: number;
+  marginNumbers?: Map<number, MarginNumberInfo>;
+  bodyRightEdge?: number;
+  /** True when pageCount is a measurement, not an estimate. */
+  pageCountMeasured?: boolean;
+}
+
+/**
+ * Right edge of the body text block.
+ *
+ * Margin numbers have already been lifted out of the line stream by
+ * reconstruction, so what remains IS body, and its widest right edge bounds
+ * the block. Anything printed beyond it is in the page margin.
+ */
+export function computeBodyRightEdge(lines: ClassifiedLine[]): number | undefined {
+  let max: number | undefined;
+  for (const line of lines) {
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    // FOURTH instance of the rule at the top of layout/margins.ts: anything
+    // that is not main-body text must be kept out of the geometry before the
+    // geometry is measured.
+    //
+    // A bare numeral is never body text. It reaches here when reconstruction
+    // deliberately KEEPS a margin number rather than harvesting it — the two
+    // margins of `52 ... 53` disagree, so no scene number can be read and all
+    // three fragments survive so the oddity stays visible. Surviving is right;
+    // being counted as the right-hand edge of the body block is not. Left in,
+    // the stray number pushed bodyRightEdge past the true margin and
+    // slug.marginnumber.v1 then read every scene number in the document as
+    // being INSIDE the text block. One page-three typo silently cost the
+    // OMITTED scene on page one.
+    if (isBareNumericToken(line.text)) continue;
+    if (line.xEnd === null) continue;
+    max = max === undefined ? line.xEnd : Math.max(max, line.xEnd);
+  }
+  return max;
+}
+
+/**
+ * Shapes belonging to lines whose TEXT recurs.
+ *
+ * NOT "every shape that recurs". Action-paragraph first lines share a shape
+ * with each other in any document, so a bare shape-recurrence test promotes
+ * five of them per fixture — it took corpus precision to 0.970 with five
+ * phantom scenes, all of them opening lines of action.
+ *
+ * The property that actually distinguishes a header is being shaped like a
+ * line that repeats VERBATIM. THE ALLOTMENT and THE KITCHEN each appear twice;
+ * THE LANE appears once but is shaped exactly like them, and a header
+ * appearing once among recurring peers is still a header. An action line is
+ * shaped like other action lines, none of which repeat word for word.
+ */
+export function buildShapeCounts(lines: ClassifiedLine[]): Map<string, number> {
+  const textCounts = buildTextCounts(lines);
+  const counts = new Map<string, number>();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line) continue;
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    const recurs = (textCounts.get(collapseWhitespace(line.text).toUpperCase()) ?? 0) >= 2;
+    if (!recurs) continue;
+    const key = lineShape(line, lines[i + 1]);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Count each normalized line text, for slug.custom.v1's recurrence test. */
+export function buildTextCounts(lines: ClassifiedLine[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const line of lines) {
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    const key = collapseWhitespace(line.text).toUpperCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function plausibility(observed: number, pages: number): number {
+  if (observed === 0) return 0;
+  const expected = Math.max(1, pages * EXPECTED_SCENES_PER_PAGE);
+  const low = Math.max(1, pages * MIN_SCENES_PER_PAGE);
+  const high = Math.max(2, pages * MAX_SCENES_PER_PAGE);
+  if (observed >= low && observed <= high) return 1;
+  return Math.max(0, 1 - Math.min(1, Math.abs(observed - expected) / expected));
+}
+
+/** Line indices a rule claims, under no style assumption. */
+function candidateIndices(
+  rule: (typeof RULES)[number],
+  lines: ClassifiedLine[],
+  margins: MarginProfile | null,
+  textCounts: Map<string, number>,
+  shapeCounts: Map<string, number>,
+  marginNumbers?: Map<number, MarginNumberInfo>,
+  bodyRightEdge?: number,
+): number[] {
+  const hits: number[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line) continue;
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    if (matchNonSplitter(line.text) !== null) continue;
+    const ctx: RuleContext = { line, index: i, lines, margins, textCounts, shapeCounts, ...(marginNumbers ? { marginNumbers } : {}), ...(bodyRightEdge === undefined ? {} : { bodyRightEdge }) };
+    if (rule.test(ctx)) hits.push(i);
+  }
+  return hits;
+}
+
+/**
+ * Share of the spans between candidate boundaries that contain a cue.
+ *
+ * This is the structural gate. It asks whether the thing a style carved the
+ * document into looks like scenes at all.
+ */
+function dialogueShare(boundaries: number[], lines: ClassifiedLine[]): number {
+  if (boundaries.length === 0) return 0;
+  let withCue = 0;
+  for (let i = 0; i < boundaries.length; i += 1) {
+    const from = boundaries[i] ?? 0;
+    const to = boundaries[i + 1] ?? lines.length;
+    for (let j = from; j < to; j += 1) {
+      if (lines[j]?.type === 'character') {
+        withCue += 1;
+        break;
+      }
+    }
+  }
+  return withCue / boundaries.length;
+}
+
+export function profileDocument(
+  lines: ClassifiedLine[],
+  margins: MarginProfile | null,
+  pageCount: number,
+  warn: (w: ParseWarning) => void,
+  options: ProfileOptions = {},
+): ProfileResult {
+  const { forceHeaderStyle, declared = false, pageCountMeasured = false, marginNumbers } = options;
+  const bodyRightEdge = options.bodyRightEdge ?? computeBodyRightEdge(lines);
+  const textCounts = buildTextCounts(lines);
+  const shapeCounts = buildShapeCounts(lines);
+  const candidateCounts: Record<HeaderStyle, number> = {
+    intext: 0,
+    numbered: 0,
+    scene_keyword: 0,
+    custom: 0,
+    none: 0,
+  };
+  const boundariesByStyle = new Map<HeaderStyle, number[]>();
+
+  const body = lines.filter((l) => l.type !== 'page_furniture' && l.type !== 'title_page');
+  const countForPages = options.rawLineCount ?? body.length;
+  const estimatedPages = Math.max(1, Math.round(countForPages / LINES_PER_PAGE));
+  const usedLineEstimate = !pageCountMeasured && estimatedPages > pageCount;
+  const pagesUsed = usedLineEstimate ? estimatedPages : pageCount;
+
+  for (const rule of RULES) {
+    // slug.montage.v1 is style-agnostic and must not vote for a style.
+    if (rule.alwaysRuns === true) continue;
+    // A declared format states its own style; slug.custom.v1 in particular
+    // must not run there, because voting on a file that already told us the
+    // answer is wrong in principle and not merely inaccurate.
+    if (declared && rule.style === 'custom') continue;
+    if (isDisabled(`rule:${rule.id}`)) continue;
+    const hits = candidateIndices(rule, lines, margins, textCounts, shapeCounts, marginNumbers, bodyRightEdge);
+    candidateCounts[rule.style] += hits.length;
+    boundariesByStyle.set(rule.style, hits);
+  }
+
+  if (forceHeaderStyle !== undefined) {
+    warn({
+      code: 'style_forced_by_user',
+      message: `Header style forced to "${forceHeaderStyle}"; detection was skipped.`,
+      severity: 'info',
+    });
+    return {
+      style: forceHeaderStyle,
+      confidence: 1,
+      candidateCounts,
+      scores: [],
+      gatesRun: [],
+      usedLineEstimate,
+      pagesUsed,
+      pageCountMeasured,
+    };
+  }
+
+  if (declared) {
+    const best = STYLE_PRECEDENCE.reduce((a, b) =>
+      candidateCounts[b] > candidateCounts[a] ? b : a,
+    );
+    const total = lines.filter((l) => l.type === 'slugline').length;
+    return {
+      style: candidateCounts[best] > 0 ? best : 'none',
+      confidence: total === 0 ? 0 : Math.min(1, candidateCounts[best] / total),
+      candidateCounts,
+      scores: [],
+      gatesRun: [],
+      usedLineEstimate: false,
+      pagesUsed,
+      pageCountMeasured,
+    };
+  }
+
+  // The density ceiling runs ONLY against a measured page count on a document
+  // long enough for the number to mean something. On an estimate it cannot
+  // distinguish a dense fixture from an over-matching rule, which is exactly
+  // how it came to reject twelve valid documents.
+  const densityEligible = pageCountMeasured && pageCount >= MIN_PAGES_FOR_DENSITY;
+  const gatesRun: GateName[] = ['relative', 'dialogue', ...(densityEligible ? ['density' as const] : [])];
+
+  const scores: StyleScore[] = STYLE_PRECEDENCE.map((style) => {
+    const count = candidateCounts[style];
+    const share = dialogueShare(boundariesByStyle.get(style) ?? [], lines);
+    const p = plausibility(count, pagesUsed);
+    return { style, count, dialogueShare: share, plausibility: p, rejected: count === 0, rejectedBy: null };
+  });
+
+  for (const score of scores) {
+    if (score.rejected) continue;
+
+    // GATE 1 — relative. A lower-priority style that dwarfs a higher-priority
+    // one is matching something other than scene headings.
+    const priority = STYLE_PRECEDENCE.indexOf(score.style);
+    for (let i = 0; i < priority; i += 1) {
+      const higher = scores.find((s) => s.style === STYLE_PRECEDENCE[i]);
+      if (!higher || higher.count === 0) continue; // nothing to arbitrate against
+      if (isDisabled('gate:relative')) break;
+      if (score.count >= higher.count * RELATIVE_REJECT_FACTOR) {
+        score.rejected = true;
+        score.rejectedBy = 'relative';
+        break;
+      }
+    }
+    if (score.rejected) continue;
+
+    // GATE 2 — structural. Do the resulting spans look like scenes?
+    if (!isDisabled('gate:dialogue') && score.dialogueShare < MIN_DIALOGUE_SHARE) {
+      score.rejected = true;
+      score.rejectedBy = 'dialogue';
+      warn({
+        code: 'no_header_style_detected',
+        message:
+          `Rejected header style "${score.style}": only ` +
+          `${(score.dialogueShare * 100).toFixed(0)}% of the ${score.count} candidate scenes ` +
+          'contain a character cue, so the candidates are unlikely to be scene headings.',
+        severity: 'info',
+      });
+      continue;
+    }
+
+    // GATE 3 — density, measured page counts only.
+    if (densityEligible && !isDisabled('gate:density') && score.plausibility < MIN_PLAUSIBILITY) {
+      score.rejected = true;
+      score.rejectedBy = 'density';
+    }
+  }
+
+  const viable = scores.filter((s) => !s.rejected);
+  if (viable.length === 0) {
+    // Distinguish "no headers at all" from "plenty of bare location headers,
+    // none of which recur". The second is a real custom-style script we cannot
+    // parse, and saying so is the difference between a user retrying as .fdx
+    // and a user concluding the tool is broken.
+    let customShaped = 0;
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line) continue;
+      if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+      if (matchNonSplitter(line.text) !== null) continue;
+      if (isCustomHeaderShape({ line, index: i, lines, margins, textCounts, shapeCounts })) {
+        customShaped += 1;
+      }
+    }
+    if (customShaped >= 2) {
+      warn({
+        code: 'custom_style_no_recurrence',
+        message:
+          `Found ${customShaped} lines shaped like bare location headers, but none of them ` +
+          'recurs, so we could not confirm which are scene headings. The whole document is ' +
+          'returned as one scene. Please confirm the format, or supply the script as .fdx ' +
+          'or .fountain where the headings are labelled.',
+        severity: 'warn',
+      });
+    }
+    warn({
+      code: 'no_header_style_detected',
+      message:
+        'No header style survived profiling. The whole document is returned as one scene.',
+      severity: 'warn',
+    });
+    return {
+      style: 'none',
+      confidence: 0,
+      candidateCounts,
+      scores,
+      gatesRun,
+      usedLineEstimate,
+      pagesUsed,
+      pageCountMeasured,
+    };
+  }
+
+  // scene_keyword is checked before intext because the keyword is the OUTER
+  // structure of a hybrid heading — it carries the scene number and appears on
+  // every heading, including the ones with no INT/EXT at all.
+  // scene_keyword and numbered are OUTER structures: each carries the scene
+  // number and wraps a heading that may itself contain an INT/EXT token. When
+  // a wrapper covers at least as many headings as intext does, the wrapper is
+  // the document's style and intext is describing its insides.
+  //
+  // PRECEDENCE DECIDES, NOT COUNT. Sorting viable styles by candidate count
+  // hands the document to whichever rule matched most, which is precisely
+  // backwards: the loosest rule matches most. slug.custom.v1 with shape
+  // recurrence out-counted slug.intext.v1 on ordinary screenplays and won,
+  // taking corpus precision from 1.000 to 0.624 in one step. Count is only
+  // ever a tie-break between a wrapper style and intext.
+  const intext = viable.find((s) => s.style === 'intext');
+  const wrapper = (['scene_keyword', 'numbered'] as const)
+    .map((style) => viable.find((s) => s.style === style))
+    .find((s) => s !== undefined && (!intext || s.count >= intext.count));
+  const byPrecedence = STYLE_PRECEDENCE.map((style) =>
+    viable.find((s) => s.style === style),
+  ).find((s): s is StyleScore => s !== undefined);
+  const winner = wrapper ?? intext ?? (byPrecedence as StyleScore);
+
+  return {
+    style: winner.style,
+    confidence: Math.max(0.5, Math.min(1, winner.dialogueShare)),
+    candidateCounts,
+    scores,
+    gatesRun,
+    usedLineEstimate,
+    pagesUsed,
+    pageCountMeasured,
+  };
+}

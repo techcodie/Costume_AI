@@ -1,0 +1,12 @@
+{
+  "notes": "Parentheticals that wrap across several lines. Traps: (1) A parenthetical is normally one short line at column 15. Here they run to four lines — scene 1's first is '(reading, flat, as / though the words / belong to someone / she has not met)'. Only the FIRST line opens with '('; the continuation lines start with ordinary words at the same column, so a rule that tests for a leading '(' classifies line one as parenthetical and the next three as something else. The closing ')' is three lines below the opening one. (2) A wrapped parenthetical sits between a character cue and the dialogue it belongs to. Mis-classifying its continuation lines as dialogue attributes stage direction to the actor and inflates lineCount. (3) The parenthetical column (15) sits between the dialogue column (10) and the character column (22), so the three are distinguishable by margin but only just — and a continuation line of a parenthetical is at the same x as its opening line. (4) Scene 2's parenthetical '(to the engineer, / without covering / the microphone)' is followed immediately by another character cue, so the parser must close the parenthetical on the ')' and not on the cue. (5) Scene 2 is printed CONTINUOUS and inherits DAY from scene 1. (6) Scene 4 has no dialogue. EIGHTHS: not covered — no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. RECORDING BOOTH - DAY", "intExt": "INT", "location": "RECORDING BOOTH", "subLocation": null, "timeOfDay": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["ANNIKA", "DIRECTOR"] },
+    { "displayNumber": null, "slug": "INT. CONTROL ROOM - CONTINUOUS", "intExt": "INT", "location": "CONTROL ROOM", "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "CONTINUOUS", "timeOfDayInherited": true, "omitted": false, "characters": ["DIRECTOR", "ENGINEER"] },
+    { "displayNumber": null, "slug": "EXT. FIRE ESCAPE - DUSK", "intExt": "EXT", "location": "FIRE ESCAPE", "subLocation": null, "timeOfDay": "DUSK", "timeOfDayInherited": false, "omitted": false, "characters": ["ANNIKA"] },
+    { "displayNumber": null, "slug": "INT. RECORDING BOOTH - NIGHT", "intExt": "INT", "location": "RECORDING BOOTH", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": [] }
+  ]
+}

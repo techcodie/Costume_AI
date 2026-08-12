@@ -1,0 +1,86 @@
+{
+  "notes": "A three-page extract from the middle of a production draft, carrying full page furniture. Traps: (1) 'CONTINUED:' appears at the top of pages 23 and 24 and '(CONTINUED)' at the foot of pages 22 and 23. All four are page_furniture. 'CONTINUED:' is all caps at the left margin with a blank line around it, which is exactly the shape of a slugline in this format — if it becomes a boundary the parser reports 7 scenes instead of 5. (2) '(MORE)' at the foot of a page and 'DUBROV (CONT'D)' / 'VIKTORIA (CONT'D)' at the head of the next are ONE speech split by the page break, not two. The (CONT'D) cue must not count as a second speaking appearance and must not inflate lineCount. (3) Two scenes span a page break: INT. WAR ROOM - NIGHT runs physical pages 1-2 and EXT. MURMANSK HARBOUR - DAWN runs 2-3. Their eighths cannot be derived from integer page numbers alone and must come from the page offsets. (4) THE PAGE NUMBERING TRAP: the printed page numbers are 22, 23, 24 but this document has three physical pages. pageStart/pageEnd are the PHYSICAL 1-based index and are always consistent with pageCount; printedPageStart/printedPageEnd carry what is actually printed and are strings. The two spaces disagreeing is correct here, not a bug. A parser that reports pageCount 24, or pageStart 22, has collapsed the two spaces into one. (5) The page numbers themselves ('22.' etc., flush right) are furniture, and '22.' is digits-plus-punctuation with no letters, so it must not qualify as an all-caps line. (6) Scene 3 is printed CONTINUOUS and inherits NIGHT from scene 2, with timeOfDayRaw \"CONTINUOUS\" and timeOfDayInherited true. (7) PAGE BREAKS: this fixture deliberately carries NO form feed. Every page boundary here must be derived from the page furniture alone — the flush-right page-number line and the (CONTINUED)/CONTINUED: pair. Deriving them from a lines-per-page count is a hard failure in the runner, not a near miss. (8) In a numbered-style script a leading '22.' could be read as a scene number — here it is a page number, and the style is intext, and no scene in this file has a displayNumber. EIGHTHS: not covered by this fixture — eighths is a sub-page measure and this source does not carry the pagination needed to verify one by hand. Hand-guessing a value would certify arithmetic nobody checked, so the field is omitted and the runner skips it.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 3,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. ANALYSIS BAY - NIGHT",
+      "intExt": "INT",
+      "location": "ANALYSIS BAY",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "printedPageStart": "22",
+      "printedPageEnd": "22",
+      "characters": ["MARIA", "ALEXEI"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 2,
+      "printedPageStart": "22",
+      "printedPageEnd": "23",
+      "characters": ["DUBROV", "ALEXEI", "MARIA"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RADIO ROOM - CONTINUOUS",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT", "timeOfDayRaw": "CONTINUOUS", "timeOfDayInherited": true,
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 2,
+      "printedPageStart": "23",
+      "printedPageEnd": "23",
+      "characters": ["SERGEI"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. MURMANSK HARBOUR - DAWN",
+      "intExt": "EXT",
+      "location": "MURMANSK HARBOUR",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 3,
+      "printedPageStart": "23",
+      "printedPageEnd": "24",
+      "characters": ["VIKTORIA", "YEVGENI"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "CONTROL ROOM",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "pageStart": 3,
+      "pageEnd": 3,
+      "printedPageStart": "24",
+      "printedPageEnd": "24",
+      "characters": ["YEVGENI", "VIKTORIA"]
+    }
+  ],
+  "mustNotSplitOn": [
+    "CONTINUED:",
+    "(CONTINUED)",
+    "(MORE)",
+    "DUBROV (CONT'D)",
+    "VIKTORIA (CONT'D)",
+    "FADE OUT."
+  ]
+}

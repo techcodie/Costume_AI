@@ -1,0 +1,116 @@
+{
+  "notes": "Printed page numbers and CONTINUED furniture, now with REAL pagination behind them rather than furniture-derived pagination — the two page spaces (physical 1-3, printed 22-24) must still diverge correctly. Rendered from text-continued.txt at US Letter, Courier 12pt, 1.5in left margin, 55 lines per page. identicalTo asserts it parses to the SAME ParseResult as its text twin: the runner parses both and deep-compares every scene field and the whole character roster, not a summary. Hand-copying the twin's expectation instead would let the two drift apart silently, each still passing on its own, and would compare only the fields the copy happened to list. EIGHTHS: excepted from the identity comparison, because PDF MEASURES eighths from real vertical geometry while a text file can only estimate them from line counts — the two legitimately differ, and that difference is the point of eighthsSource. Asserted directly on pdf-standard and pdf-realistic-density.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 3,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. ANALYSIS BAY - NIGHT",
+      "intExt": "INT",
+      "location": "ANALYSIS BAY",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "printedPageStart": "22",
+      "printedPageEnd": "22",
+      "characters": [
+        "MARIA",
+        "ALEXEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 2,
+      "printedPageStart": "22",
+      "printedPageEnd": "23",
+      "characters": [
+        "DUBROV",
+        "ALEXEI",
+        "MARIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. RADIO ROOM - CONTINUOUS",
+      "intExt": "INT",
+      "location": "RADIO ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayRaw": "CONTINUOUS",
+      "timeOfDayInherited": true,
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 2,
+      "printedPageStart": "23",
+      "printedPageEnd": "23",
+      "characters": [
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. MURMANSK HARBOUR - DAWN",
+      "intExt": "EXT",
+      "location": "MURMANSK HARBOUR",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 3,
+      "printedPageStart": "23",
+      "printedPageEnd": "24",
+      "characters": [
+        "VIKTORIA",
+        "YEVGENI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - DAY",
+      "intExt": "INT",
+      "location": "SUBMARINE B-59",
+      "subLocation": "CONTROL ROOM",
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "pageStart": 3,
+      "pageEnd": 3,
+      "printedPageStart": "24",
+      "printedPageEnd": "24",
+      "characters": [
+        "YEVGENI",
+        "VIKTORIA"
+      ]
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-continued",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  }
+}

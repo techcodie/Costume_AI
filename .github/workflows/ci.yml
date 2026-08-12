@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  full:
+    name: full install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm test
+      - run: pnpm corpus
+      - run: pnpm corpus:lint
+      - run: pnpm corpus:mutate
+
+  slim:
+    name: slim install (no optional deps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # pdfjs-dist declares @napi-rs/canvas optional but evaluates
+      # `new DOMMatrix()` at module scope, so without our shim it throws on
+      # import. Canvas is a 26MB per-platform Skia binary we never use — we
+      # only read the text layer. This job proves the slim path on every
+      # commit instead of discovering it at deploy, and it is the reason the
+      # shim exists. A note in a README would rot; this cannot.
+      - run: pnpm install --frozen-lockfile --no-optional
+      - run: |
+          if [ -d node_modules/.pnpm ] && ls node_modules/.pnpm | grep -q '^@napi-rs+canvas@'; then
+            echo "::error::@napi-rs/canvas was installed despite --no-optional; the slim path is not being tested"
+            exit 1
+          fi
+      - run: pnpm corpus

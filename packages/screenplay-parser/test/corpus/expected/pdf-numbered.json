@@ -1,0 +1,106 @@
+{
+  "notes": "Numbered style with the scene number in both margins, and an action margin at column 6 rather than 0. Rendered from text-numbered.txt at US Letter, Courier 12pt, 1.5in left margin, 55 lines per page. identicalTo asserts it parses to the SAME ParseResult as its text twin: the runner parses both and deep-compares every scene field and the whole character roster, not a summary. Hand-copying the twin's expectation instead would let the two drift apart silently, each still passing on its own, and would compare only the fields the copy happened to list. EIGHTHS: excepted from the identity comparison, because PDF MEASURES eighths from real vertical geometry while a text file can only estimate them from line counts — the two legitimately differ, and that difference is the point of eighthsSource. Asserted directly on pdf-standard and pdf-realistic-density.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "numbered",
+  "pageCount": 2,
+  "scenes": [
+    {
+      "displayNumber": "10",
+      "slug": "INT. HOUSE - KITCHEN - DAY",
+      "intExt": "INT",
+      "location": "HOUSE",
+      "subLocation": "KITCHEN",
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "NELL"
+      ]
+    },
+    {
+      "displayNumber": "11",
+      "slug": "EXT. HOUSE - YARD - DAY",
+      "intExt": "EXT",
+      "location": "HOUSE",
+      "subLocation": "YARD",
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": "12",
+      "slug": "INT. HOUSE - HALLWAY - DAY",
+      "intExt": "INT",
+      "location": "HOUSE",
+      "subLocation": "HALLWAY",
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "GRAHAM",
+        "NELL"
+      ]
+    },
+    {
+      "displayNumber": "12A",
+      "slug": "INT. HOUSE - KITCHEN - CONTINUOUS",
+      "intExt": "INT",
+      "location": "HOUSE",
+      "subLocation": "KITCHEN",
+      "timeOfDay": "DAY",
+      "timeOfDayRaw": "CONTINUOUS",
+      "timeOfDayInherited": true,
+      "omitted": false,
+      "characters": [
+        "GRAHAM"
+      ]
+    },
+    {
+      "displayNumber": "12B",
+      "slug": "EXT. HOUSE - YARD - DAY",
+      "intExt": "EXT",
+      "location": "HOUSE",
+      "subLocation": "YARD",
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": []
+    },
+    {
+      "displayNumber": "13",
+      "slug": "INT. HOUSE - KITCHEN - NIGHT",
+      "intExt": "INT",
+      "location": "HOUSE",
+      "subLocation": "KITCHEN",
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "characters": [
+        "NELL",
+        "GRAHAM"
+      ]
+    }
+  ],
+  "identicalTo": {
+    "fixture": "text-numbered",
+    "except": [
+      "sourceFormat",
+      "pageCount",
+      "printedPageStart",
+      "printedPageEnd",
+      "eighths",
+      "eighthsSource",
+      "warnings",
+      "pageStart",
+      "pageEnd",
+      "pageStartOffset",
+      "pageEndOffset",
+      "charStart",
+      "charEnd",
+      "lineStart",
+      "lineEnd",
+      "fingerprint"
+    ]
+  }
+}
