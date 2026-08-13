@@ -1,0 +1,18 @@
+{
+  "id": "vo-analysis-night",
+  "present_characters": [
+    "MARIA"
+  ],
+  "background_count": 0,
+  "setting_type": "Indoor Analysis Bay",
+  "weather": null,
+  "continuity_notes": [
+    "The only cue in the scene is a NARRATOR (V.O.) who is not a character and needs no costume",
+    "MARIA is the only person present and says nothing — she is invisible to the speaking roster and must not be lost"
+  ],
+  "costume_brief": "Maria alone with the transcripts, late, in a room she prefers to have to herself. Working dress rather than uniform: blouse and skirt or trousers, cardigan against a cold building, sleeves pushed back. The scene is about eleven years of hindsight, so nothing showy — she should look like someone nobody was watching.",
+  "mood_tag": "melancholic",
+  "mood_label": "Melancholic / Eleven Years Early",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

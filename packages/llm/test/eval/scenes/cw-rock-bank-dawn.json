@@ -1,0 +1,21 @@
+{
+  "id": "cw-rock-bank-dawn",
+  "input": {
+    "slug": "EXT. ROCK BANK - DAWN",
+    "body": "EXT. ROCK BANK - DAWN\nGrey on grey. The trawler sits at anchor over water far too deep for the nets she is carrying.\nOSIPOV\n(into the handset)\nSvetlana to shore. We are where you said. There is nothing here.",
+    "speakingCharacters": [
+      {
+        "cue": "OSIPOV",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAWN",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-shooting-script.fdx",
+    "sceneIndex": 5,
+    "why": "Exterior dawn, single speaker, marine setting"
+  }
+}

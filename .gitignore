@@ -67,3 +67,14 @@ packages/screenplay-parser/test/real/*
 # Claude Code — shared settings tracked, local overrides ignored
 # ---------------------------------------------------------------------------
 .claude/settings.local.json
+
+# Real-scene eval cohort. Same rule as test/real/: these are pseudonymised
+# extracts of a client screenplay under NDA and must never be committed.
+# Never add a negation here.
+packages/llm/test/eval/real/*
+!packages/llm/test/eval/real/.gitkeep
+!packages/llm/test/eval/real/README.md
+# Labels for the real cohort quote and describe that material, so they are
+# ignored on the same terms.
+packages/llm/test/eval/real-labels/*
+!packages/llm/test/eval/real-labels/.gitkeep

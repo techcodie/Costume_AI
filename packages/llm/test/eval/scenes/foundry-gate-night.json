@@ -1,0 +1,16 @@
+{
+  "id": "foundry-gate-night",
+  "input": {
+    "slug": "EXT. FOUNDRY - GATE - NIGHT",
+    "body": "50    EXT. FOUNDRY - GATE - NIGHT                         50\nThe chain, the padlock, and a notice in a plastic\nsleeve going soft in the rain.",
+    "speakingCharacters": [],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-omitted.txt",
+    "sceneIndex": 5,
+    "why": "Exterior night, no speakers, industrial exterior"
+  }
+}

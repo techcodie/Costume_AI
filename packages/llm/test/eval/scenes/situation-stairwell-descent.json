@@ -1,0 +1,19 @@
+{
+  "id": "situation-stairwell-descent",
+  "input": {
+    "slug": "INT. OFFICE TOWER - STAIRWELL - NIGHT",
+    "body": "INT. OFFICE TOWER - STAIRWELL - NIGHT\nThe alarm has been going for ninety seconds and the emergency\nlighting has not come on. FARRAH takes the stairs two at a\ntime with one shoe in her hand.\nOn eleven a fire door has been propped with a box file. She\nkicks it clear and it swings shut behind her.\nFARRAH\nAnyone still up there.\nNo answer. She goes back up four steps, listens, and does not\ngo up any further.\nThe stair rail is hot. She stops looking at the numbers on\nthe landings and starts counting them instead.\nFARRAH\nEight. Seven.\nBelow her somebody drops something metal and the sound goes\nall the way down.",
+    "speakingCharacters": [
+      {
+        "cue": "FARRAH",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: a character has to get out of a building fast. Physical escape — stunt work, a practical stairwell, and a costume that has to survive repeated running takes"
+  }
+}

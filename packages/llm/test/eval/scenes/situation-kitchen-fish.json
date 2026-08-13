@@ -1,0 +1,23 @@
+{
+  "id": "situation-kitchen-fish",
+  "input": {
+    "slug": "INT. COTTAGE KITCHEN - MORNING",
+    "body": "INT. COTTAGE KITCHEN - MORNING\nNewspaper down, one good knife, and a mackerel that was in\nthe sea an hour ago.\nGRANDA\nBehind the gill. Feel for it.\nThe boy feels for it. He does not find it.\nGRANDA\nFurther back. You are looking for\nthe bone, not the fish.\nBOY\nThere.\nGRANDA\nThere.\nThe boy makes the cut and makes it badly, and nobody says\nanything about that either.\nGRANDA\nAgain. There are five more.",
+    "speakingCharacters": [
+      {
+        "cue": "GRANDA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "BOY",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "MORNING",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: a man teaches his grandson to fillet a fish. Written to a lesson at a kitchen table"
+  }
+}

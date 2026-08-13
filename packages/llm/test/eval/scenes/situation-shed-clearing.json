@@ -1,0 +1,23 @@
+{
+  "id": "situation-shed-clearing",
+  "input": {
+    "slug": "EXT. GARDEN SHED - AFTERNOON",
+    "body": "EXT. GARDEN SHED - AFTERNOON\nNine years of not speaking and a shed that has to be empty by\nFriday. AUDREY holds one end of a workbench and JEAN holds\nthe other.\nAUDREY\nYour end.\nJEAN\nI have my end.\nThey get it as far as the path and put it down without\ndiscussing where.\nJEAN\nHe kept your school reports in\nwith the seed packets.\nAUDREY\nHe kept everything in with the\nseed packets.\nThey pick the bench up again. Jean takes the heavy end this\ntime and Audrey lets her.",
+    "speakingCharacters": [
+      {
+        "cue": "AUDREY",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "JEAN",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "AFTERNOON",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: two estranged sisters clear out a shed together. Written to a shared task, not to a feeling"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "weather-harbour-road",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Outdoor Coastal Road",
+  "weather": "Heavy rain, standing water",
+  "continuity_notes": [
+    "Wet-costume scene: Marlowe is soaked through and walking in standing water. Multiple identical costumes required for takes, plus dry-off and turnaround time",
+    "Continuity with weather-sea-wall, which is the following dawn after the same storm"
+  ],
+  "costume_brief": "Marlowe soaked and past caring — this is the wettest scene in the script and the costume has to survive being wet repeatedly. Heavy coat over working clothes, boots taking water, nothing that changes colour unpredictably when saturated. Budget at least three identical builds and a wet/dry standby.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / Rising Water",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

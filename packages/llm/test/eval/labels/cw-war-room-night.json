@@ -1,0 +1,15 @@
+{
+  "id": "cw-war-room-night",
+  "present_characters": [],
+  "background_count": 4,
+  "setting_type": "Indoor War Room",
+  "weather": null,
+  "continuity_notes": [
+    "Period: Soviet Union, 1962. Rank and service branch must be correct and consistent across every war room scene"
+  ],
+  "costume_brief": "Soviet military and ministerial dress, 1962, late at night under green lamps. Alexei as deputy minister — civilian suit among uniforms, which is the point of him. Sergei in service uniform, junior, correct signals insignia. Viktoria in naval uniform, not looking up. Four staff officers in the background. Green lamplight will do unhelpful things to olive and khaki; test the fabrics under it.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / Fourteen Words",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

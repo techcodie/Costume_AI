@@ -1,0 +1,25 @@
+{
+  "id": "density-yard-dusk",
+  "input": {
+    "slug": "EXT. ROWAN HOUSE - YARD - DUSK",
+    "body": "EXT. ROWAN HOUSE - YARD - DUSK\nThe tarpaulin off. The tractor underneath is older than\nDECLAN and in better condition.\nEDIE comes out with two mugs this time and hands one over\nwithout ceremony.\nEDIE\nIt starts.\nDECLAN\nIt has not been run in two\nyears.\nEDIE\nIt starts. He ran it the week\nbefore. He ran it every week\nbecause he knew you would come\nout here and say exactly that.\nDECLAN looks at the tractor for a long moment.\nDECLAN\nThat is a horrible thing to do\nto a person.\nEDIE\nYes.",
+    "speakingCharacters": [
+      {
+        "cue": "EDIE",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DECLAN",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DUSK",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-realistic-density.txt",
+    "sceneIndex": 6,
+    "why": "Exterior dusk, working clothes, transitional light"
+  }
+}

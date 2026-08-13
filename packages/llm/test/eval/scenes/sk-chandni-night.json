@@ -1,0 +1,21 @@
+{
+  "id": "sk-chandni-night",
+  "input": {
+    "slug": "चांदनी चौक - NIGHT",
+    "body": "SCENE 5 - चांदनी चौक - NIGHT\nThe lane empty, shutters down, one dog asleep across a\ndrain. The shop that was here last month is a wall.\nरुक्मिणी\nThere.",
+    "speakingCharacters": [
+      {
+        "cue": "रुक्मिणी",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-scene-keyword.txt",
+    "sceneIndex": 4,
+    "why": "Same Devanagari location as sk-chandni-day at night — continuity across a time change"
+  }
+}

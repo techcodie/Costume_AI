@@ -1,0 +1,29 @@
+{
+  "id": "cw-kremlin-dawn",
+  "input": {
+    "slug": "EXT. KREMLIN COURTYARD - DAWN",
+    "body": "EXT. KREMLIN COURTYARD - DAWN\nThe snow has stopped. Three sets of footprints go out to the gate and none come back.\nMARIA\nFourteen words. It was never a message. It was a count.\nDUBROV\nA count of what.\nALEXEI\nOf boats.\nFADE OUT.",
+    "speakingCharacters": [
+      {
+        "cue": "MARIA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DUBROV",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAWN",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-standard.fdx",
+    "sceneIndex": 19,
+    "why": "Three speakers, exterior, formal period setting"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "comedy-dress-fitting",
+  "input": {
+    "slug": "INT. BRIDAL SHOP - FITTING ROOM - DAY",
+    "body": "INT. BRIDAL SHOP - FITTING ROOM - DAY\nA gown on a stand, three sizes of the same shoe, and a\nseamstress who stopped being surprised by anything in 1998.\nPIPPA is halfway into the dress and has been for eleven\nminutes.\nPIPPA\nIt fitted in March.\nMRS. AHUJA\nIt fitted a different March.\nPIPPA's mother holds the veil out at arm's length, like\nevidence.\nMOTHER\nWe could let it out.\nMRS. AHUJA\nWe could let out a tent. This is\nnot a tent.\nPIPPA\nMum.\nMOTHER\nI am only saying there is fabric\nin the world.\nThe zip goes. Everybody hears it. Nobody says anything for\nthree entire seconds.\nPIPPA\nThat was the zip.\nMRS. AHUJA\nThat was the zip.",
+    "speakingCharacters": [
+      {
+        "cue": "PIPPA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "MRS. AHUJA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "MOTHER",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "LAUGHTER — wedding preparation going wrong, and deliberately set in a costume department's own subject matter. Three speakers, no delta, so it tests that an extractor does not invent a fourth person to fill the room"
+  }
+}

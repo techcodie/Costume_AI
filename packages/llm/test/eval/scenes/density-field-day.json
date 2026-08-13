@@ -1,0 +1,16 @@
+{
+  "id": "density-field-day",
+  "input": {
+    "slug": "EXT. LOWER FIELD - DAY",
+    "body": "EXT. LOWER FIELD - DAY\nThe mist gone. The tractor out in it, small against the\nhedge, moving at the pace of something that intends to be\ndoing this for a while.\nEDIE stands at the top of the field with her arms folded,\ntoo far away to be seen looking.",
+    "speakingCharacters": [],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-realistic-density.txt",
+    "sceneIndex": 8,
+    "why": "ACTION-HEAVY: no speaking characters at all, pure description"
+  }
+}

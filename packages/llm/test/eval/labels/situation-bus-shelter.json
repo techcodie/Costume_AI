@@ -1,0 +1,16 @@
+{
+  "id": "situation-bus-shelter",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Outdoor Bus Shelter",
+  "weather": "Rain, getting heavier",
+  "continuity_notes": [
+    "Rain and a shelter that holds two — both costumes get progressively wet down one side only, which is a continuity trap across coverage",
+    "Neither character moves away, and the costume has to sell proximity in a two-shot without either of them acknowledging it"
+  ],
+  "costume_brief": "Late evening, both on their way home from different things. Catriona with a bag she keeps moving; Leo in a coat he could fasten and has not. The shelter only covers so much, so plan the wetting deliberately — one shoulder each, and the same shoulder in every setup. Nothing so bulky that two people in a bus shelter reads as staged.",
+  "mood_tag": "romantic",
+  "mood_label": "Romantic / Nineteen Minutes",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

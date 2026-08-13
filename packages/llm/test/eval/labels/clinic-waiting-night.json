@@ -1,0 +1,16 @@
+{
+  "id": "clinic-waiting-night",
+  "present_characters": [],
+  "background_count": 40,
+  "setting_type": "Indoor Clinic Waiting Room",
+  "weather": null,
+  "continuity_notes": [
+    "Forty people on twelve chairs is stated in the text and is the costume budget for the scene",
+    "Pairs with clinic-waiting-dawn — the same room and, by implication, some of the same people"
+  ],
+  "costume_brief": "Dr. Sahay works the queue standing up, so she is on her feet all night: a coat over ordinary clothes, stethoscope, sleeves that have been pushed back repeatedly. The forty waiting people are the scene — families, children, elderly patients, everyday clothes in a hot room with one fan, some of whom have been there long enough to have settled in. Vary the fabric weight so the crowd does not read as uniform.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / Forty on Twelve Chairs",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

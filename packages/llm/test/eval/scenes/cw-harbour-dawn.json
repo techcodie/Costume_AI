@@ -1,0 +1,16 @@
+{
+  "id": "cw-harbour-dawn",
+  "input": {
+    "slug": "EXT. MURMANSK HARBOUR - DAWN",
+    "body": "EXT. MURMANSK HARBOUR - DAWN\nBlack water, grey light, a hull that looks longer than the pier it is tied to. VIKTORIA reads the weld seams the way other people read faces.",
+    "speakingCharacters": [],
+    "timeOfDay": "DAWN",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-standard.fdx",
+    "sceneIndex": 4,
+    "why": "ACTION-HEAVY exterior with no speakers — background population is the whole answer"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "montage-long-winter",
+  "input": {
+    "slug": "MONTAGE - THE LONG WINTER",
+    "body": "MONTAGE - THE LONG WINTER\nA) EXT. HARBOUR - DAWN\nIce on the cleats. A trawler goes out with her nets\nstill lashed and comes back the same way.\nB) INT. FACTORY FLOOR - DAY\nSteel cases coming off a line, one every ninety\nseconds, each one stencilled with a number and no\ndestination.\nC) EXT. TRAIN YARD - DUSK\nThe cases go into a fish van. A man in a naval coat\nsigns for them and takes the carbon copy with him.\nD) INT. WAR ROOM - NIGHT\nThe map table, empty. A hand puts one pin in the\nBarents and takes it out again.\nEND MONTAGE",
+    "speakingCharacters": [],
+    "timeOfDay": null,
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-montage.txt",
+    "sceneIndex": 1,
+    "why": "MONTAGE: multiple implied locations and a time span in one scene, no speakers"
+  }
+}

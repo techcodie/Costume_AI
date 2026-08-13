@@ -1,0 +1,23 @@
+{
+  "id": "romance-kitchen-reconciliation",
+  "input": {
+    "slug": "INT. FLAT - KITCHEN - DAWN",
+    "body": "INT. FLAT - KITCHEN - DAWN\nTwo mugs, one of them cold since midnight. NIALL has been\nsitting in his coat long enough for it to have dried on him.\nROISIN comes in barefoot, sees him, and does not put the big\nlight on.\nROISIN\nYou could have knocked.\nNIALL\nI did. Four hours ago.\nShe sits. Not opposite him. Beside him, which settles the\nwhole argument without either of them having to concede it.\nROISIN\nI am not saying it first.\nNIALL\nI know.\nROISIN\nSay it, then.\nNIALL\nI am sorry about the boat.\nROISIN\nIt was not about the boat.\nNIALL\nI know that as well.",
+    "speakingCharacters": [
+      {
+        "cue": "ROISIN",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "NIALL",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAWN",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "ROMANTIC in the quiet register — a reconciliation, contemporary and unglamorous. The costume note is a coat that has been worn all night, and the mood is carried entirely by staging rather than by wardrobe, which is the harder case"
+  }
+}

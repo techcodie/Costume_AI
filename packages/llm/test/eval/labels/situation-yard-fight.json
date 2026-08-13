@@ -1,0 +1,16 @@
+{
+  "id": "situation-yard-fight",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Outdoor Scrapyard",
+  "weather": null,
+  "continuity_notes": [
+    "STUNT: a real-looking fight into the side of a car and a long spell on the ground. Pads must sit under costume without reading as pads",
+    "Both men end the scene filthy and torn — duplicates in graded states of damage, and a plan for which take resets to which state"
+  ],
+  "costume_brief": "Working clothes on both, and the scene destroys them. Kenny dressed for talking his way out of something, Desmond dressed for the cutter — heavy gloves, eye protection pushed up, overalls. Build in three states: clean, scuffed, and ground-in from the fall. Padding under the overalls for the car impact, tailored so the bulk does not read. Nothing on either man that could cut in a fall.",
+  "mood_tag": "action",
+  "mood_label": "Action / Four Fifty",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

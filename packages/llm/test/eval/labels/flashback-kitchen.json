@@ -1,0 +1,16 @@
+{
+  "id": "flashback-kitchen",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Domestic Kitchen",
+  "weather": null,
+  "continuity_notes": [
+    "FLASHBACK to 1984 — period costume, distinct from every present-day scene in this script",
+    "YOUNG BRIDIE is the child version of BRIDIE in flashback-solicitor; the two must read as the same person"
+  ],
+  "costume_brief": "1984 domestic, and the script says so in every surface. Father in weekday clothes at home: shirt, knitted jumper or cardigan, trousers — mid-eighties cut, nothing fashionable. Young Bridie about nine, in clothes chosen by an adult: pinafore or corduroy, hand-me-down wear. Period accuracy matters more here than anywhere else in the script, because the scene exists to date itself.",
+  "mood_tag": "peaceful",
+  "mood_label": "Peaceful / Ordinary Afternoon",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

@@ -1,0 +1,25 @@
+{
+  "id": "intercut-war-room",
+  "input": {
+    "slug": "INT. WAR ROOM - NIGHT",
+    "body": "INT. WAR ROOM - NIGHT\nALEXEI has the handset and the map table and neither is\ntelling him anything he wants to hear.\nALEXEI\nCaptain, confirm your depth.\nINTERCUT WITH: INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT\nVIKTORIA\nSixty metres. Confirm yours.\nALEXEI\nI am in Moscow.\nVIKTORIA\nThen confirm your depth, Comrade\nDeputy Minister.\nBACK TO SCENE\nALEXEI puts the handset down very carefully, the way you\nput down something you would rather throw.\nALEXEI\nShe is enjoying this.",
+    "speakingCharacters": [
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "VIKTORIA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-intercut.txt",
+    "sceneIndex": 0,
+    "why": "INTERCUT: sceneKind intercut, cuts to a second location named in intercutWith"
+  }
+}

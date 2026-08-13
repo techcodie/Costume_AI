@@ -1,0 +1,25 @@
+{
+  "id": "cw-trawler-wheelhouse",
+  "input": {
+    "slug": "INT. TRAWLER SVETLANA - WHEELHOUSE - NIGHT",
+    "body": "INT. TRAWLER SVETLANA - WHEELHOUSE - NIGHT\nRain on glass, the wipers losing. KAPITAN OSIPOV keeps one hand on the wheel and the other flat on the chart to stop it lifting.\nOSIPOV\nSixteen miles and we turn for home. Sixteen, not seventeen.\nPETYA\nYou said fourteen this morning.\nOSIPOV\nThis morning the sea was a different shape.",
+    "speakingCharacters": [
+      {
+        "cue": "OSIPOV",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "PETYA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-shooting-script.fdx",
+    "sceneIndex": 0,
+    "why": "WEATHER at sea; working fishermen, wet-weather gear"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "sk-police-night",
+  "input": {
+    "slug": "POLICE STATION - NIGHT",
+    "body": "SCENE 4 - POLICE STATION - NIGHT\nA ceiling fan turning at exactly the speed required to\nbe useless. VERMA has the ledgers stacked on the floor\nbecause there is no table left.\nहवलदार सिंह\nSir, these are in Urdu.\nINSPECTOR VERMA\nSome of them. Some of them are in\nPersian. Find someone who reads\nboth and does not talk.",
+    "speakingCharacters": [
+      {
+        "cue": "हवलदार सिंह",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "INSPECTOR VERMA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-scene-keyword.txt",
+    "sceneIndex": 3,
+    "why": "scene_keyword style, institutional interior, authority costume"
+  }
+}

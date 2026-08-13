@@ -1,0 +1,23 @@
+{
+  "id": "situation-village-hall-dance",
+  "input": {
+    "slug": "INT. VILLAGE HALL - NIGHT",
+    "timeOfDay": "NIGHT",
+    "pageCount": 1,
+    "speakingCharacters": [
+      {
+        "cue": "MARGUERITE",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "TOM",
+        "physicallyPresent": true
+      }
+    ],
+    "body": "INT. VILLAGE HALL - NIGHT\nSomebody's wedding on Saturday and neither of them can do the\ndance. A phone on a chair plays the same eight bars again.\nMARGUERITE\nYour hand goes there. Not there.\nThere.\nTOM\nThat feels like a lot of hand.\nMARGUERITE\nIt is the correct amount of hand.\nThey get four steps in before he stands on her, and they stop,\nand the phone keeps going.\nTOM\nSorry. Sorry.\nMARGUERITE\nAgain. From the eight.\nThey start again. This time they get to eleven, and neither of\nthem counts out loud, and neither of them mentions that."
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: two people practise a first dance for someone else's wedding. Written to a task with enforced physical contact, not to a feeling. The TENTH scene — see the README: writing to situation left romantic one short, and re-tagging an existing scene to hit the target would have been writing to the mood by the back door"
+  }
+}

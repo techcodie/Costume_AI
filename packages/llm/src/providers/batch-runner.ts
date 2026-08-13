@@ -1,0 +1,279 @@
+/**
+ * The batching engine, shared by every adapter.
+ *
+ * Adapters differ only in how they make ONE call. Everything else — chunking,
+ * ref integrity, per-scene repair, counting provider failures apart from model
+ * failures — is identical and lives here, because three copies of this logic
+ * would drift and the drift would land in the numbers.
+ */
+
+import type { EvalSceneInput } from '../eval-types.js';
+import type { ExtractionOutcome, ExtractOptions, ProviderName, ProviderResult } from '../provider.js';
+
+import { normaliseExtraction, parseBatch, parseExtraction, type WireBatchItem } from '../schema.js';
+import type { CostumeExtraction } from '../eval-types.js';
+
+/**
+ * Cue normalisation, matching how the parser normalises its own cues.
+ *
+ * Uppercase, extensions stripped, punctuation collapsed. Anything else and
+ * "MARIA" fails to match "Maria (V.O.)" and the strip below silently does
+ * nothing.
+ */
+function normaliseCue(value: string): string {
+  return value
+    .toUpperCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** Counts for the deterministic clean-up, reported so drift is visible. */
+export interface CleanupCounts {
+  rosterRepeats: number;
+  duplicates: number;
+}
+
+/**
+ * Strip what the model should not have returned, DETERMINISTICALLY.
+ *
+ * Two of the four delta-precision failure modes need no judgement at all:
+ *
+ *   ROSTER REPETITION. The prompt already says not to repeat the supplied
+ *   speaking roster and the model did it four times anyway. Asking again is
+ *   hope; comparing two normalised strings is a fix.
+ *
+ *   DUPLICATES within one scene's list. Same.
+ *
+ * They are handled here rather than in the prompt because a prompt that has to
+ * carry deterministic rules gets longer, and every line added to it competes
+ * for attention with the lines that need judgement. The counts are logged: a
+ * RISING strip count means the prompt is drifting and the model is leaning on
+ * this net.
+ */
+export function stripUnwantedDelta(
+  extraction: CostumeExtraction,
+  roster: { cue: string }[],
+  counts: CleanupCounts,
+): CostumeExtraction {
+  const known = new Set(roster.map((c) => normaliseCue(c.cue)));
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const name of extraction.present_characters) {
+    const key = normaliseCue(name);
+    if (key === '') continue;
+    if (known.has(key)) {
+      counts.rosterRepeats += 1;
+      continue;
+    }
+    if (seen.has(key)) {
+      counts.duplicates += 1;
+      continue;
+    }
+    seen.add(key);
+    kept.push(name);
+  }
+  return { ...extraction, present_characters: kept };
+}
+
+/** What one provider call returns, before any interpretation. */
+export interface RawCall {
+  /** Parsed JSON body of the model's structured output, or null if none. */
+  json: unknown;
+  /** Raw payload, kept for debugging. */
+  payload: unknown;
+  inputTokens: number;
+  outputTokens: number;
+  /** Set when the CALL failed rather than the model — 429, 5xx, no JSON. */
+  providerError?: string;
+}
+
+export type CallFn = (
+  scenes: { ref: string; input: EvalSceneInput }[],
+  batched: boolean,
+) => Promise<RawCall>;
+
+export interface BatchRunResult extends ProviderResult {
+  cleanup: CleanupCounts;
+  /** Batches that came back with every required field empty. See below. */
+  degenerateBatches: number;
+  /** Scene index -> why the PROVIDER failed. Never merged with model quality. */
+  providerErrors: Map<number, string>;
+  /** Refs that came back missing or duplicated. A provider failure. */
+  refFailures: string[];
+  batchSize: number;
+}
+
+/**
+ * Run a whole eval set through one adapter's call function.
+ *
+ * `scene_ref` is `s0`, `s1`… by position, so a dropped or duplicated scene is
+ * detectable rather than merely suspected.
+ */
+export async function runBatched(
+  provider: ProviderName,
+  scenes: EvalSceneInput[],
+  options: ExtractOptions,
+  call: CallFn,
+  price: { input: number; output: number },
+): Promise<BatchRunResult> {
+  const batchSize = Math.max(1, options.batchSize ?? 8);
+  const batched = batchSize > 1;
+  const started = Date.now();
+
+  const data: (ExtractionOutcome | null)[] = new Array(scenes.length).fill(null);
+  const raw: unknown[] = new Array(scenes.length).fill(null);
+  const providerErrors = new Map<number, string>();
+  const refFailures: string[] = [];
+  const cleanup: CleanupCounts = { rosterRepeats: 0, duplicates: 0 };
+  let degenerateBatches = 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+
+  for (let start = 0; start < scenes.length; start += batchSize) {
+    const slice = scenes.slice(start, start + batchSize);
+    const refs = slice.map((_, i) => `s${start + i}`);
+    const tagged = slice.map((input, i) => ({ ref: refs[i] as string, input }));
+
+    const result = await call(tagged, batched);
+    inputTokens += result.inputTokens;
+    outputTokens += result.outputTokens;
+    for (let i = 0; i < slice.length; i += 1) raw[start + i] = result.payload;
+
+    if (result.providerError !== undefined) {
+      for (let i = 0; i < slice.length; i += 1) {
+        providerErrors.set(start + i, result.providerError);
+        data[start + i] = { ok: false, errors: [result.providerError], attempts: 1, text: '' };
+      }
+      continue;
+    }
+
+    if (!batched) {
+      const parsed = parseExtraction(result.json);
+      const only = slice[0];
+      data[start] = parsed.ok
+        ? {
+            ok: true,
+            value: stripUnwantedDelta(parsed.value, only?.speakingCharacters ?? [], cleanup),
+            attempts: 1,
+          }
+        : { ok: false, errors: parsed.errors, attempts: 1, text: JSON.stringify(result.json).slice(0, 400) };
+      continue;
+    }
+
+    const parsed = parseBatch(result.json);
+    if (!parsed.ok) {
+      // The whole batch failed to parse. Every scene in it gets repaired
+      // individually below rather than being written off together — one bad
+      // scene must not fail the other seven.
+      for (const [i, input] of slice.entries()) {
+        data[start + i] = await repairOne(
+          { ref: refs[i] as string, input }, options, call, providerErrors, start + i,
+        );
+      }
+      continue;
+    }
+
+    // REF INTEGRITY. Exactly once each, no strangers.
+    const byRef = new Map<string, WireBatchItem>();
+    const duplicates: string[] = [];
+    for (const item of parsed.items) {
+      if (byRef.has(item.scene_ref)) duplicates.push(item.scene_ref);
+      else byRef.set(item.scene_ref, item);
+    }
+    const missing = refs.filter((r) => !byRef.has(r));
+    const strangers = [...byRef.keys()].filter((r) => !refs.includes(r));
+    if (missing.length > 0 || duplicates.length > 0 || strangers.length > 0) {
+      refFailures.push(
+        `batch ${start}: missing ${missing.length}, duplicate ${duplicates.length}, ` +
+          `unknown ${strangers.length}`,
+      );
+    }
+
+    // BATCH DEGENERACY. Eight scenes agreeing that they have no costume brief
+    // is not eight independent judgements — it is mode collapse, and it
+    // happened: batch 0 of a real run returned an empty costume_brief for
+    // every one of its eight scenes. Intermittent, so it will recur.
+    //
+    // Treated as a PROVIDER failure rather than model output, because a batch
+    // that answers as one unit has stopped being a batch of answers. Retried
+    // at size 1; only if the scenes still come back empty individually is it a
+    // real result.
+    const allEmpty =
+      slice.length > 1 &&
+      refs.every((r) => {
+        const item = byRef.get(r);
+        return item !== undefined && item.costume_brief.trim() === '';
+      });
+    if (allEmpty) {
+      degenerateBatches += 1;
+      for (const [i, input] of slice.entries()) {
+        data[start + i] = await repairOne(
+          { ref: refs[i] as string, input }, options, call, providerErrors, start + i,
+        );
+      }
+      continue;
+    }
+
+    for (const [i, input] of slice.entries()) {
+      const ref = refs[i] as string;
+      const item = byRef.get(ref);
+      if (item === undefined) {
+        // Dropped by the provider. Retry alone; still counted as a provider
+        // failure if that also fails.
+        data[start + i] = await repairOne(
+          { ref, input }, options, call, providerErrors, start + i,
+        );
+        continue;
+      }
+      const { scene_ref: _ref, ...rest } = item;
+      data[start + i] = {
+        ok: true,
+        value: stripUnwantedDelta(normaliseExtraction(rest), input.speakingCharacters, cleanup),
+        attempts: 1,
+      };
+    }
+  }
+
+  return {
+    data,
+    usage: { inputTokens, outputTokens },
+    costUsd: (inputTokens / 1e6) * price.input + (outputTokens / 1e6) * price.output,
+    latencyMs: Date.now() - started,
+    raw,
+    providerErrors,
+    refFailures,
+    cleanup,
+    degenerateBatches,
+    batchSize,
+  };
+}
+
+/**
+ * Retry ONE scene on its own.
+ *
+ * A schema violation in a batch is usually about that scene, not the batch, and
+ * failing the other seven with it would turn one bad extraction into eight.
+ */
+async function repairOne(
+  one: { ref: string; input: EvalSceneInput },
+  options: ExtractOptions,
+  call: CallFn,
+  providerErrors: Map<number, string>,
+  index: number,
+): Promise<ExtractionOutcome> {
+  const retry = await call([one], false);
+  if (retry.providerError !== undefined) {
+    providerErrors.set(index, retry.providerError);
+    return { ok: false, errors: [retry.providerError], attempts: 2, text: '' };
+  }
+  const parsed = parseExtraction(retry.json);
+  return parsed.ok
+    ? { ok: true, value: parsed.value, attempts: 2 }
+    : {
+        ok: false,
+        errors: parsed.errors,
+        attempts: 2,
+        text: JSON.stringify(retry.json).slice(0, 400),
+      };
+}

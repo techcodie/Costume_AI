@@ -1,0 +1,19 @@
+{
+  "id": "situation-lorry-hill",
+  "input": {
+    "slug": "INT. LORRY CAB - DAY",
+    "body": "INT. LORRY CAB - DAY\nThe hill has been going for half a mile. TOMAS puts his foot\ndown on nothing and puts it down again.\nTOMAS\n(to himself)\nNo. No, no.\nHe goes for the gears. The box refuses him twice and takes on\nthe third, and the engine makes a noise nothing should make.\nPast the window: a lay-by, then a wall, then nothing for a\nlong way.\nTOMAS\nCome on. Come on.\nHe takes the lay-by. The trailer comes round further than the\ncab does and the whole thing stops sideways in gravel with\nthe horn going and nobody touching it.",
+    "speakingCharacters": [
+      {
+        "cue": "TOMAS",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: a driver realises the brakes are gone on a hill. A vehicle sequence — stunt double in matching costume, and the costume must work seated and rigged"
+  }
+}

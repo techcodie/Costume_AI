@@ -1,0 +1,15 @@
+{
+  "id": "sk-chandni-night",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Outdoor Market Lane",
+  "weather": "Clear night",
+  "continuity_notes": [
+    "Same lane as sk-chandni-day, shuttered — the crowd is gone and only Rukmini remains"
+  ],
+  "costume_brief": "Continuity from her day costume if this reads as the same day; otherwise a layer added for the night. A single word of dialogue and an empty lane means the costume carries the scene alone — she should look like someone who has been out too long. Consider a shawl or over-layer she did not have at midday.",
+  "mood_tag": "melancholic",
+  "mood_label": "Melancholic / The Erasure",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

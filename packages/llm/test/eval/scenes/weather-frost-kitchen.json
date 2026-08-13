@@ -1,0 +1,21 @@
+{
+  "id": "weather-frost-kitchen",
+  "input": {
+    "slug": "INT. HOUSE - KITCHEN - DAY",
+    "body": "10    INT. HOUSE - KITCHEN - DAY                          10\nFrost on the inside of the window. NELL has the\noven door open for the heat and a coat on over her\nnightdress.\nNELL\nOne more winter in this\nhouse and I will burn it\ndown myself.",
+    "speakingCharacters": [
+      {
+        "cue": "NELL",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-numbered.txt",
+    "sceneIndex": 0,
+    "why": "WEATHER indoors: frost inside the window, a coat worn over a nightdress"
+  }
+}

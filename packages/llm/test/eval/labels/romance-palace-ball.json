@@ -1,0 +1,19 @@
+{
+  "id": "romance-palace-ball",
+  "present_characters": [
+    "THE DOWAGER"
+  ],
+  "background_count": 120,
+  "setting_type": "Indoor Palace Ballroom (period, formal)",
+  "weather": null,
+  "continuity_notes": [
+    "Period formal — the most expensive costume scene in the eval set. A hundred and twenty guests in full evening dress to a single date",
+    "Lady Orelia's gown 'took nine weeks and cannot be sat down in' — the script states its construction, and the line only plays if the gown visibly cannot be sat down in",
+    "THE DOWAGER is named, watching from the dais, and never speaks. She is on the dais all night and will be in shot repeatedly"
+  ],
+  "costume_brief": "The highest-stakes costume scene here. Lady Orelia in a gown the script itself describes as nine weeks' work and impossible to sit down in — structured, corseted, full skirt, and it has to read as that on camera or the line dies. Captain Hallam in dress uniform with correct regimental detail; he is about to be posted to Madras and the uniform should already suggest it. The Dowager on the dais in older, heavier, more formal dress than the room — a previous generation's idea of correct. Behind them a hundred and twenty guests in full evening dress, all to one date, lit by candle: test every fabric under warm low light, because candlelight will destroy anything with a modern optical brightener in it.",
+  "mood_tag": "romantic",
+  "mood_label": "Romantic / One More Dance",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

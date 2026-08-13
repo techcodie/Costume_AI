@@ -1,0 +1,25 @@
+{
+  "id": "density-parlour-night",
+  "input": {
+    "slug": "INT. ROWAN HOUSE - PARLOUR - NIGHT",
+    "body": "INT. ROWAN HOUSE - PARLOUR - NIGHT\nA room kept for visitors, used twice a decade. EDIE has the\ngood lamp on and the forty pages across her knees.\nEDIE\n(not looking up)\nHe is trying to make you stay.\nDECLAN\nHe is dead.\nEDIE\nThat has never stopped him.\nSomewhere in the house a pipe knocks twice and settles.\nDECLAN\nWould you want me to?\nEDIE\nI would want you to stop asking\nme what I want and decide\nsomething.",
+    "speakingCharacters": [
+      {
+        "cue": "EDIE",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DECLAN",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-realistic-density.txt",
+    "sceneIndex": 3,
+    "why": "Domestic interior at night — the formal room of the same house"
+  }
+}

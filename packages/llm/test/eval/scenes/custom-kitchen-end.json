@@ -1,0 +1,16 @@
+{
+  "id": "custom-kitchen-end",
+  "input": {
+    "slug": "THE KITCHEN",
+    "body": "THE KITCHEN\nThe radio still going. Neither of them has sat down and\nthe letter is on the table between the two chairs.",
+    "speakingCharacters": [],
+    "timeOfDay": null,
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-custom-headers.txt",
+    "sceneIndex": 4,
+    "why": "ALMOST NO CONTENT: a closing beat with no speakers"
+  }
+}

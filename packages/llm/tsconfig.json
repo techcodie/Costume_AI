@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // This package is executed directly by Node (CLI bin + worker), not only
+    // through a bundler. NodeNext makes the compiler enforce explicit .js
+    // extensions on relative imports instead of relying on convention.
+    // tsconfig.base.json stays on Bundler for the web app.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext"
+  },
+  "include": ["src"]
+}

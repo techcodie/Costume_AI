@@ -1,0 +1,25 @@
+{
+  "id": "cw-rooftop-dusk",
+  "input": {
+    "slug": "EXT. ROOFTOP - DUSK",
+    "body": "EXT. ROOFTOP - DUSK\nSix floors up, the city going orange. MARIA smokes badly, like a person who took it up for the breaks.\nALEXEI\nIf you are right, we are sending her to meet something that knows she is coming.\nMARIA\nIf I am wrong, we are sending her to meet nothing at all. Pick which one you would rather explain.",
+    "speakingCharacters": [
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "MARIA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DUSK",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-standard.fdx",
+    "sceneIndex": 8,
+    "why": "Exterior dusk, two-hander, cold-weather exterior costume"
+  }
+}

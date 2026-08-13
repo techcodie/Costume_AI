@@ -1,0 +1,21 @@
+{
+  "id": "weather-sea-wall",
+  "input": {
+    "slug": "EXT. SEA WALL - DAWN",
+    "body": "EXT. SEA WALL - DAWN\nGrey light on grey water. The wall holds, which surprises\neverybody\nwho has been awake to watch it, and TEALE has been awake to\nwatch\nall of it.\nTEALE\nSomebody built this properly once.\nCUT\nTO:",
+    "speakingCharacters": [
+      {
+        "cue": "TEALE",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAWN",
+    "pageCount": 2
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "pdf-orphaned-wraps.pdf",
+    "sceneIndex": 2,
+    "why": "Weather aftermath at dawn — same storm, next morning"
+  }
+}

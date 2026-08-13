@@ -1,0 +1,25 @@
+{
+  "id": "sk-chandni-day",
+  "input": {
+    "slug": "चांदनी चौक - DAY",
+    "body": "SCENE 1 - चांदनी चौक - DAY\nMidday heat coming off the road in sheets. The lane is\ntoo narrow for the traffic in it and everyone has agreed\nto pretend otherwise.\nरुक्मिणी\nBhai sahib, the shop was here.\nLast month it was here.\nINSPECTOR VERMA\nLast month a great many things\nwere here.",
+    "speakingCharacters": [
+      {
+        "cue": "रुक्मिणी",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "INSPECTOR VERMA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-scene-keyword.txt",
+    "sceneIndex": 0,
+    "why": "Devanagari slug; open-air market by day — the crowd case, and the caseless-script case"
+  }
+}

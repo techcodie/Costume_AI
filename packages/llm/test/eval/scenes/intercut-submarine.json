@@ -1,0 +1,25 @@
+{
+  "id": "intercut-submarine",
+  "input": {
+    "slug": "INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT",
+    "body": "INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT\nThe boat quiet, the crew listening to one side of a\nconversation and inventing the other.\nVIKTORIA\nMoscow, B-59. We have company on\nthe bank.\nINTERCUT WITH: INT. WAR ROOM - NIGHT\nALEXEI\nSay again, B-59.\nVIKTORIA\nCompany. Not ours.\nALEXEI\nHold position and do nothing.\nVIKTORIA\nDoing nothing is what put it\nthere.\nEND INTERCUT\nYEVGENI has heard the whole of it and is choosing his\nface carefully.",
+    "speakingCharacters": [
+      {
+        "cue": "VIKTORIA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-intercut.txt",
+    "sceneIndex": 2,
+    "why": "The other side of an intercut — same conversation, different costume world"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "montage-long-winter",
+  "present_characters": [
+    "MAN IN NAVAL COAT"
+  ],
+  "background_count": 12,
+  "setting_type": "Mixed: Harbour, Factory Floor, Train Yard, War Room",
+  "weather": "Deep winter; ice",
+  "continuity_notes": [
+    "Spans four locations and an entire season in one scene — costume must read as the same winter throughout",
+    "The MAN IN NAVAL COAT signs for the cases and appears in no other scene; the coat is the only identification the audience gets",
+    "The stencilled steel cases recur in later scenes — dressing continuity, not costume, but flag it"
+  ],
+  "costume_brief": "Four distinct costume worlds in one scene. Harbour: trawler crew in heavy oilskins and gloves, ice-stiffened. Factory floor: line workers in overalls and head coverings, indoors but unheated. Train yard: the MAN IN NAVAL COAT is the whole point of the beat — a naval greatcoat with rank showing, clean against everyone around him. War room: a single hand at the map table, so glove or cuff only. Budget the montage as four scenes, not one.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / The Machinery Turning",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

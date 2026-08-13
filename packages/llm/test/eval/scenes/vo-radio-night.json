@@ -1,0 +1,25 @@
+{
+  "id": "vo-radio-night",
+  "input": {
+    "slug": "INT. RADIO ROOM - NIGHT",
+    "body": "INT. RADIO ROOM - NIGHT\nSERGEI alone with the sets. The room is small enough\nthat the hum has nowhere to go.\nMARIA (V.O.)\nSergei. Read me the second group\nexactly as it came.\nSERGEI\nLong, long, then a gap you could\npark a truck in.\nMARIA (V.O.)\nAgain.\nSERGEI\nLong. Long. Gap.",
+    "speakingCharacters": [
+      {
+        "cue": "MARIA",
+        "physicallyPresent": false
+      },
+      {
+        "cue": "SERGEI",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-vo-os.txt",
+    "sceneIndex": 0,
+    "why": "V.O. character: speaks but is NOT physically present, so must not generate a costume"
+  }
+}

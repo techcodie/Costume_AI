@@ -1,0 +1,15 @@
+{
+  "id": "sk-rukmini-night",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor One-Room Home",
+  "weather": null,
+  "continuity_notes": [
+    "Same character as sk-chandni-day and sk-chandni-night; this is the private version of her — indoors, unobserved"
+  ],
+  "costume_brief": "The same woman at home with nobody watching. Simpler than her street costume: house clothes, feet bare or in chappals, hair down or loosely tied. One bulb means the costume reads mostly as silhouette and texture, so weight and drape matter more than colour. The ledgers are older than the building — she handles them like inheritance, so nothing on her should look careless.",
+  "mood_tag": "melancholic",
+  "mood_label": "Melancholic / Inherited Weight",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

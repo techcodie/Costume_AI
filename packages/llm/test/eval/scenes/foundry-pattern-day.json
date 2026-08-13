@@ -1,0 +1,25 @@
+{
+  "id": "foundry-pattern-day",
+  "input": {
+    "slug": "INT. FOUNDRY - PATTERN SHOP - DAY",
+    "body": "45    INT. FOUNDRY - PATTERN SHOP - DAY                   45\nWood dust in every seam of the room. ESME works a\npattern with a spokeshave and does not stop when\nthe door goes.\nESME\nWhatever it is, the answer\nis the same as Tuesday.\nHOLT\nTuesday you said ask again\nFriday.",
+    "speakingCharacters": [
+      {
+        "cue": "ESME",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "HOLT",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-omitted.txt",
+    "sceneIndex": 0,
+    "why": "Industrial interior — protective clothing, a distinct costume world"
+  }
+}

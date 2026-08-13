@@ -1,0 +1,25 @@
+{
+  "id": "skh-railway-day",
+  "input": {
+    "slug": "INT. RAILWAY STATION - DAY",
+    "body": "SCENE 12 - INT. RAILWAY STATION - DAY\nPlatform four in the hour before the mail train. A tea\nseller works the length of the queue and nobody buys.\nSHALINI\nTwelve years I have taken this\ntrain and twelve years it has\nbeen late.\nBOOKING CLERK\nThen you are not waiting. You are\nonly standing in a familiar\nplace.",
+    "speakingCharacters": [
+      {
+        "cue": "SHALINI",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "BOOKING CLERK",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-scene-keyword-hybrid.txt",
+    "sceneIndex": 0,
+    "why": "Public transit interior — second crowd scene, different register"
+  }
+}

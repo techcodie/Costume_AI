@@ -1,0 +1,29 @@
+{
+  "id": "cw-war-room-night",
+  "input": {
+    "slug": "INT. WAR ROOM - NIGHT",
+    "body": "INT. WAR ROOM - NIGHT\nLow ceiling, green lamps, a map table the size of a bed. Somewhere behind the walls a ventilation fan turns over and gives up, turns over and gives up.\nALEXEI\nRead it again.\nSERGEI\nFourteen words, Comrade Deputy Minister. Then the carrier drops. That is the whole of it.\nVIKTORIA\n(not looking up)\nIt stops because someone wanted it to stop. Fourteen words is a decision, not an accident.",
+    "speakingCharacters": [
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "SERGEI",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "VIKTORIA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-standard.fdx",
+    "sceneIndex": 0,
+    "why": "DIALOGUE-HEAVY: three speakers, period military interior"
+  }
+}

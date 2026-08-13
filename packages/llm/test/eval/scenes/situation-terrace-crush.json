@@ -1,0 +1,19 @@
+{
+  "id": "situation-terrace-crush",
+  "input": {
+    "slug": "EXT. FOOTBALL GROUND - TERRACE - DUSK",
+    "body": "EXT. FOOTBALL GROUND - TERRACE - DUSK\nSomething goes at the back of the stand and eleven thousand\npeople find out about it at slightly different times.\nSTEWARD PRICE gets an arm up and holds a gap open at the\ngangway with his back against the rail.\nSTEWARD PRICE\nThis way. This way. Keep coming.\nA boy goes past him without a coat and does not stop when\nPrice calls after him.\nThe gap holds for eight seconds and then does not.\nSTEWARD PRICE\nKeep coming. Keep coming.",
+    "speakingCharacters": [
+      {
+        "cue": "STEWARD PRICE",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DUSK",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: a stand collapses and everyone leaves at once. The urgency is a CROWD rather than a threat — thousands of period-correct background costumes, which is the most expensive scene in the eval by an order of magnitude"
+  }
+}

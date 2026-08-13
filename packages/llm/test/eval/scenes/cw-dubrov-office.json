@@ -1,0 +1,25 @@
+{
+  "id": "cw-dubrov-office",
+  "input": {
+    "slug": "INT. DUBROV'S OFFICE - DAY",
+    "body": "INT. DUBROV'S OFFICE - DAY\nWood, brass, a window that has not been opened since the war. DUBROV does not offer ALEXEI a chair and ALEXEI takes one.\nDUBROV\nWhen it goes wrong, and it will, your name is on the order and mine is on the objection.\nALEXEI\nYou have been writing that objection for eleven years. One day you will have to file it.",
+    "speakingCharacters": [
+      {
+        "cue": "DUBROV",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-standard.fdx",
+    "sceneIndex": 13,
+    "why": "PERIOD: a senior officer's office — rank and insignia matter to costume"
+  }
+}

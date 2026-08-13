@@ -1,0 +1,21 @@
+{
+  "id": "sk-rukmini-night",
+  "input": {
+    "slug": "रुक्मिणी का घर - NIGHT",
+    "body": "SCENE 3 - रुक्मिणी का घर - NIGHT\nOne room, one bulb, a shelf of ledgers going back\nfurther than the building. रुक्मिणी does not put the\nlight on until she has closed the door.\nरुक्मिणी\nForty years my father kept these.\nForty years and nobody asked.",
+    "speakingCharacters": [
+      {
+        "cue": "रुक्मिणी",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-scene-keyword.txt",
+    "sceneIndex": 2,
+    "why": "Devanagari slug; domestic interior at night, two-hander"
+  }
+}
