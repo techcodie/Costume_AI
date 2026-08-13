@@ -110,12 +110,35 @@ export interface BatchRunResult extends ProviderResult {
  * `scene_ref` is `s0`, `s1`… by position, so a dropped or duplicated scene is
  * detectable rather than merely suspected.
  */
+/**
+ * USD per million tokens for one model. `null` anywhere this is expected means
+ * the model is not in the table and its cost is UNKNOWN — never free.
+ */
+export interface TokenPrice {
+  input: number;
+  output: number;
+}
+
+/**
+ * Look a model up in an adapter's pricing table.
+ *
+ * Exists so the lookup is one greppable call rather than a `??` at each call
+ * site, because the `??` is where the wrong default gets written. There is no
+ * default here on purpose: a miss returns null and null means unknown.
+ */
+export function priceFor(
+  table: Record<string, TokenPrice>,
+  model: string,
+): TokenPrice | null {
+  return table[model] ?? null;
+}
+
 export async function runBatched(
   provider: ProviderName,
   scenes: EvalSceneInput[],
   options: ExtractOptions,
   call: CallFn,
-  price: { input: number; output: number },
+  price: TokenPrice | null,
 ): Promise<BatchRunResult> {
   const batchSize = Math.max(1, options.batchSize ?? 8);
   const batched = batchSize > 1;
@@ -238,7 +261,13 @@ export async function runBatched(
   return {
     data,
     usage: { inputTokens, outputTokens },
-    costUsd: (inputTokens / 1e6) * price.input + (outputTokens / 1e6) * price.output,
+    // NULL, not zero, when the model id is not in the adapter's pricing table.
+    // See ProviderResult.costUsd — a cost nobody can compute must not be
+    // reported as a cost of nothing.
+    costUsd:
+      price === null
+        ? null
+        : (inputTokens / 1e6) * price.input + (outputTokens / 1e6) * price.output,
     latencyMs: Date.now() - started,
     raw,
     providerErrors,

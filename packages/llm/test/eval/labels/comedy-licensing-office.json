@@ -13,5 +13,6 @@
   "mood_tag": "laughter",
   "mood_label": "Laughter / Window Three",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

@@ -15,5 +15,6 @@
   "mood_tag": "tense",
   "mood_label": "Tense / The Machinery Turning",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

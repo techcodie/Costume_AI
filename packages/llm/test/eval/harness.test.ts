@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MIN_CORRECTIONS_FOR_AGREEMENT, balancedAccuracy, formatAgreement, labelProvenance, loadEvalSet,
-  majorityClassExtractor, perClassMood, scoreExtractor, stubExtractor, validateSchema,
+  MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
+  loadEvalSet, majorityClassExtractor, perClassMood, scoreExtractor, stubExtractor, sumCost,
+  validateSchema,
 } from './run.js';
 import { MOOD_TAGS, type Extractor } from '../../src/eval-types.js';
 import { PRODUCTION_PROVIDER, ProviderUnavailableError, defaultProviderName } from '../../src/provider.js';
-import { openrouterProvider, makeFakeProvider } from '../../src/providers/index.js';
+import { openrouterProvider, makeFakeProvider, anthropicProvider } from '../../src/providers/index.js';
+import { priceFor } from '../../src/providers/batch-runner.js';
+import { readFile } from 'node:fs/promises';
 import { anthropicInputSchema, canonicalSchema, parseExtraction } from '../../src/schema.js';
 import { redactSecrets } from '../../src/redact-secrets.js';
 
@@ -232,6 +235,44 @@ describe('provider abstraction', () => {
   it('names anthropic as production, whatever we happen to be testing on', () => {
     expect(PRODUCTION_PROVIDER).toBe('anthropic');
   });
+});
+
+describe('an unknown model id costs UNKNOWN, never zero', () => {
+  // The failure this prevents: a typo'd model id reporting $0.0000, which reads
+  // as a free-tier run. Known-zero and unknown-zero must stay distinguishable.
+  const TABLE = { 'real-model': { input: 3, output: 15 }, 'free-model': { input: 0, output: 0 } };
+
+  it('returns null for a model absent from the table', () => {
+    expect(priceFor(TABLE, 'typo-modle')).toBeNull();
+  });
+
+  it('returns a KNOWN zero for a genuinely free model — not the same thing', () => {
+    // If these two collapsed into one value the guard would be decorative.
+    expect(priceFor(TABLE, 'free-model')).toEqual({ input: 0, output: 0 });
+    expect(priceFor(TABLE, 'free-model')).not.toBeNull();
+  });
+
+  it('formats an unknown cost as words, and a known zero as a number', () => {
+    expect(formatUsd(null)).toBe('unknown — model not in pricing table');
+    expect(formatUsd(null)).not.toMatch(/\d/);
+    expect(formatUsd(0)).toBe('$0.0000');
+  });
+
+  it('a total containing an unknown is unknown, not the sum of the rest', () => {
+    // Treating the unknown as zero would understate, in the direction nobody
+    // audits. 0.5 + unknown is not 0.5.
+    expect(sumCost([0.25, 0.25])).toBeCloseTo(0.5);
+    expect(sumCost([0.25, null, 0.25])).toBeNull();
+    expect(sumCost([0, 0])).toBe(0);
+  });
+
+  it('the real Anthropic table prices its own default model', async () => {
+    // The default is an alias (claude-haiku-4-5), and the table once held only
+    // the dated id. A miss there would have reported every production run free.
+    const model = anthropicProvider.modelFor({ promptVersion: 'test' });
+    const src = await readFile(new URL('../../src/providers/anthropic.ts', import.meta.url), 'utf8');
+    expect(src).toContain(`'${model}': {`);
+  });
 
   it('refuses to run an adapter with no key rather than returning empty results', async () => {
     // Silently returning nothing would score as a very bad model instead of a
@@ -320,16 +361,25 @@ describe('baselines and provenance', () => {
     weather: null, continuity_notes: [] as string[], costume_brief: 'x',
     mood_label: null, mood_applicable: true,
   };
+  /** Drafts nobody has opened. */
   const drafts = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
-      ...provenanceBase, id: `d${i}`, mood_tag: null, mood_source: 'drafted' as const,
+      ...provenanceBase, id: `d${i}`, mood_tag: null,
+      mood_source: 'drafted' as const, reviewed: false,
+    }));
+  /** Drafts a human READ AND AGREED WITH. The case corrections cannot express. */
+  const keptOnReview = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...provenanceBase, id: `k${i}`, mood_tag: null,
+      mood_source: 'drafted' as const, reviewed: true,
     }));
   const corrections = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
-      ...provenanceBase, id: `c${i}`, mood_tag: null, mood_source: 'human-corrected' as const,
+      ...provenanceBase, id: `c${i}`, mood_tag: null,
+      mood_source: 'human-corrected' as const, reviewed: true,
     }));
 
-  it('reports NOT YET REVIEWED while nothing is corrected', () => {
+  it('reports NOT YET REVIEWED while nothing is reviewed', () => {
     // The distinction is the point: reporting 1.000 before review would claim
     // perfect agreement with a review that never happened.
     const p = labelProvenance(drafts(2));
@@ -338,30 +388,60 @@ describe('baselines and provenance', () => {
     expect(formatAgreement(p)).toBe('NOT YET REVIEWED');
   });
 
-  it('suppresses the rate below the minimum correction count, and names the count', () => {
+  it('suppresses the rate below the minimum REVIEWED count, and names the count', () => {
     // The number this guard exists for: 0.988 off ONE correction, printed to
     // three decimals beside numbers derived from eighty-two scenes.
     const p = labelProvenance([...drafts(81), ...corrections(1)]);
     expect(p.humanCorrected).toBe(1);
     expect(p.applicable).toBe(82);
+    expect(p.reviewed).toBe(1);
     expect(p.agreementRate).toBeNull();
     expect(p.agreementSuppressed).toBe('n-too-small');
     // "n too small" without the n is as unfalsifiable as the rate it replaces.
     expect(formatAgreement(p)).toContain('1 of 20');
   });
 
-  it('reports the rate once enough corrections exist', () => {
-    const p = labelProvenance([...drafts(80), ...corrections(MIN_CORRECTIONS_FOR_AGREEMENT)]);
+  it('counts a draft the owner READ AND KEPT, which corrections cannot express', () => {
+    // The exact case the old correction-counting guard could not see:
+    // 82 reviewed, 3 disagreed with. Ceiling 0.963 — a real estimate.
+    const p = labelProvenance([...keptOnReview(79), ...corrections(3)]);
+    expect(p.reviewed).toBe(82);
+    expect(p.humanCorrected).toBe(3);
     expect(p.agreementSuppressed).toBeNull();
-    expect(p.agreementRate).toBeCloseTo(80 / 100, 5);
+    expect(p.agreementRate).toBeCloseTo(79 / 82, 5);
+  });
+
+  it('an unreviewed draft is not evidence of agreement — it is out of the denominator', () => {
+    // 20 reviewed of 500. The rate describes the 20; the 480 nobody opened
+    // must not inflate it toward 1.000.
+    const p = labelProvenance([...drafts(480), ...keptOnReview(18), ...corrections(2)]);
+    expect(p.applicable).toBe(500);
+    expect(p.reviewed).toBe(20);
+    expect(p.agreementRate).toBeCloseTo(18 / 20, 5);
+  });
+
+  it('reports the rate once enough labels are reviewed', () => {
+    const p = labelProvenance([...drafts(80), ...corrections(MIN_REVIEWED_FOR_AGREEMENT)]);
+    expect(p.agreementSuppressed).toBeNull();
+    expect(p.agreementRate).toBeCloseTo(0, 5);
     expect(formatAgreement(p)).toContain('the human-model ceiling');
+  });
+
+  it('a corrected label counts as reviewed even when the file omits the marker', async () => {
+    // Absence defaults to false EXCEPT here, where the correction is itself
+    // proof. The reverse default would let an unreviewed set claim a ceiling.
+    const p = labelProvenance([
+      { ...provenanceBase, id: 'x', mood_tag: null,
+        mood_source: 'human-corrected' as const, reviewed: false },
+    ]);
+    expect(p.reviewed).toBe(1);
   });
 
   it('the real eval set never reports a rate it cannot support', async () => {
     // A property, not a snapshot, so reviewing more labels does not break it.
     const { labels } = await loadEvalSet();
     const p = labelProvenance(labels.values());
-    if (p.humanCorrected < MIN_CORRECTIONS_FOR_AGREEMENT) {
+    if (p.reviewed < MIN_REVIEWED_FOR_AGREEMENT) {
       expect(p.agreementRate, 'a rate was reported below the minimum n').toBeNull();
     } else {
       expect(p.agreementRate).not.toBeNull();

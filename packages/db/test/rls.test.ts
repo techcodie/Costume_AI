@@ -1,0 +1,322 @@
+/**
+ * RLS ACTUALLY ISOLATES — proved against a live Postgres, not asserted.
+ *
+ * An unenforced policy is a comment. `\d` showing "Policies: ..." proves the
+ * policy EXISTS, not that it APPLIES, and the gap between those two is where
+ * every RLS bug lives:
+ *
+ *   - The table owner bypasses its own policies unless FORCE is set. Migrations
+ *     run as the owner, so an app connecting as the owner sees everything while
+ *     every inspection says it is protected.
+ *   - A policy with USING and no WITH CHECK isolates reads and lets one org
+ *     INSERT a row stamped with another org's id.
+ *   - Isolation that holds for `select * from scenes` can still leak through a
+ *     JOIN or an aggregate, which is what the application actually issues.
+ *
+ * So this suite connects AS costume_app — the non-owner application role — and
+ * every assertion goes through that connection. Running it as the owner would
+ * pass and prove nothing.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
+import postgres from 'postgres';
+
+import { connect, withOrg, type Database } from '../src/client.js';
+import { migrate, resetSchema } from '../src/migrate.js';
+import { initialOrderKeys } from '../src/order-key.js';
+
+const PORT = process.env['POSTGRES_PORT'] ?? '5432';
+const OWNER_URL =
+  process.env['DATABASE_URL'] ?? `postgres://costume:costume@localhost:${PORT}/costume`;
+/** The application role. Owns nothing, and therefore bypasses nothing. */
+const APP_URL =
+  process.env['DATABASE_URL_APP'] ?? `postgres://costume_app:costume_app@localhost:${PORT}/costume`;
+
+const ORG_A = '11111111-1111-4111-8111-111111111111';
+const ORG_B = '22222222-2222-4222-8222-222222222222';
+
+let app: { db: Database; close: () => Promise<void> };
+
+/**
+ * Assert a write was refused BY THE POLICY, checking the whole cause chain.
+ *
+ * Drizzle wraps the driver error, so `toThrow(/row-level security/)` matches
+ * against "Failed query: insert into ..." and fails even when the policy did
+ * exactly its job. Matching the wrapper instead would be a test that passes on
+ * ANY error — including a syntax error, a missing column, or a dropped table —
+ * which is a green test for a schema that no longer isolates anything.
+ */
+async function expectPolicyRejection(run: () => Promise<unknown>): Promise<void> {
+  let caught: unknown;
+  try {
+    await run();
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught, 'the write was ALLOWED — the policy did not refuse it').toBeDefined();
+  const chain: string[] = [];
+  for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+    chain.push(e.message);
+  }
+  expect(
+    chain.some((m) => /row-level security/i.test(m)),
+    `refused, but not by RLS. Cause chain: ${chain.join(' <- ')}`,
+  ).toBe(true);
+}
+
+/** Seed as the OWNER, read as the APP. Seeding through RLS would beg the question. */
+async function seed(): Promise<void> {
+  const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    for (const [orgId, name, title] of [
+      [ORG_A, 'Alpha Pictures', 'The Winter Palace'],
+      [ORG_B, 'Beta Films', 'Harbour Road'],
+    ] as const) {
+      await owner`insert into orgs (id, org_id, name) values (${orgId}, ${orgId}, ${name})`;
+      const [project] = await owner<{ id: string }[]>`
+        insert into projects (org_id, title) values (${orgId}, ${title}) returning id`;
+      const [script] = await owner<{ id: string }[]>`
+        insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
+        values (${orgId}, ${project?.id ?? ''}, ${`sha-${orgId}`}, 'text', '1.0.0', 10)
+        returning id`;
+      const keys = initialOrderKeys(3);
+      for (let i = 0; i < 3; i += 1) {
+        const [scene] = await owner<{ id: string }[]>`
+          insert into scenes (
+            org_id, project_id, script_id, scene_index, order_key, fingerprint,
+            slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id,
+            eighths, eighths_source
+          ) values (
+            ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, ${i}, ${keys[i] ?? '1'},
+            ${`fp-${orgId}-${i}`}, ${`sfp-${orgId}`}, ${i},
+            ${`INT. ${name.toUpperCase()} ${i} - NIGHT`},
+            ${owner.array([name.toUpperCase()])}, ${`body ${i}`}, 'slug.intext.v1', 8, 'measured'
+          ) returning id`;
+        await owner`
+          insert into scene_analyses (org_id, scene_id, provider, model, prompt_version, input_hash, mood_tag, cost_usd)
+          values (${orgId}, ${scene?.id ?? ''}, 'fake', 'fake-1', 'v3', ${`h-${orgId}-${i}`}, 'tense', ${i === 0 ? null : 0.01})`;
+      }
+      const [user] = await owner<{ id: string }[]>`
+        insert into users (email) values (${`person@${name.replace(/\W/g, '').toLowerCase()}.test`})
+        returning id`;
+      await owner`
+        insert into memberships (org_id, user_id, role) values (${orgId}, ${user?.id ?? ''}, 'owner')`;
+    }
+  } finally {
+    await owner.end({ timeout: 5 });
+  }
+}
+
+beforeAll(async () => {
+  await resetSchema(OWNER_URL);
+  await migrate(OWNER_URL);
+  await seed();
+  // max: 1. A pooled connection could hand back a session mid-test; the org GUC
+  // is transaction-local so it would still be correct, but a single connection
+  // makes a failure mean what it says.
+  app = connect({ url: APP_URL, max: 1 });
+}, 60_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+describe('the enforcement flags themselves', () => {
+  it('every table has RLS ENABLED and FORCED', async () => {
+    const rows = await app.db.execute<{ relname: string; enabled: boolean; forced: boolean }>(sql`
+      select relname, relrowsecurity as enabled, relforcerowsecurity as forced
+      from pg_class where relkind = 'r' and relnamespace = 'public'::regnamespace
+      order by relname`);
+    expect(rows.length).toBe(12);
+    for (const row of rows) {
+      // FORCE is the one that matters. Without it the owner — which is what
+      // migrations and most one-off scripts connect as — sees everything.
+      expect(row.enabled, `${row.relname} has RLS disabled`).toBe(true);
+      expect(row.forced, `${row.relname} does not FORCE RLS`).toBe(true);
+    }
+  });
+
+  it('the app role is not a superuser and does not bypass RLS', async () => {
+    // Either attribute would void every policy in the file, silently.
+    const [row] = await app.db.execute<{ rolsuper: boolean; rolbypassrls: boolean }>(
+      sql`select rolsuper, rolbypassrls from pg_roles where rolname = current_user`,
+    );
+    expect(row?.rolsuper).toBe(false);
+    expect(row?.rolbypassrls).toBe(false);
+  });
+
+  it('is not connected as the table owner — or this whole suite is vacuous', async () => {
+    const [row] = await app.db.execute<{ current_user: string; owner: string }>(sql`
+      select current_user, (select tableowner from pg_tables where tablename = 'scenes') as owner`);
+    expect(row?.current_user).toBe('costume_app');
+    expect(row?.current_user).not.toBe(row?.owner);
+  });
+
+  it('every policy carries WITH CHECK, not just USING', async () => {
+    // USING alone isolates reads and lets one org INSERT a row stamped with
+    // another org's id. `users` is the one exception and it is explicit.
+    const rows = await app.db.execute<{ tablename: string; withcheck: string | null }>(sql`
+      select tablename, with_check as withcheck from pg_policies where schemaname = 'public'`);
+    expect(rows.length).toBe(12);
+    for (const row of rows) {
+      expect(row.withcheck, `${row.tablename} has no WITH CHECK`).not.toBeNull();
+    }
+  });
+});
+
+describe('with no org context set', () => {
+  it('sees NOTHING — it fails closed', async () => {
+    // The important direction. If an unset GUC showed everything, forgetting to
+    // set the context would be a full cross-tenant leak, and forgetting is the
+    // most likely thing to happen.
+    const rows = await app.db.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
+    expect(rows[0]?.n).toBe('0');
+  });
+});
+
+describe('each org sees only its own rows', () => {
+  it('on a plain select', async () => {
+    for (const [org, expected] of [[ORG_A, 'Alpha Pictures'], [ORG_B, 'Beta Films']] as const) {
+      const names = await withOrg(app.db, org, async (tx) => {
+        const rows = await tx.execute<{ name: string }>(sql`select name from orgs`);
+        return rows.map((r) => r.name);
+      });
+      expect(names).toEqual([expected]);
+    }
+  });
+
+  it('THROUGH A JOIN — three tables deep', async () => {
+    // Where leaks actually happen. A join can pull rows from a table whose
+    // policy the planner applied to a different relation than you assumed.
+    const titles = await withOrg(app.db, ORG_A, async (tx) => {
+      const rows = await tx.execute<{ title: string; slug: string }>(sql`
+        select p.title, s.slug
+        from projects p
+        join scripts sc on sc.project_id = p.id
+        join scenes s on s.script_id = sc.id
+        order by s.scene_index`);
+      return rows;
+    });
+    expect(titles.length).toBe(3);
+    for (const row of titles) {
+      expect(row.title).toBe('The Winter Palace');
+      expect(row.slug).toContain('ALPHA PICTURES');
+    }
+  });
+
+  it('through a join that names the OTHER org explicitly', async () => {
+    // An attacker does not select *; they select the id they want. The
+    // predicate must hold even when the query asks for the row by name.
+    const rows = await withOrg(app.db, ORG_A, async (tx) =>
+      tx.execute<{ n: string }>(sql`
+        select count(*)::text as n
+        from scenes s join scripts sc on sc.id = s.script_id
+        where s.org_id = ${ORG_B}::uuid`));
+    expect(rows[0]?.n).toBe('0');
+  });
+
+  it('IN AN AGGREGATE — a count cannot see what a select cannot', async () => {
+    // An aggregate returns one row and can hide a leak inside a number: no row
+    // from the other org is ever displayed, but its data is in the total.
+    const totals = await withOrg(app.db, ORG_A, async (tx) =>
+      tx.execute<{ scenes: string; analyses: string; cost: string | null }>(sql`
+        select
+          (select count(*)::text from scenes) as scenes,
+          (select count(*)::text from scene_analyses) as analyses,
+          (select coalesce(sum(cost_usd), 0)::text from scene_analyses) as cost`));
+    // 3 of 6 scenes, 3 of 6 analyses, and 0.02 of the 0.04 total.
+    expect(totals[0]?.scenes).toBe('3');
+    expect(totals[0]?.analyses).toBe('3');
+    expect(Number(totals[0]?.cost)).toBeCloseTo(0.02, 8);
+  });
+
+  it('in an aggregate with a GROUP BY across the join', async () => {
+    const rows = await withOrg(app.db, ORG_B, async (tx) =>
+      tx.execute<{ title: string; n: string }>(sql`
+        select p.title, count(s.id)::text as n
+        from projects p
+        join scripts sc on sc.project_id = p.id
+        join scenes s on s.script_id = sc.id
+        group by p.title`));
+    expect(rows.length).toBe(1);
+    expect(rows[0]?.title).toBe('Harbour Road');
+    expect(rows[0]?.n).toBe('3');
+  });
+
+  it('through the users table, which has no org_id and is the ONE exception', async () => {
+    // Its policy goes through memberships instead of a column comparison. That
+    // makes it the most likely policy to be wrong, so it gets its own test.
+    const emails = await withOrg(app.db, ORG_A, async (tx) => {
+      const rows = await tx.execute<{ email: string }>(sql`select email from users order by email`);
+      return rows.map((r) => r.email);
+    });
+    expect(emails).toEqual(['person@alphapictures.test']);
+  });
+});
+
+describe('writes are constrained too, not only reads', () => {
+  it('refuses an INSERT stamped with another org id', async () => {
+    // The WITH CHECK half. Without it, isolation is read-only and one org can
+    // plant rows inside another.
+    await expectPolicyRejection(() =>
+      withOrg(app.db, ORG_A, async (tx) =>
+        tx.execute(sql`insert into orgs (id, org_id, name) values (${ORG_B}::uuid, ${ORG_B}::uuid, 'stolen')`)));
+  });
+
+  it('refuses to give one of its own rows away by UPDATE', async () => {
+    await expectPolicyRejection(() =>
+      withOrg(app.db, ORG_A, async (tx) =>
+        tx.execute(sql`update projects set org_id = ${ORG_B}::uuid`)));
+  });
+
+  it('cannot UPDATE or DELETE another org rows — they are invisible to the predicate', async () => {
+    const before = await withOrg(app.db, ORG_B, async (tx) =>
+      tx.execute<{ n: string }>(sql`select count(*)::text as n from scenes`));
+    expect(before[0]?.n).toBe('3');
+
+    await withOrg(app.db, ORG_A, async (tx) => {
+      // No error: the rows simply are not there to match. Silence here is
+      // correct, and it is why the count below is the actual assertion.
+      await tx.execute(sql`update scenes set body = 'tampered' where org_id = ${ORG_B}::uuid`);
+      await tx.execute(sql`delete from scenes where org_id = ${ORG_B}::uuid`);
+    });
+
+    const after = await withOrg(app.db, ORG_B, async (tx) =>
+      tx.execute<{ n: string; tampered: string }>(sql`
+        select count(*)::text as n,
+               count(*) filter (where body = 'tampered')::text as tampered
+        from scenes`));
+    expect(after[0]?.n).toBe('3');
+    expect(after[0]?.tampered).toBe('0');
+  });
+});
+
+describe('the org context does not leak between transactions', () => {
+  it('is transaction-local, so a reused connection carries nothing over', async () => {
+    // set_config(..., true) is the difference between a working policy and a
+    // cross-tenant leak with a connection pool in front of it.
+    await withOrg(app.db, ORG_A, async (tx) => {
+      const inside = await tx.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
+      expect(inside[0]?.n).toBe('3');
+    });
+    const rows = await app.db.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
+    expect(rows[0]?.n).toBe('0');
+  });
+
+  it('a rolled-back context is EMPTY STRING, not unset — and still sees nothing', async () => {
+    // The defect this suite found on its first run. current_setting(x, true)
+    // returns NULL only while x has never been set; after a transaction-local
+    // set_config it reverts to '', and a bare ''::uuid RAISES rather than
+    // matching nothing. Every policy therefore wraps it in nullif(..., '').
+    await withOrg(app.db, ORG_A, async (tx) => {
+      await tx.execute(sql`select 1`);
+    });
+    const [setting] = await app.db.execute<{ v: string | null }>(
+      sql`select current_setting('app.current_org', true) as v`,
+    );
+    expect(setting?.v, 'expected the rolled-back value to be the empty string').toBe('');
+    // And the query must still return cleanly rather than throwing.
+    const rows = await app.db.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
+    expect(rows[0]?.n).toBe('0');
+  });
+});

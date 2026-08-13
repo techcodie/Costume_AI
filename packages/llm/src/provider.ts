@@ -20,7 +20,21 @@ export interface ProviderResult {
   /** One entry per scene, in the order given. Null where the call failed. */
   data: (ExtractionOutcome | null)[];
   usage: { inputTokens: number; outputTokens: number };
-  costUsd: number;
+  /**
+   * USD for this call, or NULL when it cannot be computed.
+   *
+   * `0` and `null` are different facts and must never collapse into each
+   * other. `0` means a run that genuinely cost nothing — a free tier, or the
+   * fake provider. `null` means the model id is absent from the adapter's
+   * pricing table and the provider did not report a cost, so nobody knows what
+   * it cost.
+   *
+   * The previous `?? { input: 0, output: 0 }` fallback made a typo'd model id
+   * report $0.0000, which is indistinguishable from a free-tier run at a
+   * glance and is exactly the plausible-looking number this project keeps
+   * catching. A cost nobody can compute has to LOOK like one.
+   */
+  costUsd: number | null;
   latencyMs: number;
   /** Raw provider payloads, kept for debugging a bad extraction. */
   raw: unknown[];

@@ -11,5 +11,6 @@
   "mood_tag": "peaceful",
   "mood_label": "Peaceful / The Wall Held",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

@@ -11,5 +11,6 @@
   "mood_tag": "laughter",
   "mood_label": "Laughter / Ask Again Friday",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

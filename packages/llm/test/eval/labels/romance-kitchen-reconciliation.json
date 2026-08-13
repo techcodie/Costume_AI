@@ -13,5 +13,6 @@
   "mood_tag": "tense",
   "mood_label": "Tense / It Was Not About the Boat",
   "mood_applicable": true,
-  "mood_source": "human-corrected"
+  "mood_source": "human-corrected",
+  "reviewed": true
 }

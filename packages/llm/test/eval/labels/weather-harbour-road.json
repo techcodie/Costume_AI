@@ -12,5 +12,6 @@
   "mood_tag": "tense",
   "mood_label": "Tense / Rising Water",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

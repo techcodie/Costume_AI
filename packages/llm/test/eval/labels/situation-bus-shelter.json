@@ -12,5 +12,6 @@
   "mood_tag": "romantic",
   "mood_label": "Romantic / Nineteen Minutes",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

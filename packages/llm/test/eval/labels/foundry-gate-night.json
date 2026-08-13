@@ -11,5 +11,6 @@
   "mood_tag": "melancholic",
   "mood_label": "Melancholic / Chain and Padlock",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

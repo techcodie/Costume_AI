@@ -12,5 +12,6 @@
   "mood_tag": "peaceful",
   "mood_label": "Peaceful / That Is That, Then",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

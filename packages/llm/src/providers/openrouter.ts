@@ -29,7 +29,7 @@
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
 import { backoffFor, pace, sleep } from '../pacing.js';
-import { runBatched, type RawCall } from './batch-runner.js';
+import { runBatched, priceFor, type RawCall, type TokenPrice } from './batch-runner.js';
 import { openAiJsonSchema } from '../schema.js';
 import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
 import type { EvalSceneInput } from '../eval-types.js';
@@ -49,7 +49,7 @@ const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
  * whenever present. A stale table quietly understating cost is exactly the kind
  * of number nobody audits.
  */
-const PRICING: Record<string, { input: number; output: number }> = {
+const PRICING: Record<string, TokenPrice> = {
   'nvidia/nemotron-3-ultra-550b-a55b': { input: 0.6, output: 3.6 },
   'nvidia/nemotron-3-ultra-550b-a55b:batch': { input: 0.3, output: 1.8 },
   'nvidia/nemotron-3-ultra-550b-a55b:free': { input: 0, output: 0 },
@@ -196,7 +196,7 @@ export const openrouterProvider: LlmProvider = {
     };
 
     const result = await runBatched(
-      'openrouter', scenes, options, call, PRICING[model] ?? { input: 0, output: 0 },
+      'openrouter', scenes, options, call, priceFor(PRICING, model),
     );
     // Prefer the cost the router actually reports over our table.
     return reportedCost > 0 ? { ...result, costUsd: reportedCost } : result;

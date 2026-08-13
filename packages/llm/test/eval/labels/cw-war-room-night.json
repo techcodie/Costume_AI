@@ -11,5 +11,6 @@
   "mood_tag": "tense",
   "mood_label": "Tense / Fourteen Words",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }
