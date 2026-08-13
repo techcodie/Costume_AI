@@ -9,6 +9,37 @@ jobs:
   full:
     name: full install
     runs-on: ubuntu-latest
+
+    # Postgres is REQUIRED here, not optional. @costume/db's suite proves that
+    # row-level security actually isolates one organisation's unreleased
+    # screenplay from another's, and that control does not get verified only on
+    # a laptop. Without this service the suite FAILS — it does not skip. See
+    # packages/db/src/preflight.ts.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: costume
+          POSTGRES_PASSWORD: costume
+          POSTGRES_DB: costume
+        ports:
+          - 5432:5432
+        # Health-gated so `pnpm test` cannot race first-boot initialisation.
+        # A server mid-init accepts connections and rejects queries, which
+        # would produce an intermittent failure that looks like a flake.
+        options: >-
+          --health-cmd "pg_isready -U costume -d costume"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+
+    env:
+      # Matches the defaults in packages/db, stated anyway: a default that
+      # silently differs between CI and a laptop is how a suite passes in one
+      # place and fails in the other for reasons nobody can see.
+      DATABASE_URL: postgres://costume:costume@localhost:5432/costume
+      DATABASE_URL_APP: postgres://costume_app:costume_app@localhost:5432/costume
+
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -19,6 +50,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build
+      # Fails loudly if the service above is missing or unhealthy. That failure
+      # is the point: a green run with the RLS suite stood down would be worse
+      # than a red one.
       - run: pnpm test
       - run: pnpm corpus
       - run: pnpm corpus:lint
@@ -40,6 +74,10 @@ jobs:
       # only read the text layer. This job proves the slim path on every
       # commit instead of discovering it at deploy, and it is the reason the
       # shim exists. A note in a README would rot; this cannot.
+      # No Postgres service here on purpose: this job exists to prove the slim
+      # install path, and it runs `pnpm corpus` only — never `pnpm test`. If a
+      # database-backed suite is ever added to this job it must come with a
+      # service container, not with a skip.
       - run: pnpm install --frozen-lockfile --no-optional
       - run: |
           if [ -d node_modules/.pnpm ] && ls node_modules/.pnpm | grep -q '^@napi-rs+canvas@'; then

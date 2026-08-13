@@ -409,9 +409,10 @@ scenes(id, project_id, script_id, org_id,
        display_number text,                    -- "12", "12A", "09M" — from source if present
        slug text,                              -- "INT. WAR ROOM - NIGHT"
        location text, int_ext text, time_of_day text,
-       page_start numeric, page_end numeric,      -- PHYSICAL index, 1..page_count
+       page_start integer, page_end integer,      -- PHYSICAL index, 1..page_count
+       page_start_offset numeric, page_end_offset numeric,  -- fraction down the page, 0..1
        printed_page_start text, printed_page_end text,  -- as PRINTED. text, not numeric
-       eighths int,
+       eighths int, eighths_source text,          -- 'measured' | 'estimated'
        body text,                              -- raw scene text
        body_hash text,
        origin text,                            -- parsed | manual | merged
@@ -439,7 +440,7 @@ usage_events(org_id, kind, tokens_in, tokens_out, cost_usd, ts)   -- billing + q
 
 **Design notes worth defending in review:**
 
-- **Two page spaces, and they disagree routinely.** `page_start` / `page_end` are the **physical** index — 1-based, always consistent with `page_count`, and the only space arithmetic happens in: eighths, page ranges, and any future strip board. `printed_page_start` / `printed_page_end` are **what is printed on the page**, and they are **`text`, not `numeric`**. Revised scripts carry A-pages using the same insertion convention as scene numbers — 22, 22A, 22B — so a numeric column silently truncates `"22A"` to `22` and collapses two distinct pages into one row's worth of meaning. An extract that begins on printed page 22 has `page_start = 1` and `printed_page_start = '22'`; that is normal and **must never be reconciled**. The physical index is for arithmetic, the printed number is what a human looks for when you tell them where to turn. *(The printed pair was missing from this spec entirely until the parser produced it.)*
+- **Two page spaces, and they disagree routinely.** `page_start` / `page_end` are the **physical** index — **`integer`**, matching `Scene.pageStart`, because a page index is a whole number and `numeric` would admit `12.5` in a space where that means nothing. The sub-page position is a separate concern and has its own column: `page_start_offset` / `page_end_offset`, `0..1`. *(This section said `numeric` until the schema was built from the type; the type is the source of truth for the scenes table, so the doc follows it.)* They are the only space arithmetic happens in: 1-based, always consistent with `page_count` — eighths, page ranges, and any future strip board. `printed_page_start` / `printed_page_end` are **what is printed on the page**, and they are **`text`, not `numeric`**. Revised scripts carry A-pages using the same insertion convention as scene numbers — 22, 22A, 22B — so a numeric column silently truncates `"22A"` to `22` and collapses two distinct pages into one row's worth of meaning. An extract that begins on printed page 22 has `page_start = 1` and `printed_page_start = '22'`; that is normal and **must never be reconciled**. The physical index is for arithmetic, the printed number is what a human looks for when you tell them where to turn. *(The printed pair was missing from this spec entirely until the parser produced it.)*
 - **`order_key` as a fraction, not an integer.** "Add Scene" between 12 and 13 gets key `(k12 + k13) / 2`. No renumbering, no write amplification, no lost updates when two designers insert simultaneously. `display_number` is a separate, purely cosmetic string. (LexoRank strings work equally well; pick one and be consistent.)
 - **`user_overrides` as a jsonb overlay.** When the writer sends draft #4 and you re-parse, you diff by `body_hash` and *re-apply* the user's edits to matching scenes. Without this, every new draft destroys days of work — and script revisions are the norm, not the exception, in pre-production. This is the single feature that will decide whether real productions keep using the tool.
 - **`scene_analyses` is append-only with `is_current`.** Re-analyze creates a row; it never overwrites. You get free version history, A/B comparison across prompt versions, and per-scene cost attribution.
