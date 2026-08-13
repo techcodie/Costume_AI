@@ -1,0 +1,25 @@
+{
+  "id": "hospital-admin-day",
+  "input": {
+    "slug": "INT. STATE HOSPITAL - ADMINISTRATION - THIRD FLOOR - DAY",
+    "body": "INT. STATE HOSPITAL - ADMINISTRATION - THIRD FLOOR - DAY\nCorridor, then corridor, then a desk. The man behind it\nhas a form for this and has had it for some time.\nTHE ADMINISTRATOR\nThe requisition goes in on the\nfirst of the month.\nDR. SAHAY\nIt is the fourth.\nTHE ADMINISTRATOR\nThen it goes in on the first of\nnext month.",
+    "speakingCharacters": [
+      {
+        "cue": "THE ADMINISTRATOR",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DR. SAHAY",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-long-locations.txt",
+    "sceneIndex": 3,
+    "why": "Institutional daytime interior; uniforms versus civilian dress"
+  }
+}

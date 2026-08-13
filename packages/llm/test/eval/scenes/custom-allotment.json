@@ -1,0 +1,25 @@
+{
+  "id": "custom-allotment",
+  "input": {
+    "slug": "THE ALLOTMENT",
+    "body": "THE ALLOTMENT\nRain since Thursday and everything in the plot either\ndrowned or thriving, with no middle case. WYN turns over\na bed that does not need turning.\nWYN\nForty years and I have never once\ngot the beans right.\nCOLM\nYou get the beans right every\nyear. You simply do not like\nbeans.",
+    "speakingCharacters": [
+      {
+        "cue": "WYN",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "COLM",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": null,
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-custom-headers.txt",
+    "sceneIndex": 0,
+    "why": "custom header style: a bare location line, outdoor manual work"
+  }
+}

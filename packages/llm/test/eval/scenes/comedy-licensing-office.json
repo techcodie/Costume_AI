@@ -1,0 +1,23 @@
+{
+  "id": "comedy-licensing-office",
+  "input": {
+    "slug": "INT. REGIONAL LICENSING OFFICE - DAY",
+    "body": "INT. REGIONAL LICENSING OFFICE - DAY\nNineteen seventy-six in every fitting. A queue that has\nfolded back on itself twice, and a counter with four windows,\none of them open.\nCLERK BARRACLOUGH\nForm nine.\nMR. OYELARAN\nI have form nine.\nCLERK BARRACLOUGH\nForm nine is yellow.\nMR. OYELARAN\nThis is yellow.\nCLERK BARRACLOUGH\nThat is buff.\nHe holds it up. The queue leans in as one body to assess the\ncolour and arrives at no agreement whatsoever.\nMR. OYELARAN\nWhat colour is buff.\nCLERK BARRACLOUGH\nBuff is buff. Yellow is window\nthree.\nMR. OYELARAN\nWindow three is closed.\nCLERK BARRACLOUGH\nWindow three is closed Tuesdays.\nMR. OYELARAN\nIt is Tuesday.\nCLERK BARRACLOUGH\nThen you have been very unlucky.",
+    "speakingCharacters": [
+      {
+        "cue": "CLERK BARRACLOUGH",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "MR. OYELARAN",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "LAUGHTER — bureaucratic farce, and a SECOND period setting (1976). Also the largest background in the authored set: a thirty-strong queue that has to be dressed to a date, which is where a background count actually costs money"
+  }
+}

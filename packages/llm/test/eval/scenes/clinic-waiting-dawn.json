@@ -1,0 +1,16 @@
+{
+  "id": "clinic-waiting-dawn",
+  "input": {
+    "slug": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - DAWN",
+    "body": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - DAWN\nTwelve chairs, eleven people, and the fan still going.\nNobody has been told anything and everybody knows.",
+    "speakingCharacters": [],
+    "timeOfDay": "DAWN",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-long-locations.txt",
+    "sceneIndex": 4,
+    "why": "Same waiting room, emptied at dawn — the crowd-scene control"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "cw-rock-bank-dawn",
+  "present_characters": [],
+  "background_count": 4,
+  "setting_type": "Outdoor / Trawler at Anchor",
+  "weather": "Overcast dawn, calm",
+  "continuity_notes": [
+    "Same boat and same crew as cw-trawler-wheelhouse, hours later and no longer in weather"
+  ],
+  "costume_brief": "The storm has gone and Osipov is on deck with a handset. Oilskin open or off over the working layers underneath — the change from the wheelhouse scene is the tell that time has passed. Four crew in the background at anchor with nothing to do, which shows in how they are dressed.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / Nothing Here",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

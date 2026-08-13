@@ -1,0 +1,18 @@
+{
+  "id": "density-field-day",
+  "present_characters": [
+    "EDIE"
+  ],
+  "background_count": 1,
+  "setting_type": "Outdoor Field",
+  "weather": "Clear, mist burnt off",
+  "continuity_notes": [
+    "EDIE is present, named, and says nothing — invisible to the speaking roster and the reason this scene is in the set",
+    "The tractor driver is unnamed in the text and is probably DECLAN, but the scene never says so. Counted as background (1) rather than named, because a breakdown that names him commits the production to a costume the script did not ask for. Confirm with production before promoting him to a named costume"
+  ],
+  "costume_brief": "No dialogue at all. Edie at the top of the field with her arms folded, too far away to be seen looking — read at distance in a wide shot, so silhouette and colour against a hedge are the only things that carry. Outdoor layers over her house clothes. ONE background figure on the tractor, small in frame, in working clothes that read at that scale; the script does not name him, so dress him as background until production says otherwise.",
+  "mood_tag": "peaceful",
+  "mood_label": "Peaceful / He Stayed",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

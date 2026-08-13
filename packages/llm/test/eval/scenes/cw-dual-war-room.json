@@ -1,0 +1,29 @@
+{
+  "id": "cw-dual-war-room",
+  "input": {
+    "slug": "INT. WAR ROOM - NIGHT",
+    "body": "INT. WAR ROOM - NIGHT\nEveryone has been awake for nineteen hours and has stopped pretending otherwise. The telephone on the map table has been ringing for some time.\nALEXEI\nSomebody answer that before I throw it at the wall.\nDUBROV\nNobody touch it. It is Leningrad and I know what they want.\nMARIA answers it. The room watches her not react, which is worse than reacting.\nMARIA\nIt is Murmansk. The Svetlana has stopped transmitting.",
+    "speakingCharacters": [
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DUBROV",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "MARIA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-dual-dialogue.fdx",
+    "sceneIndex": 0,
+    "why": "DUAL DIALOGUE: two characters speaking simultaneously, three in the roster"
+  }
+}

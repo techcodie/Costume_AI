@@ -1,0 +1,13 @@
+{
+  "id": "hospital-admin-day",
+  "present_characters": [],
+  "background_count": 3,
+  "setting_type": "Indoor Hospital Administration Office",
+  "weather": null,
+  "continuity_notes": [],
+  "costume_brief": "The administrator behind a desk with a form for this and every other eventuality: shirt, no jacket, an air of complete immovability. Dr. Sahay arriving from the clinic and visibly from a different world — her coat should look used in a way that his shirt does not. Two or three clerks in the background.",
+  "mood_tag": "laughter",
+  "mood_label": "Laughter / The First of Next Month",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

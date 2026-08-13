@@ -1,0 +1,25 @@
+{
+  "id": "flashback-solicitor",
+  "input": {
+    "slug": "INT. SOLICITOR'S OFFICE - DAY",
+    "body": "INT. SOLICITOR'S OFFICE - DAY\nBoxes of a dead man's paperwork and two people who do\nnot want any of it. BRIDIE signs where she is told.\nBRIDIE\nHe kept the receipt for the\nkettle. Nineteen eighty-four.\nFLASHBACK\nShe is nine and the kettle is new and her father is\nexplaining the guarantee to a woman who did not ask.\nBRIDIE (V.O.)\nHe explained it to everyone.\nBACK TO PRESENT\nThe office again. The solicitor waits with a second\nform.\nSOLICITOR\nAnd the house?\nBRIDIE\nThe house I will deal with.",
+    "speakingCharacters": [
+      {
+        "cue": "BRIDIE",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "SOLICITOR",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-flashback.txt",
+    "sceneIndex": 0,
+    "why": "The present-day frame around the flashback — continuity pair with flashback-kitchen"
+  }
+}

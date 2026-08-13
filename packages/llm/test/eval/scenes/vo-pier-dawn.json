@@ -1,0 +1,29 @@
+{
+  "id": "vo-pier-dawn",
+  "input": {
+    "slug": "EXT. MURMANSK PIER - DAWN",
+    "body": "EXT. MURMANSK PIER - DAWN\nGrey light, no wind. VIKTORIA at the rail with the\nhandset from the shore box. YEVGENI waits four paces\nback, out of frame of the conversation but not of the\nscene.\nVIKTORIA\n(into phone)\nSay it once more and I will write\nit in the log with your name\nagainst it.\nALEXEI (FILTERED)\nPut it in the log.\nYEVGENI (O.C.)\nCaptain, the tide.\nVIKTORIA\nI heard the tide.",
+    "speakingCharacters": [
+      {
+        "cue": "VIKTORIA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "ALEXEI",
+        "physicallyPresent": false
+      },
+      {
+        "cue": "YEVGENI",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAWN",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-vo-os.txt",
+    "sceneIndex": 2,
+    "why": "Three cues, one FILTERED and one (O.C.) — three different kinds of presence on one page"
+  }
+}

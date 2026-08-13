@@ -1,0 +1,15 @@
+{
+  "id": "cw-dubrov-office",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Senior Officer's Office",
+  "weather": null,
+  "continuity_notes": [
+    "Dubrov's rank is the scene: he does not offer Alexei a chair. Insignia and tailoring must make the seniority legible before the dialogue does"
+  ],
+  "costume_brief": "Wood, brass, and a window that has not been opened since the war. Dubrov in full service dress, decorations present, tailored properly — the office and the uniform are the same statement. Alexei in his civilian suit, taking a chair he was not offered. The costume contrast carries the power struggle.",
+  "mood_tag": "intense",
+  "mood_label": "Intense / Order and Objection",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "weather-frost-kitchen",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Domestic Kitchen",
+  "weather": "Hard frost — forming on the inside of the glass",
+  "continuity_notes": [
+    "The coat over the nightdress is the single most specific costume note in this script and reads instantly as poverty and cold"
+  ],
+  "costume_brief": "Nell in a nightdress with a coat over it, oven door open for heat. The costume is the exposition: the coat should be an outdoor coat, obviously not hers to wear indoors by choice, and the nightdress underneath thin. Cold-weather realism — hands, feet, breath. Nothing else in the room is warm.",
+  "mood_tag": "intense",
+  "mood_label": "Intense / At the End of It",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

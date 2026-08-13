@@ -1,0 +1,16 @@
+{
+  "id": "situation-kitchen-fish",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Cottage Kitchen",
+  "weather": null,
+  "continuity_notes": [
+    "Fish, newspaper and a sharp knife — both costumes take real staining across the scene and it accumulates take by take",
+    "The boy's costume is chosen by an adult and should look it"
+  ],
+  "costume_brief": "A grandfather at his own table: shirtsleeves, an apron or a tea towel over the shoulder, nothing ceremonial. The boy in clothes somebody else picked, slightly too big. Both will get fish on them and the scene runs long enough that it should show by the end, so build duplicates and stage the mess rather than letting it arrive at random.",
+  "mood_tag": "peaceful",
+  "mood_label": "Peaceful / There Are Five More",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

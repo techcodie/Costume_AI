@@ -1,0 +1,23 @@
+{
+  "id": "romance-palace-ball",
+  "input": {
+    "slug": "INT. PALACE - MIRROR BALLROOM - NIGHT",
+    "body": "INT. PALACE - MIRROR BALLROOM - NIGHT\nFour hundred candles and not enough air. The orchestra has\nbeen playing the same three dances since ten because nobody\nhas thought to tell them otherwise.\nLADY ORELIA stands at the edge of the floor in a gown that\ntook nine weeks and cannot be sat down in.\nCAPTAIN HALLAM\nThey will talk if we dance twice.\nLADY ORELIA\nThey are talking now. At least\ngive them something accurate.\nHe offers his hand. She takes it, and the room notices the\nway a room does, without a single head turning.\nTHE DOWAGER watches from the dais and does not pretend she is\nwatching anything else.\nCAPTAIN HALLAM\nOnce more and I am posted to\nMadras.\nLADY ORELIA\nThen dance slowly.",
+    "speakingCharacters": [
+      {
+        "cue": "LADY ORELIA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "CAPTAIN HALLAM",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "ROMANTIC, and PERIOD FORMAL — the class the corpus does not contain, in the setting where costume stakes are highest. Matches the mockup's own Palace Ball example. Also carries a named non-speaking observer, so it is a delta case as well as a mood case"
+  }
+}

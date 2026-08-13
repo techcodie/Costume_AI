@@ -1,0 +1,16 @@
+{
+  "id": "clinic-waiting-dawn",
+  "present_characters": [],
+  "background_count": 11,
+  "setting_type": "Indoor Clinic Waiting Room",
+  "weather": null,
+  "continuity_notes": [
+    "Eleven people, stated. Same room as clinic-waiting-night, now nearly empty",
+    "If these are the same eleven, their costumes must read as having been worn all night — this is the continuity note that makes the pair worth shooting together"
+  ],
+  "costume_brief": "No dialogue. Eleven people who have waited all night on twelve chairs, and the costume has to carry the whole of that: slept-in clothes, shoes off, children in blankets, nobody dressed for the hour they are now in. The fan still going. This is the control scene for the crowd in clinic-waiting-night.",
+  "mood_tag": "melancholic",
+  "mood_label": "Melancholic / Nobody Has Been Told",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

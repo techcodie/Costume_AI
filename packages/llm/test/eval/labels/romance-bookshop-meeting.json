@@ -1,0 +1,18 @@
+{
+  "id": "romance-bookshop-meeting",
+  "present_characters": [
+    "SHOPKEEPER"
+  ],
+  "background_count": 8,
+  "setting_type": "Indoor Secondhand Bookshop",
+  "weather": "Raining outside",
+  "continuity_notes": [
+    "Rain outside means everyone in the shop is damp — coats, shoulders, hair. The browsers are sheltering, not shopping, and should look it",
+    "The SHOPKEEPER is at the desk throughout, never speaks, and turns a page at the scene's pivot"
+  ],
+  "costume_brief": "Contemporary and deliberately unglamorous. Delphine and Isaac both dressed for weather they did not plan for — damp shoulders, a coat still on indoors, an umbrella that did not help. The SHOPKEEPER behind the desk is a fixture of the room: cardigan, reading glasses, something worn daily for years. Eight browsers sheltering from the rain, in ordinary clothes with the wet on them. The charge in the scene is entirely in behaviour, so the costume's job is to stay out of the way and be honest about the weather.",
+  "mood_tag": "romantic",
+  "mood_label": "Romantic / Neither of Them Wanted It",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

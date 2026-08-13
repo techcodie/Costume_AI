@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "provider": "openrouter",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "promptVersion": "v2",
+    "batchSize": 8,
+    "costUsd": 0.0483089,
+    "latencyMs": 80707,
+    "ranAt": "2026-08-13T13:31:59.546Z"
+  },
+  "weighted": 0.5208333333333334,
+  "balanced": 0.43265781837210415,
+  "schemaValidity": 0.9629629629629629,
+  "refFailures": 0,
+  "firstAttemptValidity": 1,
+  "repairRate": 0,
+  "costPerScene": 0.0005964061728395062,
+  "tokensPerScene": 473
+}

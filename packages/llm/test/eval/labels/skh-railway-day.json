@@ -1,0 +1,15 @@
+{
+  "id": "skh-railway-day",
+  "present_characters": [
+    "TEA SELLER"
+  ],
+  "background_count": 30,
+  "setting_type": "Railway Station Platform",
+  "weather": null,
+  "continuity_notes": [],
+  "costume_brief": "Shalini a twelve-year commuter: unremarkable office-going clothes, comfortable shoes, a bag that has done this journey many times. The booking clerk in station uniform or departmental dress. The TEA SELLER is the non-speaking presence that must not be missed — chai-wallah working the queue with kettle and glasses, an instantly readable silhouette. Thirty-odd waiting passengers, mixed dress, luggage.",
+  "mood_tag": "melancholic",
+  "mood_label": "Melancholic / Familiar Waiting",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

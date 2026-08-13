@@ -1,0 +1,15 @@
+{
+  "id": "omitted-slot",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Not applicable — scene omitted",
+  "weather": null,
+  "continuity_notes": [
+    "An OMITTED slot holds a locked scene number and nothing else. Nothing to design, and no costume day to cost. It must not be silently dropped from the breakdown, because the number is load-bearing for the schedule"
+  ],
+  "costume_brief": "Nothing to design. The scene has been cut from the shooting script and survives only as a numbered placeholder.",
+  "mood_tag": null,
+  "mood_label": null,
+  "mood_applicable": false,
+  "mood_source": "drafted"
+}

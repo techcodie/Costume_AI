@@ -177,6 +177,22 @@ content down two paths and demanding the same answer exposes a guard that one
 path has quietly lost. **Every mechanism that moves data between layers needs a
 cross-format pair over it.**
 
+**CONFIG IS PART OF THE SURFACE.** Deleting a provider from the code does not
+remove it from the system if a config value can still route to it. Gemini was
+deleted — adapter, tests, env vars, union member, registry entry, docs, verified
+by grep down to a single historical note — and the very next evaluation ran on
+Gemini anyway, because `OPENROUTER_MODEL=google/gemini-2.5-flash` was still sat
+in a local `.env` and OpenRouter is a router. The result was real, attributed to
+the wrong model, and would have been quoted as the replacement's first number.
+
+A removal is not complete until the config paths that could reach the removed
+thing are also gone. That means env files, defaults, model ids, feature flags
+and anything else a value can select — and it means the ARTEFACTS too: a stale
+`results/gemini.json` sat in the comparison table naming a provider that no
+longer existed. What saved it was that every result records the model it ran
+on; a report that had only recorded the PROVIDER would have said `openrouter`
+and been silently wrong.
+
 **When you move a field, grep for its readers before you move it** — including
 the ones that read it implicitly, like a regex capture group that used to find
 a number in the text. `harvestedNumber()` exists to make that dependency
@@ -185,7 +201,7 @@ explicit and greppable rather than incidental.
 The eighths bug is the same hazard in a fourth guise: making the fixtures
 paginate faithfully moved where page boundaries fell, and a measurement that
 had been correct on uniformly full pages started billing inter-page margin to
-scenes. See §9.
+scenes. See §10.
 
 Non-splitters are checked **before** any rule. `INTERCUT WITH: INT. SUBMARINE
 B-59 - CONTROL ROOM - NIGHT` contains a complete valid heading; the
@@ -326,7 +342,83 @@ vendoring Noto Sans Devanagari (OFL) into `test/corpus/fonts/`. Until then the
 CID path is unproven and only the refusal is guarded. Do not read
 `pdf-no-tounicode` passing as "Devanagari works".
 
-## 9. Eighths: the formula, written down once
+## 9. Thresholds are derived, never chosen
+
+A constant picked because it made something pass is a constant with no argument
+behind it, and the next document that lands between it and the truth will move
+it again. Every threshold in this parser is derived from a measured population,
+and the derivation is the justification.
+
+**The method**, in order:
+
+1. **Profile the property across every fixture.** Not the failing one — all of
+   them. The question is what the population looks like, and a single document
+   cannot answer it.
+2. **Look for the gap between the two populations.** If there is no gap, the
+   property is the wrong property and no threshold on it will hold. Go back and
+   find a better signal rather than splitting the difference.
+3. **Place the threshold in the gap**, not at the edge of either population.
+4. **Confirm no fixture sits near it.** If one does, the threshold is load
+   bearing for that fixture specifically, which is the failure mode this whole
+   practice exists to prevent.
+5. **Record both populations in the comment**, so the next person can see the
+   margin without re-deriving it.
+
+**The worked example.** `MIN_ACTION_MEDIAN_LENGTH` and
+`MIN_ACTION_MASS_SHARE`, from the action-margin ranking:
+
+| | median line length | mass share |
+|---|---|---|
+| action peak, all 51 fixtures | 25 – 60 | 0.32 – 1.00 |
+| the phantom column that caused the bug | 4 | 0.024 |
+| **threshold** | **15** | **0.10** |
+
+Two clean gaps, thresholds in the middle of both, nothing within 60% of either.
+The constants could move a long way in either direction without changing a
+single result — which is what it means for a threshold to be derived rather
+than fitted.
+
+The counter-example is on the record too: `COLUMN_GAP_RATIO` was once lowered
+from 6 to 4 to accommodate one badly-positioned fixture, and took corpus
+boundary precision from 1.000 to 0.965. Nothing had been profiled. That is the
+same error as editing `expected/` to make a test pass, one level up — and it is
+why **never change a global tuning constant to accommodate a fixture; fix the
+fixture** is a standing rule.
+
+### A ban list is about DIRECTION, not keywords
+
+The schema's banned-construct list exists to stop the schema being **relaxed**
+to make something pass: dropping a constraint, widening a type, letting a union
+through so one provider stops complaining. Every one of those makes the
+contract weaker and the eventual failure quieter.
+
+So the test to apply to a proposed exception is not *is this keyword on the
+list* but **which way does it move the contract**.
+
+The worked example, now historical, was `additionalProperties`. It is on the
+banned list. A provider we briefly evaluated MANDATED `additionalProperties:
+false` on every object in a strict schema, and refusing it on sight of the
+keyword would have been enforcing the letter of the rule against its purpose —
+because `false` there FORBIDS extra keys. It removes no constraint, widens no
+type, weakens no validation; the schema after it is strictly more restrictive
+than the schema before. It was approved on exactly that reasoning.
+
+That provider is gone and the dialect with it, so nothing in the codebase emits
+the keyword today and the banned-keyword test asserts the canonical schema is
+clean on all fourteen with no exemption at all. **The rule is what survives,
+not the exception.**
+
+Two conditions made that exception safe, and any future one has to meet both:
+
+- **A provider DIALECT, never a change to the canonical schema.** The canonical
+  schema and every other dialect stay clean, so a requirement from one provider
+  cannot leak into another that did not ask for it.
+- **The exemption is exactly one keyword, and a test says so** — asserting both
+  that the dialect carries the required construct and that it carries none of
+  the other thirteen. A dialect-aware test that grew permissive would retire
+  the guard silently, which is the failure mode that costs most.
+
+## 10. Eighths: the formula, written down once
 
 Contested twice. Settled here so it is not re-argued.
 

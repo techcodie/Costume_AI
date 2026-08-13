@@ -1,0 +1,21 @@
+{
+  "id": "clinic-waiting-night",
+  "input": {
+    "slug": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - NIGHT",
+    "body": "INT. NIZAMUDDIN-BASTI CLINIC - WAITING ROOM - NIGHT\nForty people on twelve chairs and a fan doing what it\ncan. DR. SAHAY works the queue standing up because\nsitting down would mean choosing who is first.\nDR. SAHAY\nTwo hours. Everybody two hours.\nNobody less, nobody more.",
+    "speakingCharacters": [
+      {
+        "cue": "DR. SAHAY",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-long-locations.txt",
+    "sceneIndex": 0,
+    "why": "CROWD: a clinic waiting room — background count is the point"
+  }
+}

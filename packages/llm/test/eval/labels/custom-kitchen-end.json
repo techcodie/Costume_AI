@@ -1,0 +1,19 @@
+{
+  "id": "custom-kitchen-end",
+  "present_characters": [
+    "WYN",
+    "COLM"
+  ],
+  "background_count": 0,
+  "setting_type": "Indoor Domestic Kitchen",
+  "weather": null,
+  "continuity_notes": [
+    "No speaking characters at all, but 'neither of them has sat down' puts two people in the room — Wyn and Colm from the surrounding scenes",
+    "Closing beat: their costumes should be exactly as they were in the allotment, minus the boots"
+  ],
+  "costume_brief": "A closing beat with no dialogue. Both still in the clothes they were outside in, indoors now, neither sitting. The letter is on the table between the two chairs. The costume note is that nothing has changed since the allotment — same layers, same mud, same day.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / The Letter on the Table",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

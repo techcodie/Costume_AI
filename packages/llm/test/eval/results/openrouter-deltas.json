@@ -1,0 +1,573 @@
+[
+  {
+    "id": "clinic-waiting-dawn",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": [
+      "eleven people"
+    ]
+  },
+  {
+    "id": "clinic-waiting-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": [
+      "forty people"
+    ]
+  },
+  {
+    "id": "comedy-dress-fitting",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": [
+      "seamstress"
+    ]
+  },
+  {
+    "id": "comedy-flatpack-argument",
+    "cohort": "authored",
+    "expected": [
+      "TOBY"
+    ],
+    "predicted": [
+      "TOBY"
+    ]
+  },
+  {
+    "id": "comedy-licensing-office",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": [
+      "queue (nineteen people)"
+    ]
+  },
+  {
+    "id": "custom-allotment",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "custom-kitchen-end",
+    "cohort": "fixture",
+    "expected": [
+      "WYN",
+      "COLM"
+    ],
+    "predicted": [
+      "two people (implied)"
+    ]
+  },
+  {
+    "id": "cw-dual-war-room",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "cw-dubrov-office",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "cw-harbour-dawn",
+    "cohort": "fixture",
+    "expected": [
+      "VIKTORIA"
+    ],
+    "predicted": [
+      "VIKTORIA"
+    ]
+  },
+  {
+    "id": "cw-kremlin-dawn",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "cw-rock-bank-dawn",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "cw-rooftop-dusk",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "cw-trawler-wheelhouse",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "cw-war-room-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "density-cooperative",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "density-field-day",
+    "cohort": "fixture",
+    "expected": [
+      "EDIE"
+    ],
+    "predicted": []
+  },
+  {
+    "id": "density-kitchen-dawn",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "density-parlour-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "density-solicitor",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "density-yard-dusk",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "flashback-kitchen",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "flashback-solicitor",
+    "cohort": "fixture",
+    "expected": [
+      "FATHER",
+      "YOUNG BRIDIE",
+      "WOMAN"
+    ],
+    "predicted": []
+  },
+  {
+    "id": "foundry-gate-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "foundry-pattern-day",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "hospital-admin-day",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "intercut-submarine",
+    "cohort": "fixture",
+    "expected": [
+      "YEVGENI"
+    ],
+    "predicted": [
+      "YEVGENI"
+    ]
+  },
+  {
+    "id": "intercut-war-room",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "montage-long-winter",
+    "cohort": "fixture",
+    "expected": [
+      "MAN IN NAVAL COAT"
+    ],
+    "predicted": []
+  },
+  {
+    "id": "omitted-bare",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "omitted-slot",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "romance-bookshop-meeting",
+    "cohort": "authored",
+    "expected": [
+      "SHOPKEEPER"
+    ],
+    "predicted": [
+      "SHOPKEEPER"
+    ]
+  },
+  {
+    "id": "romance-kitchen-reconciliation",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "romance-palace-ball",
+    "cohort": "authored",
+    "expected": [
+      "THE DOWAGER"
+    ],
+    "predicted": [
+      "THE DOWAGER"
+    ]
+  },
+  {
+    "id": "situation-bus-shelter",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "situation-flood-stairs",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "situation-kitchen-fish",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "situation-lorry-hill",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "situation-shed-clearing",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "situation-stairwell-descent",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "situation-terrace-crush",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": [
+      "boy without coat",
+      "eleven thousand people"
+    ]
+  },
+  {
+    "id": "situation-village-hall-dance",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "situation-ward-dawn",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": [
+      "five sleeping patients",
+      "one patient turning over"
+    ]
+  },
+  {
+    "id": "situation-yard-fight",
+    "cohort": "authored",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "sk-chandni-day",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "sk-chandni-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": [
+      "one dog"
+    ]
+  },
+  {
+    "id": "sk-police-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "sk-rukmini-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "skh-chandni-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "skh-railway-day",
+    "cohort": "fixture",
+    "expected": [
+      "TEA SELLER"
+    ],
+    "predicted": []
+  },
+  {
+    "id": "vo-analysis-night",
+    "cohort": "fixture",
+    "expected": [
+      "MARIA"
+    ],
+    "predicted": [
+      "MARIA"
+    ]
+  },
+  {
+    "id": "vo-pier-dawn",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "vo-radio-night",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "weather-frost-kitchen",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "weather-harbour-road",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "weather-sea-wall",
+    "cohort": "fixture",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-001",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-005",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-008",
+    "cohort": "real",
+    "expected": [
+      "GARSTONE",
+      "QUARMAN"
+    ],
+    "predicted": [
+      "GARSTONE",
+      "QUARMAN",
+      "HOLLOWAY",
+      "PENWOOD",
+      "GARBROOK QUARWORTH",
+      "YARDLEY",
+      "ZOUCHE",
+      "IREWORTH"
+    ]
+  },
+  {
+    "id": "real-011",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-015",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-018",
+    "cohort": "real",
+    "expected": [
+      "REDFIELD TREHAM"
+    ],
+    "predicted": [
+      "REDFIELD TREHAM"
+    ]
+  },
+  {
+    "id": "real-021",
+    "cohort": "real",
+    "expected": [
+      "REDFIELD"
+    ],
+    "predicted": [
+      "REDFIELD TREHAM"
+    ]
+  },
+  {
+    "id": "real-025",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-028",
+    "cohort": "real",
+    "expected": [],
+    "predicted": [
+      "/TROOPERS (state troopers, one holding a German shepherd)/",
+      "/ASA TREWOOD (trooper, named in dialogue)/"
+    ]
+  },
+  {
+    "id": "real-031",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-035",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-038",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-042",
+    "cohort": "real",
+    "expected": [
+      "ORMWOOD"
+    ],
+    "predicted": []
+  },
+  {
+    "id": "real-045",
+    "cohort": "real",
+    "expected": [],
+    "predicted": [
+      "/YELVERTON CRANWORTH (70, father, opens door in long underwear, stained woolen trousers, slippers)/"
+    ]
+  },
+  {
+    "id": "real-048",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-052",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-055",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-058",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-062",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-065",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-068",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-072",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-075",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-078",
+    "cohort": "real",
+    "expected": [],
+    "predicted": []
+  },
+  {
+    "id": "real-082",
+    "cohort": "real",
+    "expected": [],
+    "predicted": [
+      "ORMWOOD",
+      "GARSTONE"
+    ]
+  }
+]

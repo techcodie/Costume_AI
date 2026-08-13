@@ -1,0 +1,25 @@
+{
+  "id": "density-solicitor",
+  "input": {
+    "slug": "INT. SOLICITOR'S OFFICE - DAY",
+    "body": "INT. SOLICITOR'S OFFICE - DAY\nBox files to the ceiling and a window that has been painted\nshut. MR. FEENEY, seventy, moves at the speed of a man who\nhas outlived every deadline he was ever given.\nFEENEY\nIt is not a complicated\ninstrument.\nDECLAN\nIt is forty pages.\nFEENEY\nForty pages of one idea, said\nslowly. Your father did not\ntrust brevity.\nHe turns a page with a licked thumb.\nFEENEY (CONT'D)\nThe land goes to whoever works\nit for three consecutive years.\nIf nobody does, it goes to the\nco-operative.\nDECLAN\nAnd my mother?\nFEENEY\nYour mother has the house for as\nlong as she wants it, and no say\nat all in the field.\nDECLAN\nThat is not like him.\nFEENEY\nNo. It is exactly like him, but\nthe other way round from usual.",
+    "speakingCharacters": [
+      {
+        "cue": "FEENEY",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DECLAN",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 2
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-realistic-density.txt",
+    "sceneIndex": 2,
+    "why": "Professional interior, dialogue-heavy, class distinction in costume"
+  }
+}

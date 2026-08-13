@@ -1,0 +1,23 @@
+{
+  "id": "situation-flood-stairs",
+  "input": {
+    "slug": "INT. TERRACED HOUSE - HALLWAY - NIGHT",
+    "body": "INT. TERRACED HOUSE - HALLWAY - NIGHT\nThe water is over the second step and has been for an hour.\nMAEVE passes photograph albums up the stairs to her son, who\nis not fast enough, so she starts stacking them on the turn\ninstead.\nMAEVE\nLeave the chairs.\nThe front door gives at the bottom and the hall takes another\nfour inches in one movement.\nMAEVE\nLeave the chairs, Rory.\nRORY comes down three steps for the last box and stands in it\nto his knees, which is when he understands.\nRORY\nIt is warm.\nMAEVE\nIt is not warm. Come up.",
+    "speakingCharacters": [
+      {
+        "cue": "MAEVE",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "RORY",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: the river comes up overnight and a family moves upstairs. Weather doing damage — water work, wet duplicates, and a costume that must read as ruined by the end of the take"
+  }
+}

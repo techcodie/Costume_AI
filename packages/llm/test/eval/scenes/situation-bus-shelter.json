@@ -1,0 +1,23 @@
+{
+  "id": "situation-bus-shelter",
+  "input": {
+    "slug": "EXT. BUS SHELTER - RAIN - NIGHT",
+    "body": "EXT. BUS SHELTER - RAIN - NIGHT\nThe last bus is nineteen minutes away and the shelter holds\ntwo people if neither of them minds.\nCATRIONA\nYou could stand further over.\nLEO\nI could.\nHe does not. She moves her bag off the seat, which takes\nlonger than moving a bag needs to take.\nCATRIONA\nNineteen minutes.\nLEO\nEighteen.\nThe rain gets heavier and they both look at it rather than at\neach other, which is easier and they both know why.",
+    "speakingCharacters": [
+      {
+        "cue": "CATRIONA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "LEO",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: a woman waits at a bus stop with a man she used to know. Written to a wait in bad weather"
+  }
+}

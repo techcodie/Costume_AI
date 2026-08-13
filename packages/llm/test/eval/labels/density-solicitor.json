@@ -1,0 +1,15 @@
+{
+  "id": "density-solicitor",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Solicitor's Office",
+  "weather": null,
+  "continuity_notes": [
+    "Declan continues from density-kitchen-dawn — decide whether he has changed, and the answer should probably be no"
+  ],
+  "costume_brief": "Feeney, seventy, in a suit older than the case and worn with total indifference to fashion — this is a man who has outlived every deadline he was ever given. Declan in the same coat, now indoors and out of place in it. The class distinction between the two costumes is the scene's subtext and should be visible before either speaks.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / The Instrument",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

@@ -1,0 +1,25 @@
+{
+  "id": "density-cooperative",
+  "input": {
+    "slug": "INT. CO-OPERATIVE OFFICE - DAY",
+    "body": "INT. CO-OPERATIVE OFFICE - DAY\nStrip lighting and a counter worn pale. NUALA BRENNAN,\nforty-five, has the file open before he has sat down.\nNUALA\nWe would take it tomorrow.\nDECLAN\nI know you would.\nNUALA\nThat is not a threat, Declan. It\nis thirty-six acres and a\ndrainage problem, and we have\nthe machinery for both.\nDECLAN\nAnd if I work it?\nNUALA\nThen you work it, and in three\nyears you own it, and in four\nyou sell it to us anyway at a\nworse price because you will\nhave spent everything you have\non drainage.\nShe closes the file.\nNUALA (CONT'D)\nI am not the villain in this. I\nam the arithmetic.\nDECLAN\nYou are enjoying it though.\nNUALA\nA little.",
+    "speakingCharacters": [
+      {
+        "cue": "NUALA",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DECLAN",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 2
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-realistic-density.txt",
+    "sceneIndex": 5,
+    "why": "Institutional office; a second professional register"
+  }
+}

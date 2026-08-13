@@ -1,0 +1,19 @@
+{
+  "id": "situation-ward-dawn",
+  "input": {
+    "slug": "INT. HOSPITAL WARD - DAWN",
+    "body": "INT. HOSPITAL WARD - DAWN\nSix beds, five asleep, and the light coming up behind the\nblind whether anybody wants it to or not.\nSISTER ODUYA finishes the round she has already finished and\nsits down at the desk for the first time since two.\nShe writes three lines in the book. She looks at the clock,\nwhich says ten past five, and does not do anything about it.\nSISTER ODUYA\n(to nobody)\nThat is that, then.\nOutside a milk float goes past and one of the six turns over\nwithout waking.",
+    "speakingCharacters": [
+      {
+        "cue": "SISTER ODUYA",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAWN",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: a night nurse finishes a shift with nothing left to do. Written to an ending, not to a mood"
+  }
+}

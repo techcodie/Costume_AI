@@ -1,0 +1,16 @@
+{
+  "id": "omitted-bare",
+  "input": {
+    "slug": "OMITTED",
+    "body": "OMITTED",
+    "speakingCharacters": [],
+    "timeOfDay": null,
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "fdx-shooting-script.fdx",
+    "sceneIndex": 7,
+    "why": "The extreme minimum — a 7-character scene. Tests that near-empty input yields honest emptiness, not invention"
+  }
+}

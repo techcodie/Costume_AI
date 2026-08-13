@@ -1,0 +1,18 @@
+{
+  "id": "comedy-flatpack-argument",
+  "present_characters": [
+    "TOBY"
+  ],
+  "background_count": 0,
+  "setting_type": "Indoor Suburban Lounge",
+  "weather": null,
+  "continuity_notes": [
+    "TOBY is eleven, named, on the stairs with a bowl of cereal, and never speaks — a delta character in a comic scene, which is where an extractor watching only for dialogue will miss him",
+    "Graham is standing inside the part-built bookcase; costume must allow him to be physically stuck in a prop"
+  ],
+  "costume_brief": "Domestic evening, nothing staged. Graham in the clothes of a man who meant this to take twenty minutes — socks, no shoes, sleeves shoved up, and dressed loosely enough to be genuinely wedged inside a half-built bookcase. Joy in comfortable evening-at-home clothes, holding the instructions like a document. TOBY, eleven, on the stairs in pyjamas with a bowl of cereal — he is the audience inside the scene and needs to read instantly as a child who has been watching this for some time.",
+  "mood_tag": "laughter",
+  "mood_label": "Laughter / Panel D",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

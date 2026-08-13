@@ -1,0 +1,23 @@
+{
+  "id": "romance-bookshop-meeting",
+  "input": {
+    "slug": "INT. SECONDHAND BOOKSHOP - DAY",
+    "body": "INT. SECONDHAND BOOKSHOP - DAY\nRain outside and eight people in here pretending to browse.\nThe shop is one room and a ladder.\nDELPHINE reaches for the top shelf. So does ISAAC. Neither of\nthem wanted the book.\nISAAC\nTake it.\nDELPHINE\nI do not want it.\nISAAC\nNeither do I.\nDELPHINE\nThen why is your hand still on it.\nAt the desk the SHOPKEEPER turns a page loudly and does not\nlook up, which is its own kind of comment.\nISAAC\nWould you like a coffee that you\nalso do not want.",
+    "speakingCharacters": [
+      {
+        "cue": "DELPHINE",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "ISAAC",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "ROMANTIC — a first meeting with charge in it, in a public space with background. Contemporary and everyday, so the mood must be read from behaviour rather than from a ballroom"
+  }
+}

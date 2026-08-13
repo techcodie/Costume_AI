@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "provider": "fake",
+    "model": "fake-1",
+    "promptVersion": "v3",
+    "batchSize": 8,
+    "costUsd": 0,
+    "latencyMs": 2,
+    "ranAt": "2026-08-13T19:36:29.007Z"
+  },
+  "weighted": 0,
+  "balanced": 0,
+  "schemaValidity": 1,
+  "refFailures": 0,
+  "promptVersion": "v3",
+  "firstAttemptValidity": 1,
+  "repairRate": 0,
+  "costPerScene": 0,
+  "tokensPerScene": 0,
+  "deltaRecall": 0,
+  "deltaPrecision": null
+}

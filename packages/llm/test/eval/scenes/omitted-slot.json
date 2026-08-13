@@ -1,0 +1,16 @@
+{
+  "id": "omitted-slot",
+  "input": {
+    "slug": "OMITTED",
+    "body": "47    OMITTED                                             47",
+    "speakingCharacters": [],
+    "timeOfDay": null,
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-omitted.txt",
+    "sceneIndex": 2,
+    "why": "An OMITTED slot: a real numbered scene with almost no content"
+  }
+}

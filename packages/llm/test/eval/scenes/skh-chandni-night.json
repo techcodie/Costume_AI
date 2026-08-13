@@ -1,0 +1,25 @@
+{
+  "id": "skh-chandni-night",
+  "input": {
+    "slug": "CHANDNI CHOWK - NIGHT",
+    "body": "SCENE 15 - CHANDNI CHOWK - NIGHT\nThe lane after closing. Shutters, one dog, and a wall\nwhere a shop used to be. No interior, no exterior, and\nthe heading says neither.\nSHALINI\nThe tickets were sold from here.\nBOOKING CLERK\nThe tickets were sold from a\nplace that does not exist. That\nis not the same sentence.",
+    "speakingCharacters": [
+      {
+        "cue": "SHALINI",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "BOOKING CLERK",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-scene-keyword-hybrid.txt",
+    "sceneIndex": 3,
+    "why": "Transliterated form of the same market; hybrid keyword+location header"
+  }
+}

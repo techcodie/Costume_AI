@@ -1,0 +1,16 @@
+{
+  "id": "situation-ward-dawn",
+  "present_characters": [],
+  "background_count": 5,
+  "setting_type": "Indoor Hospital Ward",
+  "weather": null,
+  "continuity_notes": [
+    "End of a night shift — the uniform must read as twelve hours old, which is a specific and easily missed state",
+    "Five patients asleep in shot, all needing night-wear and bedding dressed to the period"
+  ],
+  "costume_brief": "Sister Oduya in ward uniform at the end of a night shift: the fabric has been sat in, leaned over and slept against, and none of that happens to a fresh build. Break it down properly — cuffs, back, the crease behind the knee. Watch, fob, hair as it is at five in the morning rather than at nine at night. Five patients in the beds behind her in night clothes.",
+  "mood_tag": "peaceful",
+  "mood_label": "Peaceful / That Is That, Then",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

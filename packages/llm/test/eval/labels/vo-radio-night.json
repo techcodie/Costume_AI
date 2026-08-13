@@ -1,0 +1,15 @@
+{
+  "id": "vo-radio-night",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Radio Room",
+  "weather": null,
+  "continuity_notes": [
+    "MARIA is V.O. only — she speaks but is not in the room and generates no costume in this scene"
+  ],
+  "costume_brief": "Sergei alone, on a night watch in a small hot room: shirtsleeves, headset, uniform trousers, tunic off or open. The room is small enough that the hum has nowhere to go, so the costume should read as someone who has been sitting in it for hours. Maria requires nothing here.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / Reading the Gap",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "intercut-war-room",
+  "present_characters": [],
+  "background_count": 3,
+  "setting_type": "Indoor War Room",
+  "weather": null,
+  "continuity_notes": [
+    "Intercuts with INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT — Viktoria speaks but is NOT in this room and needs no costume here",
+    "Same war room and same night as intercut-submarine; Alexei's costume must match across both"
+  ],
+  "costume_brief": "Alexei in Soviet ministerial dress rather than uniform — a deputy minister in Moscow at night: suit, tie loosened, jacket possibly over a chair. He has been on the handset long enough to be uncomfortable. Two or three staff officers in the background in service dress. Nothing in this scene is at sea.",
+  "mood_tag": "intense",
+  "mood_label": "Intense / Open Insubordination",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

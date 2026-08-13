@@ -1,0 +1,21 @@
+{
+  "id": "weather-harbour-road",
+  "input": {
+    "slug": "EXT. HARBOUR ROAD - NIGHT",
+    "body": "EXT. HARBOUR ROAD - NIGHT\nRain comes off the water in sheets and the road has given up\npretending\nto drain. MARLOWE walks the centre line because the verges are\ngone\nunder an inch of standing water.\nMARLOWE\nSixteen years and it has never come up this far.\nCUT\nTO:",
+    "speakingCharacters": [
+      {
+        "cue": "MARLOWE",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "pdf-orphaned-wraps.pdf",
+    "sceneIndex": 0,
+    "why": "WEATHER: heavy rain, standing water — wet-costume and doubles implications"
+  }
+}

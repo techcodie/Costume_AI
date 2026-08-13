@@ -1,0 +1,21 @@
+{
+  "id": "vo-analysis-night",
+  "input": {
+    "slug": "INT. ANALYSIS BAY - NIGHT",
+    "body": "INT. ANALYSIS BAY - NIGHT\nMARIA has the transcripts and the room to herself,\nwhich is how she prefers both.\nNARRATOR (V.O.)\nShe would not know for another\neleven years that the second\ngroup was a name.",
+    "speakingCharacters": [
+      {
+        "cue": "NARRATOR",
+        "physicallyPresent": false
+      }
+    ],
+    "timeOfDay": "NIGHT",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-vo-os.txt",
+    "sceneIndex": 4,
+    "why": "The purest DELTA case in the set: the only speaking cue is a NARRATOR (V.O.), and the one person physically in the room says nothing"
+  }
+}

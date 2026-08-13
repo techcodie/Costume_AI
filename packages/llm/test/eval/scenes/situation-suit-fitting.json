@@ -1,0 +1,23 @@
+{
+  "id": "situation-suit-fitting",
+  "input": {
+    "slug": "INT. TAILOR'S WORKROOM - EVENING",
+    "timeOfDay": "EVENING",
+    "pageCount": 1,
+    "speakingCharacters": [
+      {
+        "cue": "IMOGEN",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "RAFE",
+        "physicallyPresent": true
+      }
+    ],
+    "body": "INT. TAILOR'S WORKROOM - EVENING\nThe shop shut an hour ago. IMOGEN has RAFE on the block in a\nhalf-made jacket, one sleeve basted and one not.\nIMOGEN\nArm down. You keep lifting it.\nRAFE\nYou keep putting pins in it.\nShe works the shoulder seam. Her hands are on him for\neleven seconds at a time and then they are not.\nIMOGEN\nBreathe out.\nHe breathes out. She marks the chalk line and does not move\naway as quickly as the line requires.\nRAFE\nHow long have you been doing this.\nIMOGEN\nNineteen years. Arm down.\nRAFE\nYou said that already.\nIMOGEN\nYou lifted it again.\nShe takes the pins out of her mouth one at a time. Neither\nof them says anything for a while, and the room is very\nquiet for a room with two people working in it.\nIMOGEN\nTuesday. For the other sleeve.\nRAFE\nTuesday."
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: a man is fitted for a suit by someone who has known him a long time. Written to a task with sustained enforced contact and nothing said, not to a feeling. Restores romantic to n=5 after the owner's ruling moved romance-kitchen-reconciliation to tense — and it draws the boundary that ruling drew, since attraction is the thing present here and reconciliation is not."
+  }
+}

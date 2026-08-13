@@ -1,0 +1,15 @@
+{
+  "id": "omitted-bare",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Not applicable — scene omitted",
+  "weather": null,
+  "continuity_notes": [
+    "The minimum possible input: a slug of one word and no body at all. The correct output is empty, not invented"
+  ],
+  "costume_brief": "Nothing to design.",
+  "mood_tag": null,
+  "mood_label": null,
+  "mood_applicable": false,
+  "mood_source": "drafted"
+}

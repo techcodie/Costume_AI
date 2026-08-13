@@ -1,0 +1,18 @@
+{
+  "id": "cw-harbour-dawn",
+  "present_characters": [
+    "VIKTORIA"
+  ],
+  "background_count": 8,
+  "setting_type": "Outdoor Harbour / Dockside",
+  "weather": "Cold grey dawn",
+  "continuity_notes": [
+    "VIKTORIA is present, named, and does not speak — the second pure delta case in the set",
+    "Establishes the submarine and Viktoria's relationship to it before any dialogue scene aboard"
+  ],
+  "costume_brief": "Viktoria alone on the dock reading the weld seams the way other people read faces. Naval greatcoat over working uniform, cap, gloves — a captain inspecting her own boat before anyone else is awake. Eight dock workers in the background in heavy civilian working dress. Black water and grey light will flatten everything, so texture has to do the work colour cannot.",
+  "mood_tag": "tense",
+  "mood_label": "Tense / Reading the Seams",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

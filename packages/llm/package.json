@@ -1,0 +1,24 @@
+{
+  "name": "@costume/llm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "eval": "tsx test/eval/run.ts",
+    "eval:build": "tsx test/eval/build-scenes.ts",
+    "eval:build-real": "tsx test/eval/build-real-scenes.ts"
+  },
+  "dependencies": {
+    "@costume/screenplay-parser": "workspace:*",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.17.6",
+    "pdfkit": "^0.19.1"
+  }
+}

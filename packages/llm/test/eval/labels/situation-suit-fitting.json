@@ -1,0 +1,17 @@
+{
+  "id": "situation-suit-fitting",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Tailor's Workroom",
+  "weather": null,
+  "continuity_notes": [
+    "THE HALF-MADE JACKET IS THE SCENE. One sleeve basted, one not — a deliberately unfinished garment that must be built to look mid-construction and survive being pinned, chalked and unpinned across many takes",
+    "Chalk marks and pins are consumables reset between takes; build at least three jackets in the same state",
+    "A second fitting is set for Tuesday, so this garment recurs later in a more finished state — plan the progression before building this one"
+  ],
+  "costume_brief": "A costume department scene about costume, which makes the wardrobe the whole set. Rafe on the block in a half-made jacket: canvas showing, one sleeve basted in and one hanging, raw edges, the shape of a suit rather than a suit. It must read as genuinely unfinished at close range and take pins and chalk repeatedly, so build three identical. Imogen in a workroom apron over ordinary clothes, tape measure, pins held in the mouth and taken out one at a time — a specific piece of business the costume has to accommodate. Nineteen years of doing this should be visible in how worn her own things are.",
+  "mood_tag": "romantic",
+  "mood_label": "Romantic / Eleven Seconds at a Time",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

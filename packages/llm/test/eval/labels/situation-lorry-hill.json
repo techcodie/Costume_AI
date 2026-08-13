@@ -1,0 +1,16 @@
+{
+  "id": "situation-lorry-hill",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Indoor Lorry Cab",
+  "weather": null,
+  "continuity_notes": [
+    "STUNT: a driving double in matching costume, and a rig that puts the actor in a harness under the same clothes",
+    "Costume must work seated for the whole scene — this is a chest-up frame and the bottom half is never seen but must not foul the rig"
+  ],
+  "costume_brief": "A working driver on a long shift: shirt with the sleeves pushed up, no jacket, boots. The frame is chest-up and seated throughout, so collar, forearms and hands are the entire costume. Build matched sets for the driving double and cut the actor's version to sit over a harness without showing. Sweat progression across the scene.",
+  "mood_tag": "action",
+  "mood_label": "Action / Take the Lay-by",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "foundry-gate-night",
+  "present_characters": [],
+  "background_count": 0,
+  "setting_type": "Outdoor Foundry Gate",
+  "weather": "Rain",
+  "continuity_notes": [
+    "No characters at all. A chain, a padlock and a notice going soft in the rain — nothing to dress"
+  ],
+  "costume_brief": "No characters present. Nothing to design; the scene is a locked gate and a notice in the rain.",
+  "mood_tag": "melancholic",
+  "mood_label": "Melancholic / Chain and Padlock",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

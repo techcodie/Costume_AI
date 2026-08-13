@@ -1,0 +1,23 @@
+{
+  "id": "comedy-flatpack-argument",
+  "input": {
+    "slug": "INT. SEMI-DETACHED - LOUNGE - EVENING",
+    "body": "INT. SEMI-DETACHED - LOUNGE - EVENING\nThe television on with the sound off. GRAHAM has assembled\nfour fifths of a bookcase and is standing in the fifth.\nJOY\nRead it again.\nGRAHAM\nI have read it.\nJOY\nRead it out.\nGRAHAM\nAttach panel D to panel D.\nJOY\nThere is one panel D.\nGRAHAM\nThere is one panel D.\nTheir son TOBY, eleven, watches from the stairs with a bowl\nof cereal and the expression of a man at the races.\nJOY\nWhere is the other panel D.\nGRAHAM\nIn Sweden, Joy. It is in Sweden.",
+    "speakingCharacters": [
+      {
+        "cue": "JOY",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "GRAHAM",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "EVENING",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "LAUGHTER — a domestic argument played comic, with a silent child on the stairs. TOBY is present, named, and says nothing, so this is a delta case in the class the corpus has none of"
+  }
+}

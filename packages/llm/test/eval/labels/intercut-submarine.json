@@ -1,0 +1,18 @@
+{
+  "id": "intercut-submarine",
+  "present_characters": [
+    "YEVGENI"
+  ],
+  "background_count": 6,
+  "setting_type": "Indoor Submarine Control Room",
+  "weather": null,
+  "continuity_notes": [
+    "Intercuts with INT. WAR ROOM - NIGHT — Alexei speaks but is not aboard",
+    "YEVGENI is present throughout and says nothing until the end; he must be dressed and lit as part of the crew"
+  ],
+  "costume_brief": "Submarine working dress in a boat that has been closed up a long time: Viktoria in a captain's working uniform, sleeves rolled, no greatcoat. YEVGENI is physically present, listening to the whole exchange, and is the delta the parser cannot find — dress him as a senior warrant or lieutenant, close enough to overhear. Six crew in the background in identical working rig; sweat and confinement, not parade condition.",
+  "mood_tag": "intense",
+  "mood_label": "Intense / Contact Reported",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

@@ -1,0 +1,25 @@
+{
+  "id": "density-kitchen-dawn",
+  "input": {
+    "slug": "INT. ROWAN HOUSE - KITCHEN - DAWN",
+    "body": "INT. ROWAN HOUSE - KITCHEN - DAWN\nThe kind of cold that gets into cutlery. EDIE MORAN, sixty,\nstands at the window with a mug she has not drunk from,\nwatching the yard fill up with light.\nThe kettle has boiled twice and she has noticed neither.\nEDIE\nYou can come in. The door has\nbeen open since four.\nA pause. Then the back door, and DECLAN, thirty-eight, in a\ncoat that has been slept in.\nDECLAN\nI did knock.\nEDIE\nYou knocked at the wrong house\nfor eleven years. One more\nmorning would not have killed\nyou.\nHe sits without being asked. She pours, without being asked.\nDECLAN\nThe solicitor rang me.\nEDIE\nThe solicitor rang everybody.\nThat is what he is for.\nDECLAN\nHe said there was a condition.\nEDIE\nThere is always a condition.\nYour father wrote conditions the\nway other men wrote cheques.\nShe sits down opposite him. Neither touches the tea.\nDECLAN\nWhat is it.\nEDIE\nRead it yourself. It is on the\ndresser where it has been since\nTuesday.\nHe does not move.\nDECLAN\nI would rather you said it.\nEDIE\nYou would rather I owned it.\nThose are different things.",
+    "speakingCharacters": [
+      {
+        "cue": "EDIE",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DECLAN",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAWN",
+    "pageCount": 2
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-realistic-density.txt",
+    "sceneIndex": 0,
+    "why": "Longest scene in the corpus (1056 chars) — the upper bound on body length"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "situation-yard-fight",
+  "input": {
+    "slug": "EXT. SCRAPYARD - DAY",
+    "body": "EXT. SCRAPYARD - DAY\nKENNY has been talking for two minutes and DESMOND has been\nlistening for one.\nKENNY\nIt was four hundred. It was\nalways four hundred.\nDESMOND puts down the cutter. He does not put it down quietly.\nDESMOND\nSay the number again.\nKENNY\nFour hundred.\nDesmond hits him. It is not a movie punch — it lands badly,\nthey both go into the side of a car, and the car takes most\nof it.\nThey are on the ground for a while. Neither gets up first.\nKENNY\nIt was four fifty.\nDESMOND\nI know what it was.",
+    "speakingCharacters": [
+      {
+        "cue": "KENNY",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "DESMOND",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "authored",
+    "why": "SITUATION: two men who owe each other money settle it badly. A fight — doubles, pads under costume, and duplicate builds for the ground work"
+  }
+}

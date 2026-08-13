@@ -1,0 +1,17 @@
+{
+  "id": "situation-terrace-crush",
+  "present_characters": [],
+  "background_count": 4000,
+  "setting_type": "Outdoor Football Terrace",
+  "weather": "Dusk, dry",
+  "continuity_notes": [
+    "THE COSTUME IS THE CROWD. Eleven thousand are stated; four thousand is a realistic on-camera figure with extension. This is the largest costume cost in the eval by an order of magnitude",
+    "Period-correct terrace dress for a whole stand, individuated enough that no repeat reads on camera. Budget the crowd as the scene",
+    "A boy goes past without a coat and is called after — one specific, findable silhouette inside four thousand people"
+  ],
+  "costume_brief": "Steward Price in a high-visibility steward's tabard over his own clothes: he must be the one findable figure in the frame and the tabard does that work. Behind him, four thousand terrace costumes to a single date — scarves, jackets, caps, in the club's colours with enough variation that the eye never catches a repeat. The boy without a coat is the only costume note that has to survive being seen for one second in a crush, so give him a colour nobody else has.",
+  "mood_tag": "action",
+  "mood_label": "Action / Keep Coming",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

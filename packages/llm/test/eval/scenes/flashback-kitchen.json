@@ -1,0 +1,25 @@
+{
+  "id": "flashback-kitchen",
+  "input": {
+    "slug": "INT. KITCHEN - DAY (FLASHBACK)",
+    "body": "INT. KITCHEN - DAY (FLASHBACK)\nNineteen eighty-four in every surface. The kettle is on\nthe counter with the box beside it and the box has not\nbeen thrown out.\nFATHER\nFive years. Parts and labour.\nYOUNG BRIDIE\nWhat is labour.\nFATHER\nLabour is when they come out and\nsay it is your fault.",
+    "speakingCharacters": [
+      {
+        "cue": "FATHER",
+        "physicallyPresent": true
+      },
+      {
+        "cue": "YOUNG BRIDIE",
+        "physicallyPresent": true
+      }
+    ],
+    "timeOfDay": "DAY",
+    "pageCount": 1
+  },
+  "source": {
+    "kind": "fixture",
+    "fixture": "text-flashback.txt",
+    "sceneIndex": 1,
+    "why": "FLASHBACK: period costume differs from the present-day scenes around it"
+  }
+}

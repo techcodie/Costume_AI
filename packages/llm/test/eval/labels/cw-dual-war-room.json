@@ -1,0 +1,16 @@
+{
+  "id": "cw-dual-war-room",
+  "present_characters": [],
+  "background_count": 5,
+  "setting_type": "Indoor War Room",
+  "weather": null,
+  "continuity_notes": [
+    "Dual dialogue: Alexei and Dubrov speak simultaneously. Both are on camera at once and both costumes are in frame together",
+    "Nineteen hours awake — every costume in this scene should have degraded from its establishing state"
+  ],
+  "costume_brief": "Nineteen hours into a crisis and everyone has stopped pretending otherwise. Ties gone or loosened, jackets off, shirts creased at the back from sitting. Alexei and Dubrov speak over each other and share the frame, so their costumes must be distinguishable at a glance. Maria answers the telephone and the room watches her not react. Five staff in the background, similarly worn down.",
+  "mood_tag": "intense",
+  "mood_label": "Intense / Stopped Transmitting",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}

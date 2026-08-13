@@ -1,0 +1,15 @@
+{
+  "id": "weather-sea-wall",
+  "present_characters": [],
+  "background_count": 6,
+  "setting_type": "Outdoor Sea Wall",
+  "weather": "Grey dawn after a storm",
+  "continuity_notes": [
+    "Morning after weather-harbour-road — same storm, and anyone who was out in it should still read as having been out in it"
+  ],
+  "costume_brief": "Teale has been awake all night watching the wall, so the costume is a night's worth of weather: waterproof over layers, hood down now the rain has stopped, everything damp rather than soaked. Half a dozen onlookers who have also been up all night — dressed in whatever they grabbed, which is the note that sells it.",
+  "mood_tag": "peaceful",
+  "mood_label": "Peaceful / The Wall Held",
+  "mood_applicable": true,
+  "mood_source": "drafted"
+}
