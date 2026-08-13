@@ -69,13 +69,20 @@ describe('explainLine', () => {
     const result = await parseScreenplay(new Uint8Array(bytes), { diagnostics: true });
     const why = explainLine(result, 1);
     expect(why).not.toBeNull();
+    let examined = 0;
     for (const verdict of why?.verdicts ?? []) {
       if (verdict.fired || !verdict.eligible) continue;
+      examined += 1;
       expect(verdict.detail, `${verdict.ruleId} declined with no reason`).not.toBe(
         'declined, no reason recorded',
       );
       expect(verdict.detail.length).toBeGreaterThan(10);
     }
+    // The loop filters, so it can assert NOTHING if every rule happens to fire
+    // or be ineligible on this fixture — a change to the fixture would empty
+    // the body and this test would keep passing while checking no rule at all.
+    expect(examined, 'no eligible declining rule on this line; the loop asserted nothing')
+      .toBeGreaterThan(0);
   });
 
   it('reports the non-splitter that pre-empted the rules', async () => {

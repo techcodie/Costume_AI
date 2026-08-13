@@ -1,0 +1,157 @@
+/**
+ * The server. Auth, org context, and one endpoint to exercise the chain.
+ *
+ * FIRST UNIT ONLY: no upload, no parsing, no SSE, no scene operations.
+ */
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import fastifyJwt from '@fastify/jwt';
+import postgres from 'postgres';
+
+import {
+  NoMembershipError,
+  isMissingOrgContext,
+  withOrgContext,
+  type Membership,
+  type OrgTx,
+} from './org-context.js';
+import { registerProjects } from './routes/projects.js';
+
+export interface ServerOptions {
+  databaseUrl: string;
+  jwtSecret: string;
+  /**
+   * Pool size. Small on purpose in tests: connection REUSE is the condition
+   * under which tenant context leaks, and a pool that never hands the same
+   * connection to two requests cannot demonstrate the property either way.
+   */
+  poolSize?: number;
+  logger?: boolean;
+}
+
+/** What a verified token carries. Deliberately minimal — identity only. */
+export interface TokenPayload {
+  sub: string;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /**
+     * The raw pool, exposed for ONE purpose: the test that proves a query
+     * outside the org-scoped transaction fails. Route code must never touch it,
+     * and `test/api.test.ts` asserts that no file under src/routes references
+     * it — the rule is enforced, not agreed.
+     */
+    rawPoolForFailClosedProofOnly: postgres.Sql;
+  }
+  interface FastifyRequest {
+    /** Set by the auth hook. Absent means the request never got past 401. */
+    userId?: string;
+  }
+}
+
+/** Handler shape for anything that touches data. `tx` is the only query handle. */
+export type OrgHandler = (args: {
+  tx: OrgTx;
+  membership: Membership;
+  request: FastifyRequest;
+  reply: FastifyReply;
+}) => Promise<unknown>;
+
+export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
+  const app = Fastify({ logger: options.logger ?? false });
+
+  // max defaults to 10. The tests drive this to 1 to force reuse.
+  const sql = postgres(options.databaseUrl, {
+    max: options.poolSize ?? 10,
+    onnotice: () => {},
+    // A connection that carried an org context out of a transaction would be a
+    // leak; `set_config(..., true)` prevents it, and this makes the pool's
+    // reuse behaviour explicit rather than incidental.
+    idle_timeout: 30,
+  });
+  app.decorate('rawPoolForFailClosedProofOnly', sql);
+  app.addHook('onClose', async () => {
+    await sql.end({ timeout: 5 });
+  });
+
+  await app.register(fastifyJwt, { secret: options.jwtSecret });
+
+  /**
+   * 401 — no usable identity.
+   *
+   * Runs on every route including unknown ones, so an unauthenticated probe
+   * cannot distinguish "this route does not exist" from "you are not allowed
+   * to know", which is a small information leak in a product whose customers
+   * care a great deal about who knows what exists.
+   */
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.url === '/health') return;
+    try {
+      const payload = await request.jwtVerify<TokenPayload>();
+      if (typeof payload.sub !== 'string' || payload.sub === '') {
+        throw new Error('token carries no subject');
+      }
+      request.userId = payload.sub;
+    } catch {
+      // The reason is deliberately not echoed. "signature invalid" versus
+      // "expired" versus "malformed" is a hint we have no reason to give.
+      await reply.code(401).send({ error: 'unauthenticated' });
+    }
+  });
+
+  app.get('/health', async () => ({ ok: true }));
+
+  /**
+   * Wrap a handler so it runs inside an org-scoped transaction.
+   *
+   * This is the ONLY way a route obtains a query handle. There is no
+   * `app.db`, no exported pool for handlers, and no hook that leaves an
+   * unscoped connection lying around — a handler that "forgets" has nothing
+   * to call. See org-context.ts for the layers behind this one.
+   */
+  const orgRoute = (handler: OrgHandler) =>
+    async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
+      const userId = request.userId;
+      if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
+
+      const orgId = request.headers['x-org-id'];
+      if (typeof orgId !== 'string' || !isUuid(orgId)) {
+        // 400, not 403: the request is malformed rather than refused. Saying
+        // 403 here would tell an unauthenticated caller that a well-formed
+        // header would have got further.
+        return reply.code(400).send({ error: 'x-org-id header must be a uuid' });
+      }
+
+      try {
+        return await withOrgContext(sql, userId, orgId, (tx, membership) =>
+          handler({ tx, membership, request, reply }));
+      } catch (error) {
+        if (error instanceof NoMembershipError) {
+          // 403 — identity established, no membership in the claimed org. The
+          // body says nothing about whether the org exists.
+          return reply.code(403).send({ error: 'forbidden' });
+        }
+        if (isMissingOrgContext(error)) {
+          // Should be unreachable from inside orgRoute — the context is set on
+          // the first statement of the transaction. If it ever fires, the
+          // mechanism is broken and that is a 500, loudly, not a silent empty
+          // list.
+          request.log.error({ err: error }, 'query ran without an org context');
+          return reply.code(500).send({ error: 'org context missing' });
+        }
+        throw error;
+      }
+    };
+
+  registerProjects(app, orgRoute);
+
+  return app;
+}
+
+/** Shape check only. A syntactically valid uuid still has to survive RLS. */
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+export type OrgRouteWrapper = (handler: OrgHandler) =>
+  (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;

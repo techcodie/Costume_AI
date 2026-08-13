@@ -165,12 +165,51 @@ describe('the enforcement flags themselves', () => {
 });
 
 describe('with no org context set', () => {
-  it('sees NOTHING — it fails closed', async () => {
-    // The important direction. If an unset GUC showed everything, forgetting to
-    // set the context would be a full cross-tenant leak, and forgetting is the
-    // most likely thing to happen.
-    const rows = await app.db.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
-    expect(rows[0]?.n).toBe('0');
+  it('RAISES — it does not return an empty result', async () => {
+    // Zero rows would also be safe: nothing leaks. It is still the wrong
+    // failure, because it is indistinguishable from "this org genuinely has no
+    // scenes". A handler that forgot the org-scoped transaction would return
+    // 200 and an empty list, and the bug would be diagnosed as missing data.
+    // See migrations/0003_org_context_required.sql.
+    let caught: unknown;
+    try {
+      await app.db.execute(sql`select count(*) from scenes`);
+    } catch (error) {
+      caught = error;
+    }
+    const chain: string[] = [];
+    for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+      chain.push(e.message);
+    }
+    expect(caught, 'a contextless query SUCCEEDED').toBeDefined();
+    expect(chain.some((m) => /no organisation context is set/.test(m)), chain.join(' <- '))
+      .toBe(true);
+  });
+
+  it('raises on every org-scoped table, not just the one that was checked', async () => {
+    // A policy set is only as good as its least-audited member.
+    const tables = [
+      'orgs', 'memberships', 'projects', 'scripts', 'scenes', 'scene_analyses',
+      'characters', 'character_aliases', 'scene_characters', 'jobs_audit',
+      'usage_events', 'users',
+    ];
+    for (const table of tables) {
+      let caught: unknown;
+      try {
+        await app.db.execute(sql.raw(`select 1 from "${table}" limit 1`));
+      } catch (error) {
+        caught = error;
+      }
+      const chain: string[] = [];
+      for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+        chain.push(e.message);
+      }
+      expect(caught, `${table} allowed a contextless read`).toBeDefined();
+      expect(
+        chain.some((m) => /no organisation context is set/.test(m)),
+        `${table}: ${chain.join(' <- ')}`,
+      ).toBe(true);
+    }
   });
 });
 
@@ -299,8 +338,9 @@ describe('the org context does not leak between transactions', () => {
       const inside = await tx.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
       expect(inside[0]?.n).toBe('3');
     });
-    const rows = await app.db.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
-    expect(rows[0]?.n).toBe('0');
+    await expect(
+      app.db.execute(sql`select count(*) from scenes`),
+    ).rejects.toThrow();
   });
 
   it('a rolled-back context is EMPTY STRING, not unset — and still sees nothing', async () => {
@@ -315,8 +355,20 @@ describe('the org context does not leak between transactions', () => {
       sql`select current_setting('app.current_org', true) as v`,
     );
     expect(setting?.v, 'expected the rolled-back value to be the empty string').toBe('');
-    // And the query must still return cleanly rather than throwing.
-    const rows = await app.db.execute<{ n: string }>(sql`select count(*)::text as n from scenes`);
-    expect(rows[0]?.n).toBe('0');
+    // And the empty string must be treated as "no context" — raising the named
+    // error, not the confusing 22P02 that ''::uuid produces.
+    let caught: unknown;
+    try {
+      await app.db.execute(sql`select count(*) from scenes`);
+    } catch (error) {
+      caught = error;
+    }
+    const chain: string[] = [];
+    for (let e: unknown = caught; e instanceof Error; e = (e as { cause?: unknown }).cause) {
+      chain.push(e.message);
+    }
+    expect(chain.some((m) => /no organisation context is set/.test(m)), chain.join(' <- '))
+      .toBe(true);
+    expect(chain.some((m) => /invalid input syntax for type uuid/.test(m))).toBe(false);
   });
 });

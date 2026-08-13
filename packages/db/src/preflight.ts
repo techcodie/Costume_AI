@@ -136,3 +136,50 @@ export async function assertDatabaseReachable(url: string): Promise<void> {
     await client.end({ timeout: 5 }).catch(() => {});
   }
 }
+
+/**
+ * Point a connection string at a different database on the same server.
+ *
+ * Test suites in different packages run CONCURRENTLY under turbo, and each one
+ * resets the schema it works in. Sharing a database means one suite drops the
+ * schema out from under another — which presents as a beforeAll failure with
+ * every test "skipped", and only when the two happen to overlap. Intermittent,
+ * environment-dependent, and it looks like a flake rather than a design
+ * mistake. A database each removes the shared thing entirely.
+ */
+export function withDatabaseName(url: string, name: string): string {
+  const parsed = new URL(url);
+  parsed.pathname = `/${name}`;
+  return parsed.toString();
+}
+
+/** The database a URL points at. */
+export function databaseNameOf(url: string): string {
+  return new URL(url).pathname.replace(/^\//, '');
+}
+
+/**
+ * Create the database if it is not there, using the server's maintenance
+ * database. Idempotent; safe to call from every test run.
+ *
+ * CREATE DATABASE cannot run inside a transaction, so this is deliberately a
+ * bare statement rather than part of the migration sequence.
+ */
+export async function ensureDatabase(url: string): Promise<void> {
+  const name = databaseNameOf(url);
+  const admin = postgres(withDatabaseName(url, 'postgres'), {
+    max: 1,
+    connect_timeout: 10,
+    onnotice: () => {},
+  });
+  try {
+    const rows = await admin`select 1 from pg_database where datname = ${name}`;
+    if (rows.length === 0) {
+      // Not parameterisable — an identifier, not a value. The name comes from
+      // our own code, never from a request.
+      await admin.unsafe(`create database "${name.replace(/"/g, '""')}"`);
+    }
+  } finally {
+    await admin.end({ timeout: 5 }).catch(() => {});
+  }
+}

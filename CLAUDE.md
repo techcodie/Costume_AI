@@ -25,6 +25,8 @@ The LLM's only job (later, not now) is mood, costume briefs, non-speaking charac
 - TypeScript strict mode, no `any`, no non-null assertions (`!`). If types get awkward, that's usually the design telling you something.
 - Every function that implements a screenplay-format rule gets a comment citing the rule (e.g. `// Scene numbers may be suffixed A-Z on inserted scenes: 47, 47A, 47B`).
 - When you finish a task, run the verification command in the prompt and paste real output. Do not claim something passes without running it.
+- **A task is not complete until CI is green on the pushed commit.** Local green is not green. A push is finished when the remote pipeline passes, not when the local suite does — the two differ in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install. Wait for the run, read the result, and paste it. If it is red, the task is still in progress.
+- **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
 - If you're unsure about a screenplay formatting convention, say so and ask. Don't guess at industry conventions — wrong guesses here are expensive and invisible.
 
 ## Repo layout
