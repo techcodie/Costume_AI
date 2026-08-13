@@ -4,6 +4,20 @@
 
 **Stack decision:** Node/TypeScript end-to-end. **LLM:** Claude (Anthropic API).
 
+> **Which document is this?**
+> **`architecture.md`** (this file) is what the system is and why — the product
+> spec, the SLOs, the cost model, the LLM contract, the API surface, the schema.
+> **`parser-design.md`** is what the parser build learned, especially what
+> failed, and nothing about providers, schemas or deployment.
+>
+> A finding filed in the wrong one is how the next person reads the wrong one.
+>
+> **Where the two disagree, `parser-design.md` wins on parser mechanism.** This
+> document was written before the parser existed; that one records what
+> happened when it was built. Sections marked *(superseded)* below are kept
+> because the DECISION still stands even though the mechanism named alongside it
+> turned out to be wrong.
+
 ---
 
 ## 0. The one thing to get right first
@@ -45,7 +59,18 @@ This is *better* UX than a 10-second spinner, not worse. The user sees 130 real 
 | `.fountain` | **100%** | Formally specified format. |
 | `.pdf` with a text layer, standard US format | **≥ 99%** | Reliable with margin-aware parsing. Residual failures are genuinely malformed scripts. |
 | `.pdf`, non-standard / regional formats | **~90–97%** | Needs the format-profiling pass in §3.3 |
+| **`.pdf` with a text layer that decodes to the wrong characters** | **Reject, and name the cause** | See below. Not a scanning problem and not a layout problem. |
 | Scanned `.pdf` (no text layer) | **Reject in v1** | OCR degrades sluglines badly; a confidently wrong breakdown is worse than an honest error. |
+
+**The fourth row is the one that will surprise you, and it lands on a named target market.** A PDF embedding a system font through a CID encoding whose ToUnicode map does not survive export comes back with the layout **perfectly intact** — right line count, right positions, right margins, histogram converging at full confidence — and **89% of the characters wrong**. Nothing about it looks broken at any stage before the text is read, and every downstream check agrees with the fictional breakdown it produces. There is no partial-credit answer available; the layout is not the problem.
+
+The observed case was macOS DevanagariMT. §3.3 names Indian production offices as a target market, and **the risk is not the script, it is the exporter** — so this is a product fact, not a footnote. Three consequences:
+
+1. A readability assertion runs before any text is trusted, and refusal is the only correct output.
+2. **The refusal must name the cause.** *"Re-export with fonts embedded, or send us the `.fdx`"* is actionable; *"could not parse"* gets an angry email.
+3. The 89% threshold is a guess with one data point behind it. Revisit against real files before relying on it.
+
+`parser-design.md` §8.
 
 Two consequences for the product:
 
@@ -137,10 +162,16 @@ type PositionedLine = {
 Then:
 
 1. **Cluster items into lines** by `y` within a tolerance (~2pt) — PDF text comes back as fragments, not lines.
-2. **Compute the left-margin histogram** for the whole document. A standard screenplay produces sharp peaks at roughly 1.5" (action + sluglines), 2.5" (parentheticals), 2.9" (dialogue), 3.7" (character cues). These are the document's own margins — derive them, don't hardcode inches, because A4 vs US Letter and every studio template shifts them.
-3. **Assign an element type to each line** from `(margin bucket, all-caps, blank-line context)`.
+2. **Segregate non-body text BEFORE the histogram** — watermarks, title-page blocks, multi-column dual-dialogue blocks, exporter-emitted wrap fragments. See below.
+3. **Compute the left-margin histogram** for the whole document. A standard screenplay produces sharp peaks at roughly 1.5" (action + sluglines), 2.5" (parentheticals), 2.9" (dialogue), 3.7" (character cues). These are the document's own margins — derive them, don't hardcode inches, because A4 vs US Letter and every studio template shifts them.
+4. **Assign an element type to each line** from `(margin bucket, all-caps, blank-line context)`.
 
-This margin histogram approach is what gets you from ~85% to ~99%. It also solves **dual dialogue** for free (two distinct dialogue peaks on the same `y` band) and lets you drop **page headers, footers, `CONTINUED:`, and revision asterisks** by their y-position and repetition across pages.
+The margin histogram is what gets you from ~85% to ~99%, and it is the right architectural choice. **Two things originally claimed for it here were wrong, and both are recorded in `parser-design.md` because each cost real content:**
+
+- **It does not solve dual dialogue for free.** A dual block adds phantom peaks on top of the real ones and the left-hand cue then falls in no bucket at all. Multi-column lines are *excluded* from the histogram and classified positionally — the first line in the block is the cue. Per-column histograms were tried and failed: a six-line block has neither the volume for peak detection nor the columns for role ordering. `parser-design.md` §1, §6.
+- **Headers and footers are not droppable by y-position.** "Isolated line at a page edge" deletes a real scene heading at the foot of a page; "below the one-inch bottom margin" deletes the last body line of every full page. A footer and a heading at a page foot are geometrically indistinguishable — **font size** is what separates them. And repetition must be keyed on `(text, slot)`, never text alone: keying on text deleted `INT. WAR ROOM - NIGHT` as a running header because it recurred near the top of two pages. `parser-design.md` §2, §6.
+
+**Step 2 is the load-bearing one.** The histogram cannot recognise noise once it is in — every left edge it is given is evidence. Five separate bugs had that shape, including one that returned **a single scene for a 124-page script**. The general defence is not a longer noise list but a robust consumer: *a margin is defined by the text it carries, not by where it sits or how many lines land on it.* `parser-design.md` §1.
 
 Format handlers:
 
@@ -165,11 +196,13 @@ Content rules, applied only to lines already classified as sitting at the action
  (\s+\d{1,3}[A-Z]?)?$                      # optional trailing scene number
 ```
 
-**Explicit non-splitters.** These look like headings and must *not* create a scene, or you'll over-split badly:
+**Explicit non-splitters.** Some lines look like headings and must *not* create a scene, or you'll over-split badly — `BACK TO SCENE`, `INTERCUT`, `MONTAGE` (the beats inside it are one scene), a bare `LATER`, transitions, and others.
 
-`BACK TO SCENE` · `INTERCUT` · `SERIES OF SHOTS` · `MONTAGE` (the beats inside it are one scene) · `FLASHBACK` on its own line · `CONTINUOUS ACTION` · `SAME` · a bare `LATER` · `CUT TO:` / `DISSOLVE TO:` / `SMASH CUT:` transitions · `THE END`.
+**The list lives in the code as a versioned rule table, and is deliberately not duplicated here** — a second copy in a document rots into a partial one. Two properties of it are worth stating because they are decisions rather than entries: non-splitters are checked **before any rule**, since `INTERCUT WITH: INT. SUBMARINE B-59 - CONTROL ROOM - NIGHT` contains a complete valid heading and the non-splitter must win; and the trailing heading is *captured* onto the scene rather than discarded.
 
 Maintain these as a **versioned rule table**, not scattered `if`s. Every rule gets an ID, and every scene boundary records which rule fired. When a user reports a bad split, you query for the rule ID and fix it once for everyone. This is the single highest-leverage debuggability decision in the parser.
+
+That decision held up, with one lesson attached: **a rule's stated justification is a claim about behaviour, and an unenforced claim is a comment, not a guarantee.** One rule shipped with a doc comment describing a constraint that no code anywhere checked; it produced twelve false boundaries and the comment read as protection through every review it survived. Every rule now carries a negative test derived from its own stated claim. `parser-design.md` §3.
 
 ### 3.3 Format profiling (two-pass) — the regional-script problem
 
@@ -182,7 +215,12 @@ So parse in two passes:
 - `numbered` — count of `^SCENE\s+\d+` / `^\d+\.` at the action margin, all-caps
 - `custom` — repeated all-caps lines at the action margin with consistent spacing rhythm
 
-Pick the style whose match count is both highest *and* plausible against document length (a 120-page script has 80–200 scenes; 6 matches or 900 matches means you picked wrong — fall through to the next candidate).
+**Pick by PRECEDENCE, not by count.** *(superseded — this section originally said "highest match count, sanity-checked against document length"; both halves were built and both failed.)*
+
+- **Count selects the loosest rule.** A permissive candidate style matches more lines than a strict one almost by construction, so "highest count wins" reliably picks the worst rule available. Precedence between styles decides; count is only a tie-break.
+- **A density gate needs a page count you do not have.** "80–200 scenes in 120 pages" requires knowing the page count, which is an *estimate* for most text input — and density cannot tell a genuinely compact document from an over-matching rule. A density-only gate rejected twelve of twenty-nine valid fixtures. Replaced by a relative gate and a structural gate that need no page count, with density kept only where a *measured* count of five pages or more is available.
+
+`parser-design.md` §6.
 
 **Pass 2 — parse** with the winning style. Persist `parse_profile` on the script row, expose it in the UI as *"Detected format: Standard US (INT./EXT.) — 134 scenes"* with a **"Wrong? pick another"** control. When the user corrects it, you get a labelled training example for free. Log every correction; they are your parser roadmap.
 
@@ -199,6 +237,8 @@ The LLM's job on characters is only the residual:
 
 That split cuts your token spend meaningfully and removes an entire class of hallucination.
 
+**As built, the model never sees the roster as a question.** It is handed the parser's speaking roster as given fact and asked only for the *delta* — see §4.3. That is a stronger form of the same split: the model cannot re-derive a roster it was told not to touch, so it cannot disagree with the parser about who speaks.
+
 ---
 
 ## 4. The Claude layer
@@ -214,6 +254,10 @@ Current API models and list pricing:
 | Claude Opus 5 | `claude-opus-5` | $5 / $25 | Not needed for v1 extraction; reserve for the taste engine and creative costume generation later |
 
 Route Haiku-first, escalate on failure. Persist `model` and `prompt_version` on every analysis row so you can answer "why did this scene get tagged ROMANTIC" three months later.
+
+> **BUILD STATUS.** Haiku-first is built — `packages/llm/src/providers/anthropic.ts` defaults to `claude-haiku-4-5`, and §4.4's whole cost case depends on that default rather than on a routing decision made per request. **Escalation to Sonnet 5 on validation failure is NOT built.** A retry today re-runs the *same* model, and a second failure records the scene as failed. Stated here rather than left implied, because a document describing a path the code does not have is worse than one describing nothing: it gets implemented against, and the gap is invisible until a bill or an error rate says otherwise.
+>
+> The pricing table in that adapter is dated, and needs to be. It carried Opus 5 at Opus 4-era rates for a while and would have over-reported production cost by 3×. Nothing about the resulting figure would have looked wrong — **a price with no verification date is a number nobody knows whether to trust.**
 
 ### 4.2 Batching and prompt caching
 
@@ -284,7 +328,36 @@ const emitSceneAnalysis = {
 
 `mood_tag` is a **closed enum matching your CSS classes** (`.mood-tag.intense`, `.action`, `.romantic`, `.tense`, `.peaceful`, `.melancholic`, `.laughter` in the mockup). Free-text moods would break the UI silently. `mood_label` carries the human-readable string the detail panel shows.
 
-Validate with the same Zod schema the tool schema is generated from (`zod-to-json-schema` — single source of truth). On failure: **one** repair attempt that includes the validation error, escalated to Sonnet 5. On second failure, mark that scene `analysis_failed` and move on. **A failed scene must never fail the script.**
+Validate with the same Zod schema the tool schema is generated from (single source of truth). On failure: **one** repair attempt that includes the validation error, escalated to Sonnet 5. On second failure, mark that scene `analysis_failed` and move on. **A failed scene must never fail the script.**
+
+#### As built — and the direction every change went
+
+The shape above is the design intent. The implemented schema (`packages/llm/src/schema.ts`) diverges from it in five places. **Every divergence moves work AWAY from the model, which is the direction the standing rule wants.** Anyone implementing against the original block above would move it back, so the differences are stated rather than left to be discovered:
+
+| Above | As built | Why |
+|---|---|---|
+| `present_characters` = everyone present, each with `speaking` and `prominence` | **The DELTA only** — people physically present who are *not* in the parser's roster. No `speaking` field | The parser owns who speaks, at 100%. Asking the model to restate it invites disagreement with a deterministic fact, and costs tokens to do it |
+| `time_of_day` enum in the model's output | **Absent** | The parser reads it off the slugline |
+| `confidence` for the whole extraction | **`mood_confidence`** only | A single confidence over nine heterogeneous fields is uninterpretable. Mood is the one subjective field, so it is the one that gets a confidence |
+| 7-value mood enum | 7 values **plus a `none` sentinel and a separate `mood_applicable` flag** | `none` must be a value the model can *return* — an OMITTED slot or an empty scene has no mood, and the hallucination check depends on being able to tell "declined" from "invented" |
+| — | **`scene_ref` echo integrity**, checked exactly once per scene, plus a batch-degeneracy guard | Batching is what makes the cost model work; a batch that answers as one unit, or drops a scene, must be detectable rather than silently averaged in |
+
+Two further code-side behaviours exist because a deterministic problem does not belong in a prompt: **roster repeats and duplicate entries are stripped after the response**, not asked against in the instructions. Both counts are reported, and a *rising* count means the prompt is drifting.
+
+#### A ban list is about DIRECTION, not keywords
+
+The schema is generated by a hand-written walker that **throws** on any construct outside an allowed subset — fourteen banned keywords. The list exists to stop the schema being **relaxed** to make something pass: dropping a constraint, widening a type, letting a union through so one provider stops complaining. Every one of those makes the contract weaker and the eventual failure quieter.
+
+So the test to apply to a proposed exception is not *is this keyword on the list* but **which way does it move the contract**.
+
+The worked example, now historical, was `additionalProperties`. It is on the banned list. A provider briefly evaluated MANDATED `additionalProperties: false` on every object in a strict schema, and refusing it on sight of the keyword would have enforced the letter of the rule against its purpose — because `false` there FORBIDS extra keys. It removes no constraint, widens no type, weakens no validation; the schema after it is strictly more restrictive than the schema before. It was approved on exactly that reasoning.
+
+That provider is gone and the dialect with it, so nothing emits the keyword today and the banned-keyword test asserts the canonical schema is clean on all fourteen with no exemption at all. **The rule is what survives, not the exception.**
+
+Two conditions made that exception safe, and any future one has to meet both:
+
+- **A provider DIALECT, never a change to the canonical schema.** The canonical schema and every other dialect stay clean, so a requirement from one provider cannot leak into another that did not ask for it.
+- **The exemption is exactly one keyword, and a test says so** — asserting both that the dialect carries the required construct and that it carries none of the other thirteen. A dialect-aware test that grew permissive would retire the guard silently, which is the failure mode that costs most.
 
 ### 4.4 Cost model
 
@@ -327,7 +400,9 @@ scripts(id, project_id, org_id, filename, mime, byte_size, sha256,
         storage_key, source_format,            -- fdx | fountain | pdf | txt | paste
         parse_profile jsonb,                   -- detected style + margin histogram
         parser_version, status,                -- uploaded|extracting|parsing|analyzing|ready|failed
-        page_count, scene_count, error jsonb, created_at)
+        page_count, scene_count,
+        warnings jsonb,                        -- parse SUCCEEDED but is less certain; see §5.3
+        error jsonb, created_at)
 
 scenes(id, project_id, script_id, org_id,
        order_key numeric(30,15),               -- fractional ordering, see below
@@ -386,7 +461,7 @@ Every job carries `{ orgId, scriptId, traceId }`. Every log line and every span 
 ```
 POST   /v1/projects/:id/uploads          → { uploadUrl, storageKey }   presigned PUT
 POST   /v1/projects/:id/scripts          → 202 { scriptId }            Idempotency-Key required
-GET    /v1/scripts/:id                   → status, counts, parse_profile, error
+GET    /v1/scripts/:id                   → status, counts, parse_profile, warnings[], error
 GET    /v1/scripts/:id/stream            → SSE progress
 PATCH  /v1/scripts/:id/reparse           → { profileOverride } re-run with corrected format
 
@@ -403,6 +478,21 @@ POST   /v1/scenes/bulk-status            → { sceneIds[], status }             
 - **Cursor pagination**, never `OFFSET`. 200-scene scripts today; a 12-episode series is 1,500+.
 - **Add `split`.** Your mockup has merge but not split. Over-splitting and under-splitting are both real parser failure modes; users need both directions or they'll hit a wall the first time a montage collapses into one card.
 
+**`warnings[]` is not decoration, and it is a hole in the current spec.** The parser already emits warnings the API has nowhere to put. `error jsonb` covers the case where parsing *failed*; there is no channel at all for **a parse that succeeded but that the parser itself is unsure about**, and today such a parse arrives at the UI looking identical to a confident one.
+
+The concrete case is `low_margin_confidence`. Segregating page furniture can leave a short document with too few left edges to cluster, at which point margin confidence drops below its threshold and **every geometry-gated rule stops trusting it** — the parser correctly falls back on text-only rules and returns a worse parse. The behaviour is right. The silence is not.
+
+And it is not an edge case. **The shorter and more heavily furnished the document, the more the parser falls back on text alone** — and a few revised pages, watermarked, under NDA is exactly what a costume director sends first. The most likely first document is the most likely to be silently degraded.
+
+```
+warnings: [{ code, severity, message, sceneIds?, evidence? }]
+  low_margin_confidence   the geometry was not trustworthy; text-only rules ran
+  format_profile_weak     the winning header style won narrowly
+  no_scene_numbers        spec script; nothing to preserve at lock
+```
+
+Persist on the `scripts` row alongside `parse_profile`. A warning is a **product surface**, not a log line: the UI has to show that this breakdown is less certain, and the user has to be told rather than quietly given a worse result. `parser-design.md` §1.
+
 ### 5.4 Realtime progress
 
 **SSE, not WebSockets.** Progress is strictly server→client, SSE survives proxies and load balancers with far less operational pain, and it reconnects natively with `Last-Event-ID`.
@@ -414,10 +504,13 @@ Event stream:
 ```
 event: scene.parsed      data: { sceneId, order, slug, characters }   ← ×130, sub-2s
 event: script.parsed     data: { sceneCount: 134, profile: "intext" }
+event: script.warning    data: { code, severity, message }            ← see §5.3
 event: scene.analyzed    data: { sceneId, moodTag, moodLabel, brief } ← streams in
 event: scene.failed      data: { sceneId, reason }
-event: script.completed  data: { analyzed: 132, failed: 2, costUsd: 0.16 }
+event: script.completed  data: { analyzed: 132, failed: 2, costUsd: 0.16, warnings: 1 }
 ```
+
+`script.warning` fires **before** `script.parsed`, so the UI can mark the breakdown as lower-confidence at the moment the cards appear rather than retroactively. `script.completed` carries the count so a client that reconnected mid-stream and missed the individual events still knows to fetch them. A warning that only exists in a stream a client can miss is a warning that does not exist.
 
 Frontend: virtualize the scene strip (`@tanstack/react-virtual`). 134 cards with images will jank on a designer's laptop otherwise. Optimistic updates on merge/edit with rollback on error.
 
@@ -427,9 +520,13 @@ Frontend: virtualize the scene strip (`@tanstack/react-virtual`). 134 cards with
 
 ### 6.1 Golden corpus (build this in week 1, before the parser)
 
-Assemble **40–60 real screenplays**: public-domain and openly-published scripts, a spread of `.fdx` / `.fountain` / text-layer PDF, US studio format *and* the regional formats you actually expect, plus at least five deliberately ugly ones (bad OCR, mixed languages, no time-of-day suffixes, hand-numbered scenes).
+**As built: 52 synthetic fixtures**, plus a separate set of real client scripts held outside the repository. That is a deliberate split, not a shortfall against the "40–60 real screenplays" this section originally called for:
 
-For each, store `expected.json` with the hand-verified scene count and every slugline. Then:
+- **The tracked corpus is synthetic and adversarial.** Each fixture is constructed to exercise one named failure — a watermark crossing body text, a dual-dialogue block, an exporter that orphans wrapped words, a heading whose two printed scene numbers disagree, a PDF whose text layer decodes wrongly. Real scripts are mostly ordinary, so a corpus of real scripts is mostly redundant; you cannot commission a screenplay that happens to contain the bug you need.
+- **Real scripts are under NDA and cannot be committed**, so they live outside the repo and are read where they lie, never copied in. They are what proves the synthetic set is not self-congratulatory — the single-scene-from-124-pages bug came from a real script and no fixture predicted it.
+- Formats covered: `.fdx`, `.fountain`, text, and PDF-with-geometry.
+
+For each, store hand-written expectations with the scene count and every slugline. Then:
 
 ```
 npm run corpus            # parses all, diffs against expected
@@ -437,19 +534,36 @@ npm run corpus            # parses all, diffs against expected
 
 **CI gate:** boundary F1 must not regress, ever. New parser rule that fixes one script but breaks two? CI catches it before merge. This one harness is the difference between a parser that improves for two years and one that rots.
 
+Three disciplines make it worth having, all in `parser-design.md` §4: expectations are **hand-written, never generated** (the moment a tool can produce them, the corpus records what the parser does instead of what it owes you); `corpus:mutate` disables one mechanism at a time and asks whether anything fails, which measures the **corpus** rather than the parser; and cross-format `identicalTo` pairs run the same content down two paths and demand the same answer, which is the only thing that catches a guard one path has quietly stopped applying.
+
 ### 6.2 LLM evals
 
-Hand-label ~200 scenes across genres. Measure on every prompt change:
+**As built: 82 labelled scenes in three cohorts, plus 25 real scenes held locally** — not the ~200 this section originally called for, and reported per cohort rather than merged:
+
+| Cohort | n | What it is |
+|---|---|---|
+| `fixture` | 40 | Derived from the parser corpus. Free, and adversarial by inheritance |
+| `authored` | 17 | Written to close class gaps, each to a *situation* rather than to a mood |
+| `real` | 25 | Real client scenes. Gitignored, never committed |
+
+**The cohorts are never merged into one number.** The `authored`-minus-`real` gap *is* the measurement — it says how optimistic the synthetic set is. It is printed beside the per-cohort **label correction rate**, because a gap caused by sloppy real labels and a gap caused by genuinely hard real scenes look identical otherwise.
+
+Measure on every prompt change:
 
 | Metric | Target | Note |
 |---|---|---|
 | Character recall (physically present) | ≥ 0.97 | Missing a character is the costly error |
 | Character precision | ≥ 0.92 | Hallucinated characters erode trust fast |
-| Mood tag agreement | ≥ 0.75 | **First measure human–human agreement.** Mood is subjective; if two costume designers only agree 0.78 of the time, 0.75 is a ceiling, not a failure. Report against that baseline, never against 1.0. |
-| Schema validity (first attempt) | ≥ 0.99 | Forced tool use should make this near-perfect |
+| Mood tag agreement | ≥ 0.75 | **First measure human–human agreement.** Mood is subjective; if two costume designers only agree 0.78 of the time, 0.75 is a ceiling, not a failure. Report against that baseline, never against 1.0 — and suppress the ceiling itself below a minimum number of reviewed labels, or it becomes an estimate off one observation |
+| Schema validity (first attempt) | ≥ 0.99 | Forced tool use should make this near-perfect. **First attempt**, because a provider needing two goes costs twice as much and fails twice as often, and a retried success hides both |
+| **Provider failures** | **counted SEPARATELY, never folded into any quality metric** | **Non-negotiable — see below** |
 | Cost per script | < $0.25 | CI assertion — catches prompt bloat |
 
-Run evals in CI on any change to `prompt_version`. Store results; a prompt change that improves mood and quietly tanks character recall must be visible before it ships.
+**Why provider failures get their own column.** An eval run once reported schema validity of **0.125**. It was not a model that could not produce valid JSON; it was 49 HTTP 429s, and the unanswered scenes had landed in the validity column. That number was one report away from entering the record as a quality figure for a model, and every subsequent comparison against it would have been meaningless.
+
+Rate limits, quota exhaustion, network failures, and truncated responses (`finish_reason: length`) are **client-side facts about our infrastructure**. They must never be able to depress a number describing the model. The instrument needs the same adversarial testing as the thing it measures — a measurement tool that fails silently produces confident wrong numbers, which is the one failure mode this project exists to avoid.
+
+Run evals in CI on any change to `prompt_version`. Store results; a prompt change that improves mood and quietly tanks character recall must be visible before it ships. Every result records the **model** it ran on, not just the provider — a router can send a provider name you recognise to a model you did not choose.
 
 ### 6.3 Load test before beta, not after
 
@@ -469,6 +583,23 @@ Unreleased screenplays are among the most leak-sensitive documents in the indust
 - **Audit log** every script read/download with actor + IP; productions will ask for it
 - **Hard delete on request** — S3 object, DB rows, and derived text. Build the delete path in v1; retrofitting deletion into a system with denormalized copies is miserable.
 - Signed webhook secrets, short-lived JWTs, rate-limited auth endpoints
+
+### Config is part of the surface
+
+**Deleting something from the code does not remove it from the system if a config value can still route to it.**
+
+A provider was removed — adapter, tests, env vars, union member, registry entry, docs, verified by grep down to a single historical note — and the very next evaluation ran on it anyway, because a model id naming it was still sat in a local `.env` and the *replacement* provider was a router. The result was real, attributed to the wrong model, and would have been quoted as the replacement's first number.
+
+A removal is not complete until the config paths that could reach the removed thing are gone too: env files, defaults, model ids, feature flags, and anything else a value can select. And the **artefacts** count — a stale result file sat in a comparison table naming a provider that no longer existed.
+
+What saved it was that every result records the **model** it ran on. A report that had recorded only the *provider* would have named the router, and been silently wrong.
+
+Two rules follow, and both cost more in production than in a test harness:
+
+- **Config is deployment surface.** Anything that selects behaviour at runtime — model ids, provider names, feature flags, thresholds shipped as env vars — is part of what you deploy and part of what you audit. It is not "just config."
+- **Record the resolved value, not the requested one.** Log what actually ran, not what was asked for. The gap between the two is where this class of error lives.
+
+This is the same shape as a guard that stays in the code and quietly stops applying to anything — see `parser-design.md` §3, where it appears three times inside the parser.
 
 ### Observability
 
@@ -545,7 +676,7 @@ Three real productions. Instrument `parse_profile_override_rate` and every merge
 
 - **Do not let "AI-powered" pull you into sending the whole script to the model.** The parser is the product; the LLM is a garnish that adds mood and briefs. Every time you're tempted to solve a parsing problem with a prompt, you're trading a permanent fix for a probabilistic one.
 - **Scene numbering is sacred.** Once a production locks a shooting schedule, scene 47 is scene 47 forever, even after rewrites — that's why real scripts have 47A and 47B. `display_number` must be user-editable and never auto-renumbered.
-- **Eighths of a page** (the industry unit for scene length) should come out of the parser in M1. Every producer expects it, it's nearly free once you have page geometry, and its absence marks the tool as built by someone outside the industry.
+- **Eighths of a page** (the industry unit for scene length) should come out of the parser in M1. Every producer expects it, and its absence marks the tool as built by someone outside the industry. *(superseded: this originally said "nearly free once you have page geometry". It is not. It was contested twice and implemented wrongly twice, both times producing plausible numbers — measuring across page breaks bills two inches of margin to a scene, and normalising against the fullest page makes an eighth mean something different in every document, which defeats the entire purpose of a unit a strip board adds together. The formula is written down once, in `parser-design.md` §10. **A page constant is never derived from the content printed on the page.**)*
 - **Ship the boring escape hatches.** Merge, split, edit, re-analyze, re-parse-with-different-format. A tool that's 97% accurate with good correction UX beats one that's 99% accurate with none.
 
 ---
