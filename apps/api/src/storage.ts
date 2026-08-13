@@ -1,0 +1,261 @@
+/**
+ * Object storage. The API never touches file bytes on the way IN.
+ *
+ * A browser PUTs straight to storage with a presigned URL and then tells us the
+ * key. Streaming a 25MB PDF through a Node process blocks the event loop for
+ * the duration, blows request timeouts on the hotel wifi a location scout is
+ * actually using, and makes autoscaling meaningless — the pod that is busy is
+ * busy on bytes, not on work.
+ *
+ * ── WHY SIGV4 IS HAND-WRITTEN HERE ──
+ *
+ * It is a fully specified algorithm, about eighty lines, and it is exercised
+ * end to end against a real MinIO in the tests: a URL this code signs is PUT to
+ * by the test and read back by the server. A signature bug cannot survive that.
+ * The alternative is the AWS SDK, whose presigner drags in a large dependency
+ * tree to produce the same string.
+ *
+ * MinIO speaks the S3 API, so the same code path runs locally and against S3 or
+ * R2 in production. A local-filesystem stub for development would leave the
+ * signing untested until deploy, which is the most expensive moment to discover
+ * it.
+ */
+import { createHash, createHmac } from 'node:crypto';
+
+export interface StorageConfig {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  /**
+   * MinIO serves buckets as a path segment; S3 prefers a host prefix. Path
+   * style works on both, so it is the default and the one the tests cover.
+   */
+  forcePathStyle?: boolean;
+}
+
+export interface PresignedUpload {
+  url: string;
+  storageKey: string;
+  expiresInSeconds: number;
+}
+
+/**
+ * FIVE MINUTES (architecture.md §7).
+ *
+ * Long enough for a slow upload to start, short enough that a URL leaked into a
+ * browser history, a proxy log or a support ticket screenshot is worthless by
+ * the time anyone reads it. A presigned URL is a bearer token for one object.
+ */
+export const UPLOAD_URL_TTL_SECONDS = 300;
+
+/** Reads are server-side and immediate; the window can be tighter still. */
+export const DOWNLOAD_URL_TTL_SECONDS = 60;
+
+const UNSIGNED_PAYLOAD = 'UNSIGNED-PAYLOAD';
+
+function sha256Hex(value: string | Uint8Array): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function hmac(key: Uint8Array | string, value: string): Buffer {
+  return createHmac('sha256', key).update(value, 'utf8').digest();
+}
+
+/**
+ * RFC 3986 encoding. `encodeURIComponent` leaves `!'()*` alone and AWS does
+ * not — a key containing any of them signs correctly and then 403s, which is
+ * a maddening bug to chase because it depends on the filename.
+ */
+function uriEncode(value: string, encodeSlash: boolean): string {
+  let out = '';
+  for (const ch of value) {
+    if (/[A-Za-z0-9\-._~]/.test(ch)) {
+      out += ch;
+    } else if (ch === '/') {
+      out += encodeSlash ? '%2F' : '/';
+    } else {
+      for (const byte of Buffer.from(ch, 'utf8')) {
+        out += `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+      }
+    }
+  }
+  return out;
+}
+
+function amzDate(now: Date): { stamp: string; date: string } {
+  const stamp = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  return { stamp, date: stamp.slice(0, 8) };
+}
+
+function signingKey(config: StorageConfig, date: string): Buffer {
+  const kDate = hmac(`AWS4${config.secretAccessKey}`, date);
+  const kRegion = hmac(kDate, config.region);
+  const kService = hmac(kRegion, 's3');
+  return hmac(kService, 'aws4_request');
+}
+
+/**
+ * A presigned URL for one method on one key.
+ *
+ * The payload is UNSIGNED-PAYLOAD: the signer does not have the bytes, and
+ * requiring their hash up front would mean the browser reading the whole file
+ * before it could ask for a URL. Integrity is not the URL's job — the client
+ * states a sha256, and the server verifies it against what was actually stored
+ * before parsing. That check is the one that matters, and it happens where the
+ * bytes are.
+ */
+export function presign(
+  config: StorageConfig,
+  method: 'PUT' | 'GET',
+  storageKey: string,
+  expiresInSeconds: number,
+  now: Date = new Date(),
+): string {
+  const path = config.forcePathStyle === false
+    ? `/${uriEncode(storageKey, false)}`
+    : `/${config.bucket}/${uriEncode(storageKey, false)}`;
+  return signPath(config, method, path, expiresInSeconds, now);
+}
+
+/** The signing itself, on an already-built path. Shared by objects and buckets. */
+function signPath(
+  config: StorageConfig,
+  method: 'PUT' | 'GET' | 'HEAD',
+  path: string,
+  expiresInSeconds: number,
+  now: Date,
+): string {
+  const { stamp, date } = amzDate(now);
+  const endpoint = new URL(config.endpoint);
+  const host = endpoint.host;
+
+  const credential = `${config.accessKeyId}/${date}/${config.region}/s3/aws4_request`;
+  const query = new Map<string, string>([
+    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+    ['X-Amz-Credential', credential],
+    ['X-Amz-Date', stamp],
+    ['X-Amz-Expires', String(expiresInSeconds)],
+    ['X-Amz-SignedHeaders', 'host'],
+  ]);
+  // Canonical query strings are sorted by encoded key. Not "usually" sorted —
+  // the server recomputes the signature from its own sorted form, so any other
+  // order simply fails to verify.
+  const canonicalQuery = [...query.entries()]
+    .map(([k, v]) => [uriEncode(k, true), uriEncode(v, true)] as const)
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('&');
+
+  const canonicalRequest = [
+    method,
+    path,
+    canonicalQuery,
+    `host:${host}\n`,
+    'host',
+    UNSIGNED_PAYLOAD,
+  ].join('\n');
+
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    stamp,
+    `${date}/${config.region}/s3/aws4_request`,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const signature = hmac(signingKey(config, date), stringToSign).toString('hex');
+  return `${endpoint.origin}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+/**
+ * Create the bucket if it is absent. Local development and tests only.
+ *
+ * In production the bucket is created by whatever provisions the account, with
+ * a policy, versioning and encryption attached — none of which belongs in
+ * application code. This exists so `docker compose up` followed by a test run
+ * works with no manual step, which is the difference between a suite that runs
+ * on a new machine and one that needs a wiki page.
+ */
+export async function ensureBucket(config: StorageConfig): Promise<void> {
+  const path = `/${config.bucket}`;
+  const head = await fetch(signPath(config, 'GET', path, 60, new Date()), { method: 'HEAD' });
+  if (head.ok) return;
+  const created = await fetch(signPath(config, 'PUT', path, 60, new Date()), { method: 'PUT' });
+  // 409 BucketAlreadyOwnedByYou is success under a different name — two test
+  // suites starting at once would otherwise fail each other.
+  if (!created.ok && created.status !== 409) {
+    throw new Error(`could not create bucket ${config.bucket}: http ${created.status}`);
+  }
+}
+
+/**
+ * The storage surface the rest of the API sees.
+ *
+ * An interface rather than direct calls so S3 or R2 drop in without touching a
+ * route, and so tests can substitute a failing implementation without a
+ * network.
+ */
+export interface Storage {
+  /** A URL the BROWSER uses. The API never sees the bytes on this path. */
+  presignUpload(orgId: string, projectId: string, sha256: string): PresignedUpload;
+  /** Fetch an object server-side, for parsing. */
+  get(storageKey: string): Promise<Uint8Array>;
+  /** Does the object exist, and how big is it? Used before committing to a parse. */
+  head(storageKey: string): Promise<{ size: number } | null>;
+}
+
+/**
+ * Keys are `orgs/{orgId}/projects/{projectId}/{sha256}`.
+ *
+ * The org prefix is first so a bucket policy can restrict an org's credentials
+ * to its own prefix later, without re-keying every object. The sha256 as the
+ * filename makes the same file uploaded twice the same object — storage
+ * de-duplication for free, and it means the key itself carries no filename a
+ * customer might consider sensitive. An unreleased title in an object key ends
+ * up in access logs.
+ */
+export function storageKeyFor(orgId: string, projectId: string, sha256: string): string {
+  return `orgs/${orgId}/projects/${projectId}/${sha256}`;
+}
+
+export function createS3Storage(config: StorageConfig): Storage {
+  return {
+    presignUpload(orgId, projectId, sha256) {
+      const storageKey = storageKeyFor(orgId, projectId, sha256);
+      return {
+        url: presign(config, 'PUT', storageKey, UPLOAD_URL_TTL_SECONDS),
+        storageKey,
+        expiresInSeconds: UPLOAD_URL_TTL_SECONDS,
+      };
+    },
+
+    async get(storageKey) {
+      const url = presign(config, 'GET', storageKey, DOWNLOAD_URL_TTL_SECONDS);
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new StorageObjectMissingError(storageKey, response.status);
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    },
+
+    async head(storageKey) {
+      const url = presign(config, 'GET', storageKey, DOWNLOAD_URL_TTL_SECONDS);
+      const response = await fetch(url, { method: 'HEAD' });
+      if (!response.ok) return null;
+      const length = response.headers.get('content-length');
+      return { size: length === null ? 0 : Number(length) };
+    },
+  };
+}
+
+export class StorageObjectMissingError extends Error {
+  readonly storageKey: string;
+  readonly status: number;
+  constructor(storageKey: string, status: number) {
+    super(`storage object ${storageKey} is not readable (http ${status})`);
+    this.name = 'StorageObjectMissingError';
+    this.storageKey = storageKey;
+    this.status = status;
+  }
+}

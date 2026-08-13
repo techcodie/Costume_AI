@@ -1,7 +1,10 @@
 /**
- * The server. Auth, org context, and one endpoint to exercise the chain.
+ * The server. Auth, org context, upload, parse, persist.
  *
- * FIRST UNIT ONLY: no upload, no parsing, no SSE, no scene operations.
+ * NO QUEUE and NO SSE: parsing is inline. A feature parses in well under a
+ * second — pure CPU, no network — so synchronous is honest. The queue arrives
+ * with the LLM stage, which is where the seconds are (architecture.md §1.1
+ * splits exactly those two SLOs).
  */
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyJwt from '@fastify/jwt';
@@ -15,10 +18,13 @@ import {
   type OrgTx,
 } from './org-context.js';
 import { registerProjects } from './routes/projects.js';
+import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
+import { createS3Storage, type Storage, type StorageConfig } from './storage.js';
 
 export interface ServerOptions {
   databaseUrl: string;
   jwtSecret: string;
+  storage: StorageConfig | Storage;
   /**
    * Pool size. Small on purpose in tests: connection REUSE is the condition
    * under which tenant context leaks, and a pool that never hands the same
@@ -73,6 +79,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.addHook('onClose', async () => {
     await sql.end({ timeout: 5 });
   });
+
+  const storage: Storage =
+    'presignUpload' in options.storage ? options.storage : createS3Storage(options.storage);
 
   await app.register(fastifyJwt, { secret: options.jwtSecret });
 
@@ -131,6 +140,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           // body says nothing about whether the org exists.
           return reply.code(403).send({ error: 'forbidden' });
         }
+        if (error instanceof ParseFailure) {
+          // The transaction has already rolled back by the time we get here —
+          // that is the point. Nothing the failed parse inserted survives, and
+          // the HTTP mapping happens on the way out.
+          return renderParseFailure(error, reply);
+        }
         if (isMissingOrgContext(error)) {
           // Should be unreachable from inside orgRoute — the context is set on
           // the first statement of the transaction. If it ever fires, the
@@ -144,6 +159,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     };
 
   registerProjects(app, orgRoute);
+  registerScripts(app, orgRoute, storage);
 
   return app;
 }

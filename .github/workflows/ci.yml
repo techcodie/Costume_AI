@@ -37,8 +37,15 @@ jobs:
       # Matches the defaults in packages/db, stated anyway: a default that
       # silently differs between CI and a laptop is how a suite passes in one
       # place and fails in the other for reasons nobody can see.
+      #
+      # These reach the tasks only because turbo.json names them. Turbo filters
+      # the environment by default — omitting a variable there makes it
+      # invisible to the task, with no warning.
       DATABASE_URL: postgres://costume:costume@localhost:5432/costume
       DATABASE_URL_APP: postgres://costume_app:costume_app@localhost:5432/costume
+      S3_ENDPOINT: http://localhost:9000
+      S3_ACCESS_KEY_ID: costume
+      S3_SECRET_ACCESS_KEY: costume-secret
 
     steps:
       - uses: actions/checkout@v4
@@ -47,12 +54,43 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+
+      # MinIO is started as a STEP, not a `services:` entry.
+      #
+      # A service container runs the image's default command, and the minio
+      # image needs `server /data` — without it the process prints usage and
+      # exits, and the job fails at a health check with nothing that says why.
+      # `services:` has no way to append a command, so this is explicit instead.
+      #
+      # The upload path signs SigV4 by hand and the tests PUT through those URLs
+      # to a real S3-compatible server. That is what makes hand-writing the
+      # signature defensible, and it is not a thing to discover at deploy.
+      - name: Start MinIO
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=costume \
+            -e MINIO_ROOT_PASSWORD=costume-secret \
+            minio/minio:RELEASE.2024-10-13T13-34-11Z server /data
+          # Wait for readiness rather than sleeping. A fixed sleep is either too
+          # short on a loaded runner or wasted time on a fast one, and the
+          # failure mode of "too short" is an intermittent red build.
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:9000/minio/health/live >/dev/null 2>&1; then
+              echo "minio ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::MinIO did not become ready"
+          docker logs minio
+          exit 1
+
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build
-      # Fails loudly if the service above is missing or unhealthy. That failure
-      # is the point: a green run with the RLS suite stood down would be worse
-      # than a red one.
+      # Fails loudly if either service above is missing or unhealthy. That
+      # failure is the point: a green run with the isolation suites stood down
+      # would be worse than a red one.
       - run: pnpm test
       - run: pnpm corpus
       - run: pnpm corpus:lint
@@ -74,10 +112,10 @@ jobs:
       # only read the text layer. This job proves the slim path on every
       # commit instead of discovering it at deploy, and it is the reason the
       # shim exists. A note in a README would rot; this cannot.
-      # No Postgres service here on purpose: this job exists to prove the slim
-      # install path, and it runs `pnpm corpus` only — never `pnpm test`. If a
-      # database-backed suite is ever added to this job it must come with a
-      # service container, not with a skip.
+      #
+      # No Postgres and no MinIO here on purpose: this job runs `pnpm corpus`
+      # only, never `pnpm test`. If a service-backed suite is ever added to this
+      # job it must come with the service, not with a skip.
       - run: pnpm install --frozen-lockfile --no-optional
       - run: |
           if [ -d node_modules/.pnpm ] && ls node_modules/.pnpm | grep -q '^@napi-rs+canvas@'; then
