@@ -21,6 +21,36 @@ import { redactSecrets } from '../../src/redact-secrets.js';
  * is pinned at both ends — a do-nothing stub must score zero and a perfect
  * oracle must score one.
  */
+/**
+ * Say out loud when a conditional has reduced what this run checked.
+ *
+ * A branch inside a test shrinks its coverage silently: the test still passes,
+ * the summary still says one test, and nothing distinguishes "checked
+ * everything" from "checked what happened to be present". That is the soft form
+ * of a skip, and it is harder to spot because there is no skip count.
+ *
+ * So the reduction is PRINTED, with the count and the names. It is not an
+ * error — the real cohort is gitignored under NDA and its absence in CI is
+ * correct — but it must never be invisible.
+ */
+function announceNotRun(reason: string, assertions: string[]): void {
+  console.log(
+    `\n  ⚠ ${reason} — ${assertions.length} additional assertion(s) NOT RUN:\n` +
+      assertions.map((a) => `      · ${a}`).join('\n'),
+  );
+}
+
+/**
+ * What the real cohort would additionally exercise. Named, not counted, so the
+ * message says what is missing rather than only how much.
+ */
+const REAL_COHORT_ASSERTIONS = [
+  'every real scene has a label file',
+  'the real cohort is scored as its own cohort, not merged',
+  'the authored-minus-real gap is computed from real data rather than reported n/a',
+  'label correction rate is comparable across all three cohorts',
+];
+
 describe('eval set', () => {
   it('has a label for every scene and a scene for every label', async () => {
     // 56 committed scenes, plus the REAL cohort when it exists locally. The
@@ -31,7 +61,34 @@ describe('eval set', () => {
     const synthetic = scenes.filter((s) => s.source.kind !== 'real');
     expect(synthetic.length).toBe(57);
     expect(labels.size).toBe(scenes.length);
-    if (!realPresent) expect(scenes.length).toBe(57);
+    if (!realPresent) {
+      announceNotRun(
+        'real cohort absent (test/eval/real is gitignored, and absent in CI)',
+        REAL_COHORT_ASSERTIONS,
+      );
+      // Without the real cohort the total IS the synthetic total, and pinning
+      // it is the strongest statement available here.
+      expect(scenes.length).toBe(57);
+    } else {
+      expect(scenes.length).toBeGreaterThan(57);
+      expect(scenes.filter((s) => s.source.kind === 'real').length).toBeGreaterThan(0);
+    }
+  });
+
+  it('states which cohorts this run actually exercised', async () => {
+    // A standalone statement of coverage, so the answer appears in the output
+    // of every run rather than only when someone thinks to ask.
+    const { scenes, realPresent } = await loadEvalSet();
+    const counts = { fixture: 0, authored: 0, real: 0 };
+    for (const scene of scenes) counts[scene.source.kind] += 1;
+    console.log(
+      `\n  cohorts exercised — fixture ${counts.fixture}, authored ${counts.authored}, ` +
+        `real ${counts.real}${realPresent ? '' : ' (ABSENT)'}`,
+    );
+    // The two committed cohorts are always exercised; only `real` varies.
+    expect(counts.fixture).toBeGreaterThan(0);
+    expect(counts.authored).toBeGreaterThan(0);
+    expect(realPresent).toBe(counts.real > 0);
   });
 
   it('distinguishes "cannot carry a mood" from "not yet labelled"', async () => {
@@ -517,9 +574,35 @@ describe('secrets never reach a log', () => {
   });
 
   it("a failed request's error message does not contain the key", async () => {
+    // OFFLINE AND DETERMINISTIC. This used to make a live request to a
+    // non-existent model and assert /\*\*\*\*|http|network/ on the result.
+    // With no network — which is every CI run — the request failed at DNS, the
+    // recorded error was "network: ...", and the `network` alternative made the
+    // test pass while the redaction path never executed. A test that passes
+    // hardest when it is testing nothing.
+    //
+    // The property is fully testable without a network: feed the adapter the
+    // exact response that carries the risk — a 401 whose body echoes the key
+    // back — and assert on what it records. fetch is stubbed; everything below
+    // it is the real production error path, including redactSecrets.
     const key = syntheticKey('or-v1', filler('TESTKEY', 36));
-    const previous = process.env['OPENROUTER_API_KEY'];
+    const previousKey = process.env['OPENROUTER_API_KEY'];
+    const previousPace = process.env['OPENROUTER_MIN_INTERVAL_MS'];
+    const realFetch = globalThis.fetch;
+    let calls = 0;
+
     process.env['OPENROUTER_API_KEY'] = key;
+    process.env['OPENROUTER_MIN_INTERVAL_MS'] = '0';
+    globalThis.fetch = (async () => {
+      calls += 1;
+      // The shape providers actually return: the key, verbatim, inside the
+      // error body. Nothing in our code knows to look for it there.
+      return new Response(
+        JSON.stringify({ error: { message: `Invalid API key provided: ${key}`, code: 401 } }),
+        { status: 401, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof globalThis.fetch;
+
     try {
       // A provider failure is DATA, not an exception — that is the whole point
       // of counting 429s apart from model quality. So the key must be absent
@@ -528,16 +611,28 @@ describe('secrets never reach a log', () => {
         [{ slug: 'INT. X - DAY', body: 'x', speakingCharacters: [], timeOfDay: null, pageCount: 1 }],
         { promptVersion: 'test', model: 'no-such-vendor/no-such-model', batchSize: 1 },
       );
+
+      // The stub must have been reached, or everything below is vacuous.
+      expect(calls, 'the adapter never issued a request').toBe(1);
+
       const outcome = result.data[0];
       expect(outcome?.ok).toBe(false);
       const recorded = JSON.stringify(result.data) + JSON.stringify([...(result as unknown as {
         providerErrors: Map<number, string>;
       }).providerErrors.values()]);
+
       expect(recorded).not.toContain(key);
-      expect(recorded).toMatch(/\*\*\*\*|http|network/);
+      // The HTTP path ran — not a network error standing in for it.
+      expect(recorded).toContain('http 401');
+      // And the key was masked rather than merely absent: a body that had been
+      // dropped entirely would also satisfy `not.toContain`.
+      expect(recorded).toContain(`****${key.slice(-4)}`);
     } finally {
-      if (previous === undefined) delete process.env['OPENROUTER_API_KEY'];
-      else process.env['OPENROUTER_API_KEY'] = previous;
+      globalThis.fetch = realFetch;
+      if (previousKey === undefined) delete process.env['OPENROUTER_API_KEY'];
+      else process.env['OPENROUTER_API_KEY'] = previousKey;
+      if (previousPace === undefined) delete process.env['OPENROUTER_MIN_INTERVAL_MS'];
+      else process.env['OPENROUTER_MIN_INTERVAL_MS'] = previousPace;
     }
-  }, 20000);
+  });
 });

@@ -1,5 +1,20 @@
 {
   "name": "@costume/api",
-  "version": "0.0.0",
-  "private": true
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "dev": "tsx watch src/server.ts"
+  },
+  "dependencies": {
+    "@costume/db": "workspace:*",
+    "@fastify/jwt": "^9.1.0",
+    "fastify": "^5.2.0",
+    "postgres": "^3.4.7"
+  }
 }

@@ -1,5 +1,8 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalEnv": [
+    "CI"
+  ],
   "tasks": {
     "build": {
       "dependsOn": [
@@ -15,6 +18,13 @@
       ],
       "outputs": [
         "coverage/**"
+      ],
+      "cache": false,
+      "env": [
+        "DATABASE_URL",
+        "DATABASE_URL_APP",
+        "POSTGRES_PORT",
+        "JWT_SECRET"
       ]
     },
     "typecheck": {
