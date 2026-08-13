@@ -127,7 +127,12 @@ describe('the enforcement flags themselves', () => {
       select relname, relrowsecurity as enabled, relforcerowsecurity as forced
       from pg_class where relkind = 'r' and relnamespace = 'public'::regnamespace
       order by relname`);
-    expect(rows.length).toBe(12);
+    // Not a fixed count. A hardcoded 12 goes stale the moment a table is added
+    // and has to be bumped by hand — and the person bumping it is not
+    // necessarily the person who thought about whether the new table needs a
+    // policy. The property is "EVERY table", so that is what is asserted, with
+    // a floor so an empty result cannot pass.
+    expect(rows.length).toBeGreaterThanOrEqual(12);
     for (const row of rows) {
       // FORCE is the one that matters. Without it the owner — which is what
       // migrations and most one-off scripts connect as — sees everything.
@@ -152,13 +157,29 @@ describe('the enforcement flags themselves', () => {
     expect(row?.current_user).not.toBe(row?.owner);
   });
 
-  it('every policy carries WITH CHECK, not just USING', async () => {
+  it('every WRITEABLE table carries WITH CHECK, not just USING', async () => {
     // USING alone isolates reads and lets one org INSERT a row stamped with
-    // another org's id. `users` is the one exception and it is explicit.
-    const rows = await app.db.execute<{ tablename: string; withcheck: string | null }>(sql`
-      select tablename, with_check as withcheck from pg_policies where schemaname = 'public'`);
-    expect(rows.length).toBe(12);
+    // another org's id, or UPDATE its own row to hand it away.
+    //
+    // `users` is exempt because it has no write policy AT ALL — see
+    // migrations/0004_users_read_only.sql. That exemption is asserted below
+    // rather than assumed, so a future FOR ALL policy on users fails here.
+    const rows = await app.db.execute<{
+      tablename: string; cmd: string; withcheck: string | null;
+    }>(sql`select tablename, cmd, with_check as withcheck
+           from pg_policies where schemaname = 'public'`);
+    const tables = await app.db.execute<{ relname: string }>(sql`
+      select relname from pg_class
+      where relkind = 'r' and relnamespace = 'public'::regnamespace`);
+    // Every table has exactly one policy. A table with none is unreachable to
+    // the app role; a table with two is a set nobody can audit at a glance.
+    expect(rows.map((r) => r.tablename).sort()).toEqual(tables.map((t) => t.relname).sort());
     for (const row of rows) {
+      if (row.tablename === 'users') {
+        expect(row.cmd, 'users has a policy that is not SELECT-only').toBe('SELECT');
+        continue;
+      }
+      expect(row.cmd, `${row.tablename} policy is not FOR ALL`).toBe('ALL');
       expect(row.withcheck, `${row.tablename} has no WITH CHECK`).not.toBeNull();
     }
   });
@@ -188,11 +209,14 @@ describe('with no org context set', () => {
 
   it('raises on every org-scoped table, not just the one that was checked', async () => {
     // A policy set is only as good as its least-audited member.
-    const tables = [
-      'orgs', 'memberships', 'projects', 'scripts', 'scenes', 'scene_analyses',
-      'characters', 'character_aliases', 'scene_characters', 'jobs_audit',
-      'usage_events', 'users',
-    ];
+    // Enumerated from the DATABASE, not from a list here. A list would omit
+    // the next table added, which is exactly the one nobody checked.
+    const discovered = await app.db.execute<{ relname: string }>(sql`
+      select relname from pg_class
+      where relkind = 'r' and relnamespace = 'public'::regnamespace
+      order by relname`);
+    const tables = discovered.map((r) => r.relname);
+    expect(tables.length).toBeGreaterThanOrEqual(12);
     for (const table of tables) {
       let caught: unknown;
       try {
@@ -290,6 +314,84 @@ describe('each org sees only its own rows', () => {
       return rows.map((r) => r.email);
     });
     expect(emails).toEqual(['person@alphapictures.test']);
+  });
+});
+
+describe('users is READ-ONLY to the application role', () => {
+  // A member of an org can SEE colleagues. Being able to see them must not
+  // imply being able to rewrite them: USING says which rows you may target,
+  // WITH CHECK says what they may become, and `WITH CHECK (true)` left the
+  // second unrestricted. On a table that will grow an auth identity, that is
+  // account takeover inside an org from an ordinary designer login.
+
+  it('can still read colleagues in its own org', async () => {
+    const emails = await withOrg(app.db, ORG_A, async (tx) => {
+      const rows = await tx.execute<{ email: string }>(sql`select email from users`);
+      return rows.map((r) => r.email);
+    });
+    expect(emails).toEqual(['person@alphapictures.test']);
+  });
+
+  it('cannot UPDATE a colleague it can see', async () => {
+    const before = await withOrg(app.db, ORG_A, async (tx) =>
+      tx.execute<{ id: string; email: string }>(sql`select id, email from users`));
+    const target = before[0];
+    expect(target).toBeDefined();
+
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => {
+        await tx.execute(sql`update users set email = 'attacker@evil.test'
+                             where id = ${target?.id ?? ''}::uuid`);
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, 'the UPDATE was ALLOWED').toBeDefined();
+
+    // And the value is untouched, which is the claim that actually matters.
+    const after = await withOrg(app.db, ORG_A, async (tx) =>
+      tx.execute<{ email: string }>(sql`select email from users`));
+    expect(after[0]?.email).toBe(target?.email);
+  });
+
+  it('cannot INSERT a user', async () => {
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => {
+        await tx.execute(sql`insert into users (email) values ('planted@evil.test')`);
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, 'the INSERT was ALLOWED').toBeDefined();
+
+    const count = await withOrg(app.db, ORG_A, async (tx) =>
+      tx.execute<{ n: string }>(sql`select count(*)::text as n from users`));
+    expect(count[0]?.n).toBe('1');
+  });
+
+  it('cannot DELETE a user', async () => {
+    let caught: unknown;
+    try {
+      await withOrg(app.db, ORG_A, async (tx) => {
+        await tx.execute(sql`delete from users`);
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught, 'the DELETE was ALLOWED').toBeDefined();
+  });
+
+  it('has the write privileges revoked outright, not only the policy', async () => {
+    // Defence in depth, and the two fail differently: a missing policy is an
+    // RLS refusal, a missing grant is a privilege error. Re-adding a FOR ALL
+    // policy by accident would restore the first; it cannot restore this.
+    const rows = await app.db.execute<{ priv: string }>(sql`
+      select privilege_type as priv from information_schema.role_table_grants
+      where table_name = 'users' and grantee = 'costume_app'`);
+    const granted = rows.map((r) => r.priv).sort();
+    expect(granted).toEqual(['SELECT']);
   });
 });
 

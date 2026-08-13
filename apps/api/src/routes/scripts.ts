@@ -1,0 +1,404 @@
+/**
+ * Upload, parse, persist, read back. Unit 2.
+ *
+ * PARSING IS INLINE, deliberately. A feature parses in well under a second —
+ * pure CPU, no network — so a synchronous 202 is honest here. The queue arrives
+ * with the LLM stage, which is where the seconds are (architecture.md §1.1
+ * splits exactly these two SLOs). Building the queue now would be infrastructure
+ * with nothing slow to put in it.
+ */
+import { createHash } from 'node:crypto';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+
+import type { OrgRouteWrapper } from '../app.js';
+import type { OrgTx } from '../org-context.js';
+import { isParseError, mapParseError } from '../parse-errors.js';
+import { parseAndPersist } from '../persist.js';
+import { StorageObjectMissingError, type Storage } from '../storage.js';
+import { decodeCursor, encodeCursor } from './projects.js';
+
+const SHA256 = /^[0-9a-f]{64}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 200;
+
+interface CreateScriptBody {
+  storageKey?: string;
+  sha256?: string;
+  filename?: string;
+  mime?: string;
+  password?: string;
+}
+
+/**
+ * Replay a previous response for a repeated Idempotency-Key.
+ *
+ * Returns the stored response, or null when this key is new. A key reused with
+ * a DIFFERENT request body is a client bug, and replaying the old answer would
+ * hide it — that case is a 409.
+ */
+async function replay(
+  tx: OrgTx,
+  key: string,
+  requestHash: string,
+): Promise<{ statusCode: number; response: unknown } | 'conflict' | null> {
+  // No org_id predicate: the policy already scopes this to the caller's org,
+  // and a second copy of the rule here would keep working on the day RLS is
+  // misconfigured — which is exactly when it should stop. The guard in
+  // test/api.test.ts caught this on the first draft of this file.
+  const rows = await tx<{ request_hash: string; status_code: number; response: unknown }[]>`
+    select request_hash, status_code, response
+    from idempotency_keys
+    where key = ${key} and expires_at > now()`;
+  const row = rows[0];
+  if (row === undefined) return null;
+  if (row.request_hash !== requestHash) return 'conflict';
+  return { statusCode: row.status_code, response: row.response };
+}
+
+async function remember(
+  tx: OrgTx,
+  orgId: string,
+  key: string,
+  requestHash: string,
+  statusCode: number,
+  response: unknown,
+): Promise<void> {
+  await tx`
+    insert into idempotency_keys (org_id, key, request_hash, status_code, response)
+    values (${orgId}::uuid, ${key}, ${requestHash}, ${statusCode}, ${tx.json(response as never)})
+    on conflict (org_id, key) do nothing`;
+}
+
+export function registerScripts(
+  app: FastifyInstance,
+  orgRoute: OrgRouteWrapper,
+  storage: Storage,
+): void {
+  /**
+   * POST /v1/projects/:id/uploads -> a presigned PUT.
+   *
+   * The response is a URL the BROWSER uses. No file byte ever reaches this
+   * process, on this route or any other.
+   */
+  app.post('/v1/projects/:id/uploads', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+
+    const body = (request.body ?? {}) as { sha256?: string };
+    if (typeof body.sha256 !== 'string' || !SHA256.test(body.sha256)) {
+      // The client hashes before uploading. That is what makes the storage key
+      // content-addressed, so the same file twice is the same object.
+      return reply.code(400).send({ error: 'sha256 must be a 64-character hex digest' });
+    }
+
+    // Confirm the project exists AND is ours. RLS does the second half: a
+    // project in another org simply is not there, so this is one query rather
+    // than a lookup plus an ownership check that could disagree with it.
+    const project = await tx<{ id: string; org_id: string }[]>`
+      select id, org_id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const upload = storage.presignUpload(project[0].org_id, projectId, body.sha256);
+    return reply.code(200).send(upload);
+  }));
+
+  /**
+   * POST /v1/projects/:id/scripts -> 202, the script row.
+   *
+   * Idempotency-Key required. Two clicks 40ms apart on hotel wifi must not
+   * produce two breakdowns and two bills.
+   */
+  app.post('/v1/projects/:id/scripts', orgRoute(async ({ tx, membership, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.trim() === '') {
+      return reply.code(400).send({
+        error: 'Idempotency-Key header is required',
+        detail:
+          'Generate one per user action and reuse it on retries. Without it a dropped ' +
+          'response is indistinguishable from a dropped request, and retrying produces a ' +
+          'second breakdown and a second bill.',
+      });
+    }
+
+    const body = (request.body ?? {}) as CreateScriptBody;
+    if (typeof body.storageKey !== 'string' || body.storageKey === '') {
+      return reply.code(400).send({ error: 'storageKey is required' });
+    }
+    if (typeof body.sha256 !== 'string' || !SHA256.test(body.sha256)) {
+      return reply.code(400).send({ error: 'sha256 must be a 64-character hex digest' });
+    }
+
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify({ projectId, storageKey: body.storageKey, sha256: body.sha256 }))
+      .digest('hex');
+
+    const previous = await replay(tx, key, requestHash);
+    if (previous === 'conflict') {
+      return reply.code(409).send({
+        error: 'idempotency key reused with a different request',
+        detail: 'Use a fresh Idempotency-Key for a different upload.',
+      });
+    }
+    if (previous !== null) {
+      // Byte-identical replay. `Idempotent-Replay` so a client can tell the
+      // difference when debugging, without the body changing.
+      return reply.code(previous.statusCode).header('idempotent-replay', 'true')
+        .send(previous.response);
+    }
+
+    const project = await tx<{ id: string }[]>`
+      select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    // SAME FILE, SAME PROJECT — return what we already have.
+    //
+    // A different question from the idempotency key. That is "the same request
+    // twice"; this is "the same script again", possibly weeks later from a
+    // different person. Re-parsing would produce a second breakdown of
+    // identical content and bill for it.
+    const existing = await tx<ExistingScript[]>`
+      select id, scene_count, page_count, status from scripts
+      where project_id = ${projectId}::uuid and sha256 = ${body.sha256}`;
+    if (existing[0] !== undefined) {
+      const payload = {
+        scriptId: existing[0].id,
+        status: existing[0].status,
+        sceneCount: existing[0].scene_count,
+        duplicateOf: 'sha256',
+      };
+      await remember(tx, membership.orgId, key, requestHash, 200, payload);
+      return reply.code(200).send(payload);
+    }
+
+    let bytes: Uint8Array;
+    try {
+      bytes = await storage.get(body.storageKey);
+    } catch (error) {
+      if (error instanceof StorageObjectMissingError) {
+        return reply.code(409).send({
+          error: 'the uploaded object is not readable',
+          detail:
+            'The upload may not have completed, or the presigned URL expired before it ' +
+            'finished. Request a new upload URL and send the file again.',
+        });
+      }
+      throw error;
+    }
+
+    // The client TELLS us a hash; storage does not. Verifying here is what
+    // makes de-duplication by sha256 safe — otherwise a client could claim any
+    // digest and collide with somebody else's script inside the project.
+    const actual = createHash('sha256').update(bytes).digest('hex');
+    if (actual !== body.sha256.toLowerCase()) {
+      return reply.code(400).send({
+        error: 'sha256 does not match the stored object',
+        detail: 'The file changed between hashing and upload, or the digest was computed ' +
+          'over different bytes. Re-hash the file and upload again.',
+      });
+    }
+
+    try {
+      const { result, persisted } = await parseAndPersist(tx, {
+        orgId: membership.orgId,
+        projectId,
+        storageKey: body.storageKey,
+        sha256: actual,
+        filename: body.filename ?? null,
+        mime: body.mime ?? null,
+        bytes,
+        password: body.password,
+      });
+
+      const payload = {
+        scriptId: persisted.scriptId,
+        status: 'ready',
+        sceneCount: persisted.sceneCount,
+        characterCount: persisted.characterCount,
+        pageCount: result.pageCount,
+        warnings: result.warnings,
+      };
+      await remember(tx, membership.orgId, key, requestHash, 202, payload);
+      return reply.code(202).send(payload);
+    } catch (error) {
+      if (isParseError(error)) {
+        // THROWN, not returned. Returning here would let the transaction COMMIT
+        // — and with it the idempotency row and anything already inserted. The
+        // whole point is that a failed parse leaves nothing behind, so the
+        // failure has to propagate out of the transaction callback and be
+        // rendered after the rollback.
+        throw new ParseFailure(error);
+      }
+      throw error;
+    }
+  }));
+
+  /** GET /v1/scripts/:id — status, counts, parse_profile, warnings. */
+  app.get('/v1/scripts/:id', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+
+    const rows = await tx<ScriptRow[]>`
+      select id, project_id, filename, status, source_format, parser_version,
+             page_count, scene_count, truncated, parse_profile, warnings, error
+      from scripts where id = ${scriptId}::uuid`;
+    const script = rows[0];
+    // 404, not 403. Another org's script does not exist as far as this caller
+    // is concerned, and saying "forbidden" would confirm the id is real.
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    return {
+      id: script.id,
+      projectId: script.project_id,
+      filename: script.filename,
+      status: script.status,
+      sourceFormat: script.source_format,
+      parserVersion: script.parser_version,
+      pageCount: script.page_count,
+      sceneCount: script.scene_count,
+      truncated: script.truncated,
+      parseProfile: script.parse_profile,
+      // The G2 fix reaching the client. A parse the parser is unsure about must
+      // not arrive looking identical to a confident one.
+      warnings: script.warnings ?? [],
+      error: script.error,
+    };
+  }));
+
+  /** GET /v1/projects/:id/scenes — cursor-paginated, same discipline as projects. */
+  app.get('/v1/projects/:id/scenes', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+
+    const query = request.query as { cursor?: string; limit?: string; scriptId?: string };
+    const limit = Math.min(
+      MAX_LIMIT,
+      Math.max(1, Number.parseInt(query.limit ?? `${DEFAULT_LIMIT}`, 10) || DEFAULT_LIMIT),
+    );
+
+    let cursor: { id: string } | null = null;
+    if (query.cursor !== undefined && query.cursor !== '') {
+      cursor = decodeCursor(query.cursor);
+      if (cursor === null) return reply.code(400).send({ error: 'malformed cursor' });
+    }
+
+    // Ordered by order_key, which is the USER's order — the one they rearranged
+    // — not scene_index, which is where the parser found them. The cursor
+    // resolves that row's own key in a subquery, so no numeric crosses the wire
+    // and there is no precision to lose. Same reasoning as projects.ts.
+    const rows = cursor === null
+      ? await tx<SceneRow[]>`
+          select id, script_id, scene_index, display_number, slug, location, time_of_day,
+                 page_start, page_end, printed_page_start, printed_page_end,
+                 eighths, eighths_source, omitted, scene_kind, boundary_rule_id
+          from scenes
+          where project_id = ${projectId}::uuid
+          order by order_key asc, id asc
+          limit ${limit + 1}`
+      : await tx<SceneRow[]>`
+          select id, script_id, scene_index, display_number, slug, location, time_of_day,
+                 page_start, page_end, printed_page_start, printed_page_end,
+                 eighths, eighths_source, omitted, scene_kind, boundary_rule_id
+          from scenes
+          where project_id = ${projectId}::uuid
+            and (order_key, id) > (
+              select order_key, id from scenes where id = ${cursor.id}::uuid
+            )
+          order by order_key asc, id asc
+          limit ${limit + 1}`;
+
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      scenes: page.map((s) => ({
+        id: s.id,
+        scriptId: s.script_id,
+        index: s.scene_index,
+        displayNumber: s.display_number,
+        slug: s.slug,
+        location: s.location,
+        timeOfDay: s.time_of_day,
+        pageStart: s.page_start,
+        pageEnd: s.page_end,
+        printedPageStart: s.printed_page_start,
+        printedPageEnd: s.printed_page_end,
+        eighths: s.eighths,
+        // Never sent without its source. An estimate presented as a measurement
+        // is a day of shooting nobody costed.
+        eighthsSource: s.eighths_source,
+        omitted: s.omitted,
+        sceneKind: s.scene_kind,
+        boundaryRuleId: s.boundary_rule_id,
+      })),
+      nextCursor:
+        rows.length > limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
+    };
+  }));
+}
+
+/**
+ * Carries a ParseError out through the transaction so the rollback happens
+ * first and the HTTP mapping happens after. Rendering inside the callback would
+ * commit the very rows the failure is supposed to discard.
+ */
+export class ParseFailure extends Error {
+  readonly parseError: unknown;
+  constructor(parseError: unknown) {
+    super('parse failed');
+    this.name = 'ParseFailure';
+    this.parseError = parseError;
+  }
+}
+
+export function renderParseFailure(error: ParseFailure, reply: FastifyReply): FastifyReply {
+  const mapped = mapParseError(error.parseError as Parameters<typeof mapParseError>[0]);
+  return reply.code(mapped.status).send({
+    error: mapped.code,
+    message: mapped.message,
+    retryable: mapped.retryable,
+  });
+}
+
+interface ExistingScript {
+  id: string;
+  scene_count: number | null;
+  page_count: number | null;
+  status: string;
+}
+
+interface ScriptRow {
+  id: string;
+  project_id: string;
+  filename: string | null;
+  status: string;
+  source_format: string;
+  parser_version: string;
+  page_count: number | null;
+  scene_count: number | null;
+  truncated: boolean;
+  parse_profile: unknown;
+  warnings: unknown;
+  error: unknown;
+}
+
+interface SceneRow {
+  id: string;
+  script_id: string;
+  scene_index: number;
+  display_number: string | null;
+  slug: string;
+  location: string | null;
+  time_of_day: string | null;
+  page_start: number | null;
+  page_end: number | null;
+  printed_page_start: string | null;
+  printed_page_end: string | null;
+  eighths: number | null;
+  eighths_source: string | null;
+  omitted: boolean;
+  scene_kind: string;
+  boundary_rule_id: string;
+}

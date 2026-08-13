@@ -16,5 +16,30 @@ if (jwtSecret === undefined || jwtSecret.length < 32) {
   process.exit(2);
 }
 
-const app = await buildServer({ databaseUrl, jwtSecret, logger: true });
+const storageEndpoint = process.env['S3_ENDPOINT'];
+const storageBucket = process.env['S3_BUCKET'];
+const storageKeyId = process.env['S3_ACCESS_KEY_ID'];
+const storageSecret = process.env['S3_SECRET_ACCESS_KEY'];
+if (
+  storageEndpoint === undefined || storageBucket === undefined ||
+  storageKeyId === undefined || storageSecret === undefined
+) {
+  process.stderr.write(
+    'S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are all required.\n',
+  );
+  process.exit(2);
+}
+
+const app = await buildServer({
+  databaseUrl,
+  jwtSecret,
+  logger: true,
+  storage: {
+    endpoint: storageEndpoint,
+    bucket: storageBucket,
+    accessKeyId: storageKeyId,
+    secretAccessKey: storageSecret,
+    region: process.env['S3_REGION'] ?? 'us-east-1',
+  },
+});
 await app.listen({ port: Number(process.env['PORT'] ?? 3001), host: '0.0.0.0' });

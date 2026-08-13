@@ -1,0 +1,215 @@
+/**
+ * Parse a script and persist the whole breakdown, or persist none of it.
+ *
+ * ONE TRANSACTION. A half-inserted script is worse than a failed one: the user
+ * sees a script row that says "ready", opens it, and finds forty scenes of a
+ * hundred and thirty — with no way to tell that from a script that genuinely
+ * has forty. Every downstream number is then wrong and looks fine. A failed
+ * upload is annoying; a silently truncated breakdown is a costume director
+ * building a budget on it.
+ *
+ * The parse itself runs BEFORE the transaction opens. It is CPU work with no
+ * database involvement, and holding a connection — and a row lock — for the
+ * duration would be a pool exhaustion waiting for a 900-page input.
+ */
+import { parseScreenplay, type ParseResult, type Scene } from '@costume/screenplay-parser';
+
+import type { OrgTx } from './org-context.js';
+
+/**
+ * Initial spacing between scenes. WIDE.
+ *
+ * 1000, not 1. Fractional ordering halves the gap on every insert between the
+ * same pair, and `numeric(30,15)` is spent after about fifty halvings — at
+ * which point the whole script has to be rewritten to make room. Starting at 1
+ * would put the very first "add a scene here" ten insertions from a rebalance.
+ * Starting at 1000 means the first insertion has a whole unit to work with and
+ * the rebalance path is somewhere a normal user never goes.
+ *
+ * It costs nothing: the column holds 15 integer digits.
+ */
+export const ORDER_KEY_SPACING = 1000;
+
+/**
+ * Page ceiling. A feature is 90–130 pages; a bound series or a novel is not a
+ * script and parsing it produces a breakdown nobody wants.
+ *
+ * Set HERE rather than left unbounded, because parse-errors.ts promises the
+ * user a limit exists — "this document is longer than we parse in one piece" —
+ * and a message describing a state that cannot occur is a lie in the UI and a
+ * dead branch in the code. 400 is generous enough for a double episode.
+ */
+export const MAX_PAGES = 400;
+
+export interface PersistedScript {
+  scriptId: string;
+  sceneCount: number;
+  characterCount: number;
+  warningCount: number;
+}
+
+/**
+ * Parse bytes and write the result.
+ *
+ * `tx` already carries the org context — that is the only kind of handle a
+ * route can obtain — so nothing below writes an org filter by hand, and every
+ * INSERT is checked against the policy on the way in.
+ */
+export async function parseAndPersist(
+  tx: OrgTx,
+  input: {
+    orgId: string;
+    projectId: string;
+    storageKey: string;
+    filename: string | null;
+    mime: string | null;
+    bytes: Uint8Array;
+    /**
+     * Digest of the FILE AS UPLOADED, verified against storage by the route.
+     *
+     * NOT `ParseResult.sourceHash`, which hashes the EXTRACTED TEXT. The two
+     * are different identities and conflating them broke de-duplication in both
+     * directions: the lookup by file digest never matched, so the same file
+     * re-parsed every time, and the insert then collided on the unique index
+     * because two rows carried the same text hash — a 500 on the second upload
+     * of a file the user had every right to send again.
+     *
+     * The column means "which file is this", and a file is its bytes.
+     */
+    sha256: string;
+    password?: string | undefined;
+  },
+): Promise<{ result: ParseResult; persisted: PersistedScript }> {
+  // Outside the transaction's control flow but inside its lifetime: a ParseError
+  // thrown here propagates out of the callback and the transaction rolls back,
+  // which is exactly the "nothing lands" property.
+  const result = await parseScreenplay(input.bytes, {
+    diagnostics: false,
+    maxPages: MAX_PAGES,
+    ...(input.password === undefined ? {} : { password: input.password }),
+  });
+
+  const [script] = await tx<{ id: string }[]>`
+    insert into scripts (
+      org_id, project_id, filename, mime, byte_size, sha256, storage_key,
+      source_format, parser_version, normalized_text, parse_profile, revision,
+      parse_stats, page_count, scene_count, truncated, warnings, status
+    ) values (
+      ${input.orgId}::uuid, ${input.projectId}::uuid, ${input.filename}, ${input.mime},
+      ${input.bytes.byteLength}, ${input.sha256.toLowerCase()}, ${input.storageKey},
+      ${result.sourceFormat}, ${result.parserVersion}, ${result.normalizedText},
+      ${tx.json(result.profile as never)},
+      ${result.revision === undefined ? null : tx.json(result.revision as never)},
+      ${tx.json({
+        ...result.stats,
+        // The parser's hash of the EXTRACTED TEXT, kept beside the file digest
+        // rather than instead of it. Useful and distinct: two different PDF
+        // exports of one script have different file digests and the same text
+        // hash, which is how a re-export is recognised later.
+        extractedTextHash: result.sourceHash,
+      } as never)},
+      ${result.pageCount}, ${result.scenes.length}, ${result.truncated},
+      ${tx.json(result.warnings as never)},
+      'ready'
+    ) returning id`;
+  const scriptId = script?.id;
+  if (scriptId === undefined) throw new Error('script insert returned no id');
+
+  // ── characters, project-wide ──
+  //
+  // The roster is per PROJECT, not per script: draft 4 of the same film shares
+  // its cast with draft 3, and a costume file follows the character across
+  // drafts. ON CONFLICT keeps the existing row and refreshes the counts.
+  const characterIdByNormalized = new Map<string, string>();
+  for (const entry of result.characters) {
+    const [row] = await tx<{ id: string }[]>`
+      insert into characters (
+        org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count
+      ) values (
+        ${input.orgId}::uuid, ${input.projectId}::uuid, ${entry.normalized},
+        ${entry.cues[0] ?? entry.normalized}, ${entry.sceneCount}, ${entry.speakingSceneCount}
+      )
+      on conflict (project_id, normalized) do update set
+        scene_count = excluded.scene_count,
+        speaking_scene_count = excluded.speaking_scene_count
+      returning id`;
+    if (row !== undefined) characterIdByNormalized.set(entry.normalized, row.id);
+
+    // Every printed spelling is recorded as an alias. NOT alias RESOLUTION —
+    // that is the LLM's job and must not leak in here. These are the literal
+    // cues the parser saw, which is what a human needs to audit a merge later.
+    for (const cue of entry.cues) {
+      await tx`
+        insert into character_aliases (org_id, character_id, alias, source)
+        values (${input.orgId}::uuid, ${row?.id ?? ''}::uuid, ${cue}, 'parser')
+        on conflict (character_id, alias) do nothing`;
+    }
+  }
+
+  // ── scenes ──
+  for (const [index, scene] of result.scenes.entries()) {
+    const sceneId = await insertScene(tx, input, scriptId, index, scene);
+    for (const character of scene.characters) {
+      const characterId = characterIdByNormalized.get(character.normalized);
+      if (characterId === undefined) continue;
+      await tx`
+        insert into scene_characters (
+          org_id, scene_id, character_id, cue, speaking, physically_present,
+          extensions, line_count, first_line_index, source
+        ) values (
+          ${input.orgId}::uuid, ${sceneId}::uuid, ${characterId}::uuid, ${character.cue},
+          ${character.speaking}, ${character.physicallyPresent},
+          ${tx.array(character.extensions)}, ${character.lineCount},
+          ${character.firstLineIndex}, 'parser'
+        )
+        on conflict (scene_id, character_id) do nothing`;
+    }
+  }
+
+  return {
+    result,
+    persisted: {
+      scriptId,
+      sceneCount: result.scenes.length,
+      characterCount: result.characters.length,
+      warningCount: result.warnings.length,
+    },
+  };
+}
+
+async function insertScene(
+  tx: OrgTx,
+  input: { orgId: string; projectId: string },
+  scriptId: string,
+  index: number,
+  scene: Scene,
+): Promise<string> {
+  const [row] = await tx<{ id: string }[]>`
+    insert into scenes (
+      org_id, project_id, script_id, scene_index, order_key, display_number,
+      fingerprint, slug_fingerprint, slug_occurrence, slug, int_ext,
+      location_parts, location_raw, time_of_day, time_of_day_raw, time_of_day_inherited,
+      intercut_with, scene_kind, omitted, revision_marked,
+      page_start, page_start_offset, page_end, page_end_offset,
+      printed_page_start, printed_page_end,
+      eighths, eighths_source, body, char_start, char_end,
+      boundary_rule_id, confidence, origin
+    ) values (
+      ${input.orgId}::uuid, ${input.projectId}::uuid, ${scriptId}::uuid,
+      ${scene.index}, ${(index + 1) * ORDER_KEY_SPACING}, ${scene.displayNumber},
+      ${scene.fingerprint}, ${scene.slugFingerprint}, ${scene.slugOccurrence},
+      ${scene.slug}, ${scene.intExt},
+      ${tx.array(scene.locationParts)}, ${scene.locationRaw},
+      ${scene.timeOfDay}, ${scene.timeOfDayRaw}, ${scene.timeOfDayInherited},
+      ${tx.array(scene.intercutWith)}, ${scene.sceneKind}, ${scene.omitted},
+      ${scene.revisionMarked},
+      ${scene.pageStart}, ${scene.pageStartOffset}, ${scene.pageEnd}, ${scene.pageEndOffset},
+      ${scene.printedPageStart}, ${scene.printedPageEnd},
+      ${scene.eighths}, ${scene.eighthsSource}, ${scene.body},
+      ${scene.charStart}, ${scene.charEnd},
+      ${scene.boundaryRuleId}, ${scene.confidence}, 'parsed'
+    ) returning id`;
+  const id = row?.id;
+  if (id === undefined) throw new Error(`scene insert returned no id (index ${index})`);
+  return id;
+}

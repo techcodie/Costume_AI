@@ -20,6 +20,22 @@ import { buildServer } from '../src/app.js';
 import { NO_ORG_CONTEXT, ORG_SETTING } from '../src/org-context.js';
 import { decodeCursor, encodeCursor } from '../src/routes/projects.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
+import type { StorageConfig } from '../src/storage.js';
+
+/**
+ * These tests never touch storage — they are about auth and the org context —
+ * but buildServer requires a configuration, so it gets one that is never
+ * called. A stub Storage would be an alternative; a config is closer to what
+ * production passes, and an accidental call fails loudly against a port that
+ * may not be listening rather than silently succeeding against a fake.
+ */
+const STORAGE: StorageConfig = {
+  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
+  region: 'us-east-1',
+  bucket: 'costume-test',
+  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
+  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
+};
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -75,7 +91,7 @@ beforeAll(async () => {
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
   await seed();
-  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1 });
+  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: STORAGE });
   await app.ready();
 }, 60_000);
 
@@ -107,6 +123,7 @@ describe('authentication', () => {
     // was well-formed.
     const other = await buildServer({
       databaseUrl: APP_URL, jwtSecret: 'a-completely-different-secret-32-chars', poolSize: 1,
+      storage: STORAGE,
     });
     await other.ready();
     const forged = other.jwt.sign({ sub: users.alice });
@@ -272,7 +289,7 @@ describe('a handler that forgets the org context', () => {
     // has to mean — not that a careful author remembers, but that a careless
     // one cannot succeed.
     const broken = await buildServer({
-      databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1,
+      databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: STORAGE,
     });
     broken.get('/broken/projects', async (_request, reply) => {
       try {
