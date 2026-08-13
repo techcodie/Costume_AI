@@ -1,0 +1,71 @@
+# Local development dependencies. Postgres and Redis only — no app services.
+#
+# Both images are pinned to a major version rather than :latest. A dependency
+# that changes under you between two `docker compose up` runs turns "works on my
+# machine" into a real statement about the machine.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: costume-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: costume
+      POSTGRES_PASSWORD: costume
+      POSTGRES_DB: costume
+    # Host port is overridable because a developer machine very often already
+    # has a Postgres on 5432 — another project's container, or a Homebrew
+    # install. Set POSTGRES_PORT to move it; the container port never changes,
+    # so nothing inside the compose network cares.
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # Health-gated so a migration or a test suite that starts the stack does not
+    # race the server's first-boot initialisation.
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U costume -d costume']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    container_name: costume-redis
+    restart: unless-stopped
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    # ─────────────────────────────────────────────────────────────────────────
+    # maxmemory-policy MUST be noeviction. This is not tuning.
+    #
+    # BullMQ stores each job's state in Redis keys. Under any `allkeys-*` policy
+    # Redis is free to evict those keys when memory fills, and it does so
+    # SILENTLY: no error, no failed job, no entry in the dead-letter queue. The
+    # job simply ceases to exist, and a script sits at "analyzing" forever.
+    #
+    # The failure surfaces under exactly the conditions that make it hardest to
+    # diagnose — high load, many concurrent scripts, memory pressure — which is
+    # to say at 2am with a customer on the phone. `noeviction` converts that
+    # into a loud OOM error on write, which is a bug report instead of a
+    # mystery.
+    #
+    # A `volumes:`-mounted redis.conf would be the same setting one indirection
+    # further from the person who needs to read it. It stays on the command
+    # line, next to its reason.
+    #
+    # maxmemory is deliberately NOT set: with no limit there is nothing to
+    # evict, and noeviction is then belt and braces. Set both together in
+    # production, never one alone.
+    # ─────────────────────────────────────────────────────────────────────────
+    command: ['redis-server', '--maxmemory-policy', 'noeviction', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  redis-data:

@@ -12,5 +12,6 @@
   "mood_tag": "action",
   "mood_label": "Action / Eight, Seven",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

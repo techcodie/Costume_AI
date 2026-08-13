@@ -14,5 +14,6 @@
   "mood_tag": "tense",
   "mood_label": "Tense / Reading the Seams",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

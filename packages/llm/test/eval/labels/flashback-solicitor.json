@@ -17,5 +17,6 @@
   "mood_tag": "melancholic",
   "mood_label": "Melancholic / Sorting the Estate",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

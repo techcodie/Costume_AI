@@ -42,24 +42,20 @@ import { budgetReport } from '../../src/budget.js';
 const MIN_CLASS_N = 5;
 
 /**
- * Corrections needed before the draft-vs-reviewed agreement rate is reportable.
+ * Labels a human must have REVIEWED before the agreement rate is reportable.
  *
  * Same principle as {@link MIN_CLASS_N}, applied to the number this eval most
  * wants to quote. The rate ran at 0.988 off ONE correction — a ceiling estimate
  * built on a single observation, printed to three decimal places beside numbers
  * derived from eighty-two.
  *
- * WHY THE COUNT IS CORRECTIONS AND NOT REVIEWS. A label carries `mood_source`,
- * which distinguishes 'human-corrected' from 'drafted' — but a draft the owner
- * read and agreed with is recorded identically to one nobody has opened. So the
- * only observable evidence that review happened at all is a correction, and the
- * only defensible n is how many of those exist. The consequence is worth
- * knowing: an owner who reviews all 82 and genuinely disagrees with 3 will
- * still see this suppressed, correctly, because nothing in the data
- * distinguishes that from having reviewed 3 scenes. Fixing that needs a
- * reviewed marker in the label file, not a lower threshold here.
+ * IT COUNTS REVIEWS, NOT CORRECTIONS, and the difference is the whole point.
+ * Corrections cannot distinguish "reviewed 82 and disagreed with 3" from
+ * "reviewed 3" — the first implies a ceiling near 0.96, the second implies no
+ * estimate at all, and they produce identical correction counts. `EvalLabel.
+ * reviewed` records the denominator directly so the two are separable.
  */
-export const MIN_CORRECTIONS_FOR_AGREEMENT = 20;
+export const MIN_REVIEWED_FOR_AGREEMENT = 20;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -120,7 +116,8 @@ export interface SceneScore {
   schemaErrors: string[];
   inputTokens: number;
   outputTokens: number;
-  costUsd: number;
+  /** Null when the model is not in a pricing table. See ProviderResult.costUsd. */
+  costUsd: number | null;
 }
 
 /** Cue comparison is mechanical: case and punctuation only. No aliasing. */
@@ -209,7 +206,14 @@ export async function loadEvalSet(): Promise<{
         unlabelled += 1;
         continue;
       }
-      labels.set(scene.id, JSON.parse(raw) as EvalLabel);
+      const parsed = JSON.parse(raw) as Partial<EvalLabel> & { id: string };
+      // `reviewed` defaults FALSE when the file omits it — except on a
+      // corrected label, where the correction is itself proof of review.
+      // Defaulting to true would let an unreviewed set report a ceiling.
+      labels.set(scene.id, {
+        ...parsed,
+        reviewed: parsed.reviewed ?? parsed.mood_source === 'human-corrected',
+      } as EvalLabel);
     }
     return true;
   };
@@ -222,8 +226,10 @@ export async function loadEvalSet(): Promise<{
 export interface LabelProvenance {
   drafted: number;
   humanCorrected: number;
-  /** Applicable labels the rate is computed over — the denominator. */
+  /** Applicable labels in the set, reviewed or not. */
   applicable: number;
+  /** Applicable labels a human has looked at — the rate's DENOMINATOR. */
+  reviewed: number;
   /**
    * Share of drafts the owner LEFT ALONE in review — the human-model ceiling.
    *
@@ -271,27 +277,35 @@ export function correctionRateByCohort(
 export function labelProvenance(labels: Iterable<EvalLabel>): LabelProvenance {
   let drafted = 0;
   let humanCorrected = 0;
+  let reviewed = 0;
   for (const label of labels) {
     if (!label.mood_applicable) continue;
     if (label.mood_source === 'human-corrected') humanCorrected += 1;
     else drafted += 1;
+    // A correction is proof of review even if the file forgot to say so.
+    if (label.reviewed || label.mood_source === 'human-corrected') reviewed += 1;
   }
   const applicable = drafted + humanCorrected;
-  // Nothing has been reviewed until at least one label is marked corrected.
   // Reporting 1.000 before review would claim perfect agreement with a review
-  // that never happened — and a rate off one or two corrections is the same
-  // error wearing a decimal point. See MIN_CORRECTIONS_FOR_AGREEMENT.
+  // that never happened — and a rate off one or two reviewed labels is the same
+  // error wearing a decimal point. See MIN_REVIEWED_FOR_AGREEMENT.
   const agreementSuppressed =
-    humanCorrected === 0
+    reviewed === 0
       ? ('not-reviewed' as const)
-      : humanCorrected < MIN_CORRECTIONS_FOR_AGREEMENT
+      : reviewed < MIN_REVIEWED_FOR_AGREEMENT
         ? ('n-too-small' as const)
         : null;
+  // Share of REVIEWED labels the owner left alone. Denominator is the reviewed
+  // count, not the whole set: an unreviewed draft is not evidence of agreement.
+  // Every correction is reviewed by construction, so this cannot exceed 1.
+  const keptOnReview = reviewed - humanCorrected;
   return {
     drafted,
     humanCorrected,
     applicable,
-    agreementRate: agreementSuppressed === null ? drafted / Math.max(1, applicable) : null,
+    reviewed,
+    agreementRate:
+      agreementSuppressed === null ? keptOnReview / Math.max(1, reviewed) : null,
     agreementSuppressed,
   };
 }
@@ -306,7 +320,29 @@ export function formatAgreement(p: LabelProvenance): string {
   const rate = p.agreementRate;
   if (rate !== null) return `${rate.toFixed(3)}  <- the human-model ceiling`;
   if (p.agreementSuppressed === 'not-reviewed') return 'NOT YET REVIEWED';
-  return `n too small to report — ${p.humanCorrected} of ${MIN_CORRECTIONS_FOR_AGREEMENT} corrections`;
+  return `n too small to report — ${p.reviewed} of ${MIN_REVIEWED_FOR_AGREEMENT} labels reviewed`;
+}
+
+/**
+ * Cost as text. NEVER prints a number for an unknown.
+ *
+ * The whole point of the nullable type is that it cannot be formatted by
+ * accident — `${cost}` on a null would print "null", and `.toFixed()` throws.
+ * Both are better than $0.0000, and this is better than either.
+ */
+export function formatUsd(value: number | null): string {
+  return value === null ? 'unknown — model not in pricing table' : `$${value.toFixed(4)}`;
+}
+
+/**
+ * Sum costs, PROPAGATING unknown.
+ *
+ * One unknown component makes the total unknown. Treating it as zero would
+ * understate the total, and understate it in the direction nobody audits.
+ */
+export function sumCost(values: (number | null)[]): number | null {
+  if (values.some((v) => v === null)) return null;
+  return values.reduce((n: number, v) => n + (v ?? 0), 0);
 }
 
 export async function scoreExtractor(extractor: Extractor): Promise<{
@@ -387,7 +423,9 @@ export async function scoreExtractor(extractor: Extractor): Promise<{
       schemaErrors,
       inputTokens: usage?.inputTokens ?? 0,
       outputTokens: usage?.outputTokens ?? 0,
-      costUsd: usage?.costUsd ?? 0,
+      // ?? null, never ?? 0 — an extractor that reported no usage has not
+      // told us the run was free, it has told us nothing.
+      costUsd: usage?.costUsd ?? null,
     });
   }
   return {
@@ -419,7 +457,7 @@ export interface RunMeta {
   model: string;
   promptVersion: string;
   batchSize: number;
-  costUsd: number;
+  costUsd: number | null;
   latencyMs: number;
   ranAt: string;
 }
@@ -462,7 +500,7 @@ export function formatReport(
             ? '1  (ISOLATION CONTROL — no cross-scene contamination)'
             : `${meta.batchSize}  (production shape)`,
         ],
-        ['cost', `$${meta.costUsd.toFixed(4)}`],
+        ['cost', formatUsd(meta.costUsd)],
         ['latency', `${(meta.latencyMs / 1000).toFixed(1)}s`],
         ['ran at', meta.ranAt],
       ]),
@@ -484,6 +522,7 @@ export function formatReport(
     table([
       ['mood labels drafted', String(provenance.drafted)],
       ['mood labels human-corrected', String(provenance.humanCorrected)],
+      ['mood labels reviewed', `${provenance.reviewed} of ${provenance.applicable}`],
       ['draft-vs-reviewed agreement', formatAgreement(provenance)],
     ]),
     '',
@@ -501,8 +540,9 @@ export function formatReport(
   } else if (provenance.agreementSuppressed === 'n-too-small') {
     out0.push(
       '⚠ THE HUMAN-MODEL CEILING IS NOT YET ESTIMABLE.',
-      `  Review has begun — ${provenance.humanCorrected} correction(s) — but a ceiling built on that`,
-      `  many observations is not a ceiling. It needs ${MIN_CORRECTIONS_FOR_AGREEMENT}. Until then the mood`,
+      `  Review has begun — ${provenance.reviewed} label(s) reviewed, ${provenance.humanCorrected} corrected —`,
+      `  but a ceiling built on that many observations is not a ceiling. It needs`,
+      `  ${MIN_REVIEWED_FOR_AGREEMENT}. Until then the mood`,
       '  score below is still a REGRESSION DETECTOR: quote it as change between',
       '  runs, never as accuracy, and never against 1.0.',
       '',
@@ -542,7 +582,7 @@ export function formatReport(
               : 'MISS',
       s.schemaValid ? 'ok' : 'INVALID',
       String(s.inputTokens + s.outputTokens),
-      s.costUsd.toFixed(4),
+      s.costUsd === null ? 'unknown' : s.costUsd.toFixed(4),
     ]);
   }
 
@@ -554,7 +594,7 @@ export function formatReport(
   const microPrecision = tp + fp === 0 ? null : tp / (tp + fp);
   const valid = scores.filter((s) => s.schemaValid).length;
   const tokens = scores.reduce((n, s) => n + s.inputTokens + s.outputTokens, 0);
-  const cost = scores.reduce((n, s) => n + s.costUsd, 0);
+  const cost = sumCost(scores.map((s) => s.costUsd));
 
   const out = [
     ...out0,
@@ -578,7 +618,12 @@ export function formatReport(
       ['scenes with a delta to find', `${scores.filter((s) => s.tp + s.fn > 0).length} of ${total}`],
       ['schema validity', `${(valid / Math.max(1, total)).toFixed(3)}  (${valid}/${total})`],
       ['tokens', `${tokens}  (${(tokens / Math.max(1, total)).toFixed(0)} per scene)`],
-      ['cost', `$${cost.toFixed(4)}  ($${(cost / Math.max(1, total)).toFixed(5)} per scene)`],
+      [
+        'cost',
+        cost === null
+          ? formatUsd(null)
+          : `$${cost.toFixed(4)}  ($${(cost / Math.max(1, total)).toFixed(5)} per scene)`,
+      ],
     ]),
   ];
 
@@ -930,14 +975,14 @@ interface StoredRun {
   promptVersion: string;
   firstAttemptValidity: number;
   repairRate: number;
-  costPerScene: number;
+  costPerScene: number | null;
   tokensPerScene: number;
   deltaRecall: number | null;
   deltaPrecision: number | null;
 }
 
 interface Collected {
-  costUsd: number;
+  costUsd: number | null;
   latencyMs: number;
   firstAttemptValid: number;
   repaired: number;
@@ -1013,7 +1058,7 @@ async function batchedExtractor(
         usage: {
           inputTokens: Math.round(result.usage.inputTokens * perScene),
           outputTokens: Math.round(result.usage.outputTokens * perScene),
-          costUsd: result.costUsd * perScene,
+          costUsd: result.costUsd === null ? null : result.costUsd * perScene,
         },
       };
     }
@@ -1022,7 +1067,7 @@ async function batchedExtractor(
       usage: {
         inputTokens: Math.round(result.usage.inputTokens * perScene),
         outputTokens: Math.round(result.usage.outputTokens * perScene),
-        costUsd: result.costUsd * perScene,
+        costUsd: result.costUsd === null ? null : result.costUsd * perScene,
       },
     };
   };
@@ -1187,7 +1232,8 @@ export async function runCli(argv: string[]): Promise<number> {
     promptVersion,
     firstAttemptValidity: collected.firstAttemptValid / Math.max(1, collected.attempted),
     repairRate: collected.repaired / Math.max(1, collected.attempted),
-    costPerScene: collected.costUsd / Math.max(1, run.total),
+    costPerScene:
+      collected.costUsd === null ? null : collected.costUsd / Math.max(1, run.total),
     tokensPerScene:
       run.scores.reduce((n, s) => n + s.inputTokens + s.outputTokens, 0) / Math.max(1, run.total),
     deltaRecall: (() => {
@@ -1256,7 +1302,7 @@ export async function renderComparison(): Promise<string> {
       (r.deltaPrecision ?? null) === null ? 'n/a' : (r.deltaPrecision as number).toFixed(3),
       r.balanced === null ? 'n/a' : r.balanced.toFixed(3),
       (r.firstAttemptValidity ?? 0).toFixed(3),
-      `$${r.costPerScene.toFixed(5)}`,
+      r.costPerScene === null ? 'unknown' : `$${r.costPerScene.toFixed(5)}`,
     ]);
   }
   const out = ['PROVIDER COMPARISON — last run per provider', table(rows)];

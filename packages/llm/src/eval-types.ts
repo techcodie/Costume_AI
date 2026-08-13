@@ -132,10 +132,34 @@ export type EvalLabel = Omit<CostumeExtraction, 'mood_confidence'> & {
    * makes a good result look mediocre and a mediocre one look broken.
    */
   mood_source: 'drafted' | 'human-corrected';
+  /**
+   * Has a human LOOKED at this label? Independent of {@link mood_source}.
+   *
+   * The two fields answer different questions and neither substitutes for the
+   * other. `mood_source` says who WROTE the value; `reviewed` says whether a
+   * human has passed judgement on it. A draft the owner read and agreed with is
+   * `{ mood_source: 'drafted', reviewed: true }` — and without this field it was
+   * indistinguishable from a draft nobody had opened.
+   *
+   * That distinction is the denominator of the draft-vs-reviewed agreement rate.
+   * Counting corrections instead could not tell "reviewed 82, disagreed with 3"
+   * from "reviewed 3", and those imply wildly different ceilings — 0.96 versus
+   * no estimate at all.
+   *
+   * ABSENT means false, except on a corrected label: a correction is proof the
+   * label was reviewed. Absence must never default to true, or an unreviewed
+   * set would report a ceiling it has not earned.
+   */
+  reviewed: boolean;
 };
 
 /** A model, or a stub. Returns usage so cost per scene is measurable. */
 export type Extractor = (input: EvalSceneInput) => Promise<{
   extraction: Partial<CostumeExtraction>;
-  usage?: { inputTokens: number; outputTokens: number; costUsd: number };
+  /**
+   * `costUsd` is nullable: null means the model is not in a pricing table and
+   * the cost is UNKNOWN, which is a different fact from a run that cost
+   * nothing. See ProviderResult.costUsd.
+   */
+  usage?: { inputTokens: number; outputTokens: number; costUsd: number | null };
 }>;

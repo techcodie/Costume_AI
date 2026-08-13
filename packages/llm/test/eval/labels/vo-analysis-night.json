@@ -14,5 +14,6 @@
   "mood_tag": "melancholic",
   "mood_label": "Melancholic / Eleven Years Early",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

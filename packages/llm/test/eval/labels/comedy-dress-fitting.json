@@ -13,5 +13,6 @@
   "mood_tag": "laughter",
   "mood_label": "Laughter / That Was the Zip",
   "mood_applicable": true,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

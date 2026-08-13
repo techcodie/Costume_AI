@@ -1,5 +1,25 @@
 {
   "name": "@costume/db",
-  "version": "0.0.0",
-  "private": true
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "generate": "drizzle-kit generate",
+    "migrate": "tsx src/migrate.ts",
+    "coverage": "vitest run test/parser-coverage.test.ts"
+  },
+  "dependencies": {
+    "@costume/llm": "workspace:*",
+    "@costume/screenplay-parser": "workspace:*",
+    "drizzle-orm": "^0.44.6",
+    "postgres": "^3.4.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.5"
+  }
 }

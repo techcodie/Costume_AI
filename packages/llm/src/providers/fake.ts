@@ -68,6 +68,8 @@ export function makeFakeProvider(options: FakeOptions = {}): LlmProvider {
           outputTokens: per.output * tagged.length,
         };
       };
+      // A KNOWN zero: the fake makes no network call, so it genuinely costs
+      // nothing. Distinct from the null an unpriced model returns.
       const result = await runBatched('fake', scenes, opts, call, { input: 0, output: 0 });
       return { ...result, costUsd: (options.costPerScene ?? 0) * scenes.length };
     },

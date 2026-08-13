@@ -11,5 +11,6 @@
   "mood_tag": null,
   "mood_label": null,
   "mood_applicable": false,
-  "mood_source": "drafted"
+  "mood_source": "drafted",
+  "reviewed": false
 }

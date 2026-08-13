@@ -21,7 +21,7 @@ import { anthropicInputSchema } from '../schema.js';
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
 import { backoffFor, pace, sleep } from '../pacing.js';
-import { runBatched, type RawCall } from './batch-runner.js';
+import { runBatched, priceFor, type RawCall, type TokenPrice } from './batch-runner.js';
 import type { EvalSceneInput } from '../eval-types.js';
 import {
   ProviderUnavailableError,
@@ -67,11 +67,16 @@ const TOOL_NAME = 'record_costume_breakdown';
  * number attached to no date — nothing about the report would have looked odd.
  * That is why the date, not the price, is the part that matters here.
  *
- * Both the aliased and dated Haiku ids are listed. A model id absent from this
- * table reports a cost of ZERO rather than failing, so a missing key does not
- * look like an error; it looks like a free run.
+ * Both the aliased and dated Haiku ids are listed, because DEFAULT_MODEL uses
+ * the alias and a table miss is not a harmless miss.
+ *
+ * A model id ABSENT from this table yields a null price and therefore a null
+ * cost, which the report prints as "cost unknown". It used to fall back to
+ * `{ input: 0, output: 0 }` and report $0.0000 — a typo'd model id producing a
+ * number indistinguishable at a glance from a free-tier run. Known-zero and
+ * unknown must stay distinguishable; see ProviderResult.costUsd.
  */
-const PRICING: Record<string, { input: number; output: number }> = {
+const PRICING: Record<string, TokenPrice> = {
   'claude-sonnet-5': { input: 3, output: 15 },
   'claude-opus-5': { input: 5, output: 25 },
   'claude-haiku-4-5': { input: 1, output: 5 },
@@ -183,6 +188,9 @@ export const anthropicProvider: LlmProvider = {
       };
     };
 
-    return runBatched('anthropic', scenes, options, call, PRICING[model] ?? { input: 0, output: 0 });
+    // priceFor returns null on an unknown id. Anthropic does not report cost
+    // in its response, so unknown here is genuinely unknown and stays null all
+    // the way to the report.
+    return runBatched('anthropic', scenes, options, call, priceFor(PRICING, model));
   },
 };
