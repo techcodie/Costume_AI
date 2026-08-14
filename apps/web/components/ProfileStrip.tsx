@@ -59,8 +59,17 @@ const WARNING_COPY: Record<string, string> = {
 };
 
 export function ProfileStrip({
-  profile, sceneCount, pageCount, sourceFormat, onOverride,
+  profile, sceneCount, pageCount, sourceFormat, onOverride, noSceneNumbers,
 }: {
+  /**
+   * Said ONCE, here, when the script numbers nothing.
+   *
+   * It is a fact about the document, and repeating "no scene no." on eighty-four
+   * cards states it eighty-four times while telling you nothing about any
+   * individual scene. Where SOME scenes are numbered the card keeps its line,
+   * because there an absence is information.
+   */
+  noSceneNumbers: boolean;
   profile: ParseProfile | null;
   sceneCount: number | null;
   pageCount: number | null;
@@ -103,6 +112,11 @@ export function ProfileStrip({
         <span className="profile-strip__meta">
           {sourceFormat} · {sceneCount ?? '—'} scenes · {pageCount ?? '—'} pages
         </span>
+        {noSceneNumbers ? (
+          <span className="profile-strip__nonumbers" data-testid="no-scene-numbers">
+            this script has no scene numbers
+          </span>
+        ) : null}
       </div>
 
       {/* Every correction is a labelled example and ranks the parser backlog.

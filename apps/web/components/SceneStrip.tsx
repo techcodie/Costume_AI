@@ -25,11 +25,12 @@ const OVERSCAN = 4;
 const STRIDE = LAYOUT.cardWidth + LAYOUT.cardGap;
 
 export function SceneStrip({
-  scenes, selectedId, onSelect,
+  scenes, selectedId, onSelect, showNumbers,
 }: {
   scenes: Scene[];
   selectedId: string | null;
   onSelect: (scene: Scene) => void;
+  showNumbers: boolean;
 }): React.ReactElement {
   const viewport = useRef<HTMLDivElement | null>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
@@ -57,6 +58,26 @@ export function SceneStrip({
   const last = Math.min(scenes.length, first + visibleCount + OVERSCAN * 2);
   const window = scenes.slice(first, last);
 
+  /**
+   * Keep the SELECTED card in view when selection moves by keyboard.
+   *
+   * Without this, arrowing past the window edge scrolls nothing and the
+   * selection appears to vanish — the panel updates but the strip does not
+   * follow, which reads as a bug rather than as virtualisation.
+   */
+  useEffect(() => {
+    const el = viewport.current;
+    if (el === null || selectedId === null) return;
+    const index = scenes.findIndex((s) => s.id === selectedId);
+    if (index < 0) return;
+    const left = index * STRIDE;
+    const right = left + LAYOUT.cardWidth;
+    if (left < el.scrollLeft) el.scrollTo({ left, behavior: 'smooth' });
+    else if (right > el.scrollLeft + el.clientWidth) {
+      el.scrollTo({ left: right - el.clientWidth, behavior: 'smooth' });
+    }
+  }, [selectedId, scenes]);
+
   return (
     <div
       className="strip"
@@ -77,6 +98,7 @@ export function SceneStrip({
               scene={scene}
               selected={scene.id === selectedId}
               onSelect={() => onSelect(scene)}
+              showNumbers={showNumbers}
             />
           </div>
         ))}

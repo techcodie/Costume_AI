@@ -51,10 +51,23 @@ export default defineConfig({
       },
     },
     {
-      command: 'pnpm start',
+      /**
+       * BUILD THEN START, every run.
+       *
+       * `next dev` and `next start` share the `.next` directory and write
+       * different artifacts into it. Running `pnpm dev` and then this suite
+       * left a half-dev, half-production tree and every page 500'd with
+       *
+       *     Error: Cannot find module './221.js'
+       *
+       * — which looks like a corrupt install and is not. Next's incremental
+       * cache makes the rebuild cheap, and it guarantees the suite tests a
+       * production build rather than whatever was last written.
+       */
+      command: 'pnpm build && pnpm start',
       port: 3000,
       reuseExistingServer: !process.env['CI'],
-      timeout: 60_000,
+      timeout: 180_000,
       env: { API_BASE_URL: 'http://localhost:3001' },
     },
   ],

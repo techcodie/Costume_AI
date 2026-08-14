@@ -54,7 +54,21 @@ export interface SceneCharacter {
   cue: string;
   speaking: boolean;
   physicallyPresent: boolean;
+  /** As printed: (V.O.), (O.S.), (CONT'D). */
   extensions: string[];
+  lineCount?: number;
+}
+
+/**
+ * One line of the scene, with the type the PARSER gave it.
+ *
+ * Not re-derived here. A screenplay's meaning is carried by typography, the
+ * parser worked it out from margins with a corpus behind it, and guessing at it
+ * in a component would be exactly the instinct this product refuses.
+ */
+export interface BodyElement {
+  type: 'action' | 'character' | 'dialogue' | 'parenthetical' | 'transition' | 'shot' | 'unknown';
+  text: string;
 }
 
 export interface Scene {
@@ -66,6 +80,8 @@ export interface Scene {
   slug: string;
   intExt: string | null;
   location: string | null;
+  /** Every segment, in order. `location` is only the first. */
+  locationParts: string[];
   timeOfDay: string | null;
   /** What was printed, before normalisation. "MAGIC HOUR" is a costume decision. */
   timeOfDayRaw: string | null;
@@ -84,6 +100,9 @@ export interface Scene {
   revisionMarked: boolean;
   boundaryRuleId: string;
   characters: SceneCharacter[];
+  /** Raw text. Kept for search and copy; the panel renders bodyElements. */
+  body: string;
+  bodyElements: BodyElement[];
   /** Null until something analyses it. Nothing does yet. */
   moodTag: string | null;
   moodLabel: string | null;

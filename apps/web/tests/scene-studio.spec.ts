@@ -337,3 +337,213 @@ test.describe('the development login shim cannot ship', () => {
     await expect(page.getByTestId('dev-signin')).toHaveCount(0);
   });
 });
+
+test.describe('the scene detail panel', () => {
+  /**
+   * A card is a summary. Until this panel existed there was nowhere in the
+   * product to READ the scene — which for a costume director is the primary
+   * thing, since the costume is inferred from the text.
+   */
+  test.beforeEach(async ({ context, page }) => {
+    const org = await seedOrg('panel');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+  });
+
+  test('selecting a card opens the scene, with cue / dialogue / action distinguished', async ({ page }) => {
+    // The first scene is selected as soon as a breakdown lands. The panel is the
+    // primary content, and leaving it blank after a successful parse would be a
+    // worse first impression than showing scene one.
+    const panel = page.getByTestId('scene-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId('panel-slug')).toHaveText('INT. WAR ROOM - NIGHT');
+
+    // Selecting a DIFFERENT card moves the panel to it.
+    const third = page.getByTestId('scene-card').nth(2);
+    const thirdSlug = (await third.getByTestId('scene-slug').innerText()).trim();
+    await third.click();
+    await expect(panel.getByTestId('panel-slug')).toHaveText(thirdSlug);
+    await expect(panel).toHaveAttribute('data-scene-id', await third.getAttribute('data-scene-id') ?? '');
+
+    // Back to scene one, where the script text is asserted below.
+    await page.getByTestId('scene-card').first().click();
+    await expect(panel.getByTestId('panel-slug')).toHaveText('INT. WAR ROOM - NIGHT');
+
+    // THE TEXT IS THE POINT. And its structure comes from the parser, not from
+    // a component guessing at screenplay typography.
+    const script = page.getByTestId('panel-script');
+    await expect(script).toBeVisible();
+    await expect(script.locator('[data-element="character"]').first()).toBeVisible();
+    await expect(script.locator('[data-element="dialogue"]').first()).toBeVisible();
+    await expect(script.locator('[data-element="action"]').first()).toBeVisible();
+
+    // Three distinct treatments, not one wall of text.
+    const cue = await script.locator('[data-element="character"]').first().evaluate(
+      (el) => getComputedStyle(el).fontFamily);
+    const dialogue = await script.locator('[data-element="dialogue"]').first().evaluate(
+      (el) => getComputedStyle(el).fontFamily);
+    expect(cue).not.toBe(dialogue);
+  });
+
+  test('a V.O.-only character is shown as heard, not seen', async ({ page, context }) => {
+    // "5 detected" cannot say that two of them need nothing made. This is where
+    // that becomes actionable rather than a dashed border.
+    //
+    // text-vo-os is the fixture built for exactly this distinction — no PDF in
+    // the corpus carries a (V.O.), so using pdf-standard here asserted nothing.
+    const org = await seedOrg('voiceonly');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-vo-os.txt'));
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+
+    const strip = page.getByTestId('scene-strip');
+    const withVoice = page.locator('[data-testid="scene-card"]:has([data-testid="voice-only"])');
+    const width = await strip.evaluate((el) => el.scrollWidth);
+    for (let x = 0; x <= width; x += 400) {
+      await strip.evaluate((el, left) => { el.scrollLeft = left; }, x);
+      if ((await withVoice.count()) > 0) break;
+    }
+    await expect(withVoice.first(), 'text-vo-os has a (V.O.) character').toBeVisible();
+    await withVoice.first().click();
+
+    const voice = page.getByTestId('cast-voice').first();
+    await expect(voice).toBeVisible();
+    await expect(voice).toContainText('heard, not seen');
+    await expect(page.getByTestId('panel-voice-note')).toContainText(/no costume is needed/i);
+    // The extension, exactly as printed.
+    await expect(voice.locator('.cast__ext')).toContainText(/V\.O\./);
+
+    // And (O.S.) is NOT voice-only: off-screen means out of frame, not absent.
+    // Getting that backwards costumes people who are not there and misses
+    // people who are.
+    const present = page.getByTestId('cast-present');
+    if ((await present.count()) > 0) {
+      const states = await present.allInnerTexts();
+      expect(states.some((t) => t.includes('on camera'))).toBe(true);
+    }
+  });
+
+  test('both page spaces render, and disagreement is called normal', async ({ page }) => {
+    await page.getByTestId('scene-card').first().click();
+    const printed = page.getByTestId('panel-printed-page');
+    const physical = page.getByTestId('panel-physical-page');
+    await expect(printed).toBeVisible();
+    await expect(physical).toBeVisible();
+
+    const p = (await printed.innerText()).trim();
+    const q = (await physical.innerText()).trim();
+    if (p !== q && !p.startsWith('—')) {
+      // They disagree routinely and must never be reconciled. Saying so is what
+      // stops it reading as a bug.
+      await expect(page.getByTestId('panel-pages-disagree')).toContainText(/normal/i);
+    }
+  });
+
+  test('an intercut scene names where else it plays', async ({ page, context }) => {
+    // Reporting a character at the heading's location when they are elsewhere
+    // sends the AD a pairing that is simply false. VIKTORIA speaks in a scene
+    // headed INT. WAR ROOM from a submarine; she needs a costume, and she is
+    // not in the war room.
+    //
+    // text-intercut is the fixture built for this. An earlier version used
+    // pdf-dual-dialogue, whose scenes are all `standard`, so it degraded to
+    // "assertion not run" — which is the soft skip this codebase refuses.
+    const org = await seedOrg('intercut');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-intercut.txt'));
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+
+    const intercut = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
+    await expect(intercut.first(), 'text-intercut has intercut scenes').toBeVisible();
+    await intercut.first().click();
+
+    await expect(page.getByTestId('panel-kind')).toHaveText('INTERCUT');
+    const named = page.getByTestId('panel-intercut');
+    await expect(named).toBeVisible();
+    // Spelled out as a scheduling fact, not abbreviated to a chip.
+    await expect(named).toContainText(/This scene also plays at/i);
+    await expect(named).toContainText(/SUBMARINE B-59|WAR ROOM/);
+    await expect(named).toContainText(/not all at the heading/i);
+  });
+
+  test('a montage is marked as one scene with many beats', async ({ page, context }) => {
+    // A montage is ONE scene. Its beats are not boundaries, and a breakdown
+    // that split them would over-count the day.
+    const org = await seedOrg('montage');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-montage.txt'));
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+
+    const kinded = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
+    await expect(kinded.first()).toBeVisible();
+    await kinded.first().click();
+    await expect(page.getByTestId('panel-kind')).toHaveText('MONTAGE');
+  });
+
+  test('selection SURVIVES the strip virtualising', async ({ page }) => {
+    // The exact failure: pick a scene, scroll far enough that its card is
+    // unmounted, scroll back. The id lives in state and the scene is looked up
+    // in the FULL list, so the panel must never blink out.
+    const strip = page.getByTestId('scene-strip');
+    const total = Number(await strip.getAttribute('data-total'));
+    expect(total).toBeGreaterThan(8);
+
+    // Select a card near the end.
+    const width = await strip.evaluate((el) => el.scrollWidth);
+    await strip.evaluate((el, w) => { el.scrollLeft = w; }, width);
+    await page.waitForTimeout(300);
+    const last = page.getByTestId('scene-card').last();
+    const chosenSlug = (await last.getByTestId('scene-slug').innerText()).trim();
+    await last.click();
+    await expect(page.getByTestId('panel-slug')).toHaveText(chosenSlug);
+
+    // Scroll back to the very start — the selected card is now unmounted.
+    await strip.evaluate((el) => { el.scrollLeft = 0; });
+    await page.waitForTimeout(400);
+    const stillMounted = await page
+      .locator(`[data-testid="scene-card"][data-scene-id="${await page.getByTestId('scene-panel').getAttribute('data-scene-id')}"]`)
+      .count();
+    expect(stillMounted, 'the card should be unmounted for this to prove anything').toBe(0);
+
+    // The panel is unchanged.
+    await expect(page.getByTestId('scene-panel')).toBeVisible();
+    await expect(page.getByTestId('panel-slug')).toHaveText(chosenSlug);
+  });
+
+  test('left and right arrows move between scenes', async ({ page }) => {
+    await page.getByTestId('scene-card').first().click();
+    const first = (await page.getByTestId('panel-slug').innerText()).trim();
+
+    await page.keyboard.press('ArrowRight');
+    const second = (await page.getByTestId('panel-slug').innerText()).trim();
+    expect(second).not.toBe(first);
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('panel-slug')).toHaveText(first);
+  });
+
+  test('diagnostics are present but collapsed', async ({ page }) => {
+    // What turns "scene 47 is wrong" into a fix, without being in the way.
+    await page.getByTestId('scene-card').first().click();
+    const details = page.getByTestId('panel-diagnostics');
+    await expect(details).toBeVisible();
+    await expect(details).not.toHaveAttribute('open', /.*/);
+    await details.locator('summary').click();
+    await expect(details.getByTestId('panel-rule')).toHaveText(/^[a-z]+\.[a-z]+\.v\d+$/);
+  });
+
+  test('an unnumbered script says so ONCE, not on every card', async ({ page }) => {
+    // 84 repetitions of "no scene no." states a fact about the document 84
+    // times while saying nothing about any scene.
+    await expect(page.getByTestId('no-scene-numbers')).toBeVisible();
+    await expect(page.getByTestId('no-scene-numbers')).toHaveText('this script has no scene numbers');
+    const numbers = await page.getByTestId('scene-number').allInnerTexts();
+    expect(numbers.length).toBeGreaterThan(0);
+    for (const n of numbers) expect(n).not.toMatch(/no scene no\./);
+  });
+});

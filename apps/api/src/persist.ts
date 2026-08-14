@@ -12,7 +12,9 @@
  * database involvement, and holding a connection — and a row lock — for the
  * duration would be a pool exhaustion waiting for a 900-page input.
  */
-import { parseScreenplay, type ParseResult, type Scene } from '@costume/screenplay-parser';
+import {
+  parseScreenplay, type ClassifiedLine, type ParseResult, type Scene,
+} from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
 
@@ -148,7 +150,7 @@ export async function parseAndPersist(
 
   // ── scenes ──
   for (const [index, scene] of result.scenes.entries()) {
-    const sceneId = await insertScene(tx, input, scriptId, index, scene);
+    const sceneId = await insertScene(tx, input, scriptId, index, scene, result.lines);
     for (const character of scene.characters) {
       const characterId = characterIdByNormalized.get(character.normalized);
       if (characterId === undefined) continue;
@@ -183,7 +185,26 @@ async function insertScene(
   scriptId: string,
   index: number,
   scene: Scene,
+  lines: ClassifiedLine[],
 ): Promise<string> {
+  /**
+   * The parser's own classification for this scene's lines, kept.
+   *
+   * `body` is left-trimmed text with no structure, and a screenplay's meaning
+   * is carried by typography — a cue, a parenthetical, dialogue and action are
+   * distinguished by position on the page, not by their words. Re-deriving that
+   * in the UI would be guessing at screenplay structure, which is the one thing
+   * this codebase does not do.
+   *
+   * The slugline is dropped: it is the heading, not the body, and it is already
+   * stored as `slug`. Page furniture goes too — printed by the page, not
+   * written by the author, and nobody reads it.
+   */
+  const bodyElements = lines
+    .slice(scene.lineStart, scene.lineEnd + 1)
+    .filter((l) => l.type !== 'slugline' && l.type !== 'page_furniture' && l.text.trim() !== '')
+    .map((l) => ({ type: l.type, text: l.text }));
+
   const [row] = await tx<{ id: string }[]>`
     insert into scenes (
       org_id, project_id, script_id, scene_index, order_key, display_number,
@@ -192,7 +213,7 @@ async function insertScene(
       intercut_with, scene_kind, omitted, revision_marked,
       page_start, page_start_offset, page_end, page_end_offset,
       printed_page_start, printed_page_end,
-      eighths, eighths_source, body, char_start, char_end,
+      eighths, eighths_source, body, body_elements, char_start, char_end,
       boundary_rule_id, confidence, origin
     ) values (
       ${input.orgId}::uuid, ${input.projectId}::uuid, ${scriptId}::uuid,
@@ -206,6 +227,7 @@ async function insertScene(
       ${scene.pageStart}, ${scene.pageStartOffset}, ${scene.pageEnd}, ${scene.pageEndOffset},
       ${scene.printedPageStart}, ${scene.printedPageEnd},
       ${scene.eighths}, ${scene.eighthsSource}, ${scene.body},
+      ${tx.json(bodyElements as never)},
       ${scene.charStart}, ${scene.charEnd},
       ${scene.boundaryRuleId}, ${scene.confidence}, 'parsed'
     ) returning id`;

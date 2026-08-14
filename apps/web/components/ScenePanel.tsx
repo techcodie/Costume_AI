@@ -1,0 +1,298 @@
+/**
+ * The scene detail panel. Where the script is actually READ.
+ *
+ * This sits where the prototype's "scene plate" was. That plate was cut because
+ * it was a video scrubber, a timecode and a colour palette over data that does
+ * not exist — and cutting it was right about the video and wrong about the
+ * panel. A card is a summary. Until this existed there was nowhere in the
+ * product to read the scene at all, which for a costume director is the primary
+ * thing: the text is what the costume is inferred from.
+ *
+ * Everything here comes from what is already stored. Nothing is inferred and
+ * nothing is a placeholder.
+ */
+import { MOOD, type MoodTag } from '../lib/tokens';
+import type { BodyElement, Scene } from '../lib/api';
+import { formatEighths, SCENE_KIND_LABEL } from '../lib/format';
+
+/**
+ * The three type treatments the prototype used in its hover overlay, reused.
+ *
+ * They were the best thing in it: a cue in accent-coloured tracked caps,
+ * a parenthetical in italic, dialogue in the serif at a readable size. That is
+ * how a screenplay reads on paper and it is why the distinction is legible at a
+ * glance rather than requiring a legend.
+ *
+ * The TYPE comes from the parser, never from inspecting the words. See
+ * migrations/0006 for why that classification is stored.
+ */
+const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
+  character: 'script__cue',
+  parenthetical: 'script__paren',
+  dialogue: 'script__dialogue',
+  action: 'script__action',
+  transition: 'script__transition',
+  shot: 'script__shot',
+  unknown: 'script__action',
+};
+
+export function ScenePanel({
+  scene, previous, hasSceneNumbers,
+}: {
+  scene: Scene;
+  /** The scene before this one in document order — what an inherited time came FROM. */
+  previous: Scene | null;
+  hasSceneNumbers: boolean;
+}): React.ReactElement {
+  const eighths = formatEighths(scene.eighths);
+  const kind = SCENE_KIND_LABEL[scene.sceneKind];
+  const present = scene.characters.filter((c) => c.physicallyPresent);
+  const voiceOnly = scene.characters.filter((c) => !c.physicallyPresent);
+
+  /**
+   * The two page spaces, side by side.
+   *
+   * They disagree routinely and must never be reconciled: an extract beginning
+   * on printed page 22 has pageStart 1. Showing only one hides the fact; showing
+   * both without saying so makes it look like a bug.
+   */
+  const printed = scene.printedPageStart !== null && scene.printedPageStart !== ''
+    ? `${scene.printedPageStart}${
+        scene.printedPageEnd && scene.printedPageEnd !== scene.printedPageStart
+          ? `–${scene.printedPageEnd}` : ''}`
+    : null;
+  const physical = scene.pageStart !== null
+    ? `${scene.pageStart}${
+        scene.pageEnd !== null && scene.pageEnd !== scene.pageStart ? `–${scene.pageEnd}` : ''}`
+    : null;
+  const spacesDisagree = printed !== null && physical !== null && printed !== physical;
+
+  return (
+    <section className="panel-scene" data-testid="scene-panel" data-scene-id={scene.id}>
+      <header className="panel-scene__head">
+        <div className="panel-scene__ident">
+          {hasSceneNumbers ? (
+            <span className="panel-scene__number" data-testid="panel-number">
+              {scene.displayNumber ?? <em>no number printed</em>}
+            </span>
+          ) : null}
+          <h2 className="panel-scene__slug" data-testid="panel-slug">{scene.slug}</h2>
+        </div>
+        <div className="panel-scene__flags">
+          {scene.omitted ? <span className="flag flag--omitted">OMITTED</span> : null}
+          {scene.revisionMarked ? (
+            <span className="flag flag--revision" data-testid="panel-revision">
+              ✳ REVISED
+            </span>
+          ) : null}
+          {kind !== undefined ? (
+            <span className="flag flag--kind" data-testid="panel-kind">{kind}</span>
+          ) : null}
+        </div>
+      </header>
+
+      {/* An intercut's characters are NOT all at the heading's location. Spelled
+          out rather than abbreviated, because it is a scheduling fact: the AD
+          needs to know the scene also plays somewhere else. */}
+      {scene.sceneKind === 'intercut' && scene.intercutWith.length > 0 ? (
+        <p className="panel-scene__intercut" data-testid="panel-intercut">
+          This scene also plays at {scene.intercutWith.map((where, i) => (
+            <span key={where}>
+              {i > 0 ? ' and ' : ''}<b>{where}</b>
+            </span>
+          ))}. Characters here are not all at the heading&apos;s location.
+        </p>
+      ) : null}
+
+      <div className="panel-scene__grid">
+        {/* ── the script itself. The primary content. ── */}
+        <div className="panel-scene__script" data-testid="panel-script">
+          {scene.bodyElements.length === 0 ? (
+            <p className="panel-scene__nobody">
+              {scene.omitted
+                ? 'Omitted — the number is kept because the schedule references it, but there is no content.'
+                : 'This scene has no body text.'}
+            </p>
+          ) : (
+            scene.bodyElements.map((element, i) => (
+              <p
+                key={`${i}-${element.text.slice(0, 12)}`}
+                className={ELEMENT_CLASS[element.type] ?? 'script__action'}
+                data-element={element.type}
+              >
+                {element.text}
+              </p>
+            ))
+          )}
+        </div>
+
+        <aside className="panel-scene__facts">
+          <Block title="Heading">
+            <Row label="Int / Ext" value={scene.intExt ?? '—'} />
+            {/* EVERY segment. Grouping every scene at STATE HOSPITAL is how a
+                breakdown is scheduled, and only the first is on the card. */}
+            <Row
+              label="Location"
+              value={
+                scene.locationParts.length === 0 ? '—' : (
+                  <span data-testid="panel-location">
+                    {scene.locationParts.map((part, i) => (
+                      <span key={part + i}>
+                        {i > 0 ? <span className="sep"> › </span> : null}{part}
+                      </span>
+                    ))}
+                  </span>
+                )
+              }
+            />
+            <Row
+              label="Time"
+              value={
+                <span data-testid="panel-time">
+                  {scene.timeOfDay ?? '—'}
+                  {scene.timeOfDayRaw !== null &&
+                   scene.timeOfDayRaw.toUpperCase() !== (scene.timeOfDay ?? '').toUpperCase() ? (
+                    <>
+                      {' '}<span className="asprinted">as printed: {scene.timeOfDayRaw}</span>
+                    </>
+                  ) : null}
+                </span>
+              }
+            />
+            {/* Inherited, and FROM WHAT. An inherited value is only as good as
+                the chain behind it, and one bad link propagates silently — so
+                naming the source is what makes it checkable. */}
+            {scene.timeOfDayInherited ? (
+              <p className="panel-scene__note" data-testid="panel-inherited">
+                ↩ Carried from the previous scene
+                {previous !== null ? (
+                  <> — <b>{previous.slug}</b>{previous.timeOfDay !== null ? ` (${previous.timeOfDay})` : ''}</>
+                ) : null}
+                . The heading here states a relative time, not an absolute one.
+              </p>
+            ) : null}
+          </Block>
+
+          <Block title="Position">
+            <Row
+              label="Printed page"
+              value={<span data-testid="panel-printed-page">{printed ?? '— none printed'}</span>}
+            />
+            <Row
+              label="Physical page"
+              value={<span data-testid="panel-physical-page">{physical ?? '—'}</span>}
+            />
+            {spacesDisagree ? (
+              <p className="panel-scene__note" data-testid="panel-pages-disagree">
+                These disagree, which is <b>normal</b> and not an error. The physical index counts
+                from the first page we were given; the printed number is what the production
+                writes on the page. Extracts and A-pages make them differ. Arithmetic uses the
+                physical one; tell a person the printed one.
+              </p>
+            ) : null}
+            <Row
+              label="Length"
+              value={
+                eighths === null ? '—' : (
+                  <span data-testid="panel-eighths">
+                    {eighths}
+                    <span className={`asource is-${scene.eighthsSource ?? 'unknown'}`}>
+                      {scene.eighthsSource === 'measured' ? 'measured' : 'estimated'}
+                    </span>
+                  </span>
+                )
+              }
+            />
+          </Block>
+
+          <Block title={`Cast · ${scene.characters.length}`}>
+            {scene.characters.length === 0 ? (
+              <p className="panel-scene__note">No speaking characters in this scene.</p>
+            ) : null}
+            <ul className="cast" data-testid="panel-cast">
+              {[...present, ...voiceOnly].map((c) => (
+                <li
+                  key={c.cue}
+                  className={`cast__row${c.physicallyPresent ? '' : ' is-voice'}`}
+                  data-testid={c.physicallyPresent ? 'cast-present' : 'cast-voice'}
+                  data-cue={c.cue}
+                >
+                  <span className="cast__cue">{c.cue}</span>
+                  <span className="cast__ext">
+                    {c.extensions.length > 0 ? c.extensions.map((e) => `(${e})`).join(' ') : ''}
+                  </span>
+                  <span className="cast__state">
+                    {c.physicallyPresent ? 'on camera' : 'heard, not seen'}
+                  </span>
+                  {typeof c.lineCount === 'number' ? (
+                    <span className="cast__lines">{c.lineCount} line{c.lineCount === 1 ? '' : 's'}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {voiceOnly.length > 0 ? (
+              <p className="panel-scene__note" data-testid="panel-voice-note">
+                {voiceOnly.length === 1 ? 'One character is' : `${voiceOnly.length} characters are`}{' '}
+                heard but never seen in this scene — <b>no costume is needed</b> for them here.
+                (O.S. counts as present: off-screen means out of frame, not absent.)
+              </p>
+            ) : null}
+          </Block>
+
+          <Block title="Mood">
+            {/* Same treatment as the card. Coloured monospace text, never a
+                filled chip — an unanalysed scene leaves a visible hole. */}
+            {scene.moodTag !== null && scene.moodTag in MOOD ? (
+              <p
+                className="panel-scene__mood"
+                data-testid="panel-mood"
+                style={{ color: MOOD[scene.moodTag as MoodTag] }}
+              >
+                {scene.moodLabel ?? scene.moodTag}
+              </p>
+            ) : (
+              <p className="panel-scene__mood is-empty" data-testid="panel-mood" data-mood="none">
+                not analysed — nothing has read this scene for mood yet
+              </p>
+            )}
+          </Block>
+        </aside>
+      </div>
+
+      {/* Collapsed. Not for daily use — it is what turns "scene 47 is wrong"
+          into a fix, by naming the rule that made the boundary. */}
+      <details className="panel-scene__diagnostics" data-testid="panel-diagnostics">
+        <summary>Diagnostics</summary>
+        <dl>
+          <div><dt>Boundary rule</dt><dd data-testid="panel-rule">{scene.boundaryRuleId}</dd></div>
+          <div><dt>Heading, as read</dt><dd>{scene.slug}</dd></div>
+          <div><dt>Document order</dt><dd>{scene.index}</dd></div>
+          <div><dt>Scene kind</dt><dd>{scene.sceneKind}</dd></div>
+        </dl>
+        <p className="panel-scene__note">
+          Every boundary is attributable to exactly one rule. If this scene starts in the wrong
+          place, that rule id is what makes it fixable for everyone rather than argued about for
+          one script.
+        </p>
+      </details>
+    </section>
+  );
+}
+
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="factblock">
+      <h3 className="factblock__title">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="factrow">
+      <span className="factrow__label">{label}</span>
+      <span className="factrow__value">{value}</span>
+    </div>
+  );
+}

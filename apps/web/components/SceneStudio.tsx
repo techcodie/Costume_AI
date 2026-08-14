@@ -19,7 +19,7 @@
  */
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { COPY } from '../lib/tokens';
 import {
@@ -28,6 +28,7 @@ import {
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
+import { ScenePanel } from './ScenePanel';
 import { SceneStrip } from './SceneStrip';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
@@ -44,6 +45,54 @@ export function SceneStudio({
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * The selected scene is looked up in the FULL list, not among the rendered
+   * cards. Virtualisation unmounts anything off screen, so selecting scene 60
+   * and scrolling to the start would otherwise lose the panel — the id survives
+   * in state, and the scene is found here regardless of what is mounted.
+   */
+  const selected = useMemo(
+    () => scenes.find((s) => s.id === selectedId) ?? null,
+    [scenes, selectedId],
+  );
+  const selectedIndex = selected === null ? -1 : scenes.indexOf(selected);
+  const previous = selectedIndex > 0 ? (scenes[selectedIndex - 1] ?? null) : null;
+
+  /** Does this script number its scenes at all? See SceneCard.showNumbers. */
+  const showNumbers = scenes.some((s) => s.displayNumber !== null);
+
+  /**
+   * Left and right move between scenes.
+   *
+   * Ignored while a field has focus, so typing in the password box or the
+   * prompt does not jump the selection out from under the cursor.
+   */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (scenes.length === 0) return;
+      event.preventDefault();
+      const step = event.key === 'ArrowRight' ? 1 : -1;
+      const from = selectedIndex < 0 ? (step === 1 ? -1 : scenes.length) : selectedIndex;
+      const next = Math.min(scenes.length - 1, Math.max(0, from + step));
+      setSelectedId(scenes[next]?.id ?? null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [scenes, selectedIndex]);
+
+  /** Clicking a card brings the panel to the reader rather than the reverse. */
+  const select = useCallback((scene: Scene) => {
+    setSelectedId(scene.id);
+    // rAF so the panel has rendered the new scene before it is scrolled to.
+    requestAnimationFrame(() => {
+      panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }, []);
 
   /** Held across retries. See the header — this is the whole point of the key. */
   const pending = useRef<{ file: File; key: string } | null>(null);
@@ -230,6 +279,7 @@ export function SceneStudio({
       {phase === 'ready' && script !== null ? (
         <>
           <ProfileStrip
+            noSceneNumbers={scenes.length > 0 && !showNumbers}
             profile={script.parseProfile}
             sceneCount={script.sceneCount}
             pageCount={script.pageCount}
@@ -254,8 +304,15 @@ export function SceneStudio({
           <SceneStrip
             scenes={scenes}
             selectedId={selectedId}
-            onSelect={(s) => setSelectedId(s.id)}
+            onSelect={select}
+            showNumbers={showNumbers}
           />
+
+          <div ref={panelRef}>
+            {selected !== null ? (
+              <ScenePanel scene={selected} previous={previous} hasSceneNumbers={showNumbers} />
+            ) : null}
+          </div>
         </>
       ) : null}
     </div>
