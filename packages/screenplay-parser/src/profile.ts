@@ -367,7 +367,42 @@ export function profileDocument(
         customShaped += 1;
       }
     }
-    if (customShaped >= 2) {
+    /**
+     * NAME A LARGE UNASSIGNED COLUMN FIRST, when there is one.
+     *
+     * The previous message described the LAST THING TRIED rather than the
+     * cause, and it cost a working day. On an 85-page locked shooting script it
+     * reported "205 lines shaped like bare location headers, none of which
+     * recurs" — the documented custom-style limitation — when the real cause
+     * was upstream of style selection entirely: 104 headings sat in a column
+     * the margin analysis had detected, labelled 'mixed', and given no role, so
+     * they were never counted as candidates by any style.
+     *
+     * Both readers of that warning went to the custom-style code and found
+     * nothing wrong with it, because nothing was.
+     *
+     * "a column of 105 all-caps lines at 54pt was not assigned a role" is the
+     * sentence that ends that investigation in one read, so it is now the first
+     * thing said whenever such a column exists.
+     */
+    const unassigned = (margins?.buckets ?? [])
+      .filter((b) => b.label === 'mixed' && b.share >= 0.02)
+      .sort((a, b) => b.count - a.count);
+    const largest = unassigned[0];
+
+    if (largest !== undefined) {
+      warn({
+        code: 'unassigned_margin_column',
+        message:
+          `A column of ${largest.count} lines at ${largest.x.toFixed(0)}pt ` +
+          `(${(largest.share * 100).toFixed(0)}% of the document) was not assigned a role` +
+          `${largest.reason === null ? '' : ` — ${largest.reason}`}. ` +
+          'Lines there were not counted as heading candidates by any style, which is the ' +
+          'most likely reason no style was selected. If those lines are the scene headings, ' +
+          'this is a fault in our column analysis and not in the script.',
+        severity: 'warn',
+      });
+    } else if (customShaped >= 2) {
       warn({
         code: 'custom_style_no_recurrence',
         message:
@@ -378,10 +413,28 @@ export function profileDocument(
         severity: 'warn',
       });
     }
+
+    /**
+     * WHY selection failed, not merely that it did.
+     *
+     * Every style's candidate count and the gate that rejected it, in one line.
+     * "intext 9, rejected by density" is a diagnosis; "no header style
+     * survived" is a shrug.
+     */
+    const gateRejections = scores
+      .filter((sc) => sc.rejectedBy !== null)
+      .map((sc) => `${sc.style} by ${String(sc.rejectedBy)}`);
+    const summary = Object.entries(candidateCounts)
+      .filter(([, n]) => n > 0)
+      .map(([style, n]) => `${style} ${n}`)
+      .join(', ');
     warn({
       code: 'no_header_style_detected',
       message:
-        'No header style survived profiling. The whole document is returned as one scene.',
+        'No header style survived profiling, so the whole document is returned as one scene. ' +
+        `Candidates found: ${summary === '' ? 'none' : summary}. ` +
+        `Gates run: ${gatesRun.join(', ') || 'none'}` +
+        `${gateRejections.length === 0 ? '' : `; rejected ${gateRejections.join(', ')}`}.`,
       severity: 'warn',
     });
     return {

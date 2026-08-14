@@ -119,16 +119,69 @@ export interface SluglineRule {
  * The evidence did not disappear when reconstruction moved it; the rules that
  * depend on it have to ask for it in its new place.
  */
+/** 1.5 character columns, matching the histogram's bucketing. */
+const BUCKET_TOLERANCE = 10.8;
+
 export function harvestedNumber(ctx: RuleContext): string | null {
   return ctx.marginNumbers?.get(ctx.index)?.value ?? null;
 }
 
-/** True when the line sits at the action margin, or geometry is unavailable. */
-export function atActionMargin(ctx: RuleContext): boolean {
+/**
+ * True when the line sits OUTSIDE the body text block — where a heading may
+ * legitimately live — or when geometry is unavailable.
+ *
+ * ── WHAT THIS GUARDS, AND WHY IT IS NOT "AT THE ACTION MARGIN" ──
+ *
+ * The purpose is to stop a heading-shaped line from being taken as a heading
+ * when it is actually SPOKEN OR QUOTED TEXT. `Int. affairs are investigating
+ * us.` satisfies the intext regex completely — INT token, location-shaped body,
+ * no trailing number — and geometry is the only thing separating it from a
+ * scene heading. That line lives in the DIALOGUE column, and so does everything
+ * else that could impersonate a heading: dialogue, parentheticals, cues.
+ *
+ * It was implemented as `Math.abs(x - action) <= 10.8`, which is a SUBSET of
+ * that purpose and rejects two different things for one reason. A line at the
+ * action margin is fine. A line LEFT of the action margin was never what this
+ * was guarding against — nothing is quoted out there — and rejecting it cost a
+ * whole document:
+ *
+ *   A locked shooting script whose exporter flattened the scene number and the
+ *   heading into ONE run beginning at the NUMBER's position, 54pt left of the
+ *   action margin at 108pt. 104 ordinary `10 INT. …` headings, sequential from
+ *   10 to 114. Every one failed this predicate, so intext counted 9 candidates
+ *   instead of 113, the density gate then rejected the style, no style
+ *   survived, and an 85-page feature came back as ONE scene.
+ *
+ * So the predicate is restated as what it always meant: NOT AT OR RIGHT OF THE
+ * DIALOGUE MARGIN.
+ *
+ * READ THE WIDENING CAREFULLY BEFORE CALLING IT A WEAKENING. It rejects
+ * strictly more of what it exists to reject than a phrasing centred on one
+ * margin could — the whole body block rather than one column's complement — and
+ * strictly less of what it never meant to. `test/rules/justifications.test.ts`
+ * holds the proof: "rejects Int. beginning a line of dialogue at the dialogue
+ * margin" is the assertion this predicate exists for, and it still passes.
+ *
+ * Fails OPEN with no geometry, unchanged. A rule that needs a margin it does
+ * not have has to fall back on text, and this is the same low-confidence
+ * document the other guards already fail open on.
+ */
+export function outsideBodyTextBlock(ctx: RuleContext): boolean {
   const { margins, line } = ctx;
-  if (margins === null || margins.action === null || line.x === null) return true;
-  return Math.abs(line.x - margins.action) <= 10.8;
+  if (margins === null || line.x === null) return true;
+  // Prefer the dialogue margin — the left edge of the body block. Where it was
+  // not resolved, fall back to the character margin, then to the old
+  // action-margin behaviour, so a document whose columns did not come out
+  // cleanly is no worse off than before.
+  const blockLeft = margins.dialogue ?? margins.character;
+  if (blockLeft === null) {
+    return margins.action === null || Math.abs(line.x - margins.action) <= BUCKET_TOLERANCE;
+  }
+  return line.x < blockLeft - BUCKET_TOLERANCE;
 }
+
+/** Kept as the old name so the widening is greppable in history. */
+export const atActionMargin = outsideBodyTextBlock;
 
 /** True when geometry is good enough to rely on. */
 export function hasUsableGeometry(ctx: RuleContext): boolean {

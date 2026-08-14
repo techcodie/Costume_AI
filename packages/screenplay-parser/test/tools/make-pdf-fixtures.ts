@@ -17,6 +17,7 @@ import {
   renderAdversarialPdf,
   renderDualDialoguePdf,
   renderOrphanedWrapPdf,
+  renderLeftMarginNumberedPdf,
   renderShootingScriptPdf,
   renderEncryptedPdf,
   renderWatermarkedPdf,
@@ -150,6 +151,7 @@ async function main(): Promise<void> {
   await renderDualDialoguePdf(path.join(SCRIPTS, 'pdf-dual-dialogue.pdf'));
   await renderShootingScriptPdf(path.join(SCRIPTS, 'pdf-shooting-script.pdf'));
   await renderOrphanedWrapPdf(path.join(SCRIPTS, 'pdf-orphaned-wraps.pdf'));
+  await renderLeftMarginNumberedPdf(path.join(SCRIPTS, 'pdf-left-margin-numbered.pdf'));
 
   const fontExists = await access(DEVANAGARI_FONT).then(
     () => true,

@@ -73,10 +73,47 @@ to ignore things.** The rule is stated at the top of `layout/margins.ts`, and
 it applies to every measurement taken off the page, not only to the
 histogram.
 
-### And the general defence, which matters more than any of the five
+A **sixth** is the fifth's mirror image, and the pair is why the general
+defence below was generalised again.
+
+A locked shooting script whose exporter flattens the scene number and the
+heading into ONE run beginning at the number's position — 54pt left of the
+action margin. 104 of 113 headings sat there. The histogram FOUND the column,
+105 lines, and labelled it `mixed` with no role and no reason. Every heading
+then failed the candidacy predicate, `intext` counted 9 candidates instead of
+113, the density gate rejected the style, nothing survived profiling, and 85
+pages came back as one scene.
+
+Note the direction. In the fifth, a column left of action wrongly TOOK the
+action role. In the sixth, a column left of action wrongly took NO role. Same
+measurement, opposite error, and both were visible in `--profile` all along.
+
+**Two corrections came out of it, and the second matters more.**
+
+**A guard stated as a position is narrower than a guard stated as a purpose.**
+The candidacy predicate existed to stop a heading-shaped line being taken as a
+heading when it is really spoken or quoted text — `Int. affairs are
+investigating us.` at the dialogue margin. It was implemented as "at the action
+margin", which is a SUBSET of that purpose, and it rejected a whole class of
+legitimate heading position along with the one it meant to. Restated as *not at
+or right of the dialogue margin*, it rejects strictly more of what it exists to
+reject and strictly less of what it never meant to. The justification test is
+the proof the widening is safe, and it did not change.
+
+**No significant peak may be silently discarded.** This is the general form of
+both bugs. A peak the histogram finds is evidence about the document's columns,
+and one that ends up `mixed` with no explanation is evidence gathered and
+dropped. `assertEveryPeakAccountedFor` now requires every peak above the
+significance threshold to hold a role or a written reason, and throws otherwise
+— it throws rather than warns because a missing reason is a bug in role
+assignment, not a property of the script. Both reasons and roles are printed by
+`--profile`. That converts this whole class from *found by a user on real
+material* to *fails at parse time*.
+
+### And the general defence, which matters more than any of the six
 
 Segregation is a list of things we have already seen. It cannot protect against
-the sixth exporter. What does is making the *consumer* of the histogram robust:
+the next exporter. What does is making the *consumer* of the histogram robust:
 
 **A margin is defined by the TEXT IT CARRIES, not by where it sits or how many
 lines land on it.** The action margin was `peaks[0]` — the leftmost, always.
@@ -208,6 +245,22 @@ Non-splitters are checked **before** any rule. `INTERCUT WITH: INT. SUBMARINE
 B-59 - CONTROL ROOM - NIGHT` contains a complete valid heading; the
 non-splitter must win, and the trailing heading is captured into
 `Scene.intercutWith` rather than becoming a boundary.
+
+### A warning must describe the CAUSE, not the last thing attempted
+
+The sixth instance reported *"205 lines shaped like bare location headers, but
+none of them recurs"* — the documented custom-style limitation, in a document
+that is not a custom-style script at all. It has ordinary numbered `INT./EXT.`
+headings. The message named the last branch the profiler tried on its way to
+giving up, and it sent two readers into the custom-style code, where nothing
+was wrong.
+
+*"A column of 105 lines at 54pt was not assigned a role"* is the sentence that
+ends that investigation in one read, so a large unassigned column is now named
+FIRST whenever one exists, and the failure message carries the candidate counts
+and the gate that rejected each style. **A warning that describes our last
+attempt rather than the cause is worse than no warning**, because it is
+confidently wrong about where to look, and a reader trusts it.
 
 ## 4. Corpus discipline
 

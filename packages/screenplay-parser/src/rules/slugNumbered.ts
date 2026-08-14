@@ -1,7 +1,7 @@
 import { collapseWhitespace, normalizeDashes } from '../text-utils.js';
 import { computeCaseFlags } from '../text-utils.js';
 import {
-  atActionMargin,
+  outsideBodyTextBlock,
   decline,
   describeX,
   harvestedNumber,
@@ -63,11 +63,12 @@ export const slugNumberedV1: SluglineRule = {
     }
 
     if (hasUsableGeometry(ctx)) {
-      if (!atActionMargin(ctx)) {
+      if (!outsideBodyTextBlock(ctx)) {
         return decline(
           ctx,
-          `not at the action margin: line at ${describeX(ctx.line.x)}, ` +
-            `action margin ${describeX(ctx.margins?.action ?? null)}`,
+          `inside the body text block: line at ${describeX(ctx.line.x)}, ` +
+          `dialogue margin ${describeX(ctx.margins?.dialogue ?? null)} — a heading ` +
+          'cannot be spoken or quoted text',
         );
       }
     } else if (!hasSeparationAbove(ctx)) {

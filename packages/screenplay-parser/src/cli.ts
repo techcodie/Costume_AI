@@ -271,6 +271,7 @@ function renderProfile(r: ParseResult): string {
       table([
         ['confidence', m.confidence.toFixed(2)],
         ['page width', `${m.pageWidth}pt`],
+        ['heading', fmtMargin(m.heading)],
         ['action', fmtMargin(m.action)],
         ['dialogue', fmtMargin(m.dialogue)],
         ['character', fmtMargin(m.character)],
@@ -280,7 +281,19 @@ function renderProfile(r: ParseResult): string {
       ]),
       '',
       '  peaks:',
-      table(m.buckets.map((b) => ['   ', `col ${Math.round(b.x / 7.2)}`, `x ${b.x.toFixed(1)}`, `${b.count} lines`, b.label])),
+      // The REASON is printed beside every unassigned peak. A peak the
+      // histogram found and did not use is the single most useful thing on this
+      // screen when a document comes out wrong — it is where both of the
+      // expensive layout bugs were visible all along, unread.
+      table(m.buckets.map((b) => [
+        '   ',
+        `col ${Math.round(b.x / 7.2)}`,
+        `x ${b.x.toFixed(1)}`,
+        `${b.count} lines`,
+        `${(b.share * 100).toFixed(0)}%`,
+        b.label,
+        b.reason === null ? '' : `— ${b.reason}`,
+      ])),
     );
   }
   return out.join('\n');

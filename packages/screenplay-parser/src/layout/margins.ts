@@ -41,6 +41,28 @@ const POINTS_PER_COLUMN = 7.2;
 /** A peak must hold at least this share of measured lines to count. */
 const MIN_PEAK_SHARE = 0.02;
 
+/**
+ * A peak at or above this share of measured lines MUST be accounted for.
+ *
+ * Derived, not chosen. Across the corpus the smallest peak that ever carries a
+ * real role is the parenthetical column, which runs 3–5% of measured lines; the
+ * largest peak that has ever been correctly ignored is page furniture at under
+ * 1%. 2% sits in that gap and is the same threshold the histogram already uses
+ * to admit a peak at all — a peak worth detecting is a peak worth explaining.
+ */
+const MUST_EXPLAIN_SHARE = MIN_PEAK_SHARE;
+
+/**
+ * Heading-column line length bounds, from the corpus.
+ *
+ * An orphaned wrap fragment has a median of 4 characters; a real heading runs
+ * 12–60. 8 sits below every heading column measured and well above every
+ * fragment column, and 80 is past the longest heading in the corpus while still
+ * refusing a prose column that somehow landed left of action.
+ */
+const MIN_HEADING_LENGTH = 8;
+const MAX_HEADING_LENGTH = 80;
+
 /** A line is in a bucket if within this many points of its margin. */
 export const BUCKET_TOLERANCE = 10.8; // 1.5 character columns
 
@@ -354,6 +376,7 @@ export function analyzeMargins(lines: ClassifiedLine[], pageWidth: number): Marg
     pageWidth,
     buckets: [],
     action: null,
+    heading: null,
     character: null,
     dialogue: null,
     parenthetical: null,
@@ -372,10 +395,57 @@ export function analyzeMargins(lines: ClassifiedLine[], pageWidth: number): Marg
 
   const actionPeak = chooseActionPeak(peaks);
   const action = actionPeak.x;
-  // Peaks LEFT of the action margin are not body columns at all. Excluding
-  // them from every other role too keeps a phantom column from being handed
-  // dialogue or character as a consolation prize.
+
+  /**
+   * WHY A PEAK WAS NOT GIVEN A ROLE. Never left blank for a significant peak.
+   *
+   * See assertEveryPeakAccountedFor. A peak that is neither assigned nor
+   * explained is a measurement the parser took and then threw away, and that
+   * has now cost two documents.
+   */
+  const rejected = new Map<PeakStats, string>();
+
+  /**
+   * A HEADING COLUMN: significant, LEFT of action, and predominantly
+   * heading-shaped.
+   *
+   * Structural, not positional — no constant says "54pt". A column left of the
+   * body margin that is mostly ALL-CAPS, mostly short, and almost never
+   * bracketed is not prose and not dialogue; the only screenplay element that
+   * lives out there is a heading carrying its scene number. That is the
+   * standard locked-shooting-script layout, and this is its second common
+   * shape: exporters that emit the number and the heading as one run starting
+   * at the number's position rather than as two objects. The two-object form
+   * was already handled by reconstruction.
+   *
+   * The mirror image of the orphan-wrap column, which is left of action and
+   * NOT heading-shaped — short fragments, mixed case, no caps discipline. The
+   * two are separated by evidence, which is why neither needs a position rule.
+   */
+  const headingPeak =
+    isDisabled('margins:heading-column') ? null :
+    peaks.find((p) =>
+      p !== actionPeak &&
+      p.x < actionPeak.x &&
+      p.allCapsShare >= 0.7 &&
+      p.parenShare < 0.1 &&
+      // Heading-shaped: longer than an orphaned word, shorter than prose.
+      p.medianLength >= MIN_HEADING_LENGTH &&
+      p.medianLength <= MAX_HEADING_LENGTH) ?? null;
+
+  // Peaks LEFT of the action margin are not body columns. Excluding them from
+  // every other role keeps a phantom column from being handed dialogue or
+  // character as a consolation prize — but they are still ACCOUNTED FOR below.
   const rest = peaks.filter((p) => p !== actionPeak && p.x > actionPeak.x);
+  for (const p of peaks) {
+    if (p === actionPeak || p === headingPeak || p.x > actionPeak.x) continue;
+    rejected.set(
+      p,
+      `left of the action margin at ${actionPeak.x.toFixed(1)}pt and not heading-shaped ` +
+        `(all-caps ${(p.allCapsShare * 100).toFixed(0)}%, median length ` +
+        `${p.medianLength.toFixed(0)}) — most likely wrapped-line fragments or furniture`,
+    );
+  }
 
   // Transition: flush RIGHT, so it is identified by its right edge and by the
   // trailing colon, not by where it starts. Two different transitions have two
@@ -463,22 +533,39 @@ export function analyzeMargins(lines: ClassifiedLine[], pageWidth: number): Marg
   const coverage = measured === 0 ? 0 : covered / measured;
   const confidence = ordered ? Math.min(1, 0.5 + coverage / 2) : Math.min(0.45, coverage / 2);
 
-  const labelFor = (p: PeakStats): ElementType | 'mixed' => {
+  // Everything right of action that took no role gets a reason too.
+  for (const p of rest) {
+    if (p === transitionPeak || p === parentheticalPeak) continue;
+    if (p === dialoguePeak || p === characterPeak) continue;
+    rejected.set(
+      p,
+      p === bestFollow
+        ? 'follows a character cue but lost the dialogue role to a stronger column'
+        : `no role fits: follows a cue ${followCounts.get(p) ?? 0} times, all-caps ` +
+          `${(p.allCapsShare * 100).toFixed(0)}%, brackets ` +
+          `${(p.parenShare * 100).toFixed(0)}%, median length ${p.medianLength.toFixed(0)}`,
+    );
+  }
+
+  const labelFor = (p: PeakStats): ElementType | 'mixed' | 'heading' => {
     if (p === transitionPeak) return 'transition';
     if (p === parentheticalPeak) return 'parenthetical';
     if (p === dialoguePeak) return 'dialogue';
     if (p === characterPeak) return 'character';
     if (p === actionPeak) return 'action';
+    if (p === headingPeak) return 'heading';
     return 'mixed';
   };
 
-  return {
-    peaks,
-    relativeOffsets,
-    profile: {
+  const profile: MarginProfile = {
       pageWidth,
-      buckets: peaks.map((p) => ({ x: p.x, count: p.count, label: labelFor(p) })),
+      buckets: peaks.map((p) => {
+        const label = labelFor(p);
+        const reason = label === 'mixed' ? rejected.get(p) ?? null : null;
+        return { x: p.x, count: p.count, label, share: p.count / Math.max(1, measured), reason };
+      }),
       action,
+      heading: headingPeak?.x ?? null,
       character: characterPeak?.x ?? null,
       dialogue: dialoguePeak?.x ?? null,
       parenthetical: parentheticalPeak?.x ?? null,
@@ -491,8 +578,48 @@ export function analyzeMargins(lines: ClassifiedLine[], pageWidth: number): Marg
       isDualDialoguePresent:
         lines.some((l) => l.dualGroupId !== null) ||
         detectDualDialogue(lines, dialoguePeak, characterPeak),
-    },
   };
+
+  assertEveryPeakAccountedFor(profile);
+  return { peaks, relativeOffsets, profile };
+}
+
+/**
+ * NO SIGNIFICANT PEAK MAY BE SILENTLY DISCARDED.
+ *
+ * The histogram is a measurement. Every peak it finds is evidence about the
+ * document's columns, and a peak that ends up labelled 'mixed' with no reason
+ * is evidence the parser gathered and then dropped on the floor — which is
+ * exactly how both of the expensive layout bugs happened:
+ *
+ *   - An orphan-wrap column of 320 fragments took the ACTION role it should
+ *     never have had, and 84 headings failed candidacy. Found by a user.
+ *   - A heading column of 105 all-caps lines took NO role, 104 headings were
+ *     never counted as candidates, style selection collapsed to 'none', and an
+ *     85-page feature returned one scene. Also found by a user.
+ *
+ * Both were visible in the histogram at parse time. Nothing looked.
+ *
+ * So this converts the class from "found on real material" to "fails here":
+ * assign a role, or say why not. It throws rather than warns because a missing
+ * reason is a programming error in this file — a new branch that forgot to
+ * record one — not a property of the document, and a warning would be filed
+ * under things about the script rather than things about us.
+ */
+export function assertEveryPeakAccountedFor(profile: MarginProfile): void {
+  const unexplained = profile.buckets.filter(
+    (b) => b.label === 'mixed' && b.share >= MUST_EXPLAIN_SHARE && b.reason === null,
+  );
+  if (unexplained.length === 0) return;
+  const described = unexplained
+    .map((b) => `${b.count} lines at ${b.x.toFixed(1)}pt (${(b.share * 100).toFixed(0)}%)`)
+    .join('; ');
+  throw new Error(
+    `margin analysis discarded a significant peak with no reason: ${described}. ` +
+      'Every peak at or above the significance threshold must be assigned a role or ' +
+      'rejected with a recorded reason — see assertEveryPeakAccountedFor. This is a bug ' +
+      'in role assignment, not a property of the document.',
+  );
 }
 
 /**
