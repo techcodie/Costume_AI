@@ -18,12 +18,7 @@ import { connect, withOrg, type Database } from '../src/client.js';
 import { migrate, resetSchema } from '../src/migrate.js';
 import { allocateOrderKey } from '../src/ordering.js';
 import { fromScaled, initialOrderKeys, orderKeyBetween, toScaled } from '../src/order-key.js';
-
-const PORT = process.env['POSTGRES_PORT'] ?? '5432';
-const OWNER_URL =
-  process.env['DATABASE_URL'] ?? `postgres://costume:costume@localhost:${PORT}/costume`;
-const APP_URL =
-  process.env['DATABASE_URL_APP'] ?? `postgres://costume_app:costume_app@localhost:${PORT}/costume`;
+import { APP_URL, OWNER_URL } from './db-url.js';
 
 const ORG = '33333333-3333-4333-8333-333333333333';
 
