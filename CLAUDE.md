@@ -25,7 +25,16 @@ The LLM's only job (later, not now) is mood, costume briefs, non-speaking charac
 - TypeScript strict mode, no `any`, no non-null assertions (`!`). If types get awkward, that's usually the design telling you something.
 - Every function that implements a screenplay-format rule gets a comment citing the rule (e.g. `// Scene numbers may be suffixed A-Z on inserted scenes: 47, 47A, 47B`).
 - When you finish a task, run the verification command in the prompt and paste real output. Do not claim something passes without running it.
-- **A task is not complete until CI is green on the pushed commit.** Local green is not green. A push is finished when the remote pipeline passes, not when the local suite does — the two differ in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install. Wait for the run, read the result, and paste it. If it is red, the task is still in progress.
+- **NEVER PUSH unless I explicitly say to.** Commit freely — as often as the work warrants. Pushing is mine. `git push` is not a step you take on your own initiative, ever, including when everything is green and the work is obviously finished.
+- **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install.
+
+  **How these two resolve, because they otherwise read as a contradiction:** the completion bar spans my approval rather than competing with it.
+
+  1. Do the work. Commit it. Verify locally and report — say plainly that it is committed, not pushed, and that CI has therefore not run.
+  2. **Stop.** Waiting on me is the correct end state for that turn, not an unfinished one. Do not push to satisfy the CI rule; the CI rule does not authorise a push.
+  3. When I say push: push, wait for the run, read the result, paste it. Until that is green the task is still in progress — the bar is unchanged, it just starts after my go-ahead.
+
+  If CI cannot be read at all (no `gh` auth, a private repo, an API that 404s), say so explicitly and name what would unblock it. Never infer a result, and never describe unverified work as done.
 - **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
 - If you're unsure about a screenplay formatting convention, say so and ask. Don't guess at industry conventions — wrong guesses here are expensive and invisible.
 
