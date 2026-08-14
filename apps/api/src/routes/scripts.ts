@@ -14,7 +14,8 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { isParseError, mapParseError } from '../parse-errors.js';
-import { parseAndPersist } from '../persist.js';
+import { insertScenes, parseAndPersist } from '../persist.js';
+import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
 
@@ -271,6 +272,64 @@ export function registerScripts(
     }
   }));
 
+  /**
+   * PATCH /v1/scripts/:id/reparse — run the CURRENT parser over the stored file.
+   *
+   * The bytes are already in storage; nothing is re-uploaded. The de-duplication
+   * rule is unchanged — the same file in the same project still must not become
+   * a second script row — and what changes is that the same script can be parsed
+   * again, which is what makes a parser fix reach a breakdown that predates it.
+   */
+  app.patch('/v1/scripts/:id/reparse', orgRoute(async ({ tx, membership, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+
+    const rows = await tx<{ id: string; project_id: string; storage_key: string | null }[]>`
+      select id, project_id, storage_key from scripts where id = ${scriptId}::uuid`;
+    const script = rows[0];
+    // 404, not 403 — another org's script does not exist to this caller.
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    if (script.storage_key === null || script.storage_key === '') {
+      return reply.code(409).send({
+        error: 'this script has no stored file',
+        detail: 'It was created before the file was retained, so there is nothing to re-read. ' +
+          'Upload it again to get a fresh breakdown.',
+      });
+    }
+
+    let bytes: Uint8Array;
+    try {
+      bytes = await storage.get(script.storage_key);
+    } catch (error) {
+      if (error instanceof StorageObjectMissingError) {
+        return reply.code(409).send({
+          error: 'the stored file is not readable',
+          detail: 'The object is missing from storage. Upload the script again.',
+        });
+      }
+      throw error;
+    }
+
+    const body = (request.body ?? {}) as { password?: string };
+    try {
+      const { outcome } = await reparseScript(tx, {
+        orgId: membership.orgId,
+        scriptId,
+        projectId: script.project_id,
+        storageKey: script.storage_key,
+        bytes,
+        password: body.password,
+        insertScenes,
+      });
+      return reply.code(200).send(outcome);
+    } catch (error) {
+      // Thrown, not returned: the transaction must roll back so a failed
+      // re-parse leaves the EXISTING breakdown intact rather than deleting it.
+      if (isParseError(error)) throw new ParseFailure(error);
+      throw error;
+    }
+  }));
+
   /** GET /v1/scripts/:id — status, counts, parse_profile, warnings. */
   app.get('/v1/scripts/:id', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
@@ -292,6 +351,15 @@ export function registerScripts(
       status: script.status,
       sourceFormat: script.source_format,
       parserVersion: script.parser_version,
+      /**
+       * The parser running NOW, and whether this breakdown predates it.
+       *
+       * Sent on every script so the client never has to know a version number
+       * to ask the question. Without it a user sees a wrong breakdown, we ship
+       * a fix, and they never find out — which is precisely what happened.
+       */
+      currentParserVersion: PARSER_VERSION,
+      stale: isStale(script.parser_version),
       pageCount: script.page_count,
       sceneCount: script.scene_count,
       truncated: script.truncated,
@@ -315,7 +383,7 @@ export function registerScripts(
 
     const rows = await tx<ScriptListRow[]>`
       select id, filename, status, source_format, page_count, scene_count,
-             to_json(created_at)#>>'{}' as created_at
+             parser_version, to_json(created_at)#>>'{}' as created_at
       from scripts where project_id = ${projectId}::uuid
       order by created_at desc, id desc`;
     return {
@@ -327,6 +395,8 @@ export function registerScripts(
         pageCount: r.page_count,
         sceneCount: r.scene_count,
         uploadedAt: r.created_at,
+        parserVersion: r.parser_version,
+        stale: isStale(r.parser_version),
       })),
     };
   }));
@@ -448,6 +518,7 @@ interface ScriptListRow {
   id: string;
   filename: string | null;
   status: string;
+  parser_version: string;
   source_format: string;
   page_count: number | null;
   scene_count: number | null;
