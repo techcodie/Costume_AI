@@ -49,8 +49,13 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *        (outsideBodyTextBlock), plus the heading-column role. Changes
  *        boundaries on any script whose headings sit left of the action
  *        margin.
+ * 0.3.0: a character cue with no speech under it is a `super`, not a person.
+ *        Changes the ROSTER — on the script that prompted it, sixteen of
+ *        forty-six cast members were superimposed dates, name plates and shop
+ *        signs. Any stored breakdown of a script using on-screen text is wrong
+ *        until re-parsed.
  */
-export const PARSER_VERSION = '0.2.0';
+export const PARSER_VERSION = '0.3.0';
 
 /** Fraction of caseless lines above which the case heuristics are unreliable. */
 const CASELESS_WARN_RATIO = 0.2;
@@ -134,6 +139,7 @@ function countTypes(lines: ClassifiedLine[]): Record<ElementType, number> {
     slugline: 0,
     action: 0,
     character: 0,
+    super: 0,
     dialogue: 0,
     parenthetical: 0,
     transition: 0,

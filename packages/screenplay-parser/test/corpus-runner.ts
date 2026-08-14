@@ -170,6 +170,18 @@ export interface ExpectedDoc {
    */
   mustNotAppearInBody?: string[];
   /**
+   * Every line the parser must classify as `super` — on-screen text that is
+   * not spoken — compared as an exact SET, in no particular order.
+   *
+   * Asserted separately from the roster because the roster alone is too weak a
+   * guard. A change that merely stopped calling these lines characters would
+   * satisfy the cast list while destroying the distinction; they would land in
+   * action prose, and the scene panel would print a superimposed date as
+   * narration. The type is the thing being claimed, so the type is what is
+   * asserted.
+   */
+  expectedSupers?: string[];
+  /**
    * This fixture must FAIL to parse with this ParseError code. Used for
    * inputs where no useful result exists — an empty document, a scanned PDF.
    */
@@ -362,6 +374,7 @@ export type HardFailureKind =
   | 'page_break_evidence'
   | 'unresolvable_assertion'
   | 'body_contamination'
+  | 'super_classification'
   | 'not_identical'
   | 'expected_error_case'
   | 'expected_error';
@@ -694,6 +707,25 @@ export function scoreResult(
         kind: 'body_contamination',
         detail: `scene ${scene.index} (${JSON.stringify(scene.slug)}) has ${JSON.stringify(forbidden)} in its body`,
         ruleId: scene.boundaryRuleId,
+      });
+    }
+  }
+
+  // --- on-screen text that is not spoken -----------------------------------
+  if (expected.expectedSupers !== undefined) {
+    const want = [...new Set(expected.expectedSupers)].sort();
+    const have = [...new Set(
+      result.lines.filter((l) => l.type === 'super').map((l) => l.text),
+    )].sort();
+    if (want.join(' ') !== have.join(' ')) {
+      const missing = want.filter((t) => !have.includes(t));
+      const extra = have.filter((t) => !want.includes(t));
+      hardFailures.push({
+        kind: 'super_classification',
+        detail:
+          `super lines differ — ` +
+          `${missing.length > 0 ? `not classified as super: ${JSON.stringify(missing)}; ` : ''}` +
+          `${extra.length > 0 ? `wrongly classified as super: ${JSON.stringify(extra)}` : ''}`.trim(),
       });
     }
   }

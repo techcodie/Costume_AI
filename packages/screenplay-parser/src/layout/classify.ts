@@ -1,6 +1,7 @@
 import type { ClassifiedLine, ElementType, HeaderStyle, MarginProfile } from '../types.js';
 import { decideBoundary, type BoundaryDecision } from '../rules/registry.js';
 import type { MarginNumberInfo } from '../rules/types.js';
+import { isDisabled } from '../mutation.js';
 import { bucketOf, BUCKET_TOLERANCE } from './margins.js';
 
 /**
@@ -177,7 +178,69 @@ export function classifyLines(
     line.reason = signals.join(' + ');
   }
 
+  demoteCuesWithoutSpeech(lines);
+
   return { usedContentFallback: !useGeometry };
+}
+
+/**
+ * A character cue with nothing spoken under it is not a character cue.
+ *
+ * // A cue and the speech beneath it are ONE unit of screenplay format: the cue
+ * // exists solely to attribute the dialogue that follows. Text set at the
+ * // character margin with no speech under it is therefore not a person — it is
+ * // text that appears on screen: a superimposed date, a location card, a
+ * // chyron, a subtitle, a shop sign or a name plate read in shot.
+ *
+ * WHY THIS IS STRUCTURAL AND NOT A WORD LIST. The instinct on finding
+ * `OCTOBER 25, 1986` in a cast list is to reject things that look like dates.
+ * That fixes one document. The same script sets a taxi driver's name plate,
+ * a jeweller's shopfront and a production-company card in the same column, and
+ * a name plate reads EXACTLY like a character cue — it is a person's name in
+ * caps. No vocabulary can separate those, because the words are genuinely
+ * identical to a cue's words. What separates them is that nobody speaks.
+ *
+ * NON_SPLITTERS cannot do this job either, despite already holding SUPER and
+ * TITLE CARD: that list is consulted only for lines offered to the boundary
+ * rules, and only 'action' and 'unknown' lines are ever offered. A line at the
+ * character margin never reaches it.
+ *
+ * A PARENTHETICAL COUNTS AS SPEECH for this purpose. `NICKY` followed by
+ * `(silent, staring)` and nothing else is a real cue — a wryly belongs to a
+ * character and to nothing else, and that character is in the scene and needs
+ * a costume. A super never carries one.
+ */
+function demoteCuesWithoutSpeech(lines: ClassifiedLine[]): void {
+  if (isDisabled('classify:cue-nospeech')) return;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || line.type !== 'character') continue;
+
+    const next = nextBodyLine(lines, i);
+    if (next !== null && (next.type === 'dialogue' || next.type === 'parenthetical')) continue;
+
+    line.type = 'super';
+    line.confidence = 0.9;
+    line.reason = `${line.reason} + demoted:cue.nospeech.v1(next=${next?.type ?? 'end-of-document'})`;
+  }
+}
+
+/**
+ * The next line that is part of the script rather than the page.
+ *
+ * Page furniture is skipped rather than treated as an interruption: a cue at
+ * the foot of a page is followed by a page number and a `CONTINUED:` before
+ * its dialogue resumes, and treating that as "nothing spoken" would delete a
+ * real character at every page break.
+ */
+function nextBodyLine(lines: ClassifiedLine[], i: number): ClassifiedLine | null {
+  for (let j = i + 1; j < lines.length; j += 1) {
+    const line = lines[j];
+    if (!line) continue;
+    if (line.type === 'page_furniture' || line.type === 'title_page') continue;
+    return line;
+  }
+  return null;
 }
 
 function previousBodyLine(lines: ClassifiedLine[], i: number): ClassifiedLine | null {

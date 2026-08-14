@@ -28,6 +28,10 @@ import { formatEighths, SCENE_KIND_LABEL } from '../lib/format';
  */
 const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
   character: 'script__cue',
+  // Set apart from a cue DELIBERATELY, because on the page they are identical
+  // and that is the whole problem. A superimposed date rendered in cue styling
+  // reads as somebody about to speak.
+  super: 'script__super',
   parenthetical: 'script__paren',
   dialogue: 'script__dialogue',
   action: 'script__action',

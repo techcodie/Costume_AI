@@ -1,0 +1,67 @@
+{
+  "notes": "SIX LINES AT THE CHARACTER MARGIN THAT ARE NOT CHARACTERS. Anonymised from a real 85-page shooting script in which sixteen distinct phantom people reached the cast list — a third of the entire roster — every one of them on-screen text set in the cue column.\n\nWHAT IT COST. `OCTOBER 25, 1986` was reported as a speaking character. So were a taxi driver's name plate, a jeweller's shopfront and a production-company card. A phantom character is not a cosmetic error: somebody gets fitted for a scene they are not in, and the department finds out at the fitting.\n\nWHY A WORD LIST CANNOT FIX IT. The instinct on seeing a date in a cast list is to reject things shaped like dates. That fixes one document. A NAME PLATE READS EXACTLY LIKE A CUE — it is a person's name in capitals at the character margin — so no vocabulary can separate them, because the words are genuinely the same words. What separates them is that nobody speaks. A cue and the speech beneath it are one unit of screenplay format; the cue exists to attribute the dialogue. Nothing spoken under it, not a cue.\n\nNor could NON_SPLITTERS have done it, despite already holding SUPER and TITLE CARD: that list is consulted only for lines offered to the boundary rules, and only 'action' and 'unknown' lines are ever offered. A line in the character column never reaches it. The vocabulary existed and sat in a code path this bug could not enter.\n\nTHE SIX SHAPES, all of which occur in the source:\n  1. A superimposed DATE, introduced by action prose ('In a corner of the screen --') and followed by a scene heading. No keyword marks it.\n  2. and 3. A two-line NAME PLATE, read in shot. Two consecutive all-caps lines in the cue column, the first with a blank line above it and the second without. This is the shape a word list cannot touch.\n  4. and 5. A two-line SHOPFRONT SIGN in mixed case, proving the rule does not lean on capitalisation either.\n  6. An explicit SUPER: keyword mid-scene, which the same structural rule catches without the keyword being consulted at all. It is here to show the vocabulary is not what is doing the work.\n\nTHE FALSE NEGATIVE THIS FIXTURE ALSO GUARDS. OLD WOMAN is cued with a parenthetical and no dialogue — a silent beat, which real scripts write. She is a real person in the scene and needs a costume, so a parenthetical counts as speech for this rule. She appears in no other scene and speaks nowhere, so if the parenthetical exemption were dropped she would silently disappear from the roster and this fixture would fail. That is deliberate: the rule is a knife, and a fixture that only proves it cuts is half a fixture.\n\nEIGHTHS: not covered. Eighths is a sub-page measure and this source carries only enough furniture to fix page boundaries, not line height or page depth. Hand-guessing a value would certify arithmetic nobody checked, so the field is omitted and the runner skips it.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "expectedSupers": [
+    "NOVEMBER 3, 1991",
+    "DRAGUTIN",
+    "MILOSAVLJEVIC",
+    "Gold Bought and Sold",
+    "No Questions Ever Asked",
+    "SUPER: \"THREE MONTHS EARLIER\""
+  ],
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. PAWNBROKER'S - DAY",
+      "intExt": "INT",
+      "location": "PAWNBROKER'S",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "printedPageStart": "12",
+      "printedPageEnd": "12",
+      "characters": ["VESNA"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. TRAM - DAY",
+      "intExt": "INT",
+      "location": "TRAM",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 1,
+      "pageEnd": 2,
+      "printedPageStart": "12",
+      "printedPageEnd": "13",
+      "characters": [
+        "VESNA",
+        "DRIVER",
+        { "name": "OLD WOMAN", "speaking": false, "physicallyPresent": true }
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. PAWNBROKER'S - NIGHT",
+      "intExt": "INT",
+      "location": "PAWNBROKER'S",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "pageStart": 2,
+      "pageEnd": 2,
+      "printedPageStart": "13",
+      "printedPageEnd": "13",
+      "characters": ["VESNA"]
+    }
+  ],
+  "mustNotSplitOn": ["CONTINUED:", "(CONTINUED)", "VESNA (CONT'D)"],
+  "mustNotAppearInBody": ["(CONTINUED)", "CONTINUED:"]
+}

@@ -67,7 +67,17 @@ export interface SceneCharacter {
  * in a component would be exactly the instinct this product refuses.
  */
 export interface BodyElement {
-  type: 'action' | 'character' | 'dialogue' | 'parenthetical' | 'transition' | 'shot' | 'unknown';
+  /**
+   * `super` is on-screen text that nobody speaks — a superimposed date, a
+   * location card, a chyron, a sign or a name plate read in shot. It is set at
+   * the character margin in all caps and is therefore typographically
+   * identical to a cue; the parser separates them by whether anything is
+   * spoken underneath. Rendering it as a cue would put a person who does not
+   * exist on the breakdown.
+   */
+  type:
+    | 'action' | 'character' | 'super' | 'dialogue' | 'parenthetical'
+    | 'transition' | 'shot' | 'unknown';
   text: string;
 }
 

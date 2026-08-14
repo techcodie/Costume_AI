@@ -117,6 +117,13 @@ const CLEANUP_MUTATIONS: Mutation[] = [
     label: 'title-page detection',
     expectation: 'the title block becomes action, and may become scene one',
   },
+  {
+    id: 'classify:cue-nospeech',
+    label: 'classify: a cue with no speech under it is a super, not a character',
+    expectation:
+      'superimposed dates, location cards and name plates set at the character margin ' +
+      'are added to the cast, so a scene is costumed for people who do not exist',
+  },
 ];
 
 const GATE_MUTATIONS: Mutation[] = [
