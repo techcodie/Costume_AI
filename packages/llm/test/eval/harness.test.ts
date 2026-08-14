@@ -915,9 +915,40 @@ describe('cost guards', () => {
      * the number PRINTED to a user is the wider ±15% band. Conflating the two
      * would advertise a confidence nobody has earned.
      */
-    const recorded = JSON.parse(
-      await readFile(new URL('./results/openrouter.json', import.meta.url), 'utf8'),
-    ) as { tokensPerScene: number; meta: { batchSize: number } };
+    /**
+     * A MISSING CALIBRATION SOURCE IS A BROKEN REPO, NOT A SKIP.
+     *
+     * The distinction matters and this file already draws it once: an absent
+     * REAL COHORT is legitimate — gitignored under NDA, absent in CI — and is
+     * announced as reduced coverage. An absent CALIBRATION SOURCE is different
+     * in kind. CHARS_PER_TOKEN was derived from that file; without it the
+     * constant has no provenance, every cost projection rests on a number
+     * nobody can trace, and the test that exists to catch drift would quietly
+     * stop running.
+     *
+     * The file is named after a provider that no longer exists anywhere else in
+     * this tree, so it looks like leftovers and is a deletion waiting to
+     * happen. This is the thing that notices. It fails LOUDLY with what the
+     * file was for, rather than skipping.
+     */
+    const source = new URL('./results/openrouter.json', import.meta.url);
+    let raw: string;
+    try {
+      raw = await readFile(source, 'utf8');
+    } catch {
+      throw new Error(
+        '\n  THE TOKEN ESTIMATOR HAS LOST ITS CALIBRATION SOURCE.\n\n' +
+          '  missing: test/eval/results/openrouter.json\n\n' +
+          '  That file is a recorded measurement of a real 81-scene run and is what\n' +
+          '  CHARS_PER_TOKEN in src/estimate.ts was derived from. Every --dry-run cost\n' +
+          '  projection rests on it. It is named after a provider that was removed from\n' +
+          '  this repo, which makes it look like leftovers — it is not, and it carries a\n' +
+          '  _DO_NOT_DELETE header saying so.\n\n' +
+          '  Restore it from git history. Do NOT delete this test to make the build\n' +
+          '  green: that trades a broken constant for a silent one.\n',
+      );
+    }
+    const recorded = JSON.parse(raw) as { tokensPerScene: number; meta: { batchSize: number } };
     expect(recorded.tokensPerScene).toBeGreaterThan(0);
 
     const { scenes, realPresent } = await loadEvalSet();

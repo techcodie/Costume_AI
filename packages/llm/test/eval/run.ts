@@ -176,6 +176,23 @@ export function promptCharsFor(
   return { chars, calls };
 }
 
+/**
+ * Apply `--limit`, and say so.
+ *
+ * Truncation that is not announced is the same defect as a silent skip: the
+ * report looks like a full run and is not. Printed to stderr so it appears
+ * even when stdout is redirected into a results file.
+ */
+function applyLimit<T>(scenes: T[], limit: number | null): T[] {
+  if (limit === null || limit >= scenes.length) return scenes;
+  process.stderr.write(
+    `\n⚠ --limit ${limit}: running ${limit} of ${scenes.length} scenes.\n` +
+      '  Scores from a limited run are NOT comparable with a full one — the cohort\n' +
+      '  mix is different, and mood classes may be absent entirely.\n\n',
+  );
+  return scenes.slice(0, limit);
+}
+
 export function validateSchema(value: Partial<CostumeExtraction>): string[] {
   const errors: string[] = [];
   const arrayOfStrings = (v: unknown, name: string): void => {
@@ -1150,6 +1167,20 @@ export async function runCli(argv: string[]): Promise<number> {
   let model: string | undefined;
   let sideBySide = false;
   let dryRun = false;
+  /**
+   * Run only the first N scenes.
+   *
+   * A COST CONTROL, not a convenience. The first call against a new provider
+   * should be small enough that being wrong about it is free — proving the
+   * usage plumbing, the ledger and the ceiling on eight scenes costs a tenth of
+   * a cent, and the same mistakes discovered on eighty-two cost the same tenth
+   * of a cent plus the confidence that the numbers meant anything.
+   *
+   * Scores from a limited run are NOT comparable with a full one and the report
+   * says so, because a partial eval that looks complete is the failure this
+   * harness refuses everywhere else.
+   */
+  let limit: number | null = null;
   let maxCostUsd = DEFAULT_MAX_COST_USD;
   let batchSize = 8;
   let promptVersion: PromptVersion = PROMPT_VERSION;
@@ -1183,6 +1214,13 @@ export async function runCli(argv: string[]): Promise<number> {
       promptVersion = value as PromptVersion;
     } else if (arg === '--compare') {
       sideBySide = true;
+    } else if (arg === '--limit') {
+      const value = Number(argv[++i]);
+      if (!Number.isInteger(value) || value < 1) {
+        process.stderr.write('--limit must be a positive integer\n');
+        return 1;
+      }
+      limit = value;
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--max-cost') {
@@ -1231,7 +1269,8 @@ export async function runCli(argv: string[]): Promise<number> {
       );
       return 1;
     }
-    const { scenes } = await loadEvalSet();
+    const { scenes: allScenes } = await loadEvalSet();
+    const scenes = applyLimit(allScenes, limit);
     const provider = getProvider(providerName);
     const chosen = provider.modelFor({ promptVersion, batchSize, ...(model ? { model } : {}) });
     const price = PRICES[chosen as OpenAiModel];
@@ -1306,7 +1345,8 @@ export async function runCli(argv: string[]): Promise<number> {
   // one's ceiling check. Same reasoning as the pacing clock.
   resetUsage();
   try {
-    const { scenes } = await loadEvalSet();
+    const { scenes: allScenes } = await loadEvalSet();
+    const scenes = applyLimit(allScenes, limit);
     sceneCount = scenes.length;
     // Same helper the dry-run projects from, so the estimator error below
     // compares like with like.

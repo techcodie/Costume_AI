@@ -1,4 +1,10 @@
 {
+  "_DO_NOT_DELETE": "LOAD-BEARING. This file is a RECORDED MEASUREMENT of a real run and is also the calibration source for CHARS_PER_TOKEN in src/estimate.ts. It is named after a provider that no longer exists anywhere else in this repo, which makes it look like leftovers. It is not. Deleting it breaks the token estimator that --dry-run and every cost projection depend on.",
+  "_READ_BY": [
+    "src/estimate.ts \u2014 CHARS_PER_TOKEN is derived from this run (see its header for the arithmetic)",
+    "test/eval/harness.test.ts \u2014 asserts the estimator stays within 5% of it, and HARD-FAILS if this file is gone"
+  ],
+  "_WHY_THE_PROVIDER_IS_GONE": "OpenRouter was removed in favour of OpenAI. The measurement survives the vendor because token COUNTS are a property of our prompt and our scenes, not of whoever served them. The numbers below were produced by a run that actually executed and must not be rewritten.",
   "meta": {
     "provider": "openrouter",
     "model": "nvidia/nemotron-3-ultra-550b-a55b",
