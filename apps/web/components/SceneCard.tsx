@@ -18,13 +18,25 @@ import {
 } from '../lib/format';
 
 export function SceneCard({
-  scene, selected, onSelect,
+  scene, selected, onSelect, showNumbers,
 }: {
   scene: Scene;
   selected: boolean;
   onSelect: () => void;
+  /**
+   * Does this SCRIPT number its scenes at all?
+   *
+   * "no scene no." repeated on 84 cards is noise — it says the same thing 84
+   * times about the document, not about the scene. When the script numbers
+   * nothing, the format strip says so once and this line disappears. When SOME
+   * scenes are numbered, it stays per card, because then a missing number is
+   * information about that scene.
+   */
+  showNumbers: boolean;
 }): React.ReactElement {
-  if (scene.omitted) return <OmittedCard scene={scene} selected={selected} onSelect={onSelect} />;
+  if (scene.omitted) {
+    return <OmittedCard scene={scene} selected={selected} onSelect={onSelect} />;
+  }
 
   const setting = formatSetting(scene);
   const time = formatTimeOfDay(scene);
@@ -44,10 +56,14 @@ export function SceneCard({
       <header className="scene-card__top">
         {/* AS PRINTED. 47, 47A. Never invented, never renumbered — the sequence
             is locked at the shooting schedule and every department references
-            it. A spec script has none, and says so rather than inventing one. */}
-        <span className="scene-card__number" data-testid="scene-number">
-          {scene.displayNumber ?? <span className="scene-card__unnumbered">no scene no.</span>}
-        </span>
+            it. */}
+        {showNumbers ? (
+          <span className="scene-card__number" data-testid="scene-number">
+            {scene.displayNumber ?? <span className="scene-card__unnumbered">no number</span>}
+          </span>
+        ) : (
+          <span className="scene-card__index" data-testid="scene-number">#{scene.index + 1}</span>
+        )}
         {scene.revisionMarked ? (
           <span className="scene-card__revision" title="A line in this scene carries a revision mark">
             ✳
@@ -57,15 +73,23 @@ export function SceneCard({
 
       <h3 className="scene-card__slug" data-testid="scene-slug" title={scene.slug}>{scene.slug}</h3>
 
+      {/* The KIND only. The other locations an intercut plays at are a
+          scheduling fact and they belong in the panel, spelled out — on a 178px
+          card the full heading wrapped to four lines and swallowed the summary
+          it was meant to annotate. A card is a summary; the panel is the
+          document. The count is kept here so the card still says there is more
+          to read. */}
       {kind !== undefined ? (
-        <div className="scene-card__kind" data-testid="scene-kind">
+        <div className="scene-card__kind" data-testid="scene-kind" title={
+          scene.intercutWith.length > 0
+            ? `Also plays at ${scene.intercutWith.join(' and ')}`
+            : undefined
+        }>
           {kind}
-          {/* An intercut's characters are NOT all at the heading's location.
-              Reporting Viktoria as "in the war room" when she is speaking from
-              a submarine sends the AD a location-character pairing that is
-              simply false, so the other locations are named. */}
           {scene.sceneKind === 'intercut' && scene.intercutWith.length > 0 ? (
-            <span className="scene-card__intercut"> ↔ {scene.intercutWith.join(' · ')}</span>
+            <span className="scene-card__intercut">
+              {' '}↔ {scene.intercutWith.length}
+            </span>
           ) : null}
         </div>
       ) : null}

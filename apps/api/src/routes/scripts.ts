@@ -36,7 +36,11 @@ function sceneColumns(tx: OrgTx) {
   s.time_of_day, s.time_of_day_raw, s.time_of_day_inherited,
   s.page_start, s.page_end, s.printed_page_start, s.printed_page_end,
   s.eighths, s.eighths_source, s.omitted, s.scene_kind, s.intercut_with,
-  s.revision_marked, s.boundary_rule_id,
+  s.revision_marked, s.boundary_rule_id, s.location_parts,
+  -- The scene TEXT and the parser's classification of it. The detail panel is
+  -- where a costume director actually reads the scene, and until it existed
+  -- there was nowhere to do that at all.
+  s.body, s.body_elements,
   (select coalesce(json_agg(json_build_object(
        'cue', sc.cue, 'speaking', sc.speaking,
        'physicallyPresent', sc.physically_present, 'extensions', sc.extensions
@@ -348,6 +352,11 @@ export function registerScripts(
         slug: s.slug,
         intExt: s.int_ext,
         location: s.location,
+        // EVERY segment, not just the first. Grouping every scene at STATE
+        // HOSPITAL is how a breakdown is scheduled, and a rejoined
+        // "ADMINISTRATION - THIRD FLOOR" cannot be re-split — a segment is free
+        // to contain a hyphen of its own.
+        locationParts: s.location_parts ?? [],
         timeOfDay: s.time_of_day,
         // Exactly as printed. "MAGIC HOUR" is a costume decision in a way
         // "DUSK" is not, and normalisation is lossy in precisely that way.
@@ -371,6 +380,8 @@ export function registerScripts(
         // Speaking vs physically present: a (V.O.) character needs no costume,
         // and a flat count cannot say so.
         characters: s.characters ?? [],
+        body: s.body,
+        bodyElements: s.body_elements ?? [],
         // Null for every scene today. Nothing has analysed anything.
         moodTag: s.mood_tag,
         moodLabel: s.mood_label,
@@ -448,6 +459,9 @@ interface SceneRow {
   intercut_with: string[] | null;
   revision_marked: boolean;
   boundary_rule_id: string;
+  location_parts: string[] | null;
+  body: string;
+  body_elements: { type: string; text: string }[] | null;
   characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];
   mood_tag: string | null;
   mood_label: string | null;

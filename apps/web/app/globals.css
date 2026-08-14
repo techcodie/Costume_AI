@@ -349,6 +349,7 @@ html, body {
   font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
   color: var(--on-accent); background: var(--ink-secondary);
   padding: 1px 5px; border-radius: var(--radius-sharp); align-self: flex-start;
+  white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 }
 .scene-card__intercut { color: #d9c9b4; }
 
@@ -427,3 +428,140 @@ html, body {
   color: #7a4f0c; white-space: nowrap;
 }
 .dev-banner span { font-size: var(--size-meta); line-height: 1.6; color: #6b4a17; max-width: 80ch; }
+
+/* ── scene detail panel ─────────────────────────────────────────────────
+ * Where the prototype's video plate was. The script itself is the primary
+ * content here, not a footnote — it is what a costume director infers from. */
+
+.panel-scene {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent); border-radius: var(--radius);
+  padding: var(--space-2xl) var(--space-3xl); margin-top: var(--space-2xl);
+}
+.panel-scene__head {
+  display: flex; align-items: baseline; gap: var(--space-xl);
+  border-bottom: 1px solid var(--rule); padding-bottom: var(--space-lg);
+}
+.panel-scene__ident { display: flex; align-items: baseline; gap: var(--space-lg); min-width: 0; }
+.panel-scene__number {
+  font-family: var(--font-mono); font-weight: 700; font-size: var(--size-title);
+  color: var(--accent); font-variant-numeric: tabular-nums;
+}
+.panel-scene__number em { font-style: normal; font-size: var(--size-meta); color: var(--ink-tertiary); }
+.panel-scene__slug {
+  font-family: var(--font-serif); font-size: var(--size-h2); margin: 0; color: var(--ink);
+  letter-spacing: -.2px;
+}
+.panel-scene__flags { margin-left: auto; display: flex; gap: var(--space-md); flex-wrap: wrap; }
+.flag {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  padding: 2px 7px; border-radius: var(--radius-sharp);
+}
+.flag--omitted { background: var(--inset); color: var(--ink-tertiary); border: 1px solid var(--rule); }
+.flag--revision { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid rgba(143,53,32,.3); }
+.flag--kind { background: var(--ink-secondary); color: var(--on-accent); }
+
+.panel-scene__intercut {
+  margin: var(--space-lg) 0 0; padding: var(--space-lg) var(--space-xl);
+  background: var(--inset); border-left: 3px solid var(--ink-secondary);
+  border-radius: var(--radius); font-size: var(--size-body-lg); line-height: 1.6;
+}
+
+.panel-scene__grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--space-3xl); margin-top: var(--space-xl); align-items: start;
+}
+@media (max-width: 1100px) { .panel-scene__grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* The three type treatments from the prototype's hover overlay, reused. They
+   are how a screenplay reads on paper, which is why the distinction is legible
+   without a legend. */
+.panel-scene__script {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-2xl) var(--space-3xl); max-height: 620px; overflow-y: auto;
+}
+.script__cue {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  color: var(--accent); font-weight: 600; margin: var(--space-lg) 0 0;
+}
+.script__paren {
+  font-size: var(--size-meta); color: var(--ink-body); font-style: italic;
+  margin: var(--space-xs) 0 0; padding-left: var(--space-xl);
+}
+.script__dialogue {
+  font-family: var(--font-serif); font-size: var(--size-body-lg); line-height: 1.5;
+  color: var(--ink); margin: var(--space-xs) 0 0; padding-left: var(--space-xl); max-width: 46ch;
+}
+.script__action {
+  font-size: var(--size-body-lg); line-height: 1.55; color: var(--ink-body);
+  margin: var(--space-lg) 0 0; max-width: 66ch;
+}
+.script__transition, .script__shot {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  color: var(--ink-tertiary); margin: var(--space-lg) 0 0; text-align: right;
+}
+.panel-scene__nobody { font-size: var(--size-body-lg); color: var(--ink-tertiary); font-style: italic; margin: 0; }
+
+.panel-scene__facts { display: flex; flex-direction: column; gap: var(--space-xl); }
+.factblock { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
+.factblock__title {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .75px;
+  text-transform: uppercase; color: var(--ink-tertiary); margin: 0 0 var(--space-lg);
+}
+.factrow { display: flex; gap: var(--space-lg); align-items: baseline; margin-bottom: var(--space-md); }
+.factrow__label {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  flex: 0 0 96px;
+}
+.factrow__value { font-size: var(--size-body); color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.factrow__value .sep { color: var(--rule-faint); }
+.asprinted { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.asource { margin-left: var(--space-md); font-family: var(--font-mono); font-size: var(--size-micro); }
+.asource.is-measured { color: var(--good-ink); }
+.asource.is-estimated { color: var(--warn-ink); }
+
+.panel-scene__note {
+  font-size: var(--size-meta); line-height: 1.6; color: var(--ink-tertiary);
+  margin: var(--space-md) 0 0; max-width: 46ch;
+}
+
+.cast { list-style: none; margin: 0; padding: 0; }
+.cast__row {
+  display: grid; grid-template-columns: 1fr auto; gap: var(--space-sm) var(--space-md);
+  padding: var(--space-md) 0; border-bottom: 1px dotted var(--rule);
+  align-items: baseline;
+}
+.cast__cue { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink); font-weight: 600; }
+.cast__ext { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent); }
+.cast__state { font-size: var(--size-micro); color: var(--ink-tertiary); grid-column: 1; }
+.cast__lines { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.cast__row.is-voice .cast__cue { color: var(--ink-tertiary); }
+.cast__row.is-voice .cast__state { color: var(--warn-ink); }
+
+.panel-scene__mood { font-family: var(--font-mono); font-size: var(--size-meta); margin: 0; letter-spacing: .5px; }
+.panel-scene__mood.is-empty { color: var(--rule-faint); font-style: italic; }
+
+.panel-scene__diagnostics {
+  margin-top: var(--space-2xl); border-top: 1px solid var(--rule); padding-top: var(--space-lg);
+}
+.panel-scene__diagnostics summary {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  color: var(--ink-tertiary); cursor: pointer;
+}
+.panel-scene__diagnostics dl { margin: var(--space-lg) 0 0; }
+.panel-scene__diagnostics dl > div { display: flex; gap: var(--space-lg); margin-bottom: var(--space-sm); }
+.panel-scene__diagnostics dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); flex: 0 0 140px;
+}
+.panel-scene__diagnostics dd {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body);
+}
+
+.scene-card__index {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.profile-strip__nonumbers {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  border-left: 1px solid var(--rule); padding-left: var(--space-lg);
+}
