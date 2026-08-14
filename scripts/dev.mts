@@ -274,13 +274,6 @@ async function main(): Promise<void> {
   };
 
   step('starting the API and the web app');
-  process.stdout.write(
-    `\n  ${bold(`http://localhost:${WEB_PORT}`)}  ${dim('← open this')}\n` +
-    `  ${dim(`API   http://localhost:${API_PORT}`)}\n` +
-    `  ${dim(`MinIO console http://localhost:${MINIO_CONSOLE_PORT}  (costume / costume-secret)`)}\n\n` +
-    `  ${dim('Signed in automatically as')} ${DEV.email} ${dim('via the development login shim.')}\n` +
-    `  ${dim('Ctrl-C stops both servers; the containers keep running.')}\n\n`,
-  );
 
   const api = spawn('pnpm', ['--filter', '@costume/api', 'exec', 'tsx', 'watch', 'src/server.ts'], {
     cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...shared },
@@ -290,13 +283,111 @@ async function main(): Promise<void> {
     env: { ...process.env, ...shared, PORT: WEB_PORT },
   });
 
+  /**
+   * WHY THIS EXISTS.
+   *
+   * The URL used to be printed here, immediately, before either server was
+   * listening. That produced the one failure this whole script is supposed to
+   * prevent: a browser tab showing nothing, and no way to tell "still
+   * compiling" from "died" from "was never started".
+   *
+   * Next takes several seconds to compile on a cold start, so even in the
+   * SUCCESS case the printed URL was a lie for a while. Now nothing is printed
+   * until both servers actually answer, and if they never do, the reason is
+   * named instead of the address.
+   */
+  const listening = async (url: string): Promise<boolean> => {
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  let exited: { who: string; code: number | null } | null = null;
+  const watchExit = (who: string) => (code: number | null) => {
+    exited ??= { who, code };
+  };
+  api.on('exit', watchExit('The API'));
+  web.on('exit', watchExit('The web app'));
+
+  const deadline = Date.now() + 90_000;
+  let apiUp = false;
+  let webUp = false;
+  while (Date.now() < deadline && exited === null && !(apiUp && webUp)) {
+    if (!apiUp) apiUp = await listening(`http://localhost:${API_PORT}/health`);
+    if (!webUp) webUp = await listening(`http://localhost:${WEB_PORT}/scene`);
+    if (apiUp && webUp) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+
+  if (exited !== null) {
+    // One of them died during startup. Its own output is above; what is added
+    // here is which one, and that nothing is listening as a result.
+    fail(`${exited.who} exited during startup (code ${exited.code ?? 'unknown'})`, [
+      'Its output is above. Neither server is listening now — the other was stopped',
+      'so you are not left with half a stack, which is a worse place to debug from.',
+      '',
+      'The containers are still running and still hold your data. Fix the cause and',
+      're-run; nothing needs resetting.',
+    ]);
+  }
+  if (!apiUp || !webUp) {
+    const which = !apiUp && !webUp ? 'Neither server' : !apiUp ? 'The API' : 'The web app';
+    fail(`${which} started but never answered`, [
+      `Waited 90 seconds. API ${apiUp ? 'ok' : `silent on ${API_PORT}`}, ` +
+        `web ${webUp ? 'ok' : `silent on ${WEB_PORT}`}.`,
+      '',
+      'That is well past a cold compile, so something is wedged rather than slow.',
+      'The output above is from the servers themselves and is the place to look.',
+    ]);
+  }
+
+  /**
+   * Printed only once both servers have ANSWERED a request. The address is now
+   * a fact rather than an intention.
+   */
+  process.stdout.write(
+    `\n  ${bold('READY')}  ${dim('— both servers answered')}\n\n` +
+    `  ${bold(`http://localhost:${WEB_PORT}`)}  ${dim('← open this')}\n` +
+    `  ${dim(`API   http://localhost:${API_PORT}`)}\n` +
+    `  ${dim(`MinIO console http://localhost:${MINIO_CONSOLE_PORT}  (costume / costume-secret)`)}\n\n` +
+    `  ${dim('Click "Sign in as the development user" —')} ${DEV.email}\n` +
+    `  ${dim('Ctrl-C stops both servers. The containers keep running and keep your data.')}\n\n` +
+    `  ${dim('THIS TERMINAL MUST STAY OPEN. Closing it stops the servers, and the')}\n` +
+    `  ${dim('browser will then show "connection refused" rather than an error page.')}\n\n`,
+  );
+
   const stop = () => { api.kill('SIGTERM'); web.kill('SIGTERM'); };
-  process.on('SIGINT', () => { stop(); process.exit(0); });
+  process.on('SIGINT', () => {
+    process.stdout.write(`\n${dim('Stopped. Containers still running — `docker compose down` to stop those too.')}\n`);
+    stop();
+    process.exit(0);
+  });
   process.on('SIGTERM', () => { stop(); process.exit(0); });
-  // If either dies, take the other with it — a half-running stack is a worse
-  // debugging position than a stopped one.
-  api.on('exit', (code) => { web.kill('SIGTERM'); process.exit(code ?? 1); });
-  web.on('exit', (code) => { api.kill('SIGTERM'); process.exit(code ?? 1); });
+
+  /**
+   * If either dies AFTER startup, say so loudly and take the other with it.
+   *
+   * Previously this exited silently, so a server that fell over mid-session
+   * left a terminal that looked idle and a browser that had stopped working,
+   * with nothing connecting the two.
+   */
+  const died = (who: string) => (code: number | null) => {
+    process.stderr.write(
+      `\n${red(`✖ ${who} stopped (code ${code ?? 'unknown'})`)}\n\n` +
+      `  Both servers are now down, so http://localhost:${WEB_PORT} will refuse\n` +
+      `  connections. The reason is in the output above.\n\n` +
+      `  The containers are untouched. Re-run \`pnpm dev\` when you have fixed it.\n\n`,
+    );
+    stop();
+    process.exit(code ?? 1);
+  };
+  api.removeAllListeners('exit');
+  web.removeAllListeners('exit');
+  api.on('exit', died('The API'));
+  web.on('exit', died('The web app'));
 }
 
 await main();

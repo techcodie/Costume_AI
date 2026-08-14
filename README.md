@@ -25,6 +25,12 @@ the browser will be allowed to upload to it, and starts both servers. It is one
 command because a five-step README is where the third step gets skipped — and
 the skipped step is always the one whose absence produces a confusing error.
 
+**Leave the terminal open.** It prints `READY` once both servers have actually
+answered a request — not before, so the address is a fact rather than an
+intention. Ctrl-C or closing the window stops both servers, and the browser will
+then say *connection refused* rather than showing an error page. The containers
+keep running and keep your data.
+
 Every failure names itself. Docker not running, a port already taken, a database
 that will not answer: each has its own message saying what is wrong and what to
 run. None of them is a stack trace.
