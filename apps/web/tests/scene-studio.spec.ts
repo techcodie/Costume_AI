@@ -547,3 +547,81 @@ test.describe('the scene detail panel', () => {
     for (const n of numbers) expect(n).not.toMatch(/no scene no\./);
   });
 });
+
+test.describe('scenes are scoped to a SCRIPT, not a project', () => {
+  /**
+   * The bug this pins: a second upload showed 85 scenes — 84 from the first
+   * script plus 1 from the second — while the header read "1 scenes" from the
+   * script row. A project holds every draft ever uploaded, so "the project's
+   * scenes" is not a question with a correct answer.
+   */
+  test('two scripts in one project each show only their own scenes', async ({ page, context }) => {
+    const org = await seedOrg('drafts');
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    const first = await expectation('pdf-standard');
+    await expect(page.getByTestId('scene-count')).toHaveText(`${first.scenes.length} scenes`);
+    const firstName = await page.getByTestId('current-draft').innerText();
+
+    // Draft two, into the SAME project.
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-numbered.pdf'));
+    await expect(page.getByTestId('current-draft')).not.toHaveText(firstName, { timeout: 60_000 });
+    const second = await expectation('pdf-numbered');
+    await expect(page.getByTestId('scene-count')).toHaveText(`${second.scenes.length} scenes`);
+
+    // And emphatically NOT the sum, which is what the bug produced.
+    const total = Number(await page.getByTestId('scene-strip').getAttribute('data-total'));
+    expect(total).toBe(second.scenes.length);
+    expect(total).not.toBe(first.scenes.length + second.scenes.length);
+  });
+
+  test('the header count and the contact-sheet count ALWAYS agree', async ({ page, context }) => {
+    // Read from different places — the script row and the loaded scenes — so
+    // the equality is a real invariant, not a tautology. Their DISAGREEMENT is
+    // what exposed the bug, which makes it worth asserting permanently.
+    const org = await seedOrg('agree');
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    for (const fixture of ['pdf-standard.pdf', 'pdf-numbered.pdf', 'pdf-shooting-script.pdf']) {
+      await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
+      await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('current-draft')).toContainText(fixture, { timeout: 60_000 });
+
+      const strip = await page.getByTestId('profile-strip').innerText();
+      const header = Number(/(\d+) scenes/.exec(strip)?.[1]);
+      const sheet = Number(/(\d+) scenes/.exec(await page.getByTestId('scene-count').innerText())?.[1]);
+      expect(header, `${fixture}: header ${header}, contact sheet ${sheet}`).toBe(sheet);
+    }
+  });
+
+  test('an older draft is kept and can be returned to', async ({ page, context }) => {
+    // A revision IS a new script and the old one stays — the department has
+    // already marked the old one up. Nothing is deleted or overwritten.
+    const org = await seedOrg('keep');
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    const firstCount = await page.getByTestId('scene-count').innerText();
+
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-numbered.pdf'));
+    await expect(page.getByTestId('draft-select')).toBeVisible({ timeout: 60_000 });
+    expect(await page.getByTestId('scene-count').innerText()).not.toBe(firstCount);
+
+    const options = await page.getByTestId('draft-select').locator('option').allInnerTexts();
+    expect(options.length).toBe(2);
+    expect(options[0]).toContain('pdf-numbered.pdf');
+
+    // Back to the first. Its scenes are still there.
+    const older = await page.getByTestId('draft-select').locator('option').nth(1)
+      .getAttribute('value');
+    await page.getByTestId('draft-select').selectOption(older ?? '');
+    await expect(page.getByTestId('scene-count')).toHaveText(firstCount, { timeout: 30_000 });
+    await expect(page.getByTestId('current-draft')).toContainText('pdf-standard.pdf');
+  });
+});

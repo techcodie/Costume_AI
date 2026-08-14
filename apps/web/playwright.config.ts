@@ -64,7 +64,13 @@ export default defineConfig({
        * cache makes the rebuild cheap, and it guarantees the suite tests a
        * production build rather than whatever was last written.
        */
-      command: 'pnpm build && pnpm start',
+      // `rm -rf .next/types` first. Next generates a typed-route file per
+      // route handler and does NOT remove them when a route is deleted, so
+      // renaming app/api/scenes to app/api/drafts left a types file pointing at
+      // a module that no longer existed. The build succeeded and every page
+      // 500'd with "Internal Server Error" — the second time a stale .next has
+      // produced a failure that looks like broken code and is not.
+      command: 'rm -rf .next/types && pnpm build && pnpm start',
       port: 3000,
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,

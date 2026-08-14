@@ -191,7 +191,7 @@ describe('end to end: a PDF fixture becomes a breakdown', () => {
 
     const scenes = await app.inject({
       method: 'GET',
-      url: `/v1/projects/${ids.projectA}/scenes?limit=200`,
+      url: `/v1/scripts/${body.scriptId}/scenes?limit=200`,
       headers: auth(ids.alice, ORG_A),
     });
     expect(scenes.statusCode).toBe(200);
@@ -514,28 +514,43 @@ describe('org isolation holds on every new endpoint', () => {
     expect(theirs.statusCode).toBe(404);
   }, 60_000);
 
-  it("org B sees none of org A's scenes, on its own project or A's", async () => {
-    const ownProject = await app.inject({
-      method: 'GET', url: `/v1/projects/${ids.projectB}/scenes`, headers: auth(ids.bob, ORG_B),
+  it("org B sees none of org A's scripts, on its own project or A's", async () => {
+    const own = await app.inject({
+      method: 'GET', url: `/v1/projects/${ids.projectB}/scripts`, headers: auth(ids.bob, ORG_B),
     });
-    expect(ownProject.statusCode).toBe(200);
-    expect(ownProject.json().scenes).toEqual([]);
+    expect(own.statusCode).toBe(200);
+    expect(own.json().scripts).toEqual([]);
 
     // Naming org A's project id explicitly. The policy, not a hand-written
     // filter, is what returns nothing.
-    const otherProject = await app.inject({
-      method: 'GET', url: `/v1/projects/${ids.projectA}/scenes`, headers: auth(ids.bob, ORG_B),
+    const other = await app.inject({
+      method: 'GET', url: `/v1/projects/${ids.projectA}/scripts`, headers: auth(ids.bob, ORG_B),
     });
-    expect(otherProject.statusCode).toBe(200);
-    expect(otherProject.json().scenes).toEqual([]);
+    expect(other.statusCode).toBe(200);
+    expect(other.json().scripts).toEqual([]);
+  });
+
+  it('there is NO endpoint that returns scenes across scripts', async () => {
+    // The bug: a project holds every draft ever uploaded, so asking it for
+    // "its scenes" returned the union — 84 from one script plus 1 from the
+    // next. The fix is not a filter on that route; it is that the route does
+    // not exist, so the question cannot be asked.
+    const gone = await app.inject({
+      method: 'GET', url: `/v1/projects/${ids.projectA}/scenes`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(gone.statusCode).toBe(404);
   });
 
   it('scenes paginate by cursor without crossing the boundary', async () => {
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/projects/${ids.projectA}/scripts`, headers: auth(ids.alice, ORG_A),
+    });
+    const pagedScriptId = listed.json().scripts[0].id as string;
     const seen: string[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 40; page += 1) {
       const suffix: string = cursor === null ? '' : `&cursor=${cursor}`;
-      const url = `/v1/projects/${ids.projectA}/scenes?limit=3${suffix}`;
+      const url = `/v1/scripts/${pagedScriptId}/scenes?limit=3${suffix}`;
       const response = await app.inject({ method: 'GET', url, headers: auth(ids.alice, ORG_A) });
       expect(response.statusCode).toBe(200);
       const body = response.json();

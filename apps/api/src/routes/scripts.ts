@@ -303,12 +303,54 @@ export function registerScripts(
     };
   }));
 
-  /** GET /v1/projects/:id/scenes — cursor-paginated, same discipline as projects. */
-  app.get('/v1/projects/:id/scenes', orgRoute(async ({ tx, request, reply }) => {
+  /**
+   * GET /v1/projects/:id/scripts — the drafts in this project, newest first.
+   *
+   * Multiple scripts per project is the NORMAL case: a revision is a new
+   * script, and the old draft stays. This is what makes that navigable.
+   */
+  app.get('/v1/projects/:id/scripts', orgRoute(async ({ tx, request, reply }) => {
     const projectId = (request.params as { id: string }).id;
     if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
 
-    const query = request.query as { cursor?: string; limit?: string; scriptId?: string };
+    const rows = await tx<ScriptListRow[]>`
+      select id, filename, status, source_format, page_count, scene_count,
+             to_json(created_at)#>>'{}' as created_at
+      from scripts where project_id = ${projectId}::uuid
+      order by created_at desc, id desc`;
+    return {
+      scripts: rows.map((r) => ({
+        id: r.id,
+        filename: r.filename,
+        status: r.status,
+        sourceFormat: r.source_format,
+        pageCount: r.page_count,
+        sceneCount: r.scene_count,
+        uploadedAt: r.created_at,
+      })),
+    };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/scenes — the scenes OF ONE SCRIPT.
+   *
+   * This replaced a project-scoped route, and the replacement is a correctness
+   * fix rather than a refactor. Scenes belong to a script; a project holds
+   * every draft ever uploaded. Asking a project for "its scenes" returned the
+   * union across drafts — so a second upload produced a contact sheet of 85
+   * scenes, being 84 from draft one plus 1 from draft two, while the header
+   * read "1 scenes" from the script row.
+   *
+   * That mismatch was the tell, and it is now impossible to express: there is
+   * no endpoint that returns scenes across scripts, because no caller wants
+   * one. Old drafts are untouched — a revision is a new script, not a
+   * replacement.
+   */
+  app.get('/v1/scripts/:id/scenes', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+
+    const query = request.query as { cursor?: string; limit?: string };
     const limit = Math.min(
       MAX_LIMIT,
       Math.max(1, Number.parseInt(query.limit ?? `${DEFAULT_LIMIT}`, 10) || DEFAULT_LIMIT),
@@ -320,21 +362,25 @@ export function registerScripts(
       if (cursor === null) return reply.code(400).send({ error: 'malformed cursor' });
     }
 
-    // Ordered by order_key, which is the USER's order — the one they rearranged
-    // — not scene_index, which is where the parser found them. The cursor
-    // resolves that row's own key in a subquery, so no numeric crosses the wire
-    // and there is no precision to lose. Same reasoning as projects.ts.
+    // 404 before listing: a script in another org does not exist to this
+    // caller, and an empty scene list would be the wrong answer to that.
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    // Ordered by order_key — the USER's order, the one they rearranged — not
+    // scene_index, which is where the parser found them.
     const rows = cursor === null
       ? await tx<SceneRow[]>`
           select ${sceneColumns(tx)}
           from scenes s
-          where project_id = ${projectId}::uuid
+          where script_id = ${scriptId}::uuid
           order by order_key asc, id asc
           limit ${limit + 1}`
       : await tx<SceneRow[]>`
           select ${sceneColumns(tx)}
           from scenes s
-          where project_id = ${projectId}::uuid
+          where script_id = ${scriptId}::uuid
             and (order_key, id) > (
               select order_key, id from scenes where id = ${cursor.id}::uuid
             )
@@ -344,52 +390,68 @@ export function registerScripts(
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
     return {
-      scenes: page.map((s) => ({
-        id: s.id,
-        scriptId: s.script_id,
-        index: s.scene_index,
-        displayNumber: s.display_number,
-        slug: s.slug,
-        intExt: s.int_ext,
-        location: s.location,
-        // EVERY segment, not just the first. Grouping every scene at STATE
-        // HOSPITAL is how a breakdown is scheduled, and a rejoined
-        // "ADMINISTRATION - THIRD FLOOR" cannot be re-split — a segment is free
-        // to contain a hyphen of its own.
-        locationParts: s.location_parts ?? [],
-        timeOfDay: s.time_of_day,
-        // Exactly as printed. "MAGIC HOUR" is a costume decision in a way
-        // "DUSK" is not, and normalisation is lossy in precisely that way.
-        timeOfDayRaw: s.time_of_day_raw,
-        // An inherited value is only as good as the chain behind it.
-        timeOfDayInherited: s.time_of_day_inherited,
-        pageStart: s.page_start,
-        pageEnd: s.page_end,
-        printedPageStart: s.printed_page_start,
-        printedPageEnd: s.printed_page_end,
-        eighths: s.eighths,
-        // Never sent without its source. An estimate presented as a measurement
-        // is a day of shooting nobody costed.
-        eighthsSource: s.eighths_source,
-        omitted: s.omitted,
-        sceneKind: s.scene_kind,
-        // An intercut's characters are NOT all at the heading's location.
-        intercutWith: s.intercut_with ?? [],
-        revisionMarked: s.revision_marked,
-        boundaryRuleId: s.boundary_rule_id,
-        // Speaking vs physically present: a (V.O.) character needs no costume,
-        // and a flat count cannot say so.
-        characters: s.characters ?? [],
-        body: s.body,
-        bodyElements: s.body_elements ?? [],
-        // Null for every scene today. Nothing has analysed anything.
-        moodTag: s.mood_tag,
-        moodLabel: s.mood_label,
-      })),
+      scriptId,
+      scenes: page.map(toScene),
       nextCursor:
         rows.length > limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
     };
   }));
+}
+
+/** One row to the shape the client renders. */
+function toScene(s: SceneRow) {
+  return {
+    id: s.id,
+    scriptId: s.script_id,
+    index: s.scene_index,
+    displayNumber: s.display_number,
+    slug: s.slug,
+    intExt: s.int_ext,
+    location: s.location,
+    // EVERY segment, not just the first. Grouping every scene at STATE
+    // HOSPITAL is how a breakdown is scheduled, and a rejoined
+    // "ADMINISTRATION - THIRD FLOOR" cannot be re-split — a segment is free
+    // to contain a hyphen of its own.
+    locationParts: s.location_parts ?? [],
+    timeOfDay: s.time_of_day,
+    // Exactly as printed. "MAGIC HOUR" is a costume decision in a way
+    // "DUSK" is not, and normalisation is lossy in precisely that way.
+    timeOfDayRaw: s.time_of_day_raw,
+    // An inherited value is only as good as the chain behind it.
+    timeOfDayInherited: s.time_of_day_inherited,
+    pageStart: s.page_start,
+    pageEnd: s.page_end,
+    printedPageStart: s.printed_page_start,
+    printedPageEnd: s.printed_page_end,
+    eighths: s.eighths,
+    // Never sent without its source. An estimate presented as a measurement
+    // is a day of shooting nobody costed.
+    eighthsSource: s.eighths_source,
+    omitted: s.omitted,
+    sceneKind: s.scene_kind,
+    // An intercut's characters are NOT all at the heading's location.
+    intercutWith: s.intercut_with ?? [],
+    revisionMarked: s.revision_marked,
+    boundaryRuleId: s.boundary_rule_id,
+    // Speaking vs physically present: a (V.O.) character needs no costume,
+    // and a flat count cannot say so.
+    characters: s.characters ?? [],
+    body: s.body,
+    bodyElements: s.body_elements ?? [],
+    // Null for every scene today. Nothing has analysed anything.
+    moodTag: s.mood_tag,
+    moodLabel: s.mood_label,
+  };
+}
+
+interface ScriptListRow {
+  id: string;
+  filename: string | null;
+  status: string;
+  source_format: string;
+  page_count: number | null;
+  scene_count: number | null;
+  created_at: string;
 }
 
 /**

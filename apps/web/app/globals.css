@@ -565,3 +565,23 @@ html, body {
   font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
   border-left: 1px solid var(--rule); padding-left: var(--space-lg);
 }
+
+/* ── draft picker ───────────────────────────────────────────────────────
+ * Multiple scripts per project is the normal case — a revision IS a new
+ * script, and the old draft stays. This says which one is on screen. */
+.drafts {
+  display: flex; align-items: baseline; gap: var(--space-lg); flex-wrap: wrap;
+  margin-top: var(--space-xl); padding: var(--space-lg) var(--space-xl);
+  background: var(--inset); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.drafts__label {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .75px;
+  color: var(--ink-tertiary);
+}
+.drafts__current { font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body-lg); color: var(--ink); }
+.drafts__meta { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); }
+.drafts__switch { margin-left: auto; display: flex; align-items: center; gap: var(--space-md); font-size: var(--size-meta); color: var(--ink-tertiary); }
+.drafts__switch select {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-sm) var(--space-md); font-size: var(--size-meta); color: var(--ink); max-width: 340px;
+}
