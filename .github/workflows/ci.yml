@@ -48,10 +48,20 @@ jobs:
       S3_SECRET_ACCESS_KEY: costume-secret
       # The web end-to-end suite drives a real browser against a real Next
       # build, the real API, a real MinIO and a real Postgres. Nothing is
-      # intercepted, so these have to be right here too.
+      # intercepted, so this has to be right here too.
       JWT_SECRET: ci-secret-at-least-thirty-two-characters-long
-      WEB_BASE_URL: http://localhost:3000
-      API_BASE_URL: http://localhost:3001
+      # WEB_BASE_URL / API_BASE_URL ARE DELIBERATELY NOT SET.
+      #
+      # They used to pin 3000/3001. When the suite moved to its own ports
+      # (3100/3101, so it can run while `pnpm dev` holds 3000), these overrides
+      # stayed behind and won: Playwright started servers on 3100 and pointed
+      # the browser at 3000. Locally the variables are unset, so it passed;
+      # here it failed 31 of 36 tests. A textbook environment difference, and
+      # the reason the suite now OWNS its ports rather than being told them.
+      #
+      # apps/web/tests/ports.ts is the single source. Setting WEB_BASE_URL to a
+      # port the config is not serving now throws at startup instead of failing
+      # every test — see playwright.config.ts.
 
     steps:
       - uses: actions/checkout@v4
