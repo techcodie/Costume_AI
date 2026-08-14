@@ -1,6 +1,6 @@
 import { collapseWhitespace, normalizeDashes } from '../text-utils.js';
 import {
-  atActionMargin,
+  outsideBodyTextBlock,
   decline,
   describeX,
   type RuleContext,
@@ -36,11 +36,12 @@ export const slugSceneKeywordV1: SluglineRule = {
     const number = match[1] ?? null;
     const rest = (match[2] ?? '').trim();
     if (rest === '') return decline(ctx, `"SCENE ${number ?? '?'}" with nothing after it`);
-    if (!atActionMargin(ctx)) {
+    if (!outsideBodyTextBlock(ctx)) {
       return decline(
         ctx,
-        `not at the action margin: line at ${describeX(ctx.line.x)}, ` +
-          `action margin ${describeX(ctx.margins?.action ?? null)}`,
+        `inside the body text block: line at ${describeX(ctx.line.x)}, ` +
+          `dialogue margin ${describeX(ctx.margins?.dialogue ?? null)} — a heading ` +
+          'cannot be spoken or quoted text',
       );
     }
 

@@ -1,6 +1,6 @@
 import { collapseWhitespace, normalizeDashes } from '../text-utils.js';
 import {
-  atActionMargin,
+  outsideBodyTextBlock,
   decline,
   describeX,
   type RuleContext,
@@ -41,11 +41,12 @@ export const slugMontageV1: SluglineRule = {
     // `(.+)` alone changes no behaviour, and only removing both lets a bare
     // MONTAGE through.
     if ((match[2] ?? '').trim() === '') return decline(ctx, 'montage keyword with an empty title');
-    if (!atActionMargin(ctx)) {
+    if (!outsideBodyTextBlock(ctx)) {
       return decline(
         ctx,
-        `not at the action margin: line at ${describeX(ctx.line.x)}, ` +
-          `action margin ${describeX(ctx.margins?.action ?? null)}`,
+        `inside the body text block: line at ${describeX(ctx.line.x)}, ` +
+          `dialogue margin ${describeX(ctx.margins?.dialogue ?? null)} — a heading ` +
+          'cannot be spoken or quoted text',
       );
     }
     return { slug: text, displayNumber: null, confidence: 0.9, intExt: null };

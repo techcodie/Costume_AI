@@ -142,6 +142,19 @@ export interface ExpectedDoc {
   expectedStyle: HeaderStyle;
   pageCount: number;
   scenes: ExpectedScene[];
+  /**
+   * Margin ROLES the document must produce, in points.
+   *
+   * Declared only where the column assignment is the thing under test. It was
+   * added because a fixture cannot otherwise observe role assignment at all:
+   * the runner compares SCENES, so a mechanism that only changes which column
+   * is called what is invisible to it — and `corpus:mutate` correctly reported
+   * the heading-column role as unguarded while the fixture built for it sat
+   * there passing.
+   *
+   * Compared with the same 10.8pt tolerance the histogram buckets with.
+   */
+  expectedMargins?: Partial<Record<'heading' | 'action' | 'dialogue' | 'character' | 'parenthetical', number>>;
   mustNotSplitOn?: string[];
   mustWarn?: ParseWarningCode[];
   /** Writing systems the document should report, compared as a SET. */
@@ -419,6 +432,20 @@ export function scoreResult(
       key: '<document>',
       detail: `style: expected "${expected.expectedStyle}", got "${result.profile.style}"`,
     });
+  }
+
+  if (expected.expectedMargins !== undefined) {
+    for (const [role, want] of Object.entries(expected.expectedMargins)) {
+      const got = result.profile.margins?.[role as 'action'] ?? null;
+      const ok = got !== null && Math.abs(got - (want as number)) <= 10.8;
+      if (!ok) {
+        mismatches.push({
+          kind: 'field',
+          key: '<margins>',
+          detail: `${role}: expected ${String(want)}pt, got ${got === null ? 'null' : `${got}pt`}`,
+        });
+      }
+    }
   }
 
   // --- hard assertion: text page breaks need evidence ----------------------

@@ -1,0 +1,126 @@
+{
+  "notes": "A LOCKED SHOOTING SCRIPT WHOSE EXPORTER FLATTENS THE SCENE NUMBER AND THE HEADING INTO ONE RUN. Anonymised from a real 85-page script; every character and location is invented and the GEOMETRY is copied exactly, because the geometry is the bug and the words are not.\n\nWHAT IT COST. The parser returned ONE scene for 85 pages. Scene numbers in the left margin of a locked script are standard, and the parser already handled the two-object form — a number object at x 54 and a heading object at x 108 — via reconstruction. This exporter emits BOTH AS A SINGLE TEXT RUN beginning at the number's position, so the heading itself sits at x 54, 54pt left of the action margin at x 108. 104 of the document's 113 headings were shaped like that. Every one failed the candidacy predicate, which was phrased as 'at the action margin'; intext counted 9 candidates instead of 113, the density gate then rejected the style, no header style survived profiling, and the whole-document fallback emitted one scene.\n\nMEANWHILE THE HISTOGRAM HAD IT. A peak of 105 lines at x 54 was detected, labelled 'mixed', assigned no role and given no reason. The parser measured the document correctly and threw the measurement away — the same shape as pdf-orphaned-wraps and its mirror image: there, a column left of action wrongly TOOK the action role; here, a column left of action wrongly took NO role.\n\nWHAT THIS FIXTURE GUARDS, and it is two things:\n\n1. THE CANDIDACY PREDICATE, restated as its purpose. It exists to stop candidacy from inside the BODY TEXT BLOCK, where spoken and quoted text lives — 'Int. affairs are investigating us.' at the dialogue margin is the case it defends, and that assertion lives in test/rules/justifications.test.ts. 'At the action margin' was a subset of that purpose and rejected a whole class of legitimate heading position. It now reads 'not at or right of the dialogue margin'.\n\n2. THE HEADING-COLUMN ROLE. A significant peak left of the action margin whose lines are predominantly all-caps and heading-shaped is a heading column, derived structurally — no position constant. Distinguished from the orphan-wrap column by evidence: that one is short fragments in mixed case, this one is disciplined caps at heading length.\n\nPROPORTIONS ARE PART OF THE GEOMETRY. The source runs 105 heading lines against 847 action and 1470 dialogue, so the heading column is about 3% of measured lines. The first draft of this fixture had five headings and two lines of prose each; the heading column then won the ACTION role on character mass, 'heading' never resolved, and the guard was not exercised at all. The prose volume here exists to hold that ratio.\n\nONE HEADING IS EMITTED THE ORDINARY WAY, at the body margin with no number, because real scripts are not consistent and the fix must not depend on every heading being in the number column. It is scene 0 and it has no displayNumber — correctly, because none is printed.\n\nGEOMETRY: US Letter 612x792, Courier 12 on 12pt leading, action x 108, dialogue x 180, character x 252, number column x 54, 55 lines per page.\n\nAUTHORING NOTE. Two pageEnd values in the first draft of this expectation were wrong — transcribed as ranges from the CLI's single-page PAGES column. The corpus caught them, and they were corrected against an INDEPENDENT check rather than against the parser's output: each scene must end before the next one begins, and scenes 3 and 6 are each followed by a scene starting on the next page. `omitted` is stated explicitly on every scene because the runner compares declared fields and an absent one is not the same claim as false.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 3,
+  "expectedMargins": {
+    "heading": 54,
+    "action": 108,
+    "dialogue": 180,
+    "character": 252
+  },
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. HARBOUR OFFICE - DAY",
+      "intExt": "INT",
+      "location": "HARBOUR OFFICE",
+      "timeOfDay": "DAY",
+      "pageStart": 1,
+      "pageEnd": 1,
+      "eighths": 2,
+      "eighthsSource": "measured",
+      "boundaryRuleId": "slug.intext.v1",
+      "characters": [
+        "MARGUERITE"
+      ],
+      "omitted": false
+    },
+    {
+      "displayNumber": "2",
+      "slug": "EXT. QUAY - DAY",
+      "intExt": "EXT",
+      "location": "QUAY",
+      "timeOfDay": "DAY",
+      "pageStart": 1,
+      "pageEnd": 1,
+      "eighths": 2,
+      "eighthsSource": "measured",
+      "boundaryRuleId": "slug.intext.v1",
+      "characters": [
+        "OSIPOV"
+      ],
+      "omitted": false
+    },
+    {
+      "displayNumber": "3",
+      "slug": "INT. HARBOUR OFFICE - LATER",
+      "intExt": "INT",
+      "location": "HARBOUR OFFICE",
+      "timeOfDay": null,
+      "pageStart": 1,
+      "pageEnd": 1,
+      "eighths": 2,
+      "eighthsSource": "measured",
+      "boundaryRuleId": "slug.intext.v1",
+      "characters": [
+        "MARGUERITE"
+      ],
+      "omitted": false
+    },
+    {
+      "displayNumber": "4",
+      "slug": "EXT. LIGHTHOUSE ROAD - DUSK",
+      "intExt": "EXT",
+      "location": "LIGHTHOUSE ROAD",
+      "timeOfDay": "DUSK",
+      "pageStart": 2,
+      "pageEnd": 2,
+      "eighths": 2,
+      "eighthsSource": "measured",
+      "boundaryRuleId": "slug.intext.v1",
+      "characters": [
+        "OSIPOV"
+      ],
+      "omitted": false
+    },
+    {
+      "displayNumber": "5",
+      "slug": "INT. LIGHTHOUSE - NIGHT",
+      "intExt": "INT",
+      "location": "LIGHTHOUSE",
+      "timeOfDay": "NIGHT",
+      "pageStart": 2,
+      "pageEnd": 2,
+      "eighths": 2,
+      "eighthsSource": "measured",
+      "boundaryRuleId": "slug.intext.v1",
+      "characters": [
+        "MARGUERITE"
+      ],
+      "omitted": false
+    },
+    {
+      "displayNumber": "6",
+      "slug": "EXT. LIGHTHOUSE - NIGHT",
+      "intExt": "EXT",
+      "location": "LIGHTHOUSE",
+      "timeOfDay": "NIGHT",
+      "pageStart": 2,
+      "pageEnd": 2,
+      "eighths": 2,
+      "eighthsSource": "measured",
+      "boundaryRuleId": "slug.intext.v1",
+      "characters": [
+        "OSIPOV"
+      ],
+      "omitted": false
+    },
+    {
+      "displayNumber": "7",
+      "slug": "INT. HARBOUR OFFICE - DAWN",
+      "intExt": "INT",
+      "location": "HARBOUR OFFICE",
+      "timeOfDay": "DAWN",
+      "pageStart": 3,
+      "pageEnd": 3,
+      "eighths": 2,
+      "eighthsSource": "measured",
+      "boundaryRuleId": "slug.intext.v1",
+      "characters": [
+        "MARGUERITE"
+      ],
+      "omitted": false
+    }
+  ]
+}

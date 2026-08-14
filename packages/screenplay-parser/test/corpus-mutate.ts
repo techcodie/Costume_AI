@@ -96,6 +96,13 @@ const CLEANUP_MUTATIONS: Mutation[] = [
     expectation: 'an exporter that orphans line-final words builds a phantom margin',
   },
   {
+    id: 'margins:heading-column',
+    label: 'margins: assign the heading role to a left-of-action caps column',
+    expectation:
+      'an exporter that flattens the scene number and heading into one run leaves the ' +
+      'heading column unassigned and every heading uncounted',
+  },
+  {
     id: 'lines:lenient-margin-number',
     label: 'pdf lines: lenient margin-number parse',
     expectation: 'a revision mark abutting the number makes the whole scene number unreadable',

@@ -245,10 +245,35 @@ export interface MarginProfile {
    * element type the bucket was resolved to, or `'mixed'` when the bucket
    * could not be attributed to a single role.
    */
-  buckets: { x: number; count: number; label: ElementType | 'mixed' }[];
+  /**
+   * Every detected peak, with the role it took OR the reason it took none.
+   *
+   * `reason` is non-null whenever `label` is 'mixed' and the peak is
+   * significant. That is an INVARIANT, asserted in analyzeMargins — a peak the
+   * histogram found and then silently discarded is a measurement thrown away,
+   * and it has cost two documents: an orphan-wrap column that took the action
+   * role it should not have, and a heading column that took no role at all.
+   */
+  buckets: {
+    x: number;
+    count: number;
+    label: ElementType | 'mixed' | 'heading';
+    /** Share of measured lines, so significance is legible without arithmetic. */
+    share: number;
+    /** Why no role. Null when the peak has one. */
+    reason: string | null;
+  }[];
 
   /** Derived left margin for action, in points. `null` if not recoverable. */
   action: number | null;
+  /**
+   * A heading column LEFT of the action margin, when one exists.
+   *
+   * The standard locked-shooting-script layout, in the shape where the exporter
+   * flattens the scene number and the heading into one run beginning at the
+   * number's position. Null for the overwhelming majority of documents.
+   */
+  heading: number | null;
   character: number | null;
   dialogue: number | null;
   parenthetical: number | null;
@@ -731,6 +756,13 @@ export type ParseWarningCode =
   | 'scanned_pdf'
   | 'low_margin_confidence'
   | 'no_header_style_detected'
+  /**
+   * A significant column of lines was detected by the margin analysis and given
+   * no role. Emitted when style selection fails and such a column exists,
+   * because it is the most likely cause and naming it ends the investigation
+   * in one read. See assertEveryPeakAccountedFor.
+   */
+  | 'unassigned_margin_column'
   | 'mixed_header_styles'
   /**
    * The same `displayNumber` appeared on two scenes. Scene numbers are locked

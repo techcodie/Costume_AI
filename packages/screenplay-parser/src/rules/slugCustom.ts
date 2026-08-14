@@ -1,6 +1,6 @@
 import { collapseWhitespace } from '../text-utils.js';
 import {
-  atActionMargin,
+  outsideBodyTextBlock,
   decline,
   describeX,
   hasSeparationAbove,
@@ -36,7 +36,7 @@ export function isCustomHeaderShape(ctx: RuleContext): boolean {
   if (text.length < 3 || text.length > 60) return false;
   if (/[.!?,;]$/.test(text)) return false;
   if (!hasSeparationAbove(ctx)) return false;
-  if (!atActionMargin(ctx)) return false;
+  if (!outsideBodyTextBlock(ctx)) return false;
   return nextBodyLine(ctx) !== null;
 }
 
@@ -54,11 +54,12 @@ export const slugCustomV1: SluglineRule = {
     }
     if (/[.!?,;]$/.test(text)) return decline(ctx, 'ends in sentence punctuation — prose, not a header');
     if (!hasSeparationAbove(ctx)) return decline(ctx, 'no blank line above; it continues the block before it');
-    if (!atActionMargin(ctx)) {
+    if (!outsideBodyTextBlock(ctx)) {
       return decline(
         ctx,
-        `not at the action margin: line at ${describeX(ctx.line.x)}, ` +
-          `action margin ${describeX(ctx.margins?.action ?? null)}`,
+        `inside the body text block: line at ${describeX(ctx.line.x)}, ` +
+          `dialogue margin ${describeX(ctx.margins?.dialogue ?? null)} — a heading ` +
+          'cannot be spoken or quoted text',
       );
     }
 

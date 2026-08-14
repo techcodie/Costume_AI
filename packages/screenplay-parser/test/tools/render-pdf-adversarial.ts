@@ -685,3 +685,145 @@ export async function renderOrphanedWrapPdf(outPath: string): Promise<void> {
     stream.on('error', reject);
   });
 }
+
+/**
+ * A LOCKED SHOOTING SCRIPT whose exporter flattens the scene number and the
+ * heading into ONE run beginning at the number's position.
+ *
+ * ANONYMISED FROM A REAL 85-PAGE SCRIPT. Every character and location is
+ * invented; the GEOMETRY is copied exactly, because the geometry is the bug:
+ *
+ *   - US Letter, 612 x 792pt, Courier 12 on 12pt leading
+ *   - action margin x 108, dialogue 180, character 252 — an ordinary template
+ *   - THE QUIRK: every numbered heading is a SINGLE text run starting at
+ *     x 54 — the scene number's column, 54pt LEFT of the action margin —
+ *     rather than a number object at 54 and a heading object at 108. The
+ *     parser already handles the two-object form; this is the same standard
+ *     layout in its other common shape.
+ *   - a handful of headings emitted the ordinary way, at x 108, because real
+ *     scripts are not consistent
+ *
+ * What it cost: 104 of 113 headings sat at x 54 and failed the candidacy
+ * predicate, which was phrased as "at the action margin". intext counted 9
+ * candidates instead of 113, the density gate then rejected the style, no
+ * style survived profiling, and an 85-page feature came back as ONE scene —
+ * while the histogram showed a 105-line peak at x 54 labelled 'mixed' with no
+ * role and no reason.
+ *
+ * This fixture guards BOTH halves of the fix: the candidacy predicate stated
+ * as "outside the body text block", and the heading-column role assignment
+ * that stops the peak being discarded.
+ */
+export async function renderLeftMarginNumberedPdf(outPath: string): Promise<void> {
+  const WIDTH = 612;
+  const HEIGHT = 792;
+  const LEADING = 12;
+  const SIZE = 12;
+  /** The scene number's column. Headings start HERE, not at the body margin. */
+  const NUMBER_X = 54;
+  const ACTION = 108;
+  const DIALOGUE = 180;
+  const CHARACTER = 252;
+  const TOP = 72;
+  const LINES_PER_PAGE = 55;
+
+  const doc = new PDFDocument({ ...baseDocOptions(), size: [WIDTH, HEIGHT] });
+  const stream = createWriteStream(outPath);
+  doc.pipe(stream);
+
+  let row = 0;
+  const newPage = (): void => {
+    doc.addPage({ size: [WIDTH, HEIGHT], margin: 0 });
+    doc.font('Courier').fontSize(SIZE);
+    row = 0;
+  };
+  newPage();
+  const at = (text: string, x: number): void => {
+    doc.text(text, x, TOP + row * LEADING, { lineBreak: false });
+    row += 1;
+    if (row >= LINES_PER_PAGE) newPage();
+  };
+  const blank = (): void => {
+    row += 1;
+    if (row >= LINES_PER_PAGE) newPage();
+  };
+
+  /** Number and heading as ONE run, starting in the number's column. */
+  const numbered = (n: number, text: string): void => {
+    blank();
+    at(`${n} ${text}`, NUMBER_X);
+    blank();
+  };
+  /** The ordinary shape, at the body margin. Real scripts mix the two. */
+  const plain = (text: string): void => {
+    blank();
+    at(text, ACTION);
+    blank();
+  };
+  const action = (lines: string[]): void => {
+    for (const l of lines) at(l, ACTION);
+    blank();
+  };
+  const speech = (who: string, said: string[]): void => {
+    at(who, CHARACTER);
+    for (const l of said) at(l, DIALOGUE);
+    blank();
+  };
+
+  /**
+   * PROPORTIONS COPIED FROM THE SOURCE, not invented.
+   *
+   * The real document runs 105 heading lines against 847 action and 1470
+   * dialogue — the heading column is 3% of measured lines. A fixture with five
+   * headings and two lines of prose each inverts that: the heading column wins
+   * the action role on character mass, `heading` never resolves, and the guard
+   * this fixture exists for is not exercised at all. First draft did exactly
+   * that. The ratio is part of the geometry.
+   */
+  const PROSE = [
+    'Rain against the glass. MARGUERITE reads a manifest she has read twice',
+    'already and sets it down without turning the page. The radiator knocks',
+    'twice and gives up. Outside, a gull walks the length of the sill and',
+    'looks in at her with an expression she decides not to interpret.',
+    'She writes a number in the margin, crosses it out, writes it again.',
+    'The clock over the door has been eleven minutes slow since the spring.',
+  ];
+  const MORE = [
+    'The lamp turns. Salt has got into the hinges and into the paint and',
+    'into the pages of the log, which swell and will not lie flat.',
+    'A bicycle leans against the wall where nobody leaves a bicycle.',
+    'Somewhere below, water moves against stone in no particular hurry.',
+  ];
+
+  const scene = (n: number | null, heading: string, who: string, said: string[]) => {
+    if (n === null) plain(heading);
+    else numbered(n, heading);
+    action(PROSE);
+    speech(who, said);
+    action(MORE);
+  };
+
+  // One ordinary heading at the body margin, because real scripts are not
+  // consistent — and because the fix must not depend on every heading being
+  // in the number column.
+  scene(null, 'INT. HARBOUR OFFICE - DAY', 'MARGUERITE',
+    ['The barge was never logged out.', 'Not on any night I worked.']);
+  scene(2, 'EXT. QUAY - DAY', 'OSIPOV',
+    ['Then somebody logged it back in.', 'That is worse.']);
+  scene(3, 'INT. HARBOUR OFFICE - LATER', 'MARGUERITE',
+    ['I want the night book.', 'All of it, not the pages you like.']);
+  scene(4, 'EXT. LIGHTHOUSE ROAD - DUSK', 'OSIPOV',
+    ['Nobody rides out here after dark.']);
+  scene(5, 'INT. LIGHTHOUSE - NIGHT', 'MARGUERITE',
+    ['Somebody did.', 'And they came back without the bicycle.']);
+  scene(6, 'EXT. LIGHTHOUSE - NIGHT', 'OSIPOV',
+    ['The lamp was off for nineteen minutes.']);
+  scene(7, 'INT. HARBOUR OFFICE - DAWN', 'MARGUERITE',
+    ['Nineteen minutes is a crossing.']);
+
+  doc.end();
+  await new Promise<void>((resolve, reject) => {
+    stream.on('finish', () => resolve());
+    stream.on('error', reject);
+  });
+}

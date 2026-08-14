@@ -31,14 +31,8 @@
       "owner": "deferred to after PDF, by agreement 2026-08-12"
     },
     {
-      "mutation": "margins:action-prose-rank",
-      "why": "GUARDED IN SUBSTANCE, not isolable one-at-a-time. pdf-orphaned-wraps depends on it: disable this AND margins:orphan-segregation together and the fixture collapses from 4 scenes to 1 at action x=102. Alone it passes, because orphan segregation removes the phantom column before the ranking is ever asked about it. Two independent defences against one failure, deliberately — the same redundancy the montage guards have, and invisible to a mutation harness that flips one switch at a time.",
-      "fixtureNeeded": "A phantom column that orphan segregation DECLINES but ranking must reject: median line length above MAX_ORPHAN_LENGTH (20) so it is not orphan-shaped, and character mass under 10% of the largest peak so ranking still refuses it. An exporter wrapping at a wider measure would produce exactly that.",
-      "owner": "deferred 2026-08-13 — the pair is guarded; this closes the isolation gap only"
-    },
-    {
       "mutation": "margins:orphan-segregation",
-      "why": "The other half of the same masking. Disabling it alone changes nothing because the prose ranking already refuses the phantom column; disabling both loses the document. It is not redundant in effect — it removes the phantom peak from the histogram entirely, which keeps it from being handed dialogue or character and keeps margin coverage honest — but no single-switch mutation can show that.",
+      "why": "GUARDED IN SUBSTANCE, not isolable one-at-a-time. Disabling it alone changes nothing because the prose ranking already refuses the phantom column. It is not redundant in effect — it removes the phantom peak from the histogram entirely, which keeps it from being handed dialogue or character and keeps margin coverage honest — but no single-switch mutation can show that. Its former partner in this register, margins:action-prose-rank, is now GUARDED by pdf-left-margin-numbered, which needs the ranking to keep the action role on the body column rather than on the heading column left of it. One of the two debts is paid.",
       "fixtureNeeded": "A phantom orphan column that PASSES the prose ranking: median length at or above 15 and character mass at or above 10% of the largest peak, which a short document with many orphans reaches. Then only segregation prevents it taking the action role.",
       "owner": "deferred 2026-08-13 — the pair is guarded; this closes the isolation gap only"
     }

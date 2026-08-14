@@ -202,3 +202,35 @@ the fourth instance of the segregate-before-you-measure rule, recorded in
 `docs/parser-design.md` §1.
 
 **Only additions.** No existing assertion changed value.
+
+## 2026-08-15 — pdf-left-margin-numbered added
+
+NEW FIXTURE, not an edit to an existing expectation.
+
+A locked shooting script whose exporter flattens the scene number and the
+heading into ONE text run beginning at the number's position, 54pt left of the
+action margin. Anonymised from a real 85-page script; geometry copied exactly,
+words invented.
+
+It guards two mechanisms:
+
+  - `margins:heading-column` — the heading role for a significant all-caps
+    column left of action. Previously UNGUARDED; this fixture closes it.
+  - `margins:action-prose-rank` — needs the ranking to keep the action role on
+    the body column rather than on the heading column left of it. That
+    allowlist entry was STALE as a result and has been REMOVED, so a regression
+    is now caught rather than excused.
+
+Mutation status: 15 of 20 guarded → 17 of 21 guarded, 5 allowlisted gaps → 4,
+0 unexpected.
+
+Runner change: `expectedMargins` is now COMPARED rather than ignored. It had to
+be. The runner scores scenes, so a mechanism that only changes which column is
+called what is invisible to it — `corpus:mutate` correctly reported the heading
+role as unguarded while the fixture built for it sat there passing.
+
+AUTHORING ERROR, recorded because the process caught it. Two `pageEnd` values in
+the first draft of the expectation were transcribed as ranges from the CLI's
+single-page PAGES column. The corpus flagged them and they were corrected
+against an INDEPENDENT check — each scene must end before the next begins — not
+against the parser's output.

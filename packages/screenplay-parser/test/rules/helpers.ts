@@ -27,7 +27,7 @@ export function ctx(target: ClassifiedLine, over: Partial<RuleContext> = {}): Ru
 }
 
 export const MARGINS: MarginProfile = {
-  pageWidth: 612, buckets: [], action: 0, character: 158.4, dialogue: 72,
+  pageWidth: 612, buckets: [], heading: null, action: 0, character: 158.4, dialogue: 72,
   parenthetical: 108, transition: null, transitionRight: null,
   confidence: 1, isDualDialoguePresent: false,
 };
