@@ -29,6 +29,24 @@ test.describe('the e2e stack is isolated from the dev stack', () => {
     expect(API_PORT).not.toBe(DEV_API);
   });
 
+  test('the browser target and the server port AGREE', () => {
+    /**
+     * The regression this exists for: CI pinned WEB_BASE_URL to :3000 while
+     * this config started its server on :3100. Playwright dutifully did both.
+     * Thirty-one tests failed with a connection error that named the port and
+     * not the disagreement, and it passed locally because the variable is only
+     * set in CI.
+     *
+     * Asserted here as well as thrown in the config, because the throw only
+     * fires when an override is present — this pins the default too.
+     */
+    const baseURL = config.use?.baseURL;
+    expect(baseURL, 'no baseURL configured').toBeDefined();
+    expect(new URL(String(baseURL)).port).toBe(String(WEB_PORT));
+    const servers = Array.isArray(config.webServer) ? config.webServer : [config.webServer];
+    expect(servers.some((s) => s?.port === WEB_PORT), 'nothing serves the baseURL port').toBe(true);
+  });
+
   test('never reuses a server it did not start', () => {
     const servers = Array.isArray(config.webServer) ? config.webServer : [config.webServer];
     expect(servers.length).toBe(2);

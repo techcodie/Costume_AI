@@ -18,6 +18,41 @@ import { API_PORT, DIST_DIR, WEB_ORIGIN, WEB_PORT } from './tests/ports';
  * unrunnable without stopping the app, and a suite you must stop working to run
  * is one that quietly stops being run.
  */
+/**
+ * The browser's target and the server's port MUST agree, or nothing works and
+ * nothing says why.
+ *
+ * `WEB_BASE_URL` used to be pinned to :3000 in CI. When this suite moved to its
+ * own ports so it could run alongside `pnpm dev`, that override stayed behind
+ * and won — Playwright started a server on 3100 and drove the browser at 3000.
+ * Every test failed with `net::ERR_CONNECTION_REFUSED` thirty-one times over,
+ * and the message named the port but not the disagreement. Locally the variable
+ * is unset, so it passed. That is the shape of an environment difference: green
+ * where you look, red where you do not.
+ *
+ * An override is still allowed — pointing the suite at an already-running
+ * instance is legitimate — but it must be CONSISTENT with the server this
+ * config would start. Disagreement is now a startup error naming both sides.
+ */
+function resolveBaseUrl(): string {
+  const override = process.env['WEB_BASE_URL'];
+  if (override === undefined || override === '') return WEB_ORIGIN;
+  const port = Number(new URL(override).port || '80');
+  if (port !== WEB_PORT) {
+    throw new Error(
+      `\n  WEB_BASE_URL points at port ${port}, but this config starts its web server on ` +
+        `${WEB_PORT}.\n` +
+        `    WEB_BASE_URL = ${override}\n` +
+        `    webServer    = http://localhost:${WEB_PORT}  (apps/web/tests/ports.ts)\n\n` +
+        '  The browser would navigate somewhere nothing is listening and every test\n' +
+        '  would fail with a connection error that names the port but not the cause.\n' +
+        '  Either unset WEB_BASE_URL and let the suite own its ports, or set\n' +
+        '  E2E_WEB_PORT to match.\n',
+    );
+  }
+  return override;
+}
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
@@ -28,7 +63,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: process.env['WEB_BASE_URL'] ?? WEB_ORIGIN,
+    baseURL: resolveBaseUrl(),
     trace: 'retain-on-failure',
   },
   /**
