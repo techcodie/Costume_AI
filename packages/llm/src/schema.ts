@@ -6,10 +6,11 @@
  *
  *   STRUCTURED-OUTPUT SUPPORT VARIES BY PROVIDER AND BY MODEL, AND IT MOVES.
  *   Anthropic enforces a tool's `input_schema` and accepts close to full JSON
- *   Schema. OpenRouter is a router fronting hundreds of models, and whether
- *   `response_format: json_schema` is ENFORCED, honoured loosely, or quietly
- *   ignored depends on which upstream serves the request — a decision we do
- *   not make and are not told about.
+ *   Schema. OpenAI enforces `response_format: json_schema` with `strict: true`
+ *   — but only for a schema meeting ITS OWN extra conditions, which are not
+ *   the same conditions, and a schema that misses one is rejected outright
+ *   rather than honoured loosely. Those conditions are expressed as a dialect
+ *   below rather than by loosening the canonical schema.
  *
  * The failure mode being designed out is a schema that VALIDATES on one
  * provider and SILENTLY DEGRADES on another: a field dropped, a union
@@ -30,6 +31,17 @@
  * The Zod walker below THROWS on anything outside that list, so widening the
  * schema by accident is a build failure rather than a production surprise. A
  * test greps the generated payload for all fourteen banned keywords.
+ *
+ * THE LIST ABOVE DESCRIBES THE CANONICAL SCHEMA, NOT EVERY PAYLOAD WE SEND.
+ * `additionalProperties` appears on that banned list and is nonetheless
+ * REQUIRED by OpenAI's strict mode on every object. That is not a
+ * contradiction and must not be resolved by loosening the canonical form: the
+ * ban keeps one construct out of the shared subset, and
+ * {@link openAiStrictJsonSchema} adds it back as a DIALECT, at the edge, for
+ * the one provider that demands it. The banned-keyword test asserts against
+ * `canonicalSchema()` for exactly this reason. Anything a single provider
+ * requires belongs in a dialect; anything every provider must agree on belongs
+ * in the canonical schema.
  *
  * HISTORICAL NOTE, kept because the constraint outlived its origin: the list
  * was originally drawn to the intersection with Gemini's OpenAPI-subset
@@ -174,14 +186,17 @@ export function normaliseExtraction(wire: WireExtraction): CostumeExtraction {
 // Payload generation — one schema in, two provider dialects out
 // ---------------------------------------------------------------------------
 
-interface JsonSchemaNode {
-  type: string;
+export interface JsonSchemaNode {
+  /** A string, or a null union like ["string", "null"] — see the strict dialect. */
+  type: string | string[];
   description?: string;
   enum?: readonly string[];
   items?: JsonSchemaNode;
   properties?: Record<string, JsonSchemaNode>;
   required?: string[];
   propertyOrdering?: string[];
+  /** Emitted ONLY by the openai-strict dialect. Banned in the canonical form. */
+  additionalProperties?: false;
 }
 
 /**
@@ -259,9 +274,55 @@ export function canonicalSchema(batched = false): JsonSchemaNode {
   return toNode(batched ? batchSchema : extractionSchema);
 }
 
-/** JSON Schema for an OpenAI-compatible `response_format.json_schema`. */
-export function openAiJsonSchema(batched = false): JsonSchemaNode {
-  return anthropicInputSchema(batched);
+/**
+ * THE OPENAI-STRICT DIALECT.
+ *
+ * `strict: true` is enforced by the provider, and it enforces THREE conditions
+ * that the canonical schema does not meet on its own:
+ *
+ *   1. `additionalProperties: false` on EVERY object.
+ *   2. EVERY property listed in `required` — no optional properties at all.
+ *   3. A field that may be absent is expressed as a NULL UNION
+ *      (`type: ["string", "null"]`), never by omission from `required`.
+ *
+ * A schema missing any of them is REJECTED with a 400 rather than honoured
+ * loosely, so this is a boundary condition, not a preference.
+ *
+ * WHY A DIALECT AND NOT A CHANGE TO THE CANONICAL SCHEMA. `additionalProperties`
+ * is on the banned list at the top of this file, and that ban is right: it keeps
+ * one more construct out of the subset every provider must agree on, and the
+ * banned-keyword test asserts against `canonicalSchema()` for exactly that
+ * reason. One provider's requirement belongs at the edge, applied on the way
+ * out. Loosening the middle to satisfy an edge is how a shared subset stops
+ * being shared.
+ *
+ * RULE 3 CURRENTLY HAS NOTHING TO BITE ON, and that is worth saying rather than
+ * hiding. Every field in `extractionSchema` is required already — optionality is
+ * expressed with SENTINELS (`""`, `"none"`) instead of nullability, for reasons
+ * unrelated to OpenAI (see MOOD_NONE). So rules 1 and 2 do real work here and
+ * rule 3 is a guard against a future edit. The test says so in as many words;
+ * an assertion that cannot currently fail should announce itself rather than
+ * pad a count.
+ */
+export function openAiStrictJsonSchema(batched = false): JsonSchemaNode {
+  return applyStrict(stripOrdering(canonicalSchema(batched)));
+}
+
+/** Recursively apply strict mode's object conditions. */
+function applyStrict(node: JsonSchemaNode): JsonSchemaNode {
+  const out: JsonSchemaNode = { ...node };
+  if (out.items) out.items = applyStrict(out.items);
+  if (out.type === 'object' && out.properties) {
+    const props: Record<string, JsonSchemaNode> = {};
+    for (const [k, v] of Object.entries(out.properties)) props[k] = applyStrict(v);
+    out.properties = props;
+    out.additionalProperties = false;
+    // Rule 2 restated at the point of emission rather than assumed from the
+    // walker. `toNode` already sets required to every key; if that ever stops
+    // being true this keeps the payload valid instead of shipping a 400.
+    out.required = Object.keys(props);
+  }
+  return out;
 }
 
 

@@ -21,8 +21,10 @@ import type { ProviderName } from './provider.js';
  *
  * A request cap and a token cap bind at different batch sizes, and copying one
  * provider's interval to another is how you end up paced against a limit that
- * does not exist. OpenRouter's 3.5s came from a 20 RPM request cap; a
- * token-limited provider would need a different number entirely.
+ * does not exist. A provider capped at 20 requests per minute needs 3s between
+ * calls and does not care how large they are; a provider capped on tokens per
+ * minute needs an interval that grows with batch size and does not care how
+ * many calls you make. Take the stricter of the two, per provider, always.
  */
 function derive(rpm: number, tpm: number, tokensPerCall: number): number {
   const byRequests = 60_000 / rpm;
@@ -33,29 +35,32 @@ function derive(rpm: number, tpm: number, tokensPerCall: number): number {
 /**
  * Tokens in one batch-of-8 call, MEASURED.
  *
- * From the clean Nemotron runs: 38,313 total tokens over 81 scenes at batch 8,
- * which is 11 calls — about 3,500 tokens per call. Budgeted at 8,000 because
- * prompt v3 is longer than the v2 that produced the measurement and the real
- * cohort's scenes are the longest in the set. Over-estimating costs seconds;
+ * 38,313 total tokens over 81 scenes at batch 8 — 11 calls, about 3,500 tokens
+ * each. That measurement came from a run on a provider since removed, on
+ * prompt v2; it is kept because the QUANTITY is a property of our prompt and
+ * our scenes, not of whoever served it. Budgeted at 8,000 rather than 3,500
+ * because prompt v3 is longer than the v2 that produced the number and the real
+ * cohort holds the longest scenes in the set. Over-estimating costs seconds;
  * under-estimating costs a 429.
  *
  * Kept for {@link derive}: any token-limited provider added later needs it.
  */
 const TOKENS_PER_BATCH_CALL = 8_000;
 
-/** Documented free-tier limits, and the interval that stays under them. */
+/** Documented rate limits, and the interval that stays under them. */
 const DEFAULTS: Record<ProviderName, number> = {
   // No published free tier; paced gently until we have measured one.
   anthropic: 1_000,
-  // 20 RPM is the documented ceiling, so 3s is the floor. 3.5s leaves headroom
-  // for clock skew and for a retry landing inside the same window.
-  openrouter: 3_500,
+  // Tier-1 keys are documented at 500 RPM, a 120ms floor. 1000ms is well
+  // inside it and leaves room for a retry landing in the same window; the
+  // binding constraint on this provider is the BUDGET, not the rate limit.
+  openai: 1_000,
   fake: 0,
 };
 
 const ENV_OVERRIDE: Record<ProviderName, string> = {
   anthropic: 'ANTHROPIC_MIN_INTERVAL_MS',
-  openrouter: 'OPENROUTER_MIN_INTERVAL_MS',
+  openai: 'OPENAI_MIN_INTERVAL_MS',
   fake: 'FAKE_MIN_INTERVAL_MS',
 };
 
@@ -77,13 +82,22 @@ export function minInterval(provider: ProviderName): number {
   return DEFAULTS[provider];
 }
 
-/** How the active provider's interval was arrived at, for the run header. */
+/**
+ * How the active provider's interval was arrived at, for the run header.
+ *
+ * Exhaustive over ProviderName on purpose. Adding a provider without saying
+ * where its interval came from is how one provider's number gets copied onto
+ * another's limits, which is the mistake {@link derive} exists to prevent.
+ */
 export function pacingDerivation(provider: ProviderName): string {
-  if (provider === 'openrouter') {
-    return `openrouter: 20 RPM -> ${(60_000 / 20).toFixed(0)}ms floor; ${DEFAULTS.openrouter}ms used, for clock skew`;
+  switch (provider) {
+    case 'anthropic':
+      return `anthropic: no published free tier; paced gently at ${DEFAULTS.anthropic}ms`;
+    case 'openai':
+      return `openai: 500 RPM -> ${(60_000 / 500).toFixed(0)}ms floor; ${DEFAULTS.openai}ms used`;
+    case 'fake':
+      return 'fake: no network, no pacing';
   }
-  if (provider === 'anthropic') return 'anthropic: no published free tier; paced gently at 1000ms';
-  return `${provider}: ${DEFAULTS[provider]}ms`;
 }
 
 /** Wait until this provider is allowed another request. */

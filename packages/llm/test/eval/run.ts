@@ -28,8 +28,17 @@ import {
   type ProviderName,
 } from '../../src/provider.js';
 import { getProvider } from '../../src/providers/index.js';
-import { PROMPT_VERSION, PROMPT_VERSIONS, type PromptVersion } from '../../src/prompt.js';
+import { PROMPT_VERSION, PROMPT_VERSIONS, systemPrompt, renderBatch, type PromptVersion } from '../../src/prompt.js';
 import { budgetReport } from '../../src/budget.js';
+import {
+  CALIBRATION, CHARS_PER_TOKEN, MEASURED_OUTPUT_TOKENS_PER_SCENE, PRINTED_BAND_PCT,
+  band, estimateTokensFromChars,
+} from '../../src/estimate.js';
+import {
+  DEFAULT_MAX_COST_USD, appendLedger, assertUnderCeiling, currentUsage, resetUsage,
+  totalSpent, CostCeilingExceeded,
+} from '../../src/spend.js';
+import { PRICES, PRICES_VERIFIED_AT, costOf, type OpenAiModel } from '../../src/providers/openai.js';
 
 /**
  * A class needs this many labelled scenes before its accuracy means anything.
@@ -137,6 +146,36 @@ function normalizeName(value: string): string {
  * a mood tag outside the enum — and the mood enum is the one that fails
  * silently in the UI rather than loudly.
  */
+/**
+ * Characters of prompt this run will send, chunked exactly as it will send them.
+ *
+ * ONE function, used by the dry-run projection AND by the post-run estimator
+ * error. Two copies of this arithmetic would drift, and the drift would land in
+ * the error percentage that exists to tell us whether the estimator is any
+ * good — an error figure computed differently from the projection measures
+ * nothing.
+ *
+ * The system prompt is counted ONCE PER CALL because that is how it is billed:
+ * every batch resends it. A projection that counted it once would understate
+ * the largest repeated term in the run.
+ */
+export function promptCharsFor(
+  scenes: EvalScene[],
+  batchSize: number,
+  promptVersion: PromptVersion,
+): { chars: number; calls: number } {
+  const batched = batchSize > 1;
+  let chars = 0;
+  let calls = 0;
+  for (let start = 0; start < scenes.length; start += batchSize) {
+    const slice = scenes.slice(start, start + batchSize);
+    const tagged = slice.map((sc, i) => ({ ref: `s${start + i}`, input: sc.input }));
+    chars += systemPrompt(promptVersion).length + renderBatch(tagged, batched).length;
+    calls += 1;
+  }
+  return { chars, calls };
+}
+
 export function validateSchema(value: Partial<CostumeExtraction>): string[] {
   const errors: string[] = [];
   const arrayOfStrings = (v: unknown, name: string): void => {
@@ -506,7 +545,27 @@ export function formatReport(
       ]),
       '',
     );
-    if (meta.provider !== PRODUCTION_PROVIDER && meta.provider !== 'fake') {
+    if (meta.provider === 'fake') {
+      // THE DEV DEFAULT IS `fake`, so this banner is the thing standing
+      // between a forgotten --provider and a number somebody quotes. It has to
+      // be impossible to skim past: the numbers below are arithmetic over
+      // canned responses and are evidence about the HARNESS, not about any
+      // model. See defaultProviderName() for why the default is what it is.
+      out0.push(
+        '╔══════════════════════════════════════════════════════════════════════╗',
+        '║  THIS RUN USED THE FAKE PROVIDER. NO MODEL WAS CALLED.               ║',
+        '║                                                                      ║',
+        '║  Every quality figure below is arithmetic over canned responses.     ║',
+        '║  They measure the harness. They measure NOTHING about a model, and   ║',
+        '║  must not be quoted, recorded as a result, or compared with a run    ║',
+        '║  that hit an API. No spend was incurred and none is recorded.        ║',
+        '║                                                                      ║',
+        '║  `fake` is the default when LLM_PROVIDER is unset, so seeing this    ║',
+        '║  probably means you meant to pass --provider.                        ║',
+        '╚══════════════════════════════════════════════════════════════════════╝',
+        '',
+      );
+    } else if (meta.provider !== PRODUCTION_PROVIDER) {
       out0.push(
         `⚠ THIS EVAL RAN ON "${meta.provider}" AND PRODUCTION SHIPS "${PRODUCTION_PROVIDER}".`,
         '  Tuning on a model we do not ship is the specific mistake the --provider',
@@ -995,6 +1054,8 @@ interface Collected {
   degenerateBatches: number;
   batchSize: number;
   tokens: { input: number; output: number };
+  /** Prompt characters this run sent, for the estimator-error figure. */
+  promptChars: number;
 }
 
 /**
@@ -1013,12 +1074,20 @@ async function batchedExtractor(
   promptVersion: PromptVersion,
   scenes: EvalScene[],
   collected: Collected,
+  maxCostUsd: number,
 ): Promise<{ extractor: Extractor; modelName: string }> {
   const provider = getProvider(name);
   const opts = {
     promptVersion,
     batchSize,
     ...(model === undefined ? {} : { model }),
+    /**
+     * THE HARD STOP. Reads REAL billed usage accumulated by the adapter, never
+     * the --dry-run estimate. Throwing here unwinds out of the batch loop and
+     * is caught at the top level, which records the spend and reports how far
+     * the run got.
+     */
+    onBatchComplete: () => assertUnderCeiling(maxCostUsd),
   };
   const result = await provider.extract(scenes.map((s) => s.input), opts);
   collected.costUsd = result.costUsd;
@@ -1080,6 +1149,8 @@ export async function runCli(argv: string[]): Promise<number> {
   let providerName: ProviderName | null = null;
   let model: string | undefined;
   let sideBySide = false;
+  let dryRun = false;
+  let maxCostUsd = DEFAULT_MAX_COST_USD;
   let batchSize = 8;
   let promptVersion: PromptVersion = PROMPT_VERSION;
   for (let i = 0; i < argv.length; i += 1) {
@@ -1087,10 +1158,10 @@ export async function runCli(argv: string[]): Promise<number> {
     if (arg === '--provider') {
       const value = argv[++i];
       if (
-        value !== 'anthropic' && value !== 'openrouter' &&
+        value !== 'anthropic' && value !== 'openai' &&
         value !== 'fake' && value !== 'stub'
       ) {
-        process.stderr.write('--provider must be anthropic | openrouter | fake | stub\n');
+        process.stderr.write('--provider must be anthropic | openai | fake | stub\n');
         return 1;
       }
       providerName = value === 'stub' ? null : value;
@@ -1112,6 +1183,15 @@ export async function runCli(argv: string[]): Promise<number> {
       promptVersion = value as PromptVersion;
     } else if (arg === '--compare') {
       sideBySide = true;
+    } else if (arg === '--dry-run') {
+      dryRun = true;
+    } else if (arg === '--max-cost') {
+      const value = Number(argv[++i]);
+      if (!Number.isFinite(value) || value <= 0) {
+        process.stderr.write('--max-cost must be a positive number of dollars\n');
+        return 1;
+      }
+      maxCostUsd = value;
     }
   }
 
@@ -1135,20 +1215,144 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0;
   }
 
+  if (dryRun) {
+    /**
+     * --dry-run IS ADVISORY. It makes ZERO api calls and projects from an
+     * ESTIMATE. `--max-cost` is the actual guard and it reads real billed
+     * usage. The estimate is allowed to be approximate PRECISELY BECAUSE the
+     * hard stop is exact — do not promote this into a gate, and do not make the
+     * stop read this number.
+     */
+    if (providerName !== 'openai') {
+      process.stderr.write(
+        `--dry-run needs a priced provider; "${providerName}" has no PRICES table.\n` +
+          '  A projection with no prices behind it would print $0.0000, which is\n' +
+          '  indistinguishable from free. Cost unknown is never cost zero.\n',
+      );
+      return 1;
+    }
+    const { scenes } = await loadEvalSet();
+    const provider = getProvider(providerName);
+    const chosen = provider.modelFor({ promptVersion, batchSize, ...(model ? { model } : {}) });
+    const price = PRICES[chosen as OpenAiModel];
+
+    // CHUNK EXACTLY AS THE REAL RUN DOES, so the projection counts the same
+    // prompt text the same number of times. A projection built on one call and
+    // multiplied would miss the per-batch system prompt entirely — which is the
+    // largest repeated term there is.
+    const { chars: inputChars, calls } = promptCharsFor(scenes, batchSize, promptVersion);
+    const inputTokens = estimateTokensFromChars(inputChars);
+    const outputTokens = MEASURED_OUTPUT_TOKENS_PER_SCENE * scenes.length;
+    // Cached input is NOT projected. OpenAI caches automatically and we cannot
+    // predict the hit rate offline; assuming a hit would UNDER-predict cost,
+    // and this estimator is biased to over-predict on purpose.
+    const usd = costOf(chosen as OpenAiModel, { inputTokens, outputTokens });
+    const usdBand = band(usd);
+    const spent = totalSpent();
+
+    process.stdout.write([
+      '',
+      'DRY RUN — no API call was made.',
+      '',
+      table([
+        ['provider', providerName],
+        ['model', chosen],
+        ['scenes', String(scenes.length)],
+        ['batch size', `${batchSize}  (${calls} calls)`],
+        ['prompt version', promptVersion],
+      ]),
+      '',
+      table([
+        ['input tokens', `~${inputTokens.toLocaleString()}  (ESTIMATED, ±${PRINTED_BAND_PCT}%)`],
+        ['output tokens', `~${outputTokens.toLocaleString()}  (${MEASURED_OUTPUT_TOKENS_PER_SCENE}/scene, measured)`],
+        ['input rate', `$${price.input}/1M`],
+        ['output rate', `$${price.output}/1M`],
+        [
+          'PROJECTED COST',
+          `$${usd.toFixed(4)}   band $${usdBand.low.toFixed(4)} – $${usdBand.high.toFixed(4)}`,
+        ],
+      ]),
+      '',
+      `  The input figure is ESTIMATED, not tokenised. ${CHARS_PER_TOKEN.toFixed(1)} chars/token,`,
+      `  calibrated on ${CALIBRATION.source}`,
+      `  (${CALIBRATION.ranAt}, ${CALIBRATION.scenes} scenes; implied ${CALIBRATION.impliedRatio}, rounded down).`,
+      `  ⚠ ${CALIBRATION.note}.`,
+      '  The ratio is biased to OVER-predict cost, because a guard that',
+      '  under-predicts is worse than one that over-predicts.',
+      '',
+      `  prices verified ${PRICES_VERIFIED_AT}. Cached input is not projected: the hit`,
+      '  rate cannot be known offline, and assuming one would under-predict.',
+      '',
+      table([
+        ['spent to date', `$${spent.toFixed(4)}  (spend ledger)`],
+        ['this run would add', `~$${usd.toFixed(4)}`],
+      ]),
+      '',
+    ].join('\n'));
+    return 0;
+  }
+
   const collected: Collected = {
     costUsd: 0, latencyMs: 0, firstAttemptValid: 0, repaired: 0, attempted: 0,
     providerErrors: new Map<string, string>(), refFailures: [],
     cleanupRoster: 0, cleanupDuplicates: 0, degenerateBatches: 0, batchSize,
     tokens: { input: 0, output: 0 },
+    promptChars: 0,
   };
   let run;
   let modelName = '(unknown)';
+  let sceneCount = 0;
+  // Module-scoped, so a previous run in the same process cannot leak into this
+  // one's ceiling check. Same reasoning as the pacing clock.
+  resetUsage();
   try {
     const { scenes } = await loadEvalSet();
-    const built = await batchedExtractor(providerName, model, batchSize, promptVersion, scenes, collected);
+    sceneCount = scenes.length;
+    // Same helper the dry-run projects from, so the estimator error below
+    // compares like with like.
+    collected.promptChars = promptCharsFor(scenes, batchSize, promptVersion).chars;
+    const built = await batchedExtractor(
+      providerName, model, batchSize, promptVersion, scenes, collected, maxCostUsd,
+    );
     modelName = built.modelName;
     run = await scoreExtractor(built.extractor);
   } catch (error) {
+    if (error instanceof CostCeilingExceeded) {
+      /**
+       * THE HARD STOP FIRED. Report what was spent and how far it got, then
+       * stop — a partial eval printed as a complete one is worse than no eval,
+       * and the same rule applies whether the run died on a missing key or on a
+       * budget. The spend is still recorded: the money left the account whether
+       * or not the run finished.
+       */
+      const used = currentUsage();
+      appendLedger({
+        at: new Date().toISOString(),
+        provider: providerName,
+        model: modelName,
+        scenes: collected.attempted,
+        inputTokens: used.inputTokens,
+        cachedInputTokens: used.cachedInputTokens,
+        outputTokens: used.outputTokens,
+        reasoningTokens: used.reasoningTokens,
+        usd: used.usd,
+        abortedAtScene: collected.attempted,
+      });
+      process.stderr.write(
+        `\n⛔ COST CEILING REACHED — RUN ABORTED\n\n` +
+          `  spent          $${used.usd.toFixed(4)}\n` +
+          `  ceiling        $${maxCostUsd.toFixed(2)}   (--max-cost)\n` +
+          `  scenes done    ${collected.attempted} of ${sceneCount}\n` +
+          `  calls made     ${used.calls}\n\n` +
+          '  The ceiling reads REAL billed usage, not the --dry-run estimate, and is\n' +
+          '  checked between batches — so it is crossed by at most one call, which is\n' +
+          '  the tightest a client-side guard can honestly be.\n\n' +
+          `  Cumulative spend to date: $${totalSpent().toFixed(4)}\n` +
+          '  No scores are printed. A partial eval that looks complete is worse than\n' +
+          '  no eval.\n',
+      );
+      return 1;
+    }
     if (error instanceof ProviderUnavailableError) {
       process.stderr.write(
         `\nPROVIDER UNAVAILABLE: ${error.provider}\n  ${error.message}\n\n` +
@@ -1169,6 +1373,56 @@ export async function runCli(argv: string[]): Promise<number> {
     latencyMs: collected.latencyMs,
     ranAt: new Date().toISOString(),
   };
+  /**
+   * ACTUAL BESIDE PROJECTED, and the estimator's error as a percentage.
+   *
+   * This is what makes the estimator self-correcting rather than a constant
+   * somebody adjusts by feel. If the printed error is consistently large and in
+   * one direction, CHARS_PER_TOKEN needs re-deriving — and after the first real
+   * OpenAI run it should be re-derived regardless, since the calibration source
+   * is a different tokenizer. See src/estimate.ts.
+   */
+  const used = currentUsage();
+  if (providerName === 'openai' && used.calls > 0) {
+    const projectedInput = estimateTokensFromChars(collected.promptChars);
+    const errPct = used.inputTokens === 0
+      ? null
+      : ((projectedInput - used.inputTokens) / used.inputTokens) * 100;
+    appendLedger({
+      at: meta.ranAt,
+      provider: providerName,
+      model: modelName,
+      scenes: collected.attempted,
+      inputTokens: used.inputTokens,
+      cachedInputTokens: used.cachedInputTokens,
+      outputTokens: used.outputTokens,
+      reasoningTokens: used.reasoningTokens,
+      usd: used.usd,
+    });
+    process.stdout.write(
+      `\n${table([
+        ['ACTUAL cost (from usage)', `$${used.usd.toFixed(4)}`],
+        ['input tokens, actual', used.inputTokens.toLocaleString()],
+        ['  of which cached', `${used.cachedInputTokens.toLocaleString()}  (billed at the cached rate)`],
+        ['output tokens, actual', used.outputTokens.toLocaleString()],
+        // Billed as output and ALREADY INCLUDED in the line above. Its own row
+        // so a blowup driven by reasoning is visible WHILE it happens, rather
+        // than only afterwards as "output got big".
+        ['  of which reasoning', `${used.reasoningTokens.toLocaleString()}  (billed as output, included above)`],
+        ['input tokens, estimated', `~${projectedInput.toLocaleString()}  (±${PRINTED_BAND_PCT}% band)`],
+        [
+          'ESTIMATOR ERROR',
+          errPct === null
+            ? 'n/a'
+            : `${errPct >= 0 ? '+' : ''}${errPct.toFixed(1)}%  ` +
+              `(${errPct >= 0 ? 'over' : 'UNDER'}-predicted; ${CHARS_PER_TOKEN} chars/token)`,
+        ],
+        ['cost ceiling', `$${maxCostUsd.toFixed(2)}  (--max-cost)`],
+        ['CUMULATIVE SPEND', `$${totalSpent().toFixed(4)}  (spend ledger)`],
+      ])}\n`,
+    );
+  }
+
   process.stdout.write(
     `${formatReport(run.scores, run.moodLabelled, run.moodExcluded, run.provenance, run.corrections, run.total, run.realPresent, run.realUnlabelled, meta, baselines)}\n`,
   );

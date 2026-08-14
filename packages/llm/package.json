@@ -11,7 +11,8 @@
     "test": "vitest run",
     "eval": "tsx test/eval/run.ts",
     "eval:build": "tsx test/eval/build-scenes.ts",
-    "eval:build-real": "tsx test/eval/build-real-scenes.ts"
+    "eval:build-real": "tsx test/eval/build-real-scenes.ts",
+    "cli": "tsx test/eval/run.ts"
   },
   "dependencies": {
     "@costume/screenplay-parser": "workspace:*",

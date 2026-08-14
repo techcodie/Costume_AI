@@ -1,11 +1,11 @@
 /**
- * One interface, three adapters, and nothing above this layer knows which.
+ * One interface, a few adapters, and nothing above this layer knows which.
  *
- * We develop against OpenRouter and ship on Anthropic. That is a normal
- * situation and a dangerous one: the specific mistake it invites is TUNING ON
- * A MODEL WE DO NOT SHIP — a prompt shaped around one provider's quirks, a
- * schema that only ever ran against one dialect, an eval number quoted for the
- * wrong model. Every guard in this file and in the eval runner exists for that.
+ * We test against OpenAI and ship on Anthropic. That is a normal situation and
+ * a dangerous one: the specific mistake it invites is TUNING ON A MODEL WE DO
+ * NOT SHIP — a prompt shaped around one provider's quirks, a schema that only
+ * ever ran against one dialect, an eval number quoted for the wrong model.
+ * Every guard in this file and in the eval runner exists for that.
  *
  * The rule: NEVER HARDCODE A PROVIDER ABOVE THE ADAPTER LAYER. Anything that
  * names a model, a URL, an env var or a pricing table lives below this line.
@@ -13,7 +13,25 @@
 
 import type { EvalSceneInput, CostumeExtraction } from './eval-types.js';
 
-export type ProviderName = 'anthropic' | 'openrouter' | 'fake';
+/**
+ * `anthropic` ships. `openai` is what we currently test against. `fake` is the
+ * test double and is NOT a vendor — it exists so everything above the adapter
+ * layer is testable with no key and no network.
+ */
+export type ProviderName = 'anthropic' | 'openai' | 'fake';
+
+/**
+ * Every provider name, as VALUES rather than as a type.
+ *
+ * The union vanishes at runtime, so anything that must hold for EVERY provider
+ * — "each one has a redaction test", "each one has a pacing entry" — needs a
+ * list it can iterate. Built from a `Record<ProviderName, true>` so that adding
+ * a member to the union without adding it here is a COMPILE error: a coverage
+ * check driven by a hand-maintained array silently stops covering the thing
+ * you just added, which is the failure it exists to prevent.
+ */
+const PROVIDER_NAMES: Record<ProviderName, true> = { anthropic: true, openai: true, fake: true };
+export const ALL_PROVIDER_NAMES = Object.keys(PROVIDER_NAMES) as ProviderName[];
 
 /** Everything a run needs to be reproducible and attributable. */
 export interface ProviderResult {
@@ -70,6 +88,16 @@ export interface ExtractOptions {
    */
   maxRetries?: number;
   signal?: AbortSignal;
+  /**
+   * Called after each batch completes. THROWING ABORTS THE RUN.
+   *
+   * How `--max-cost` stops a run mid-flight. Deliberately a hook rather than a
+   * cost figure passed down: the batching engine must not learn what a dollar
+   * is, or every adapter would need its own copy of the ceiling logic and the
+   * copies would drift. It knows only that something may object between
+   * batches.
+   */
+  onBatchComplete?: () => void;
 }
 
 export interface LlmProvider {
@@ -82,20 +110,31 @@ export interface LlmProvider {
 /**
  * Which provider to use.
  *
- * `LLM_PROVIDER` wins. Otherwise the default follows NODE_ENV: openrouter in
- * development, anthropic in production because that is what ships.
+ * `LLM_PROVIDER` wins. Otherwise: `anthropic` in production because that is
+ * what ships, and `fake` everywhere else.
  *
- * The asymmetry is the point and it is also the hazard — a default that
- * differs between dev and prod means the thing you measured is not the thing
- * you shipped unless somebody checks. The eval prints a loud warning when its
- * last run was on a provider other than the production one.
+ * ── THE DEV DEFAULT IS `fake`, AND IT IS A MONEY DECISION ──
+ *
+ * A forgotten `LLM_PROVIDER` must never bill anybody. The total budget for
+ * this work is single-digit dollars, so an unset variable that quietly picks a
+ * paid vendor is not a mild default — it is an unbounded one. Same principle
+ * as "an unknown model id is cost UNKNOWN, never cost zero": fail closed on
+ * money, because spending is the irreversible direction.
+ *
+ * THE OBJECTION, ANSWERED. Silent fake data is its own hazard, and this
+ * project has already been burned by provider failures masquerading as model
+ * quality. So a fake run is made incapable of passing for a real one: the
+ * report leads with the provider, every persisted result carries
+ * `provider: "fake"`, the spend ledger refuses to record it, and the quality
+ * metrics only print under a header stating that they measure nothing. A
+ * mislabelled run is recoverable; an unintended invoice is not.
  */
 export function defaultProviderName(env: NodeJS.ProcessEnv = process.env): ProviderName {
   const explicit = env['LLM_PROVIDER'];
-  if (explicit === 'anthropic' || explicit === 'openrouter' || explicit === 'fake') {
+  if (explicit === 'anthropic' || explicit === 'openai' || explicit === 'fake') {
     return explicit;
   }
-  return env['NODE_ENV'] === 'production' ? 'anthropic' : 'openrouter';
+  return env['NODE_ENV'] === 'production' ? 'anthropic' : 'fake';
 }
 
 /** The provider we ship. Everything else is a test bench. */

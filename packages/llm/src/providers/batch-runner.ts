@@ -154,6 +154,19 @@ export async function runBatched(
   let outputTokens = 0;
 
   for (let start = 0; start < scenes.length; start += batchSize) {
+    // FINALLY, not a call at the end of the body. The body has five `continue`
+    // paths — provider error, single-scene, batch parse failure, degeneracy —
+    // and a hook placed after them would be skipped by exactly the batches most
+    // worth stopping on. A run that is failing AND spending is the case
+    // `--max-cost` exists for.
+    try {
+      await runOneBatch(start);
+    } finally {
+      options.onBatchComplete?.();
+    }
+  }
+
+  async function runOneBatch(start: number): Promise<void> {
     const slice = scenes.slice(start, start + batchSize);
     const refs = slice.map((_, i) => `s${start + i}`);
     const tagged = slice.map((input, i) => ({ ref: refs[i] as string, input }));
@@ -168,7 +181,7 @@ export async function runBatched(
         providerErrors.set(start + i, result.providerError);
         data[start + i] = { ok: false, errors: [result.providerError], attempts: 1, text: '' };
       }
-      continue;
+      return;
     }
 
     if (!batched) {
@@ -181,7 +194,7 @@ export async function runBatched(
             attempts: 1,
           }
         : { ok: false, errors: parsed.errors, attempts: 1, text: JSON.stringify(result.json).slice(0, 400) };
-      continue;
+      return;
     }
 
     const parsed = parseBatch(result.json);
@@ -194,7 +207,7 @@ export async function runBatched(
           { ref: refs[i] as string, input }, options, call, providerErrors, start + i,
         );
       }
-      continue;
+      return;
     }
 
     // REF INTEGRITY. Exactly once each, no strangers.
@@ -235,7 +248,7 @@ export async function runBatched(
           { ref: refs[i] as string, input }, options, call, providerErrors, start + i,
         );
       }
-      continue;
+      return;
     }
 
     for (const [i, input] of slice.entries()) {

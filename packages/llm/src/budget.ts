@@ -1,16 +1,26 @@
 /**
  * How many output tokens one call needs.
  *
- * SIZED FROM THE SCHEMA, NOT CAPPED AT A ROUND NUMBER. A fixed 8192 was three
- * times over-provisioned for a batch of eight and produced seventeen failures
- * on OpenRouter's free tier, which RESERVES against the ceiling you ask for
- * rather than against what you use:
+ * SIZED FROM THE SCHEMA, NOT CAPPED AT A ROUND NUMBER.
  *
- *   router error: This request requires more credits, or fewer max_tokens.
+ * THE INCIDENT, KEPT IN FULL because the shape recurs and a summary of it is
+ * not actionable. A fixed `max_tokens: 8192` was roughly three times what a
+ * batch of eight actually needs. The provider serving that run — since removed
+ * — billed against reserved capacity rather than consumed capacity: asking for
+ * a ceiling of 8192 required affording 8192, whatever the response turned out
+ * to be. With a nearly-empty prepaid balance every call was refused:
+ *
+ *   This request requires more credits, or fewer max_tokens.
  *   You requested up to 8192 tokens, but can only afford 7466.
  *
- * Every one of those scenes went unanswered and landed in the schema-validity
- * column, where it looked like a model failure and was a client one.
+ * Seventeen scenes went unanswered and landed in the SCHEMA-VALIDITY column,
+ * where they read as a model producing bad JSON and were in fact a client
+ * asking for headroom it had not paid for.
+ *
+ * Two things generalise past the vendor. Any provider that reserves against
+ * the ceiling makes an over-large `max_tokens` cost real money or real
+ * refusals; and a refusal that is not classified as a PROVIDER failure lands
+ * in a quality metric and corrupts it.
  *
  * The estimate is deliberately observable: {@link OUTPUT_TOKENS_PER_SCENE} is a
  * guess and is logged against actual usage on every batch, so it can be tuned

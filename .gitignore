@@ -78,3 +78,7 @@ packages/llm/test/eval/real/*
 # ignored on the same terms.
 packages/llm/test/eval/real-labels/*
 !packages/llm/test/eval/real-labels/.gitkeep
+
+# Spend ledger. Records THIS MACHINE's API spending against a small budget —
+# a local fact, not project configuration. Append-only; see packages/llm/src/spend.ts.
+packages/llm/.spend-ledger.jsonl
