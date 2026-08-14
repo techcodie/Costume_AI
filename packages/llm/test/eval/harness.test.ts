@@ -1,16 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
-  loadEvalSet, majorityClassExtractor, perClassMood, scoreExtractor, stubExtractor, sumCost,
-  validateSchema,
+  loadEvalSet, majorityClassExtractor, perClassMood, promptCharsFor, scoreExtractor,
+  stubExtractor, sumCost, validateSchema,
 } from './run.js';
 import { MOOD_TAGS, type Extractor } from '../../src/eval-types.js';
-import { PRODUCTION_PROVIDER, ProviderUnavailableError, defaultProviderName } from '../../src/provider.js';
-import { openrouterProvider, makeFakeProvider, anthropicProvider } from '../../src/providers/index.js';
+import {
+  ALL_PROVIDER_NAMES, PRODUCTION_PROVIDER, ProviderUnavailableError, defaultProviderName,
+  type LlmProvider, type ProviderName,
+} from '../../src/provider.js';
+import { makeFakeProvider, anthropicProvider, openaiProvider } from '../../src/providers/index.js';
 import { priceFor } from '../../src/providers/batch-runner.js';
 import { readFile } from 'node:fs/promises';
-import { anthropicInputSchema, canonicalSchema, parseExtraction } from '../../src/schema.js';
+import {
+  anthropicInputSchema, canonicalSchema, openAiStrictJsonSchema, parseExtraction,
+  type JsonSchemaNode,
+} from '../../src/schema.js';
 import { redactSecrets } from '../../src/redact-secrets.js';
+import {
+  PRICES, PRICES_VERIFIED_AT, PRICE_STALE_AFTER_DAYS, SUPPORTED_MODELS, costOf,
+} from '../../src/providers/openai.js';
+import {
+  MEASURED_OUTPUT_TOKENS_PER_SCENE, SELF_CONSISTENCY_BAND_PCT, estimateTokensFromChars,
+} from '../../src/estimate.js';
+import { appendLedger, readLedger } from '../../src/spend.js';
 
 /**
  * The harness is measured before the model is.
@@ -265,12 +278,22 @@ describe('scoring', () => {
 });
 
 describe('provider abstraction', () => {
-  it('defaults to openrouter in dev and anthropic in production', () => {
-    expect(defaultProviderName({} as NodeJS.ProcessEnv)).toBe('openrouter');
+  it('defaults to fake in dev — an unset LLM_PROVIDER must never bill anybody', () => {
+    // FAIL CLOSED ON MONEY. A forgotten variable picking a paid vendor is an
+    // unbounded default, and spending is the irreversible direction. Same
+    // principle as "unknown model id is cost unknown, never cost zero".
+    expect(defaultProviderName({} as NodeJS.ProcessEnv)).toBe('fake');
+    expect(defaultProviderName({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).toBe('fake');
+    // Production ships Anthropic and is expected to bill.
     expect(defaultProviderName({ NODE_ENV: 'production' } as NodeJS.ProcessEnv)).toBe('anthropic');
-    // An explicit choice always wins over the environment.
+    // An explicit choice always wins over the environment, both ways.
     expect(defaultProviderName({ NODE_ENV: 'production', LLM_PROVIDER: 'fake' } as NodeJS.ProcessEnv))
       .toBe('fake');
+    expect(defaultProviderName({ LLM_PROVIDER: 'anthropic' } as NodeJS.ProcessEnv))
+      .toBe('anthropic');
+    // A provider that no longer exists is not silently honoured — it falls
+    // through to the safe default rather than being passed on as a name.
+    expect(defaultProviderName({ LLM_PROVIDER: 'openrouter' } as NodeJS.ProcessEnv)).toBe('fake');
   });
 
   it('runs the whole eval with no network and no key', async () => {
@@ -331,12 +354,54 @@ describe('an unknown model id costs UNKNOWN, never zero', () => {
     expect(src).toContain(`'${model}': {`);
   });
 
-  it('refuses to run an adapter with no key rather than returning empty results', async () => {
-    // Silently returning nothing would score as a very bad model instead of a
-    // missing key, and somebody would spend a day tuning a prompt over it.
-    await expect(
-      openrouterProvider.extract([], { promptVersion: 'test' }),
-    ).rejects.toBeInstanceOf(ProviderUnavailableError);
+  /**
+   * EVERY network adapter, for the same reason as the redaction table below:
+   * this assertion used to exist for one adapter, and a deliberate search for
+   * single-adapter coverage found it. Silently returning nothing would score as
+   * a very bad model instead of a missing key, and somebody would spend a day
+   * tuning a prompt over it.
+   */
+  it.each([
+    ['anthropic', anthropicProvider, 'ANTHROPIC_API_KEY'],
+    ['openai', openaiProvider, 'OPENAI_API_KEY'],
+  ] as const)(
+    '%s: refuses to run with no key rather than returning empty results',
+    async (_label, provider, keyEnv) => {
+      const previous = process.env[keyEnv];
+      delete process.env[keyEnv];
+      try {
+        await expect(
+          provider.extract([], { promptVersion: 'test' }),
+        ).rejects.toBeInstanceOf(ProviderUnavailableError);
+      } finally {
+        if (previous !== undefined) process.env[keyEnv] = previous;
+      }
+    },
+  );
+
+  it('the cost ceiling is fed by EVERY adapter that can spend, not just one', async () => {
+    /**
+     * `--max-cost` reads a module-scoped total. An adapter that bills money and
+     * never calls recordUsage would leave that total at $0.00 and the ceiling
+     * would never fire — a guard that silently does not apply, which is worse
+     * than no guard because somebody trusts it.
+     *
+     * Asserted at the SOURCE rather than by running a call, because the point
+     * is coverage across adapters and a behavioural test would need a key for
+     * each. `fake` is exempt: it spends nothing.
+     */
+    const NO_SPEND: ProviderName[] = ['fake'];
+    for (const name of ALL_PROVIDER_NAMES) {
+      if (NO_SPEND.includes(name)) continue;
+      const src = await readFile(
+        new URL(`../../src/providers/${name}.ts`, import.meta.url), 'utf8',
+      );
+      expect(
+        src.includes('recordUsage('),
+        `${name} can spend money but never calls recordUsage — --max-cost and the ` +
+          'spend ledger would both read zero for it',
+      ).toBe(true);
+    }
   });
 });
 
@@ -367,6 +432,89 @@ describe('schema is the provider intersection', () => {
     // propertyOrdering is a vendor extension and must not ride along.
     expect('propertyOrdering' in g).toBe(true);
     expect('propertyOrdering' in a).toBe(false);
+  });
+
+  describe('the openai-strict dialect', () => {
+    /**
+     * `strict: true` is ENFORCED by OpenAI, and it enforces three conditions.
+     * A schema missing any of them is rejected with a 400 rather than honoured
+     * loosely, so these are boundary conditions and not preferences.
+     *
+     * Asserted STRUCTURALLY — walk every object in the emitted payload — rather
+     * than by eyeballing one level. The batched schema nests (an object holding
+     * an array of objects), and a rule applied only at the root would pass here
+     * and 400 in production, which is the exact failure this is guarding.
+     *
+     * No API call. These are conditions on the payload we send; verifying them
+     * by sending one would cost money to learn something a walk can prove.
+     */
+    const objectsIn = (node: JsonSchemaNode, path = '(root)'): [string, JsonSchemaNode][] => {
+      const found: [string, JsonSchemaNode][] = [];
+      if (node.type === 'object') found.push([path, node]);
+      if (node.items) found.push(...objectsIn(node.items, `${path}[]`));
+      for (const [k, v] of Object.entries(node.properties ?? {})) {
+        found.push(...objectsIn(v, `${path}.${k}`));
+      }
+      return found;
+    };
+
+    it.each([[false], [true]])('rule 1: additionalProperties:false on EVERY object (batched=%s)', (batched) => {
+      const objects = objectsIn(openAiStrictJsonSchema(batched));
+      expect(objects.length).toBeGreaterThan(0);
+      for (const [where, node] of objects) {
+        expect(node.additionalProperties, `${where} is missing additionalProperties:false`).toBe(false);
+      }
+    });
+
+    it.each([[false], [true]])('rule 2: every property appears in required (batched=%s)', (batched) => {
+      for (const [where, node] of objectsIn(openAiStrictJsonSchema(batched))) {
+        const props = Object.keys(node.properties ?? {});
+        expect(props.length, `${where} has no properties`).toBeGreaterThan(0);
+        expect([...(node.required ?? [])].sort(), `${where} required != properties`)
+          .toEqual([...props].sort());
+      }
+    });
+
+    it('rule 3: any optional field is a NULL UNION rather than omitted', () => {
+      /**
+       * ⚠ THIS ASSERTION CURRENTLY HAS NOTHING TO BITE ON, AND SAYS SO RATHER
+       * THAN PADDING THE COUNT.
+       *
+       * Every field in extractionSchema is required already: optionality is
+       * expressed with SENTINELS ("" and "none") for reasons predating OpenAI
+       * entirely — see MOOD_NONE, where the sentinel is what makes "the model
+       * declined" distinguishable from "the field is missing". So there are
+       * zero optional fields, rule 3 is vacuously satisfied, and this test is a
+       * guard against a FUTURE edit that introduces one.
+       *
+       * What it does check today: that nothing has quietly become optional. If
+       * that count ever moves off zero, this test starts doing real work and
+       * the null-union branch below is what will catch it.
+       */
+      for (const batched of [false, true]) {
+        for (const [where, node] of objectsIn(openAiStrictJsonSchema(batched))) {
+          const props = Object.keys(node.properties ?? {});
+          const optional = props.filter((k) => !(node.required ?? []).includes(k));
+          expect(optional, `${where}: optional properties are not expressible under strict mode`)
+            .toEqual([]);
+          // And where a null union DOES appear, it must be a union rather than
+          // an omission. Vacuous today; the shape is asserted anyway.
+          for (const [k, v] of Object.entries(node.properties ?? {})) {
+            if (Array.isArray(v.type)) {
+              expect(v.type, `${where}.${k} is a union but not a NULL union`).toContain('null');
+            }
+          }
+        }
+      }
+    });
+
+    it('does not leak additionalProperties back into the canonical schema', () => {
+      // The dialect adds it at the edge. The shared subset must stay clean, or
+      // the ban at the top of schema.ts has quietly stopped being true.
+      expect(JSON.stringify(canonicalSchema())).not.toContain('additionalProperties');
+      expect(JSON.stringify(canonicalSchema(true))).not.toContain('additionalProperties');
+      expect(JSON.stringify(anthropicInputSchema())).not.toContain('additionalProperties');
+    });
   });
 
   it('throws rather than silently emitting a construct outside the intersection', async () => {
@@ -555,8 +703,8 @@ function syntheticKey(vendor: string, body: string): string {
 
 describe('secrets never reach a log', () => {
   it('redacts a key to the last four characters', () => {
-    const key = syntheticKey('or-v1', filler('EXAMPLENOTAREALKEY', 36));
-    const out = redactSecrets(`401 from openrouter: invalid key ${key}`, [key]);
+    const key = syntheticKey('ant', filler('EXAMPLENOTAREALKEY', 36));
+    const out = redactSecrets(`401 from the provider: invalid key ${key}`, [key]);
     expect(out).not.toContain(key);
     // Asserted against the key itself rather than a copied tail, so the
     // expectation cannot drift out of step with the fixture.
@@ -573,66 +721,250 @@ describe('secrets never reach a log', () => {
     expect(out).toContain('****');
   });
 
-  it("a failed request's error message does not contain the key", async () => {
-    // OFFLINE AND DETERMINISTIC. This used to make a live request to a
-    // non-existent model and assert /\*\*\*\*|http|network/ on the result.
-    // With no network — which is every CI run — the request failed at DNS, the
-    // recorded error was "network: ...", and the `network` alternative made the
-    // test pass while the redaction path never executed. A test that passes
-    // hardest when it is testing nothing.
-    //
-    // The property is fully testable without a network: feed the adapter the
-    // exact response that carries the risk — a 401 whose body echoes the key
-    // back — and assert on what it records. fetch is stubbed; everything below
-    // it is the real production error path, including redactSecrets.
-    const key = syntheticKey('or-v1', filler('TESTKEY', 36));
-    const previousKey = process.env['OPENROUTER_API_KEY'];
-    const previousPace = process.env['OPENROUTER_MIN_INTERVAL_MS'];
-    const realFetch = globalThis.fetch;
-    let calls = 0;
+  /**
+   * EVERY NETWORK ADAPTER, NOT ONE OF THEM.
+   *
+   * This assertion previously existed for a single adapter. When that adapter
+   * was deleted the guard would have gone with it, and the production adapter —
+   * carrying a byte-identical `redactSecrets(\`http ${status}: ...\`)` call —
+   * would have been left with nothing exercising it at all. The hole was only
+   * visible because an unrelated removal exposed it, which is not a way to find
+   * bugs. So the table below is the guard: adding an adapter without adding a
+   * row is the omission, and it is one line.
+   *
+   * OFFLINE AND DETERMINISTIC. An earlier version made a live request to a
+   * non-existent model and asserted /\*\*\*\*|http|network/. With no network —
+   * which is every CI run — it failed at DNS, recorded "network: ...", and the
+   * `network` alternative passed while the redaction path never ran. It passed
+   * hardest when it was testing nothing.
+   *
+   * The three assertions below exist to make that impossible to repeat:
+   *   1. the fetch stub WAS called — no request, no test
+   *   2. the recorded error is the MASKED HTTP SHAPE specifically, not merely
+   *      a string lacking the key (an empty string also lacks the key)
+   *   3. the mask is present, so a body dropped wholesale does not pass either
+   */
+  const REDACTING_ADAPTERS: {
+    label: string;
+    provider: LlmProvider;
+    keyEnv: string;
+    paceEnv: string;
+    model: string;
+    /** How this vendor's key is shaped, for the synthetic fixture. */
+    vendor: string;
+  }[] = [
+    {
+      label: 'anthropic',
+      provider: anthropicProvider,
+      keyEnv: 'ANTHROPIC_API_KEY',
+      paceEnv: 'ANTHROPIC_MIN_INTERVAL_MS',
+      model: 'claude-haiku-4-5',
+      vendor: 'ant',
+    },
+    {
+      label: 'openai',
+      provider: openaiProvider,
+      keyEnv: 'OPENAI_API_KEY',
+      paceEnv: 'OPENAI_MIN_INTERVAL_MS',
+      model: 'gpt-5-nano',
+      vendor: 'proj',
+    },
+  ];
 
-    process.env['OPENROUTER_API_KEY'] = key;
-    process.env['OPENROUTER_MIN_INTERVAL_MS'] = '0';
-    globalThis.fetch = (async () => {
-      calls += 1;
-      // The shape providers actually return: the key, verbatim, inside the
-      // error body. Nothing in our code knows to look for it there.
-      return new Response(
-        JSON.stringify({ error: { message: `Invalid API key provided: ${key}`, code: 401 } }),
-        { status: 401, headers: { 'content-type': 'application/json' } },
-      );
-    }) as typeof globalThis.fetch;
+  it.each(REDACTING_ADAPTERS)(
+    "$label: a failed request's error message does not contain the key",
+    async ({ provider, keyEnv, paceEnv, model, vendor }) => {
+      const key = syntheticKey(vendor, filler('TESTKEY', 36));
+      const previousKey = process.env[keyEnv];
+      const previousPace = process.env[paceEnv];
+      const realFetch = globalThis.fetch;
+      let calls = 0;
 
-    try {
-      // A provider failure is DATA, not an exception — that is the whole point
-      // of counting 429s apart from model quality. So the key must be absent
-      // from the recorded error string, not only from a thrown message.
-      const result = await openrouterProvider.extract(
-        [{ slug: 'INT. X - DAY', body: 'x', speakingCharacters: [], timeOfDay: null, pageCount: 1 }],
-        { promptVersion: 'test', model: 'no-such-vendor/no-such-model', batchSize: 1 },
-      );
+      process.env[keyEnv] = key;
+      process.env[paceEnv] = '0';
+      globalThis.fetch = (async () => {
+        calls += 1;
+        // The shape providers actually return: the key, verbatim, inside the
+        // error body. Nothing in our code knows to look for it there.
+        return new Response(
+          JSON.stringify({ error: { message: `Invalid API key provided: ${key}`, code: 401 } }),
+          { status: 401, headers: { 'content-type': 'application/json' } },
+        );
+      }) as typeof globalThis.fetch;
 
-      // The stub must have been reached, or everything below is vacuous.
-      expect(calls, 'the adapter never issued a request').toBe(1);
+      try {
+        // A provider failure is DATA, not an exception — that is the whole
+        // point of counting 429s apart from model quality. So the key must be
+        // absent from the recorded error string, not only from a thrown one.
+        const result = await provider.extract(
+          [{ slug: 'INT. X - DAY', body: 'x', speakingCharacters: [], timeOfDay: null, pageCount: 1 }],
+          { promptVersion: 'test', model, batchSize: 1 },
+        );
 
-      const outcome = result.data[0];
-      expect(outcome?.ok).toBe(false);
-      const recorded = JSON.stringify(result.data) + JSON.stringify([...(result as unknown as {
-        providerErrors: Map<number, string>;
-      }).providerErrors.values()]);
+        // (1) The stub must have been reached, or everything below is vacuous.
+        expect(calls, 'the adapter never issued a request').toBe(1);
 
-      expect(recorded).not.toContain(key);
-      // The HTTP path ran — not a network error standing in for it.
-      expect(recorded).toContain('http 401');
-      // And the key was masked rather than merely absent: a body that had been
-      // dropped entirely would also satisfy `not.toContain`.
-      expect(recorded).toContain(`****${key.slice(-4)}`);
-    } finally {
-      globalThis.fetch = realFetch;
-      if (previousKey === undefined) delete process.env['OPENROUTER_API_KEY'];
-      else process.env['OPENROUTER_API_KEY'] = previousKey;
-      if (previousPace === undefined) delete process.env['OPENROUTER_MIN_INTERVAL_MS'];
-      else process.env['OPENROUTER_MIN_INTERVAL_MS'] = previousPace;
+        const outcome = result.data[0];
+        expect(outcome?.ok).toBe(false);
+        const recorded = JSON.stringify(result.data) + JSON.stringify([...(result as unknown as {
+          providerErrors: Map<number, string>;
+        }).providerErrors.values()]);
+
+        expect(recorded).not.toContain(key);
+        // (2) The HTTP path ran and produced the masked-error SHAPE — not a
+        // network error standing in for it, and not an empty string.
+        expect(recorded).toMatch(/http 401: .*\*{4}/);
+        // (3) Masked rather than merely absent: a body dropped entirely would
+        // also satisfy `not.toContain`.
+        expect(recorded).toContain(`****${key.slice(-4)}`);
+      } finally {
+        globalThis.fetch = realFetch;
+        if (previousKey === undefined) delete process.env[keyEnv];
+        else process.env[keyEnv] = previousKey;
+        if (previousPace === undefined) delete process.env[paceEnv];
+        else process.env[paceEnv] = previousPace;
+      }
+    },
+  );
+
+  it('covers every adapter that can put a key on the wire', () => {
+    // The table above is only a guard if it is complete. `fake` makes no
+    // request and holds no key; every other provider must have a row.
+    const NO_NETWORK: ProviderName[] = ['fake'];
+    const covered = new Set(REDACTING_ADAPTERS.map((a) => a.label));
+    for (const name of ALL_PROVIDER_NAMES) {
+      if (NO_NETWORK.includes(name)) continue;
+      expect(
+        covered.has(name),
+        `${name} sends a key over the network and has no redaction test — add a row to REDACTING_ADAPTERS`,
+      ).toBe(true);
     }
+  });
+});
+
+describe('cost guards', () => {
+  it('the price table has not gone stale', () => {
+    /**
+     * A COST TABLE WITH NO EXPIRY IS A NUMBER NOBODY AUDITS.
+     *
+     * This repo has already carried Opus 5 at Opus 4-era rates — a 3x
+     * over-report attached to no date, where nothing in the output looked odd.
+     * Verified numbers stop the table being wrong today; this stops it drifting
+     * quietly. A stale table is a RED BUILD, not a footnote.
+     */
+    const verified = new Date(PRICES_VERIFIED_AT);
+    expect(Number.isNaN(verified.getTime()), 'PRICES_VERIFIED_AT is not a date').toBe(false);
+    const ageDays = (Date.now() - verified.getTime()) / 86_400_000;
+    expect(
+      ageDays,
+      `OpenAI prices were last verified ${Math.round(ageDays)} days ago ` +
+        `(${PRICES_VERIFIED_AT}), past the ${PRICE_STALE_AFTER_DAYS}-day limit. ` +
+        'Re-check https://openai.com/api/pricing and update PRICES + PRICES_VERIFIED_AT.',
+    ).toBeLessThan(PRICE_STALE_AFTER_DAYS);
+  });
+
+  it('every supported model has a price, and nothing else does', () => {
+    // An id in SUPPORTED_MODELS with no PRICES row would bill real money and
+    // report cost unknown. The two lists move together or not at all.
+    expect(Object.keys(PRICES).sort()).toEqual([...SUPPORTED_MODELS].sort());
+  });
+
+  it('an unknown model id is a HARD ERROR, not a silent pass-through', () => {
+    // Cost unknown is never cost zero, and the cheapest moment to refuse is
+    // before the first request.
+    expect(() => openaiProvider.modelFor({ promptVersion: 'test', model: 'gpt-4o-mini' }))
+      .toThrow(ProviderUnavailableError);
+    expect(() => openaiProvider.modelFor({ promptVersion: 'test', model: 'gpt-5-nano' }))
+      .not.toThrow();
+  });
+
+  it('prices cached input at the cached rate where one exists', () => {
+    // OpenAI caches prompt prefixes automatically and our system prompt repeats
+    // on every batch call, so this fires constantly. Ignoring it over-reports
+    // cost — the safe direction, but wrong.
+    const all = costOf('gpt-5-nano', { inputTokens: 1_000_000, outputTokens: 0 });
+    const cached = costOf('gpt-5-nano', {
+      inputTokens: 1_000_000, outputTokens: 0, cachedInputTokens: 1_000_000,
+    });
+    expect(all).toBeCloseTo(0.05, 6);
+    expect(cached).toBeCloseTo(0.005, 6);
+    // A model with no cached rate bills cached tokens at the full rate rather
+    // than at zero.
+    expect(costOf('gpt-4.1-nano', {
+      inputTokens: 1_000_000, outputTokens: 0, cachedInputTokens: 1_000_000,
+    })).toBeCloseTo(0.10, 6);
+  });
+
+  it('gpt-5-mini really is the expensive option the comment claims', () => {
+    // The PRICES comment tells the next person that gpt-5-mini does not fit the
+    // budget. A claim in a comment that nothing checks is how the comment ends
+    // up wrong — so the ratio is asserted.
+    const tokens = { inputTokens: 400_000, outputTokens: 17_000 };
+    const ratio = costOf('gpt-5-mini', tokens) / costOf('gpt-5-nano', tokens);
+    expect(ratio).toBeGreaterThan(4);
+  });
+
+  it('the token estimator stays within its SELF-CONSISTENCY band', async () => {
+    /**
+     * ±5% AGAINST THE DATA IT WAS DERIVED FROM. This is a regression test of
+     * the estimator against its own calibration source, and nothing more.
+     *
+     * It is NOT a statement about accuracy on OpenAI. The calibration run was
+     * served by a different model with a different BPE, so the error against
+     * o200k_base is genuinely unknown until the first real run — which is why
+     * the number PRINTED to a user is the wider ±15% band. Conflating the two
+     * would advertise a confidence nobody has earned.
+     */
+    const recorded = JSON.parse(
+      await readFile(new URL('./results/openrouter.json', import.meta.url), 'utf8'),
+    ) as { tokensPerScene: number; meta: { batchSize: number } };
+    expect(recorded.tokensPerScene).toBeGreaterThan(0);
+
+    const { scenes, realPresent } = await loadEvalSet();
+    if (!realPresent) {
+      /**
+       * NOT RUN, AND SAID SO. The recorded run covered 81 scenes INCLUDING the
+       * real cohort, whose scenes are the longest in the set. Against the 57
+       * committed scenes the same data implies 3.274 chars/token rather than
+       * 4.105 — a 20% different number from a different mix of material.
+       * Checking the constant against the wrong composition would not be a
+       * weaker test, it would be a wrong one.
+       */
+      announceNotRun(
+        'real cohort absent — the calibration source covered 81 scenes including it, ' +
+          'and the committed 57 are a different mix of material',
+        ['CHARS_PER_TOKEN is within ±5% of its calibration source',
+         'the estimator errs in the safe direction (over-predicts cost)'],
+      );
+      return;
+    }
+    const { chars } = promptCharsFor(scenes, recorded.meta.batchSize, 'v2');
+    const estimated = estimateTokensFromChars(chars);
+
+    // The recorded run's total tokens per scene covers input AND output, so
+    // compare like with like: subtract the measured output component.
+    const recordedInputPerScene = recorded.tokensPerScene - MEASURED_OUTPUT_TOKENS_PER_SCENE;
+    const recordedInput = recordedInputPerScene * scenes.length;
+    const errPct = ((estimated - recordedInput) / recordedInput) * 100;
+
+    console.log(
+      `\n  estimator vs calibration source: ${estimated} est / ${recordedInput} recorded ` +
+        `= ${errPct >= 0 ? '+' : ''}${errPct.toFixed(1)}%`,
+    );
+    expect(Math.abs(errPct)).toBeLessThan(SELF_CONSISTENCY_BAND_PCT);
+    // And it must err in the SAFE direction: over-predicting cost.
+    expect(errPct, 'the estimator must over-predict, never under-predict').toBeGreaterThan(0);
+  });
+
+  it('the ledger never records a fake run as spend', () => {
+    // The ledger's only job is answering "how much of the $5 is left". A
+    // zero-cost fake entry would inflate the run count against a budget that
+    // meters money.
+    const before = readLedger().length;
+    appendLedger({
+      at: '2026-01-01T00:00:00.000Z', provider: 'fake', model: 'fake', scenes: 1,
+      inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningTokens: 0, usd: 0,
+    });
+    expect(readLedger().length).toBe(before);
   });
 });

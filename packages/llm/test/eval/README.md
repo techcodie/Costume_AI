@@ -259,16 +259,26 @@ provider.
 
 | adapter | state |
 |---|---|
-| `openrouter` | **the development provider** — wired; structured output is requested, not guaranteed |
+| `openai` | **the testing provider** — `strict: true` json_schema, enforced by the provider |
 | `anthropic` | **the production provider, and UNEVALUATED — no key exists** |
-| `fake` | canned responses, no network, no key |
+| `fake` | canned responses, no network, no key. A test double, not a vendor. |
 
-Provider comes from `--provider`, else `LLM_PROVIDER`, else `NODE_ENV`
-(openrouter in dev, anthropic in production).
+Provider comes from `--provider`, else `LLM_PROVIDER`, else `NODE_ENV`.
 
-`OPENROUTER_MODEL` is **required and has no default**. OpenRouter fronts
-hundreds of models whose structured-output behaviour differs, so a hardcoded id
-would silently decide the most consequential variable in the eval.
+**Unset defaults to `fake` in development**, and that is a money decision
+rather than a convenience. A forgotten variable that picks a paid vendor is an
+unbounded default, and spending is the irreversible direction — the same
+principle as "an unknown model id is cost UNKNOWN, never cost zero". Production
+defaults to `anthropic`, which is what ships.
+
+A `fake` run cannot be mistaken for a real one. The report leads with a banner
+stating that its numbers measure the harness and nothing else, every persisted
+result carries `provider: "fake"`, and the spend ledger refuses to record it.
+That asymmetry is deliberate: a mislabelled run is recoverable, an unintended
+invoice is not.
+
+`OPENAI_MODEL` defaults to `gpt-5-nano` — see **Cost** below before changing
+it, because the budget is computed on that model.
 
 ### ⚠ The production provider has never been evaluated, and there is no key
 
@@ -281,66 +291,63 @@ in what we know, not noise to be suppressed once it becomes familiar. The day
 it stops printing should be the day somebody runs
 `--provider anthropic`, not the day somebody finds it annoying.
 
-### Cost — Nemotron 3 Ultra is NOT free
+### Cost — the budget is $5 and it is the binding constraint
 
-`nvidia/nemotron-3-ultra-550b-a55b` bills **$0.60 / $3.60 per million tokens**
-in/out. Two clean 81-scene runs at batch 8 cost **$0.046 and $0.048** — call it
-**five cents per full run**, and budget accordingly. A three-way prompt
-comparison is roughly $0.15.
+The working budget is **$5 total**, sized for **20-30 full eval runs**, which
+puts a ceiling of roughly **$0.16 per full 82-scene run**. Everything about the
+cost guards is designed to that number rather than to a general principle.
 
-The account is free-tier with no auto-top-up, so the balance simply runs out:
-five runs exhausted $0.174 of credit and the sixth failed with
+`gpt-5-nano` is the default and is what the budget is computed on:
 
-```
-http 402: You requested up to 3512 tokens, but can only afford 1744
-```
+| model | input | cached input | output | fits 30 runs in $5? |
+|---|---|---|---|---|
+| `gpt-5-nano` | $0.05 | $0.005 | $0.40 | yes — the default |
+| `gpt-4.1-nano` | $0.10 | — | $0.40 | yes |
+| `gpt-5-mini` | $0.25 | — | $2.00 | **no — roughly 5x per run** |
 
-OpenRouter reserves against the `max_tokens` CEILING, not against what the
-model uses, so a nearly-empty balance blocks a batch of eight regardless of the
-207 tokens/scene actually consumed.
+Per million tokens, verified against OpenAI's published pricing on
+**2026-08-14**. A test hard-fails once that date is more than 90 days old,
+because a cost table with no expiry is a number nobody audits — this repo has
+already carried Opus 5 at Opus 4-era rates and over-reported by 3x with nothing
+looking odd.
 
-### The `:free` variant, and why we have not switched to it
+**Cached input matters here and is not a rounding error.** OpenAI caches prompt
+prefixes automatically above ~1024 tokens, and our system prompt plus schema
+repeats on every batch call, so the cache hits constantly. The adapter reads
+`usage.prompt_tokens_details.cached_tokens` and prices those tokens at the
+cached rate. Ignoring it would over-report cost — the safe direction, but wrong,
+and it would make the token estimator look worse than it is.
 
-`nvidia/nemotron-3-ultra-550b-a55b:free` exists, with a **larger** context
-(1M vs 512k) and zero token cost. It is not a drop-in:
+**Three guards, and only one of them is a guard.**
 
-| | paid | `:free` |
-|---|---|---|
-| `response_format` | supported | **absent** |
-| `structured_outputs` | supported | **absent** |
-| `tools` / `tool_choice` | supported | supported |
-| context | 512k | 1M |
-| max completion tokens | unbounded | 65,536 |
+| | what it does |
+|---|---|
+| `--dry-run` | projects cost from an ESTIMATE, makes zero API calls. **Advisory.** |
+| `--max-cost` | aborts mid-run on REAL billed usage. Default `$0.25`. **The actual stop.** |
+| spend ledger | append-only record of every real run; summary prints cumulative spend |
 
-**The free variant does not advertise structured output at all.** Our entire
-schema strategy runs through `response_format: json_schema`; on `:free` that
-parameter would be ignored and we would be relying on the model producing valid
-JSON unprompted. That is precisely the failure this eval was built to measure —
-and it would show up as a **repair-rate spike that looks like a prompt
-regression**, in a run where the model ALSO changed. Two variables, one number.
+The estimate is allowed to be approximate precisely because the hard stop is
+exact. Do not "improve" `--dry-run` into a gate.
 
-Free-tier request limits are 20/minute and 50/day (1,000/day with $10 lifetime
-credits). A batched 82-scene run is ~11 calls, so a three-way comparison is ~33
-calls and fits comfortably. **Request count is not the obstacle; schema
-enforcement is.**
+### ⚠ Privacy — what may be sent, and what may not
 
-Switching also breaks comparability with the v1/v2 numbers already recorded.
-Not switching unilaterally.
+**Pseudonymised eval scenes are fine. A real client script is not.** That
+includes anything read straight from `~/costume-scripts/`. The real cohort in
+`test/eval/real/` is pseudonymised precisely so it can be sent; the source PDF
+it came from must not be.
 
-### ⚠ Privacy — OpenRouter is the only development provider now
+This rule predates any particular vendor and outlives them. It is not about one
+provider's data-retention policy — it is that NDA material leaving this machine
+is a breach of contract regardless of who receives it, and no setting on any
+account changes that. Check the provider's retention terms as well; do not
+treat them as the control.
 
-OpenRouter free models **can route to upstream providers that train on
-submitted data** unless you restrict it in account privacy settings, and the
-free-model and paid-model toggles are **separate**.
+### The thing measured is not the thing shipped
 
-Pseudonymised eval scenes are fine. **A real client script is not.** The
-restriction must be set before any non-pseudonymised material goes near this
-path — which includes anything read straight from `~/costume-scripts/`. The
-real cohort in `test/eval/real/` is pseudonymised precisely so it can be sent;
-the source PDF it came from must not be. That asymmetry is the hazard: the
-thing measured is not the thing shipped unless somebody checks. So every run on
-a non-production provider prints a warning, and the comparison table warns
-again if `anthropic` has never been evaluated at all.
+Production ships `anthropic` and the eval runs on `openai`, so every run on a
+non-production provider prints a warning, and the comparison table warns again
+if `anthropic` has never been evaluated at all. That asymmetry is the hazard
+the `--provider` flag exists to keep visible.
 
 Results are written per provider to `results/<provider>.json` and rendered side
 by side with model, prompt version, balanced accuracy, schema validity and cost
@@ -355,7 +362,8 @@ as often in production, and a retried success hides both.
 ```
 pnpm --filter @costume/llm eval                          # baselines only, no network
 pnpm --filter @costume/llm eval -- --provider fake       # full harness, no key
-pnpm --filter @costume/llm eval -- --provider openrouter # needs OPENROUTER_API_KEY + MODEL
+pnpm --filter @costume/llm eval -- --provider openai --dry-run  # projects cost, NO api call
+pnpm --filter @costume/llm eval -- --provider openai      # needs OPENAI_API_KEY. SPENDS MONEY.
 pnpm --filter @costume/llm eval -- --batch-size 1        # isolation control
 pnpm --filter @costume/llm eval -- --compare             # provider comparison table
 pnpm --filter @costume/llm eval:build    # regenerate scenes/ from the parser

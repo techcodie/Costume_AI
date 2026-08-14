@@ -7,8 +7,8 @@
  *     and runs `pnpm --filter @costume/llm eval --provider anthropic`.
  *
  * That is uncomfortable in exactly the right way: we ship on Anthropic and
- * measure on OpenRouter, so the adapter we depend on is the one with no
- * evidence behind it. The eval prints a warning whenever its last run was on a provider
+ * measure elsewhere, so the adapter we depend on is the one with no evidence
+ * behind it. The eval prints a warning whenever its last run was on a provider
  * other than this one, and that warning exists because of this file.
  *
  * Structured output here is FORCED TOOL USE rather than a response schema:
@@ -21,6 +21,7 @@ import { anthropicInputSchema } from '../schema.js';
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
 import { backoffFor, pace, sleep } from '../pacing.js';
+import { recordUsage } from '../spend.js';
 import { runBatched, priceFor, type RawCall, type TokenPrice } from './batch-runner.js';
 import type { EvalSceneInput } from '../eval-types.js';
 import {
@@ -165,6 +166,31 @@ export const anthropicProvider: LlmProvider = {
         };
         const inputTokens = payload.usage?.input_tokens ?? 0;
         const outputTokens = payload.usage?.output_tokens ?? 0;
+        /**
+         * FEEDS `--max-cost` AND THE SPEND LEDGER.
+         *
+         * Added after a deliberate search for guards exercised through only one
+         * adapter found this one: the cost ceiling reads a module-scoped total
+         * that only the OpenAI adapter was filling in, so `--max-cost` against
+         * Anthropic would have read $0.00 forever and never fired. A ceiling
+         * that silently does not apply is worse than no ceiling — it is a guard
+         * somebody trusts.
+         *
+         * Anthropic reports no cached-token split, so cachedInputTokens is 0
+         * and everything bills at the full input rate. A model absent from
+         * PRICING contributes 0 to the ceiling rather than a wrong number; that
+         * is recorded here because it is a real limitation of this path, and
+         * the run header already prints cost as UNKNOWN in that case.
+         */
+        const price = priceFor(PRICING, model);
+        recordUsage({
+          inputTokens,
+          outputTokens,
+          cachedInputTokens: 0,
+          usd: price === null
+            ? 0
+            : (inputTokens / 1e6) * price.input + (outputTokens / 1e6) * price.output,
+        });
         observeBudget({
           batchSize: tagged.length,
           budgeted: maxOutputTokens(tagged.length),
