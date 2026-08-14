@@ -314,7 +314,10 @@ html, body {
 .sheet-bar__rule { flex: 1; height: 1px; background: var(--rule-strong); }
 
 .strip { overflow-x: auto; overflow-y: hidden; padding-bottom: var(--space-lg); }
-.strip__runway { position: relative; height: 236px; }
+/* Tall enough for the content, which is the whole point of dropping the
+   thumbnail. 236px clipped the slug on a three-line heading — visible the
+   first time a real breakdown rendered. */
+.strip__runway { position: relative; height: 288px; }
 .strip__slot { position: absolute; top: 0; height: 100%; }
 
 /* ── scene card ─────────────────────────────────────────────────────────── */
@@ -337,7 +340,10 @@ html, body {
 .scene-card__slug {
   font-family: var(--font-serif); font-size: var(--size-title); line-height: 1.12;
   letter-spacing: -.2px; color: var(--ink); margin: 0;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  /* Two lines, then ellipsis. A slug that clips mid-word reads as a rendering
+     fault; the full text is in the title attribute and the detail view. */
+  min-height: 2.24em;
 }
 .scene-card__kind {
   font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
@@ -350,11 +356,12 @@ html, body {
 .scene-card__fact { display: flex; gap: var(--space-md); align-items: baseline; }
 .scene-card__fact dt {
   font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
-  color: var(--ink-tertiary); flex: 0 0 46px;
+  color: var(--ink-tertiary); flex: 0 0 40px; line-height: 1.35;
 }
 .scene-card__fact dd {
-  margin: 0; font-family: var(--font-mono); font-size: var(--size-meta);
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro);
   color: var(--ink-body); font-variant-numeric: tabular-nums; min-width: 0;
+  line-height: 1.35; overflow-wrap: anywhere;
 }
 .scene-card__inherited { color: var(--ink-tertiary); }
 /* Eighths never travel without their source. */
@@ -403,3 +410,20 @@ html, body {
   font-family: var(--font-mono); font-size: var(--size-meta);
   background: var(--inset); padding: 1px 5px; border-radius: var(--radius-sharp);
 }
+
+/* ── development login shim ─────────────────────────────────────────────
+ * Loud on purpose. Every other guard around the shim is invisible in a
+ * screenshot, and a stub that looks like the real thing is what becomes it. */
+.dev-banner {
+  display: flex; gap: var(--space-lg); align-items: baseline;
+  background: repeating-linear-gradient(
+    -45deg, #f6e3c9, #f6e3c9 10px, #f2dcbe 10px, #f2dcbe 20px);
+  border: 1px solid #c9a468; border-left: 4px solid #a06a12;
+  border-radius: var(--radius); padding: var(--space-lg) var(--space-xl);
+  margin-bottom: var(--space-xl);
+}
+.dev-banner b {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .8px;
+  color: #7a4f0c; white-space: nowrap;
+}
+.dev-banner span { font-size: var(--size-meta); line-height: 1.6; color: #6b4a17; max-width: 80ch; }

@@ -55,7 +55,7 @@ export function SceneCard({
         ) : null}
       </header>
 
-      <h3 className="scene-card__slug" data-testid="scene-slug">{scene.slug}</h3>
+      <h3 className="scene-card__slug" data-testid="scene-slug" title={scene.slug}>{scene.slug}</h3>
 
       {kind !== undefined ? (
         <div className="scene-card__kind" data-testid="scene-kind">
