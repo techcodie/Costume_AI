@@ -46,6 +46,12 @@ jobs:
       S3_ENDPOINT: http://localhost:9000
       S3_ACCESS_KEY_ID: costume
       S3_SECRET_ACCESS_KEY: costume-secret
+      # The web end-to-end suite drives a real browser against a real Next
+      # build, the real API, a real MinIO and a real Postgres. Nothing is
+      # intercepted, so these have to be right here too.
+      JWT_SECRET: ci-secret-at-least-thirty-two-characters-long
+      WEB_BASE_URL: http://localhost:3000
+      API_BASE_URL: http://localhost:3001
 
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +92,9 @@ jobs:
           exit 1
 
       - run: pnpm install --frozen-lockfile
+      # Chromium only. Firefox and WebKit would triple the download for a suite
+      # that tests our markup rather than browser differences.
+      - run: pnpm --filter @costume/web exec playwright install --with-deps chromium
       - run: pnpm typecheck
       - run: pnpm build
       # Fails loudly if either service above is missing or unhealthy. That

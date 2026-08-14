@@ -1,0 +1,137 @@
+/**
+ * Navigation. Twelve items visible, one of them real.
+ *
+ * Keeping the unbuilt eleven visible is deliberate: a costume director seeing
+ * the full shape understands what the product is, and hiding them makes it look
+ * like a one-trick parser. But a visible item must never be a dead link — one
+ * click into a broken page and the working part stops being trusted.
+ *
+ * So: reduced opacity, cursor not-allowed, a mono SOON tag in the slot the
+ * prototype already had for a count, `aria-disabled`, and no href. A screen
+ * reader announces it as unavailable rather than as a destination.
+ *
+ * THREE THINGS WERE CUT from the prototype, all for the same reason:
+ *
+ *   1. The invented counts. `Projects 12`, `Houses 7`, `Tailors 24`,
+ *      `Moodboards 3` were fabricated. A number beside a disabled item reads as
+ *      real data behind a locked door.
+ *
+ *   2. The six workspace tabs — Students, Marketplace, Movie Merch, Graphic
+ *      Designers, Budget Calc, Designer. Twelve disabled items read as a
+ *      roadmap; eighteen read as vapourware.
+ *
+ *   3. The AI PIPELINE panel: "Scene → characters → emotions → garments →
+ *      budget → tailors. Six steps, fully automated." One step works. That is
+ *      the same over-claim as a mood badge with nothing behind it, so it is
+ *      replaced below with what is actually running.
+ */
+import Link from 'next/link';
+
+interface NavItem {
+  key: string;
+  icon: string;
+  name: string;
+  href?: string;
+}
+
+const GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'WORKSPACE',
+    items: [
+      { key: 'dashboard', icon: '▦', name: 'Dashboard' },
+      { key: 'projects', icon: '▣', name: 'Projects' },
+      { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
+      { key: 'content-studio', icon: '✨', name: 'Content Studio' },
+      { key: 'characters', icon: '♙', name: 'Characters' },
+      { key: 'sizes', icon: '📏', name: 'Sizes & Measurements' },
+    ],
+  },
+  {
+    label: 'PRODUCTION',
+    items: [
+      { key: 'houses', icon: '▤', name: 'Production Houses' },
+      { key: 'content', icon: '▥', name: 'Content Types' },
+      { key: 'budget', icon: '₹', name: 'Budgeting' },
+      { key: 'vendors', icon: '✂', name: 'Tailor Network' },
+    ],
+  },
+  {
+    label: 'INSPIRATION',
+    items: [
+      { key: 'moodboard', icon: '⌘', name: 'Moodboards' },
+      { key: 'reports', icon: '▢', name: 'Reports' },
+      { key: 'settings', icon: '⚙', name: 'Settings' },
+    ],
+  },
+];
+
+export function Sidebar({ active }: { active: string }): React.ReactElement {
+  return (
+    <aside className="nav" aria-label="Sections">
+      <div className="nav__head">
+        <div className="nav__wordmark">Costume<span>AI</span></div>
+        <div className="nav__rule-row">
+          <span className="nav__dash" />
+          <span className="nav__version">ATELIER · V2.1</span>
+        </div>
+      </div>
+
+      <nav className="nav__groups">
+        {GROUPS.map((group) => (
+          <div key={group.label} className="nav__group">
+            <div className="nav__group-label">
+              {group.label}
+              <span className="nav__group-rule" />
+            </div>
+            {group.items.map((item) => {
+              const built = item.href !== undefined;
+              if (!built) {
+                return (
+                  <div
+                    key={item.key}
+                    className="nav__item is-disabled"
+                    aria-disabled="true"
+                    data-testid={`nav-${item.key}`}
+                    data-built="false"
+                  >
+                    <span className="nav__icon" aria-hidden="true">{item.icon}</span>
+                    <span>{item.name}</span>
+                    <span className="nav__soon">SOON</span>
+                  </div>
+                );
+              }
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href as string}
+                  className={`nav__item${active === item.key ? ' is-active' : ''}`}
+                  data-testid={`nav-${item.key}`}
+                  data-built="true"
+                >
+                  <span className="nav__icon" aria-hidden="true">{item.icon}</span>
+                  <span>{item.name}</span>
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+
+        {/* What the prototype's AI PIPELINE panel becomes: one working stage,
+            named, with the rest described as pending rather than automated. */}
+        <div className="nav__status">
+          <div className="nav__status-head">
+            <span className="nav__status-dot" />
+            <span>PIPELINE</span>
+          </div>
+          <div className="nav__status-body">
+            <b>Parsing is live</b> — scenes, page ranges, eighths and speaking cast, deterministic
+            and with no model involved. Mood, costume briefs and budget are not yet running.
+          </div>
+        </div>
+      </nav>
+    </aside>
+  );
+}
+
+export const NAV_ITEM_COUNT = GROUPS.reduce((n, g) => n + g.items.length, 0);
+export const BUILT_ITEM_KEYS = GROUPS.flatMap((g) => g.items.filter((i) => i.href).map((i) => i.key));

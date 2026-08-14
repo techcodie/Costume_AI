@@ -1,0 +1,154 @@
+/**
+ * The API client, and the session it needs.
+ *
+ * ── NO MOCK DATA ANYWHERE ──
+ *
+ * There is no fixture module, no `SCENES = [...]`, no dev fallback that fills
+ * the screen when the API is down. The prototype's six hardcoded scenes are
+ * exactly what made it look finished while backing nothing, and a mock layer
+ * here would recreate that: the screen would look right in development and
+ * nobody would find out otherwise until a real script hit it.
+ *
+ * When the API is unreachable the UI says so. That is a state, not a failure of
+ * the design.
+ *
+ * ── WHY EVERY CALL GOES THROUGH A NEXT ROUTE HANDLER ──
+ *
+ * The bearer token lives in an httpOnly cookie, which the browser cannot read
+ * and therefore cannot put in an Authorization header. Proxying through
+ * `app/api/*` keeps the token server-side.
+ *
+ * The one exception is the upload PUT, which goes BROWSER STRAIGHT TO STORAGE
+ * with a presigned URL. That is the whole point of presigning: a 25MB PDF must
+ * not pass through a Node process.
+ */
+
+export interface Session {
+  token: string;
+  orgId: string;
+  projectId: string;
+}
+
+/**
+ * Read the session from cookies, server-side.
+ *
+ * AUTHENTICATION IS NOT BUILT. There is no login page and no token-issuing
+ * endpoint — the API verifies a JWT it never mints. Until that exists the
+ * session is set out of band, and the UI says so plainly rather than
+ * pretending to be logged out.
+ *
+ * Deliberately not faked. A stub login that hands out a token to anyone would
+ * be indistinguishable from the real thing in every screenshot and would
+ * quietly become the login.
+ */
+export const SESSION_COOKIE = { token: 'costume_token', org: 'costume_org', project: 'costume_project' } as const;
+
+export const API_BASE = process.env['API_BASE_URL'] ?? 'http://localhost:3001';
+
+/* ── the shapes the API actually returns ── */
+
+export type EighthsSource = 'measured' | 'estimated';
+export type SceneKind = 'standard' | 'montage' | 'series_of_shots' | 'intercut';
+
+export interface SceneCharacter {
+  cue: string;
+  speaking: boolean;
+  physicallyPresent: boolean;
+  extensions: string[];
+}
+
+export interface Scene {
+  id: string;
+  scriptId: string;
+  index: number;
+  /** As PRINTED — "47", "47A". Null on a spec script. Never invented. */
+  displayNumber: string | null;
+  slug: string;
+  intExt: string | null;
+  location: string | null;
+  timeOfDay: string | null;
+  /** What was printed, before normalisation. "MAGIC HOUR" is a costume decision. */
+  timeOfDayRaw: string | null;
+  timeOfDayInherited: boolean;
+  pageStart: number | null;
+  pageEnd: number | null;
+  printedPageStart: string | null;
+  printedPageEnd: string | null;
+  /** Count of 1/8 units. 26 renders as "3 2/8". */
+  eighths: number | null;
+  /** Never rendered without this. */
+  eighthsSource: EighthsSource | null;
+  omitted: boolean;
+  sceneKind: SceneKind;
+  intercutWith: string[];
+  revisionMarked: boolean;
+  boundaryRuleId: string;
+  characters: SceneCharacter[];
+  /** Null until something analyses it. Nothing does yet. */
+  moodTag: string | null;
+  moodLabel: string | null;
+}
+
+export interface ParseWarning {
+  code: string;
+  severity: 'info' | 'warn' | 'error';
+  message: string;
+  page?: number;
+}
+
+export interface ParseProfile {
+  style: string;
+  confidence: number;
+  candidateCounts: Record<string, number>;
+  hasSceneNumbers: boolean;
+  isShootingScript: boolean;
+}
+
+export interface Script {
+  id: string;
+  filename: string | null;
+  status: string;
+  sourceFormat: string;
+  parserVersion: string;
+  pageCount: number | null;
+  sceneCount: number | null;
+  truncated: boolean;
+  parseProfile: ParseProfile | null;
+  warnings: ParseWarning[];
+  error: unknown;
+}
+
+/** Every ParseError the API can return. Each has its own remedy panel. */
+export type ParseErrorCode =
+  | 'UNSUPPORTED_FORMAT'
+  | 'SCANNED_PDF_NO_TEXT_LAYER'
+  | 'EMPTY_DOCUMENT'
+  | 'CORRUPT_FILE'
+  | 'TOO_MANY_PAGES'
+  | 'PDF_PASSWORD_REQUIRED'
+  | 'PDF_PASSWORD_INCORRECT';
+
+export interface ApiFailure {
+  status: number;
+  code: string;
+  message: string;
+  retryable: boolean;
+}
+
+/** SHA-256 in the BROWSER, before anything is uploaded. */
+export async function sha256(file: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * One key per USER ACTION, reused across every retry of that action.
+ *
+ * Generated when the user picks a file, not when the request is sent. A key
+ * minted per request would be a different key on the retry, which is the same
+ * as having no key at all — and the failure it exists to prevent is two
+ * breakdowns and two bills from one double-click on bad wifi.
+ */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}

@@ -1,0 +1,68 @@
+/**
+ * Server-side proxy to the Fastify API.
+ *
+ * The bearer token is httpOnly, so the browser cannot attach it. Every API call
+ * therefore goes through a Next route handler that reads the cookie and adds
+ * the Authorization and X-Org-Id headers. The token never reaches client JS.
+ */
+import { cookies } from 'next/headers';
+
+import { API_BASE, SESSION_COOKIE, type Session } from './api';
+
+export async function readSession(): Promise<Session | null> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE.token)?.value;
+  const orgId = jar.get(SESSION_COOKIE.org)?.value;
+  const projectId = jar.get(SESSION_COOKIE.project)?.value;
+  if (!token || !orgId || !projectId) return null;
+  return { token, orgId, projectId };
+}
+
+export interface ProxyResult<T> {
+  ok: boolean;
+  status: number;
+  body: T;
+}
+
+export async function apiFetch<T>(
+  session: Session,
+  path: string,
+  init: RequestInit = {},
+): Promise<ProxyResult<T>> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      ...(init.headers ?? {}),
+      authorization: `Bearer ${session.token}`,
+      'x-org-id': session.orgId,
+      ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    cache: 'no-store',
+  });
+  const text = await response.text();
+  let body: unknown = null;
+  try {
+    body = text === '' ? null : JSON.parse(text);
+  } catch {
+    body = { error: 'upstream returned a non-JSON body', detail: text.slice(0, 300) };
+  }
+  return { ok: response.ok, status: response.status, body: body as T };
+}
+
+/**
+ * The API being down is a STATE, not an exception to swallow.
+ *
+ * A catch that returns an empty list here would render an empty contact sheet —
+ * visually identical to a project with no scenes, which is the confident-wrong
+ * failure this codebase refuses everywhere else.
+ */
+export class ApiUnreachableError extends Error {
+  constructor(cause: unknown) {
+    super(
+      'The API is not reachable. Start it with `pnpm --filter @costume/api dev`, ' +
+        'or set API_BASE_URL if it is running elsewhere.',
+    );
+    this.name = 'ApiUnreachableError';
+    this.cause = cause;
+  }
+}
