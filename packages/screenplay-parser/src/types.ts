@@ -157,6 +157,14 @@ export interface PositionedLine {
  * the author: running headers, footers, page numbers, `CONTINUED:`, `(MORE)`,
  * revision slugs. It is never part of a scene body.
  *
+ * `super` is TEXT THAT APPEARS ON SCREEN AND IS NOT SPOKEN — a superimposed
+ * date, a location card, a chyron, a subtitle, a sign or a name plate read in
+ * shot. It exists because these are set at the character margin in all caps,
+ * making them typographically indistinguishable from a character cue, and
+ * calling one a character puts a person who does not exist on a costume
+ * breakdown. See `demoteCuesWithoutSpeech` in layout/classify.ts for the rule
+ * that separates them, which is structural rather than a vocabulary of words.
+ *
  * Note there are no `dual_left` / `dual_right` members. Column position is
  * orthogonal to element role — a dual-dialogue column contains a character
  * cue *and* a parenthetical *and* dialogue — so it lives on
@@ -166,6 +174,7 @@ export type ElementType =
   | 'slugline'
   | 'action'
   | 'character'
+  | 'super'
   | 'dialogue'
   | 'parenthetical'
   | 'transition'

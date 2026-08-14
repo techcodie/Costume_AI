@@ -169,6 +169,18 @@ export async function lintCorpus(): Promise<LintFinding[]> {
       }
     }
 
+    // Same trap: a super the source never prints is an assertion that can only
+    // ever pass, sitting in the file looking like coverage.
+    for (const text of expected.expectedSupers ?? []) {
+      if (!candidates.has(text)) {
+        add(
+          'expectedsupers-resolves',
+          `expectedSupers ${JSON.stringify(text)} matches no trimmed line in ${entry}, ` +
+            'so it names a line that does not exist and guards nothing.',
+        );
+      }
+    }
+
     // --- 3. every expected slug appears verbatim in the source ------------
     const lines = printedLines(scriptPath, source);
     const lineSet = new Set(lines);

@@ -226,6 +226,90 @@ test.describe('warnings reach the screen', () => {
     await expect(page.getByTestId('profile-close-call')).toBeVisible();
   });
 
+  test('a superimposed date is on-screen text, not a member of the cast', async ({ page }) => {
+    // The end of the chain the parser fix started: a phantom character is only
+    // a defect once it reaches a person, and this is where it would.
+    await page.goto('/scene');
+    await page.setInputFiles(
+      '[data-testid="file-input"]', fixturePath('text-supers-at-cue-margin.txt'),
+    );
+    await expect(page.getByTestId('scene-card').first()).toBeVisible();
+
+    // Scene 2 carries the name plate, the shopfront sign and the silent cue.
+    await page.getByTestId('scene-card').nth(1).click();
+    const panel = page.getByTestId('scene-panel');
+    await expect(panel).toBeVisible();
+
+    const cast = panel.getByTestId('panel-cast');
+    await expect(cast).toContainText('VESNA');
+    await expect(cast).toContainText('DRIVER');
+    // Silent, and still in the scene: a wryly is speech enough to be a person.
+    await expect(cast).toContainText('OLD WOMAN');
+    // The name plate and the shopfront are NOT people.
+    await expect(cast).not.toContainText('DRAGUTIN');
+    await expect(cast).not.toContainText('MILOSAVLJEVIC');
+    await expect(cast).not.toContainText('Gold Bought and Sold');
+    await expect(cast).toHaveText(/on camera/);
+
+    // They are still IN the script text — a super is content, not furniture.
+    const script = panel.getByTestId('panel-script');
+    await expect(script.locator('[data-element="super"]').first()).toBeVisible();
+    await expect(script.locator('[data-element="super"]')).toHaveCount(4);
+    await expect(script).toContainText('DRAGUTIN');
+  });
+
+  test('ten warnings of one code render as ONE entry showing ten', async ({ page, context }) => {
+    // The defect this replaces: one paragraph per occurrence. Ten scenes headed
+    // LATER printed the same sentence ten times, pushed the contact sheet off
+    // screen, and told the reader LESS than one line would have — "some scenes"
+    // ten times, with the actual number left to be counted by hand.
+    const org = await seedOrg('grouped');
+    const SCENES = [
+      'INT. WAR ROOM - LATER', 'EXT. QUAY - LATER', 'INT. TRAM - LATER',
+      'INT. LIGHTHOUSE - LATER', 'EXT. HARBOUR - LATER', 'INT. TRAM - LATER',
+      'EXT. ROOFTOP - LATER', 'INT. KITCHEN - LATER', 'EXT. BRIDGE - LATER',
+      'INT. CELLAR - LATER',
+    ];
+    await seedWarnedScript(
+      org,
+      SCENES.map((slug, i) => ({
+        code: 'unresolved_relative_time',
+        severity: 'warn',
+        message: `Scene "${slug}" is marked LATER, which can cross a time boundary and cannot be resolved deterministically.`,
+        page: i + 1,
+      })),
+    );
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    const strip = page.getByTestId('warning-strip');
+    await expect(strip).toBeVisible();
+
+    // ONE entry for the code, not ten.
+    const group = strip.locator('[data-warning-code="unresolved_relative_time"]');
+    await expect(group).toHaveCount(1);
+
+    // The count is shown, and it is in the sentence rather than only in a badge.
+    await expect(page.getByTestId('warning-count-unresolved_relative_time')).toHaveText('10');
+    await expect(group).toContainText('10 scenes are headed LATER with no time of day');
+
+    // The sentence appears ONCE. This is the actual regression guard: an entry
+    // that renders the copy per occurrence would still satisfy every assertion
+    // above while looking exactly like the bug.
+    const body = (await group.innerText()).toLowerCase();
+    expect(body.split('headed later with no time of day').length - 1).toBe(1);
+
+    // The detail is one disclosure away, not thrown away, and it names scenes.
+    await page.getByTestId('warning-expand-unresolved_relative_time').click();
+    for (const slug of SCENES) await expect(group).toContainText(slug);
+
+    // The unrelated code keeps its own entry — grouping is by code, not a merge.
+    await expect(strip.locator('[data-warning-code="low_margin_confidence"]')).toHaveCount(1);
+    // ...and a code with ONE occurrence gets no count badge and no disclosure.
+    await expect(page.getByTestId('warning-count-low_margin_confidence')).toHaveCount(0);
+    await expect(page.getByTestId('warning-expand-low_margin_confidence')).toHaveCount(0);
+  });
+
   test('an INFO-severity note does not raise a warning banner', async ({ page, context }) => {
     // pdf-watermarked emits watermark_detected at severity `info`. "This script
     // is watermarked" and "we were less sure about the boundaries" are

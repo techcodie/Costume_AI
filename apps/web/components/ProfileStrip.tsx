@@ -30,30 +30,43 @@ const STYLE_LABEL: Record<string, string> = {
  * And it is not an edge case. The shorter and more heavily furnished the
  * document, the more likely it is — a few revised pages, watermarked, under an
  * NDA is exactly what a costume director is sent first.
+ *
+ * EVERY ENTRY TAKES THE COUNT, because the count is the finding.
+ *
+ * The strip used to print one paragraph per warning. Ten scenes headed LATER
+ * produced ten identical paragraphs, which pushed the contact sheet off screen
+ * and — worse — said LESS than one paragraph would have: the reader learns
+ * "some scenes" from each copy and has to count the copies to find out how
+ * many. "10 scenes are headed LATER" is the sentence that was wanted, and it
+ * can only be written where the group is known.
  */
-const WARNING_COPY: Record<string, string> = {
-  low_margin_confidence:
+const WARNING_COPY: Record<string, (n: number) => string> = {
+  low_margin_confidence: () =>
     'We were less sure about where some scenes begin. This script did not give us enough ' +
     'clean page geometry to measure against, so we fell back on the text alone. The ' +
     'breakdown below is real — check the boundaries before you schedule from it.',
-  no_header_style_detected:
+  no_header_style_detected: () =>
     'We could not tell which heading convention this script uses, so scene boundaries are a ' +
     'best effort. Pick the format below if you know it.',
-  mixed_header_styles:
+  mixed_header_styles: () =>
     'This script mixes heading conventions. Scenes in the minority style may be missed.',
-  duplicate_scene_number:
-    'The same scene number appears twice. Scene numbers are locked production identifiers, so ' +
-    'this is a fault in the source or in our reading — worth checking before the schedule.',
-  unresolved_relative_time:
-    'Some scenes are headed LATER with no time of day. We did not guess: a bare LATER can ' +
-    'cross into night, and inheriting would be a guess dressed as a fact.',
-  unpaired_dual_dialogue:
-    'A side-by-side dialogue block did not pair cleanly. Cast on those scenes may be incomplete.',
-  unrecognized_time_of_day:
-    'A time of day we do not recognise was kept exactly as printed rather than normalised.',
-  scanned_pdf: 'This document appears to be scanned.',
-  style_forced_by_user: 'You chose this heading format; automatic detection was skipped.',
-  no_recurring_header:
+  duplicate_scene_number: (n) =>
+    `${n === 1 ? 'A scene number appears' : `${n} scene numbers appear`} twice. Scene numbers ` +
+    'are locked production identifiers, so this is a fault in the source or in our reading — ' +
+    'worth checking before the schedule.',
+  unresolved_relative_time: (n) =>
+    `${n === 1 ? 'One scene is' : `${n} scenes are`} headed LATER with no time of day. ` +
+    'We did not guess: a bare LATER can cross into night, and inheriting would be a guess ' +
+    'dressed as a fact.',
+  unpaired_dual_dialogue: (n) =>
+    `${n === 1 ? 'A side-by-side dialogue block' : `${n} side-by-side dialogue blocks`} did not ` +
+    'pair cleanly. Cast on those scenes may be incomplete.',
+  unrecognized_time_of_day: (n) =>
+    `${n === 1 ? 'A time of day we do not recognise was' : `${n} times of day we do not recognise were`} ` +
+    'kept exactly as printed rather than normalised.',
+  scanned_pdf: () => 'This document appears to be scanned.',
+  style_forced_by_user: () => 'You chose this heading format; automatic detection was skipped.',
+  no_recurring_header: () =>
     'This script uses bare location headings and none of them recurs, so there was nothing to ' +
     'recognise them by. We returned one scene rather than guess at boundaries.',
 };
@@ -146,20 +159,80 @@ export function ProfileStrip({
   );
 }
 
-/** The warning strip. Sits between the contact-sheet bar and the cards. */
+/**
+ * The warning strip. Sits between the contact-sheet bar and the cards.
+ *
+ * ── ONE ENTRY PER CODE, NOT PER OCCURRENCE ──
+ *
+ * A script with ten bare LATERs used to render the same sentence ten times.
+ * Every copy was correct and the stack of them was noise: it buried the contact
+ * sheet, and a reader who has to count paragraphs to learn "ten" has been told
+ * less than a reader shown the number.
+ *
+ * So the grouping key is the CODE and the count goes into the sentence. The
+ * per-occurrence detail is not thrown away — the parser names the scene in each
+ * message, and that list is one disclosure away rather than repeated prose. A
+ * count you cannot decompose is a different failure from the one being fixed.
+ */
 export function WarningStrip({ warnings }: { warnings: ParseWarning[] }): React.ReactElement | null {
   const shown = warnings.filter((w) => w.severity !== 'info');
   if (shown.length === 0) return null;
+
+  // Insertion-ordered: the parser emits in document order, so the first
+  // occurrence of each code keeps the position it would have had.
+  const groups = new Map<string, ParseWarning[]>();
+  for (const w of shown) {
+    const bucket = groups.get(w.code);
+    if (bucket === undefined) groups.set(w.code, [w]);
+    else bucket.push(w);
+  }
+
   return (
     <div className="warning-strip" data-testid="warning-strip" role="status">
       <span className="warning-strip__mark" aria-hidden="true">▲</span>
       <div className="warning-strip__body">
-        {shown.map((w, i) => (
-          <p key={`${w.code}-${i}`} className="warning-strip__line" data-warning-code={w.code}>
-            {WARNING_COPY[w.code] ?? w.message}
-            {w.page !== undefined ? <span className="warning-strip__page"> (page {w.page})</span> : null}
-          </p>
-        ))}
+        {[...groups.entries()].map(([code, group]) => {
+          const first = group[0];
+          if (first === undefined) return null;
+          const copy = WARNING_COPY[code];
+          const pages = [...new Set(
+            group.map((w) => w.page).filter((p): p is number => typeof p === 'number'),
+          )].sort((a, b) => a - b);
+
+          return (
+            <div key={code} className="warning-strip__group" data-warning-code={code}>
+              <p className="warning-strip__line">
+                {group.length > 1 ? (
+                  <span className="warning-strip__count" data-testid={`warning-count-${code}`}>
+                    {group.length}
+                  </span>
+                ) : null}
+                {copy !== undefined ? copy(group.length) : first.message}
+                {pages.length > 0 ? (
+                  <span className="warning-strip__page">
+                    {' '}({pages.length === 1 ? 'page' : 'pages'} {pages.join(', ')})
+                  </span>
+                ) : null}
+              </p>
+
+              {/* Where scene-level detail matters, name the scenes — the parser
+                  already put the slug in each message. Collapsed, because the
+                  count is the headline and the list is the follow-up. */}
+              {group.length > 1 ? (
+                <details className="warning-strip__detail">
+                  <summary data-testid={`warning-expand-${code}`}>
+                    Which {group.length}?
+                  </summary>
+                  <ul>
+                    {group.map((w, i) => (
+                      <li key={`${code}-${i}`}>{w.message}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

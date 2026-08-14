@@ -295,6 +295,27 @@ html, body {
 .warning-strip__line { margin: 0 0 var(--space-md); font-size: var(--size-body-lg); line-height: 1.6; color: var(--warn-ink); max-width: 80ch; }
 .warning-strip__line:last-child { margin-bottom: 0; }
 .warning-strip__page { font-family: var(--font-mono); font-size: var(--size-meta); }
+.warning-strip__body { min-width: 0; flex: 1; }
+.warning-strip__group + .warning-strip__group {
+  margin-top: var(--space-lg); padding-top: var(--space-lg);
+  border-top: 1px solid rgba(143, 53, 32, .18);
+}
+/* The count leads the sentence rather than decorating it. */
+.warning-strip__count {
+  display: inline-block; min-width: 1.6em; margin-right: var(--space-md);
+  padding: 0 var(--space-xs); border-radius: var(--radius-sm, 3px);
+  background: var(--warn-ink); color: var(--warn-bg);
+  font-family: var(--font-mono); font-size: var(--size-meta); text-align: center;
+}
+.warning-strip__detail { margin-top: var(--space-xs); }
+.warning-strip__detail > summary {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--warn-ink);
+  cursor: pointer; opacity: .8;
+}
+.warning-strip__detail ul {
+  margin: var(--space-md) 0 0; padding-left: var(--space-xl);
+  font-size: var(--size-meta); line-height: 1.55; color: var(--warn-ink);
+}
 
 /* ── contact sheet ──────────────────────────────────────────────────────── */
 
@@ -483,6 +504,19 @@ html, body {
 .script__cue {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
   color: var(--accent); font-weight: 600; margin: var(--space-lg) 0 0;
+}
+/* On-screen text that nobody speaks. Boxed rather than coloured: it has to be
+   distinguishable from a cue at a glance, since on paper the two are set in
+   exactly the same place and that is what put phantom people on cast lists. */
+.script__super {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  color: var(--ink-body); margin: var(--space-lg) 0 0;
+  border: 1px dashed var(--rule); border-radius: var(--radius-sm, 3px);
+  padding: var(--space-xs) var(--space-md); display: inline-block;
+}
+.script__super::before {
+  content: 'ON SCREEN'; display: block;
+  font-size: var(--size-micro); letter-spacing: .75px; color: var(--ink-tertiary);
 }
 .script__paren {
   font-size: var(--size-meta); color: var(--ink-body); font-style: italic;

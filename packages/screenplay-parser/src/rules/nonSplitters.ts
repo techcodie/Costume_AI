@@ -27,9 +27,20 @@ export const NON_SPLITTERS: readonly string[] = [
   'FLASHBACK',
   'END FLASHBACK',
   'PRESENT DAY',
+  // On-screen text announced as a heading. These defend the BOUNDARY path
+  // only — the list is consulted for lines offered to the slugline rules, and
+  // only 'action' and 'unknown' lines are ever offered. On-screen text set in
+  // the CHARACTER column never reaches here and is separated structurally
+  // instead; see demoteCuesWithoutSpeech in layout/classify.ts.
   'TITLE CARD',
+  'TITLE',
+  'MAIN TITLES',
+  'END TITLES',
+  'END CREDITS',
   'SUPER',
   'SUPERIMPOSE',
+  'CHYRON',
+  'SUBTITLE',
   'THE END',
   'FADE IN',
   'FADE OUT',

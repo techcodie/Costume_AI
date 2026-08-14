@@ -120,7 +120,17 @@ export function fixturePath(name: string): string {
  * the warning reaches the screen when it exists, which is the gap this suite is
  * responsible for.
  */
-export async function seedWarnedScript(s: Seeded): Promise<{ scriptId: string }> {
+export async function seedWarnedScript(
+  s: Seeded,
+  /**
+   * Extra warnings to append, verbatim. Used to seed N occurrences of ONE code
+   * so the strip's grouping can be asserted on a known N. Seeded rather than
+   * parsed for the same reason as above, and for one more: the repetition being
+   * tested is a property of the RENDERER, so the honest input is a row carrying
+   * exactly N of them, not a document that happens to produce roughly that many.
+   */
+  extra: { code: string; severity: string; message: string; page?: number }[] = [],
+): Promise<{ scriptId: string }> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
   try {
     const [script] = await sql<{ id: string }[]>`
@@ -141,6 +151,7 @@ export async function seedWarnedScript(s: Seeded): Promise<{ scriptId: string }>
             severity: 'warn',
             message: 'Margin profile confidence 0.42 is below the trust threshold.',
           },
+          ...extra,
         ] as never)},
         'ready'
       ) returning id`;
