@@ -28,21 +28,24 @@ import {
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
+import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
 import { SceneStrip } from './SceneStrip';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
 
 export function SceneStudio({
-  initialScript, initialScenes,
+  initialScript, initialScenes, initialDrafts,
 }: {
   initialScript: Script | null;
   initialScenes: Scene[];
+  initialDrafts: Draft[];
 }): React.ReactElement {
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
+  const [drafts, setDrafts] = useState<Draft[]>(initialDrafts);
   const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -159,11 +162,13 @@ export function SceneStudio({
         return;
       }
 
-      const detail = await fetch(`/api/scripts/${body.scriptId}`).then((r) => r.json());
-      const list = await fetch('/api/scenes?limit=200').then((r) => r.json());
-      setScript(detail);
-      setScenes(list.scenes ?? []);
-      setSelectedId(list.scenes?.[0]?.id ?? null);
+      // Scenes are fetched FOR THIS SCRIPT. A project holds every draft ever
+      // uploaded, so asking it for "its scenes" returned the union across
+      // drafts — 84 from the first upload plus 1 from the second, while the
+      // header read "1 scenes" from the script row. There is no longer an
+      // endpoint that can express that question.
+      await loadScript(body.scriptId);
+      setDrafts(await fetch('/api/drafts').then((r) => r.json()).then((d) => d.scripts ?? []));
       setPhase('ready');
     } catch (error) {
       // Network-level failure. Still a state with a remedy, never a blank page.
@@ -176,6 +181,22 @@ export function SceneStudio({
       setPhase('error');
     }
   }, []);
+
+  /** Load one script and its own scenes. The only path that sets both. */
+  const loadScript = useCallback(async (scriptId: string) => {
+    const [detail, list] = await Promise.all([
+      fetch(`/api/scripts/${scriptId}`).then((r) => r.json()),
+      fetch(`/api/scripts/${scriptId}/scenes?limit=500`).then((r) => r.json()),
+    ]);
+    setScript(detail);
+    setScenes(list.scenes ?? []);
+    setSelectedId(list.scenes?.[0]?.id ?? null);
+  }, []);
+
+  /** Switching drafts. The old one is not touched — it is still there to return to. */
+  const pickDraft = useCallback((scriptId: string) => {
+    void loadScript(scriptId).then(() => setPhase('ready'));
+  }, [loadScript]);
 
   const onFile = useCallback((file: File) => {
     // One key per user action, minted HERE.
@@ -278,6 +299,8 @@ export function SceneStudio({
 
       {phase === 'ready' && script !== null ? (
         <>
+          <DraftPicker drafts={drafts} currentId={script.id} onPick={pickDraft} />
+
           <ProfileStrip
             noSceneNumbers={scenes.length > 0 && !showNumbers}
             profile={script.parseProfile}
@@ -293,6 +316,10 @@ export function SceneStudio({
 
           <div className="sheet-bar">
             <span className="sheet-bar__label">{COPY.contactSheet}</span>
+            {/* Read from the LOADED SCENES. The header strip's count comes
+                from the script row — two different sources that must always
+                agree. When they disagreed, the contact sheet was showing every
+                draft in the project at once. */}
             <span className="sheet-bar__count" data-testid="scene-count">
               {scenes.length} scenes
             </span>

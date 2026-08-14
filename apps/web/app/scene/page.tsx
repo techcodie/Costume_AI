@@ -13,33 +13,50 @@ import type { Scene, Script } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
 
-async function loadCurrent(): Promise<
-  { script: Script | null; scenes: Scene[]; unreachable: boolean }
-> {
+interface DraftRow {
+  id: string; filename: string | null; sceneCount: number | null;
+  pageCount: number | null; uploadedAt: string;
+}
+
+async function loadCurrent(): Promise<{
+  script: Script | null; scenes: Scene[]; drafts: DraftRow[]; unreachable: boolean;
+}> {
   const session = await readSession();
-  if (session === null) return { script: null, scenes: [], unreachable: false };
+  if (session === null) return { script: null, scenes: [], drafts: [], unreachable: false };
   try {
-    // The scenes for the project come first: they are what the screen is for,
-    // and they carry the script id, so no listing endpoint is needed.
-    const listed = await apiFetch<{ scenes: Scene[] }>(
-      session, `/v1/projects/${session.projectId}/scenes?limit=200`,
+    // THE DRAFTS FIRST. A project holds every script ever uploaded to it — a
+    // revision is a new script and the old one stays — so "the project's
+    // scenes" is not a question with a correct answer. Pick the newest draft
+    // and load ITS scenes.
+    const listed = await apiFetch<{ scripts: DraftRow[] }>(
+      session, `/v1/projects/${session.projectId}/scripts`,
     );
-    if (!listed.ok) return { script: null, scenes: [], unreachable: false };
-    const scenes = listed.body.scenes ?? [];
-    const scriptId = scenes[0]?.scriptId;
-    if (scriptId === undefined) return { script: null, scenes: [], unreachable: false };
-    const script = await apiFetch<Script>(session, `/v1/scripts/${scriptId}`);
-    return { script: script.ok ? script.body : null, scenes, unreachable: false };
+    if (!listed.ok) return { script: null, scenes: [], drafts: [], unreachable: false };
+    const drafts = listed.body.scripts ?? [];
+    const newest = drafts[0];
+    if (newest === undefined) {
+      return { script: null, scenes: [], drafts: [], unreachable: false };
+    }
+    const [script, scenes] = await Promise.all([
+      apiFetch<Script>(session, `/v1/scripts/${newest.id}`),
+      apiFetch<{ scenes: Scene[] }>(session, `/v1/scripts/${newest.id}/scenes?limit=500`),
+    ]);
+    return {
+      script: script.ok ? script.body : null,
+      scenes: scenes.ok ? (scenes.body.scenes ?? []) : [],
+      drafts,
+      unreachable: false,
+    };
   } catch {
     // Reachability is a STATE. Returning an empty list here would render an
     // empty contact sheet, indistinguishable from a project with no scenes.
-    return { script: null, scenes: [], unreachable: true };
+    return { script: null, scenes: [], drafts: [], unreachable: true };
   }
 }
 
 export default async function ScenePage() {
   const session = await readSession();
-  const { script, scenes, unreachable } = await loadCurrent();
+  const { script, scenes, drafts, unreachable } = await loadCurrent();
 
   return (
     <div className="shell">
@@ -84,7 +101,7 @@ export default async function ScenePage() {
             </p>
           </section>
         ) : (
-          <SceneStudio initialScript={script} initialScenes={scenes} />
+          <SceneStudio initialScript={script} initialScenes={scenes} initialDrafts={drafts} />
         )}
       </main>
     </div>
