@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
+import { API_PORT, DIST_DIR, WEB_ORIGIN, WEB_PORT } from './tests/ports';
+
 /**
  * Playwright against the REAL stack: a real Postgres, a real MinIO, the real
  * Fastify API and a real Next build. No mocks and no route interception.
@@ -8,6 +10,13 @@ import { defineConfig } from '@playwright/test';
  * is precisely the thing that let the prototype look finished while backing
  * nothing. The whole value of these tests is that they fail when the parser,
  * the API or the schema changes shape.
+ *
+ * ── IT RUNS WHILE `pnpm dev` IS RUNNING ──
+ *
+ * Own ports, own build directory, own database, own bucket. See tests/ports.ts
+ * for why: sharing 3000/3001 and `.next` with the dev stack made this suite
+ * unrunnable without stopping the app, and a suite you must stop working to run
+ * is one that quietly stops being run.
  */
 export default defineConfig({
   testDir: './tests',
@@ -19,17 +28,25 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: process.env['WEB_BASE_URL'] ?? 'http://localhost:3000',
+    baseURL: process.env['WEB_BASE_URL'] ?? WEB_ORIGIN,
     trace: 'retain-on-failure',
   },
-  // Both servers are started here so a bare `pnpm test` works. reuseExistingServer
-  // is off in CI: a stale process from an earlier step would silently serve an
-  // old build, and the suite would pass against code that is not being tested.
+  /**
+   * Both servers are started here, so a bare `pnpm test` works.
+   *
+   * `reuseExistingServer` is UNCONDITIONALLY false, in CI and locally alike.
+   * When it was `!CI` this suite would attach to whatever happened to be
+   * listening — the dev API, pointed at the `costume` database rather than
+   * this suite's, so every seeded fixture was invisible and the failures had
+   * nothing to do with the code under test. A stale process serving an old
+   * build is the same trap in slower motion. If these ports are occupied we
+   * want the bind error, not a silent adoption.
+   */
   webServer: [
     {
       command: 'pnpm --filter @costume/api exec tsx src/server.ts',
-      port: 3001,
-      reuseExistingServer: !process.env['CI'],
+      port: API_PORT,
+      reuseExistingServer: false,
       timeout: 60_000,
       cwd: '../..',
       env: {
@@ -47,34 +64,33 @@ export default defineConfig({
         S3_BUCKET: 'costume-web-e2e',
         S3_ACCESS_KEY_ID: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
         S3_SECRET_ACCESS_KEY: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-        PORT: '3001',
+        PORT: String(API_PORT),
       },
     },
     {
       /**
-       * BUILD THEN START, every run.
+       * BUILD THEN START, every run, into this suite's OWN directory.
        *
-       * `next dev` and `next start` share the `.next` directory and write
-       * different artifacts into it. Running `pnpm dev` and then this suite
-       * left a half-dev, half-production tree and every page 500'd with
+       * `rm -rf <dist>/types` first. Next generates a typed-route file per
+       * route handler and does NOT remove them when a route is deleted, so
+       * renaming app/api/scenes to app/api/drafts left a types file pointing at
+       * a module that no longer existed. The build succeeded and every page
+       * 500'd with "Internal Server Error" — a stale build directory producing
+       * a failure that looks like broken code and is not.
        *
-       *     Error: Cannot find module './221.js'
-       *
-       * — which looks like a corrupt install and is not. Next's incremental
-       * cache makes the rebuild cheap, and it guarantees the suite tests a
-       * production build rather than whatever was last written.
+       * Next's incremental cache keeps the rebuild cheap, and building
+       * guarantees the suite tests current code rather than whatever was last
+       * written.
        */
-      // `rm -rf .next/types` first. Next generates a typed-route file per
-      // route handler and does NOT remove them when a route is deleted, so
-      // renaming app/api/scenes to app/api/drafts left a types file pointing at
-      // a module that no longer existed. The build succeeded and every page
-      // 500'd with "Internal Server Error" — the second time a stale .next has
-      // produced a failure that looks like broken code and is not.
-      command: 'rm -rf .next/types && pnpm build && pnpm start',
-      port: 3000,
-      reuseExistingServer: !process.env['CI'],
+      command:
+        `rm -rf ${DIST_DIR}/types && pnpm exec next build && pnpm exec next start -p ${WEB_PORT}`,
+      port: WEB_PORT,
+      reuseExistingServer: false,
       timeout: 180_000,
-      env: { API_BASE_URL: 'http://localhost:3001' },
+      env: {
+        NEXT_DIST_DIR: DIST_DIR,
+        API_BASE_URL: `http://localhost:${API_PORT}`,
+      },
     },
   ],
   globalSetup: './tests/global-setup.ts',

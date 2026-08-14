@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import type { BrowserContext } from '@playwright/test';
 
+import { WEB_ORIGIN } from './ports';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CORPUS = path.join(
   HERE, '..', '..', '..', 'packages', 'screenplay-parser', 'test', 'corpus',
@@ -46,7 +48,8 @@ export const OWNER_URL = withDb(OWNER_BASE, WEB_TEST_DB);
 export const APP_URL = withDb(APP_BASE, WEB_TEST_DB);
 
 export const JWT_SECRET = process.env['JWT_SECRET'] ?? 'web-e2e-secret-at-least-32-characters!!';
-export const WEB_BASE = process.env['WEB_BASE_URL'] ?? 'http://localhost:3000';
+// This suite's own origin, never the dev server's. See ports.ts.
+export const WEB_BASE = process.env['WEB_BASE_URL'] ?? WEB_ORIGIN;
 
 /** HS256, hand-signed. The API verifies tokens it does not issue — see lib/api.ts. */
 export function signToken(sub: string): string {

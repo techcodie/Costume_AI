@@ -1,4 +1,7 @@
 .next/
+# The e2e suite's own build directory. Separate from .next so the suite can run
+# while `pnpm dev` is running — see tests/ports.ts.
+.next-e2e/
 next-env.d.ts
 test-results/
 playwright-report/

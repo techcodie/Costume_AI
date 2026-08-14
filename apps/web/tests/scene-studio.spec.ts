@@ -226,9 +226,15 @@ test.describe('warnings reach the screen', () => {
     await expect(page.getByTestId('profile-close-call')).toBeVisible();
   });
 
-  test('a superimposed date is on-screen text, not a member of the cast', async ({ page }) => {
+  test('a superimposed date is on-screen text, not a member of the cast', async ({ page, context }) => {
     // The end of the chain the parser fix started: a phantom character is only
     // a defect once it reaches a person, and this is where it would.
+    //
+    // This describe block seeds per test rather than in a beforeEach, so the
+    // session is set here. Without it the page correctly renders "authentication
+    // is not built" and there is no file input at all.
+    const org = await seedOrg('supers');
+    await useSession(context, org);
     await page.goto('/scene');
     await page.setInputFiles(
       '[data-testid="file-input"]', fixturePath('text-supers-at-cue-margin.txt'),
