@@ -25,12 +25,8 @@ import { connect, withOrg, type Database } from '../src/client.js';
 import { migrate, resetSchema } from '../src/migrate.js';
 import { initialOrderKeys } from '../src/order-key.js';
 
-const PORT = process.env['POSTGRES_PORT'] ?? '5432';
-const OWNER_URL =
-  process.env['DATABASE_URL'] ?? `postgres://costume:costume@localhost:${PORT}/costume`;
-/** The application role. Owns nothing, and therefore bypasses nothing. */
-const APP_URL =
-  process.env['DATABASE_URL_APP'] ?? `postgres://costume_app:costume_app@localhost:${PORT}/costume`;
+/** APP_URL is the application role: owns nothing, and therefore bypasses nothing. */
+import { APP_URL, OWNER_URL } from './db-url.js';
 
 const ORG_A = '11111111-1111-4111-8111-111111111111';
 const ORG_B = '22222222-2222-4222-8222-222222222222';
