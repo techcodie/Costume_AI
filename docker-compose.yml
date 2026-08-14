@@ -83,6 +83,22 @@ services:
     environment:
       MINIO_ROOT_USER: costume
       MINIO_ROOT_PASSWORD: costume-secret
+      # ── CORS, and why it is HERE rather than in a README step ──
+      #
+      # The browser PUTs the file straight to MinIO with a presigned URL. That
+      # is a cross-origin request from http://localhost:3000 to :9000, so
+      # without this header the browser blocks it BEFORE it is sent — and what
+      # the app sees is a TypeError with no status and no body.
+      #
+      # That failure looks exactly like a bad signature, which is the most
+      # expensive possible misdiagnosis: hours spent auditing SigV4 canonical
+      # strings for a problem that is one header on the server. It is the first
+      # thing that breaks on a new machine and the hardest to recognise, so it
+      # is automated rather than written down.
+      #
+      # `*` is correct for local development and WRONG for production, where the
+      # bucket policy names the app origin. Nothing here ships.
+      MINIO_API_CORS_ALLOW_ORIGIN: '*'
     ports:
       - '${MINIO_PORT:-9000}:9000'
       - '${MINIO_CONSOLE_PORT:-9001}:9001'

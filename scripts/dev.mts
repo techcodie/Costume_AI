@@ -1,0 +1,302 @@
+/**
+ * `pnpm dev` — one command, cold machine to scene cards.
+ *
+ * A five-step README is where the third step gets skipped, and the step that
+ * gets skipped is always the one whose absence produces a confusing error
+ * rather than an obvious one. So the whole chain is here: preflight, compose,
+ * migrate, seed, bucket, then both servers.
+ *
+ * EVERY FAILURE NAMES ITSELF. The rule this file is built on is the one the
+ * database preflight established: a missing dependency must produce a message
+ * saying what is missing and what to run, never a stack trace from six layers
+ * down. Docker not running, a port already taken, a half-started Postgres —
+ * each has its own message, because each has a different fix.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+
+import { publishedPorts } from './dev-ports.mts';
+import { seed, DEV } from './seed.mts';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/* ── configuration, resolved ONCE and passed down explicitly ───────────────
+ *
+ * Every child process gets these values from here rather than reading the
+ * environment itself. POSTGRES_PORT is the reason: this machine already has a
+ * Postgres on 5432 from another project, so the port moves — and a chain where
+ * compose honours the override but the migration does not produces a
+ * connection refused against a server that is running perfectly.
+ */
+const PG_PORT = process.env['POSTGRES_PORT'] ?? '5432';
+const MINIO_PORT = process.env['MINIO_PORT'] ?? '9000';
+const MINIO_CONSOLE_PORT = process.env['MINIO_CONSOLE_PORT'] ?? '9001';
+const REDIS_PORT = process.env['REDIS_PORT'] ?? '6379';
+const API_PORT = process.env['API_PORT'] ?? '3001';
+const WEB_PORT = process.env['WEB_PORT'] ?? '3000';
+
+const DB = 'costume';
+const OWNER_URL = `postgres://costume:costume@localhost:${PG_PORT}/${DB}`;
+const APP_URL = `postgres://costume_app:costume_app@localhost:${PG_PORT}/${DB}`;
+const S3_ENDPOINT = `http://localhost:${MINIO_PORT}`;
+const BUCKET = 'costume-dev';
+
+/**
+ * A fixed dev secret. NOT a credential — it signs tokens for a seeded user on a
+ * database full of nothing, and it is checked in so the shim works on a fresh
+ * clone with no setup. Production reads JWT_SECRET from the environment and
+ * refuses to start without it.
+ */
+const JWT_SECRET = process.env['JWT_SECRET'] ?? 'costume-dev-secret-not-for-production-use!!';
+
+const red = (s: string) => `[31m${s}[0m`;
+const dim = (s: string) => `[2m${s}[0m`;
+const bold = (s: string) => `[1m${s}[0m`;
+
+function fail(title: string, lines: string[]): never {
+  process.stderr.write(`\n${red('✖ ' + title)}\n\n${lines.map((l) => `  ${l}`).join('\n')}\n\n`);
+  process.exit(1);
+}
+
+function step(message: string): void {
+  process.stdout.write(`${dim('▸')} ${message}\n`);
+}
+
+/* ── preflight ─────────────────────────────────────────────────────────── */
+
+function checkDocker(): void {
+  const version = spawnSync('docker', ['--version'], { encoding: 'utf8' });
+  if (version.error !== undefined || version.status !== 0) {
+    fail('Docker is not installed, or not on PATH', [
+      'Postgres, Redis and MinIO all run in containers.',
+      '',
+      'Install Docker Desktop: https://www.docker.com/products/docker-desktop',
+    ]);
+  }
+  const info = spawnSync('docker', ['info'], { encoding: 'utf8', stdio: 'pipe' });
+  if (info.status !== 0) {
+    fail('Docker is installed but the daemon is not running', [
+      'Start Docker Desktop and wait for the whale icon to settle, then run this again.',
+      '',
+      dim('  macOS:  open -a Docker'),
+    ]);
+  }
+}
+
+/**
+ * Free, or held by one of OUR containers (a restart is fine).
+ *
+ * Binds 0.0.0.0, NOT 127.0.0.1. Docker publishes on all interfaces, and on
+ * macOS a bind to the loopback address can succeed while the wildcard is
+ * already taken — which is exactly what happened the first time this ran: the
+ * preflight said the port was free, compose then failed with
+ *
+ *     Bind for 0.0.0.0:5432 failed: port is already allocated
+ *
+ * The check has to ask the same question Docker will ask, or it is a check that
+ * passes and then lets the confusing error through anyway.
+ */
+async function portHolder(port: string): Promise<'free' | 'ours' | 'foreign'> {
+  const free = await new Promise<boolean>((resolve) => {
+    const server = net.createServer();
+    server.once('error', () => resolve(false));
+    server.once('listening', () => server.close(() => resolve(true)));
+    server.listen(Number(port), '0.0.0.0');
+  });
+  if (free) return 'free';
+  const ours = spawnSync('docker', [
+    'ps', '--filter', 'name=costume-', '--format', '{{.Ports}}',
+  ], { encoding: 'utf8' });
+  return publishedPorts(ours.stdout ?? '').has(Number(port)) ? 'ours' : 'foreign';
+}
+
+async function checkPorts(): Promise<void> {
+  const wanted: [string, string, string][] = [
+    [PG_PORT, 'Postgres', 'POSTGRES_PORT'],
+    [MINIO_PORT, 'MinIO', 'MINIO_PORT'],
+    [MINIO_CONSOLE_PORT, 'MinIO console', 'MINIO_CONSOLE_PORT'],
+    [REDIS_PORT, 'Redis', 'REDIS_PORT'],
+    [API_PORT, 'the API', 'API_PORT'],
+    [WEB_PORT, 'the web app', 'WEB_PORT'],
+  ];
+  const clashes = [];
+  for (const [port, what, variable] of wanted) {
+    if ((await portHolder(port)) === 'foreign') clashes.push({ port, what, variable });
+  }
+  if (clashes.length === 0) return;
+
+  // The specific case this machine hits: another project's Postgres on 5432.
+  // Naming the process is what turns "connection refused" into a decision.
+  const detail = clashes.flatMap(({ port, what, variable }) => {
+    const who = spawnSync('bash', [
+      '-lc', `lsof -nP -iTCP:${port} -sTCP:LISTEN 2>/dev/null | awk 'NR==2{print $1" (pid "$2")"}'`,
+    ], { encoding: 'utf8' }).stdout?.trim();
+    return [
+      `${bold(`port ${port}`)} — wanted for ${what}${who ? `, held by ${who}` : ''}`,
+      `    move it:  ${variable}=${Number(port) + 100} pnpm dev`,
+      '',
+    ];
+  });
+  fail('A port this needs is already in use', [
+    ...detail,
+    'Nothing was started. Moving the port is safer than stopping whatever owns it —',
+    'it may be another project you are in the middle of.',
+  ]);
+}
+
+/* ── run ───────────────────────────────────────────────────────────────── */
+
+function run(command: string, args: string[], env: NodeJS.ProcessEnv = {}): void {
+  const result = spawnSync(command, args, {
+    cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...env },
+  });
+  if (result.status !== 0) {
+    fail(`\`${command} ${args.join(' ')}\` failed`, [
+      'The output above is the whole story. Nothing further was started.',
+    ]);
+  }
+}
+
+async function waitForHealthy(container: string, label: string): Promise<void> {
+  for (let i = 0; i < 90; i += 1) {
+    const status = spawnSync('docker', [
+      'inspect', '--format', '{{.State.Health.Status}}', container,
+    ], { encoding: 'utf8' }).stdout?.trim();
+    if (status === 'healthy') return;
+    if (status === undefined || status === '') {
+      fail(`${label} did not start`, [
+        `The container \`${container}\` is not running.`,
+        '',
+        `Look at why:  docker logs ${container}`,
+      ]);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  fail(`${label} never became healthy`, [
+    `It started but is not answering. 90 seconds is well past a normal cold start.`,
+    '',
+    `Look at why:  docker logs ${container}`,
+  ]);
+}
+
+/**
+ * Bucket + a CORS check that runs EVERY TIME.
+ *
+ * The bucket is created by the API's own ensureBucket. What this adds is the
+ * verification, because the failure it guards is the worst-diagnosed one in the
+ * stack: without the CORS header the browser blocks the presigned PUT before it
+ * is sent, and the app sees a TypeError with no status and no body — which
+ * looks exactly like a bad signature.
+ *
+ * Checking it here means the message arrives at boot, in words, instead of two
+ * hours into auditing a canonical request.
+ */
+async function ensureStorage(): Promise<void> {
+  const { createS3Storage, ensureBucket } = await import('@costume/api');
+  const config = {
+    endpoint: S3_ENDPOINT, region: 'us-east-1', bucket: BUCKET,
+    accessKeyId: 'costume', secretAccessKey: 'costume-secret',
+  };
+  await ensureBucket(config);
+  void createS3Storage;
+
+  const preflight = await fetch(`${S3_ENDPOINT}/${BUCKET}/cors-probe`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: `http://localhost:${WEB_PORT}`,
+      'access-control-request-method': 'PUT',
+    },
+  });
+  const allowed = preflight.headers.get('access-control-allow-origin');
+  if (allowed === null) {
+    fail('MinIO is running but will not accept a browser upload', [
+      'The CORS preflight came back with no Access-Control-Allow-Origin header, so the',
+      'browser will block the presigned PUT before it is sent. The app would show a',
+      'TypeError with no status — which looks exactly like a signing bug and is not.',
+      '',
+      'docker-compose.yml sets MINIO_API_CORS_ALLOW_ORIGIN for this. The container is',
+      'probably running from before that was added:',
+      '',
+      '    docker compose down minio && pnpm dev',
+    ]);
+  }
+}
+
+async function main(): Promise<void> {
+  process.stdout.write(`\n${bold('CostumeAI — development stack')}\n\n`);
+
+  step('checking Docker');
+  checkDocker();
+
+  step('checking ports');
+  await checkPorts();
+
+  step(`starting Postgres, Redis and MinIO  ${dim(`(pg ${PG_PORT}, minio ${MINIO_PORT})`)}`);
+  run('docker', ['compose', 'up', '-d'], {
+    POSTGRES_PORT: PG_PORT, MINIO_PORT, MINIO_CONSOLE_PORT, REDIS_PORT,
+  });
+  await waitForHealthy('costume-postgres', 'Postgres');
+  await waitForHealthy('costume-minio', 'MinIO');
+
+  step('applying migrations');
+  const { migrate, assertDatabaseReachable } = await import('@costume/db');
+  await assertDatabaseReachable(OWNER_URL);
+  const applied = await migrate(OWNER_URL);
+  process.stdout.write(dim(`  ${applied.length} migration(s)\n`));
+
+  step('seeding the development org, user and project');
+  const { created } = await seed(OWNER_URL);
+  process.stdout.write(dim(`  ${created ? 'created' : 'already present — nothing changed'}\n`));
+
+  step('creating the bucket and verifying browser CORS');
+  await ensureStorage();
+
+  const shared = {
+    DATABASE_URL: OWNER_URL,
+    DATABASE_URL_APP: APP_URL,
+    POSTGRES_PORT: PG_PORT,
+    JWT_SECRET,
+    S3_ENDPOINT,
+    S3_BUCKET: BUCKET,
+    S3_ACCESS_KEY_ID: 'costume',
+    S3_SECRET_ACCESS_KEY: 'costume-secret',
+    API_BASE_URL: `http://localhost:${API_PORT}`,
+    PORT: API_PORT,
+    // The dev login shim. Explicit opt-in, and the web server THROWS at boot if
+    // this is ever set with NODE_ENV=production. See apps/web/instrumentation.ts.
+    DEV_LOGIN: '1',
+    DEV_ORG_ID: DEV.orgId,
+    DEV_USER_ID: DEV.userId,
+    DEV_PROJECT_ID: DEV.projectId,
+  };
+
+  step('starting the API and the web app');
+  process.stdout.write(
+    `\n  ${bold(`http://localhost:${WEB_PORT}`)}  ${dim('← open this')}\n` +
+    `  ${dim(`API   http://localhost:${API_PORT}`)}\n` +
+    `  ${dim(`MinIO console http://localhost:${MINIO_CONSOLE_PORT}  (costume / costume-secret)`)}\n\n` +
+    `  ${dim('Signed in automatically as')} ${DEV.email} ${dim('via the development login shim.')}\n` +
+    `  ${dim('Ctrl-C stops both servers; the containers keep running.')}\n\n`,
+  );
+
+  const api = spawn('pnpm', ['--filter', '@costume/api', 'exec', 'tsx', 'watch', 'src/server.ts'], {
+    cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...shared },
+  });
+  const web = spawn('pnpm', ['--filter', '@costume/web', 'dev'], {
+    cwd: ROOT, stdio: 'inherit',
+    env: { ...process.env, ...shared, PORT: WEB_PORT },
+  });
+
+  const stop = () => { api.kill('SIGTERM'); web.kill('SIGTERM'); };
+  process.on('SIGINT', () => { stop(); process.exit(0); });
+  process.on('SIGTERM', () => { stop(); process.exit(0); });
+  // If either dies, take the other with it — a half-running stack is a worse
+  // debugging position than a stopped one.
+  api.on('exit', (code) => { web.kill('SIGTERM'); process.exit(code ?? 1); });
+  web.on('exit', (code) => { api.kill('SIGTERM'); process.exit(code ?? 1); });
+}
+
+await main();

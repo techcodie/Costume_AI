@@ -5,6 +5,7 @@
  * scenes from the REAL API, and hands them to the client component. There is no
  * fixture, no fallback list, no dev seed. If the API is down the page says so.
  */
+import { DevBanner, DevSignIn } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
 import { SceneStudio } from '../../components/SceneStudio';
 import { apiFetch, readSession } from '../../lib/proxy';
@@ -44,6 +45,7 @@ export default async function ScenePage() {
     <div className="shell">
       <Sidebar active="scene" />
       <main className="main">
+        <DevBanner />
         <header className="page-head">
           <h1 className="page-head__title">
             Scene Studio <em>Costume Breakdown</em>
@@ -64,10 +66,10 @@ export default async function ScenePage() {
               quietly become the real one.
             </p>
             <p className="panel__detail panel__detail--soft">
-              To use it now, set the <code>costume_token</code>, <code>costume_org</code> and{' '}
-              <code>costume_project</code> cookies from a token you minted against the API&apos;s
-              JWT secret.
+              In development, <code>pnpm dev</code> enables a login shim that signs you in as a
+              seeded user. It refuses to start under <code>NODE_ENV=production</code>.
             </p>
+            <DevSignIn />
           </section>
         ) : unreachable ? (
           <section className="panel panel--error" data-testid="api-unreachable">

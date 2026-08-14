@@ -310,3 +310,30 @@ test.describe('without a session', () => {
     await expect(page.getByTestId('no-session')).toContainText(/not built/i);
   });
 });
+
+test.describe('the development login shim cannot ship', () => {
+  /**
+   * This suite runs against `pnpm start` — a PRODUCTION build with
+   * NODE_ENV=production — which is exactly the environment the shim must not
+   * work in. That makes this a real check rather than a simulated one.
+   */
+  test('is absent from a production build', async ({ request }) => {
+    const get = await request.get('/api/dev-login');
+    expect(get.status(), 'the dev login route answered in a production build').toBe(404);
+
+    const post = await request.post('/api/dev-login');
+    expect(post.status()).toBe(404);
+
+    // 404, not 403. "Forbidden" would confirm the route exists, and a route
+    // that should not exist in production must not be discoverable from it.
+    expect(await post.text()).not.toContain('forbidden');
+  });
+
+  test('and its banner never renders there', async ({ page }) => {
+    // Every other guard is invisible in a screenshot. This is the one a person
+    // would notice, so its ABSENCE in production is worth pinning too.
+    await page.goto('/scene');
+    await expect(page.getByTestId('dev-banner')).toHaveCount(0);
+    await expect(page.getByTestId('dev-signin')).toHaveCount(0);
+  });
+});
