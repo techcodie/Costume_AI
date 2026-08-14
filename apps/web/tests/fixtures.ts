@@ -1,0 +1,167 @@
+/**
+ * Real stack only. A missing API or database FAILS — it never skips.
+ *
+ * Same discipline as packages/db and apps/api, and the reason is stronger here:
+ * these are the only tests that prove the screen renders what the parser
+ * actually produced rather than what a fixture said it produced. A suite that
+ * stands down when the stack is absent reports success with that unverified.
+ */
+import { createHash, createHmac, randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
+import type { BrowserContext } from '@playwright/test';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const CORPUS = path.join(
+  HERE, '..', '..', '..', 'packages', 'screenplay-parser', 'test', 'corpus',
+);
+
+const PORT = process.env['POSTGRES_PORT'] ?? '5432';
+
+/**
+ * THIS SUITE'S OWN DATABASE, never the shared one.
+ *
+ * @costume/db, @costume/api and this suite all reset a schema before seeding,
+ * and turbo runs their test tasks concurrently. Sharing a database means
+ * whichever finishes first drops the others' tables mid-run — intermittently,
+ * and looking exactly like a flake. Isolating removes the shared thing rather
+ * than trying to sequence access to it.
+ */
+export const WEB_TEST_DB = 'costume_web_e2e';
+const OWNER_BASE =
+  process.env['DATABASE_URL'] ?? `postgres://costume:costume@localhost:${PORT}/costume`;
+const APP_BASE =
+  process.env['DATABASE_URL_APP'] ?? `postgres://costume_app:costume_app@localhost:${PORT}/costume`;
+
+function withDb(url: string, name: string): string {
+  const parsed = new URL(url);
+  parsed.pathname = `/${name}`;
+  return parsed.toString();
+}
+
+/** The server the test database lives on — for preflight and CREATE DATABASE. */
+export const SERVER_URL = OWNER_BASE;
+export const OWNER_URL = withDb(OWNER_BASE, WEB_TEST_DB);
+export const APP_URL = withDb(APP_BASE, WEB_TEST_DB);
+
+export const JWT_SECRET = process.env['JWT_SECRET'] ?? 'web-e2e-secret-at-least-32-characters!!';
+export const WEB_BASE = process.env['WEB_BASE_URL'] ?? 'http://localhost:3000';
+
+/** HS256, hand-signed. The API verifies tokens it does not issue — see lib/api.ts. */
+export function signToken(sub: string): string {
+  const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const data = `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ sub })}`;
+  const signature = createHmac('sha256', JWT_SECRET).update(data).digest('base64url');
+  return `${data}.${signature}`;
+}
+
+export interface Seeded { orgId: string; userId: string; projectId: string; token: string }
+
+/**
+ * Seed as the OWNER, read through the app. Seeding through the API would make
+ * the test depend on the thing it is setting up.
+ */
+export async function seedOrg(label: string): Promise<Seeded> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const orgId = randomUUID();
+    await sql`insert into orgs (id, org_id, name) values (${orgId}, ${orgId}, ${label})`;
+    const [user] = await sql<{ id: string }[]>`
+      insert into users (email) values (${`${label}-${orgId}@e2e.test`}) returning id`;
+    await sql`insert into memberships (org_id, user_id, role)
+              values (${orgId}, ${user?.id ?? ''}, 'designer')`;
+    const [project] = await sql<{ id: string }[]>`
+      insert into projects (org_id, title) values (${orgId}, ${`${label} Feature`}) returning id`;
+    return {
+      orgId,
+      userId: user?.id ?? '',
+      projectId: project?.id ?? '',
+      token: signToken(user?.id ?? ''),
+    };
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/** Authentication is not built, so the session is set directly. Stated, not faked. */
+export async function useSession(context: BrowserContext, s: Seeded): Promise<void> {
+  const url = new URL(WEB_BASE);
+  await context.addCookies([
+    { name: 'costume_token', value: s.token, domain: url.hostname, path: '/', httpOnly: true },
+    { name: 'costume_org', value: s.orgId, domain: url.hostname, path: '/', httpOnly: true },
+    { name: 'costume_project', value: s.projectId, domain: url.hostname, path: '/', httpOnly: true },
+  ]);
+}
+
+/** The corpus expectation — the independent statement of what a fixture means. */
+export async function expectation(name: string): Promise<{ scenes: { slug: string }[]; pageCount?: number }> {
+  const { readFile } = await import('node:fs/promises');
+  return JSON.parse(await readFile(path.join(CORPUS, 'expected', `${name}.json`), 'utf8'));
+}
+
+export function fixturePath(name: string): string {
+  return path.join(CORPUS, 'scripts', name);
+}
+
+/**
+ * Seed a script that carries a low-confidence warning, with scenes.
+ *
+ * WHY THIS IS SEEDED RATHER THAN PARSED. No PDF in the corpus produces a
+ * warn-severity warning: they are all well-formed enough that margin confidence
+ * holds. The documents that DO trigger `low_margin_confidence` are short,
+ * heavily furnished ones — a few revised pages, watermarked, under an NDA —
+ * which is exactly the material that cannot be committed as a fixture.
+ *
+ * This is a DATABASE fixture, not a mocked response. The row is written to the
+ * real Postgres, read by the real API through its real policies, and rendered
+ * by the real page. Nothing is intercepted. What it cannot prove is that the
+ * PARSER emits the warning — packages/screenplay-parser owns that — only that
+ * the warning reaches the screen when it exists, which is the gap this suite is
+ * responsible for.
+ */
+export async function seedWarnedScript(s: Seeded): Promise<{ scriptId: string }> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [script] = await sql<{ id: string }[]>`
+      insert into scripts (
+        org_id, project_id, filename, sha256, source_format, parser_version,
+        page_count, scene_count, parse_profile, warnings, status
+      ) values (
+        ${s.orgId}::uuid, ${s.projectId}::uuid, 'revised-pages.pdf',
+        ${createHash('sha256').update(`warned-${s.projectId}`).digest('hex')},
+        'pdf', '0.1.0', 3, 2,
+        ${sql.json({
+          style: 'intext', confidence: 0.61, hasSceneNumbers: false, isShootingScript: false,
+          candidateCounts: { intext: 2, custom: 2, numbered: 0, scene_keyword: 0, none: 0 },
+        } as never)},
+        ${sql.json([
+          {
+            code: 'low_margin_confidence',
+            severity: 'warn',
+            message: 'Margin profile confidence 0.42 is below the trust threshold.',
+          },
+        ] as never)},
+        'ready'
+      ) returning id`;
+    const scriptId = script?.id ?? '';
+    for (let i = 0; i < 2; i += 1) {
+      await sql`
+        insert into scenes (
+          org_id, project_id, script_id, scene_index, order_key, display_number,
+          fingerprint, slug_fingerprint, slug_occurrence, slug, int_ext, location_parts,
+          time_of_day, body, boundary_rule_id, eighths, eighths_source,
+          page_start, page_end, printed_page_start
+        ) values (
+          ${s.orgId}::uuid, ${s.projectId}::uuid, ${scriptId}::uuid, ${i}, ${(i + 1) * 1000},
+          ${`${22 + i}`}, ${`wfp-${i}`}, 'wsfp', ${i},
+          ${`INT. REVISED ROOM ${i} - NIGHT`}, 'INT', ${sql.array([`REVISED ROOM ${i}`])},
+          'NIGHT', ${`body ${i}`}, 'slug.intext.v1', ${10 + i}, 'measured',
+          ${i + 1}, ${i + 1}, ${`${22 + i}`}
+        )`;
+    }
+    return { scriptId };
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}

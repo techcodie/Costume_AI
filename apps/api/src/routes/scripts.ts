@@ -10,12 +10,43 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
+
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { isParseError, mapParseError } from '../parse-errors.js';
 import { parseAndPersist } from '../persist.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
+
+/**
+ * Everything the scene card renders, in one query.
+ *
+ * The cast comes back as an aggregated JSON array rather than a second round
+ * trip per scene: a 134-scene feature would otherwise be 135 queries, and the
+ * costume-relevant fact — who is PHYSICALLY PRESENT versus heard only — is on
+ * the join row, so it has to come from here.
+ *
+ * `mood_tag` and `mood_label` are joined from the CURRENT analysis and will be
+ * null for every scene today: nothing has analysed anything. The columns are
+ * selected anyway so the shape does not change on the day they light up.
+ */
+function sceneColumns(tx: OrgTx) {
+  return tx`
+  s.id, s.script_id, s.scene_index, s.display_number, s.slug, s.int_ext, s.location,
+  s.time_of_day, s.time_of_day_raw, s.time_of_day_inherited,
+  s.page_start, s.page_end, s.printed_page_start, s.printed_page_end,
+  s.eighths, s.eighths_source, s.omitted, s.scene_kind, s.intercut_with,
+  s.revision_marked, s.boundary_rule_id,
+  (select coalesce(json_agg(json_build_object(
+       'cue', sc.cue, 'speaking', sc.speaking,
+       'physicallyPresent', sc.physically_present, 'extensions', sc.extensions
+     ) order by sc.first_line_index nulls last, sc.cue), '[]'::json)
+   from scene_characters sc where sc.scene_id = s.id) as characters,
+  (select a.mood_tag from scene_analyses a
+   where a.scene_id = s.id and a.is_current limit 1) as mood_tag,
+  (select a.mood_label from scene_analyses a
+   where a.scene_id = s.id and a.is_current limit 1) as mood_label`;
+}
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -291,18 +322,14 @@ export function registerScripts(
     // and there is no precision to lose. Same reasoning as projects.ts.
     const rows = cursor === null
       ? await tx<SceneRow[]>`
-          select id, script_id, scene_index, display_number, slug, location, time_of_day,
-                 page_start, page_end, printed_page_start, printed_page_end,
-                 eighths, eighths_source, omitted, scene_kind, boundary_rule_id
-          from scenes
+          select ${sceneColumns(tx)}
+          from scenes s
           where project_id = ${projectId}::uuid
           order by order_key asc, id asc
           limit ${limit + 1}`
       : await tx<SceneRow[]>`
-          select id, script_id, scene_index, display_number, slug, location, time_of_day,
-                 page_start, page_end, printed_page_start, printed_page_end,
-                 eighths, eighths_source, omitted, scene_kind, boundary_rule_id
-          from scenes
+          select ${sceneColumns(tx)}
+          from scenes s
           where project_id = ${projectId}::uuid
             and (order_key, id) > (
               select order_key, id from scenes where id = ${cursor.id}::uuid
@@ -319,8 +346,14 @@ export function registerScripts(
         index: s.scene_index,
         displayNumber: s.display_number,
         slug: s.slug,
+        intExt: s.int_ext,
         location: s.location,
         timeOfDay: s.time_of_day,
+        // Exactly as printed. "MAGIC HOUR" is a costume decision in a way
+        // "DUSK" is not, and normalisation is lossy in precisely that way.
+        timeOfDayRaw: s.time_of_day_raw,
+        // An inherited value is only as good as the chain behind it.
+        timeOfDayInherited: s.time_of_day_inherited,
         pageStart: s.page_start,
         pageEnd: s.page_end,
         printedPageStart: s.printed_page_start,
@@ -331,7 +364,16 @@ export function registerScripts(
         eighthsSource: s.eighths_source,
         omitted: s.omitted,
         sceneKind: s.scene_kind,
+        // An intercut's characters are NOT all at the heading's location.
+        intercutWith: s.intercut_with ?? [],
+        revisionMarked: s.revision_marked,
         boundaryRuleId: s.boundary_rule_id,
+        // Speaking vs physically present: a (V.O.) character needs no costume,
+        // and a flat count cannot say so.
+        characters: s.characters ?? [],
+        // Null for every scene today. Nothing has analysed anything.
+        moodTag: s.mood_tag,
+        moodLabel: s.mood_label,
       })),
       nextCursor:
         rows.length > limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
@@ -390,8 +432,11 @@ interface SceneRow {
   scene_index: number;
   display_number: string | null;
   slug: string;
+  int_ext: string | null;
   location: string | null;
   time_of_day: string | null;
+  time_of_day_raw: string | null;
+  time_of_day_inherited: boolean;
   page_start: number | null;
   page_end: number | null;
   printed_page_start: string | null;
@@ -400,5 +445,10 @@ interface SceneRow {
   eighths_source: string | null;
   omitted: boolean;
   scene_kind: string;
+  intercut_with: string[] | null;
+  revision_marked: boolean;
   boundary_rule_id: string;
+  characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];
+  mood_tag: string | null;
+  mood_label: string | null;
 }

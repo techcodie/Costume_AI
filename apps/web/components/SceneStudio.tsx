@@ -1,0 +1,263 @@
+/**
+ * Scene Studio. The one screen that is built, wired to the real API.
+ *
+ * The upload sequence, and why it is shaped this way:
+ *
+ *   1. sha256 IN THE BROWSER. It makes the storage key content-addressed, so
+ *      the same file twice is the same object, and the server verifies it
+ *      against the stored bytes before parsing — a client cannot claim a digest
+ *      and collide with a colleague's script.
+ *
+ *   2. An Idempotency-Key minted WHEN THE FILE IS CHOSEN, not per request, and
+ *      reused on every retry of that action. A key minted per request would be
+ *      a different key on the retry, which is the same as having none — and
+ *      what it prevents is two breakdowns and two bills from one double-click.
+ *
+ *   3. PUT straight to storage. The bytes never touch a Node process.
+ *
+ *   4. Then, and only then, tell the API the key.
+ */
+'use client';
+
+import { useCallback, useRef, useState } from 'react';
+
+import { COPY } from '../lib/tokens';
+import {
+  newIdempotencyKey, sha256,
+  type ApiFailure, type Scene, type Script,
+} from '../lib/api';
+import { ParseErrorPanel } from './ParseErrorPanel';
+import { ProfileStrip, WarningStrip } from './ProfileStrip';
+import { SceneStrip } from './SceneStrip';
+
+type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
+
+export function SceneStudio({
+  initialScript, initialScenes,
+}: {
+  initialScript: Script | null;
+  initialScenes: Scene[];
+}): React.ReactElement {
+  const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
+  const [script, setScript] = useState<Script | null>(initialScript);
+  const [scenes, setScenes] = useState<Scene[]>(initialScenes);
+  const [failure, setFailure] = useState<ApiFailure | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+
+  /** Held across retries. See the header — this is the whole point of the key. */
+  const pending = useRef<{ file: File; key: string } | null>(null);
+
+  const send = useCallback(async (file: File, key: string, password?: string) => {
+    setFailure(null);
+    setPhase('uploading');
+    try {
+      const digest = await sha256(file);
+
+      const presignResponse = await fetch('/api/uploads', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sha256: digest }),
+      });
+      if (!presignResponse.ok) {
+        const body = await presignResponse.json().catch(() => ({}));
+        setFailure({
+          status: presignResponse.status,
+          code: 'UPLOAD_URL_FAILED',
+          message: body.error ?? 'Could not get an upload URL.',
+          retryable: true,
+        });
+        setPhase('error');
+        return;
+      }
+      const { url, storageKey } = await presignResponse.json();
+
+      // BROWSER STRAIGHT TO STORAGE. No API in this path.
+      const put = await fetch(url, { method: 'PUT', body: file });
+      if (!put.ok) {
+        setFailure({
+          status: put.status,
+          code: 'UPLOAD_FAILED',
+          message: 'The file did not finish uploading. The link may have expired.',
+          retryable: true,
+        });
+        setPhase('error');
+        return;
+      }
+
+      setPhase('parsing');
+      const created = await fetch('/api/scripts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'idempotency-key': key },
+        body: JSON.stringify({
+          storageKey,
+          sha256: digest,
+          filename: file.name,
+          mime: file.type === '' ? null : file.type,
+          ...(password === undefined ? {} : { password }),
+        }),
+      });
+      const body = await created.json().catch(() => ({}));
+
+      if (!created.ok) {
+        setFailure({
+          status: created.status,
+          code: typeof body.error === 'string' ? body.error : 'UNKNOWN',
+          message: typeof body.message === 'string' ? body.message : String(body.error ?? ''),
+          retryable: body.retryable !== false,
+        });
+        setPhase('error');
+        return;
+      }
+
+      const detail = await fetch(`/api/scripts/${body.scriptId}`).then((r) => r.json());
+      const list = await fetch('/api/scenes?limit=200').then((r) => r.json());
+      setScript(detail);
+      setScenes(list.scenes ?? []);
+      setSelectedId(list.scenes?.[0]?.id ?? null);
+      setPhase('ready');
+    } catch (error) {
+      // Network-level failure. Still a state with a remedy, never a blank page.
+      setFailure({
+        status: 0,
+        code: 'NETWORK',
+        message: error instanceof Error ? error.message : String(error),
+        retryable: true,
+      });
+      setPhase('error');
+    }
+  }, []);
+
+  const onFile = useCallback((file: File) => {
+    // One key per user action, minted HERE.
+    const key = newIdempotencyKey();
+    pending.current = { file, key };
+    void send(file, key);
+  }, [send]);
+
+  return (
+    <div className="studio">
+      <section className="generator" data-testid="generator">
+        {phase === 'uploading' || phase === 'parsing' ? (
+          <div className="generator__progress" aria-hidden="true" />
+        ) : null}
+        <div className="generator__title">
+          <span aria-hidden="true">✨</span>
+          <span>{COPY.generatorTitle}</span>
+        </div>
+        <p className="generator__subtitle">{COPY.generatorSubtitle}</p>
+
+        <div className="generator__box">
+          <textarea
+            className="generator__textarea"
+            placeholder={COPY.promptPlaceholder}
+            data-testid="prompt"
+            readOnly
+            /* Read-only on purpose: prompt-to-scenes is not built. An enabled
+               box that silently does nothing is the same over-claim as a mood
+               badge with no analysis behind it. */
+          />
+          <div className="generator__actions">
+            <button
+              type="button"
+              className="button button--ghost"
+              data-testid="attach"
+              onClick={() => fileInput.current?.click()}
+            >
+              📄 {COPY.attach}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".pdf,.fdx,.fountain,.txt"
+              hidden
+              data-testid="file-input"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file !== undefined) onFile(file);
+              }}
+            />
+            <span className="generator__hint">.fdx gives an exact breakdown · PDF, Fountain, text also read</span>
+          </div>
+        </div>
+      </section>
+
+      {phase === 'uploading' || phase === 'parsing' ? (
+        /**
+         * LOADING, honest to our shape.
+         *
+         * A whole-screen state for about a second, not the streaming per-card
+         * enrichment the prototype implied. Parsing is synchronous and takes
+         * ~1s for 124 pages; there is nothing to stream. Per-card progress
+         * arrives with the queue, which arrives with the LLM stage.
+         */
+        <section className="panel panel--loading" data-testid="loading">
+          <div className="panel__dots"><span /><span /><span /></div>
+          <p className="panel__headline">
+            {phase === 'uploading' ? 'Uploading the script…' : 'Reading the script…'}
+          </p>
+          <p className="panel__detail">
+            Finding scene boundaries, page ranges, lengths in eighths and speaking cast.
+            Deterministic — no model involved. Usually about a second.
+          </p>
+        </section>
+      ) : null}
+
+      {phase === 'error' && failure !== null ? (
+        <ParseErrorPanel
+          failure={failure}
+          onRetry={() => { setPhase('empty'); setFailure(null); }}
+          onPassword={(password) => {
+            const p = pending.current;
+            // SAME KEY. A retry of the same user action, now with a password.
+            if (p !== null) void send(p.file, p.key, password);
+          }}
+        />
+      ) : null}
+
+      {phase === 'empty' ? (
+        <section className="panel panel--empty" data-testid="empty">
+          <div className="panel__eyebrow">NO SCRIPT YET</div>
+          <h2 className="panel__headline">Upload a script to build the breakdown</h2>
+          <p className="panel__detail">
+            Every scene, its page range, its length in eighths and who speaks in it — before any
+            AI is involved. Final Draft (.fdx) gives an exact breakdown; a text-layer PDF,
+            Fountain or plain text all work.
+          </p>
+        </section>
+      ) : null}
+
+      {phase === 'ready' && script !== null ? (
+        <>
+          <ProfileStrip
+            profile={script.parseProfile}
+            sceneCount={script.sceneCount}
+            pageCount={script.pageCount}
+            sourceFormat={script.sourceFormat}
+            onOverride={() => {
+              /* Re-parse with a forced style is not built — PATCH /reparse is
+                 spec only. Surfaced as unavailable rather than silently doing
+                 nothing. */
+            }}
+          />
+
+          <div className="sheet-bar">
+            <span className="sheet-bar__label">{COPY.contactSheet}</span>
+            <span className="sheet-bar__count" data-testid="scene-count">
+              {scenes.length} scenes
+            </span>
+            <span className="sheet-bar__rule" />
+          </div>
+
+          <WarningStrip warnings={script.warnings} />
+
+          <SceneStrip
+            scenes={scenes}
+            selectedId={selectedId}
+            onSelect={(s) => setSelectedId(s.id)}
+          />
+        </>
+      ) : null}
+    </div>
+  );
+}
