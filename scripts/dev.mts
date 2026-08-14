@@ -273,6 +273,27 @@ async function main(): Promise<void> {
     DEV_PROJECT_ID: DEV.projectId,
   };
 
+  /**
+   * BUILD THE WORKSPACE PACKAGES FIRST. This is not optional.
+   *
+   * The API imports `@costume/screenplay-parser` through its `exports` map,
+   * which points at `dist/index.js` — not at the TypeScript source. `tsx watch`
+   * recompiles the API's OWN files and nothing else, so a parser fix that is
+   * green in the corpus can sit in `src` while the running server keeps
+   * executing the previous build.
+   *
+   * That is exactly what happened: a candidacy fix took an 85-page script from
+   * 1 scene to 112 in the CLI, and the browser kept showing 1, because
+   * `dist/rules/types.js` still held the old predicate. The CLI runs from source
+   * via tsx; the server does not. The two disagreed for hours and neither was
+   * wrong about what it was running.
+   *
+   * turbo caches, so this is near-free when nothing changed.
+   */
+  step('building workspace packages');
+  run('pnpm', ['turbo', 'run', 'build', '--filter=@costume/screenplay-parser',
+    '--filter=@costume/db', '--filter=@costume/llm']);
+
   step('starting the API and the web app');
 
   const api = spawn('pnpm', ['--filter', '@costume/api', 'exec', 'tsx', 'watch', 'src/server.ts'], {

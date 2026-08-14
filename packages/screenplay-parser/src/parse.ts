@@ -30,7 +30,27 @@ import { buildShapeCounts, buildTextCounts, computeBodyRightEdge, profileDocumen
 /** US Letter is 8.5in wide; at 72pt per inch that is 612pt. */
 const LETTER_WIDTH_PT = 8.5 * 72;
 
-export const PARSER_VERSION = '0.1.0';
+/**
+ * Bumped whenever a change can alter a BREAKDOWN — boundaries, numbers, page
+ * ranges, eighths, or the speaking roster. Not for refactors.
+ *
+ * It is stored on every script row so a stored breakdown can be compared
+ * against the parser now running, and the comparison is the only way a user
+ * ever learns that a result they are looking at predates a fix.
+ *
+ * IT SAT AT 0.1.0 THROUGH A FIX THAT CHANGED A DOCUMENT FROM 1 SCENE TO 112.
+ * The candidacy correction shipped, the stored row kept its old breakdown, and
+ * the field that exists to detect exactly that reported "same version, nothing
+ * to do". A version that never moves is worse than no version, because it
+ * actively asserts freshness — and staleness detection built on it inherits
+ * that lie.
+ *
+ * 0.2.0: candidacy stated as its purpose rather than as a position
+ *        (outsideBodyTextBlock), plus the heading-column role. Changes
+ *        boundaries on any script whose headings sit left of the action
+ *        margin.
+ */
+export const PARSER_VERSION = '0.2.0';
 
 /** Fraction of caseless lines above which the case heuristics are unreliable. */
 const CASELESS_WARN_RATIO = 0.2;

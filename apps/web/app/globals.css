@@ -585,3 +585,19 @@ html, body {
   background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
   padding: var(--space-sm) var(--space-md); font-size: var(--size-meta); color: var(--ink); max-width: 340px;
 }
+
+/* ── stale breakdown ────────────────────────────────────────────────────
+ * A breakdown made by an older parser. Not an error — the result was correct
+ * for the code that produced it — so this reads as an offer, not a fault. */
+.stale-banner {
+  display: flex; gap: var(--space-lg); align-items: center;
+  background: var(--good-bg); border: 1px solid rgba(63, 102, 56, .3);
+  border-left: 3px solid var(--good-ink); border-radius: var(--radius);
+  padding: var(--space-lg) var(--space-xl); margin-top: var(--space-lg);
+}
+.stale-banner__mark { color: var(--good-ink); font-size: var(--size-title); }
+.stale-banner__body { flex: 1; min-width: 0; }
+.stale-banner__line { margin: 0; font-size: var(--size-body-lg); line-height: 1.6; color: var(--good-ink); max-width: 80ch; }
+.stale-banner__line b { font-family: var(--font-mono); font-size: var(--size-meta); }
+.stale-banner__error { margin: var(--space-md) 0 0; font-size: var(--size-meta); color: var(--warn-ink); }
+.stale-banner .button { white-space: nowrap; }

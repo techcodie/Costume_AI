@@ -30,6 +30,7 @@ import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
 import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
+import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
@@ -300,6 +301,22 @@ export function SceneStudio({
       {phase === 'ready' && script !== null ? (
         <>
           <DraftPicker drafts={drafts} currentId={script.id} onPick={pickDraft} />
+
+          {/* Before the profile strip and the scenes: a breakdown that predates
+              the current parser is a fact about everything below it. */}
+          {script.stale ? (
+            <StaleBanner
+              scriptId={script.id}
+              parserVersion={script.parserVersion}
+              currentParserVersion={script.currentParserVersion}
+              onReparsed={() => {
+                void loadScript(script.id).then(async () => {
+                  setDrafts(await fetch('/api/drafts').then((r) => r.json())
+                    .then((d) => d.scripts ?? []));
+                });
+              }}
+            />
+          ) : null}
 
           <ProfileStrip
             noSceneNumbers={scenes.length > 0 && !showNumbers}

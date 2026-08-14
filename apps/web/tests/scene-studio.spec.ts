@@ -11,10 +11,12 @@
  * statement of what a fixture means — rather than against whatever the screen
  * happened to render.
  */
+import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
 import {
   expectation, fixturePath, seedOrg, seedWarnedScript, useSession, type Seeded,
+  OWNER_URL,
 } from './fixtures';
 
 /** The real flow: pick a file, and everything else follows from the app. */
@@ -623,5 +625,74 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await page.getByTestId('draft-select').selectOption(older ?? '');
     await expect(page.getByTestId('scene-count')).toHaveText(firstCount, { timeout: 30_000 });
     await expect(page.getByTestId('current-draft')).toContainText('pdf-standard.pdf');
+  });
+});
+
+test.describe('a breakdown that predates the current parser', () => {
+  /**
+   * The gap this closes: a parser fix took an 85-page script from 1 scene to
+   * 112, the stored breakdown kept its 1, and the de-duplication rule correctly
+   * refused to make a second script row on re-upload — so the user had no way
+   * to reach the fix at all, and nothing on screen said a fix existed.
+   */
+  test('is flagged, and re-parsing replaces it in place', async ({ page, context }) => {
+    const org = await seedOrg('stale');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+
+    // A fresh parse says nothing.
+    await expect(page.getByTestId('stale-banner')).toHaveCount(0);
+    const expected = await expectation('pdf-standard');
+
+    // Age it exactly as a deploy would.
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    let scriptId = '';
+    try {
+      const [row] = await sql<{ id: string }[]>`
+        select id from scripts where org_id = ${org.orgId}::uuid order by created_at desc limit 1`;
+      scriptId = row?.id ?? '';
+      await sql`update scripts set parser_version = '0.0.1-old' where id = ${scriptId}::uuid`;
+      // And damage the breakdown, so a successful re-parse is visible rather
+      // than inferred: 15 scenes must come back from 2.
+      await sql`
+        delete from scenes where script_id = ${scriptId}::uuid
+        and id not in (select id from scenes where script_id = ${scriptId}::uuid
+                       order by order_key limit 2)`;
+      await sql`update scripts set scene_count = 2 where id = ${scriptId}::uuid`;
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+
+    await page.reload();
+    const banner = page.getByTestId('stale-banner');
+    await expect(banner).toBeVisible();
+    await expect(page.getByTestId('stale-from')).toHaveText('0.0.1-old');
+    await expect(page.getByTestId('stale-to')).not.toHaveText('0.0.1-old');
+    // The damaged breakdown is what is on screen, and both counts agree on it.
+    await expect(page.getByTestId('scene-count')).toHaveText('2 scenes');
+
+    await page.getByTestId('reparse').click();
+
+    // Replaced in place: the full breakdown returns and the flag clears.
+    await expect(page.getByTestId('scene-count'))
+      .toHaveText(`${expected.scenes.length} scenes`, { timeout: 60_000 });
+    await expect(page.getByTestId('stale-banner')).toHaveCount(0);
+
+    // Header and contact sheet still agree — the invariant holds across a
+    // re-parse, which is when a count is most likely to drift.
+    const strip = await page.getByTestId('profile-strip').innerText();
+    const header = Number(/(\d+) scenes/.exec(strip)?.[1]);
+    expect(header).toBe(expected.scenes.length);
+
+    // ONE script row, not two. The dedupe rule is untouched by re-parsing.
+    const check = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const rows = await check`select id from scripts where org_id = ${org.orgId}::uuid`;
+      expect(rows, 'a re-parse created a second script row').toHaveLength(1);
+    } finally {
+      await check.end({ timeout: 5 });
+    }
   });
 });

@@ -564,3 +564,188 @@ describe('org isolation holds on every new endpoint', () => {
     expect(seen.length).toBeGreaterThan(3);
   }, 60_000);
 });
+
+describe('re-parse: one script, many parses', () => {
+  /**
+   * De-duplication is right and unchanged — the same file in the same project
+   * must not become a second script row. But that made a parsed result
+   * PERMANENT: a script parsed before a parser fix could never benefit from it,
+   * because re-uploading returned the existing breakdown. A fix shipped, the
+   * corpus went green, and the user kept seeing the old wrong answer.
+   */
+  it('replaces the breakdown without creating a second script row', async () => {
+    const bytes = await fixture('pdf-realistic-density.pdf');
+    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'reparse-1');
+    // 202, not 200: a 200 means the sha256 dedupe returned an existing script,
+    // which would make everything below assert against the wrong setup.
+    expect(created.statusCode, 'fixture already uploaded to this project').toBe(202);
+    const scriptId = created.json().scriptId as string;
+    const firstCount = created.json().sceneCount as number;
+
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const before = await owner`select id from scripts where sha256 = ${digest}`;
+      expect(before).toHaveLength(1);
+
+      const reparsed = await app.inject({
+        method: 'PATCH',
+        url: `/v1/scripts/${scriptId}/reparse`,
+        headers: auth(ids.alice, ORG_A),
+        payload: {},
+      });
+      expect(reparsed.statusCode, reparsed.body).toBe(200);
+      expect(reparsed.json().sceneCount).toBe(firstCount);
+      expect(reparsed.json().scriptId).toBe(scriptId);
+
+      // STILL ONE ROW. The dedupe rule is untouched.
+      const after = await owner`select id from scripts where sha256 = ${digest}`;
+      expect(after, 'a re-parse created a second script row').toHaveLength(1);
+
+      // And exactly one breakdown, not two overlapping ones.
+      const [scenes] = await owner<{ n: string }[]>`
+        select count(*)::text as n from scenes where script_id = ${scriptId}::uuid`;
+      expect(Number(scenes?.n)).toBe(firstCount);
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  }, 60_000);
+
+  it('flags a script parsed by an older parser as STALE', async () => {
+    // parser_version exists precisely so this is answerable. It sat at 0.1.0
+    // through a fix that took a document from 1 scene to 112, so the field that
+    // detects staleness reported "same version, nothing to do".
+    const bytes = await fixture('pdf-fragmented.pdf');
+    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'stale-1');
+    const scriptId = created.json().scriptId as string;
+
+    const fresh = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(fresh.json().stale, 'a just-parsed script is not stale').toBe(false);
+    expect(fresh.json().parserVersion).toBe(fresh.json().currentParserVersion);
+
+    // Age it, exactly as a real deploy would.
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      await owner`update scripts set parser_version = '0.0.1-old' where id = ${scriptId}::uuid`;
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+
+    const aged = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(aged.json().stale, 'an older parser version was not flagged').toBe(true);
+    expect(aged.json().parserVersion).toBe('0.0.1-old');
+    expect(aged.json().currentParserVersion).not.toBe('0.0.1-old');
+
+    // The draft listing carries it too, so the picker can mark them.
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/projects/${ids.projectA}/scripts`, headers: auth(ids.alice, ORG_A),
+    });
+    const row = listed.json().scripts.find((s: { id: string }) => s.id === scriptId);
+    expect(row.stale).toBe(true);
+
+    // And a re-parse clears it.
+    const reparsed = await app.inject({
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+      headers: auth(ids.alice, ORG_A), payload: {},
+    });
+    expect(reparsed.statusCode).toBe(200);
+    expect(reparsed.json().previousParserVersion).toBe('0.0.1-old');
+
+    const cleared = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(cleared.json().stale).toBe(false);
+  }, 60_000);
+
+  it('carries user edits forward rather than discarding them', async () => {
+    // Not needed yet — nothing has edits — but the path is written as a DIFF so
+    // it does not have to be rewritten the day it matters. Approving a scene and
+    // then re-parsing must not silently revert it to draft.
+    const bytes = await fixture('pdf-continued.pdf');
+    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'carry-1');
+    const scriptId = created.json().scriptId as string;
+
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [scene] = await owner<{ id: string; fingerprint: string }[]>`
+        select id, fingerprint from scenes where script_id = ${scriptId}::uuid
+        order by order_key limit 1`;
+      await owner`
+        update scenes set user_overrides = ${owner.json({ title: 'Hand-corrected' } as never)},
+                          status = 'approved'
+        where id = ${scene?.id ?? ''}::uuid`;
+
+      const reparsed = await app.inject({
+        method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+        headers: auth(ids.alice, ORG_A), payload: {},
+      });
+      expect(reparsed.statusCode).toBe(200);
+      // The file did not change, so every scene matches on fingerprint.
+      expect(reparsed.json().matched.byFingerprint).toBeGreaterThan(0);
+      expect(reparsed.json().overridesCarried).toBe(1);
+
+      const [after] = await owner<{ user_overrides: Record<string, unknown>; status: string }[]>`
+        select user_overrides, status from scenes
+        where script_id = ${scriptId}::uuid and fingerprint = ${scene?.fingerprint ?? ''}`;
+      expect(after?.user_overrides).toEqual({ title: 'Hand-corrected' });
+      expect(after?.status, 'an approved scene reverted to draft on re-parse').toBe('approved');
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  }, 60_000);
+
+  it('leaves the existing breakdown intact when the re-parse FAILS', async () => {
+    // The transaction property. A failed re-parse that had already deleted the
+    // scenes would be strictly worse than not offering one.
+    const good = await fixture('pdf-custom-irregular-leading.pdf');
+    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, good);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'rollback-1');
+    const scriptId = created.json().scriptId as string;
+    const count = created.json().sceneCount as number;
+
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      // Point the row at an object that will not parse.
+      const scanned = await fixture('pdf-no-tounicode.pdf');
+      const bad = await upload(ids.alice, ORG_A, ids.projectA, scanned);
+      await owner`update scripts set storage_key = ${bad.storageKey} where id = ${scriptId}::uuid`;
+
+      const failed = await app.inject({
+        method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+        headers: auth(ids.alice, ORG_A), payload: {},
+      });
+      expect(failed.statusCode).toBe(422);
+      expect(failed.json().error).toBe('SCANNED_PDF_NO_TEXT_LAYER');
+
+      const [scenes] = await owner<{ n: string }[]>`
+        select count(*)::text as n from scenes where script_id = ${scriptId}::uuid`;
+      expect(Number(scenes?.n), 'a failed re-parse destroyed the breakdown').toBe(count);
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  }, 60_000);
+
+  it('404s for another org — a re-parse is not a way to reach someone else\'s script', async () => {
+    const bytes = await fixture('pdf-orphaned-wraps.pdf');
+    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'iso-reparse');
+    const scriptId = created.json().scriptId as string;
+
+    const theirs = await app.inject({
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
+      headers: auth(ids.bob, ORG_B), payload: {},
+    });
+    expect(theirs.statusCode).toBe(404);
+  }, 60_000);
+});

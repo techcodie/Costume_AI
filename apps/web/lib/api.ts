@@ -129,6 +129,16 @@ export interface Script {
   status: string;
   sourceFormat: string;
   parserVersion: string;
+  /**
+   * The parser running NOW, and whether this breakdown predates it.
+   *
+   * Sent on every script so the client never has to know a version number to
+   * ask the question. Without it a user sees a wrong breakdown, we ship a fix,
+   * and they never find out — which is exactly what happened on an 85-page
+   * script that went from 1 scene to 112 while the browser kept showing 1.
+   */
+  currentParserVersion: string;
+  stale: boolean;
   pageCount: number | null;
   sceneCount: number | null;
   truncated: boolean;

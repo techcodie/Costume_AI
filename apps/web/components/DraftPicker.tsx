@@ -17,6 +17,9 @@ export interface Draft {
   sceneCount: number | null;
   pageCount: number | null;
   uploadedAt: string;
+  parserVersion?: string;
+  /** Parsed by an older parser than the one running. */
+  stale?: boolean;
 }
 
 function when(iso: string): string {
@@ -65,7 +68,7 @@ export function DraftPicker({
             {drafts.map((d, i) => (
               <option key={d.id} value={d.id}>
                 {i === 0 ? '● ' : ''}{d.filename ?? 'untitled'} — {d.sceneCount ?? '—'} scenes,{' '}
-                {when(d.uploadedAt)}
+                {when(d.uploadedAt)}{d.stale === true ? ' · older parser' : ''}
               </option>
             ))}
           </select>
