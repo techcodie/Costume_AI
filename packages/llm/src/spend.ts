@@ -116,8 +116,20 @@ export class CostCeilingExceeded extends Error {
   }
 }
 
-/** Default ceiling. Sized so one accident cannot take a large bite of $5. */
-export const DEFAULT_MAX_COST_USD = 0.25;
+/**
+ * Default ceiling: SIX TIMES a legitimate run, not thirty.
+ *
+ * A full 82-scene pass on gpt-5-nano projects at $0.008, so $0.05 absorbs
+ * retries, per-scene repair calls and a reasoning-token surprise without
+ * false-tripping — while stopping a runaway in seconds rather than after it has
+ * burned a meaningful share of the budget.
+ *
+ * It was briefly $0.25, which is ~30 runs. That is not a ceiling, it is a
+ * different budget: a loop bug would have spent thirty runs' worth before
+ * anything objected. A guard sized well above the thing it guards has stopped
+ * being a guard.
+ */
+export const DEFAULT_MAX_COST_USD = 0.05;
 
 /**
  * Throw if real spend has crossed the ceiling.

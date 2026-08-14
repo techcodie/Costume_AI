@@ -439,6 +439,18 @@ same error as editing `expected/` to make a test pass, one level up — and it i
 why **never change a global tuning constant to accommodate a fixture; fix the
 fixture** is a standing rule.
 
+**A constant is only valid for the corpus composition it was derived from, and
+calibrating against the wrong mix yields a wrong constant rather than a weaker
+one.** Deriving `CHARS_PER_TOKEN` for the LLM cost estimator from one recorded
+run gave **3.274** against the 57 committed eval scenes and **4.105** against
+the full 82 — a 20% spread from identical data, because the recorded run
+included the real cohort and those scenes are the longest in the set. Neither
+number is noisier than the other; they answer different questions, and only the
+one matching the recorded run's composition answers the right one. Step 1 above
+says profile across *every* fixture for exactly this reason — a population is a
+mix as well as a size, and a threshold derived from a subset is a threshold for
+that subset.
+
 The same principle governs the LLM schema's banned-construct list — judge a
 proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
