@@ -20,9 +20,7 @@ import { redactSecrets } from '../../src/redact-secrets.js';
 import {
   PRICES, PRICES_VERIFIED_AT, PRICE_STALE_AFTER_DAYS, SUPPORTED_MODELS, costOf,
 } from '../../src/providers/openai.js';
-import {
-  MEASURED_OUTPUT_TOKENS_PER_SCENE, SELF_CONSISTENCY_BAND_PCT, estimateTokensFromChars,
-} from '../../src/estimate.js';
+import { SELF_CONSISTENCY_BAND_PCT, estimateTokensFromChars } from '../../src/estimate.js';
 import { appendLedger, readLedger } from '../../src/spend.js';
 
 /**
@@ -906,85 +904,62 @@ describe('cost guards', () => {
 
   it('the token estimator stays within its SELF-CONSISTENCY band', async () => {
     /**
-     * ±5% AGAINST THE DATA IT WAS DERIVED FROM. This is a regression test of
-     * the estimator against its own calibration source, and nothing more.
+     * ±5% AGAINST A DIRECT o200k_base MEASUREMENT. A regression test of the
+     * estimator against the data CHARS_PER_TOKEN was derived from, and nothing
+     * more — the PRINTED band is wider (see estimate.ts) because eight scenes
+     * in one call is thin evidence for an eleven-call run.
      *
-     * It is NOT a statement about accuracy on OpenAI. The calibration run was
-     * served by a different model with a different BPE, so the error against
-     * o200k_base is genuinely unknown until the first real run — which is why
-     * the number PRINTED to a user is the wider ±15% band. Conflating the two
-     * would advertise a confidence nobody has earned.
+     * A MISSING CALIBRATION SOURCE IS A BROKEN REPO, NOT A SKIP. An absent real
+     * cohort is a legitimate announced reduction; this is not. Without the file
+     * the constant has no provenance, every cost projection rests on a number
+     * nobody can trace, and the test that catches drift stops running.
      */
-    /**
-     * A MISSING CALIBRATION SOURCE IS A BROKEN REPO, NOT A SKIP.
-     *
-     * The distinction matters and this file already draws it once: an absent
-     * REAL COHORT is legitimate — gitignored under NDA, absent in CI — and is
-     * announced as reduced coverage. An absent CALIBRATION SOURCE is different
-     * in kind. CHARS_PER_TOKEN was derived from that file; without it the
-     * constant has no provenance, every cost projection rests on a number
-     * nobody can trace, and the test that exists to catch drift would quietly
-     * stop running.
-     *
-     * The file is named after a provider that no longer exists anywhere else in
-     * this tree, so it looks like leftovers and is a deletion waiting to
-     * happen. This is the thing that notices. It fails LOUDLY with what the
-     * file was for, rather than skipping.
-     */
-    const source = new URL('./results/openrouter.json', import.meta.url);
+    const source = new URL('./results/openai-calibration.json', import.meta.url);
     let raw: string;
     try {
       raw = await readFile(source, 'utf8');
     } catch {
       throw new Error(
         '\n  THE TOKEN ESTIMATOR HAS LOST ITS CALIBRATION SOURCE.\n\n' +
-          '  missing: test/eval/results/openrouter.json\n\n' +
-          '  That file is a recorded measurement of a real 81-scene run and is what\n' +
-          '  CHARS_PER_TOKEN in src/estimate.ts was derived from. Every --dry-run cost\n' +
-          '  projection rests on it. It is named after a provider that was removed from\n' +
-          '  this repo, which makes it look like leftovers — it is not, and it carries a\n' +
-          '  _DO_NOT_DELETE header saying so.\n\n' +
+          '  missing: test/eval/results/openai-calibration.json\n\n' +
+          '  That file is a direct measurement of real o200k_base prompt_tokens and is\n' +
+          '  what CHARS_PER_TOKEN in src/estimate.ts was derived from. Every --dry-run\n' +
+          '  cost projection rests on it, and it carries a _DO_NOT_DELETE header.\n\n' +
           '  Restore it from git history. Do NOT delete this test to make the build\n' +
           '  green: that trades a broken constant for a silent one.\n',
       );
     }
-    const recorded = JSON.parse(raw) as { tokensPerScene: number; meta: { batchSize: number } };
-    expect(recorded.tokensPerScene).toBeGreaterThan(0);
+    const recorded = JSON.parse(raw) as { promptChars: number; promptTokens: number };
 
-    const { scenes, realPresent } = await loadEvalSet();
-    if (!realPresent) {
-      /**
-       * NOT RUN, AND SAID SO. The recorded run covered 81 scenes INCLUDING the
-       * real cohort, whose scenes are the longest in the set. Against the 57
-       * committed scenes the same data implies 3.274 chars/token rather than
-       * 4.105 — a 20% different number from a different mix of material.
-       * Checking the constant against the wrong composition would not be a
-       * weaker test, it would be a wrong one.
-       */
-      announceNotRun(
-        'real cohort absent — the calibration source covered 81 scenes including it, ' +
-          'and the committed 57 are a different mix of material',
-        ['CHARS_PER_TOKEN is within ±5% of its calibration source',
-         'the estimator errs in the safe direction (over-predicts cost)'],
-      );
-      return;
-    }
-    const { chars } = promptCharsFor(scenes, recorded.meta.batchSize, 'v2');
-    const estimated = estimateTokensFromChars(chars);
-
-    // The recorded run's total tokens per scene covers input AND output, so
-    // compare like with like: subtract the measured output component.
-    const recordedInputPerScene = recorded.tokensPerScene - MEASURED_OUTPUT_TOKENS_PER_SCENE;
-    const recordedInput = recordedInputPerScene * scenes.length;
-    const errPct = ((estimated - recordedInput) / recordedInput) * 100;
-
+    const estimated = estimateTokensFromChars(recorded.promptChars);
+    const errPct = ((estimated - recorded.promptTokens) / recorded.promptTokens) * 100;
     console.log(
-      `\n  estimator vs calibration source: ${estimated} est / ${recordedInput} recorded ` +
+      `\n  estimator vs calibration source: ${estimated} est / ${recorded.promptTokens} measured ` +
         `= ${errPct >= 0 ? '+' : ''}${errPct.toFixed(1)}%`,
     );
     expect(Math.abs(errPct)).toBeLessThan(SELF_CONSISTENCY_BAND_PCT);
     // And it must err in the SAFE direction: over-predicting cost.
     expect(errPct, 'the estimator must over-predict, never under-predict').toBeGreaterThan(0);
+  });
+
+  it('counts the json_schema, which is sent on every call', async () => {
+    /**
+     * The term the first live run found missing. 2,123 characters per call,
+     * counted by nothing, which put the estimate 26.3% under. Asserted directly
+     * so it cannot silently fall out again — a projection that omits a
+     * per-call term is wrong by more the more calls a run makes.
+     */
+    const { scenes } = await loadEvalSet();
+    const eight = scenes.slice(0, 8);
+    const withSchema = promptCharsFor(eight, 8, 'v3').chars;
+    const schemaChars = JSON.stringify(openAiStrictJsonSchema(true)).length;
+    expect(schemaChars).toBeGreaterThan(500);
+    // One call, so exactly one schema. Two calls must count it twice.
+    const twoCalls = promptCharsFor(scenes.slice(0, 16), 8, 'v3');
+    expect(twoCalls.calls).toBe(2);
+    expect(withSchema).toBeGreaterThan(schemaChars);
+    expect(twoCalls.chars - promptCharsFor(scenes.slice(0, 16), 16, 'v3').chars)
+      .toBeGreaterThanOrEqual(schemaChars - 1);
   });
 
   it('the ledger never records a fake run as spend', () => {

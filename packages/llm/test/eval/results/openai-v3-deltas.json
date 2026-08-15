@@ -1,0 +1,73 @@
+[
+  {
+    "id": "clinic-waiting-dawn",
+    "cohort": "fixture",
+    "expectedDelta": [],
+    "predictedDelta": [],
+    "expectedMood": "melancholic",
+    "predictedMood": "peaceful"
+  },
+  {
+    "id": "clinic-waiting-night",
+    "cohort": "fixture",
+    "expectedDelta": [],
+    "predictedDelta": [],
+    "expectedMood": "tense",
+    "predictedMood": "intense"
+  },
+  {
+    "id": "comedy-dress-fitting",
+    "cohort": "authored",
+    "expectedDelta": [],
+    "predictedDelta": [],
+    "expectedMood": "laughter",
+    "predictedMood": "tense"
+  },
+  {
+    "id": "comedy-flatpack-argument",
+    "cohort": "authored",
+    "expectedDelta": [
+      "TOBY"
+    ],
+    "predictedDelta": [
+      "TOBY"
+    ],
+    "expectedMood": "laughter",
+    "predictedMood": "tense"
+  },
+  {
+    "id": "comedy-licensing-office",
+    "cohort": "authored",
+    "expectedDelta": [],
+    "predictedDelta": [],
+    "expectedMood": "laughter",
+    "predictedMood": "intense"
+  },
+  {
+    "id": "custom-allotment",
+    "cohort": "fixture",
+    "expectedDelta": [],
+    "predictedDelta": [],
+    "expectedMood": "laughter",
+    "predictedMood": "peaceful"
+  },
+  {
+    "id": "custom-kitchen-end",
+    "cohort": "fixture",
+    "expectedDelta": [
+      "WYN",
+      "COLM"
+    ],
+    "predictedDelta": [],
+    "expectedMood": "tense",
+    "predictedMood": null
+  },
+  {
+    "id": "cw-dual-war-room",
+    "cohort": "fixture",
+    "expectedDelta": [],
+    "predictedDelta": [],
+    "expectedMood": "intense",
+    "predictedMood": "intense"
+  }
+]

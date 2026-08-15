@@ -30,6 +30,7 @@ import {
 import { getProvider } from '../../src/providers/index.js';
 import { PROMPT_VERSION, PROMPT_VERSIONS, systemPrompt, renderBatch, type PromptVersion } from '../../src/prompt.js';
 import { budgetReport } from '../../src/budget.js';
+import { openAiStrictJsonSchema } from '../../src/schema.js';
 import {
   CALIBRATION, CHARS_PER_TOKEN, MEASURED_OUTPUT_TOKENS_PER_SCENE, PRINTED_BAND_PCT,
   band, estimateTokensFromChars,
@@ -158,19 +159,51 @@ function normalizeName(value: string): string {
  * The system prompt is counted ONCE PER CALL because that is how it is billed:
  * every batch resends it. A projection that counted it once would understate
  * the largest repeated term in the run.
+ *
+ * ── THE SCHEMA IS PART OF THE PROMPT, AND WAS MISSING ──
+ *
+ * `response_format.json_schema` is 2,123 characters and is sent on EVERY call,
+ * and this function counted none of it. The first live run made that visible:
+ * the estimator under-predicted input by 26.3%, which is outside even the ±15%
+ * band it prints.
+ *
+ * The diagnostic was the IMPLIED RATIO, not the error. Dividing counted
+ * characters by real tokens gave 2.946 chars/token — impossibly dense for
+ * English, which is around 4. A ratio that is not merely off but physically
+ * implausible says a TERM IS MISSING, not that the constant needs nudging.
+ * With the schema counted the implied ratio is 3.773, which is what structured
+ * English should look like.
+ *
+ * Worth stating because the tempting fix was to lower CHARS_PER_TOKEN until the
+ * error closed. That would have hidden a missing term inside a constant, made
+ * the constant wrong for every other purpose it serves, and left the projection
+ * wrong the moment the schema changed size.
  */
+/**
+ * Format a dollar ceiling without rounding a small one to zero.
+ *
+ * `--max-cost 0.0001` printed as "$0.00" in the abort message, which reads as
+ * a ceiling of nothing and makes the abort look like a bug rather than the
+ * guard working. Two decimals is right for a budget and wrong for a threshold.
+ */
+function formatCeiling(usd: number): string {
+  return usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`;
+}
+
 export function promptCharsFor(
   scenes: EvalScene[],
   batchSize: number,
   promptVersion: PromptVersion,
 ): { chars: number; calls: number } {
   const batched = batchSize > 1;
+  // Sent on every call, in the strict dialect the adapter actually uses.
+  const schemaChars = JSON.stringify(openAiStrictJsonSchema(batched)).length;
   let chars = 0;
   let calls = 0;
   for (let start = 0; start < scenes.length; start += batchSize) {
     const slice = scenes.slice(start, start + batchSize);
     const tagged = slice.map((sc, i) => ({ ref: `s${start + i}`, input: sc.input }));
-    chars += systemPrompt(promptVersion).length + renderBatch(tagged, batched).length;
+    chars += systemPrompt(promptVersion).length + renderBatch(tagged, batched).length + schemaChars;
     calls += 1;
   }
   return { chars, calls };
@@ -401,7 +434,21 @@ export function sumCost(values: (number | null)[]): number | null {
   return values.reduce((n: number, v) => n + (v ?? 0), 0);
 }
 
-export async function scoreExtractor(extractor: Extractor): Promise<{
+/**
+ * Score an extractor over the eval set.
+ *
+ * `only` RESTRICTS THE SCORED SET, and it must be passed whenever `--limit`
+ * restricted what was SENT. Without it the scorer walks all 82 scenes while the
+ * extractor holds results for 8, and the 74 it never saw are recorded as schema
+ * failures: the first live run reported "schema valid, FIRST ATTEMPT 0.098
+ * (8/82)" for a call in which 8 of 8 scenes came back perfectly valid.
+ *
+ * That is precisely the failure --limit exists to prevent — a partial run
+ * reading as a complete one — reintroduced one layer down. Limiting what you
+ * send without limiting what you score does not produce a smaller measurement,
+ * it produces a wrong one.
+ */
+export async function scoreExtractor(extractor: Extractor, only?: Set<string>): Promise<{
   scores: SceneScore[];
   moodLabelled: number;
   moodExcluded: string[];
@@ -411,7 +458,11 @@ export async function scoreExtractor(extractor: Extractor): Promise<{
   realUnlabelled: number;
   total: number;
 }> {
-  const { scenes, labels, realPresent, realUnlabelled } = await loadEvalSet();
+  const loaded = await loadEvalSet();
+  const { labels, realPresent, realUnlabelled } = loaded;
+  const scenes = only === undefined
+    ? loaded.scenes
+    : loaded.scenes.filter((sc) => only.has(sc.id));
   const scores: SceneScore[] = [];
   const moodExcluded: string[] = [];
   let moodLabelled = 0;
@@ -1339,7 +1390,20 @@ export async function runCli(argv: string[]): Promise<number> {
     promptChars: 0,
   };
   let run;
-  let modelName = '(unknown)';
+  /**
+   * Resolved BEFORE the run, not after.
+   *
+   * It used to be assigned from the extractor's return value, which never
+   * arrives when --max-cost aborts — so the two aborted runs in the ledger
+   * recorded their model as "(unknown)" while billing real money. A spend
+   * record that cannot say what it bought is most of the way to no record.
+   *
+   * modelFor() also THROWS on an unknown id, so resolving here moves that
+   * refusal before the first request rather than after it.
+   */
+  let modelName = getProvider(providerName).modelFor({
+    promptVersion, batchSize, ...(model === undefined ? {} : { model }),
+  });
   let sceneCount = 0;
   // Module-scoped, so a previous run in the same process cannot leak into this
   // one's ceiling check. Same reasoning as the pacing clock.
@@ -1355,7 +1419,7 @@ export async function runCli(argv: string[]): Promise<number> {
       providerName, model, batchSize, promptVersion, scenes, collected, maxCostUsd,
     );
     modelName = built.modelName;
-    run = await scoreExtractor(built.extractor);
+    run = await scoreExtractor(built.extractor, new Set(scenes.map((sc) => sc.id)));
   } catch (error) {
     if (error instanceof CostCeilingExceeded) {
       /**
@@ -1370,19 +1434,20 @@ export async function runCli(argv: string[]): Promise<number> {
         at: new Date().toISOString(),
         provider: providerName,
         model: modelName,
-        scenes: collected.attempted,
+        scenes: Math.min(used.calls * collected.batchSize, sceneCount),
         inputTokens: used.inputTokens,
         cachedInputTokens: used.cachedInputTokens,
         outputTokens: used.outputTokens,
         reasoningTokens: used.reasoningTokens,
         usd: used.usd,
-        abortedAtScene: collected.attempted,
+        abortedAtScene: Math.min(used.calls * collected.batchSize, sceneCount),
       });
       process.stderr.write(
         `\n⛔ COST CEILING REACHED — RUN ABORTED\n\n` +
           `  spent          $${used.usd.toFixed(4)}\n` +
-          `  ceiling        $${maxCostUsd.toFixed(2)}   (--max-cost)\n` +
-          `  scenes done    ${collected.attempted} of ${sceneCount}\n` +
+          `  ceiling        ${formatCeiling(maxCostUsd)}   (--max-cost)\n` +
+          `  scenes billed  ${Math.min(used.calls * collected.batchSize, sceneCount)} of ${sceneCount}` +
+          '   (whole batches; a call in flight is already billed)\n' +
           `  calls made     ${used.calls}\n\n` +
           '  The ceiling reads REAL billed usage, not the --dry-run estimate, and is\n' +
           '  checked between batches — so it is crossed by at most one call, which is\n' +
@@ -1432,7 +1497,9 @@ export async function runCli(argv: string[]): Promise<number> {
       at: meta.ranAt,
       provider: providerName,
       model: modelName,
-      scenes: collected.attempted,
+      // Scenes actually SENT. With --limit this differs from the eval set size,
+      // and a ledger that records 82 for a run of 8 misstates what was bought.
+      scenes: sceneCount,
       inputTokens: used.inputTokens,
       cachedInputTokens: used.cachedInputTokens,
       outputTokens: used.outputTokens,
@@ -1457,7 +1524,7 @@ export async function runCli(argv: string[]): Promise<number> {
             : `${errPct >= 0 ? '+' : ''}${errPct.toFixed(1)}%  ` +
               `(${errPct >= 0 ? 'over' : 'UNDER'}-predicted; ${CHARS_PER_TOKEN} chars/token)`,
         ],
-        ['cost ceiling', `$${maxCostUsd.toFixed(2)}  (--max-cost)`],
+        ['cost ceiling', `${formatCeiling(maxCostUsd)}  (--max-cost)`],
         ['CUMULATIVE SPEND', `$${totalSpent().toFixed(4)}  (spend ledger)`],
       ])}\n`,
     );

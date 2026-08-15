@@ -151,14 +151,32 @@ export const openaiProvider: LlmProvider = {
     const key = apiKey();
     const model = this.modelFor(options) as OpenAiModel;
 
+    /**
+     * ⚠ gpt-5* MODELS REJECT `temperature: 0`, AND THAT COSTS US DETERMINISM.
+     *
+     * Found on the first live call, which failed 8/8 with:
+     *
+     *   http 400: Unsupported value: 'temperature' does not support 0 with
+     *   this model. Only the default (1) value is supported.
+     *
+     * So temperature is sent ONLY to non-reasoning models. On gpt-5* the
+     * sampling temperature is 1 and cannot be lowered, which means TWO RUNS OF
+     * THE SAME PROMPT ARE NOT GUARANTEED IDENTICAL. That is a real loss and it
+     * is recorded here rather than absorbed quietly: eval numbers from this
+     * model carry sampling noise that the Anthropic path does not, so a small
+     * run-to-run difference is not automatically a regression. Prefer more
+     * scenes over re-running the same eight when a number looks off.
+     *
+     * gpt-4.1-nano is not a reasoning model and still takes temperature 0, so
+     * it remains the option when reproducibility matters more than cost.
+     */
+
     const call = async (
       tagged: { ref: string; input: EvalSceneInput }[],
       batched: boolean,
     ): Promise<RawCall> => {
       const body: Record<string, unknown> = {
         model,
-        // Deterministic, so two runs of the same prompt are comparable.
-        temperature: 0,
         max_completion_tokens: maxOutputTokens(tagged.length),
         messages: [
           { role: 'system', content: systemPrompt(options.promptVersion as PromptVersion) },
@@ -197,6 +215,9 @@ export const openaiProvider: LlmProvider = {
          * --dry-run first — the cost model changes with it.
          */
         body['reasoning_effort'] = 'minimal';
+      } else {
+        // Deterministic, so two runs of the same prompt are comparable.
+        body['temperature'] = 0;
       }
 
       for (let throttled = 0; throttled <= 4; throttled += 1) {
