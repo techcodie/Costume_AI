@@ -652,6 +652,22 @@ characters per token, tokens per scene, lines per page — compute it from the
 measurement, and compare it against what that quantity can physically be. A
 number outside the possible range is not a calibration problem.
 
+### Examples in a prompt are COPIED, not generalised — so detect the echo
+
+Measured twice, both times after paying for a run:
+
+| example added | what the model did |
+|---|---|
+| v4b's three positive character examples | produced characters rather than recognising them — FEWER hits than the variant without them, and 2.0 inventions per run |
+| the setting example `Indoor War Room` | emitted verbatim as the answer for a city loft apartment, 6 of 112 rows across fields |
+
+**The actionable half: before adding an example to a prompt, add a validator
+rule that detects it being echoed.** `PROMPT_EXAMPLE_STRINGS` in
+`content-validity.ts` exists for this and must grow whenever an example does.
+An example is a string in the input; assuming the model will abstract from it
+rather than copy it is a hypothesis, and it is cheap to test and expensive to
+assume.
+
 ### Before reporting that A differs from B, measure A against ITSELF
 
 **If the same-configuration control wobbles as much as the comparison, the
