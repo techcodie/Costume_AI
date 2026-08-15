@@ -10,7 +10,7 @@ import {
   type LlmProvider, type ProviderName,
 } from '../../src/provider.js';
 import { makeFakeProvider, anthropicProvider, openaiProvider } from '../../src/providers/index.js';
-import { priceFor } from '../../src/providers/batch-runner.js';
+import { priceFor, stripUnwantedDelta } from '../../src/providers/batch-runner.js';
 import { readFile } from 'node:fs/promises';
 import {
   anthropicInputSchema, canonicalSchema, openAiStrictJsonSchema, parseExtraction,
@@ -1086,5 +1086,60 @@ describe('a label must be answerable from what we actually send', () => {
         `${ghost} is back in the scene body — the changelog entry for this is stale`,
       ).toBe(false);
     }
+  });
+});
+
+describe('roster repeats wearing a disguise', () => {
+  const strip = (predicted: string[], roster: string[]) => {
+    const counts = { rosterRepeats: 0, duplicates: 0 };
+    const out = stripUnwantedDelta(
+      {
+        present_characters: predicted, background_count: 0, setting_type: 'x',
+        weather: null, continuity_notes: [], costume_brief: 'x',
+        mood_tag: null, mood_label: null, mood_confidence: 0,
+      },
+      roster.map((cue) => ({ cue })),
+      counts,
+    );
+    return { kept: out.present_characters, counts };
+  };
+
+  it('strips ZOUCHE YARDLEY — the real case', () => {
+    // Two roster names concatenated. The exact-match check passed it through,
+    // so a roster repeat entered the delta as an invented character and would
+    // have been scored as a false positive against a label that could never
+    // contain it.
+    const r = strip(['ZOUCHE YARDLEY'], ['ORMWOOD', 'CRANBROOK', 'YARDLEY', 'ZOUCHE']);
+    expect(r.kept).toEqual([]);
+    expect(r.counts.rosterRepeats).toBe(1);
+  });
+
+  it('strips a THREE-name join, because the rule is structural', () => {
+    const r = strip(['ORMWOOD CRANBROOK YARDLEY'], ['ORMWOOD', 'CRANBROOK', 'YARDLEY']);
+    expect(r.kept).toEqual([]);
+    expect(r.counts.rosterRepeats).toBe(1);
+  });
+
+  it('strips a REORDERED join', () => {
+    const r = strip(['YARDLEY ZOUCHE'], ['ZOUCHE', 'YARDLEY']);
+    expect(r.kept).toEqual([]);
+  });
+
+  it('KEEPS a real person who happens to share a roster token', () => {
+    // The guard must not eat a genuine delta. MOTHER is not a roster token, so
+    // this survives — and it should, she is a different person.
+    const r = strip(["GRAHAM'S MOTHER"], ['JOY', 'GRAHAM']);
+    expect(r.kept).toEqual(["GRAHAM'S MOTHER"]);
+    expect(r.counts.rosterRepeats).toBe(0);
+  });
+
+  it('KEEPS an ordinary multi-word delta against an empty roster', () => {
+    const r = strip(['MAN IN NAVAL COAT'], []);
+    expect(r.kept).toEqual(['MAN IN NAVAL COAT']);
+  });
+
+  it('leaves single-token names to the exact-match check', () => {
+    expect(strip(['YARDLEY'], ['YARDLEY']).kept).toEqual([]);      // exact repeat
+    expect(strip(['EDIE'], ['YARDLEY', 'ZOUCHE']).kept).toEqual(['EDIE']);  // real delta
   });
 });

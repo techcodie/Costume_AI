@@ -51,18 +51,55 @@ export interface CleanupCounts {
  * RISING strip count means the prompt is drifting and the model is leaning on
  * this net.
  */
+/**
+ * Is this name just roster entries wearing a disguise?
+ *
+ * THE CASE THIS EXISTS FOR: a model returned `"ZOUCHE YARDLEY"` for a scene
+ * whose roster held ZOUCHE and YARDLEY as separate speaking characters. Two
+ * roster names concatenated into one string. The exact-match check passed it
+ * through — the joined string equals neither name — so a roster repeat entered
+ * the delta as an invented character, and it would have been scored as a false
+ * positive against a label that could never contain it.
+ *
+ * STRUCTURAL, not a special case for two-name joins. A returned name whose
+ * tokens are WHOLLY accounted for by roster tokens is a repeat however it was
+ * assembled — two names, three, or reordered.
+ *
+ * TWO CONDITIONS KEEP IT SAFE, and both are needed:
+ *   - at least two tokens, so a single-token name is left to the exact match
+ *     above and a one-word delta is never touched
+ *   - EVERY token covered. "GRAHAM'S MOTHER" against a roster holding GRAHAM
+ *     survives, because MOTHER is not a roster token — which is right, she is
+ *     a different person.
+ *
+ * THE RESIDUAL RISK, stated rather than hidden: a genuine character whose full
+ * name is composed only of tokens that also appear as separate roster entries
+ * — a roster of REDFIELD and TREHAM plus a distinct person "REDFIELD TREHAM" —
+ * would be stripped. No scene in the corpus has that shape, and the counts are
+ * reported every run, so a rising strip count is the signal that one has
+ * arrived.
+ */
+function isRosterRecombination(name: string, rosterTokens: Set<string>): boolean {
+  const tokens = normaliseCue(name).split(' ').filter((t) => t !== '');
+  if (tokens.length < 2) return false;
+  return tokens.every((t) => rosterTokens.has(t));
+}
+
 export function stripUnwantedDelta(
   extraction: CostumeExtraction,
   roster: { cue: string }[],
   counts: CleanupCounts,
 ): CostumeExtraction {
   const known = new Set(roster.map((c) => normaliseCue(c.cue)));
+  const rosterTokens = new Set(
+    roster.flatMap((c) => normaliseCue(c.cue).split(' ')).filter((t) => t !== ''),
+  );
   const seen = new Set<string>();
   const kept: string[] = [];
   for (const name of extraction.present_characters) {
     const key = normaliseCue(name);
     if (key === '') continue;
-    if (known.has(key)) {
+    if (known.has(key) || isRosterRecombination(name, rosterTokens)) {
       counts.rosterRepeats += 1;
       continue;
     }

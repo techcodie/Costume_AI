@@ -90,10 +90,22 @@ export const extractionSchema = z.object({
   present_characters: z
     .array(z.string())
     .describe(
+      /**
+       * THE BASE RATE IS NOT IN HERE, DELIBERATELY.
+       *
+       * This used to end "Empty array when there are none, which is the common
+       * case." That clause is the third of three places v3 told the model to
+       * prefer nothing, and it is a PRIOR rather than a rule: it helps decide
+       * no individual scene and lowers the threshold on all of them at once.
+       * See systemPrompt() — v4 cuts all three together.
+       *
+       * "Empty array when there are none" stays, because that is a format
+       * instruction and the model does need to know that [] is the right shape
+       * rather than null or an apology.
+       */
       'Characters PHYSICALLY PRESENT in the scene who are NOT already in the ' +
         'speaking roster supplied with it. The delta only. Never repeat a ' +
-        'character that was given to you. Empty array when there are none, ' +
-        'which is the common case.',
+        'character that was given to you. Empty array when there are none.',
     ),
   background_count: z
     .number()
