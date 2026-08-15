@@ -496,6 +496,109 @@ export const sceneCharacters = pgTable('scene_characters', {
 ]);
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Measurements and costumes
+//
+// Both are direct user edits, not AI output — neither gets scene_analyses'
+// append-only treatment. A measurement or a costume config is corrected in
+// place; there is no "prompt_version" axis to compare across.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * One profile per character. Unique on character_id rather than append-only:
+ * this is a fact someone typed in, not a model's answer that needs a version
+ * history to audit.
+ *
+ * Linear fields are canonical in CENTIMETRES. `preferred_unit` is a display
+ * preference only — the UI converts for cm/in toggling, and storage never
+ * forks into two inconsistent values for the same fact.
+ */
+export const characterMeasurements = pgTable('character_measurements', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull()
+    .references(() => characters.id, { onDelete: 'cascade' }),
+
+  heightCm: numeric('height_cm', { precision: 5, scale: 1 }),
+  weightKg: numeric('weight_kg', { precision: 5, scale: 1 }),
+  bodyType: text('body_type'),
+  chestCm: numeric('chest_cm', { precision: 5, scale: 1 }),
+  waistCm: numeric('waist_cm', { precision: 5, scale: 1 }),
+  hipsCm: numeric('hips_cm', { precision: 5, scale: 1 }),
+  shoulderWidthCm: numeric('shoulder_width_cm', { precision: 5, scale: 1 }),
+  sleeveLengthCm: numeric('sleeve_length_cm', { precision: 5, scale: 1 }),
+  inseamCm: numeric('inseam_cm', { precision: 5, scale: 1 }),
+  neckCm: numeric('neck_cm', { precision: 5, scale: 1 }),
+  armLengthCm: numeric('arm_length_cm', { precision: 5, scale: 1 }),
+  thighCm: numeric('thigh_cm', { precision: 5, scale: 1 }),
+  /**
+   * Free text ("9 US", "42 EU"). Shoe sizing is a points system, not a linear
+   * unit — there is no single cm value a US/UK/EU size all convert from —  so
+   * it is not part of the cm/in conversion this table otherwise guarantees.
+   */
+  shoeSize: text('shoe_size'),
+  preferredUnit: text('preferred_unit').notNull().default('cm'),
+  notes: text('notes'),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('character_measurements_org_idx').on(t.orgId),
+  uniqueIndex('character_measurements_character_key').on(t.characterId),
+  check('character_measurements_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
+  check(
+    'character_measurements_nonnegative',
+    sql`(${t.heightCm} is null or ${t.heightCm} >= 0)
+    and (${t.weightKg} is null or ${t.weightKg} >= 0)
+    and (${t.chestCm} is null or ${t.chestCm} >= 0)
+    and (${t.waistCm} is null or ${t.waistCm} >= 0)
+    and (${t.hipsCm} is null or ${t.hipsCm} >= 0)
+    and (${t.shoulderWidthCm} is null or ${t.shoulderWidthCm} >= 0)
+    and (${t.sleeveLengthCm} is null or ${t.sleeveLengthCm} >= 0)
+    and (${t.inseamCm} is null or ${t.inseamCm} >= 0)
+    and (${t.neckCm} is null or ${t.neckCm} >= 0)
+    and (${t.armLengthCm} is null or ${t.armLengthCm} >= 0)
+    and (${t.thighCm} is null or ${t.thighCm} >= 0)`,
+  ),
+]);
+
+/**
+ * One row per look/variation. A character's "Casual" and "Formal" costumes
+ * are just two rows sharing character_id — no separate presets table, the
+ * same shape already fits "variation".
+ *
+ * `config` is deliberately jsonb rather than normalised columns: colours,
+ * fabric and per-slot component text are exactly the kind of freely-shaped,
+ * project-specific data the rest of this schema keeps in jsonb (parse_profile,
+ * user_overrides) rather than forcing into rigid columns.
+ */
+export const costumes = pgTable('costumes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull()
+    .references(() => characters.id, { onDelete: 'cascade' }),
+  /**
+   * Optional. A costume can be a general character look with no single scene,
+   * or tied to one — set null (not cascaded) if the scene is later removed,
+   * because the costume itself is still real work product.
+   */
+  sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
+
+  name: text('name').notNull(),
+  variationLabel: text('variation_label'),
+  status: text('status').notNull().default('draft'),
+  config: jsonb('config').notNull().default(sql`'{}'::jsonb`),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('costumes_org_idx').on(t.orgId),
+  index('costumes_character_idx').on(t.characterId),
+  check('costumes_status_valid', sql`${t.status} in ('draft','approved')`),
+]);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Scene analyses — derived from the Zod schema in @costume/llm
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -633,6 +736,6 @@ export const usageEvents = pgTable('usage_events', {
 
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
-  characters, characterAliases, sceneCharacters, sceneAnalyses,
-  jobsAudit, usageEvents,
+  characters, characterAliases, sceneCharacters, characterMeasurements, costumes,
+  sceneAnalyses, jobsAudit, usageEvents,
 ] as const;
