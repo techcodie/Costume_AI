@@ -1,0 +1,18 @@
+{
+  "_DO_NOT_DELETE": "LOAD-BEARING. Direct measurement of real o200k_base prompt_tokens, and the calibration source for CHARS_PER_TOKEN in src/estimate.ts. test/eval/harness.test.ts asserts the estimator against it and HARD-FAILS if this file is gone.",
+  "_WHY_THIS_REPLACED_THE_EARLIER_SOURCE": "CHARS_PER_TOKEN was first derived from results/openrouter.json by back-deriving an input component from a total tokens/scene figure, on a DIFFERENT tokenizer. That was the best evidence available with no OpenAI key. This is a direct measurement on the tokenizer we bill against, so it supersedes that derivation. openrouter.json remains a valid historical measurement and is still not to be deleted.",
+  "measuredAt": "2026-08-15",
+  "provider": "openai",
+  "model": "gpt-5-nano",
+  "promptVersion": "v3",
+  "scenes": 8,
+  "batchSize": 8,
+  "calls": 1,
+  "promptChars": 9692,
+  "_promptCharsNote": "system prompt + rendered batch + the serialized strict json_schema, per call — exactly what promptCharsFor() counts",
+  "promptTokens": 2569,
+  "impliedCharsPerToken": 3.773,
+  "completionTokens": 727,
+  "reasoningTokens": 0,
+  "cachedTokens": 0
+}

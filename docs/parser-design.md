@@ -236,6 +236,22 @@ the ones that read it implicitly, like a regex capture group that used to find
 a number in the text. `harvestedNumber()` exists to make that dependency
 explicit and greppable rather than incidental.
 
+### The sibling hazard: a guard aimed at an attribute, not at the relation
+
+A guard can also fail by never having been pointed at the property that
+mattered. The e2e suite's port isolation asserted that the test ports DIFFER
+from the dev ports — an attribute of each — and never asserted that the browser
+points at the server the config actually starts, which is the relation the
+suite depends on. Five green assertions sat one inch away from thirty-one
+connection errors, because a `WEB_BASE_URL` override in CI aimed the browser at
+one port while the config served another.
+
+**Attributes are easy to assert and relations are what break.** When you write a
+guard, name the property as a sentence with a verb in it — *"the browser reaches
+the server"*, not *"the ports are different"* — because the second is a
+proxy for the first that holds right up until it doesn't, and it goes green
+either way.
+
 The eighths bug is the same hazard in a fourth guise: making the fixtures
 paginate faithfully moved where page boundaries fell, and a measurement that
 had been correct on uniformly full pages started billing inter-page margin to

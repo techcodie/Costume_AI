@@ -37,6 +37,13 @@ The LLM's only job (later, not now) is mood, costume briefs, non-speaking charac
   If CI cannot be read at all (no `gh` auth, a private repo, an API that 404s), say so explicitly and name what would unblock it. Never infer a result, and never describe unverified work as done.
 - **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
 - If you're unsure about a screenplay formatting convention, say so and ask. Don't guess at industry conventions — wrong guesses here are expensive and invisible.
+- **When I assert something about the state of your environment — a file edited, a key present, a service running, a commit pushed — VERIFY IT before relying on it.** Check by name, not by trust, and say what you found.
+
+  I am not in a position to observe that disk. When I state its contents as fact I am reporting an intention, and an intention that did not land looks identical to one that did, from where I'm sitting. It has already happened twice in one session: I said a key was added when the `.env` was untouched, and I said a push had landed when `origin/main` was four commits behind.
+
+  Neither was a lie and neither had an exotic cause — no second machine, no stale cache. I asserted a state I had no way to observe. **Treat my claims about the environment as hypotheses with a high prior, not as observations.** Claims about intent, priorities and what I want are different; those I *am* in a position to know, and they are not what this rule is about.
+
+  The failure mode this prevents is the expensive one: proceeding on an assumption that quietly does not hold, and reporting success for work that never happened. Verification costs one command and it never costs a key — check for the variable by NAME, never print, echo, cat or log a value.
 
 ## Repo layout
 

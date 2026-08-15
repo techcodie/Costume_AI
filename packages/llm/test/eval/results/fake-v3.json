@@ -6,14 +6,14 @@
     "batchSize": 8,
     "costUsd": 0,
     "latencyMs": 1,
-    "ranAt": "2026-08-14T22:44:14.681Z"
+    "ranAt": "2026-08-15T09:22:00.060Z"
   },
   "weighted": 0,
   "balanced": 0,
-  "schemaValidity": 0.0975609756097561,
+  "schemaValidity": 1,
   "refFailures": 0,
   "promptVersion": "v3",
-  "firstAttemptValidity": 0.0975609756097561,
+  "firstAttemptValidity": 1,
   "repairRate": 0,
   "costPerScene": 0,
   "tokensPerScene": 0,
