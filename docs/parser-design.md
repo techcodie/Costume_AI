@@ -337,6 +337,25 @@ makes the class dangerous: there is no arithmetic error to find, the number is
 plausible, and the reader has no way to check it because the denominator is not
 shown.
 
+**A fourth instance, and it is the mirror image.** The three above score
+things that were never ATTEMPTED. This one scores things that were never
+ASKED:
+
+> **A ground-truth label that cannot be answered from the payload the model
+> receives is not a label. It is a trap, and it scores the harness rather than
+> the model.**
+
+Two delta labels named characters whose names appear nowhere in their scene —
+knowable only from other scenes in the same fixture, while the model is given
+one scene at a time. Worse, at batch size 8 the names DO appear in the
+payload, in a neighbouring scene the prompt explicitly calls unrelated. So the
+label was answerable only by ignoring an instruction, and **the same label
+graded differently at batch size 1 than at 8**.
+
+The automated check found the mechanism that a hand audit had missed: a first
+version searched the whole batch payload and pronounced every label
+answerable. Checking the scene's OWN section is the entire test.
+
 **Two rules follow, and the harness now enforces both.**
 
 **Every rate carries its denominator.** `1.000` cannot be checked by a reader;

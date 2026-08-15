@@ -17,6 +17,7 @@ import {
   type JsonSchemaNode,
 } from '../../src/schema.js';
 import { redactSecrets } from '../../src/redact-secrets.js';
+import { renderScene } from '../../src/prompt.js';
 import {
   PRICES, PRICES_VERIFIED_AT, PRICE_STALE_AFTER_DAYS, SUPPORTED_MODELS, costOf,
 } from '../../src/providers/openai.js';
@@ -1025,5 +1026,65 @@ describe('the denominator invariant', () => {
     expect(formatRate(1, 8, 8)).toBe('1.000  (8/8)');
     expect(formatRate(8 / 82, 8, 82)).toBe('0.098  (8/82)');
     expect(formatRate(null)).toBe('n/a');
+  });
+});
+
+describe('a label must be answerable from what we actually send', () => {
+  /**
+   * THE RULE:
+   *
+   *   A ground-truth label that cannot be answered from the payload the model
+   *   receives is not a label. It is a trap, and it scores the harness rather
+   *   than the model.
+   *
+   * Same family as the denominator hazard in docs/parser-design.md §4: those
+   * bugs scored things that were never ATTEMPTED; this scores things that were
+   * never ASKED. Both produce a plausible number with an illegitimate basis.
+   *
+   * CHECKED AGAINST THE SCENE'S OWN SECTION, NOT THE BATCH PAYLOAD, and that
+   * distinction is the whole test. A first version searched the whole
+   * eight-scene batch and reported every label answerable — including two that
+   * are only present because a NEIGHBOURING scene mentions them, in a prompt
+   * that says scenes sharing a call are unrelated. Scoring those rewards
+   * ignoring an instruction, and makes the same label grade differently at
+   * batch size 1 than at 8.
+   */
+  it('every labelled delta character is findable in its own scene', async () => {
+    const { scenes, labels } = await loadEvalSet();
+    const unanswerable: string[] = [];
+    for (const scene of scenes) {
+      const label = labels.get(scene.id);
+      for (const name of label?.present_characters ?? []) {
+        // The exact bytes that represent THIS scene in the request.
+        const section = renderScene(scene.input);
+        // Match on the distinctive part of the name, case-insensitively: a
+        // script writes "A man in a naval coat" in prose and the label says
+        // "MAN IN NAVAL COAT". Requiring a verbatim match would fail honest
+        // labels; requiring nothing would pass empty ones.
+        const words = name.split(/\s+/).filter((w) => w.length > 2);
+        const found = words.some((w) => section.toLowerCase().includes(w.toLowerCase()));
+        if (!found) unanswerable.push(`${scene.id}: "${name}"`);
+      }
+    }
+    expect(
+      unanswerable,
+      'these labels cannot be answered from the scene the model is given, so scoring ' +
+        'them measures the harness rather than the model:\n  ' + unanswerable.join('\n  '),
+    ).toEqual([]);
+  });
+
+  it('and the check is strict enough to catch one that is not', async () => {
+    // A guard that cannot fail is not a guard. WYN/COLM was the real instance;
+    // this proves the predicate would still catch its successor.
+    const { scenes } = await loadEvalSet();
+    const kitchen = scenes.find((s) => s.id === 'custom-kitchen-end');
+    expect(kitchen, 'fixture missing').toBeDefined();
+    const section = renderScene(kitchen!.input);
+    for (const ghost of ['WYN', 'COLM']) {
+      expect(
+        section.toLowerCase().includes(ghost.toLowerCase()),
+        `${ghost} is back in the scene body — the changelog entry for this is stale`,
+      ).toBe(false);
+    }
   });
 });
