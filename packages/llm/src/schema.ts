@@ -180,7 +180,15 @@ export function parseBatch(
 
 /** Sentinels back to nulls, so nothing above this layer knows they existed. */
 export function normaliseExtraction(wire: WireExtraction): CostumeExtraction {
-  const tag = wire.mood_tag === MOOD_NONE ? null : wire.mood_tag;
+  /**
+   * The sentinel becomes a null tag AND a declined FLAG.
+   *
+   * Mapping it to null alone threw away the distinction the sentinel exists to
+   * carry — a decline and a failure became the same value, one layer below
+   * where the difference was created. See CostumeExtraction.mood_declined.
+   */
+  const declined = wire.mood_tag === MOOD_NONE;
+  const tag = declined ? null : (wire.mood_tag as Exclude<typeof wire.mood_tag, typeof MOOD_NONE>);
   return {
     present_characters: wire.present_characters,
     background_count: wire.background_count,
@@ -189,6 +197,7 @@ export function normaliseExtraction(wire: WireExtraction): CostumeExtraction {
     continuity_notes: wire.continuity_notes,
     costume_brief: wire.costume_brief,
     mood_tag: tag,
+    mood_declined: declined,
     mood_label: wire.mood_label.trim() === '' ? null : wire.mood_label,
     mood_confidence: wire.mood_confidence,
   };

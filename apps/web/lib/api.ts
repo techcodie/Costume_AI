@@ -116,6 +116,55 @@ export interface Scene {
   /** Null until something analyses it. Nothing does yet. */
   moodTag: string | null;
   moodLabel: string | null;
+  /** The generated row, or NULL where nothing has been generated. */
+  metadata: SceneMetadata | null;
+}
+
+/**
+ * What the model produced for one scene.
+ *
+ * `present_characters` is DELIBERATELY ABSENT. It is stored and measured
+ * unreliable — see docs/parser-design.md §7 — and the API does not send it, so
+ * it cannot be rendered by accident.
+ */
+export interface SceneMetadata {
+  moodTag: string | null;
+  /**
+   * TRUE when the model DECLINED — "this scene has no content to have a mood
+   * about". A real answer, and a different thing from no metadata at all.
+   */
+  moodDeclined: boolean;
+  moodLabel: string | null;
+  moodConfidence: number | null;
+  settingType: string | null;
+  weather: string | null;
+  backgroundCount: number;
+  continuityNotes: string[];
+  costumeBrief: string | null;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  parserVersion: string | null;
+  costUsd: number | null;
+  status: string;
+  generatedAt: string;
+}
+
+/** Per-script rollup, so the header can say WHAT it is showing. */
+export interface MetadataSummary {
+  exists: boolean;
+  scenesWithMetadata: number;
+  scenesTotal: number;
+  costUsd: number | null;
+  providers: string[];
+  promptVersions: string[];
+  parserVersions: string[];
+  currentPromptVersion: string;
+  currentParserVersion: string | null;
+  stalePrompt: boolean;
+  staleParser: boolean;
+  /** A fake run must never be mistaken for a real one. */
+  anyFake: boolean;
 }
 
 export interface ParseWarning {

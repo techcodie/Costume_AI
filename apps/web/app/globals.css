@@ -635,3 +635,38 @@ html, body {
 .stale-banner__line b { font-family: var(--font-mono); font-size: var(--size-meta); }
 .stale-banner__error { margin: var(--space-md) 0 0; font-size: var(--size-meta); color: var(--warn-ink); }
 .stale-banner .button { white-space: nowrap; }
+
+/* A DECLINE is an answer and must not look like an absence. Same muted weight
+   as "not analysed" so it does not shout, but a distinct word and a rule above
+   it so the two are never read as the same state. */
+.scene-card__mood.is-declined {
+  color: var(--ink-tertiary); font-style: normal;
+  border-top: 1px dashed var(--rule); padding-top: 2px;
+}
+
+/* ── generated metadata, in the panel ─────────────────────────────────── */
+.brief { margin: 0; font-size: var(--size-body-lg); line-height: 1.55; color: var(--ink); }
+.brief__empty { font-style: italic; color: var(--ink-tertiary); }
+.meta-provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin-top: var(--space-md); line-height: 1.6;
+}
+.meta-strip {
+  display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap;
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg);
+}
+.meta-strip b { color: var(--ink); font-weight: 600; }
+.meta-strip__stale { color: var(--warn-ink); }
+/* FAKE must be unmissable. Not a footnote, not a muted chip — the loudest
+   treatment in the file, because reading a fake brief as real is the one
+   failure this cannot recover from. */
+.meta-strip.is-fake {
+  background: var(--warn-bg); border-color: var(--warn-ink); border-width: 2px;
+  color: var(--warn-ink);
+}
+.meta-strip.is-fake b { color: var(--warn-ink); }
+.meta-strip__fake {
+  font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+}

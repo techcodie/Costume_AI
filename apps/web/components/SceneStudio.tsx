@@ -365,6 +365,8 @@ export function SceneStudio({
             <span className="sheet-bar__rule" />
           </div>
 
+          <MetadataStrip scenes={scenes} />
+
           <WarningStrip warnings={script.warnings} />
 
           <SceneStrip
@@ -380,6 +382,68 @@ export function SceneStudio({
             ) : null}
           </div>
         </>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What the metadata on screen IS, in one line.
+ *
+ * Derived from the scenes already loaded rather than fetched separately —
+ * two views of one thing is how the header once said 1 scene while the contact
+ * sheet showed 85.
+ *
+ * Three things it must never fail to say: whether anything was generated at
+ * all, whether it came from a FAKE provider, and whether it is stale against
+ * the parser or prompt now running. The last is reported, never resolved.
+ */
+function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | null {
+  const withMeta = scenes.filter((s) => s.metadata !== null);
+  if (scenes.length === 0) return null;
+  if (withMeta.length === 0) {
+    return (
+      <div className="meta-strip" data-testid="metadata-strip" data-state="none">
+        <span>No costume metadata generated for this draft.</span>
+      </div>
+    );
+  }
+  const first = withMeta[0]!.metadata!;
+  const providers = [...new Set(withMeta.map((s) => s.metadata!.provider))];
+  const prompts = [...new Set(withMeta.map((s) => s.metadata!.promptVersion))];
+  const parsers = [...new Set(withMeta.map((s) => s.metadata!.parserVersion ?? 'unknown'))];
+  const cost = withMeta.reduce<number | null>((sum, s) => {
+    const c = s.metadata!.costUsd;
+    // null is UNKNOWN, and unknown poisons a total rather than counting as 0.
+    return sum === null || c === null ? null : sum + Number(c);
+  }, 0);
+  const fake = providers.includes('fake');
+
+  return (
+    <div
+      className={`meta-strip${fake ? ' is-fake' : ''}`}
+      data-testid="metadata-strip"
+      data-state={fake ? 'fake' : 'generated'}
+    >
+      {fake ? (
+        <span className="meta-strip__fake" data-testid="metadata-fake">
+          ⚠ FAKE PROVIDER — none of this was written by a model
+        </span>
+      ) : null}
+      <span><b>{withMeta.length}</b> of {scenes.length} scenes analysed</span>
+      <span>{providers.join(', ')} / {first.model}</span>
+      <span>prompt <b>{prompts.join(', ')}</b></span>
+      <span>parser <b>{parsers.join(', ')}</b></span>
+      <span>{cost === null ? 'cost unknown' : <>cost <b>${cost.toFixed(4)}</b></>}</span>
+      {prompts.length > 1 ? (
+        <span className="meta-strip__stale" data-testid="metadata-stale-prompt">
+          ⚠ mixed prompt versions
+        </span>
+      ) : null}
+      {parsers.length > 1 ? (
+        <span className="meta-strip__stale" data-testid="metadata-stale-parser">
+          ⚠ generated against more than one parser version — boundaries may have moved
+        </span>
       ) : null}
     </div>
   );

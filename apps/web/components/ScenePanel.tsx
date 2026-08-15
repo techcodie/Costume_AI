@@ -243,16 +243,74 @@ export function ScenePanel({
             ) : null}
           </Block>
 
+          {/* THE COSTUME BRIEF. The thing this whole pipeline exists to
+              produce, shown in FULL — no truncation, no "read more". A brief a
+              designer has to expand is a brief they will skim. */}
+          <Block title="Costume brief">
+            {scene.metadata === null ? (
+              <p className="brief brief__empty" data-testid="panel-brief-empty">
+                Not generated. Nothing has analysed this scene.
+              </p>
+            ) : (
+              <>
+                <p className="brief" data-testid="panel-brief">
+                  {scene.metadata.costumeBrief ?? '(the model returned an empty brief)'}
+                </p>
+                <div className="panel-scene__note" data-testid="panel-brief-setting">
+                  <b>Setting</b> {scene.metadata.settingType ?? '—'}
+                  {scene.metadata.weather !== null && scene.metadata.weather !== ''
+                    ? <> · <b>Weather</b> {scene.metadata.weather}</> : null}
+                  {scene.metadata.backgroundCount > 0
+                    ? <> · <b>Background</b> {scene.metadata.backgroundCount}</> : null}
+                </div>
+                {scene.metadata.continuityNotes.length > 0 ? (
+                  <ul className="cast" data-testid="panel-continuity">
+                    {scene.metadata.continuityNotes.map((n, i) => (
+                      <li key={`${i}-${n.slice(0, 10)}`} className="cast__row">{n}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {/* Provenance travels with the text. A brief with no model and
+                    no date beside it is a sentence somebody will quote. */}
+                <p className="meta-provenance" data-testid="panel-provenance">
+                  {scene.metadata.provider === 'fake'
+                    ? '⚠ FAKE PROVIDER — this text was not written by a model. '
+                    : ''}
+                  {scene.metadata.provider}/{scene.metadata.model} · prompt{' '}
+                  {scene.metadata.promptVersion} · parser{' '}
+                  {scene.metadata.parserVersion ?? 'unknown'} ·{' '}
+                  {scene.metadata.generatedAt.slice(0, 16).replace('T', ' ')}
+                </p>
+              </>
+            )}
+          </Block>
+
           <Block title="Mood">
             {/* Same treatment as the card. Coloured monospace text, never a
                 filled chip — an unanalysed scene leaves a visible hole. */}
             {scene.moodTag !== null && scene.moodTag in MOOD ? (
-              <p
-                className="panel-scene__mood"
-                data-testid="panel-mood"
-                style={{ color: MOOD[scene.moodTag as MoodTag] }}
-              >
-                {scene.moodLabel ?? scene.moodTag}
+              <>
+                <p
+                  className="panel-scene__mood"
+                  data-testid="panel-mood"
+                  style={{ color: MOOD[scene.moodTag as MoodTag] }}
+                >
+                  {scene.moodLabel ?? scene.moodTag}
+                </p>
+                {scene.metadata?.moodConfidence != null ? (
+                  <div className="factrow">
+                    <span className="factrow__label">Confidence</span>
+                    <span className="factrow__value" data-testid="panel-mood-confidence">
+                      {scene.metadata.moodConfidence.toFixed(2)}
+                    </span>
+                  </div>
+                ) : null}
+              </>
+            ) : scene.metadata?.moodDeclined === true ? (
+              /* DECLINED is an answer. It must not read as "not analysed" —
+                 the model considered this scene and found nothing to say. */
+              <p className="panel-scene__mood is-empty" data-testid="panel-mood" data-mood="declined">
+                no mood — the model declined, saying this scene has no content to carry one
               </p>
             ) : (
               <p className="panel-scene__mood is-empty" data-testid="panel-mood" data-mood="none">

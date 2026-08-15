@@ -181,9 +181,22 @@ export async function analyseScript(
   };
   jobs.set(input.scriptId, job);
 
+  /**
+   * BATCH SIZE 1, AND IT IS A CORRECTNESS PARAMETER RATHER THAN A COST KNOB.
+   *
+   * At batch 8, 7 of 112 briefs described OTHER scenes in the same call by
+   * ref, and 6 fields echoed the prompt's own examples. At batch 1 on the same
+   * 20 scenes both went to zero and every brief was about its own scene. See
+   * docs/parser-design.md §9.
+   *
+   * The cost difference is ~$0.007 per feature film. Per-scene cost barely
+   * doubles rather than multiplying by eight, because prompt caching absorbs
+   * the repeated system prompt. Wall clock is a CONCURRENCY question — batch 1
+   * is embarrassingly parallel — not a property of this choice.
+   */
   const result = await provider.extract(inputs, {
     promptVersion: PROMPT_VERSION,
-    batchSize: 8,
+    batchSize: 1,
   });
   const extended = result as typeof result & { providerErrors?: Map<number, string> };
 
@@ -212,7 +225,7 @@ export async function analyseScript(
         org_id, scene_id, provider, model, prompt_version, parser_version,
         input_hash, present_characters, background_count, setting_type, weather,
         continuity_notes, costume_brief, mood_tag, mood_label, mood_confidence,
-        tokens_in, tokens_out, cost_usd, latency_ms, is_current, status
+        mood_declined, tokens_in, tokens_out, cost_usd, latency_ms, is_current, status
       ) values (
         ${input.orgId}::uuid, ${row.id}::uuid,
         ${input.providerName}, ${model}, ${PROMPT_VERSION},
@@ -225,6 +238,9 @@ export async function analyseScript(
         ${value?.costume_brief ?? null},
         ${value?.mood_tag ?? null}, ${value?.mood_label ?? null},
         ${value?.mood_confidence ?? null},
+        -- "declined" and "nothing came back" are different answers and the UI
+        -- renders them differently. See migration 0008.
+        ${value?.mood_declined ?? false},
         ${Math.round(result.usage.inputTokens * perScene)},
         ${Math.round(result.usage.outputTokens * perScene)},
         ${result.costUsd === null ? null : result.costUsd * perScene},

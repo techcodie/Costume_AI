@@ -652,6 +652,36 @@ characters per token, tokens per scene, lines per page — compute it from the
 measurement, and compare it against what that quantity can physically be. A
 number outside the possible range is not a calibration problem.
 
+### Batch size is a CORRECTNESS parameter, not a cost knob
+
+It was treated as a cost knob for the whole build. It is not.
+
+| | batch 8 | batch 1 |
+|---|---|---|
+| briefs describing ANOTHER scene by ref | **7 of 112** | **0** |
+| fields echoing the prompt's own example | 6 | **0** |
+| content-valid (20-scene controlled set) | — | **20 / 20** |
+
+At batch 8 a brief for a city loft read *"In s0: Vesna in bed… In s1-s7:
+various urban/cab scenes"* — it described its call's neighbours. At batch 1 the
+same scene produced a brief about Vesna, in that loft.
+
+**The cost of the correct setting is ~$0.007 per feature film.** Two things
+make that smaller than it looks, and both are worth stating because the
+intuition is wrong:
+
+- **Per-scene cost barely doubles rather than multiplying by eight**, because
+  prompt caching absorbs the repeated system prompt. The 112-scene script went
+  $0.0063 → $0.0135.
+- **Wall clock is a CONCURRENCY question, not a property of the choice.**
+  Batch 1 is embarrassingly parallel; 188s serial is an artefact of not having
+  parallelised it yet, not a cost of correctness.
+
+The guard is structural rather than documentary: content validity is a GATE in
+the batch runner, so raising batch size later reintroduces contamination and
+the gate catches it on the next run. A written decision would need somebody to
+read it.
+
 ### Examples in a prompt are COPIED, not generalised — so detect the echo
 
 Measured twice, both times after paying for a run:

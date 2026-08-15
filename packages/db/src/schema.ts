@@ -560,6 +560,15 @@ export const sceneAnalyses = pgTable('scene_analyses', {
   moodLabel: text('mood_label'),
   moodConfidence: numeric('mood_confidence', { precision: 4, scale: 3 }),
   /**
+   * TRUE when the model returned the "none" SENTINEL — a real answer.
+   *
+   * Distinct from `mood_tag IS NULL` with this false, which means nothing
+   * came back. The sentinel exists to keep DECLINED and BROKEN apart, and
+   * normalising it to a bare null destroyed that one layer below where the
+   * distinction was created. See migration 0008.
+   */
+  moodDeclined: boolean('mood_declined').notNull().default(false),
+  /**
    * False when the scene has no content to have a mood about — an OMITTED slot.
    * Distinct from `mood_tag is null`, which can also mean the model declined.
    */

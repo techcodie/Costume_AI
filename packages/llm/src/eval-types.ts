@@ -92,6 +92,26 @@ export interface CostumeExtraction {
   continuity_notes: string[];
   costume_brief: string;
   mood_tag: MoodTag | null;
+  /**
+   * TRUE when the model returned the `"none"` sentinel.
+   *
+   * `mood_tag: null` alone is ambiguous — it is what a DECLINE normalises to
+   * AND what a failure looks like. The sentinel exists to keep those apart
+   * (see MOOD_NONE), and dropping it at the normalisation boundary destroyed
+   * the distinction one layer below where it was created.
+   *
+   * Three states, and they are three different things to a reader:
+   *   mood_tag set                  the model assigned a mood
+   *   mood_declined true            the model said "no mood here" — an ANSWER
+   *   neither                       nothing came back — a FAILURE
+   *
+   * OPTIONAL because `EvalLabel` extends this type and a HAND-WRITTEN label has
+   * no such thing: a human expresses "this scene cannot carry a mood" with
+   * `mood_applicable: false`, which is a statement about the SCENE. A decline
+   * is a statement about the MODEL's answer. Requiring it on labels would make
+   * the two look like one field.
+   */
+  mood_declined?: boolean;
   mood_label: string | null;
   /**
    * How sure the extractor is about {@link mood_tag}, 0..1, when it says.

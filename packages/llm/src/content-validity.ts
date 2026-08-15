@@ -72,6 +72,8 @@ interface Checkable {
   mood_tag?: string | null | undefined;
   mood_label?: string | null | undefined;
   mood_confidence?: number | null | undefined;
+  /** Stored form of the decline. On the wire it is `mood_tag: "none"`. */
+  mood_declined?: boolean | undefined;
 }
 
 export function checkContent(
@@ -79,9 +81,9 @@ export function checkContent(
   options: {
     moodApplicable?: boolean;
     /**
-     * True when checking the model's RAW response, false (default) for a row
-     * read back from the database. Storage normalises the mood sentinel to
-     * null, so some checks are only decidable on the wire — see below.
+     * Kept for callers that check a RAW wire response, where the decline is
+     * the `"none"` sentinel rather than a stored boolean. Both forms are
+     * accepted; see {@link Checkable.mood_declined}.
      */
     wire?: boolean;
   } = {},
@@ -144,15 +146,16 @@ export function checkContent(
    * "broken" apart — see MOOD_NONE — and the storage layer then merges them,
    * which is the sentinel's entire purpose defeated one layer down.
    *
-   * So `wire: false` (the default for a stored row) SKIPS this check rather
-   * than reporting a violation it cannot substantiate. 17 of 112 stored rows
-   * have a null mood; on this evidence they are indistinguishable from
-   * legitimate declines and are NOT counted as invalid.
+   * THAT GAP IS NOW CLOSED. `mood_declined` is stored alongside the tag
+   * (migration 0008), so a stored row CAN say which null it holds and this
+   * check applies to both. `wire` still exists because a raw response has no
+   * such column — it has the sentinel itself.
    */
   const applicable = options.moodApplicable ?? true;
-  const wire = options.wire ?? false;
   const tag = value.mood_tag ?? '';
-  if (wire && applicable && (tag === '' || (!MOOD_TAGS.includes(tag as never) && tag !== 'none'))) {
+  // A DECLINE is an answer. Absence with no decline recorded is not.
+  const declined = value.mood_declined === true || tag === 'none';
+  if (applicable && !declined && (tag === '' || !MOOD_TAGS.includes(tag as never))) {
     violations.push({
       code: 'missing_mood',
       field: 'mood_tag',
@@ -163,7 +166,7 @@ export function checkContent(
   }
   // Confidence exactly 0 alongside a real tag is the model filling a required
   // number rather than answering, and it travelled with every empty mood.
-  if (applicable && (value.mood_confidence ?? 0) === 0 && tag !== '' && tag !== 'none') {
+  if (applicable && !declined && (value.mood_confidence ?? 0) === 0 && tag !== '') {
     violations.push({
       code: 'zero_confidence',
       field: 'mood_confidence',

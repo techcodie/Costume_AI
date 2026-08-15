@@ -166,7 +166,12 @@ export function SceneCard({
         ))}
       </div>
 
-      <MoodSlot moodTag={scene.moodTag} moodLabel={scene.moodLabel} />
+      <MoodSlot
+        moodTag={scene.metadata?.moodTag ?? scene.moodTag}
+        moodLabel={scene.metadata?.moodLabel ?? scene.moodLabel}
+        declined={scene.metadata?.moodDeclined ?? false}
+        analysed={scene.metadata !== null}
+      />
     </article>
   );
 }
@@ -182,8 +187,30 @@ export function SceneCard({
  * colour even when empty, and a grey chip reads as an answer. Bare text leaves
  * a visible hole, which is the honest shape of "we do not know yet".
  */
-function MoodSlot({ moodTag, moodLabel }: { moodTag: string | null; moodLabel: string | null }) {
+function MoodSlot(
+  { moodTag, moodLabel, declined, analysed }:
+  { moodTag: string | null; moodLabel: string | null; declined: boolean; analysed: boolean },
+) {
+  /**
+   * THREE STATES, NOT TWO, and the distinction is the whole point of storing
+   * `mood_declined` separately.
+   *
+   *   a mood            the model assigned one
+   *   DECLINED          the model said "no mood here" — an ANSWER
+   *   not analysed      nothing has run — an ABSENCE
+   *
+   * Collapsing the last two would make "the model considered this scene and
+   * found nothing to say" look identical to "nobody has asked yet", which is
+   * the same conflation the mood-hallucination check exists to prevent.
+   */
   if (moodTag === null || !(moodTag in MOOD)) {
+    if (analysed && declined) {
+      return (
+        <div className="scene-card__mood is-declined" data-testid="scene-mood" data-mood="declined">
+          no mood — declined
+        </div>
+      );
+    }
     return (
       <div className="scene-card__mood is-empty" data-testid="scene-mood" data-mood="none">
         not analysed

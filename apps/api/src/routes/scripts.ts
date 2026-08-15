@@ -61,6 +61,7 @@ function sceneColumns(tx: OrgTx) {
   -- being rendered by accident.
   (select json_build_object(
      'moodTag', a.mood_tag,
+     'moodDeclined', a.mood_declined,
      'moodLabel', a.mood_label,
      'moodConfidence', a.mood_confidence,
      'settingType', a.setting_type,
