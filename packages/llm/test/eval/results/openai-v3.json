@@ -1,22 +1,22 @@
 {
   "meta": {
     "provider": "openai",
-    "model": "gpt-5-nano",
+    "model": "gpt-4.1-nano",
     "promptVersion": "v3",
     "batchSize": 8,
-    "costUsd": 0.00049325,
-    "latencyMs": 7375,
-    "ranAt": "2026-08-15T09:18:52.493Z"
+    "costUsd": 0.006143,
+    "latencyMs": 48907,
+    "ranAt": "2026-08-15T09:42:08.301Z"
   },
-  "weighted": 0.5,
-  "balanced": 0.25,
-  "schemaValidity": 1,
+  "weighted": 0.13333333333333333,
+  "balanced": 0,
+  "schemaValidity": 0.975609756097561,
   "refFailures": 0,
   "promptVersion": "v3",
   "firstAttemptValidity": 1,
   "repairRate": 0,
-  "costPerScene": 0.00006165625,
-  "tokensPerScene": 435,
-  "deltaRecall": 0.3333333333333333,
-  "deltaPrecision": 1
+  "costPerScene": 0.00007491463414634146,
+  "tokensPerScene": 482,
+  "deltaRecall": 0.10526315789473684,
+  "deltaPrecision": 0.6666666666666666
 }

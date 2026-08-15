@@ -32,7 +32,7 @@
 /**
  * Characters per token, BIASED TO OVER-PREDICT COST.
  *
- * DERIVED FROM: test/eval/results/openai-calibration.json — a DIRECT
+ * DERIVED FROM: test/eval/calibration/openai-calibration.json — a DIRECT
  * measurement of real `prompt_tokens` on o200k_base, the tokenizer we actually
  * bill against. 9,692 prompt characters produced 2,569 tokens, so an exact
  * match implies 3.773 chars/token; rounded DOWN to 3.7 to over-predict.
@@ -51,6 +51,26 @@
  * until the error closed would have buried a missing term inside it and left
  * the projection wrong the moment the schema changed size.
  *
+ * ⚠ THE PROJECTION IS A FLOOR, NOT AN ESTIMATE, AND REPAIR CALLS ARE WHY.
+ *
+ * A scene whose batch comes back malformed is retried ALONE, and each retry is
+ * a whole extra call carrying the full system prompt and schema. Repairs cannot
+ * be projected because their number is a function of model quality, which is
+ * the thing the run is measuring.
+ *
+ * Measured on the first two full runs, and the implied-ratio check separates
+ * them cleanly:
+ *
+ *   gpt-4.1-nano    1 repair  -> implied 3.649 chars/token   estimator -1.4%
+ *   gpt-5-nano     22 repairs -> implied 2.012 chars/token   estimator -45.6%
+ *
+ * 2.012 is impossible for English, so the estimator is not wrong — the RUN was
+ * anomalous, and the projection is honest for the calls it can foresee. Read a
+ * large negative estimator error as "this model needed a lot of repairs", not
+ * as "the constant needs adjusting". That is the third time the implied
+ * physical quantity has been the diagnostic rather than the error; see
+ * docs/parser-design.md §9.
+ *
  * ⚠ RE-DERIVE ON A LARGER RUN. Eight scenes in one call is direct evidence but
  * THIN evidence: it is a single batch, so the fixed per-call terms (system
  * prompt, schema) are amortised over eight scenes rather than the eleven-call
@@ -62,7 +82,7 @@ export const CHARS_PER_TOKEN = 3.7;
 
 /** Provenance of the constant above, printed in the dry-run header. */
 export const CALIBRATION = {
-  source: 'test/eval/results/openai-calibration.json',
+  source: 'test/eval/calibration/openai-calibration.json',
   ranAt: '2026-08-15',
   scenes: 8,
   impliedRatio: 3.773,

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
-  loadEvalSet, majorityClassExtractor, perClassMood, promptCharsFor, scoreExtractor,
-  stubExtractor, sumCost, validateSchema,
+  assertScoredEqualsAttempted, formatRate, loadEvalSet, majorityClassExtractor, perClassMood,
+  promptCharsFor, scoreExtractor, stubExtractor, sumCost, validateSchema,
 } from './run.js';
 import { MOOD_TAGS, type Extractor } from '../../src/eval-types.js';
 import {
@@ -914,14 +914,14 @@ describe('cost guards', () => {
      * the constant has no provenance, every cost projection rests on a number
      * nobody can trace, and the test that catches drift stops running.
      */
-    const source = new URL('./results/openai-calibration.json', import.meta.url);
+    const source = new URL('./calibration/openai-calibration.json', import.meta.url);
     let raw: string;
     try {
       raw = await readFile(source, 'utf8');
     } catch {
       throw new Error(
         '\n  THE TOKEN ESTIMATOR HAS LOST ITS CALIBRATION SOURCE.\n\n' +
-          '  missing: test/eval/results/openai-calibration.json\n\n' +
+          '  missing: test/eval/calibration/openai-calibration.json\n\n' +
           '  That file is a direct measurement of real o200k_base prompt_tokens and is\n' +
           '  what CHARS_PER_TOKEN in src/estimate.ts was derived from. Every --dry-run\n' +
           '  cost projection rests on it, and it carries a _DO_NOT_DELETE header.\n\n' +
@@ -972,5 +972,58 @@ describe('cost guards', () => {
       inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningTokens: 0, usd: 0,
     });
     expect(readLedger().length).toBe(before);
+  });
+});
+
+describe('the denominator invariant', () => {
+  /**
+   * Three bugs, one shape: an honest numerator over a wrong denominator. The
+   * stub scoring 0.250 by substituting precision 1.0 over an empty prediction;
+   * 429s scored as model quality; 74 unrun scenes scored as schema failures.
+   * A fix to the third leaves the fourth free to arrive, so the property is
+   * asserted rather than the instance fixed.
+   */
+  it('REFUSES to print when the scorer saw fewer scenes than were attempted', () => {
+    // The observed direction: --limit sent 8, the scorer walked 82.
+    expect(() => assertScoredEqualsAttempted(8, 82)).toThrow(/REFUSING TO PRINT SCORES/);
+    expect(() => assertScoredEqualsAttempted(8, 82)).toThrow(/scorer never asked about/);
+  });
+
+  it('REFUSES in the other direction too, which has never been seen', () => {
+    // How it would arrive: a scene counted twice. scene_ref exactly-once guards
+    // that at the BATCH boundary; this guards the REPORT boundary, and neither
+    // implies the other.
+    expect(() => assertScoredEqualsAttempted(83, 82)).toThrow(/REFUSING TO PRINT SCORES/);
+    expect(() => assertScoredEqualsAttempted(83, 82)).toThrow(/counted twice/);
+  });
+
+  it('permits the only case that is correct', () => {
+    expect(() => assertScoredEqualsAttempted(82, 82)).not.toThrow();
+    expect(() => assertScoredEqualsAttempted(0, 0)).not.toThrow();
+  });
+
+  it('it is a REFUSAL, not a warning — nothing is printed alongside', () => {
+    // A caveat above a table of plausible numbers is read as a caveat and the
+    // numbers are quoted anyway. That is how 49 rate limits became
+    // "schema validity 0.125". The throw is the point.
+    let printed = '';
+    const realWrite = process.stdout.write.bind(process.stdout);
+    (process.stdout as unknown as { write: (c: string) => boolean }).write = (chunk: string) => {
+      printed += chunk; return true;
+    };
+    try {
+      expect(() => assertScoredEqualsAttempted(8, 82)).toThrow();
+    } finally {
+      (process.stdout as unknown as { write: typeof realWrite }).write = realWrite;
+    }
+    expect(printed, 'the guard printed something instead of refusing').toBe('');
+  });
+
+  it('every rate the report prints carries its denominator', () => {
+    // A bare 1.000 cannot be checked by a reader; 1.000 (8/8) can, and
+    // 0.098 (8/82) announces the problem in the number itself.
+    expect(formatRate(1, 8, 8)).toBe('1.000  (8/8)');
+    expect(formatRate(8 / 82, 8, 82)).toBe('0.098  (8/82)');
+    expect(formatRate(null)).toBe('n/a');
   });
 });
