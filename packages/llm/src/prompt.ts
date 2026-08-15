@@ -177,9 +177,9 @@ WORKED EXAMPLES — these people ARE present and MUST be listed:
   -> present_characters: ["BROTHER"]
   Related to someone in the roster, and a separate person in the room.`;
 
-export type PromptVersion = 'v1' | 'v2' | 'v3' | 'v4a' | 'v4b';
+export type PromptVersion = 'v1' | 'v2' | 'v3' | 'v4a' | 'v4b' | 'v5';
 
-export const PROMPT_VERSIONS: PromptVersion[] = ['v1', 'v2', 'v3', 'v4a', 'v4b'];
+export const PROMPT_VERSIONS: PromptVersion[] = ['v1', 'v2', 'v3', 'v4a', 'v4b', 'v5'];
 
 /**
  * v4: CUT THE PRIOR, KEEP EVERY RULE.
@@ -213,15 +213,55 @@ export const PROMPT_VERSIONS: PromptVersion[] = ['v1', 'v2', 'v3', 'v4a', 'v4b']
  * Two variants so that a result attributes to a cause. The field name is
  * unchanged in BOTH, so it cannot be a hidden third variable.
  */
+/**
+ * v5: STOP ASKING THE MODEL TO SUBTRACT.
+ *
+ * Every version through v4 asks for a DELTA — everyone present who is NOT in
+ * the supplied roster. That is set subtraction, which models are unreliable at
+ * and which code does exactly. We hold the roster deterministically, so we were
+ * asking the garnish to do the product's arithmetic.
+ *
+ * v5 asks for the FULL cast physically present, roster members included, and
+ * subtracts in code. `stripUnwantedDelta` already removes roster names — under
+ * v1-v4 that was a CLEANUP for an instruction the model ignored; under v5 it is
+ * the intended arithmetic. The structural token check hardened for the
+ * ZOUCHE YARDLEY case means a recombined roster name is handled too.
+ *
+ * ONE VARIABLE. Every classification rule from v3 is unchanged — crowds,
+ * mentioned-not-present, animals, V.O. — and so is the PRIOR, which v4 proved
+ * is load-bearing against inventions. Changing the task and the prior together
+ * would produce another uninterpretable result.
+ *
+ * IT ALSO BUYS A DIAGNOSTIC WE HAVE NEVER HAD. If the model's full list omits
+ * a speaking character the parser knows is present, that is a measurement of
+ * its reliability which the delta framing structurally hides — under a delta
+ * prompt an omitted roster member is indistinguishable from correct behaviour.
+ */
+const FULL_CAST_BULLET = `1. present_characters — EVERY person physically present in the scene.
+   Include the speaking characters listed above as well: list everyone in the
+   room, and we will do the rest. A character who speaks only as (V.O.) is NOT
+   physically present and must be left out. Most scenes add nobody beyond the
+   roster: return just the roster rather than reaching for something.`;
+
 export function systemPrompt(version: PromptVersion): string {
   const v4 = version === 'v4a' || version === 'v4b';
   const mood = version === 'v1' ? MOOD_BLOCK_V1 : MOOD_BLOCK_V2;
-  const presence = version === 'v3' || v4 ? PRESENCE_BLOCK_V3 : '';
+  // v5 keeps every v3 classification rule — that is the whole point of the
+  // variant. Omitting it here would have changed two variables at once and
+  // produced another uninterpretable result.
+  const presence = version === 'v3' || v4 || version === 'v5' ? PRESENCE_BLOCK_V3 : '';
   const examples = version === 'v4b' ? EXAMPLES_V4B : '';
-  const head = SHARED_HEAD.replace(
+  let head = SHARED_HEAD.replace(
     '__DELTA_PRIOR__',
     v4 ? '' : ' Most scenes have none: return an empty array\n   rather than reaching for something.',
   );
+  if (version === 'v5') {
+    // Replace the whole delta bullet, leaving bullets 2-4 and every rule intact.
+    head = head.replace(
+      /1\. present_characters[\s\S]*?\n\n2\./,
+      `${FULL_CAST_BULLET}\n\n2.`,
+    );
+  }
   return `${head}${mood}${presence}${examples}${v4 ? CLOSING_V4 : CLOSING}`;
 }
 
