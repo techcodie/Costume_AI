@@ -534,6 +534,34 @@ characters per token, tokens per scene, lines per page — compute it from the
 measurement, and compare it against what that quantity can physically be. A
 number outside the possible range is not a calibration problem.
 
+### Before reporting that A differs from B, measure A against ITSELF
+
+**If the same-configuration control wobbles as much as the comparison, the
+instrument cannot answer the question and the difference is not a finding.**
+
+Worked case. Delta extractions were compared at batch size 8 against batch size
+1, to test whether batching changes answers:
+
+| comparison | scenes that differed |
+|---|---|
+| batch 8 vs batch 1 | **2 of 14** |
+| batch 8 vs batch 8 — the CONTROL | **3 of 14** |
+
+The control wobbles MORE than the comparison. The model is non-deterministic at
+temperature 0 (which it will not accept below 1 in any case), so a single
+cross-configuration run cannot distinguish "batching changes answers" from
+"this model is noisy".
+
+**The conclusion recorded is deliberately unsatisfying: batching is NOT a
+correctness bug on this evidence, and NOT proven clean either.** The experiment
+lacks the power to distinguish. It must not be read later as "batching was
+checked" — that would convert an absence of evidence into evidence of absence,
+which is the failure this whole file is about. Answering it properly needs
+repeated runs of both configurations, sized against the measured wobble.
+
+The control costs exactly one extra run. It is the cheapest thing in this
+document.
+
 **A constant is only valid for the corpus composition it was derived from, and
 calibrating against the wrong mix yields a wrong constant rather than a weaker
 one.** Deriving `CHARS_PER_TOKEN` for the LLM cost estimator from one recorded

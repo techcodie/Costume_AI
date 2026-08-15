@@ -50,8 +50,7 @@ Your job is the part the parser cannot do:
 
 1. present_characters — the DELTA. People PHYSICALLY PRESENT in the scene who
    are NOT in the roster you were given. A character who speaks only as (V.O.)
-   is not physically present. Most scenes have none: return an empty array
-   rather than reaching for something.
+   is not physically present.__DELTA_PRIOR__
 
 2. background_count — non-speaking background people. Use the number the script
    states when it states one ("forty people on twelve chairs" is 40).
@@ -116,19 +115,114 @@ WHAT IS NOT A PRESENT CHARACTER — these are the mistakes that cost most:
   continuity_notes and leave it out of present_characters.
 `;
 
+/**
+ * v1-v3 closing. The first sentence is a LOSS FUNCTION, not a rule.
+ *
+ * "INVENTING IS WORSE THAN DECLINING" tells the model nothing about how to
+ * decide whether a person is in a room; it moves the threshold regardless of
+ * what the scene says. Kept verbatim in v1-v3 so those numbers stay
+ * reproducible; cut in v4.
+ */
 const CLOSING = `
 INVENTING IS WORSE THAN DECLINING. If a scene is an OMITTED slot or has no
 content, return "${MOOD_NONE}", an empty brief, and no characters. A confident
 answer about an empty scene is a failure, not a neutral result.`;
 
-export type PromptVersion = 'v1' | 'v2' | 'v3';
+/**
+ * v4 closing. The empty-scene RULE survives; the loss function does not.
+ *
+ * An OMITTED slot genuinely has nobody in it, and saying so is a
+ * classification rule about a specific case. "Inventing is worse than
+ * declining" is a thumb on the scale for every scene at once.
+ */
+const CLOSING_V4 = `
+If a scene is an OMITTED slot or has no content, return "${MOOD_NONE}", an
+empty brief, and no characters. A confident answer about an empty scene is a
+failure, not a neutral result.`;
 
-export const PROMPT_VERSIONS: PromptVersion[] = ['v1', 'v2', 'v3'];
+/**
+ * v4b only: worked examples of the POSITIVE case.
+ *
+ * Every example in v1-v3 is an exclusion. A model shown only what to leave out
+ * learns a threshold, not a distinction. These are the same shape as the misses
+ * measured on v3 — a named person doing something physical, in the action, with
+ * no dialogue — and one of them is worth more than another paragraph of rule.
+ *
+ * Deliberately NOT drawn from the eval set. Testing on scenes the prompt
+ * quotes would measure recall of the prompt.
+ */
+const EXAMPLES_V4B = `
+WORKED EXAMPLES — these people ARE present and MUST be listed:
 
+  Roster: (none)
+  Scene:  "EXT. QUARRY - DAY
+           The pit is quiet. MERCER stands at the lip with a clipboard,
+           counting something that does not move."
+  -> present_characters: ["MERCER"]
+  Named, in the action, doing something. No dialogue is required for
+  presence — silence is not absence.
+
+  Roster: NOOR, DECLAN
+  Scene:  "INT. WAITING ROOM - NIGHT
+           NOOR signs the form. Behind her a PORTER wheels an empty
+           trolley through and does not look up."
+  -> present_characters: ["PORTER"]
+  Unnamed but individuated, and physically in the space. One person doing
+  one thing is a character, not background.
+
+  Roster: ELEANOR
+  Scene:  "INT. LIBRARY - DAY
+           ELEANOR reads. Her BROTHER waits by the window with his coat
+           still on."
+  -> present_characters: ["BROTHER"]
+  Related to someone in the roster, and a separate person in the room.`;
+
+export type PromptVersion = 'v1' | 'v2' | 'v3' | 'v4a' | 'v4b';
+
+export const PROMPT_VERSIONS: PromptVersion[] = ['v1', 'v2', 'v3', 'v4a', 'v4b'];
+
+/**
+ * v4: CUT THE PRIOR, KEEP EVERY RULE.
+ *
+ * v3 measured 2 of 16 delta scenes. The diagnosis was not comprehension — the
+ * payload contained the evidence, the model wrote a costume brief for a
+ * character it then declined to list — but the BALANCE of the prompt: roughly
+ * two lines telling the model what to include against sixteen telling it what
+ * to leave out, plus three separate instructions to prefer an empty array.
+ *
+ * The three cuts are all statements that help the model classify NOTHING:
+ *
+ *   "Most scenes have none: return an empty array rather than reaching"
+ *   "Empty array when there are none, which is the common case"   (schema)
+ *   "INVENTING IS WORSE THAN DECLINING"
+ *
+ * "Most scenes have none" is PROBABLY TRUE — 16 deltas across 82 scenes. It
+ * goes anyway. A per-scene judgement should rest on that scene's evidence, not
+ * on the base rate of other scenes; a prior stated in the prompt is applied to
+ * every scene including the ones where the evidence is plain. A true statement
+ * can still be a thumb on the scale.
+ *
+ * EVERY CLASSIFICATION RULE SURVIVES UNCHANGED. A crowd is never a character,
+ * mentioned is not present, animals are not characters, (V.O.) is not present.
+ * Those tell the model how to DECIDE and they are what stands between this and
+ * the phantom characters the parser spent a week removing.
+ *
+ *   v4a — the three cuts, nothing else.
+ *   v4b — v4a plus positive worked examples.
+ *
+ * Two variants so that a result attributes to a cause. The field name is
+ * unchanged in BOTH, so it cannot be a hidden third variable.
+ */
 export function systemPrompt(version: PromptVersion): string {
+  const v4 = version === 'v4a' || version === 'v4b';
   const mood = version === 'v1' ? MOOD_BLOCK_V1 : MOOD_BLOCK_V2;
-  const presence = version === 'v3' ? PRESENCE_BLOCK_V3 : '';
-  return `${SHARED_HEAD}${mood}${presence}${CLOSING}`;
+  const presence = version === 'v3' || v4 ? PRESENCE_BLOCK_V3 : '';
+  const examples = version === 'v4b' ? EXAMPLES_V4B : '';
+  const head = SHARED_HEAD.replace(
+    '__DELTA_PRIOR__',
+    v4 ? '' : ' Most scenes have none: return an empty array\n   rather than reaching for something.',
+  );
+  return `${head}${mood}${presence}${examples}${v4 ? CLOSING_V4 : CLOSING}`;
 }
 
 /** The version in use unless a run overrides it. */
