@@ -498,7 +498,61 @@ These are the LLM's job in M2 and **must not leak into rules**:
 - **Mood, tone, costume briefs.**
 - **Non-speaking presence.** A character described in action but never cued
   does not appear in the roster. The parser reports who *speaks* and, from the
-  cue extension, whether they are physically present.
+  cue extension, whether they are physically present. **The LLM does not do
+  this either — see below.**
+
+### Non-speaking presence: PARKED, and it ships as a manual affordance
+
+**This is a decision with reasons, not a gap awaiting a retry.** Four
+approaches were measured against 17 hand-audited delta characters across 14
+scenes. The best recall was **~16%**, and every attempt to raise it bought
+inventions.
+
+| approach | recall | what it cost |
+|---|---|---|
+| v3 — delta with heavy anti-invention framing | 1.0 / 17 | baseline; 0.3 inventions per run |
+| v4a — cut the base-rate prior and the loss function | 2.7 / 17 on delta scenes, **1 / 17 on the full 82** | 8–12 inventions, 19 of 20 on delta-free scenes |
+| v4b — v4a plus positive worked examples | 1.7 / 17 | 2.0 inventions per run; examples taught it to PRODUCE, not recognise |
+| v5 — ask for the full cast, subtract the roster in code | 1.0 / 17 | 2.0 inventions per run; no recall change at all |
+
+Three different levers on the framing — remove the prior, add examples, remove
+the arithmetic — moved recall not at all and **every one of them bought
+inventions**. Diagnostics ruled out the obvious explanations: the payload
+provably contains the evidence (16 of 18 evidence strings are in the scene's
+own section, 0 absent), the model is not truncating, and on one scene it
+returned `present_characters: []` while writing a costume brief *for the
+character it had just omitted*. Mining every field across three runs found the
+missed character named elsewhere in only **24%** of cases — so it is neither
+purely a routing problem nor purely a comprehension one.
+
+**The deterministic compose idea was measured before being built, and its
+ceiling is the reason it is parked.** A candidate generator over action lines,
+filtered by a yes/no model call, cannot recover anyone the generator never
+proposes:
+
+| generator | ceiling | candidates per scene |
+|---|---|---|
+| ALL-CAPS tokens only | **8 / 17 (47%)** | 0.9, max 2 |
+| plus Title Case | 13 / 17 (76%) | 10.0, **max 59** |
+
+The strict variant fails specifically on **real** screenplays, and the reason
+generalises: **a screenplay capitalises a character's name on FIRST appearance
+only.** Synthetic fixtures repeat the convention throughout; a real script
+writes *"Garstone and Quarman [action redacted — NDA]"* and *"Redfield follows"*.
+So that generator's recall is a property of the script's typographic
+convention rather than of the scene. The loose variant reaches the ceiling but
+proposes 59 candidates for a scene with 2 real characters — a 3% base rate put
+to a model we have just measured saying yes too easily.
+
+**So it ships as a manual affordance: the costume director adds the character.**
+That is a legitimate outcome. The parser is the product, the roster it produces
+is exact, and a tool that lists who speaks and lets a human add who else is in
+the room is honest. A tool that guesses at presence and is wrong 84% of the
+time puts a person in a fitting for a scene they are not in.
+
+`present_characters` is still STORED — the model's answer is written to
+`scene_metadata` and never displayed — so that if a stronger model makes this
+worth revisiting, the data to compare against already exists.
 
 The parser's contract is: every scene, every cue, every number, exactly as
 printed, or an honest error. `SCANNED_PDF_NO_TEXT_LAYER` exists because a
