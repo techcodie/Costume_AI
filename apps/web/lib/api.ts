@@ -157,6 +157,107 @@ export interface Script {
   error: unknown;
 }
 
+/* ── the cast, its measurements, and the costumes built on it ── */
+
+/**
+ * One entry in the project roster.
+ *
+ * Every one of these was written by the PARSER on upload, from character cues.
+ * There is no endpoint that creates a character and this type has no
+ * constructor shape, deliberately: a hand-typed cast list is a second source of
+ * truth that will disagree with the script, and the parser's is the one with a
+ * corpus behind it.
+ */
+export interface Character {
+  id: string;
+  canonicalName: string;
+  normalized: string;
+  sceneCount: number;
+  speakingSceneCount: number;
+  firstSceneId: string | null;
+  /** Every printed spelling the parser saw. Not resolved — that is the LLM's job. */
+  aliases: string[];
+  costumeCount: number;
+  /** A boolean, not the numbers: the roster only asks whether anyone was measured. */
+  hasMeasurements: boolean;
+}
+
+/** Where a character appears, with the presence flag from the join row. */
+export interface CharacterAppearance {
+  sceneId: string;
+  scriptId: string;
+  index: number;
+  displayNumber: string | null;
+  slug: string;
+  speaking: boolean;
+  /** False when every appearance is (V.O.) — heard, not seen, needs no costume. */
+  physicallyPresent: boolean;
+}
+
+/**
+ * EVERY LENGTH IS CENTIMETRES. The `in` toggle is a display conversion in
+ * lib/units.ts and nothing outside a form input ever holds inches.
+ */
+export interface CharacterMeasurements {
+  characterId: string;
+  heightCm: number | null;
+  weightKg: number | null;
+  bodyType: string | null;
+  chestCm: number | null;
+  waistCm: number | null;
+  hipsCm: number | null;
+  shoulderWidthCm: number | null;
+  sleeveLengthCm: number | null;
+  inseamCm: number | null;
+  neckCm: number | null;
+  armLengthCm: number | null;
+  thighCm: number | null;
+  /** Free text: "9 US", "42 EU". Not a linear unit, so not converted. */
+  shoeSize: string | null;
+  preferredUnit: 'cm' | 'in';
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface CostumeConfig {
+  colors: { primary: string | null; secondary: string | null; accent: string | null };
+  fabric: { material: string | null; custom: string | null };
+  components: {
+    top: string | null; bottom: string | null;
+    outerwear: string | null; footwear: string | null;
+  };
+  accessories: string[];
+}
+
+export interface Costume {
+  id: string;
+  name: string;
+  /** "Casual", "Formal" — a variation is a sibling row, not a nested thing. */
+  variationLabel: string | null;
+  status: 'draft' | 'approved';
+  /** Optional: a costume can be a general look with no single scene. */
+  sceneId: string | null;
+  config: CostumeConfig;
+}
+
+/** The character detail response — everything the editor needs in one trip. */
+export interface CharacterDetail extends Character {
+  projectId: string;
+  projectTitle: string;
+  /** Null when nobody has been measured. A different fact from "no such character". */
+  measurements: CharacterMeasurements | null;
+  costumes: Costume[];
+  appearances: CharacterAppearance[];
+}
+
+/** The shape the editor holds before anything is saved. */
+export const EMPTY_COSTUME_CONFIG: CostumeConfig = {
+  colors: { primary: null, secondary: null, accent: null },
+  fabric: { material: null, custom: null },
+  components: { top: null, bottom: null, outerwear: null, footwear: null },
+  accessories: [],
+};
+
 /** Every ParseError the API can return. Each has its own remedy panel. */
 export type ParseErrorCode =
   | 'UNSUPPORTED_FORMAT'

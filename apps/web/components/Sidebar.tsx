@@ -1,8 +1,8 @@
 /**
- * Navigation. Twelve items visible, one of them real.
+ * Navigation. Thirteen items visible, three of them real.
  *
- * Keeping the unbuilt eleven visible is deliberate: a costume director seeing
- * the full shape understands what the product is, and hiding them makes it look
+ * Keeping the unbuilt ten visible is deliberate: a costume director seeing the
+ * full shape understands what the product is, and hiding them makes it look
  * like a one-trick parser. But a visible item must never be a dead link — one
  * click into a broken page and the working part stops being trusted.
  *
@@ -42,8 +42,8 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'projects', icon: '▣', name: 'Projects' },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
       { key: 'content-studio', icon: '✨', name: 'Content Studio' },
-      { key: 'characters', icon: '♙', name: 'Characters' },
-      { key: 'sizes', icon: '📏', name: 'Sizes & Measurements' },
+      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
+      { key: 'sizes', icon: '📏', name: 'Sizes & Measurements', href: '/measurements' },
     ],
   },
   {
@@ -125,7 +125,8 @@ export function Sidebar({ active }: { active: string }): React.ReactElement {
           </div>
           <div className="nav__status-body">
             <b>Parsing is live</b> — scenes, page ranges, eighths and speaking cast, deterministic
-            and with no model involved. Mood, costume briefs and budget are not yet running.
+            and with no model involved. Costumes and measurements are entered by hand.
+            Mood, AI costume briefs and budget are not yet running.
           </div>
         </div>
       </nav>
