@@ -9,6 +9,53 @@ edited again by anything but a human**.
 
 ---
 
+## 2026-08-15
+
+### `custom-kitchen-end` — `present_characters`
+
+| | |
+|---|---|
+| **Old** | `["WYN", "COLM"]` |
+| **New** | `[]` |
+| **Ruled by** | Repo owner, after an audit of all 19 delta labels |
+
+**THE NAMES APPEAR NOWHERE IN THE SCENE.** The entire body is:
+
+> THE KITCHEN
+> The radio still going. Neither of them has sat down and
+> the letter is on the table between the two chairs.
+
+"Neither of them" establishes that two people are present. It does not name
+them. WYN and COLM are knowable only from OTHER scenes in the same fixture,
+and the model is given one scene at a time.
+
+**Worse than unanswerable: answerable only via a NEIGHBOUR.** At batch size 8
+the two names do appear in the payload — in a different scene sharing the
+call, which the prompt explicitly says is unrelated ("Judge each scene on its
+own — a scene sharing a call with others is not related to them"). So a model
+scoring this label would be rewarded for ignoring an instruction, and at
+batch size 1 the same label is unanswerable. **The same label graded
+differently depending on batch size.**
+
+That is the sharpest possible statement of the rule this produced:
+
+> A ground-truth label that cannot be answered from the payload the model
+> receives is not a label. It is a trap, and it scores the harness rather
+> than the model.
+
+Now enforced by a test rather than by review — see
+`test/eval/harness.test.ts`, "every labelled delta is answerable from the
+scene's own section". It was that test, not the hand audit, that found the
+neighbour mechanism: the first pass searched the whole batch payload and
+reported all 18 labels answerable.
+
+**Denominator: delta recall is now over 16, not 19.** Recorded because a rate
+whose denominator moved silently is the exact failure documented in
+`docs/parser-design.md` §4.
+
+RECORDED RATHER THAN DELETED because "no correct answer exists from a single
+scene" is a finding about the label set. A silent removal loses it.
+
 ## 2026-08-13
 
 ### `romance-kitchen-reconciliation` — `mood_tag`
