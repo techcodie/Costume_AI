@@ -17,6 +17,8 @@ import {
   type Membership,
   type OrgTx,
 } from './org-context.js';
+import { registerCharacters } from './routes/characters.js';
+import { registerCostumes } from './routes/costumes.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { createS3Storage, type Storage, type StorageConfig } from './storage.js';
@@ -160,6 +162,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   registerProjects(app, orgRoute);
   registerScripts(app, orgRoute, storage);
+  registerCharacters(app, orgRoute);
+  registerCostumes(app, orgRoute);
 
   return app;
 }

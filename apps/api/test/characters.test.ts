@@ -1,0 +1,437 @@
+/**
+ * Characters, measurements and costumes — over HTTP, against a real Postgres.
+ *
+ * The isolation assertions are the reason this file exists rather than a set of
+ * unit tests over the handlers. packages/db proves the POLICIES isolate;
+ * test/api.test.ts proves the projects route drives them. Neither says anything
+ * about these five new tables, and "the policy exists" has already been shown
+ * once in this repository to be a different claim from "the policy applies"
+ * (0008 shipped with the pre-0003 predicate and rls.test.ts caught it).
+ *
+ * So every route here is asked the cross-tenant question directly.
+ *
+ * The roster is NOT seeded through the API, because no endpoint creates a
+ * character — the parser does, on upload. It is seeded as the owner, which is
+ * what the parse would have written.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import postgres from 'postgres';
+
+import { migrate, resetSchema } from '@costume/db';
+
+import { buildServer } from '../src/app.js';
+import { normalizeConfig } from '../src/routes/costumes.js';
+import type { StorageConfig } from '../src/storage.js';
+import { APP_URL, OWNER_URL } from './db-url.js';
+
+/** Never called — these routes touch no storage — but buildServer requires one. */
+const STORAGE: StorageConfig = {
+  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
+  region: 'us-east-1',
+  bucket: 'costume-test',
+  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
+  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
+};
+
+const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
+const ORG_A = 'c1c1c1c1-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const ORG_B = 'd1d1d1d1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+let app: FastifyInstance;
+const ids = {
+  alice: '', bob: '',
+  projectA: '', projectB: '',
+  viktoriaA: '', wadeA: '', characterB: '',
+  sceneA: '', sceneB: '',
+};
+
+/**
+ * Seed as the OWNER — a superuser, so RLS does not apply to the seed itself.
+ * Seeding through the policies would beg the question the tests below ask.
+ */
+async function seed(): Promise<void> {
+  const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const mk = async (orgId: string, name: string, email: string) => {
+      await owner`insert into orgs (id, org_id, name) values (${orgId}, ${orgId}, ${name})`;
+      const [user] = await owner<{ id: string }[]>`
+        insert into users (email) values (${email}) returning id`;
+      await owner`insert into memberships (org_id, user_id, role)
+                  values (${orgId}, ${user?.id ?? ''}, 'designer')`;
+      const [project] = await owner<{ id: string }[]>`
+        insert into projects (org_id, title) values (${orgId}, ${`${name} Feature`}) returning id`;
+      const [script] = await owner<{ id: string }[]>`
+        insert into scripts (org_id, project_id, sha256, source_format, parser_version)
+        values (${orgId}, ${project?.id ?? ''}, ${`${orgId.slice(0, 8)}${'0'.repeat(56)}`},
+                'fountain', 'test')
+        returning id`;
+      const [scene] = await owner<{ id: string }[]>`
+        insert into scenes (
+          org_id, project_id, script_id, scene_index, order_key, fingerprint,
+          slug_fingerprint, slug_occurrence, slug, location_parts, body,
+          boundary_rule_id
+        ) values (
+          ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, 0, 1000,
+          ${`fp-${orgId}`}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+          ${owner.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
+        ) returning id`;
+      return {
+        userId: user?.id ?? '',
+        projectId: project?.id ?? '',
+        sceneId: scene?.id ?? '',
+      };
+    };
+
+    const a = await mk(ORG_A, 'Alpha', 'alice-chars@alpha.test');
+    const b = await mk(ORG_B, 'Beta', 'bob-chars@beta.test');
+    ids.alice = a.userId; ids.projectA = a.projectId; ids.sceneA = a.sceneId;
+    ids.bob = b.userId; ids.projectB = b.projectId; ids.sceneB = b.sceneId;
+
+    /** What the parser would have written on upload. */
+    const character = async (
+      orgId: string, projectId: string, sceneId: string,
+      normalized: string, canonical: string, sceneCount: number, speaking: boolean,
+    ) => {
+      const [row] = await owner<{ id: string }[]>`
+        insert into characters (
+          org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count
+        ) values (
+          ${orgId}, ${projectId}, ${normalized}, ${canonical}, ${sceneCount},
+          ${speaking ? sceneCount : 0}
+        ) returning id`;
+      await owner`
+        insert into character_aliases (org_id, character_id, alias, source)
+        values (${orgId}, ${row?.id ?? ''}, ${canonical}, 'parser')`;
+      await owner`
+        insert into scene_characters (
+          org_id, scene_id, character_id, cue, speaking, physically_present, line_count
+        ) values (
+          ${orgId}, ${sceneId}, ${row?.id ?? ''}, ${canonical}, ${speaking}, true, 4
+        )`;
+      return row?.id ?? '';
+    };
+
+    ids.viktoriaA = await character(ORG_A, ids.projectA, ids.sceneA, 'VIKTORIA', 'VIKTORIA', 9, true);
+    ids.wadeA = await character(ORG_A, ids.projectA, ids.sceneA, 'WADE', 'WADE', 3, true);
+    ids.characterB = await character(ORG_B, ids.projectB, ids.sceneB, 'HARBOUR', 'HARBOUR', 5, true);
+  } finally {
+    await owner.end({ timeout: 5 });
+  }
+}
+
+beforeAll(async () => {
+  await resetSchema(OWNER_URL);
+  await migrate(OWNER_URL);
+  await seed();
+  app = await buildServer({
+    databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: STORAGE,
+  });
+  await app.ready();
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+const token = (userId: string): string => app.jwt.sign({ sub: userId });
+
+const call = (
+  userId: string, orgId: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  url: string, payload?: unknown,
+) => app.inject({
+  method, url,
+  headers: { authorization: `Bearer ${token(userId)}`, 'x-org-id': orgId },
+  ...(payload === undefined ? {} : { payload: payload as object }),
+});
+
+const asAlice = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?: unknown) =>
+  call(ids.alice, ORG_A, m, url, p);
+const asBob = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?: unknown) =>
+  call(ids.bob, ORG_B, m, url, p);
+
+describe('the roster', () => {
+  it('lists a project cast, leads first', async () => {
+    const response = await asAlice('GET', `/v1/projects/${ids.projectA}/characters`);
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.characters).toHaveLength(2);
+    // Ordered by scene count descending — the leads are what this screen is for.
+    expect(body.characters[0].canonicalName).toBe('VIKTORIA');
+    expect(body.characters[0].sceneCount).toBe(9);
+    expect(body.characters[1].canonicalName).toBe('WADE');
+    // The parser's aliases come through; nothing here resolves them.
+    expect(body.characters[0].aliases).toEqual(['VIKTORIA']);
+    expect(body.characters[0].hasMeasurements).toBe(false);
+    expect(body.characters[0].costumeCount).toBe(0);
+  });
+
+  it('returns one character with appearances and an empty measurement slot', async () => {
+    const response = await asAlice('GET', `/v1/characters/${ids.viktoriaA}`);
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.canonicalName).toBe('VIKTORIA');
+    expect(body.projectId).toBe(ids.projectA);
+    // null, not an object of nulls: never measured is its own state.
+    expect(body.measurements).toBeNull();
+    expect(body.costumes).toEqual([]);
+    expect(body.appearances).toHaveLength(1);
+    expect(body.appearances[0].sceneId).toBe(ids.sceneA);
+    expect(body.appearances[0].slug).toBe('INT. WAR ROOM - NIGHT');
+    expect(body.appearances[0].physicallyPresent).toBe(true);
+  });
+
+  it("404s on another org's project rather than returning an empty roster", async () => {
+    // An empty list would read as "this film has no cast", which is a fact
+    // about the film rather than about permission.
+    const response = await asBob('GET', `/v1/projects/${ids.projectA}/characters`);
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("404s on another org's character", async () => {
+    const response = await asBob('GET', `/v1/characters/${ids.viktoriaA}`);
+    expect(response.statusCode).toBe(404);
+  });
+});
+
+describe('measurements', () => {
+  it('is null before anyone has been measured', async () => {
+    const response = await asAlice('GET', `/v1/characters/${ids.wadeA}/measurements`);
+    expect(response.statusCode).toBe(200);
+    expect(response.json().measurements).toBeNull();
+  });
+
+  it('stores a profile and reads it back', async () => {
+    const put = await asAlice('PUT', `/v1/characters/${ids.viktoriaA}/measurements`, {
+      heightCm: 172.5, weightKg: 64, chestCm: 92, waistCm: 74, hipsCm: 98,
+      shoulderWidthCm: 41, sleeveLengthCm: 60, inseamCm: 79, neckCm: 34,
+      armLengthCm: 57, thighCm: 55,
+      bodyType: 'Athletic', shoeSize: '39 EU', preferredUnit: 'cm',
+      notes: 'Prefers a longer coat sleeve.',
+    });
+    expect(put.statusCode).toBe(200);
+    expect(put.json().measurements.heightCm).toBe(172.5);
+
+    const get = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/measurements`);
+    const m = get.json().measurements;
+    // Numeric comes off the driver as a string; the route converts once so
+    // every consumer gets the same type.
+    expect(m.heightCm).toBe(172.5);
+    expect(m.chestCm).toBe(92);
+    expect(m.bodyType).toBe('Athletic');
+    expect(m.shoeSize).toBe('39 EU');
+    expect(m.notes).toBe('Prefers a longer coat sleeve.');
+  });
+
+  it('UPSERTS rather than creating a second profile', async () => {
+    await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, { chestCm: 100 });
+    const second = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, { chestCm: 104 });
+    expect(second.statusCode).toBe(200);
+    expect(second.json().measurements.chestCm).toBe(104);
+
+    const roster = await asAlice('GET', `/v1/projects/${ids.projectA}/characters`);
+    const wade = roster.json().characters.find((c: { id: string }) => c.id === ids.wadeA);
+    expect(wade.hasMeasurements).toBe(true);
+  });
+
+  it('treats an empty string as NOT RECORDED, not as an error', async () => {
+    // A form submits every field it renders; most are blank on a character
+    // nobody has measured yet. Rejecting that would make the common case an
+    // error state.
+    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, {
+      chestCm: 104, waistCm: '', hipsCm: null,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().measurements.waistCm).toBeNull();
+    expect(response.json().measurements.hipsCm).toBeNull();
+  });
+
+  it('refuses negative values, naming every bad field at once', async () => {
+    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, {
+      chestCm: -5, waistCm: -1,
+    });
+    expect(response.statusCode).toBe(400);
+    // Both, not just the first: a form with two bad fields must not take two
+    // round trips to fix.
+    expect(response.json().detail).toHaveLength(2);
+    expect(String(response.json().detail)).toContain('chestCm');
+    expect(String(response.json().detail)).toContain('waistCm');
+  });
+
+  it('refuses a non-numeric value', async () => {
+    const response = await asAlice('PUT', `/v1/characters/${ids.wadeA}/measurements`, {
+      chestCm: 'not a number',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('does not let one org write measurements onto another org\'s character', async () => {
+    const response = await asBob('PUT', `/v1/characters/${ids.viktoriaA}/measurements`, {
+      chestCm: 200,
+    });
+    expect(response.statusCode).toBe(404);
+
+    // And the real profile is untouched.
+    const check = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/measurements`);
+    expect(check.json().measurements.chestCm).toBe(92);
+  });
+});
+
+describe('costumes', () => {
+  it('creates a look, lists it, and reads it back', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+      name: 'Naval Greatcoat',
+      variationLabel: 'Formal',
+      sceneId: ids.sceneA,
+      config: {
+        colors: { primary: '#1c2b3a', secondary: '#8f7a56', accent: 'not-a-colour' },
+        fabric: { material: 'Wool', custom: null },
+        components: { top: 'Service tunic', bottom: 'Wool trousers', outerwear: 'Greatcoat' },
+        accessories: ['Cap', 'Gloves'],
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const costume = created.json();
+    expect(costume.name).toBe('Naval Greatcoat');
+    expect(costume.config.colors.primary).toBe('#1c2b3a');
+    // An unparseable colour is dropped on the way IN, so a reader never has to
+    // defend against a value a writer let through.
+    expect(costume.config.colors.accent).toBeNull();
+    // Every slot is present even though `footwear` was not sent.
+    expect(costume.config.components.footwear).toBeNull();
+    expect(costume.config.accessories).toEqual(['Cap', 'Gloves']);
+
+    const list = await asAlice('GET', `/v1/characters/${ids.viktoriaA}/costumes`);
+    expect(list.json().costumes).toHaveLength(1);
+
+    const one = await asAlice('GET', `/v1/costumes/${costume.id}`);
+    expect(one.statusCode).toBe(200);
+    expect(one.json().characterId).toBe(ids.viktoriaA);
+  });
+
+  it('requires a name', async () => {
+    const response = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+      name: '   ',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('refuses a scene the character does not appear in', async () => {
+    // Storing null silently would produce a costume attached to nothing, with
+    // no explanation of why the link the user chose did not stick.
+    const response = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+      name: 'Wrong scene', sceneId: ids.sceneB,
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toContain('does not name a scene');
+  });
+
+  it('allows a costume with no scene at all', async () => {
+    const response = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+      name: 'General look', sceneId: null,
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().sceneId).toBeNull();
+  });
+
+  it('patches config wholesale and other fields partially', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+      name: 'Field Dress',
+      config: { colors: { primary: '#553311' }, accessories: ['Belt'] },
+    });
+    const id = created.json().id;
+
+    // Status alone must not blank the name.
+    const statusOnly = await asAlice('PATCH', `/v1/costumes/${id}`, { status: 'approved' });
+    expect(statusOnly.statusCode).toBe(200);
+    expect(statusOnly.json().status).toBe('approved');
+    expect(statusOnly.json().name).toBe('Field Dress');
+    expect(statusOnly.json().config.colors.primary).toBe('#553311');
+
+    // config replaces: clearing a colour has to be expressible.
+    const configPatch = await asAlice('PATCH', `/v1/costumes/${id}`, {
+      config: { colors: { secondary: '#aabbcc' }, accessories: [] },
+    });
+    expect(configPatch.json().config.colors.primary).toBeNull();
+    expect(configPatch.json().config.colors.secondary).toBe('#aabbcc');
+    expect(configPatch.json().config.accessories).toEqual([]);
+  });
+
+  it('refuses an empty name and an unknown status on PATCH', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, { name: 'Temp' });
+    const id = created.json().id;
+    expect((await asAlice('PATCH', `/v1/costumes/${id}`, { name: '  ' })).statusCode).toBe(400);
+    expect((await asAlice('PATCH', `/v1/costumes/${id}`, { status: 'sewn' })).statusCode).toBe(400);
+  });
+
+  it('deletes, and a second delete is a 404', async () => {
+    const created = await asAlice('POST', `/v1/characters/${ids.wadeA}/costumes`, {
+      name: 'Disposable',
+    });
+    const id = created.json().id;
+    expect((await asAlice('DELETE', `/v1/costumes/${id}`)).statusCode).toBe(204);
+    // The caller asked to remove something specific and it was not there.
+    expect((await asAlice('DELETE', `/v1/costumes/${id}`)).statusCode).toBe(404);
+  });
+
+  it('counts costumes on the roster', async () => {
+    const roster = await asAlice('GET', `/v1/projects/${ids.projectA}/characters`);
+    const viktoria = roster.json().characters.find((c: { id: string }) => c.id === ids.viktoriaA);
+    expect(viktoria.costumeCount).toBeGreaterThan(0);
+  });
+
+  describe('isolation', () => {
+    it("cannot list, create, read, patch or delete another org's costumes", async () => {
+      const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+        name: 'Alpha only',
+      });
+      const id = created.json().id;
+
+      expect((await asBob('GET', `/v1/characters/${ids.viktoriaA}/costumes`)).statusCode).toBe(404);
+      expect((await asBob('POST', `/v1/characters/${ids.viktoriaA}/costumes`, { name: 'x' }))
+        .statusCode).toBe(404);
+      expect((await asBob('GET', `/v1/costumes/${id}`)).statusCode).toBe(404);
+      expect((await asBob('PATCH', `/v1/costumes/${id}`, { name: 'stolen' })).statusCode).toBe(404);
+      expect((await asBob('DELETE', `/v1/costumes/${id}`)).statusCode).toBe(404);
+
+      // Still there, still named what Alice named it.
+      const check = await asAlice('GET', `/v1/costumes/${id}`);
+      expect(check.statusCode).toBe(200);
+      expect(check.json().name).toBe('Alpha only');
+    });
+  });
+});
+
+describe('config normalisation', () => {
+  /**
+   * Unit-level, because the property is about what CANNOT be stored, and the
+   * cheapest way to cover the shapes a client can send is directly.
+   */
+  it('always produces every key, whatever it is given', () => {
+    for (const input of [undefined, null, 'string', 42, [], {}]) {
+      const config = normalizeConfig(input);
+      expect(Object.keys(config.colors).sort()).toEqual(['accent', 'primary', 'secondary']);
+      expect(Object.keys(config.components).sort())
+        .toEqual(['bottom', 'footwear', 'outerwear', 'top']);
+      expect(config.accessories).toEqual([]);
+      expect(config.fabric.material).toBeNull();
+    }
+  });
+
+  it('keeps valid hex in both forms and drops anything else', () => {
+    const config = normalizeConfig({
+      colors: { primary: '#ABC', secondary: '#1c2b3a', accent: 'rebeccapurple' },
+    });
+    expect(config.colors.primary).toBe('#abc');
+    expect(config.colors.secondary).toBe('#1c2b3a');
+    expect(config.colors.accent).toBeNull();
+  });
+
+  it('drops empty accessories and caps the list', () => {
+    const config = normalizeConfig({
+      accessories: ['Belt', '', '   ', 'Cap', ...Array.from({ length: 80 }, () => 'x')],
+    });
+    expect(config.accessories.slice(0, 2)).toEqual(['Belt', 'Cap']);
+    expect(config.accessories.length).toBeLessThanOrEqual(50);
+  });
+});
