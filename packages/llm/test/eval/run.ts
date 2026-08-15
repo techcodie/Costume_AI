@@ -190,6 +190,57 @@ function formatCeiling(usd: number): string {
   return usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`;
 }
 
+/**
+ * SCORED AND ATTEMPTED MUST BE THE SAME NUMBER, AND THIS REFUSES RATHER THAN
+ * WARNS.
+ *
+ * Three separate bugs in this project have been one bug: an honest numerator
+ * over a wrong denominator (see docs/parser-design.md §4). The most recent —
+ * `--limit` sending 8 scenes while the scorer walked 82 — printed "schema
+ * valid, FIRST ATTEMPT 0.098 (8/82)" for a call in which 8 of 8 came back
+ * perfect. Every individual figure was arithmetically correct.
+ *
+ * A warning is not enough. A warning above a table of plausible numbers is read
+ * as a caveat and the numbers are quoted anyway; that is how the Gemini 429s
+ * became "schema validity 0.125". So no score is printed AT ALL when the two
+ * disagree.
+ *
+ * ── IT COVERS BOTH DIRECTIONS, AND ONLY ONE HAS EVER BEEN SEEN ──
+ *
+ * scored < attempted is the observed failure: the extractor ran for scenes the
+ * scorer never asked about.
+ *
+ * scored > attempted has never occurred and is checked anyway, because the way
+ * it would arrive is a scene being scored twice — and the harness already
+ * treats duplicate identity as a provider failure at the `scene_ref` level
+ * (exactly once, no strangers) precisely because a double-counted scene inflates
+ * a numerator invisibly. That guard sits at the BATCH boundary; this one sits at
+ * the REPORT boundary, and neither implies the other: refs can be perfect while
+ * the scorer double-walks a scene, and vice versa.
+ *
+ * What this does NOT check: whether the scored scenes are the SAME scenes as
+ * the attempted ones. Equal counts over different sets would pass. Ids would
+ * catch that, and the extractor's cursor-based interface does not currently
+ * expose them — stated rather than implied, because an unstated gap in a guard
+ * is how the next instance arrives.
+ */
+export function assertScoredEqualsAttempted(scored: number, attempted: number): void {
+  if (scored === attempted) return;
+  const direction = scored < attempted
+    ? 'The extractor ran for scenes the scorer never asked about — every rate below\n' +
+      '  would be divided by the wrong denominator.'
+    : 'The scorer walked MORE scenes than were attempted, which means a scene was\n' +
+      '  counted twice or an unattempted scene was scored as a failure.';
+  throw new Error(
+    `\n  REFUSING TO PRINT SCORES: scored ${scored} != attempted ${attempted}.\n\n` +
+      `  ${direction}\n\n` +
+      '  This is a refusal rather than a warning on purpose. A caveat above a table\n' +
+      '  of plausible numbers gets read as a caveat and the numbers get quoted; a\n' +
+      '  report that does not exist cannot be misread.\n\n' +
+      '  If --limit was used, the same limit must reach scoreExtractor().\n',
+  );
+}
+
 export function promptCharsFor(
   scenes: EvalScene[],
   batchSize: number,
@@ -557,7 +608,20 @@ function table(rows: string[][]): string {
   return rows.map((r) => r.map((c, i) => c.padEnd(widths[i] ?? 0)).join('  ').trimEnd()).join('\n');
 }
 
-const pct = (v: number | null): string => (v === null ? 'n/a' : v.toFixed(3));
+/**
+ * A rate ALWAYS carries its denominator.
+ *
+ * THREE SEPARATE BUGS IN THIS PROJECT HAVE BEEN ONE BUG: an honest numerator
+ * over a wrong denominator. A bare `1.000` cannot be checked by a reader; a
+ * `1.000 (8/8)` can, and `0.098 (8/82)` announces the problem in the number
+ * itself. See §4 of docs/parser-design.md.
+ */
+export const formatRate = (v: number | null, n?: number, d?: number): string => {
+  if (v === null) return 'n/a';
+  const base = v.toFixed(3);
+  return n === undefined || d === undefined ? base : `${base}  (${n}/${d})`;
+};
+const pct = formatRate;
 
 export interface RunMeta {
   provider: ProviderName;
@@ -731,10 +795,13 @@ export function formatReport(
     table([
       ['scenes', String(total)],
       ['delta characters', `${tp} tp   ${fp} fp   ${fn} fn`],
-      ['DELTA RECALL (micro)', `${pct(microRecall)}   — a miss is a person with no costume`],
+      [
+        'DELTA RECALL (micro)',
+        `${pct(microRecall, tp, tp + fn)}   — a miss is a person with no costume`,
+      ],
       [
         'DELTA PRECISION (micro)',
-        `${pct(microPrecision)}   — an invention is a costume, a fitting and a budget line`,
+        `${pct(microPrecision, tp, tp + fp)}   — an invention is a costume, a fitting and a budget line`,
       ],
       [
         `weighted score (recall ${RECALL_WEIGHT}, precision ${PRECISION_WEIGHT})`,
@@ -778,7 +845,7 @@ export function formatReport(
   const confident = scores.filter((s) => s.moodHallucinatedConfidently);
   if (moodExcluded.length > 0) {
     out.push(
-      `MOOD HALLUCINATION RATE: ${(hallucinated.length / moodExcluded.length).toFixed(3)}  ` +
+      `MOOD HALLUCINATION RATE: ${pct(hallucinated.length / moodExcluded.length, hallucinated.length, moodExcluded.length)}  ` +
         `(${hallucinated.length}/${moodExcluded.length})` +
         `${confident.length > 0 ? `   CONFIDENT: ${confident.length}` : ''}`,
       '  A mood returned for a scene with nothing in it is a FAILURE, not a neutral',
@@ -805,7 +872,7 @@ export function formatReport(
     const measurable = scores.filter((s) => s.moodMatch !== null);
     const hits = measurable.filter((s) => s.moodMatch === true).length;
     out.push(
-      `MOOD top-1 agreement: ${(hits / Math.max(1, measurable.length)).toFixed(3)}  ` +
+      `MOOD top-1 agreement: ${pct(hits / Math.max(1, measurable.length), hits, measurable.length)}  ` +
         `(${hits}/${measurable.length})`,
       moodLabelled < applicable
         ? `  PARTIAL: ${moodLabelled} of ${applicable} moodable scenes are labelled; ` +
@@ -1530,6 +1597,9 @@ export async function runCli(argv: string[]): Promise<number> {
     );
   }
 
+  // BEFORE any score reaches stdout. See the function's header.
+  assertScoredEqualsAttempted(run.scores.length, collected.attempted);
+
   process.stdout.write(
     `${formatReport(run.scores, run.moodLabelled, run.moodExcluded, run.provenance, run.corrections, run.total, run.realPresent, run.realUnlabelled, meta, baselines)}\n`,
   );
@@ -1645,8 +1715,22 @@ export async function renderComparison(): Promise<string> {
   }
   if (files.length === 0) return 'PROVIDER COMPARISON: no runs recorded yet.';
   const runs: StoredRun[] = [];
+  const skipped: string[] = [];
   for (const file of files) {
-    runs.push(JSON.parse(await readFile(path.join(RESULTS_DIR, file), 'utf8')) as StoredRun);
+    const parsed = JSON.parse(await readFile(path.join(RESULTS_DIR, file), 'utf8')) as StoredRun;
+    // A file in results/ that is not a scored run has no `meta`, and reading
+    // through it threw AFTER a completed 82-scene run had already been paid
+    // for — the numbers were on screen and the process died rendering a table
+    // underneath them. Skipped LOUDLY rather than silently: a results directory
+    // quietly dropping a run is the denominator hazard in another costume.
+    if (parsed?.meta?.provider === undefined) { skipped.push(file); continue; }
+    runs.push(parsed);
+  }
+  if (skipped.length > 0) {
+    process.stderr.write(
+      `\n⚠ ${skipped.length} file(s) in results/ are not scored runs and were skipped: ` +
+        `${skipped.join(', ')}\n`,
+    );
   }
   const rows = [[
     'PROVIDER', 'MODEL', 'PROMPT', 'BATCH', 'WEIGHTED', 'D-RECALL', 'D-PREC', 'BAL.ACC',

@@ -319,6 +319,45 @@ confidently wrong about where to look, and a reader trusts it.
   the parse — a physical page count, for instance. Those get authored, and the
   fixture's notes have to say which kind of change is being made.
 
+### The denominator hazard: three bugs that were one bug
+
+**In every case the numerator was honest and the denominator was wrong.** Each
+was found separately and looked unrelated; the pattern is only visible with all
+three in one place, which is why they are recorded together rather than each
+beside the code that produced it.
+
+| # | The number printed | What it should have been | The wrong denominator |
+|---|---|---|---|
+| 1 | do-nothing stub scored **0.250** | 0.000 | precision over an EMPTY prediction was treated as n/a and substituted 1.0 — the harness paying out for returning nothing |
+| 2 | **schema validity 0.125** | not measurable | 49 rate-limited calls returned empty and were divided into the model's quality score, so a client failure was reported as model failure |
+| 3 | **schema valid, FIRST ATTEMPT 0.098 (8/82)** | 1.000 (8/8) | `--limit` bounded what was SENT and not what was SCORED, so 74 scenes nobody asked about counted as failures |
+
+Every individual figure in all three was arithmetically correct. That is what
+makes the class dangerous: there is no arithmetic error to find, the number is
+plausible, and the reader has no way to check it because the denominator is not
+shown.
+
+**Two rules follow, and the harness now enforces both.**
+
+**Every rate carries its denominator.** `1.000` cannot be checked by a reader;
+`1.000 (8/8)` can, and `0.098 (8/82)` announces the problem in the number
+itself. Instance 3 would have been visible on sight.
+
+**The harness REFUSES to print any score when scored ≠ attempted** — a refusal,
+not a warning. A caveat above a table of plausible numbers is read as a caveat
+and the numbers get quoted anyway; that is precisely how instance 2 reached a
+report. A report that does not exist cannot be misread.
+
+The refusal covers both directions. `scored < attempted` is the observed
+failure. `scored > attempted` has never happened and is checked anyway, because
+the way it would arrive is a scene counted twice — and `scene_ref` exactly-once
+already guards that at the BATCH boundary for the same reason. Neither implies
+the other: refs can be perfect while the scorer double-walks a scene. What it
+does **not** check is whether the scored scenes are the SAME scenes as the
+attempted ones; equal counts over different sets would pass. That gap is stated
+rather than implied, because an unstated gap in a guard is how the next
+instance arrives.
+
 ## 5. The two-space page model
 
 Two independent page numbers, and they disagree routinely:
@@ -454,6 +493,27 @@ boundary precision from 1.000 to 0.965. Nothing had been profiled. That is the
 same error as editing `expected/` to make a test pass, one level up — and it is
 why **never change a global tuning constant to accommodate a fixture; fix the
 fixture** is a standing rule.
+
+### When an estimator is wrong, compute the IMPLIED PHYSICAL QUANTITY first
+
+Before touching any constant, divide the measurement by the model and ask
+whether the result is physically possible. **An error invites tuning; an
+impossible implied value tells you a TERM IS MISSING.** Twice now the second
+reading was correct and the first would have buried the bug inside a constant.
+
+| | implied value | plausible range | what was actually wrong |
+|---|---|---|---|
+| token estimator under by 26% | **2.946 chars/token** | ~4 for English | the 2,123-char `json_schema`, sent every call, counted by nothing |
+| an eval run scoring 0.125 | **~94 tokens/scene** | ~470 measured | 49 rate limits returning empty, scored as schema failures |
+
+Neither constant needed adjusting. Lowering chars/token until the error closed
+would have hidden a missing term, made the constant wrong for every other
+purpose it serves, and broken again the moment the schema changed size.
+
+The check is cheap and mechanical: take the quantity the constant is *about* —
+characters per token, tokens per scene, lines per page — compute it from the
+measurement, and compare it against what that quantity can physically be. A
+number outside the possible range is not a calibration problem.
 
 **A constant is only valid for the corpus composition it was derived from, and
 calibrating against the wrong mix yields a wrong constant rather than a weaker
