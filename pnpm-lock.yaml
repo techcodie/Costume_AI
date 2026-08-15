@@ -38,6 +38,9 @@ importers:
       '@costume/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@costume/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@costume/screenplay-parser':
         specifier: workspace:*
         version: link:../../packages/screenplay-parser

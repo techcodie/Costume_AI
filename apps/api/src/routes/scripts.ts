@@ -18,6 +18,8 @@ import { insertScenes, parseAndPersist } from '../persist.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
+import { AlreadyAnalysed, analyseScript, jobFor, PROMPT_VERSION } from '../analyse.js';
+import { defaultProviderName, ProviderUnavailableError } from '@costume/llm';
 
 /**
  * Everything the scene card renders, in one query.
@@ -47,6 +49,36 @@ function sceneColumns(tx: OrgTx) {
        'physicallyPresent', sc.physically_present, 'extensions', sc.extensions
      ) order by sc.first_line_index nulls last, sc.cue), '[]'::json)
    from scene_characters sc where sc.scene_id = s.id) as characters,
+  -- THE WHOLE METADATA ROW, on the SAME endpoint as the scene.
+  --
+  -- A parallel /metadata endpoint would be two views of one thing, which is
+  -- exactly how the header once said 1 scene while the contact sheet showed
+  -- 85. One query, one answer, and NULL where nothing has been generated —
+  -- which is a state the UI must render, not an absence it can ignore.
+  --
+  -- present_characters is deliberately NOT selected. It is stored and measured
+  -- unreliable; see docs/parser-design.md §7. Not sending it is what stops it
+  -- being rendered by accident.
+  (select json_build_object(
+     'moodTag', a.mood_tag,
+     'moodLabel', a.mood_label,
+     'moodConfidence', a.mood_confidence,
+     'settingType', a.setting_type,
+     'weather', a.weather,
+     'backgroundCount', a.background_count,
+     'continuityNotes', a.continuity_notes,
+     'costumeBrief', a.costume_brief,
+     'provider', a.provider,
+     'model', a.model,
+     'promptVersion', a.prompt_version,
+     'parserVersion', a.parser_version,
+     'tokensIn', a.tokens_in,
+     'tokensOut', a.tokens_out,
+     'costUsd', a.cost_usd,
+     'status', a.status,
+     'generatedAt', to_json(a.created_at)#>>'{}'
+   ) from scene_analyses a
+   where a.scene_id = s.id and a.is_current limit 1) as metadata,
   (select a.mood_tag from scene_analyses a
    where a.scene_id = s.id and a.is_current limit 1) as mood_tag,
   (select a.mood_label from scene_analyses a
@@ -459,12 +491,122 @@ export function registerScripts(
 
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
+
+    /**
+     * PER-SCRIPT METADATA SUMMARY, on the same response.
+     *
+     * Computed over the WHOLE script rather than the page, because "does this
+     * script have metadata" is a property of the script and a paginated answer
+     * to it would change with the page size. That is the scene-count bug's
+     * shape: one question, two answers, depending where you looked.
+     */
+    const [summary] = await tx<{
+      generated: number; total: number; cost: string | null;
+      providers: string[]; prompt_versions: string[]; parser_versions: (string | null)[];
+    }[]>`
+      select
+        count(a.id)::int as generated,
+        (select count(*)::int from scenes where script_id = ${scriptId}::uuid) as total,
+        sum(a.cost_usd) as cost,
+        coalesce(array_agg(distinct a.provider) filter (where a.provider is not null), '{}') as providers,
+        coalesce(array_agg(distinct a.prompt_version) filter (where a.prompt_version is not null), '{}') as prompt_versions,
+        coalesce(array_agg(distinct a.parser_version), '{}') as parser_versions
+      from scenes s
+      left join scene_analyses a on a.scene_id = s.id and a.is_current
+      where s.script_id = ${scriptId}::uuid`;
+
+    const scriptRow = await tx<{ parser_version: string }[]>`
+      select parser_version from scripts where id = ${scriptId}::uuid`;
+    const currentParser = scriptRow[0]?.parser_version ?? null;
+    const parserVersions = (summary?.parser_versions ?? []).filter((v): v is string => v !== null);
+    const promptVersions = summary?.prompt_versions ?? [];
+
     return {
       scriptId,
       scenes: page.map(toScene),
       nextCursor:
         rows.length > limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
+      /**
+       * Everything the UI needs to say WHAT it is showing and whether to
+       * believe it. Staleness is a COMPARISON reported here rather than an
+       * assumption made in the client — the lesson from a PARSER_VERSION that
+       * never moved and therefore asserted freshness it did not have.
+       */
+      metadataSummary: {
+        exists: (summary?.generated ?? 0) > 0,
+        scenesWithMetadata: summary?.generated ?? 0,
+        scenesTotal: summary?.total ?? 0,
+        /** null is UNKNOWN cost, never zero. See ProviderResult.costUsd. */
+        costUsd: summary?.cost === null || summary?.cost === undefined ? null : Number(summary.cost),
+        providers: summary?.providers ?? [],
+        promptVersions,
+        parserVersions,
+        currentPromptVersion: PROMPT_VERSION,
+        currentParserVersion: currentParser,
+        /** Generated by a prompt that is no longer the one we run. */
+        stalePrompt: promptVersions.some((v) => v !== PROMPT_VERSION),
+        /**
+         * Generated against a parse that has since changed. A re-parse can move
+         * boundaries, so this metadata may describe a scene that no longer says
+         * what it said. Reported, not resolved.
+         */
+        staleParser:
+          currentParser !== null && parserVersions.some((v) => v !== currentParser),
+        /** A FAKE run must never be mistaken for a real one, anywhere. */
+        anyFake: (summary?.providers ?? []).includes('fake'),
+      },
     };
+  }));
+
+  /**
+   * POST /v1/scripts/:id/analyse -> 202 with the job.
+   *
+   * Synchronous today: a 112-scene script is ~14 calls and under a minute, and
+   * the response returns when the work is done. GET polls for a client that
+   * disconnects. BullMQ when concurrency is real, not before.
+   */
+  app.post('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const force = (request.query as { force?: string }).force === 'true';
+    const providerName = defaultProviderName();
+
+    try {
+      const job = await analyseScript(tx, {
+        orgId: (request.headers['x-org-id'] as string), scriptId, providerName, force,
+      });
+      return reply.code(202).send({ job });
+    } catch (error) {
+      if (error instanceof AlreadyAnalysed) {
+        // 409, WITH the cost of the run that already happened, so a UI can say
+        // "this exists and cost $x" instead of spending again to find out.
+        return reply.code(409).send({
+          error: 'already analysed',
+          costUsd: error.costUsd,
+          detail:
+            'This script already has metadata. Re-generating spends money again — ' +
+            'pass ?force=true to do it deliberately.',
+        });
+      }
+      if (error instanceof ProviderUnavailableError) {
+        return reply.code(503).send({ error: 'provider unavailable', detail: error.message });
+      }
+      throw error;
+    }
+  }));
+
+  /** GET /v1/scripts/:id/analyse — poll. In-memory, so null after a restart. */
+  app.get('/v1/scripts/:id/analyse', orgRoute(async ({ request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const job = jobFor(scriptId);
+    if (job === null) return reply.code(404).send({ error: 'no job for this script' });
+    return { job };
   }));
 }
 
@@ -508,9 +650,17 @@ function toScene(s: SceneRow) {
     characters: s.characters ?? [],
     body: s.body,
     bodyElements: s.body_elements ?? [],
-    // Null for every scene today. Nothing has analysed anything.
+    // Kept for the card, which reads only the mood. The panel reads `metadata`.
     moodTag: s.mood_tag,
     moodLabel: s.mood_label,
+    /**
+     * The whole generated row, or NULL where nothing has been generated.
+     *
+     * Null is a STATE the UI renders ("not analysed"), never an absence it
+     * quietly skips — the same reason the mood chip shows a visible hole
+     * rather than nothing at all.
+     */
+    metadata: s.metadata ?? null,
   };
 }
 
@@ -595,6 +745,8 @@ interface SceneRow {
   location_parts: string[] | null;
   body: string;
   body_elements: { type: string; text: string }[] | null;
+  /** The whole generated row, or null where nothing has been generated. */
+  metadata: Record<string, unknown> | null;
   characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];
   mood_tag: string | null;
   mood_label: string | null;

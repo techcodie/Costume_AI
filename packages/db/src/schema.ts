@@ -533,6 +533,21 @@ export const sceneAnalyses = pgTable('scene_analyses', {
 
   // ── extractionSchema, field for field ──
   /** present_characters — the DELTA only: physically present and NOT in the parser's roster. */
+  /**
+   * ⚠ STORED BUT NOT DISPLAYED, AND MEASURED TO BE UNRELIABLE.
+   *
+   * Non-speaking presence is PARKED — see docs/parser-design.md §7 for the
+   * evidence. Four prompt approaches measured against 17 hand-audited delta
+   * characters: best recall ~16%, and every lever that raised recall bought
+   * invented characters. The deterministic compose idea was measured before
+   * being built and ceilings at 47% on real scripts, because a screenplay
+   * capitalises a name on FIRST APPEARANCE ONLY.
+   *
+   * The model's answer is written here anyway — storing it costs nothing, and
+   * a stronger model later needs something to compare against. NOTHING
+   * RENDERS IT. Silent presence ships as a manual affordance: the costume
+   * director adds the character.
+   */
   presentCharacters: text('present_characters').array().notNull().default(sql`'{}'::text[]`),
   backgroundCount: integer('background_count').notNull().default(0),
   settingType: text('setting_type'),
@@ -574,6 +589,17 @@ export const sceneAnalyses = pgTable('scene_analyses', {
    */
   isCurrent: boolean('is_current').notNull().default(true),
   status: text('status').notNull().default('ok'),
+  /**
+   * The PARSER version the scene had when this was generated.
+   *
+   * A re-parse can move boundaries, and metadata then describes a scene id
+   * whose content has changed. Nothing else in this row would say so. NULL
+   * means UNKNOWN — written before this column existed — which is NOT the
+   * same as current and must never be back-filled to today's value. See
+   * migration 0007.
+   */
+  parserVersion: text('parser_version'),
+  /** Exposed to the API as `generated_at`. */
   createdAt,
 }, (t) => [
   index('scene_analyses_org_idx').on(t.orgId),
