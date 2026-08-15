@@ -48,6 +48,28 @@ export function SceneStudio({
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>(initialDrafts);
   const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
+
+  /**
+   * Has React attached its handlers yet?
+   *
+   * THIS EXISTS BECAUSE THE FILE INPUT IS A LIE UNTIL IT DOES. The input is
+   * server-rendered, so it is in the DOM and selectable immediately — but
+   * setting a file on it dispatches a `change` event, and before hydration
+   * there is no `onChange` listening. The event fires into nothing. The page
+   * then sits in EMPTY forever, and the symptom is not a slow upload but an
+   * upload that never happened: `scene-count` NEVER APPEARS, timing out at
+   * whatever ceiling the caller set.
+   *
+   * That intermittent cost four sightings across local runs and CI before it
+   * was diagnosed, precisely because "never appears" reads like a slow parse
+   * and invites a longer timeout, which cannot help.
+   *
+   * A test asserting on `data-hydrated` is asserting the real precondition
+   * rather than sleeping and hoping. It is exported to the DOM rather than kept
+   * internal so the check is available without reaching into React.
+   */
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -207,7 +229,7 @@ export function SceneStudio({
   }, [send]);
 
   return (
-    <div className="studio">
+    <div className="studio" data-hydrated={hydrated ? 'true' : 'false'}>
       <section className="generator" data-testid="generator">
         {phase === 'uploading' || phase === 'parsing' ? (
           <div className="generator__progress" aria-hidden="true" />

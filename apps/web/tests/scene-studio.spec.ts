@@ -19,8 +19,28 @@ import {
   OWNER_URL,
 } from './fixtures';
 
-/** The real flow: pick a file, and everything else follows from the app. */
+/**
+ * The real flow: pick a file, and everything else follows from the app.
+ *
+ * WAITS FOR HYDRATION FIRST, AND THAT IS THE WHOLE POINT OF THE HELPER.
+ *
+ * The file input is server-rendered, so Playwright can select it and set a file
+ * on it the instant `goto` resolves. Setting a file dispatches a `change`
+ * event — and before React hydrates there is no `onChange` attached, so the
+ * event fires into nothing. The page sits in EMPTY forever and `scene-count`
+ * NEVER APPEARS. Not late: never.
+ *
+ * That signature is what made it hard. "Never appears" reads like a slow parse,
+ * which invites a longer timeout, which cannot possibly help. It cost four
+ * sightings — one local, two in CI on one run, one earlier — and three
+ * re-runs that each concluded "did not reproduce".
+ *
+ * Every upload in this file goes through here. A raw `setInputFiles` is a
+ * race, and a test asserting it is guarded elsewhere in the file is a test
+ * that can go stale.
+ */
 async function upload(page: Page, fixture: string): Promise<void> {
+  await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
 }
 
@@ -236,9 +256,7 @@ test.describe('warnings reach the screen', () => {
     const org = await seedOrg('supers');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles(
-      '[data-testid="file-input"]', fixturePath('text-supers-at-cue-margin.txt'),
-    );
+    await upload(page, 'text-supers-at-cue-margin.txt');
     await expect(page.getByTestId('scene-card').first()).toBeVisible();
 
     // Scene 2 carries the name plate, the shopfront sign and the silent cue.
@@ -324,7 +342,7 @@ test.describe('warnings reach the screen', () => {
     const org = await seedOrg('info');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-watermarked.pdf'));
+    await upload(page, 'pdf-watermarked.pdf');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('warning-strip')).toHaveCount(0);
   });
@@ -338,7 +356,7 @@ test.describe('OMITTED', () => {
     const org = await seedOrg('omitted');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-shooting-script.pdf'));
+    await upload(page, 'pdf-shooting-script.pdf');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
 
     // THE STRIP IS VIRTUALISED, so the omitted card is not in the DOM until it
@@ -440,7 +458,7 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('panel');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await upload(page, 'pdf-standard.pdf');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
   });
 
@@ -488,7 +506,7 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('voiceonly');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-vo-os.txt'));
+    await upload(page, 'text-vo-os.txt');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
 
     const strip = page.getByTestId('scene-strip');
@@ -546,7 +564,7 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('intercut');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-intercut.txt'));
+    await upload(page, 'text-intercut.txt');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
 
     const intercut = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
@@ -568,7 +586,7 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('montage');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-montage.txt'));
+    await upload(page, 'text-montage.txt');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
 
     const kinded = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
@@ -652,14 +670,14 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await upload(page, 'pdf-standard.pdf');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
     const first = await expectation('pdf-standard');
     await expect(page.getByTestId('scene-count')).toHaveText(`${first.scenes.length} scenes`);
     const firstName = await page.getByTestId('current-draft').innerText();
 
     // Draft two, into the SAME project.
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-numbered.pdf'));
+    await upload(page, 'pdf-numbered.pdf');
     await expect(page.getByTestId('current-draft')).not.toHaveText(firstName, { timeout: 60_000 });
     const second = await expectation('pdf-numbered');
     await expect(page.getByTestId('scene-count')).toHaveText(`${second.scenes.length} scenes`);
@@ -679,7 +697,7 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await page.goto('/scene');
 
     for (const fixture of ['pdf-standard.pdf', 'pdf-numbered.pdf', 'pdf-shooting-script.pdf']) {
-      await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
+      await upload(page, fixture);
       await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId('current-draft')).toContainText(fixture, { timeout: 60_000 });
 
@@ -697,11 +715,11 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await upload(page, 'pdf-standard.pdf');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
     const firstCount = await page.getByTestId('scene-count').innerText();
 
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-numbered.pdf'));
+    await upload(page, 'pdf-numbered.pdf');
     await expect(page.getByTestId('draft-select')).toBeVisible({ timeout: 60_000 });
     expect(await page.getByTestId('scene-count').innerText()).not.toBe(firstCount);
 
@@ -729,7 +747,7 @@ test.describe('a breakdown that predates the current parser', () => {
     const org = await seedOrg('stale');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await upload(page, 'pdf-standard.pdf');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
 
     // A fresh parse says nothing.
@@ -784,5 +802,60 @@ test.describe('a breakdown that predates the current parser', () => {
     } finally {
       await check.end({ timeout: 5 });
     }
+  });
+});
+
+test.describe('the hydration race, pinned', () => {
+  /**
+   * PROOF OF MECHANISM, because the race itself will not reproduce on demand.
+   *
+   * It appeared four times — once locally, twice in one CI run, once earlier —
+   * and never on a warm laptop, because hydration there completes in
+   * milliseconds. Re-running proved only that it is rare. This test makes the
+   * mechanism deterministic instead: DELAY the JavaScript, set a file, and
+   * observe that the app does nothing at all.
+   *
+   * The value is the signature. A `change` event fired before React attaches
+   * its handler is not slow, it is LOST — the page stays in EMPTY and
+   * `scene-count` never appears. That reads like a slow parse and invites a
+   * longer timeout, which cannot help, which is why it survived three
+   * investigations.
+   */
+  test('a file set BEFORE hydration is silently ignored — the whole bug', async ({ page, context }) => {
+    const org = await seedOrg('hydration');
+    await useSession(context, org);
+
+    // Hold the client bundle back so the race is certain rather than lucky.
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route('**/_next/static/chunks/**', async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await page.goto('/scene', { waitUntil: 'commit' });
+    // The input EXISTS — it is server-rendered. That is exactly the trap.
+    await expect(page.locator('[data-testid="file-input"]')).toBeAttached();
+    await expect(page.locator('[data-hydrated="true"]')).toHaveCount(0);
+
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+
+    // Nothing happens. Not slowly — at all.
+    await page.waitForTimeout(1_000);
+    await expect(page.getByTestId('scene-count')).toHaveCount(0);
+
+    release();
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    // Still nothing: the event was lost, not queued. Hydrating later does not
+    // deliver it, which is why the page sat in EMPTY until the 60s ceiling.
+    await page.waitForTimeout(1_000);
+    await expect(page.getByTestId('scene-count')).toHaveCount(0);
+
+    // And the guarded helper works on the same page. A DIFFERENT fixture,
+    // because re-setting the identical file leaves the input's value unchanged
+    // and fires no `change` at all — a second way to lose an upload, and one
+    // worth not confusing with the first.
+    await upload(page, 'pdf-shooting-script.pdf');
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
   });
 });

@@ -319,6 +319,23 @@ confidently wrong about where to look, and a reader trusts it.
   the parse — a physical page count, for instance. Those get authored, and the
   fixture's notes have to say which kind of change is being made.
 
+### Persist the whole artefact, not the summary
+
+**The question you will want to ask of a run is by definition the one you had
+not thought of when you wrote the results out.**
+
+Twenty paid eval runs were scored, reported and written to disk as scores plus
+two arrays per scene. Then a single hand-inspected response showed the model
+returning `present_characters: []` while writing *"Edie is dressed for outdoor
+activity…"* into `costume_brief` — it had found the character and filed her in
+the wrong field. Turning that one observation into a rate should have been free
+and cost **$0.0034 to re-buy**, because the field that turned out to be
+diagnostic had been discarded at write time.
+
+Same family as the denominator hazard below: **a measurement that destroyed the
+evidence it was measuring.** Storage is a few hundred KB per run; re-running is
+money, time, and — on a non-deterministic model — a different sample.
+
 ### The denominator hazard: three bugs that were one bug
 
 **In every case the numerator was honest and the denominator was wrong.** Each

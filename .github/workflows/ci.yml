@@ -111,6 +111,44 @@ jobs:
       # failure is the point: a green run with the isolation suites stood down
       # would be worse than a red one.
       - run: pnpm test
+
+      # ── CAPTURE, DON'T REPRODUCE ────────────────────────────────────────
+      #
+      # An intermittent failure that is re-run rather than recorded costs a CI
+      # run and teaches nothing. This one took four sightings and three
+      # "did not reproduce" re-runs before it was diagnosed, and the diagnosis
+      # came from reading code rather than from any of those runs.
+      #
+      # Playwright already writes a trace on failure (trace: 'retain-on-failure')
+      # and CI was throwing it away. `if: failure()` so a green run uploads
+      # nothing; the trace shows exactly what the page was doing at the moment
+      # of the timeout, which is the one thing a re-run cannot tell you.
+      - name: Upload Playwright traces (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: |
+            apps/web/test-results/**
+            apps/web/playwright-report/**
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # Sighting #1 of the same intermittent was in the API suite and was never
+      # captured at all — the run was green by the time anyone looked. vitest
+      # writes no trace, so the junit report plus any server output is what
+      # there is; it is still more than nothing.
+      - name: Upload API test output (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-test-output
+          path: |
+            apps/api/test-results/**
+            apps/api/*.log
+          retention-days: 14
+          if-no-files-found: ignore
+
       - run: pnpm corpus
       - run: pnpm corpus:lint
       - run: pnpm corpus:mutate
