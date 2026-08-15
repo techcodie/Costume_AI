@@ -31,9 +31,15 @@ import {
  * NEVER APPEARS. Not late: never.
  *
  * That signature is what made it hard. "Never appears" reads like a slow parse,
- * which invites a longer timeout, which cannot possibly help. It cost four
- * sightings — one local, two in CI on one run, one earlier — and three
- * re-runs that each concluded "did not reproduce".
+ * which invites a longer timeout, which cannot possibly help. It cost THREE
+ * sightings — one local, two in one CI run — and three re-runs that each
+ * concluded "did not reproduce".
+ *
+ * A FOURTH sighting, in @costume/api under concurrent turbo, was tracked with
+ * these and is NOT explained by this fix: that suite has no browser and no
+ * hydration. It remains open. See docs/parser-design.md §3 — a fix that
+ * absorbs an unrelated symptom is how a bug goes quiet instead of getting
+ * fixed.
  *
  * Every upload in this file goes through here. A raw `setInputFiles` is a
  * race, and a test asserting it is guarded elsewhere in the file is a test

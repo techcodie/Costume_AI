@@ -252,6 +252,53 @@ the server"*, not *"the ports are different"* — because the second is a
 proxy for the first that holds right up until it doesn't, and it goes green
 either way.
 
+### Two intermittents, and only one of them is explained
+
+Four sightings were tracked together as one intermittent. **They are not one
+intermittent, and merging them nearly closed a live bug.**
+
+| | sightings | status |
+|---|---|---|
+| **web hydration race** | 3 — one local, two in one CI run | **CAUSE FOUND.** Fixed structurally, pinned by a route-interception test that holds the client bundle and proves the event is lost rather than delayed |
+| **api intermittent** | 1, under concurrent turbo | **UNEXPLAINED.** Never captured; the run was green by the time anyone looked |
+
+The API suite has no browser and no hydration, so the fix that resolved the
+other three **cannot** be its cause. Keeping them in one table would have let a
+convincing explanation for the majority silently absorb the minority — which is
+how a bug goes quiet instead of getting fixed, and is the same shape as a guard
+that stops applying without announcing it.
+
+What is in place for the next occurrence: CI now uploads test output as an
+artifact on failure for both suites, so sighting #2 of the API intermittent will
+be a recording rather than another "did not reproduce".
+
+### A test that passes for an unrelated reason is not a passing test
+
+**It is an unexamined one.** The single upload test in the e2e suite that never
+flaked was guarded by a visibility assertion its author wrote for a completely
+different purpose — checking that the EMPTY state renders. That assertion
+happens to wait for React to hydrate, so the upload that followed it worked.
+Twenty other uploads had no such line, and **which tests flaked was decided by
+authorship habit rather than by design.**
+
+The bug underneath: the file input is server-rendered, so it is in the DOM and
+selectable before React attaches anything. Setting a file dispatches a `change`
+event with no listener, and the event is LOST rather than queued — hydrating
+afterwards does not deliver it. The symptom is not a slow upload but one that
+never happened, which reads like a slow parse and invites a longer timeout that
+cannot help.
+
+**The fix is that the application declares its own readiness and the test
+observes it.** `data-hydrated` is set from an effect; the upload helper waits
+for it. A test must never infer interactivity from the DOM being present,
+because for a server-rendered app the DOM is present first and interactivity
+arrives later.
+
+A second mechanism, recorded because it will otherwise cost someone an
+afternoon: **re-setting an identical file leaves the input's value unchanged
+and fires no `change` event at all.** Two different ways to lose an upload,
+with the same symptom.
+
 The eighths bug is the same hazard in a fourth guise: making the fixtures
 paginate faithfully moved where page boundaries fell, and a measurement that
 had been correct on uniformly full pages started billing inter-page margin to
