@@ -891,6 +891,32 @@ CONTENT, and content goes wherever someone found it convenient. So:
    character's age inside a redacted description. Proved by diffing two parses,
    because reading is how you miss one.
 
+### The dictionary filter was the right call and the wrong stopping point
+
+Step 3 above took 310 flagged files down to 6, which is what made the audit
+readable at all. It is also what hid two more findings, both ordinary English
+words belonging to characters in 5 and 9 scenes: a quoted brief in this file
+naming a real character in a real city, and three real names in commit-message
+bodies describing what those briefs said.
+
+**A precision tool was applied to a recall problem.** Filtering noise is how you
+get a list a human will actually read; it is not how you decide you are done.
+The correct shape is what happened in the end — filter hard for the first pass,
+then widen and triage the survivors by hand, because at that point there are few
+enough to look at.
+
+What caught them was not a cleverer filter. It was running the verification
+**against a fresh clone of the rewritten history rather than against the
+checkout**, which reported two survivors and named them. A rewrite that is only
+checked at the tip has not been checked.
+
+Second consequence, worth knowing before it surprises somebody: the commit that
+made the second round of redactions **disappeared**. `--replace-text` applied the
+same substitution to its parent, the two trees became identical, and filter-repo
+pruned the now-empty commit. That is correct behaviour and the content is right,
+but the reasoning would have been lost with it — which is why it is written here
+instead of only in a commit message.
+
 ### And the fixture that was fine
 
 `text-supers-at-cue-margin.txt` shares one five-word run with a real script:
