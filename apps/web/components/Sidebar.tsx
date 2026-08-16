@@ -1,7 +1,7 @@
 /**
- * Navigation. Twelve items visible, one of them real.
+ * Navigation. Thirteen items visible, one of them real.
  *
- * Keeping the unbuilt eleven visible is deliberate: a costume director seeing
+ * Keeping the unbuilt twelve visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
  * like a one-trick parser. But a visible item must never be a dead link — one
  * click into a broken page and the working part stops being trusted.
@@ -17,8 +17,8 @@
  *      real data behind a locked door.
  *
  *   2. The six workspace tabs — Students, Marketplace, Movie Merch, Graphic
- *      Designers, Budget Calc, Designer. Twelve disabled items read as a
- *      roadmap; eighteen read as vapourware.
+ *      Designers, Budget Calc, Designer. Thirteen disabled items read as a
+ *      roadmap; nineteen read as vapourware.
  *
  *   3. The AI PIPELINE panel: "Scene → characters → emotions → garments →
  *      budget → tailors. Six steps, fully automated." One step works. That is
