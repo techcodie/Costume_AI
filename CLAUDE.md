@@ -107,25 +107,11 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
 **Nobody commits to `main` directly any more, including Ritik.** Every piece of work gets a branch off `main` named `<area>/<short-description>` — `web/characters-page`, `parser/super-demotion`, `docs/second-dev-onboarding` — pushed to the fork and opened as a pull request into `main`. CI must be green on the PR head before merge, and a PR that touches a shared surface (`apps/web/lib/tokens.ts`, `apps/web/globals.css`, `apps/web/components/`, anything under `packages/`) needs Ritik's review specifically; a PR confined to one unbuilt page does not, though it still needs green CI. Squash-merge, keep the branch name in the commit subject's scope, and delete the branch after merge. This convention exists because straight-to-`main` worked for one person and silently stops working for two: the first time two people push unrelated work to the same branch, the loser of the race discovers it as a conflict in something they never touched.
 
-### Branch protection — settings for Ritik to click
+### Branch protection
 
-Claude does not change GitHub settings. On **github.com/techcodie/Costume_AI → Settings → Branches → Add branch ruleset** (or *Add rule* on the classic UI), targeting `main`:
+**`docs/repo-setup.md` is the single source for this** — the ruleset to click, both CI job names to select, why an unselected check is only advisory, and squash-only merges. It lives there rather than here because a collaborator needs to be able to grep for it without reading an agent instruction file, and two copies of a settings table drift.
 
-| Setting | Value | Why |
-|---|---|---|
-| Require a pull request before merging | ✅ on | The whole point. |
-| Required approvals | **1** | Two people; anything higher deadlocks. |
-| Dismiss stale approvals when new commits are pushed | ✅ on | An approval of a diff that no longer exists is not an approval. |
-| Require status checks to pass | ✅ on | Then select **both** `ci.yml` jobs by name — `full install` and `slim install (no optional deps)`. An unselected check is advisory only, and the slim job is the one that catches a missing optional dependency. |
-| Require branches to be up to date before merging | ✅ on | Stops "green on stale base" merges. |
-| Require conversation resolution before merging | ✅ on | Cheap; stops review comments being merged past. |
-| Block force pushes | ✅ on | |
-| Restrict deletions | ✅ on | |
-| Require linear history | ✅ on | Matches squash-merge. |
-| Include administrators / *Do not allow bypassing* | ✅ on | Optional, and the one worth thinking about — with it on, the rules apply to you too, which is the point of writing them down. |
-| Allow squash merging only | Settings → General → Pull Requests: squash ✅, merge commit ❌, rebase ❌ | One convention, not three. |
-
-Leave "Require signed commits" off unless both machines already have signing configured; it fails confusingly and is not what this is protecting against.
+Claude does not change GitHub settings; a person clicks them.
 
 ---
 
@@ -142,7 +128,8 @@ packages/
 design/                   The approved HTML prototype, committed unchanged. See design/README.md.
 docs/
   architecture.md         Full system design + build plan
-  parser-design.md        Methods, scars, and what is parked and why. §3 §4 §7 §9 are load-bearing.
+  parser-design.md        Methods, scars, and what is parked and why. §3 §4 §7 §9 §11 are load-bearing.
+  repo-setup.md           Branches, PRs, and the branch-protection settings. Read before your first PR.
 scripts/
   dev.mts                 `pnpm dev` — cold machine to scene cards, one command
   seed.mts, moods.mts, label-moods.mts
