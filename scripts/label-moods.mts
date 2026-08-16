@@ -3,7 +3,7 @@
  *
  *   pnpm label-moods                    20 declined scenes, random order
  *   pnpm label-moods --count 30
- *   pnpm label-moods --script SCRIPT-A
+ *   pnpm label-moods --script <name>
  *   pnpm label-moods --assigned         the other subset, as a control
  *   pnpm label-moods --report           re-print the analysis, ask nothing
  *
@@ -40,19 +40,16 @@
  * review because it looks like evidence. Model answers are joined back in only
  * when the report is computed, after every answer is on disk.
  *
- * Answers are appended to scripts/.mood-review.jsonl (gitignored) so an
+ * Answers are appended to .local/mood-review.jsonl (gitignored) so an
  * interrupted session is not lost and a second session adds to the first.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import postgres from 'postgres';
-import { MOOD_TAGS, type MoodTag } from '@costume/llm';
+import { MOOD_TAGS, localPath, type MoodTag } from '@costume/llm';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ANSWERS = path.join(HERE, '.mood-review.jsonl');
+const ANSWERS = localPath('mood-review.jsonl');
 const PORT = process.env['POSTGRES_PORT'] ?? '5432';
 const URL = process.env['DATABASE_URL'] ?? `postgres://costume:costume@localhost:${PORT}/costume`;
 
@@ -121,7 +118,7 @@ const USAGE = `pnpm label-moods [options]
   --assigned      review scenes the model DID label, as a control
   --report        re-print the analysis over existing answers, ask nothing
 
-Answers append to scripts/.mood-review.jsonl. Re-running skips scenes you
+Answers append to .local/mood-review.jsonl. Re-running skips scenes you
 have already answered.`;
 
 interface SceneRow {
@@ -278,7 +275,7 @@ async function main(): Promise<number> {
     }
     rl.close();
 
-    process.stdout.write(`\n${answered} answer(s) recorded to scripts/.mood-review.jsonl\n`);
+    process.stdout.write(`\n${answered} answer(s) recorded to .local/mood-review.jsonl\n`);
     await report(sql);
     return 0;
   } finally {

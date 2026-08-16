@@ -13,6 +13,52 @@ this*, below.
 
 ---
 
+## READ THIS FIRST: the design's central claim about how this works is wrong
+
+The prototype's Scene Generator says the AI *"builds the scene-by-scene breakdown
+automatically."* Its sidebar panel says *"Scene → characters → emotions →
+garments → budget → tailors. Six steps, fully automated."*
+
+**It does not, and it must not.**
+
+A deterministic parser finds the scenes. It finds scene boundaries, scene
+numbers, page ranges, eighths, and the speaking-character roster — with margin
+rules, format profiling and a test corpus behind it. **No model is consulted for
+any of that, ever.** The LLM is asked for two things only: a mood tag and a
+costume brief, on a scene the parser has already found and bounded.
+
+This is the governing rule of the whole project, stated in `CLAUDE.md` as *"the
+parser is the product, the LLM is a garnish."* The reason is not architectural
+taste:
+
+> A costume director who finds one missing scene stops trusting the tool
+> permanently.
+
+A parser that misses a scene is a bug you fix once. A model that misses a scene
+is a tool nobody can ever rely on, because there is no version of "the AI reads
+your script" that comes with a guarantee. The deterministic pipeline is the
+product's entire claim to being trustworthy, and the prototype gives that credit
+away in a sentence.
+
+**Why this is a trap and not just an inaccuracy.** Everything else on this page
+is ordinary drift — a fabricated count, a stock photo, a missing error state.
+You see those and fix them. This one is different: it does not look like a bug,
+it looks like a product description. Build a screen that presents the breakdown
+as AI-generated and you have not merely mislabelled it — you have established
+that the AI is what finds scenes, and the next feature that needs scene-level
+data will reasonably be pointed at the model too. The claim licences the
+architecture. That is how a garnish becomes the product.
+
+So: **never label deterministic parser output as AI-generated, on any screen.**
+Where a page shows both, say which is which. `apps/web/components/ScenePanel.tsx`
+already does this — model-written text carries a provenance line naming the
+provider, model and date, and parser output does not, because it does not need
+one.
+
+The other six departures below are the ordinary kind.
+
+---
+
 ## What each file is
 
 | File | Size | What it is |
@@ -122,9 +168,11 @@ run the stack without Ritik's API key.
 
 ## Where the built app already departs from this
 
-The prototype was approved as a *direction*, not as a spec. Seven departures are
-already in `apps/web`, each for a stated reason. Read these before assuming the
-design is the contract — the reasons generalise to the pages you build.
+The prototype was approved as a *direction*, not as a spec. Six further
+departures are already in `apps/web`, each for a stated reason. Read these before
+assuming the design is the contract — the reasons generalise to the pages you
+build. (The seventh, and the only one that is a trap rather than drift, is at the
+top of this file.)
 
 1. **The sidebar counts are gone.** The design shows `Projects 12`,
    `Production Houses 7`, `Tailor Network 24`, `Moodboards 3`,
@@ -136,25 +184,20 @@ design is the contract — the reasons generalise to the pages you build.
 
 3. **The "AI Pipeline" panel is gone.** It read: *"Scene → characters →
    emotions → garments → budget → tailors. Six steps, fully automated."* One of
-   those six exists.
+   those six exists. (This is the same over-claim as the one at the top of this
+   file; it was cut for that reason, not merely for the count.)
 
-4. **The Scene Generator is not AI.** The design says the AI "builds the
-   scene-by-scene breakdown automatically". It does not. A deterministic parser
-   finds scenes, scene numbers, page ranges and speaking characters; the model
-   is only ever asked for mood and costume brief. This is the repo's governing
-   rule, in `CLAUDE.md`, and it is not negotiable in a page you build either.
-
-5. **The scene card lost its photograph.** 134 of the design's 178px card was a
+4. **The scene card lost its photograph.** 134 of the design's 178px card was a
    stock photo. It carried no information and looked like it did. See
    `apps/web/components/SceneCard.tsx`.
 
-6. **The design has no error, warning or empty state.** Zero occurrences of
+5. **The design has no error, warning or empty state.** Zero occurrences of
    "error", "failed", "retry", "warning" or "confidence" across 612 KB. The
    built app has `ParseErrorPanel`, `ProfileStrip` and `StaleBanner` because
    refusing to guess is a feature the customer pays for, and it does not look
    like one unless it says so. **Any page you build needs these three states.**
 
-7. **Mood is a closed set of seven and can be declined.** The design shows free
+6. **Mood is a closed set of seven and can be declined.** The design shows free
    adjectives (*"Focused · authoritative · leading discussion"*). Real mood is
    one of seven tags, or explicitly declined — on real scripts the model declines
    about a quarter of scenes, and that is displayed as a visible hole, not as a

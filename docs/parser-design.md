@@ -843,3 +843,60 @@ consistent, structured amount — here two scenes off by exactly a quarter page,
 both spanning page breaks — is describing a systematic fault, not drift. Drift
 is scattered and unpatterned. **Look at the shape of the disagreement before
 deciding which side is wrong.**
+
+---
+
+## 11. NDA material leaks through OUTPUT, not through inputs
+
+Found 2026-08-17, before a second developer cloned the repo. `.gitignore` was
+correct and had always been correct: `test/real/`, `eval/real/`,
+`eval/real-labels/` all closed, nothing under them tracked, no key anywhere in
+34 commits. **Seven tracked files still carried material from client
+screenplays, and one carried it into a scored artefact.**
+
+Every one of them arrived the same way: not by copying a script in, but by
+writing something *derived from* a script out — a model prediction persisted as
+an eval result, a real cue pasted into a unit test to reproduce a bug, a real
+name used as an example in a doc comment.
+
+**The rule.** An ignore rule protects a PATH. NDA material escapes through
+CONTENT, and content goes wherever someone found it convenient. So:
+
+> Audit the index and the history for the material itself. Auditing
+> `.gitignore` tells you only that the front door is shut.
+
+### The method, because it is reusable
+
+1. **Ground truth from the parse, not from memory.** The cast roster came out of
+   the `characters` table and the prose out of `scenes.body` — the real thing,
+   not a list of names somebody typed. A hand-written list of what to grep for
+   is a list of what you already remembered.
+2. **Six-word shingles, not keywords.** Keyword search on names finds names.
+   Shared runs of six words find *prose*, which is how the worst of it was
+   sitting there: a unit test reproducing a real scene beat almost verbatim.
+3. **Separate proper nouns from words.** The first pass flagged 310 files, all
+   noise: cues like `HAND`, `ALL` and `MAN` are ordinary English. Filtering the
+   roster against the system dictionary, and keeping dictionary words only when
+   the character appears in 15+ scenes, took 310 to 6.
+4. **Case-insensitively.** The first name pass matched `canonical_name`, which
+   is upper case, and therefore missed a line reading
+   `"Vesna glances at the driver's name plate"` in a tracked test — prose being
+   quieter than a cue is exactly why it survives an audit.
+5. **Commit messages are content too.** Seven messages named a client script; a
+   `--replace-text` sweep that only rewrites blobs leaves every one of them.
+6. **Verify the redaction moved no measurement.** The one scored file was a
+   recorded run. Redaction was constrained to prove it: same entry count, same
+   ids in the same order, every non-list field byte-identical, every list the
+   same length, and the multiset of numbers differing by exactly one token — a
+   character's age inside a redacted description. Proved by diffing two parses,
+   because reading is how you miss one.
+
+### And the fixture that was fine
+
+`text-supers-at-cue-margin.txt` shares one five-word run with a real script:
+`In a corner of the screen`. Everything identifying — names, date, location,
+dialogue — is original. **It was left alone**, and `test/corpus/expected/` was
+not touched by any of this. A generic stage direction is not NDA material, and
+the fixture is the anonymisation working exactly as intended. Redacting it would
+have meant editing an expectation to fix a problem that did not exist, which is
+the one move this repo does not make.

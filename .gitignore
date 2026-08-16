@@ -100,11 +100,20 @@ packages/llm/test/eval/real/*
 packages/llm/test/eval/real-labels/*
 !packages/llm/test/eval/real-labels/.gitkeep
 
-# Spend ledger. Records THIS MACHINE's API spending against a small budget —
-# a local fact, not project configuration. Append-only; see packages/llm/src/spend.ts.
-packages/llm/.spend-ledger.jsonl
-
-# Blind mood review answers. THIS MACHINE's reviewer judgements, not project
-# configuration — and deliberately not committed, because a reviewer who can
-# see previous answers in a diff is no longer blind. See scripts/label-moods.mts.
-scripts/.mood-review.jsonl
+# ---------------------------------------------------------------------------
+# .local/ — EVERYTHING THIS MACHINE PRODUCES. Ignored whole, no exceptions.
+#
+# The spend ledger and the blind mood-review answers used to be ignored here by
+# exact name, one line each, and both lines were correct. What they could not
+# cover is the file that does not exist yet: the next local artefact gets a
+# different name, no rule matches, and `git add -A` takes it. That is not
+# hypothetical — design/uploads/ was exactly this hole, and a planted decoy is
+# the only reason anybody saw it.
+#
+# So the unit of protection is the DIRECTORY. Anything written to .local/ is
+# safe because of WHERE it is, not because somebody remembered a line here.
+# See packages/llm/src/local-dir.ts; write through localPath().
+#
+# NEVER add a negation below this line.
+# ---------------------------------------------------------------------------
+.local/

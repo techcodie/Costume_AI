@@ -4,7 +4,7 @@
  *   pnpm moods                       every script, counts only
  *   pnpm moods --declined            the scenes the model declined
  *   pnpm moods --assigned            the scenes it gave a mood
- *   pnpm moods --script SCRIPT-A       filter by filename or id, substring match
+ *   pnpm moods --script <name>       filter by filename or id, substring match
  *   pnpm moods --full                include the scene body, for reading
  *
  * ── WHY THIS EXISTS ──
