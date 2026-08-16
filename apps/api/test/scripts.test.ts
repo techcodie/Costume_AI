@@ -680,9 +680,7 @@ describe('re-parse: one script, many parses', () => {
         select id, fingerprint from scenes where script_id = ${scriptId}::uuid
         order by order_key limit 1`;
       await owner`
-        update scenes set user_overrides = ${owner.json({ title: 'Hand-corrected' } as never)},
-                          status = 'approved'
-        where id = ${scene?.id ?? ''}::uuid`;
+        update scenes set status = 'approved' where id = ${scene?.id ?? ''}::uuid`;
 
       const reparsed = await app.inject({
         method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`,
@@ -691,12 +689,14 @@ describe('re-parse: one script, many parses', () => {
       expect(reparsed.statusCode).toBe(200);
       // The file did not change, so every scene matches on fingerprint.
       expect(reparsed.json().matched.byFingerprint).toBeGreaterThan(0);
-      expect(reparsed.json().overridesCarried).toBe(1);
+      expect(reparsed.json().approvalsCarried).toBe(1);
 
-      const [after] = await owner<{ user_overrides: Record<string, unknown>; status: string }[]>`
-        select user_overrides, status from scenes
+      // `user_overrides` was the mutation-shaped edit mechanism and was dropped
+      // in migration 0010. Edits are operations now and replay themselves onto
+      // the new parse; what still has to survive here is the APPROVAL.
+      const [after] = await owner<{ status: string }[]>`
+        select status from scenes
         where script_id = ${scriptId}::uuid and fingerprint = ${scene?.fingerprint ?? ''}`;
-      expect(after?.user_overrides).toEqual({ title: 'Hand-corrected' });
       expect(after?.status, 'an approved scene reverted to draft on re-parse').toBe('approved');
     } finally {
       await owner.end({ timeout: 5 });

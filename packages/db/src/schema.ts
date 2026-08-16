@@ -222,10 +222,12 @@ export const scenes = pgTable('scenes', {
    * Scene.fingerprint — hash of normalised slug + normalised body.
    *
    * THE JOIN KEY FOR REVISION DIFFING, and the reason a production keeps using
-   * the tool past draft two. When draft 4 arrives, `user_overrides` is
-   * reattached by: fingerprint, then (slug_fingerprint, slug_occurrence), then
-   * position. `scene_index` cannot do this — inserting one scene on page 10
-   * shifts every index after it.
+   * the tool past draft two. When draft 4 arrives, every entry in
+   * `breakdown_operations` is reattached by: fingerprint, then
+   * (slug_fingerprint, slug_occurrence). `scene_index` cannot do this —
+   * inserting one scene on page 10 shifts every index after it — and the
+   * operation log deliberately stops at those two rather than falling back to
+   * position, because a positional mis-match there merges scenes nobody chose.
    */
   fingerprint: text('fingerprint').notNull(),
   /** Scene.slugFingerprint — hash of the slug alone. Survives body rewrites. NOT unique. */
@@ -371,11 +373,8 @@ export const scenes = pgTable('scenes', {
    * Without it, every new draft destroys days of approvals and hand-edits — and
    * revisions are the norm in pre-production, not the exception.
    */
-  userOverrides: jsonb('user_overrides').notNull().default(sql`'{}'::jsonb`),
 
   /** parsed | manual | merged. How this row came to exist. */
-  origin: text('origin').notNull().default('parsed'),
-  mergedFrom: uuid('merged_from').array(),
   status: text('status').notNull().default('draft'),
 
   createdAt,
@@ -401,7 +400,6 @@ export const scenes = pgTable('scenes', {
   ),
   /** Scene.eighths documents a minimum of 1: every scene occupies at least one eighth. */
   check('scenes_eighths_min', sql`${t.eighths} is null or ${t.eighths} >= 1`),
-  check('scenes_origin_valid', sql`${t.origin} in ('parsed','manual','merged')`),
   check(
     'scenes_status_valid',
     sql`${t.status} in ('draft','analyzed','approved','pending','failed')`,
@@ -672,12 +670,11 @@ export const usageEvents = pgTable('usage_events', {
  * read. The parse itself is never modified — see migration 0009 for why, and
  * apps/api/src/breakdown/ for the apply path.
  *
- * NOTE for whoever touches `scenes` next: that table still carries `origin`,
- * `merged_from` and `user_overrides` from the earlier design, where an edit was
- * a mutation of the row. They are unused by this path and are the shape this
- * table replaces. Removing them is a separate change with its own migration;
- * they are called out here so nobody wires a second, contradictory edit
- * mechanism by finding them first.
+ * `scenes.origin`, `merged_from` and `user_overrides` — the earlier design, in
+ * which an edit was a mutation of the row — were DROPPED in migration 0010.
+ * This table is the only edit mechanism. If you are looking for "which scenes
+ * did this come from", it is `mergedFrom` on the applied breakdown, derived
+ * from the log; there is no column.
  */
 export const breakdownOperations = pgTable('breakdown_operations', {
   id: uuid('id').primaryKey().defaultRandom(),

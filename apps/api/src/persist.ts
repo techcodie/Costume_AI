@@ -141,7 +141,7 @@ export async function parseAndPersist(
  * Write the roster and the scenes. Shared by the first parse and by a RE-PARSE.
  *
  * `carry` is how a re-parse preserves user edits: keyed on the index of the new
- * scene, holding the `user_overrides` and `status` of whichever old scene it
+ * scene, holding the `status` of whichever old scene it
  * matched. Empty on a first parse, and the code path is identical either way —
  * deliberately, so the preservation logic cannot rot in a branch nobody
  * exercises. See reparse.ts for the match order.
@@ -154,7 +154,7 @@ export async function insertScenes(
     scriptId: string;
     result: ParseResult;
     lines: ClassifiedLine[];
-    carry: Map<number, { overrides: Record<string, unknown>; status: string }>;
+    carry: Map<number, { status: string }>;
   },
 ): Promise<void> {
   const { result, scriptId } = args;
@@ -223,7 +223,7 @@ async function insertScene(
   scene: Scene,
   lines: ClassifiedLine[],
   /** Edits carried from the scene this one matched on a re-parse. */
-  carried: { overrides: Record<string, unknown>; status: string } | null,
+  carried: { status: string } | null,
 ): Promise<string> {
   /**
    * The parser's own classification for this scene's lines, kept.
@@ -252,7 +252,7 @@ async function insertScene(
       page_start, page_start_offset, page_end, page_end_offset,
       printed_page_start, printed_page_end,
       eighths, eighths_source, body, body_elements, char_start, char_end,
-      boundary_rule_id, confidence, origin, user_overrides, status
+      boundary_rule_id, confidence, status
     ) values (
       ${input.orgId}::uuid, ${input.projectId}::uuid, ${scriptId}::uuid,
       ${scene.index}, ${(index + 1) * ORDER_KEY_SPACING}, ${scene.displayNumber},
@@ -267,8 +267,7 @@ async function insertScene(
       ${scene.eighths}, ${scene.eighthsSource}, ${scene.body},
       ${tx.json(bodyElements as never)},
       ${scene.charStart}, ${scene.charEnd},
-      ${scene.boundaryRuleId}, ${scene.confidence}, 'parsed',
-      ${tx.json((carried?.overrides ?? {}) as never)},
+      ${scene.boundaryRuleId}, ${scene.confidence},
       ${carried?.status ?? 'draft'}
     ) returning id`;
   const id = row?.id;

@@ -1,0 +1,422 @@
+/**
+ * EVERY CHECK CONSTRAINT, PROVED TO REJECT SOMETHING.
+ *
+ * ── THE MECHANISM THIS SUITE EXISTS FOR ──
+ *
+ * In SQL a CHECK is satisfied by TRUE **and by UNKNOWN**. It fails only on
+ * FALSE. So any constraint whose expression can evaluate to NULL is not a
+ * constraint on those rows — it is a comment that looks like one.
+ *
+ * That is not hypothetical here. `breakdown_operations` shipped with
+ *
+ *     CHECK (body->>'kind' = kind)
+ *
+ * which reads as "the payload agrees with the column". A driver json-encoded
+ * the payload one time too many, the column stored the scalar string
+ * `"{\"kind\":\"merge\"}"` instead of an object, `body->>'kind'` returned NULL,
+ * `NULL = 'merge'` is NULL, and the row was accepted. The apply path then
+ * reported an operation of kind "undefined". The constraint had never rejected
+ * anything and nothing said so.
+ *
+ * ── WHY A TEST AND NOT A READING ──
+ *
+ * A constraint nobody has watched reject a row is a constraint nobody has
+ * tested. Reading the DDL is exactly how the above passed review twice. Every
+ * test below inserts the row the constraint is supposed to refuse and asserts
+ * the refusal comes from THAT constraint by name — not merely that something
+ * threw, which would pass on a typo in the column list.
+ *
+ * ── AND THE COUPLING NOBODY WOULD NOTICE ──
+ *
+ * Several constraints here are sound only because a NOT NULL on a different
+ * line holds them up. `CHECK (NOT (mood_declined AND mood_tag IS NOT NULL))`
+ * is airtight while `mood_declined` is NOT NULL and silently permits the
+ * contradictory row the moment it is not. The last block pins that: it asserts
+ * those columns are still NOT NULL, so relaxing one fails here rather than in
+ * production.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import postgres from 'postgres';
+
+import { migrate, resetSchema } from '../src/migrate.js';
+import { initialOrderKeys } from '../src/order-key.js';
+import { OWNER_URL } from './db-url.js';
+
+const ORG = '33333333-3333-4333-8333-333333333333';
+
+let sql: postgres.Sql;
+let projectId = '';
+let scriptId = '';
+let sceneId = '';
+
+/**
+ * Assert the write was refused by ONE NAMED CONSTRAINT.
+ *
+ * SQLSTATE 23514 is check_violation; `constraint_name` says which. Matching on
+ * the message text would pass when a different constraint fired, which is the
+ * same class of false green this file is about.
+ */
+async function expectCheckViolation(name: string, run: () => Promise<unknown>): Promise<void> {
+  let caught: unknown;
+  try {
+    await run();
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught, `the row was ACCEPTED — ${name} did not reject it`).toBeDefined();
+  const e = caught as { code?: string; constraint_name?: string; message?: string };
+  expect(
+    e.code,
+    `expected a check violation from ${name}, got ${e.code}: ${e.message}`,
+  ).toBe('23514');
+  expect(e.constraint_name, `refused, but by a different constraint`).toBe(name);
+}
+
+beforeAll(async () => {
+  await resetSchema(OWNER_URL);
+  await migrate(OWNER_URL);
+  sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  // FORCE ROW LEVEL SECURITY applies to the owner too, so the org context is
+  // required even here. app.current_org() RAISES when unset — it never returns
+  // NULL, which is the reason RLS does not have this file's problem.
+  await sql`select set_config('app.current_org', ${ORG}, false)`;
+  await sql`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Constraint Co')`;
+  const [p] = await sql<{ id: string }[]>`
+    insert into projects (org_id, title) values (${ORG}, 'Checks') returning id`;
+  projectId = p?.id ?? '';
+  const [s] = await sql<{ id: string }[]>`
+    insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
+    values (${ORG}, ${projectId}, 'sha-checks', 'text', '1.0.0', 3) returning id`;
+  scriptId = s?.id ?? '';
+  const [sc] = await sql<{ id: string }[]>`
+    insert into scenes (
+      org_id, project_id, script_id, scene_index, order_key, fingerprint,
+      slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id,
+      eighths, eighths_source
+    ) values (
+      ${ORG}, ${projectId}, ${scriptId}, 0, ${initialOrderKeys(1)[0] ?? '1'}, 'fp-0',
+      'sfp-0', 0, 'INT. ROOM - NIGHT', ${sql.array(['ROOM'])}, 'body', 'slug.intext.v1',
+      8, 'measured'
+    ) returning id`;
+  sceneId = sc?.id ?? '';
+}, 60_000);
+
+afterAll(async () => { await sql?.end({ timeout: 5 }); });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The constraint that had the hole
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('breakdown_operations: the body must agree with the column', () => {
+  const insert = (kind: string, body: unknown) => () => sql`
+    insert into breakdown_operations (org_id, project_id, script_id, seq, kind, body)
+    values (${ORG}, ${projectId}, ${scriptId}, ${Math.floor(Math.random() * 1e6) + 1},
+            ${kind}, ${sql.json(body as never)})`;
+
+  it('accepts a well-formed entry', async () => {
+    await expect(insert('merge', { kind: 'merge', targets: [] })()).resolves.toBeDefined();
+  });
+
+  /**
+   * THE EXACT ROW THAT GOT IN. A double-encoded payload is a jsonb STRING, so
+   * `body->>'kind'` is NULL and the old `= kind` comparison was UNKNOWN.
+   */
+  it('rejects a double-encoded payload — the row that slipped through before', async () => {
+    await expectCheckViolation('breakdown_operations_body_is_object', insert(
+      'merge', JSON.stringify({ kind: 'merge', targets: [] }),
+    ));
+  });
+
+  /**
+   * A JSON null, not an SQL NULL. The driver sends SQL NULL for a JS null and
+   * that is caught by NOT NULL — a different constraint answering a different
+   * question. `'null'::jsonb` is the value that is present, well-formed, and
+   * still not an object.
+   */
+  it('rejects a JSON null body, which is present but not an object', async () => {
+    await expectCheckViolation('breakdown_operations_body_is_object', () => sql`
+      insert into breakdown_operations (org_id, project_id, script_id, seq, kind, body)
+      values (${ORG}, ${projectId}, ${scriptId}, 900001, 'merge', 'null'::jsonb)`);
+  });
+
+  it('rejects an object with no kind at all', async () => {
+    await expectCheckViolation('breakdown_operations_body_kind_agrees', insert(
+      'merge', { targets: [] },
+    ));
+  });
+
+  it('rejects a body whose kind disagrees with the column', async () => {
+    await expectCheckViolation('breakdown_operations_body_kind_agrees', insert(
+      'merge', { kind: 'undo', undoes: 1 },
+    ));
+  });
+
+  it('rejects an unknown kind', async () => {
+    await expectCheckViolation('breakdown_operations_kind_valid', insert(
+      'obliterate', { kind: 'obliterate' },
+    ));
+  });
+
+  it('rejects seq 0 — the log is 1-based and dense', async () => {
+    await expectCheckViolation('breakdown_operations_seq_positive', () => sql`
+      insert into breakdown_operations (org_id, project_id, script_id, seq, kind, body)
+      values (${ORG}, ${projectId}, ${scriptId}, 0, 'merge',
+              ${sql.json({ kind: 'merge', targets: [] } as never)})`);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The mood invariant — three states, and no incoherent fourth
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('scene_analyses: the three mood states stay three', () => {
+  // is_current: false throughout. `scene_analyses_one_current` is a partial
+  // unique index over the CURRENT row, and this block inserts many analyses
+  // for one scene — colliding on it would report a unique violation where the
+  // test is asserting a CHECK violation, which is a green test for the wrong
+  // reason in the accept cases and a misleading failure in the reject ones.
+  let h = 0;
+  const analysis = (over: Record<string, unknown>) => () => {
+    h += 1;
+    return sql`
+      insert into scene_analyses ${sql({
+      org_id: ORG,
+      scene_id: sceneId,
+      provider: 'fake',
+      model: 'fake-1',
+      prompt_version: 'v3',
+      input_hash: `h-${h}`,
+      is_current: false,
+      ...over,
+    } as never)}`;
+  };
+
+  it('accepts an assigned mood', async () => {
+    await expect(analysis({ mood_tag: 'tense' })()).resolves.toBeDefined();
+  });
+
+  it('accepts a DECLINED mood — an answer, not an absence', async () => {
+    await expect(analysis({ mood_declined: true })()).resolves.toBeDefined();
+  });
+
+  it('accepts nothing at all — the analysis failed', async () => {
+    await expect(analysis({})()).resolves.toBeDefined();
+  });
+
+  // The incoherent fourth state: the model both declined AND named a mood.
+  it('rejects declining and assigning at once', async () => {
+    await expectCheckViolation(
+      'scene_analyses_mood_declined_exclusive',
+      analysis({ mood_declined: true, mood_tag: 'tense' }),
+    );
+  });
+
+  it('rejects a mood on a scene marked not-applicable', async () => {
+    await expectCheckViolation(
+      'scene_analyses_mood_applicable',
+      analysis({ mood_applicable: false, mood_tag: 'tense' }),
+    );
+  });
+
+  it('rejects a mood outside the closed set of seven', async () => {
+    await expectCheckViolation('scene_analyses_mood_tag_valid', analysis({ mood_tag: 'wistful' }));
+  });
+
+  it('rejects a confidence outside 0..1', async () => {
+    await expectCheckViolation(
+      'scene_analyses_confidence_range',
+      analysis({ mood_tag: 'tense', mood_confidence: 1.5 }),
+    );
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Scenes — the measurement invariants
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('scenes: a length always carries its provenance', () => {
+  let n = 100;
+  const scene = (over: Record<string, unknown>) => () => {
+    n += 1;
+    return sql`
+      insert into scenes ${sql({
+      org_id: ORG,
+      project_id: projectId,
+      script_id: scriptId,
+      scene_index: n,
+      order_key: String(n),
+      fingerprint: `fp-${n}`,
+      slug_fingerprint: `sfp-${n}`,
+      slug_occurrence: 0,
+      slug: 'INT. ROOM - DAY',
+      location_parts: ['ROOM'],
+      body: 'b',
+      boundary_rule_id: 'slug.intext.v1',
+      ...over,
+    } as never)}`;
+  };
+
+  // An estimate presented as a measurement is a day of shooting nobody costed,
+  // so a length without its source must be impossible rather than discouraged.
+  it('rejects eighths with no source', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_needs_source',
+      scene({ eighths: 8, eighths_source: null }),
+    );
+  });
+
+  it('rejects a source with no eighths', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_needs_source',
+      scene({ eighths: null, eighths_source: 'measured' }),
+    );
+  });
+
+  it('rejects an invented eighths source', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_source_valid',
+      scene({ eighths: 8, eighths_source: 'guessed' }),
+    );
+  });
+
+  it('rejects zero eighths — every scene occupies at least one', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_min',
+      scene({ eighths: 0, eighths_source: 'measured' }),
+    );
+  });
+
+  it('rejects an int_ext outside the five normalised values', async () => {
+    await expectCheckViolation('scenes_int_ext_valid', scene({ int_ext: 'INSIDE' }));
+  });
+
+  it('rejects an unknown scene kind', async () => {
+    await expectCheckViolation('scenes_kind_valid', scene({ scene_kind: 'flashback' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Org scoping
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('org scoping is not a CHECK, and that is why it has no hole', () => {
+  it('orgs.org_id must equal the id it points at', async () => {
+    await expectCheckViolation('orgs_org_id_is_self', () => sql`
+      insert into orgs (id, org_id, name)
+      values ('44444444-4444-4444-8444-444444444444',
+              '55555555-5555-4555-8555-555555555555', 'Mismatched')`);
+  });
+
+  /**
+   * RLS AND CHECK DISAGREE ABOUT UNKNOWN, IN OPPOSITE DIRECTIONS.
+   *
+   * A CHECK permits a row whose expression is UNKNOWN. An RLS policy DENIES a
+   * row whose expression is not TRUE. So the isolation guarantee does not have
+   * the failure this file documents — and `app.current_org()` raises rather
+   * than returning NULL when the context is unset, so the predicate cannot go
+   * unknown in the first place. Both facts are asserted rather than assumed.
+   */
+  it('the org function RAISES when unset — it never yields NULL', async () => {
+    const bare = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      await expect(bare`select app.current_org()`).rejects.toThrow(/organisation context/i);
+    } finally {
+      await bare.end({ timeout: 5 });
+    }
+  });
+
+  it('every org_id column is NOT NULL, so no policy predicate can go unknown', async () => {
+    const nullable = await sql<{ table_name: string }[]>`
+      select table_name from information_schema.columns
+      where table_schema = 'public' and column_name = 'org_id' and is_nullable = 'YES'`;
+    expect(nullable.map((r) => r.table_name)).toEqual([]);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The coupling that holds the rest up
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('the NOT NULLs these constraints silently depend on', () => {
+  /**
+   * Each of these constraints is written as plain boolean logic over a column.
+   * That is only sound while the column cannot be NULL: `NOT (mood_declined AND
+   * mood_tag IS NOT NULL)` is UNKNOWN — and therefore satisfied — the moment
+   * `mood_declined` is NULL.
+   *
+   * Dropping one of these NOT NULLs would not fail any existing test and would
+   * not change any query plan. It would quietly turn a guarantee into a
+   * suggestion. This is the test that notices.
+   */
+  const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
+    ['scene_analyses', 'mood_declined', 'scene_analyses_mood_declined_exclusive'],
+    ['scene_analyses', 'mood_applicable', 'scene_analyses_mood_applicable'],
+    ['scene_analyses', 'status', 'scene_analyses_status_valid'],
+    ['scenes', 'scene_kind', 'scenes_kind_valid'],
+    ['scenes', 'status', 'scenes_status_valid'],
+    ['scripts', 'status', 'scripts_status_valid'],
+    ['scripts', 'source_format', 'scripts_source_format_valid'],
+    ['memberships', 'role', 'memberships_role_valid'],
+    ['scene_characters', 'source', 'scene_characters_source_valid'],
+    ['character_aliases', 'source', 'character_aliases_source_valid'],
+    ['breakdown_operations', 'kind', 'breakdown_operations_kind_valid'],
+    ['breakdown_operations', 'body', 'breakdown_operations_body_is_object'],
+    ['breakdown_operations', 'seq', 'breakdown_operations_seq_positive'],
+  ];
+
+  it.each(LOAD_BEARING)(
+    '%s.%s stays NOT NULL — %s is only sound because it is',
+    async (table, column) => {
+      const [row] = await sql<{ is_nullable: string }[]>`
+        select is_nullable from information_schema.columns
+        where table_schema = 'public' and table_name = ${table} and column_name = ${column}`;
+      expect(row?.is_nullable, `${table}.${column} is missing`).toBe('NO');
+    },
+  );
+
+  /**
+   * A NEW CHECK OVER A NULLABLE COLUMN IS THE BUG THIS FILE IS ABOUT.
+   *
+   * Enumerated rather than pattern-matched: parsing constraint expressions to
+   * decide "can this go unknown" is a job for a person, and the list is the
+   * record of that person having looked. Adding a constraint without deciding
+   * fails here, which is the prompt to decide.
+   */
+  it('every CHECK in the schema has been audited for the NULL hole', async () => {
+    const AUDITED = new Set([
+      'breakdown_operations_body_is_object',
+      'breakdown_operations_body_kind_agrees',
+      'breakdown_operations_kind_valid',
+      'breakdown_operations_seq_positive',
+      'character_aliases_source_valid',
+      'memberships_role_valid',
+      'orgs_org_id_is_self',
+      'scene_analyses_confidence_range',
+      'scene_analyses_mood_applicable',
+      'scene_analyses_mood_declined_exclusive',
+      'scene_analyses_mood_tag_valid',
+      'scene_analyses_status_valid',
+      'scene_characters_prominence_valid',
+      'scene_characters_source_valid',
+      'scenes_eighths_min',
+      'scenes_eighths_needs_source',
+      'scenes_eighths_source_valid',
+      'scenes_int_ext_valid',
+      'scenes_kind_valid',
+      'scenes_status_valid',
+      'scripts_source_format_valid',
+      'scripts_status_valid',
+    ]);
+    const live = await sql<{ conname: string }[]>`
+      select conname from pg_constraint
+      where contype = 'c' and connamespace = 'public'::regnamespace
+      order by conname`;
+    const unaudited = live.map((r) => r.conname).filter((n) => !AUDITED.has(n));
+    expect(
+      unaudited,
+      'New CHECK constraint(s). Decide whether the expression can evaluate to '
+      + 'NULL — a CHECK is satisfied by UNKNOWN, not only by TRUE — then add it '
+      + 'to AUDITED with a test that watches it reject a row. See docs/parser-design.md §3.',
+    ).toEqual([]);
+  });
+});

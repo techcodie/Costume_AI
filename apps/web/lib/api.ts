@@ -47,7 +47,15 @@ export const API_BASE = process.env['API_BASE_URL'] ?? 'http://localhost:3001';
 
 /* ── the shapes the API actually returns ── */
 
-export type EighthsSource = 'measured' | 'estimated';
+/**
+ * `unmeasurable` belongs to ADDED scenes only.
+ *
+ * Not estimated and certainly not zero: the scene is not in the document, so
+ * its length is unknowable until somebody writes the pages. Estimated and
+ * measured must never be confused, and folding "cannot be measured" into
+ * either is the same error one step further on.
+ */
+export type EighthsSource = 'measured' | 'estimated' | 'unmeasurable';
 export type SceneKind = 'standard' | 'montage' | 'series_of_shots' | 'intercut';
 
 export interface SceneCharacter {
@@ -133,6 +141,24 @@ export interface Scene {
   slugFingerprint: string;
   slugOccurrence: number;
 
+  /**
+   * Where this scene came from.
+   *
+   * `added` scenes are NOT in the script. They must be distinguishable from
+   * parsed ones everywhere they appear — a user's invented stunt sequence and
+   * a scene the parser found are different kinds of fact.
+   */
+  origin: 'parsed' | 'merged' | 'added';
+  /** The log entry that added it. */
+  addedBySeq: number | null;
+  /**
+   * When this exact scene was signed off, or null.
+   *
+   * Attaches to a precise constituent set, so a merged scene is never born
+   * approved — the approval named the scenes that went in, not the one that
+   * came out.
+   */
+  approvedAt: string | null;
   /** True when this scene is the result of a merge operation. */
   isMerged: boolean;
   /** What went into it, in document order. Null when not merged. */

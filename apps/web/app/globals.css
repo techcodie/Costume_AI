@@ -726,3 +726,30 @@ html, body {
 /* Adjacent in the document, not on the page — so the range is wider than the
    content. Stated, never left for a reader to infer from the numbers. */
 .scene-card__pagegap { color: var(--warn-ink); }
+
+/* ── added and approved scenes ──────────────────────────────────────────────
+ *
+ * An added scene is not the script. It carries a hard label rather than a
+ * subtle tint, because the distinction it is making — this is a person's
+ * assertion, not something the parser read — is the one this product exists
+ * to keep straight.
+ */
+.scene-card.is-added {
+  border-left: 2px dashed var(--accent);
+  background: repeating-linear-gradient(
+    -45deg, var(--surface), var(--surface) 10px, var(--inset) 10px, var(--inset) 20px
+  );
+}
+.scene-card__added {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .8px; color: var(--on-accent); background: var(--accent);
+  padding: 1px 4px; border-radius: var(--radius-sharp);
+}
+/* Not a length we have yet — a length that cannot exist. */
+.scene-card__unmeasurable { color: var(--ink-tertiary); font-style: italic; }
+
+.scene-card.is-approved { box-shadow: inset 0 0 0 1px var(--good-ink); }
+.scene-card__approved {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
+  color: var(--good-ink);
+}

@@ -75,9 +75,14 @@ still correct afterwards.
   the midpoint; nothing renumbers. `display_number` is a separate cosmetic
   string and is **never** derived from it — scene numbers lock at the shooting
   schedule, which is why 47A exists.
-- **`user_overrides jsonb`.** The overlay that lets a revised draft be re-parsed
-  without destroying the user's edits, reattached by `fingerprint`, then
-  `(slug_fingerprint, slug_occurrence)`, then position.
+- **`breakdown_operations`, append-only.** User edits are a LOG applied over
+  the parse, never a mutation of it: `breakdown = parse output + operations`.
+  That is what lets a revised draft be re-parsed without destroying the user's
+  work — the log replays onto the new parse, matched by `fingerprint` then
+  `(slug_fingerprint, slug_occurrence)`, and anything that no longer applies is
+  reported as a conflict rather than dropped. `scenes.origin`,
+  `merged_from` and `user_overrides` were the earlier mutation-shaped design and
+  were dropped in migration 0010; there is one edit mechanism, not two.
 - **`warnings jsonb` on `scripts`.** A parse the parser is unsure about must not
   reach the UI looking identical to a confident one.
 - **`scene_analyses` append-only** with a partial unique index on `is_current`.

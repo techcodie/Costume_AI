@@ -78,11 +78,15 @@ export function SceneCard({
         + `${merge?.checked === true ? ' is-checked' : ''}`
         + `${merge !== undefined && merge.blockedReason !== null ? ' is-blocked' : ''}`
         + `${scene.isMerged ? ' is-merged' : ''}`
+        + `${scene.origin === 'added' ? ' is-added' : ''}`
+        + `${scene.approvedAt === null ? '' : ' is-approved'}`
       }
       data-testid="scene-card"
       data-scene-id={scene.id}
       data-omitted="false"
       data-merged={scene.isMerged ? 'true' : 'false'}
+      data-origin={scene.origin}
+      data-approved={scene.approvedAt === null ? 'false' : 'true'}
       {...(merge === undefined ? {} : {
         'data-checked': merge.checked ? 'true' : 'false',
         'data-blocked': merge.blockedReason === null ? 'false' : 'true',
@@ -109,6 +113,24 @@ export function SceneCard({
       ) : null}
 
       <header className="scene-card__top">
+        {/* ADDED SCENES ARE NOT THE SCRIPT. A user's invented sequence and a
+            scene the parser found are different kinds of fact, and a card that
+            renders them alike is claiming the script says something it does
+            not. Marked before the number, which is the first thing read. */}
+        {scene.origin === 'added' ? (
+          <span className="scene-card__added" data-testid="scene-added" title="Added by hand — not in the script">
+            ADDED
+          </span>
+        ) : null}
+        {scene.approvedAt !== null ? (
+          <span
+            className="scene-card__approved"
+            data-testid="scene-approved"
+            title={`Approved ${scene.approvedAt}`}
+          >
+            ✓
+          </span>
+        ) : null}
         {/* AS PRINTED. 47, 47A. Never invented, never renumbered — the sequence
             is locked at the shooting schedule and every department references
             it. */}
@@ -171,6 +193,20 @@ export function SceneCard({
           <div className="scene-card__fact">
             <dt>{pages.printed ? 'Page' : 'Page (physical)'}</dt>
             <dd data-testid="scene-pages">{pages.text}</dd>
+          </div>
+        ) : null}
+
+        {/* NOT IN THE SCRIPT, so there is no length to state. "unmeasurable"
+            is not a missing value to be filled in later by the parser — the
+            parser will never have anything to measure. Rendered as its own
+            row rather than omitted, because a silently absent Length row
+            reads as "we forgot" and this is a fact about the scene. */}
+        {scene.eighthsSource === 'unmeasurable' ? (
+          <div className="scene-card__fact">
+            <dt>Length</dt>
+            <dd data-testid="scene-eighths" className="scene-card__unmeasurable">
+              not in the script
+            </dd>
           </div>
         ) : null}
 

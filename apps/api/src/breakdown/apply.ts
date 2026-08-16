@@ -14,8 +14,8 @@
 import { createHash } from 'node:crypto';
 
 import type {
-  BreakdownFields, BreakdownResult, BreakdownScene, Conflict, Constituent,
-  MergeableScene, MergeOperation, Operation, SceneRef,
+  AddOperation, ApproveOperation, BreakdownFields, BreakdownResult, BreakdownScene,
+  Conflict, Constituent, MergeableScene, MergeOperation, Operation, SceneRef,
 } from './types.js';
 
 /**
@@ -86,12 +86,45 @@ function constituentOf<S extends MergeableScene>(s: S): Constituent {
 }
 
 const UNMERGED: BreakdownFields = {
+  origin: 'parsed',
+  addedBySeq: null,
+  approvedAt: null,
   isMerged: false,
   mergedFrom: null,
   mergedBySeq: null,
   pageContiguous: null,
   metadataInvalidated: false,
 };
+
+/**
+ * The next letter suffix for an inserted scene.
+ *
+ * THE INDUSTRY RULE, not an invention: an inserted scene takes the preceding
+ * number with a letter appended — after 47 comes 47A, then 47B. Nothing is
+ * renumbered, ever; that is the entire reason the convention exists, because
+ * the sequence is locked at the shooting schedule and every department's
+ * paperwork references it.
+ *
+ * The base is the anchor's own base, so inserting after 47A also yields 47B
+ * rather than 47A1 — both scenes are insertions after 47 and they sort in the
+ * order they were made.
+ *
+ * Returns null when the anchor has no number at all. A spec script numbers
+ * nothing, so a scene added to one has no number either; fabricating `1A` for
+ * a document with no scene numbers would invent the very sequence the parser
+ * refuses to invent.
+ */
+function nextSuffix(anchorNumber: string | null, taken: ReadonlySet<string>): string | null | 'exhausted' {
+  if (anchorNumber === null) return null;
+  const base = /^(\d+)/.exec(anchorNumber)?.[1];
+  if (base === undefined) return null;
+  for (let i = 0; i < 26; i += 1) {
+    const candidate = `${base}${String.fromCharCode(65 + i)}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  // 47A..47Z all taken. Never wraps, never invents a second suffix style.
+  return 'exhausted';
+}
 
 /**
  * Build the merged scene from its parsed constituents.
@@ -184,6 +217,18 @@ function mergeScenes<S extends MergeableScene>(
     metadata: null,
     moodTag: null,
     moodLabel: null,
+    origin: 'merged',
+    addedBySeq: null,
+    /*
+     * A MERGED SCENE IS NEVER BORN APPROVED.
+     *
+     * Stated rather than inherited. `...first` spreads a parsed scene, so the
+     * field would be absent rather than null and read as undefined — which is
+     * falsy, so nothing would have looked wrong on screen while the data was
+     * lying about a state nobody set. An approval that survived a merge would
+     * be a sign-off on a scene the director never saw.
+     */
+    approvedAt: null,
     isMerged: true,
     mergedFrom: parts.map(constituentOf),
     mergedBySeq: seq,
@@ -243,16 +288,18 @@ export function applyOperations<S extends MergeableScene>(
   let applied = 0;
 
   for (const op of live) {
-    if (op.body.kind !== 'merge') {
-      conflicts.push({
-        seq: op.seq,
-        code: 'not_implemented',
-        message: `Operation kind "${op.body.kind}" is declared but not implemented yet.`,
-        targets: [],
-      });
-      continue;
-    }
-    const result = applyMerge(entries, op.seq, op.body);
+    const result =
+      op.body.kind === 'merge' ? applyMerge(entries, op.seq, op.body)
+        : op.body.kind === 'add' ? applyAdd(entries, op, op.body)
+          : op.body.kind === 'approve' ? applyApprove(entries, op, op.body)
+            : {
+              conflict: {
+                seq: op.seq,
+                code: 'not_implemented' as const,
+                message: `Operation kind "${op.body.kind}" is declared but not implemented yet.`,
+                targets: [],
+              },
+            };
     if ('conflict' in result) conflicts.push(result.conflict);
     else { entries = result.entries; applied += 1; }
   }
@@ -338,5 +385,189 @@ function applyMerge<S extends MergeableScene>(
   const parts = runEntries.flatMap((e) => e.parts);
   const next = entries.slice();
   next.splice(first, positions.length, { scene: mergeScenes(parts, seq), parts });
+  return { entries: next };
+}
+
+/**
+ * Insert a scene the script does not contain.
+ *
+ * ── EVERYTHING A PARSER WOULD DERIVE IS ABSENT, EXPLICITLY ──
+ *
+ * The scene is not in the document, so it has no page range and its length is
+ * `unmeasurable` — a third value beside measured and estimated, because §9's
+ * rule is that those two must never be confused and "cannot be measured" is
+ * neither. Zero would be a lie a schedule would add up.
+ *
+ * The cast is empty and stays empty until somebody types it: there is no text
+ * for the parser to read, so any character here would be a user's assertion
+ * rather than a fact about the script, and `origin: 'added'` is what says so
+ * wherever the scene is rendered.
+ */
+function applyAdd<S extends MergeableScene>(
+  entries: Entry<S>[], op: Operation, body: AddOperation,
+): { entries: Entry<S>[] } | { conflict: Conflict } {
+  const parsed = entries.flatMap((e) => e.parts);
+
+  let at = -1;
+  if (body.after !== null) {
+    const anchor = resolve(parsed, body.after);
+    if (anchor === null) {
+      return {
+        conflict: {
+          seq: op.seq,
+          code: 'anchor_not_found',
+          message:
+            `The scene this one was added after — ${name(body.after)} — is not in this parse, `
+            + 'so there is nowhere to put it.',
+          targets: [body.after],
+        },
+      };
+    }
+    at = entries.findIndex((e) => e.parts.includes(anchor));
+  }
+
+  const anchorScene = at === -1 ? null : (entries[at] as Entry<S>).scene;
+  const taken = new Set(
+    entries.map((e) => e.scene.displayNumber).filter((n): n is string => n !== null),
+  );
+  const numbered = nextSuffix(anchorScene?.displayNumber ?? null, taken);
+  if (numbered === 'exhausted') {
+    return {
+      conflict: {
+        seq: op.seq,
+        code: 'numbering_exhausted',
+        message:
+          `Every letter suffix after scene ${anchorScene?.displayNumber} is already in use. `
+          + 'Refusing rather than inventing a number.',
+        targets: body.after === null ? [] : [body.after],
+      },
+    };
+  }
+
+  const template = (anchorScene ?? entries[0]?.scene) as S | undefined;
+  if (template === undefined) {
+    // Nothing to clone the row shape from. A breakdown with no scenes at all
+    // has no scene to add after either.
+    return {
+      conflict: {
+        seq: op.seq,
+        code: 'anchor_not_found',
+        message: 'Cannot add a scene to an empty breakdown.',
+        targets: [],
+      },
+    };
+  }
+
+  const added: BreakdownScene<S> = {
+    ...template,
+    id: `a:${op.seq}`,
+    fingerprint: `added:${op.seq}`,
+    slugFingerprint: `added:${op.seq}`,
+    slugOccurrence: 0,
+    displayNumber: numbered,
+    slug: body.slug,
+    location: null,
+    // NOT IN THE DOCUMENT: no pages, no length, no cast, no metadata.
+    pageStart: null,
+    pageEnd: null,
+    printedPageStart: null,
+    printedPageEnd: null,
+    eighths: null,
+    eighthsSource: 'unmeasurable',
+    characters: [],
+    body: body.body,
+    metadata: null,
+    moodTag: null,
+    moodLabel: null,
+    ...UNMERGED,
+    origin: 'added',
+    addedBySeq: op.seq,
+  } as BreakdownScene<S>;
+
+  /*
+   * LAND AFTER THE ANCHOR **AND** AFTER ANYTHING ALREADY INSERTED UNDER IT.
+   *
+   * A second add after scene 10 takes the number 10B, because 10A is gone. If
+   * it were spliced directly after 10 the breakdown would read 10, 10B, 10A —
+   * numbers descending inside a sequence a call sheet is read against. The
+   * suffix and the position have to agree, so the insert skips the existing
+   * run of same-base insertions.
+   */
+  const base = numbered === null ? null : /^(\d+)/.exec(numbered)?.[1];
+  let insertAt = at + 1;
+  if (base !== undefined && base !== null) {
+    const sameBase = new RegExp(`^${base}[A-Z]+$`);
+    while (insertAt < entries.length) {
+      const n = (entries[insertAt] as Entry<S>).scene.displayNumber;
+      if (n === null || !sameBase.test(n)) break;
+      insertAt += 1;
+    }
+  }
+
+  const next = entries.slice();
+  next.splice(insertAt, 0, { scene: added, parts: [] });
+  return { entries: next };
+}
+
+/**
+ * Mark a scene signed off.
+ *
+ * ── WHY AN APPROVAL CANNOT SURVIVE A MERGE, WITH NO CODE SAYING SO ──
+ *
+ * The entry names the EXACT constituent set of the scene approved: `[9]` for a
+ * parsed scene, `[9, 10]` for one already merged. Matching is on set equality,
+ * not membership.
+ *
+ * So approving 9 and then merging 9 with 10 leaves an approval whose set is
+ * `{9}` and a scene whose set is `{9, 10}`. They do not match, the approval
+ * does not attach, and the merged scene is unapproved — which is correct,
+ * because it is a different scene, for the same reason its costume brief is
+ * discarded.
+ *
+ * THAT FELL OUT OF THE FINGERPRINT SCHEME rather than being special-cased.
+ * There is no "if a merge happened, clear approvals" branch anywhere, and
+ * there is nothing to forget to call when `split` or `reorder` is added later.
+ * Set equality over content identity is doing the work.
+ */
+function applyApprove<S extends MergeableScene>(
+  entries: Entry<S>[], op: Operation, body: ApproveOperation,
+): { entries: Entry<S>[] } | { conflict: Conflict } {
+  const parsed = entries.flatMap((e) => e.parts);
+  const wanted: string[] = [];
+  for (const ref of body.targets) {
+    const hit = resolve(parsed, ref);
+    if (hit === null) {
+      return {
+        conflict: {
+          seq: op.seq,
+          code: 'scene_not_found',
+          message: `Scene ${name(ref)} is not in this parse, so it cannot be approved.`,
+          targets: body.targets,
+        },
+      };
+    }
+    wanted.push(hit.fingerprint);
+  }
+  const want = new Set(wanted);
+
+  const at = entries.findIndex(
+    (e) => e.parts.length === want.size && e.parts.every((p) => want.has(p.fingerprint)),
+  );
+  if (at === -1) {
+    return {
+      conflict: {
+        seq: op.seq,
+        code: 'already_consumed',
+        message:
+          `The approved scene no longer exists as approved: ${body.targets.map(name).join(', ')} `
+          + 'is now part of a differently-composed scene. Approve the new one.',
+        targets: body.targets,
+      },
+    };
+  }
+
+  const next = entries.slice();
+  const entry = entries[at] as Entry<S>;
+  next[at] = { ...entry, scene: { ...entry.scene, approvedAt: op.createdAt } };
   return { entries: next };
 }

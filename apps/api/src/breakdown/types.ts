@@ -76,7 +76,44 @@ export interface UndoOperation {
 }
 
 /**
- * Every operation kind, including the three that are NOT built yet.
+ * Insert a scene the script does not contain.
+ *
+ * ANCHORED BY FINGERPRINT, like everything else in this log, so a revision
+ * replays it into the right place instead of at a remembered index. `after` is
+ * null to insert at the very top, which is the one position no existing scene
+ * can anchor.
+ *
+ * Input is deliberately a slugline and body and nothing else. Everything a
+ * parser would derive — pages, eighths, cast — is NOT derivable for a scene
+ * that is not in the document, and inventing any of it is the failure this
+ * whole codebase is built to refuse.
+ */
+export interface AddOperation {
+  kind: 'add';
+  /** The scene this one follows, or null for the top of the breakdown. */
+  after: SceneRef | null;
+  slug: string;
+  body: string;
+}
+
+/**
+ * Mark a scene signed off.
+ *
+ * `targets` is the EXACT constituent set of the scene being approved: one ref
+ * for a parsed scene, all of them for a merged one. Exactness is the whole
+ * mechanism — see applyApprove() in apply.ts for why it means an approval
+ * cannot survive a later merge without any code saying so.
+ *
+ * "When" is the log entry's own `createdAt`. Storing a second timestamp in the
+ * payload would be two sources for one fact.
+ */
+export interface ApproveOperation {
+  kind: 'approve';
+  targets: SceneRef[];
+}
+
+/**
+ * Every operation kind, including the one that is NOT built yet.
  *
  * `add`, `approve` and `override` are declared here and permitted by the
  * database CHECK so they can ship without a migration — the payload is jsonb
@@ -91,8 +128,8 @@ export const OPERATION_KINDS: readonly OperationKind[] =
 export type OperationBody =
   | MergeOperation
   | UndoOperation
-  | { kind: 'add'; [k: string]: unknown }
-  | { kind: 'approve'; [k: string]: unknown }
+  | AddOperation
+  | ApproveOperation
   | { kind: 'override'; [k: string]: unknown };
 
 /** One entry in the log, as stored. */
@@ -126,6 +163,13 @@ export interface Conflict {
     | 'undo_target_missing'
     /** Fewer than two distinct targets survived. */
     | 'too_few_targets'
+    /** An add's anchor scene is not in this parse. */
+    | 'anchor_not_found'
+    /**
+     * 47A..47Z are all taken. Never wraps and never invents a second suffix
+     * style — a fabricated scene number is worse than a refused insert.
+     */
+    | 'numbering_exhausted'
     /** A kind that is declared but not implemented yet. */
     | 'not_implemented';
   /** Plain English. This is what a human reads; it names the scenes. */
@@ -154,7 +198,17 @@ export interface MergeableScene {
   printedPageStart: string | null;
   printedPageEnd: string | null;
   eighths: number | null;
-  eighthsSource: 'measured' | 'estimated' | null;
+  /**
+   * `unmeasurable` is a THIRD value and exists only for added scenes.
+   *
+   * An added scene is not in the document, so its length is not estimated and
+   * it is certainly not zero — it is unknowable until somebody writes the
+   * pages. §9's rule is that estimated and measured must never be confused;
+   * folding "cannot be measured" into either would be the same error one step
+   * further on. The database column still permits only measured|estimated,
+   * which is correct: an added scene is never a row.
+   */
+  eighthsSource: 'measured' | 'estimated' | 'unmeasurable' | null;
   characters: { cue: string; speaking: boolean }[];
   body: string;
   metadata: unknown | null;
@@ -181,6 +235,24 @@ export interface Constituent extends SceneRef {
 
 /** What the breakdown adds to every scene, merged or not. */
 export interface BreakdownFields {
+  /**
+   * Where this scene came from. `added` scenes are not in the script and must
+   * be distinguishable from parsed ones EVERYWHERE they appear — a user's
+   * invented stunt sequence and a scene the parser found are different kinds
+   * of fact, and a breakdown that renders them alike is claiming the script
+   * says something it does not.
+   */
+  origin: 'parsed' | 'merged' | 'added';
+  /** The log entry that added it, when origin is 'added'. */
+  addedBySeq: number | null;
+  /**
+   * When this exact scene was signed off, or null.
+   *
+   * Taken from the approving entry's own timestamp. An approval attaches to a
+   * precise constituent set, so merging an approved scene produces a scene
+   * that has never been approved — see applyApprove().
+   */
+  approvedAt: string | null;
   /** True when this scene is the result of a merge operation. */
   isMerged: boolean;
   /** The scenes that went in, in document order. Null when not merged. */

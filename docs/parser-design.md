@@ -325,6 +325,66 @@ and the gate that rejected each style. **A warning that describes our last
 attempt rather than the cause is worse than no warning**, because it is
 confidently wrong about where to look, and a reader trusts it.
 
+### A guard is not only satisfied by being TRUE — it is also satisfied by being UNKNOWN
+
+The §3 pattern in its database form, and it is worth stating separately because
+the mechanism is specific and invisible.
+
+**In SQL a `CHECK` constraint rejects a row only when its expression evaluates
+to FALSE.** TRUE passes, and so does NULL. Any constraint whose expression can
+go NULL is therefore not a constraint on the rows where it does — it is a
+comment with a `CONSTRAINT` keyword in front of it.
+
+`breakdown_operations` shipped with
+
+```sql
+CHECK (body->>'kind' = kind)
+```
+
+which reads as "the payload agrees with the column" and was reviewed twice as
+if it did. The driver json-encoded the payload one time too many, so `body`
+held the scalar string `"{\"kind\":\"merge\"}"` rather than an object.
+`body->>'kind'` on a non-object is NULL, `NULL = 'merge'` is NULL, and the row
+was accepted. The apply path then reported an operation of kind `"undefined"`.
+The constraint had never rejected anything and nothing announced it.
+
+Now:
+
+```sql
+CHECK (jsonb_typeof(body) = 'object')
+CHECK (body->>'kind' IS NOT NULL AND body->>'kind' = kind)
+```
+
+**The audit that followed found no other live hole, and that is not the useful
+finding.** Every other boolean-logic CHECK in the schema is sound *only because
+a NOT NULL on a different line holds it up*:
+
+```sql
+CHECK (NOT (mood_declined AND mood_tag IS NOT NULL))
+```
+
+is airtight while `mood_declined` is NOT NULL, and permits the contradictory
+row the instant it is not. Dropping that NOT NULL would fail no test, change no
+plan, and quietly turn a guarantee into a suggestion. So the coupling is pinned
+by `packages/db/test/constraints.test.ts`, which asserts those columns are still
+NOT NULL and names the constraint each one is holding up.
+
+**RLS does not have this problem, and the contrast is the clearest way to
+remember which way round it goes.** A row-level security policy admits a row
+only when its predicate is TRUE; NULL denies. A CHECK rejects only on FALSE;
+NULL permits. **Unknown means deny in the policy and allow in the constraint.**
+`app.current_org()` additionally RAISES rather than returning NULL when the
+context is unset, so the org predicate cannot go unknown at all.
+
+**The rule that came out of it: a constraint nobody has watched reject a row is
+a constraint nobody has tested.** Reading the DDL is exactly how the above
+passed review. `constraints.test.ts` now inserts the row each constraint is
+supposed to refuse and asserts the refusal came from *that constraint by name*
+— SQLSTATE 23514 plus `constraint_name`, because matching on message text
+passes when a different constraint fires. It also fails when a new CHECK
+appears that nobody has classified, which is the prompt to decide whether the
+new expression can go unknown.
+
 ## 4. Corpus discipline
 
 - **Expectations are hand-written, never generated.** The moment a tool can

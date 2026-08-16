@@ -225,7 +225,7 @@ describe('what merge refuses, and why', () => {
 
   it('a declared-but-unbuilt kind is a conflict, never a silent skip', () => {
     const op: Operation = {
-      seq: 1, body: { kind: 'approve', sceneId: 'x' }, createdBy: null, createdAt: '',
+      seq: 1, body: { kind: 'override', field: 'slug' }, createdBy: null, createdAt: '',
     };
     const r = applyOperations(S, [op]);
     expect(r.conflicts[0]?.code).toBe('not_implemented');
@@ -313,5 +313,169 @@ describe('undo', () => {
     expect(r.applied).toBe(1);
     expect(r.scenes).toHaveLength(2);
     expect(r.scenes[0]?.mergedFrom).toHaveLength(3);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────── */
+
+function add(seq: number, after: MergeableScene | null, slug: string, body = 'new body'): Operation {
+  return {
+    seq,
+    body: { kind: 'add', after: after === null ? null : ref(after), slug, body },
+    createdBy: null,
+    createdAt: '2026-08-17T10:00:00.000Z',
+  };
+}
+
+function approve(seq: number, ...scenes: MergeableScene[]): Operation {
+  return {
+    seq,
+    body: { kind: 'approve', targets: scenes.map(ref) },
+    createdBy: null,
+    createdAt: '2026-08-17T11:00:00.000Z',
+  };
+}
+
+describe('add: a scene the script does not contain', () => {
+  it('lands directly after its anchor and raises the count', () => {
+    const r = applyOperations(S, [add(1, S10, 'INT. GARAGE - NIGHT')]);
+    expect(r.scenes).toHaveLength(5);
+    expect(r.scenes.map((s) => s.displayNumber)).toEqual(['09', '10', '10A', '11', '12']);
+    expect(r.conflicts).toEqual([]);
+  });
+
+  // The industry rule, not an invention: an inserted scene takes the preceding
+  // number with a letter appended, and NOTHING is renumbered.
+  it('numbers 10A, then 10B — and never renumbers a neighbour', () => {
+    const r = applyOperations(S, [
+      add(1, S10, 'INT. GARAGE - NIGHT'),
+      add(2, S10, 'INT. YARD - NIGHT'),
+    ]);
+    expect(r.scenes.map((s) => s.displayNumber)).toEqual(['09', '10', '10A', '10B', '11', '12']);
+  });
+
+  it('an insert after 10A is 10B — the base is the anchor\'s base', () => {
+    const first = applyOperations(S, [add(1, S10, 'INT. GARAGE - NIGHT')]);
+    const inserted = first.scenes[2];
+    expect(inserted?.displayNumber).toBe('10A');
+    // adding after the ADDED scene: same base, next free letter
+    const r = applyOperations(S, [
+      add(1, S10, 'INT. GARAGE - NIGHT'),
+      add(2, S11, 'INT. LANE - NIGHT'),
+    ]);
+    expect(r.scenes.map((s) => s.displayNumber)).toEqual(['09', '10', '10A', '11', '11A', '12']);
+  });
+
+  // A spec script numbers nothing. Fabricating 1A would invent the very
+  // sequence the parser refuses to invent.
+  it('gives an added scene NO number when the script has none', () => {
+    const a = scene({ index: 1, displayNumber: null });
+    const b = scene({ index: 2, displayNumber: null });
+    const r = applyOperations([a, b], [add(1, a, 'INT. NOWHERE - DAY')]);
+    expect(r.scenes[1]?.displayNumber).toBeNull();
+    expect(r.scenes[1]?.origin).toBe('added');
+  });
+
+  it('refuses rather than wrapping when every suffix is taken', () => {
+    const many = [S9, S10, ...Array.from({ length: 26 }, (_, i) =>
+      scene({ index: 100 + i, displayNumber: `10${String.fromCharCode(65 + i)}` }))];
+    const r = applyOperations(many, [add(1, S10, 'INT. ONE TOO MANY - DAY')]);
+    expect(r.applied).toBe(0);
+    expect(r.conflicts[0]?.code).toBe('numbering_exhausted');
+  });
+
+  /**
+   * NOT IN THE DOCUMENT, so none of it is derivable. `unmeasurable` is a third
+   * value beside measured and estimated because §9's rule is that those two
+   * must never be confused, and zero would be a lie a schedule adds up.
+   */
+  it('has no pages, no cast, and a length that is UNMEASURABLE — not estimated, not zero', () => {
+    const r = applyOperations(S, [add(1, S10, 'INT. GARAGE - NIGHT')]);
+    const added = r.scenes[2];
+    expect(added?.pageStart).toBeNull();
+    expect(added?.pageEnd).toBeNull();
+    expect(added?.printedPageStart).toBeNull();
+    expect(added?.eighths).toBeNull();
+    expect(added?.eighthsSource).toBe('unmeasurable');
+    expect(added?.characters).toEqual([]);
+    expect(added?.metadata).toBeNull();
+  });
+
+  it('is marked as added, everywhere it appears', () => {
+    const r = applyOperations(S, [add(1, S10, 'INT. GARAGE - NIGHT')]);
+    expect(r.scenes[2]?.origin).toBe('added');
+    expect(r.scenes[2]?.addedBySeq).toBe(1);
+    expect(r.scenes[0]?.origin).toBe('parsed');
+  });
+
+  it('can be inserted at the very top', () => {
+    const r = applyOperations(S, [add(1, null, 'INT. COLD OPEN - DAWN')]);
+    expect(r.scenes[0]?.origin).toBe('added');
+    expect(r.scenes).toHaveLength(5);
+  });
+
+  // Anchored by fingerprint, so a revision replays it into the right place.
+  it('replays onto a re-parse where the body changed under the same slug', () => {
+    const rewritten = { ...S10, fingerprint: 'fp-10-v2', body: 'rewritten' };
+    const r = applyOperations([S9, rewritten, S11], [add(1, S10, 'INT. GARAGE - NIGHT')]);
+    expect(r.applied).toBe(1);
+    expect(r.scenes[2]?.origin).toBe('added');
+  });
+
+  it('reports a vanished anchor rather than guessing a position', () => {
+    const r = applyOperations([S9, S11, S12], [add(1, S10, 'INT. GARAGE - NIGHT')]);
+    expect(r.applied).toBe(0);
+    expect(r.conflicts[0]?.code).toBe('anchor_not_found');
+    expect(r.conflicts[0]?.message).toContain('10 INT. ROOM 10 - DAY');
+  });
+});
+
+describe('approve', () => {
+  it('records WHEN, from the entry that did it', () => {
+    const r = applyOperations(S, [approve(1, S9)]);
+    expect(r.scenes[0]?.approvedAt).toBe('2026-08-17T11:00:00.000Z');
+    expect(r.scenes[1]?.approvedAt).toBeNull();
+  });
+
+  it('survives a re-parse that rewrote the body under the same slug', () => {
+    const rewritten = { ...S9, fingerprint: 'fp-9-v2' };
+    const r = applyOperations([rewritten, S10], [approve(1, S9)]);
+    expect(r.scenes[0]?.approvedAt).not.toBeNull();
+    expect(r.conflicts).toEqual([]);
+  });
+
+  /**
+   * THE CASE THAT MATTERS. Approving 9 and then merging 9 with 10 must not
+   * leave the merged scene approved — it is a different scene, for the same
+   * reason its costume brief is discarded.
+   *
+   * No branch anywhere says so. The approval names the exact constituent set
+   * {9}; the merged scene's set is {9, 10}; set equality fails and the
+   * approval does not attach.
+   */
+  it('does NOT carry onto a merged scene — set equality, not membership', () => {
+    const r = applyOperations(S, [approve(1, S9), merge(2, S9, S10)]);
+    expect(r.scenes).toHaveLength(3);
+    expect(r.scenes[0]?.isMerged).toBe(true);
+    expect(r.scenes[0]?.approvedAt, 'a merged scene inherited an approval').toBeNull();
+  });
+
+  it('approving the merged scene itself works, naming all its constituents', () => {
+    const r = applyOperations(S, [merge(1, S9, S10), approve(2, S9, S10)]);
+    expect(r.scenes[0]?.isMerged).toBe(true);
+    expect(r.scenes[0]?.approvedAt).toBe('2026-08-17T11:00:00.000Z');
+  });
+
+  it('undoing the merge also strips the approval that named the merged scene', () => {
+    const r = applyOperations(S, [merge(1, S9, S10), approve(2, S9, S10), undo(3, 1)]);
+    expect(r.scenes).toHaveLength(4);
+    expect(r.scenes.every((s) => s.approvedAt === null)).toBe(true);
+    // Reported, not silent: the approval no longer names a scene that exists.
+    expect(r.conflicts[0]?.code).toBe('already_consumed');
+  });
+
+  it('reports an approval of a scene the revision cut', () => {
+    const r = applyOperations([S9, S11], [approve(1, S10)]);
+    expect(r.conflicts[0]?.code).toBe('scene_not_found');
   });
 });

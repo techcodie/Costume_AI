@@ -725,6 +725,90 @@ export function registerScripts(
         });
       }
       body = { kind: 'merge', targets };
+    } else if (input.kind === 'add') {
+      const { afterSceneId, slug, body: text } = input as {
+        afterSceneId?: unknown; slug?: unknown; body?: unknown;
+      };
+      if (typeof slug !== 'string' || slug.trim() === '') {
+        return reply.code(400).send({ error: 'slug is required' });
+      }
+      if (typeof text !== 'string') {
+        return reply.code(400).send({ error: 'body must be a string' });
+      }
+      // null anchors at the very top — the one position no scene can name.
+      let after: SceneRef | null = null;
+      if (afterSceneId !== null && afterSceneId !== undefined) {
+        if (typeof afterSceneId !== 'string') {
+          return reply.code(400).send({ error: 'afterSceneId must be a string or null' });
+        }
+        const anchor = current.scenes.find((s) => s.id === afterSceneId);
+        if (anchor === undefined) {
+          return reply.code(400).send({ error: 'scene not in this breakdown', detail: afterSceneId });
+        }
+        // An added scene has no parsed identity to anchor to, so it cannot be
+        // an anchor itself. Refused with a reason rather than accepted and
+        // then failing to replay.
+        if (anchor.origin === 'added') {
+          return reply.code(409).send({
+            error: 'anchor_not_parsed',
+            message:
+              'A scene can only be added after a scene the parser found. '
+              + 'Anchor it to the parsed scene before this one.',
+          });
+        }
+        const parts = anchor.isMerged && anchor.mergedFrom !== null
+          ? anchor.mergedFrom
+          : [anchor];
+        const last = parts[parts.length - 1];
+        if (last === undefined) {
+          return reply.code(400).send({ error: 'anchor has no parsed scenes' });
+        }
+        after = {
+          fingerprint: last.fingerprint,
+          slugFingerprint: last.slugFingerprint,
+          slugOccurrence: last.slugOccurrence,
+          index: last.index,
+          displayNumber: last.displayNumber,
+          slug: last.slug,
+        };
+      }
+      body = { kind: 'add', after, slug: slug.trim(), body: text };
+    } else if (input.kind === 'approve') {
+      const { sceneId } = input as { sceneId?: unknown };
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required' });
+      }
+      const target = current.scenes.find((s) => s.id === sceneId);
+      if (target === undefined) {
+        return reply.code(400).send({ error: 'scene not in this breakdown', detail: sceneId });
+      }
+      if (target.origin === 'added') {
+        return reply.code(409).send({
+          error: 'cannot_approve_added',
+          message:
+            'An added scene has no parsed identity to record an approval against yet. '
+            + 'Approving one is not built.',
+        });
+      }
+      /*
+       * THE EXACT CONSTITUENT SET, not the scene id.
+       *
+       * This is what makes an approval fail to survive a later merge without
+       * any code saying so: the entry names {9}, the merged scene is {9, 10},
+       * and set equality does the rest.
+       */
+      const parts = target.isMerged && target.mergedFrom !== null ? target.mergedFrom : [target];
+      body = {
+        kind: 'approve',
+        targets: parts.map((c) => ({
+          fingerprint: c.fingerprint,
+          slugFingerprint: c.slugFingerprint,
+          slugOccurrence: c.slugOccurrence,
+          index: c.index,
+          displayNumber: c.displayNumber,
+          slug: c.slug,
+        })),
+      };
     } else if (input.kind === 'undo') {
       const undoes = input.undoes;
       if (typeof undoes !== 'number' || !Number.isInteger(undoes) || undoes < 1) {
@@ -734,7 +818,7 @@ export function registerScripts(
     } else {
       return reply.code(400).send({
         error: 'unsupported operation kind',
-        detail: 'merge and undo are implemented; add, approve and override are declared but not built',
+        detail: 'merge, undo, add and approve are implemented; override is declared but not built',
       });
     }
 
