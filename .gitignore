@@ -49,6 +49,27 @@ packages/screenplay-parser/test/real/*
 !packages/screenplay-parser/test/real/README.md
 
 # ---------------------------------------------------------------------------
+# design/ — the approved prototype, committed unchanged.
+#
+# `design/uploads/` is the design TOOL's paste folder. It is a directory named
+# "uploads" sitting in a tracked tree, which is exactly the shape of thing a
+# script gets dropped into. A planted-decoy check found it: a .pdf placed there
+# was staged by `git add -A` with nothing to stop it.
+#
+# So the directory is closed by default and its one real file is named. Adding
+# a negation here for anything that is not part of the approved prototype is
+# the mistake this rule exists to prevent.
+# ---------------------------------------------------------------------------
+design/*
+!design/README.md
+!design/CostumeAI Studio.dc.html
+!design/support.js
+!design/.thumbnail
+!design/uploads/
+design/uploads/*
+!design/uploads/preview17.html
+
+# ---------------------------------------------------------------------------
 # macOS
 # ---------------------------------------------------------------------------
 .DS_Store
