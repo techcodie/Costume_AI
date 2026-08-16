@@ -115,15 +115,64 @@ test.describe('a PDF becomes a breakdown', () => {
     await expect(pages).toHaveText(/^[0-9A-Za-z]+(–[0-9A-Za-z]+)?$/);
   });
 
-  test('the mood slot is present and EMPTY — nothing has analysed anything', async ({ page }) => {
+  /**
+   * THE CARD CARRIES NO MODEL OUTPUT AT ALL, and that is the assertion.
+   *
+   * This used to check that the mood slot was present and empty. The flow
+   * changed underneath it: parse -> the user reviews and edits the scene list
+   * -> THEN the model runs. At this point in the flow the LLM has not run and
+   * cannot have run, so a mood slot could only ever say "not analysed" — a
+   * permanently empty field teaches a reader to ignore it, and a field that
+   * looks like it is waiting for data implies data is coming.
+   *
+   * Asserting its ABSENCE is what stops it drifting back in from the mock,
+   * which shows mood on these cards because it depicts a later state of the
+   * same screen.
+   */
+  test('cards carry PARSER data only — no mood, no setting', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
 
-    const mood = page.getByTestId('scene-mood').first();
-    await expect(mood).toBeVisible();
-    await expect(mood).toHaveAttribute('data-mood', 'none');
-    await expect(mood).toHaveText('not analysed');
+    await expect(page.getByTestId('scene-mood')).toHaveCount(0);
+
+    // And the parser's own facts are all still there.
+    const card = page.getByTestId('scene-card').first();
+    await expect(card.getByTestId('scene-number')).toBeVisible();
+    await expect(card.getByTestId('scene-slug')).toBeVisible();
+    await expect(card.getByTestId('scene-pages')).toBeVisible();
+    await expect(card.getByTestId('scene-cast')).toBeVisible();
+  });
+
+  test('merge mode: adjacent scenes can be selected, non-adjacent say why not', async ({ page }) => {
+    await page.goto('/scene');
+    await upload(page, 'pdf-standard.pdf');
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+
+    const before = await page.getByTestId('scene-count').textContent();
+
+    // Normal mode: no checkboxes anywhere.
+    await expect(page.getByTestId('merge-check')).toHaveCount(0);
+
+    await page.getByTestId('merge-start').click();
+    await expect(page.getByTestId('merge-hint')).toContainText('Select two or more');
+    await expect(page.getByTestId('merge-confirm')).toBeDisabled();
+
+    const cards = page.getByTestId('scene-card');
+    await cards.nth(0).getByRole('checkbox').check();
+    await expect(page.getByTestId('merge-hint')).toContainText('1 selected');
+
+    // The neighbour is available; a scene three along is not, and says so
+    // rather than silently refusing the tick.
+    await expect(cards.nth(1)).toHaveAttribute('data-blocked', 'false');
+    await expect(cards.nth(3)).toHaveAttribute('data-blocked', 'true');
+    await expect(cards.nth(3).getByTestId('merge-blocked')).toContainText('not adjacent');
+
+    // Cancel leaves everything exactly as it was — nothing is written until
+    // Confirm.
+    await page.getByTestId('merge-cancel').click();
+    await expect(page.getByTestId('merge-check')).toHaveCount(0);
+    await expect(page.getByTestId('scene-count')).toHaveText(before ?? '');
   });
 
   test('the strip virtualises — it does not mount every card', async ({ page }) => {

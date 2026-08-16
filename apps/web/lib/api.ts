@@ -118,6 +118,79 @@ export interface Scene {
   moodLabel: string | null;
   /** The generated row, or NULL where nothing has been generated. */
   metadata: SceneMetadata | null;
+
+  /* ── the edit layer ──────────────────────────────────────────────────── */
+
+  /**
+   * Content identity, stable across a re-parse.
+   *
+   * Sent so the client can reason about the same scene the operation log
+   * reasons about. The client never puts these in a request — it sends scene
+   * ids and the API translates — but a UI that cannot tell whether two
+   * breakdowns are showing the same scene is a UI that has to guess.
+   */
+  fingerprint: string;
+  slugFingerprint: string;
+  slugOccurrence: number;
+
+  /** True when this scene is the result of a merge operation. */
+  isMerged: boolean;
+  /** What went into it, in document order. Null when not merged. */
+  mergedFrom: Constituent[] | null;
+  /** The log entry that produced it. */
+  mergedBySeq: number | null;
+  /**
+   * FALSE when the constituents do not sit on contiguous pages. The merge is
+   * allowed — they are adjacent in the DOCUMENT — but the page range is then
+   * wider than the content, so the card says so rather than implying pages it
+   * does not cover. Null when not merged.
+   */
+  pageContiguous: boolean | null;
+  /**
+   * The scene HAD metadata and the merge invalidated it. Distinct from never
+   * having been generated: only one of the two means the model needs re-running.
+   */
+  metadataInvalidated: boolean;
+}
+
+/** One scene that went into a merge. */
+export interface Constituent {
+  fingerprint: string;
+  slugFingerprint: string;
+  slugOccurrence: number;
+  index: number;
+  displayNumber: string | null;
+  slug: string;
+  location: string | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  eighths: number | null;
+}
+
+/** One entry in the edit log. */
+export interface Operation {
+  seq: number;
+  body: { kind: string; [k: string]: unknown };
+  createdBy: string | null;
+  createdAt: string;
+}
+
+/**
+ * A log entry that could not be applied to the current parse.
+ *
+ * Reported, never dropped — a merge that silently vanishes after a revision is
+ * a costume director's work disappearing with no event to point at.
+ */
+export interface OperationConflict {
+  seq: number;
+  code: string;
+  message: string;
+}
+
+export interface OperationsSummary {
+  total: number;
+  applied: number;
+  conflicts: OperationConflict[];
 }
 
 /**

@@ -19,6 +19,9 @@ import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
 import { AlreadyAnalysed, analyseScript, jobFor, PROMPT_VERSION } from '../analyse.js';
+import { applyOperations } from '../breakdown/apply.js';
+import { appendOperation, readLog } from '../breakdown/store.js';
+import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import { defaultProviderName, ProviderUnavailableError } from '@costume/llm';
 
 /**
@@ -36,6 +39,9 @@ import { defaultProviderName, ProviderUnavailableError } from '@costume/llm';
 function sceneColumns(tx: OrgTx) {
   return tx`
   s.id, s.script_id, s.scene_index, s.display_number, s.slug, s.int_ext, s.location,
+  -- Identity the operation log matches on. Sent to the client too: an edit
+  -- layer the client cannot reason about is one it has to guess at.
+  s.fingerprint, s.slug_fingerprint, s.slug_occurrence,
   s.time_of_day, s.time_of_day_raw, s.time_of_day_inherited,
   s.page_start, s.page_end, s.printed_page_start, s.printed_page_end,
   s.eighths, s.eighths_source, s.omitted, s.scene_kind, s.intercut_with,
@@ -471,27 +477,49 @@ export function registerScripts(
       select id from scripts where id = ${scriptId}::uuid`;
     if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
 
-    // Ordered by order_key — the USER's order, the one they rearranged — not
-    // scene_index, which is where the parser found them.
-    const rows = cursor === null
-      ? await tx<SceneRow[]>`
-          select ${sceneColumns(tx)}
-          from scenes s
-          where script_id = ${scriptId}::uuid
-          order by order_key asc, id asc
-          limit ${limit + 1}`
-      : await tx<SceneRow[]>`
-          select ${sceneColumns(tx)}
-          from scenes s
-          where script_id = ${scriptId}::uuid
-            and (order_key, id) > (
-              select order_key, id from scenes where id = ${cursor.id}::uuid
-            )
-          order by order_key asc, id asc
-          limit ${limit + 1}`;
+    /**
+     * THE WHOLE SCRIPT IS LOADED, THE LOG IS APPLIED, AND THE RESULT IS
+     * PAGINATED — in that order, and the order is the point.
+     *
+     * Applying operations to a PAGE would be wrong in a way nobody would see
+     * for months: a merge whose constituents straddle the page boundary has
+     * one scene in this page and one in the next, so page 1 reports
+     * `not_adjacent` and page 2 reports `scene_not_found`. Two different wrong
+     * answers to one question, both plausible, neither an error.
+     *
+     * The cost is a full scan per request. At 112 scenes for a feature and
+     * ~1,500 for a series that is nothing; when it stops being nothing the fix
+     * is a materialised breakdown, not a page-wise apply.
+     *
+     * Ordered by order_key — the USER's order — not scene_index, which is
+     * where the parser found them.
+     */
+    const rows = await tx<SceneRow[]>`
+      select ${sceneColumns(tx)}
+      from scenes s
+      where script_id = ${scriptId}::uuid
+      order by order_key asc, id asc`;
 
-    const page = rows.slice(0, limit);
+    const log = await readLog(tx, scriptId);
+    const breakdown = applyOperations(rows.map(toScene), log);
+
+    // A cursor names a scene in the BREAKDOWN, which may be a merged scene.
+    // Merged ids are derived from their constituents, so a cursor stays valid
+    // across a re-parse that did not change those scenes.
+    let from = 0;
+    if (cursor !== null) {
+      const at = breakdown.scenes.findIndex((s) => s.id === cursor.id);
+      if (at === -1) {
+        return reply.code(400).send({
+          error: 'cursor does not name a scene in this breakdown',
+          detail: 'The breakdown changed under the cursor — most likely a merge. Restart the listing.',
+        });
+      }
+      from = at + 1;
+    }
+    const page = breakdown.scenes.slice(from, from + limit);
     const last = page[page.length - 1];
+    const hasMore = from + limit < breakdown.scenes.length;
 
     /**
      * PER-SCRIPT METADATA SUMMARY, on the same response.
@@ -524,9 +552,21 @@ export function registerScripts(
 
     return {
       scriptId,
-      scenes: page.map(toScene),
-      nextCursor:
-        rows.length > limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
+      scenes: page,
+      nextCursor: hasMore && last !== undefined ? encodeCursor({ id: last.id }) : null,
+      /**
+       * THE EDIT LAYER, reported alongside the scenes it produced.
+       *
+       * `conflicts` is entries in the log that could not be applied to this
+       * parse — a merge whose scenes were cut or moved apart in a revision.
+       * They are reported, never dropped: a merge that silently vanishes is a
+       * costume director's work disappearing with no event to point at.
+       */
+      operations: {
+        total: log.length,
+        applied: breakdown.applied,
+        conflicts: breakdown.conflicts,
+      },
       /**
        * Everything the UI needs to say WHAT it is showing and whether to
        * believe it. Staleness is a COMPARISON reported here rather than an
@@ -534,9 +574,17 @@ export function registerScripts(
        * never moved and therefore asserted freshness it did not have.
        */
       metadataSummary: {
-        exists: (summary?.generated ?? 0) > 0,
-        scenesWithMetadata: summary?.generated ?? 0,
-        scenesTotal: summary?.total ?? 0,
+        exists: breakdown.scenes.some((s) => s.metadata !== null),
+        /**
+         * Counted over the BREAKDOWN, not over the scene rows.
+         *
+         * A merged scene has no metadata — its constituents' briefs describe
+         * something that no longer exists — so a SQL count of analysis rows
+         * would say "112 of 111 analysed". One question, one answer, and it
+         * comes from the same array the contact sheet renders.
+         */
+        scenesWithMetadata: breakdown.scenes.filter((s) => s.metadata !== null).length,
+        scenesTotal: breakdown.scenes.length,
         /** null is UNKNOWN cost, never zero. See ProviderResult.costUsd. */
         costUsd: summary?.cost === null || summary?.cost === undefined ? null : Number(summary.cost),
         providers: summary?.providers ?? [],
@@ -557,6 +605,174 @@ export function registerScripts(
         anyFake: (summary?.providers ?? []).includes('fake'),
       },
     };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/operations -> the edit log, oldest first.
+   *
+   * The log is the audit trail: who merged what, when, and what was undone.
+   * Undone entries are RETURNED, not filtered — "they merged 9 and 10 and then
+   * changed their mind" is the fact this table exists to keep.
+   */
+  app.get('/v1/scripts/:id/operations', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+    return { scriptId, operations: await readLog(tx, scriptId) };
+  }));
+
+  /**
+   * POST /v1/scripts/:id/operations -> append one entry.
+   *
+   * Body is `{ kind: "merge", sceneIds: [...] }` or `{ kind: "undo", undoes: n }`.
+   *
+   * ── THE CLIENT SENDS IDS; THE LOG STORES REFS ──
+   *
+   * Scene ids are what the client has on screen, and they are per-parse. The
+   * translation to re-parse-stable refs happens here, at the edge, once.
+   *
+   * ── A REFUSED MERGE IS NOT WRITTEN ──
+   *
+   * The operation is applied to a COPY of the current breakdown first. If that
+   * produces a conflict, the request is refused with the conflict's own message
+   * and nothing is appended: the log is for decisions that took effect, and a
+   * log full of entries that never applied is a log nobody can read.
+   *
+   * Validating by simulation rather than by a second set of checks is
+   * deliberate. A hand-written "are these adjacent" here would be a second
+   * implementation of the rule, free to disagree with the one that actually
+   * renders — and the disagreement would show up as a merge the API accepted
+   * and the breakdown then refused to perform.
+   */
+  app.post('/v1/scripts/:id/operations', orgRoute(async ({ tx, membership, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+
+    const script = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    const scriptRow = script[0];
+    if (scriptRow === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const input = request.body as { kind?: unknown; sceneIds?: unknown; undoes?: unknown } | null;
+    if (input === null || typeof input !== 'object') {
+      return reply.code(400).send({ error: 'body must be an object' });
+    }
+
+    const rows = await tx<SceneRow[]>`
+      select ${sceneColumns(tx)}
+      from scenes s
+      where script_id = ${scriptId}::uuid
+      order by order_key asc, id asc`;
+    const log = await readLog(tx, scriptId);
+    const current = applyOperations(rows.map(toScene), log);
+    const nextSeq = log.reduce((m, o) => Math.max(m, o.seq), 0) + 1;
+
+    let body: OperationBody;
+
+    if (input.kind === 'merge') {
+      const ids = input.sceneIds;
+      if (!Array.isArray(ids) || ids.some((v) => typeof v !== 'string')) {
+        return reply.code(400).send({ error: 'sceneIds must be an array of strings' });
+      }
+      if (ids.length < 2) {
+        return reply.code(400).send({
+          error: 'a merge needs at least two scenes',
+          detail: `received ${ids.length}`,
+        });
+      }
+
+      /*
+       * Flatten to PARSED refs.
+       *
+       * A selected scene may already be merged, in which case its id is
+       * synthetic and has no row. Its constituents already carry their refs, so
+       * they are expanded here and the log never names a synthetic id — which
+       * is what keeps every entry readable without replaying the ones before it.
+       */
+      const targets: SceneRef[] = [];
+      const unknown: string[] = [];
+      for (const id of ids as string[]) {
+        const found = current.scenes.find((s) => s.id === id);
+        if (found === undefined) { unknown.push(id); continue; }
+        if (found.isMerged && found.mergedFrom !== null) {
+          for (const c of found.mergedFrom) {
+            targets.push({
+              fingerprint: c.fingerprint,
+              slugFingerprint: c.slugFingerprint,
+              slugOccurrence: c.slugOccurrence,
+              index: c.index,
+              displayNumber: c.displayNumber,
+              slug: c.slug,
+            });
+          }
+        } else {
+          targets.push({
+            fingerprint: found.fingerprint,
+            slugFingerprint: found.slugFingerprint,
+            slugOccurrence: found.slugOccurrence,
+            index: found.index,
+            displayNumber: found.displayNumber,
+            slug: found.slug,
+          });
+        }
+      }
+      if (unknown.length > 0) {
+        return reply.code(400).send({
+          error: 'scene not in this breakdown',
+          detail: `unknown scene id(s): ${unknown.join(", ")}`,
+        });
+      }
+      body = { kind: 'merge', targets };
+    } else if (input.kind === 'undo') {
+      const undoes = input.undoes;
+      if (typeof undoes !== 'number' || !Number.isInteger(undoes) || undoes < 1) {
+        return reply.code(400).send({ error: 'undoes must be a positive integer seq' });
+      }
+      body = { kind: 'undo', undoes };
+    } else {
+      return reply.code(400).send({
+        error: 'unsupported operation kind',
+        detail: 'merge and undo are implemented; add, approve and override are declared but not built',
+      });
+    }
+
+    // Simulate before writing.
+    const candidate: Operation = {
+      seq: nextSeq, body, createdBy: membership.userId, createdAt: new Date().toISOString(),
+    };
+    const trial = applyOperations(rows.map(toScene), [...log, candidate]);
+    const refused = trial.conflicts.find((c) => c.seq === nextSeq);
+    if (refused !== undefined) {
+      // 409, not 400: the request is well formed and would have been valid
+      // against a different breakdown. The reason is the conflict's own
+      // message, so the UI never has to invent one.
+      return reply.code(409).send({
+        error: refused.code,
+        message: refused.message,
+        targets: refused.targets,
+      });
+    }
+
+    const appended = await appendOperation(
+      tx,
+      {
+        orgId: membership.orgId,
+        projectId: scriptRow.project_id,
+        scriptId,
+        userId: membership.userId,
+      },
+      body,
+    );
+
+    return reply.code(201).send({
+      operation: appended,
+      /** The counts the header shows, so the client need not refetch to update. */
+      sceneCount: trial.scenes.length,
+      previousSceneCount: current.scenes.length,
+      conflicts: trial.conflicts,
+    });
   }));
 
   /**
@@ -617,6 +833,9 @@ function toScene(s: SceneRow) {
     id: s.id,
     scriptId: s.script_id,
     index: s.scene_index,
+    fingerprint: s.fingerprint,
+    slugFingerprint: s.slug_fingerprint,
+    slugOccurrence: s.slug_occurrence,
     displayNumber: s.display_number,
     slug: s.slug,
     intExt: s.int_ext,
@@ -725,6 +944,10 @@ interface SceneRow {
   id: string;
   script_id: string;
   scene_index: number;
+  /** Identity for the operation log. Per-CONTENT, so it survives a re-parse. */
+  fingerprint: string;
+  slug_fingerprint: string;
+  slug_occurrence: number;
   display_number: string | null;
   slug: string;
   int_ext: string | null;
@@ -737,7 +960,13 @@ interface SceneRow {
   printed_page_start: string | null;
   printed_page_end: string | null;
   eighths: number | null;
-  eighths_source: string | null;
+  /**
+   * Narrowed against the database, not by hope: `scenes_eighths_source_valid`
+   * restricts the column to these two values, and `scenes_eighths_needs_source`
+   * makes (eighths IS NULL) = (eighths_source IS NULL). The merged figure
+   * upholds the same pairing — an unknown length carries an unknown source.
+   */
+  eighths_source: 'measured' | 'estimated' | null;
   omitted: boolean;
   scene_kind: string;
   intercut_with: string[] | null;

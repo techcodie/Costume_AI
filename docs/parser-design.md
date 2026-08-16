@@ -926,3 +926,65 @@ not touched by any of this. A generic stage direction is not NDA material, and
 the fixture is the anonymisation working exactly as intended. Redacting it would
 have meant editing an expectation to fix a problem that did not exist, which is
 the one move this repo does not make.
+
+---
+
+## 12. Merged scene numbering: `9M` is a designer's invention, not a convention
+
+**OPEN. Needs an AD, not a decision from us.** Built as specified so the screen
+works; recorded here because shipping it as settled would be the guess this
+codebase does not make.
+
+The approved prototype merges scenes 09 and 10 into **`09M`**. That suffix
+appears nowhere in the formatting conventions we have checked, and the parser's
+whole claim on a costume director's trust is that scene numbers are what the
+page says. Three ways real productions handle a combined scene, none of them M:
+
+| convention | looks like | note |
+|---|---|---|
+| **Range** | `9-10` | Common on a schedule. Reads unambiguously against a call sheet. |
+| **Both kept, one OMITTED** | `9` stands, `10 OMITTED` | The locked-number discipline. The slot survives so the sequence has no gap. |
+| **First number only** | `9` | Loses the fact that 10 was absorbed, which the breakdown then cannot report. |
+
+`M` was implemented because it is what was approved and because it is
+unambiguous in the data — `9M` cannot be mistaken for a parsed number, since the
+parser only ever emits what it read. **The question to put to an AD** is not
+"which looks best" but: *when a shooting script combines two numbered scenes,
+what do the call sheet and the schedule say?* Whatever that answer is, the
+breakdown should say the same thing, because cross-referencing it against a call
+sheet is the only reason the number is on the card.
+
+Changing it later is cheap by construction: the suffix is computed in
+`mergeScenes()` in `apps/api/src/breakdown/apply.ts` from the constituents, and
+nothing is stored. The operation log records which scenes were merged, not what
+the merged scene is called.
+
+**What is NOT open:** the first constituent's number is kept and nothing is
+renumbered. A merge of 9 and 10 leaves 11 as 11. That is settled — see the
+domain glossary in `CLAUDE.md`.
+
+### Eighths on a merged scene: summed, and why that is not the same as measured
+
+The merged figure is the **sum of the constituents' eighths**, not a fresh
+measurement across the join. §10's rule is the reason: height is summed per page
+and never measured across a page gap, and a scene spanning a page break measured
+end-to-end bills both margins — about thirteen lines — to itself.
+
+Two known imprecisions, stated rather than buried:
+
+1. **Summing rounded values is not rounding the sum.** Each constituent's
+   eighths was already rounded to the nearest eighth with a minimum of 1, so a
+   merge of two scenes can differ by an eighth from a single measurement of the
+   same extent. On the real 112-scene script, merging scenes 9 and 10 gives
+   `0 2/8 + 3 3/8 = 3 5/8`. The error is bounded by half an eighth per
+   constituent and it is in the direction of the parts, which are the numbers
+   already on the schedule.
+2. **The gap between constituents belongs to neither.** The second slugline and
+   the blank lines around it sit between the first scene's last baseline and the
+   second's first, and no per-scene extent covers them. A merged scene is
+   therefore very slightly shorter than the page it occupies.
+
+Neither is worth a re-measurement pass today: the eighths of the parts are what
+every department already has, and a merged total that disagrees with the sum of
+its own parts would be the harder thing to explain. Revisit if a merged scene's
+length is ever used for costing on its own.

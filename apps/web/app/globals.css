@@ -344,6 +344,8 @@ html, body {
 /* ── scene card ─────────────────────────────────────────────────────────── */
 
 .scene-card {
+  /* Positioning context for the merge checkbox, which sits over the card. */
+  position: relative;
   height: 100%; background: var(--surface); border-radius: var(--radius);
   box-shadow: inset 0 0 0 1px var(--rule-strong);
   padding: var(--space-md) var(--space-lg) var(--space-lg);
@@ -670,3 +672,57 @@ html, body {
 .meta-strip__fake {
   font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
 }
+
+/* ── merge mode ─────────────────────────────────────────────────────────────
+ *
+ * The board's first edit affordance. Interaction follows the approved
+ * prototype; the visual layer is this product's own and will change when the
+ * design catches up — nothing here encodes a decision that is expensive to
+ * revisit.
+ */
+.button--sm { height: 26px; padding: 0 var(--space-lg); font-size: var(--size-meta); }
+.button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+.sheet-bar__merge-hint {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  letter-spacing: .5px;
+}
+/* The API's own refusal, in the accent used for every other warning. */
+.sheet-bar__merge-error {
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  font-size: var(--size-meta); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp);
+}
+
+.scene-card.is-merge-mode { cursor: pointer; }
+.scene-card.is-checked { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(185, 60, 38, .18); }
+/*
+ * A blocked card is dimmed but NOT hidden and NOT removed. It still shows its
+ * scene number and slug: the reason it cannot be picked is that it is not
+ * adjacent, and that is only legible if the scenes between it and the
+ * selection are still on screen.
+ */
+.scene-card.is-blocked { opacity: .4; cursor: not-allowed; }
+.scene-card__check {
+  position: absolute; top: var(--space-md); right: var(--space-md);
+  display: flex; align-items: center; gap: var(--space-sm); z-index: 1;
+}
+.scene-card__check input { accent-color: var(--accent); cursor: pointer; }
+.scene-card__check input:disabled { cursor: not-allowed; }
+/* The refusal is spoken. A tick that does nothing reads as a broken control. */
+.scene-card__blocked {
+  font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-tertiary);
+  max-width: 96px; line-height: 1.2;
+}
+
+/* A merged scene is visibly a different kind of thing from a parsed one. */
+.scene-card.is-merged { border-left: 2px solid var(--accent); }
+.scene-card__merged {
+  margin: var(--space-sm) 0 0; font-family: var(--font-mono);
+  font-size: var(--size-micro); color: var(--ink-tertiary); line-height: 1.35;
+}
+.scene-card__merged-label { color: var(--accent); font-weight: 500; }
+/* Adjacent in the document, not on the page — so the range is wider than the
+   content. Stated, never left for a reader to infer from the numbers. */
+.scene-card__pagegap { color: var(--warn-ink); }

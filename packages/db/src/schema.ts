@@ -35,6 +35,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -666,8 +667,51 @@ export const usageEvents = pgTable('usage_events', {
   index('usage_events_org_ts_idx').on(t.orgId, t.ts),
 ]);
 
+/**
+ * Append-only log of user edits, applied over the parse when a breakdown is
+ * read. The parse itself is never modified — see migration 0009 for why, and
+ * apps/api/src/breakdown/ for the apply path.
+ *
+ * NOTE for whoever touches `scenes` next: that table still carries `origin`,
+ * `merged_from` and `user_overrides` from the earlier design, where an edit was
+ * a mutation of the row. They are unused by this path and are the shape this
+ * table replaces. Removing them is a separate change with its own migration;
+ * they are called out here so nobody wires a second, contradictory edit
+ * mechanism by finding them first.
+ */
+export const breakdownOperations = pgTable('breakdown_operations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  /** Dense, 1-based, per script. The order entries APPLY in, not created_at. */
+  seq: integer('seq').notNull(),
+  kind: text('kind').notNull(),
+  body: jsonb('body').notNull(),
+  /** Null under the dev login shim, which has no real user behind it. */
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('breakdown_operations_script_seq_idx').on(t.scriptId, t.seq),
+  unique('breakdown_operations_seq_unique').on(t.scriptId, t.seq),
+  // `add`, `approve` and `override` are named now so they can ship without a
+  // migration. Reaching one in apply() is a reported conflict, not a skip.
+  check(
+    'breakdown_operations_kind_valid',
+    sql`${t.kind} in ('merge','undo','add','approve','override')`,
+  ),
+  // jsonb_typeof first: a CHECK passes on NULL, so comparing ->>'kind' alone
+  // is no constraint at all when the body is a scalar. See migration 0009.
+  check('breakdown_operations_body_is_object', sql`jsonb_typeof(${t.body}) = 'object'`),
+  check(
+    'breakdown_operations_body_kind_agrees',
+    sql`${t.body}->>'kind' is not null and ${t.body}->>'kind' = ${t.kind}`,
+  ),
+  check('breakdown_operations_seq_positive', sql`${t.seq} >= 1`),
+]);
+
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, sceneAnalyses,
-  jobsAudit, usageEvents,
+  jobsAudit, usageEvents, breakdownOperations,
 ] as const;

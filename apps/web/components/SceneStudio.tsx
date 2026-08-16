@@ -50,6 +50,18 @@ export function SceneStudio({
   const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
 
   /**
+   * MERGE MODE. Null when the board is in normal mode.
+   *
+   * The checked set is scene IDS in the order the user ticked them; document
+   * order is imposed when the request is sent, because the API's targets are
+   * ordered and a selection made right-to-left must not become a different
+   * operation from the same one made left-to-right.
+   */
+  const [merging, setMerging] = useState<string[] | null>(null);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [mergeBusy, setMergeBusy] = useState(false);
+
+  /**
    * Has React attached its handlers yet?
    *
    * THIS EXISTS BECAUSE THE FILE INPUT IS A LIE UNTIL IT DOES. The input is
@@ -88,6 +100,45 @@ export function SceneStudio({
 
   /** Does this script number its scenes at all? See SceneCard.showNumbers. */
   const showNumbers = scenes.some((s) => s.displayNumber !== null);
+
+  /**
+   * WHICH SCENES CAN JOIN THE CURRENT SELECTION.
+   *
+   * Only adjacent scenes merge, so with something already ticked the only
+   * candidates are the two scenes bracketing the run. Computed here rather
+   * than in the card because adjacency is a property of the whole list and a
+   * card cannot see its neighbours.
+   *
+   * This is a CONVENIENCE, not the rule. The rule lives in the API, which
+   * refuses a non-adjacent merge by simulating it against the breakdown. If
+   * these two ever disagree the API wins and says why — which is the failure
+   * mode worth having, rather than a client that quietly permits something the
+   * server will reject.
+   */
+  const mergeBlocked = useCallback((scene: Scene): string | null => {
+    if (merging === null || merging.length === 0) return null;
+    if (merging.includes(scene.id)) return null;
+    const positions = merging
+      .map((id) => scenes.findIndex((s) => s.id === id))
+      .filter((i) => i >= 0)
+      .sort((a, b) => a - b);
+    const lo = positions[0] ?? 0;
+    const hi = positions[positions.length - 1] ?? 0;
+    const at = scenes.findIndex((s) => s.id === scene.id);
+    if (at === lo - 1 || at === hi + 1) return null;
+    return 'not adjacent to the selection';
+  }, [merging, scenes]);
+
+  const toggleMerge = useCallback((scene: Scene) => {
+    setMergeError(null);
+    setMerging((current) => {
+      if (current === null) return current;
+      if (current.includes(scene.id)) return current.filter((id) => id !== scene.id);
+      if (mergeBlocked(scene) !== null) return current;
+      return [...current, scene.id];
+    });
+  }, [mergeBlocked]);
+
 
   /**
    * Left and right move between scenes.
@@ -215,6 +266,44 @@ export function SceneStudio({
     setScenes(list.scenes ?? []);
     setSelectedId(list.scenes?.[0]?.id ?? null);
   }, []);
+
+  /**
+   * Append the merge, then reload from the server.
+   *
+   * The new breakdown is READ BACK rather than computed here. A client that
+   * applies the merge locally is a second implementation of the merge rules,
+   * free to disagree with the one that renders on the next load — and the
+   * disagreement would look like a bug in the parser.
+   */
+  const confirmMerge = useCallback(async () => {
+    if (script === null || merging === null || merging.length < 2) return;
+    setMergeBusy(true);
+    setMergeError(null);
+    // Document order, whatever order they were ticked in.
+    const ordered = scenes.filter((s) => merging.includes(s.id)).map((s) => s.id);
+    try {
+      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'merge', sceneIds: ordered }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setMergeError(
+          typeof payload.message === 'string' ? payload.message
+            : typeof payload.error === 'string' ? payload.error
+              : `merge refused (${response.status})`,
+        );
+        return;
+      }
+      await loadScript(script.id);
+      setMerging(null);
+    } catch (error) {
+      setMergeError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setMergeBusy(false);
+    }
+  }, [script, merging, scenes, loadScript]);
 
   /** Switching drafts. The old one is not touched — it is still there to return to. */
   const pickDraft = useCallback((scriptId: string) => {
@@ -363,7 +452,57 @@ export function SceneStudio({
               {scenes.length} scenes
             </span>
             <span className="sheet-bar__rule" />
+
+            {/* MERGE MODE. The board's only edit affordance today.
+                The count above is the POST-MERGE count — it is read from the
+                scenes actually rendered, so it cannot disagree with them. */}
+            {merging === null ? (
+              <button
+                type="button"
+                className="button button--ghost button--sm"
+                data-testid="merge-start"
+                onClick={() => { setMergeError(null); setMerging([]); }}
+              >
+                Merge Scenes
+              </button>
+            ) : (
+              <>
+                <span className="sheet-bar__merge-hint" data-testid="merge-hint">
+                  {merging.length === 0
+                    ? 'Select two or more adjacent scenes'
+                    : `${merging.length} selected`}
+                </span>
+                <button
+                  type="button"
+                  className="button button--sm"
+                  data-testid="merge-confirm"
+                  disabled={merging.length < 2 || mergeBusy}
+                  onClick={() => { void confirmMerge(); }}
+                >
+                  {mergeBusy ? 'Merging…' : 'Confirm Merge'}
+                </button>
+                {/* Exits WITHOUT applying. Nothing has been written until
+                    Confirm, so there is nothing to roll back. */}
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="merge-cancel"
+                  disabled={mergeBusy}
+                  onClick={() => { setMerging(null); setMergeError(null); }}
+                >
+                  Cancel Merge
+                </button>
+              </>
+            )}
           </div>
+
+          {/* The API's own words for why it refused. Not a second explanation
+              written here, which could drift from the rule that ran. */}
+          {mergeError !== null ? (
+            <p className="sheet-bar__merge-error" data-testid="merge-error" role="alert">
+              {mergeError}
+            </p>
+          ) : null}
 
           <MetadataStrip scenes={scenes} />
 
@@ -374,6 +513,13 @@ export function SceneStudio({
             selectedId={selectedId}
             onSelect={select}
             showNumbers={showNumbers}
+            {...(merging === null ? {} : {
+              merge: {
+                isChecked: (scene: Scene) => merging.includes(scene.id),
+                blockedReason: mergeBlocked,
+                onToggle: toggleMerge,
+              },
+            })}
           />
 
           <div ref={panelRef}>

@@ -25,12 +25,22 @@ const OVERSCAN = 4;
 const STRIDE = LAYOUT.cardWidth + LAYOUT.cardGap;
 
 export function SceneStrip({
-  scenes, selectedId, onSelect, showNumbers,
+  scenes, selectedId, onSelect, showNumbers, merge,
 }: {
   scenes: Scene[];
   selectedId: string | null;
   onSelect: (scene: Scene) => void;
   showNumbers: boolean;
+  /**
+   * Merge mode, or undefined in normal mode. The strip owns no merge state —
+   * it asks per scene and reports toggles upward, because adjacency is a
+   * property of the WHOLE list and only the owner of the list can compute it.
+   */
+  merge?: {
+    isChecked: (scene: Scene) => boolean;
+    blockedReason: (scene: Scene) => string | null;
+    onToggle: (scene: Scene) => void;
+  };
 }): React.ReactElement {
   const viewport = useRef<HTMLDivElement | null>(null);
   const [scrollLeft, setScrollLeft] = useState(0);
@@ -99,6 +109,13 @@ export function SceneStrip({
               selected={scene.id === selectedId}
               onSelect={() => onSelect(scene)}
               showNumbers={showNumbers}
+              {...(merge === undefined ? {} : {
+                merge: {
+                  checked: merge.isChecked(scene),
+                  blockedReason: merge.blockedReason(scene),
+                  onToggle: () => merge.onToggle(scene),
+                },
+              })}
             />
           </div>
         ))}
