@@ -14,7 +14,9 @@
     "corpus:lint": "pnpm --filter @costume/screenplay-parser run corpus:lint",
     "corpus:mutate": "pnpm --filter @costume/screenplay-parser run corpus:mutate",
     "dev": "tsx scripts/dev.mts",
-    "seed": "tsx -e \"import('./scripts/seed.mts').then(m=>m.seed(process.env.DATABASE_URL??'postgres://costume:costume@localhost:'+(process.env.POSTGRES_PORT??'5432')+'/costume')).then(r=>console.log(r))\""
+    "seed": "tsx -e \"import('./scripts/seed.mts').then(m=>m.seed(process.env.DATABASE_URL??'postgres://costume:costume@localhost:'+(process.env.POSTGRES_PORT??'5432')+'/costume')).then(r=>console.log(r))\"",
+    "moods": "tsx scripts/moods.mts",
+    "label-moods": "tsx scripts/label-moods.mts"
   },
   "devDependencies": {
     "@types/node": "^22",
@@ -24,6 +26,7 @@
     "vitest": "^2.1",
     "@costume/db": "workspace:*",
     "@costume/api": "workspace:*",
-    "postgres": "^3.4.7"
+    "postgres": "^3.4.7",
+    "@costume/llm": "workspace:*"
   }
 }

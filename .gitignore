@@ -82,3 +82,8 @@ packages/llm/test/eval/real-labels/*
 # Spend ledger. Records THIS MACHINE's API spending against a small budget —
 # a local fact, not project configuration. Append-only; see packages/llm/src/spend.ts.
 packages/llm/.spend-ledger.jsonl
+
+# Blind mood review answers. THIS MACHINE's reviewer judgements, not project
+# configuration — and deliberately not committed, because a reviewer who can
+# see previous answers in a diff is no longer blind. See scripts/label-moods.mts.
+scripts/.mood-review.jsonl
