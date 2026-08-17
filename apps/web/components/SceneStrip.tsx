@@ -25,7 +25,7 @@ const OVERSCAN = 4;
 const STRIDE = LAYOUT.cardWidth + LAYOUT.cardGap;
 
 export function SceneStrip({
-  scenes, selectedId, onSelect, showNumbers, merge,
+  scenes, selectedId, onSelect, showNumbers, merge, actions,
 }: {
   scenes: Scene[];
   selectedId: string | null;
@@ -40,6 +40,12 @@ export function SceneStrip({
     isChecked: (scene: Scene) => boolean;
     blockedReason: (scene: Scene) => string | null;
     onToggle: (scene: Scene) => void;
+  };
+  /** Per-card actions. Absent in merge mode, where the card is a checkbox. */
+  actions?: {
+    busy: boolean;
+    onApprove: (scene: Scene) => void;
+    onReanalyse: (scene: Scene) => void;
   };
 }): React.ReactElement {
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -109,6 +115,13 @@ export function SceneStrip({
               selected={scene.id === selectedId}
               onSelect={() => onSelect(scene)}
               showNumbers={showNumbers}
+              {...(merge !== undefined || actions === undefined ? {} : {
+                actions: {
+                  busy: actions.busy,
+                  onApprove: () => actions.onApprove(scene),
+                  onReanalyse: () => actions.onReanalyse(scene),
+                },
+              })}
               {...(merge === undefined ? {} : {
                 merge: {
                   checked: merge.isChecked(scene),

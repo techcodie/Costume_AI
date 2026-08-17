@@ -31,7 +31,7 @@ import {
 } from '../lib/format';
 
 export function SceneCard({
-  scene, selected, onSelect, showNumbers, merge,
+  scene, selected, onSelect, showNumbers, merge, actions,
 }: {
   scene: Scene;
   selected: boolean;
@@ -48,6 +48,16 @@ export function SceneCard({
     checked: boolean;
     blockedReason: string | null;
     onToggle: () => void;
+  };
+  /**
+   * Per-card actions, or undefined in merge mode where the card is a checkbox
+   * and nothing else. Approving is a per-scene decision, so it belongs on the
+   * scene rather than in a toolbar that acts on whatever is selected.
+   */
+  actions?: {
+    busy: boolean;
+    onApprove: () => void;
+    onReanalyse: () => void;
   };
   /**
    * Does this SCRIPT number its scenes at all?
@@ -249,6 +259,43 @@ export function SceneCard({
           </span>
         ))}
       </div>
+
+      {actions !== undefined ? (
+        <div className="scene-card__actions" onClick={(e) => e.stopPropagation()}>
+          {/* Approving is idempotent from the user's side but not from the
+              log's — a second approval is a second entry with a later
+              timestamp, which is a fact worth keeping, so the control simply
+              disappears once approved rather than toggling. */}
+          {scene.approvedAt === null ? (
+            <button
+              type="button"
+              className="scene-card__action"
+              data-testid="approve"
+              disabled={actions.busy}
+              onClick={actions.onApprove}
+            >
+              Approve
+            </button>
+          ) : (
+            <span className="scene-card__action is-done" data-testid="approved-at">
+              approved
+            </span>
+          )}
+          {/* Re-analyze: one scene, and the cost of one scene. Only offered
+              where there is something to replace. */}
+          {scene.metadata !== null ? (
+            <button
+              type="button"
+              className="scene-card__action"
+              data-testid="reanalyse"
+              disabled={actions.busy}
+              onClick={actions.onReanalyse}
+            >
+              Re-analyze
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* WHAT WENT INTO THIS SCENE, when it is a merge. The number alone
           ("9M") does not say which scenes it covers, and that is exactly what

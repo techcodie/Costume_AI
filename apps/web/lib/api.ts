@@ -213,6 +213,28 @@ export interface OperationConflict {
   message: string;
 }
 
+/**
+ * What an analysis run would cover and cost, before it runs.
+ *
+ * `costUsd` is null for a provider we hold no prices for — UNKNOWN, never
+ * zero, the same rule the ledger follows. `isFake` is separate because a fake
+ * run genuinely costs nothing AND produces nothing worth reading, and $0.0000
+ * on its own would teach a user that the model is free.
+ */
+export interface AnalysisEstimate {
+  scriptId: string;
+  scope: 'missing' | 'all';
+  provider: string;
+  model: string;
+  missingScenes: number;
+  totalScenes: number;
+  scenes: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+  isFake: boolean;
+}
+
 export interface OperationsSummary {
   total: number;
   applied: number;

@@ -89,8 +89,11 @@ async function seed(): Promise<void> {
             ${owner.array([name.toUpperCase()])}, ${`body ${i}`}, 'slug.intext.v1', 8, 'measured'
           ) returning id`;
         await owner`
-          insert into scene_analyses (org_id, scene_id, provider, model, prompt_version, input_hash, mood_tag, cost_usd)
-          values (${orgId}, ${scene?.id ?? ''}, 'fake', 'fake-1', 'v3', ${`h-${orgId}-${i}`}, 'tense', ${i === 0 ? null : 0.01})`;
+          insert into scene_analyses (
+            org_id, scene_id, script_id, breakdown_key,
+            provider, model, prompt_version, input_hash, mood_tag, cost_usd)
+          values (${orgId}, ${scene?.id ?? ''}, ${script?.id ?? ''}, ${scene?.id ?? ''},
+                  'fake', 'fake-1', 'v3', ${`h-${orgId}-${i}`}, 'tense', ${i === 0 ? null : 0.01})`;
       }
       const [user] = await owner<{ id: string }[]>`
         insert into users (email) values (${`person@${name.replace(/\W/g, '').toLowerCase()}.test`})

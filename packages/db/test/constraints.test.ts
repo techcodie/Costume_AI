@@ -182,6 +182,10 @@ describe('scene_analyses: the three mood states stay three', () => {
       insert into scene_analyses ${sql({
       org_id: ORG,
       scene_id: sceneId,
+      // An analysis is keyed on the BREAKDOWN scene, not the row. For a parsed
+      // scene the key IS the row id — see migration 0011.
+      script_id: scriptId,
+      breakdown_key: sceneId,
       provider: 'fake',
       model: 'fake-1',
       prompt_version: 'v3',
@@ -220,6 +224,39 @@ describe('scene_analyses: the three mood states stay three', () => {
 
   it('rejects a mood outside the closed set of seven', async () => {
     await expectCheckViolation('scene_analyses_mood_tag_valid', analysis({ mood_tag: 'wistful' }));
+  });
+
+  /**
+   * The key and the row must agree. A parsed analysis names its row; a merged
+   * or added one has no row and must carry an m:/a: key instead.
+   */
+  it('rejects a parsed analysis whose key does not match its row', async () => {
+    await expectCheckViolation(
+      'scene_analyses_key_shape',
+      analysis({ breakdown_key: 'something-else' }),
+    );
+  });
+
+  it('rejects a synthetic key that still names a row', async () => {
+    await expectCheckViolation(
+      'scene_analyses_key_shape',
+      analysis({ breakdown_key: 'm:abc123' }),
+    );
+  });
+
+  it('rejects a rowless analysis whose key is neither merged nor added', async () => {
+    await expectCheckViolation(
+      'scene_analyses_key_shape',
+      analysis({ scene_id: null, breakdown_key: 'just-a-string' }),
+    );
+  });
+
+  it('accepts a merged scene: no row, an m: key', async () => {
+    await expect(analysis({ scene_id: null, breakdown_key: 'm:deadbeef' })()).resolves.toBeDefined();
+  });
+
+  it('accepts an added scene: no row, an a: key', async () => {
+    await expect(analysis({ scene_id: null, breakdown_key: 'a:7' })()).resolves.toBeDefined();
   });
 
   it('rejects a confidence outside 0..1', async () => {
@@ -352,6 +389,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['scene_analyses', 'mood_declined', 'scene_analyses_mood_declined_exclusive'],
     ['scene_analyses', 'mood_applicable', 'scene_analyses_mood_applicable'],
     ['scene_analyses', 'status', 'scene_analyses_status_valid'],
+    ['scene_analyses', 'breakdown_key', 'scene_analyses_key_shape'],
+    ['scene_analyses', 'script_id', 'scene_analyses_key_shape'],
     ['scenes', 'scene_kind', 'scenes_kind_valid'],
     ['scenes', 'status', 'scenes_status_valid'],
     ['scripts', 'status', 'scripts_status_valid'],
@@ -394,6 +433,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'scene_analyses_confidence_range',
       'scene_analyses_mood_applicable',
       'scene_analyses_mood_declined_exclusive',
+      'scene_analyses_key_shape',
       'scene_analyses_mood_tag_valid',
       'scene_analyses_status_valid',
       'scene_characters_prominence_valid',

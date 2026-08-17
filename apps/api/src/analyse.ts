@@ -24,11 +24,15 @@
  */
 import { createHash } from 'node:crypto';
 
-import { getProvider, type ProviderName, type ExtractionOutcome } from '@costume/llm';
-import { PROMPT_VERSION } from '@costume/llm';
+import {
+  costOf, estimateTokens, getProvider, isOpenAiModel, MEASURED_OUTPUT_TOKENS_PER_SCENE,
+  PROMPT_VERSION, renderScene, systemPrompt,
+  type ExtractionOutcome, type ProviderName,
+} from '@costume/llm';
 import { PARSER_VERSION } from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
+import { loadBreakdown } from './scene-dto.js';
 
 /**
  * Per-SCRIPT ceiling, on top of the per-run one.
@@ -88,44 +92,100 @@ interface SceneRow {
 }
 
 /**
- * What the model is given, assembled from STORED scene data.
+ * What the model is given, assembled from the APPLIED BREAKDOWN.
+ *
+ * Not from the `scenes` rows. The breakdown is what the user reviewed and
+ * edited, so it is what gets analysed: a merged scene goes to the model ONCE,
+ * as one scene with one body, and an added scene goes at all. Reading the rows
+ * instead would analyse the pre-merge document and quietly disagree with the
+ * screen.
  *
  * Deliberately the same five fields the eval sends — slug, body, speaking
  * roster, time of day, page count — and deliberately no location, no INT/EXT
  * and no scene number. Those are parsed facts; putting them in the prompt
  * invites the model to have opinions about them. A test in @costume/llm pins
  * the field list, and this must not drift from it.
+ *
+ * An added scene has no page range at all, so its page count is 1 — the
+ * minimum, not a guess at what somebody might write.
  */
-async function sceneInputs(tx: OrgTx, scriptId: string): Promise<{
-  rows: SceneRow[];
-  inputs: Parameters<ReturnType<typeof getProvider>['extract']>[0];
-}> {
-  const rows = await tx<SceneRow[]>`
-    select id, slug, body, time_of_day, page_start, page_end
-    from scenes where script_id = ${scriptId}::uuid
-    order by order_key asc`;
+export type AnalysisScope = 'all' | 'missing' | 'scene';
 
-  const cues = await tx<{ scene_id: string; cue: string; physically_present: boolean }[]>`
-    select scene_id, cue, physically_present
-    from scene_characters sc
-    where sc.scene_id in (select id from scenes where script_id = ${scriptId}::uuid)`;
-  const byScene = new Map<string, { cue: string; physicallyPresent: boolean }[]>();
-  for (const c of cues) {
-    const list = byScene.get(c.scene_id) ?? [];
-    list.push({ cue: c.cue, physicallyPresent: c.physically_present });
-    byScene.set(c.scene_id, list);
-  }
-
-  return {
-    rows,
-    inputs: rows.map((r) => ({
-      slug: r.slug,
-      body: r.body,
-      speakingCharacters: byScene.get(r.id) ?? [],
-      timeOfDay: r.time_of_day,
-      pageCount: Math.max(1, (r.page_end ?? r.page_start ?? 1) - (r.page_start ?? 1) + 1),
-    })),
+export interface AnalysisTarget {
+  /** Breakdown identity: a scenes.id, or m:… / a:… */
+  key: string;
+  /** The parsed row, or null for a merged or added scene. */
+  sceneId: string | null;
+  input: {
+    slug: string;
+    body: string;
+    speakingCharacters: { cue: string; physicallyPresent: boolean }[];
+    timeOfDay: string | null;
+    pageCount: number;
   };
+}
+
+/**
+ * The scenes a run would cover.
+ *
+ * `missing` is ungenerated AND invalidated — a merged scene's constituents'
+ * briefs describe something that no longer exists, so the merged scene has no
+ * metadata and lands here. That is the default the UI offers, because silently
+ * regenerating 112 briefs to pick up two is money nobody agreed to spend.
+ */
+export async function analysisTargets(
+  tx: OrgTx, scriptId: string, scope: AnalysisScope, sceneKey?: string,
+): Promise<AnalysisTarget[]> {
+  const { scenes } = await loadBreakdown(tx, scriptId);
+  // 'scene' is Re-analyze: one scene, deliberately, and it regenerates even
+  // when that scene already has a brief — which is the whole point of asking.
+  const wanted = scope === 'scene'
+    ? scenes.filter((s) => s.id === sceneKey)
+    : scope === 'all' ? scenes : scenes.filter((s) => s.metadata === null);
+  return wanted.map((s) => ({
+    key: s.id,
+    sceneId: s.isMerged || s.origin === 'added' ? null : s.id,
+    input: {
+      slug: s.slug,
+      body: s.body,
+      speakingCharacters: s.characters.map((c) => ({
+        cue: c.cue, physicallyPresent: c.physicallyPresent,
+      })),
+      timeOfDay: s.timeOfDay,
+      pageCount: Math.max(1, (s.pageEnd ?? s.pageStart ?? 1) - (s.pageStart ?? 1) + 1),
+    },
+  }));
+}
+
+/**
+ * What a run would cost, before it runs.
+ *
+ * Uses the SAME estimator and the SAME price table as the real call — see
+ * estimate.ts and costOf() — rather than a second projection that can drift
+ * from what is actually billed. It is an ESTIMATE and says so: token counts
+ * come from a calibrated chars-per-token ratio, not a tokenizer.
+ *
+ * A user is entitled to see what they are about to spend even when the answer
+ * is a cent. Especially then: a figure that only appears above some threshold
+ * teaches people that no figure means free.
+ */
+export function projectCost(
+  targets: readonly AnalysisTarget[], model: string,
+): { scenes: number; inputTokens: number; outputTokens: number; costUsd: number | null } {
+  const system = systemPrompt(PROMPT_VERSION);
+  let inputTokens = 0;
+  for (const t of targets) {
+    // batchSize 1: every call carries the whole system prompt. Caching makes
+    // that cheap in practice and the estimate does NOT assume it — projecting
+    // the discount would under-report the worst case, which is the number that
+    // matters when the budget is single-digit dollars.
+    inputTokens += estimateTokens(system) + estimateTokens(renderScene(t.input));
+  }
+  const outputTokens = targets.length * MEASURED_OUTPUT_TOKENS_PER_SCENE;
+  const price = isOpenAiModel(model)
+    ? costOf(model, { inputTokens, outputTokens })
+    : null;
+  return { scenes: targets.length, inputTokens, outputTokens, costUsd: price };
 }
 
 /**
@@ -137,7 +197,13 @@ async function sceneInputs(tx: OrgTx, scriptId: string): Promise<{
  */
 export async function analyseScript(
   tx: OrgTx,
-  input: { orgId: string; scriptId: string; providerName: ProviderName; force: boolean },
+  input: {
+    orgId: string; scriptId: string; providerName: ProviderName;
+    /** `missing` = ungenerated and invalidated only. The UI's default. */
+    scope: AnalysisScope;
+    /** Required when scope is 'scene'. The breakdown key to regenerate. */
+    sceneKey?: string;
+  },
 ): Promise<AnalysisJob> {
   const [script] = await tx<{ parser_version: string }[]>`
     select parser_version from scripts where id = ${input.scriptId}::uuid`;
@@ -146,21 +212,24 @@ export async function analyseScript(
   /**
    * A DOUBLE-CLICKED BUTTON MUST NOT BILL TWICE.
    *
-   * Existing metadata plus no `force` is a refusal, not a silent no-op and not
-   * a second run. The caller gets 409 and the cost of the run that already
-   * happened, so the UI can say "this already exists and cost $x" rather than
-   * spending again to find out.
+   * Scope replaced `force`, so "already analysed" is no longer a refusal — the
+   * UI shows the count and cost before the click and `missing` covers nothing
+   * when nothing is missing. What is still needed is the double-click guard: a
+   * run already in flight for this script is a 409 rather than a second bill.
    */
-  const [existing] = await tx<{ n: number; cost: string | null }[]>`
-    select count(*)::int as n, sum(cost_usd) as cost
-    from scene_analyses a
-    join scenes s on s.id = a.scene_id
-    where s.script_id = ${input.scriptId}::uuid and a.is_current`;
-  if (!input.force && (existing?.n ?? 0) > 0) {
-    throw new AlreadyAnalysed(input.scriptId, existing?.cost === null ? null : Number(existing?.cost));
+  const running = jobs.get(input.scriptId);
+  if (running?.status === 'running') {
+    const [existing] = await tx<{ cost: string | null }[]>`
+      select sum(cost_usd) as cost from scene_analyses
+      where script_id = ${input.scriptId}::uuid and is_current`;
+    throw new AlreadyAnalysed(
+      input.scriptId, existing?.cost == null ? null : Number(existing.cost),
+    );
   }
 
-  const { rows, inputs } = await sceneInputs(tx, input.scriptId);
+  const targets = await analysisTargets(tx, input.scriptId, input.scope, input.sceneKey);
+  const rows = targets;
+  const inputs = targets.map((t) => t.input);
   const provider = getProvider(input.providerName);
   const model = provider.modelFor({ promptVersion: PROMPT_VERSION });
 
@@ -200,14 +269,21 @@ export async function analyseScript(
   });
   const extended = result as typeof result & { providerErrors?: Map<number, string> };
 
-  // Supersede the previous generation rather than deleting it. `is_current`
-  // has a unique partial index, so exactly one row per scene can be current
-  // and the history stays queryable.
-  if (input.force) {
+  /*
+   * Supersede the previous generation rather than deleting it. `is_current`
+   * has a unique partial index, so exactly one row per breakdown scene can be
+   * current and the history stays queryable.
+   *
+   * Scoped to the keys ACTUALLY being rewritten. A blanket update would
+   * un-current every scene in the script, so a `missing` run of two scenes
+   * would blank the other 110 on screen while charging for two.
+   */
+  const keys = targets.map((t) => t.key);
+  if (keys.length > 0) {
     await tx`
       update scene_analyses set is_current = false
-      where is_current and scene_id in (
-        select id from scenes where script_id = ${input.scriptId}::uuid)`;
+      where is_current and script_id = ${input.scriptId}::uuid
+        and breakdown_key = any(${keys}::text[])`;
   }
 
   const perScene = rows.length === 0 ? 0 : 1 / rows.length;
@@ -222,15 +298,17 @@ export async function analyseScript(
     const value = outcome !== null && outcome.ok ? outcome.value : null;
     await tx`
       insert into scene_analyses (
-        org_id, scene_id, provider, model, prompt_version, parser_version,
+        org_id, scene_id, script_id, breakdown_key,
+        provider, model, prompt_version, parser_version,
         input_hash, present_characters, background_count, setting_type, weather,
         continuity_notes, costume_brief, mood_tag, mood_label, mood_confidence,
         mood_declined, tokens_in, tokens_out, cost_usd, latency_ms, is_current, status
       ) values (
-        ${input.orgId}::uuid, ${row.id}::uuid,
+        ${input.orgId}::uuid, ${row.sceneId}::uuid,
+        ${input.scriptId}::uuid, ${row.key},
         ${input.providerName}, ${model}, ${PROMPT_VERSION},
         ${script.parser_version},
-        ${createHash('sha256').update(row.body).digest('hex')},
+        ${createHash('sha256').update(row.input.body).digest('hex')},
         ${tx.array(value?.present_characters ?? [])},
         ${value?.background_count ?? 0},
         ${value?.setting_type ?? null}, ${value?.weather ?? null},
@@ -264,9 +342,8 @@ export async function analyseScript(
    * which is the case a UI creates and a CLI does not.
    */
   const [total] = await tx<{ cost: string | null }[]>`
-    select sum(cost_usd) as cost from scene_analyses a
-    join scenes s on s.id = a.scene_id
-    where s.script_id = ${input.scriptId}::uuid`;
+    select sum(cost_usd) as cost from scene_analyses
+    where script_id = ${input.scriptId}::uuid`;
   const spent = total?.cost === null || total?.cost === undefined ? 0 : Number(total.cost);
   if (spent > MAX_COST_PER_SCRIPT_USD) {
     job.error = new ScriptCostCeiling(spent, MAX_COST_PER_SCRIPT_USD).message;

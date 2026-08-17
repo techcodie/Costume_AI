@@ -514,7 +514,19 @@ export const MOOD_TAGS = [
 export const sceneAnalyses = pgTable('scene_analyses', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-  sceneId: uuid('scene_id').notNull().references(() => scenes.id, { onDelete: 'cascade' }),
+  /**
+   * The parsed row this describes, or NULL when the breakdown scene is merged
+   * or added and therefore has no row. See migration 0011.
+   */
+  sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'cascade' }),
+  /** Not denormalisation: `a:5` is the fifth entry OF ONE SCRIPT's log. */
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  /**
+   * Identity of the scene in the APPLIED BREAKDOWN — a scenes.id for a parsed
+   * scene, `m:<hash>` for a merged one, `a:<seq>` for an added one. All three
+   * are derived and survive a re-parse.
+   */
+  breakdownKey: text('breakdown_key').notNull(),
 
   /** Attribution. "Why was this scene tagged ROMANTIC three months ago" is a real question. */
   provider: text('provider').notNull(),
@@ -612,9 +624,29 @@ export const sceneAnalyses = pgTable('scene_analyses', {
 }, (t) => [
   index('scene_analyses_org_idx').on(t.orgId),
   index('scene_analyses_scene_idx').on(t.sceneId),
+  index('scene_analyses_script_key_idx').on(t.scriptId, t.breakdownKey),
+  /**
+   * ONE CURRENT ANALYSIS PER BREAKDOWN SCENE.
+   *
+   * Keyed on (script, breakdown key) rather than scene_id: a partial unique
+   * index does not constrain NULLs, and scene_id is NULL for every merged and
+   * added scene — so on the old index those would have accumulated silent
+   * duplicates and the UI would have rendered whichever the planner returned.
+   */
   uniqueIndex('scene_analyses_one_current')
-    .on(t.sceneId)
+    .on(t.scriptId, t.breakdownKey)
     .where(sql`${t.isCurrent}`),
+  /**
+   * A parsed analysis names its row; a synthetic one must not.
+   *
+   * Written NULL-safe: `scene_id IS NULL` is a boolean and never unknown, so
+   * this cannot be satisfied by UNKNOWN the way `body->>'kind' = kind` was.
+   */
+  check(
+    'scene_analyses_key_shape',
+    sql`(${t.sceneId} is not null and ${t.breakdownKey} = ${t.sceneId}::text)
+        or (${t.sceneId} is null and (${t.breakdownKey} like 'm:%' or ${t.breakdownKey} like 'a:%'))`,
+  ),
   check(
     'scene_analyses_mood_tag_valid',
     sql`${t.moodTag} is null or ${t.moodTag} in ('intense','action','romantic','tense','peaceful','melancholic','laughter')`,

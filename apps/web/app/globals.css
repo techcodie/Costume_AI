@@ -753,3 +753,70 @@ html, body {
   font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
   color: var(--good-ink);
 }
+
+/* ── add form, analyze gate, per-card actions ───────────────────────────────
+ *
+ * Interaction over polish, deliberately: a designer sees this tomorrow and the
+ * visual layer changes. Nothing here encodes a decision that is expensive to
+ * revisit; every value is a token.
+ */
+.add-form {
+  display: flex; flex-direction: column; gap: var(--space-md);
+  padding: var(--space-lg); margin-bottom: var(--space-lg);
+  background: var(--inset); border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.add-form__head { display: flex; align-items: baseline; gap: var(--space-lg); }
+.add-form__title { font-size: var(--size-body); color: var(--ink); font-weight: 600; }
+/* The number it will get. The part a user checks before committing. */
+.add-form__number {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--accent);
+}
+.add-form__slug {
+  font-family: var(--font-mono); font-size: var(--size-body); padding: var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  background: var(--surface); color: var(--ink); text-transform: uppercase;
+}
+.add-form__body {
+  font-family: var(--font-sans); font-size: var(--size-body); padding: var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  background: var(--surface); color: var(--ink-body); resize: vertical;
+}
+.add-form__actions { display: flex; align-items: center; gap: var(--space-lg); }
+.add-form__note {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.analyze-bar {
+  display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap;
+  padding: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg);
+  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius);
+  font-size: var(--size-meta);
+}
+.analyze-bar__state { display: flex; gap: var(--space-lg); font-family: var(--font-mono); }
+.analyze-bar__generated { color: var(--ink-muted); }
+.analyze-bar__approved { color: var(--good-ink); }
+.analyze-bar__scope { display: flex; gap: var(--space-lg); color: var(--ink-body); }
+.analyze-bar__scope label { display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; }
+.analyze-bar__scope input { accent-color: var(--accent); }
+.analyze-bar__cost {
+  font-family: var(--font-mono); color: var(--ink); margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.analyze-bar__model { color: var(--ink-tertiary); }
+/* A fake run costs nothing and is worth nothing. Both, in one string. */
+.analyze-bar__fake { color: var(--warn-ink); font-weight: 700; }
+
+.scene-card__actions {
+  display: flex; gap: var(--space-md); margin-top: auto; padding-top: var(--space-sm);
+}
+.scene-card__action {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  background: none; border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  color: var(--ink-tertiary); padding: 1px 5px; cursor: pointer;
+}
+.scene-card__action:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.scene-card__action:disabled { opacity: .4; cursor: not-allowed; }
+.scene-card__action.is-done { border-color: transparent; color: var(--good-ink); cursor: default; }
+
+.sheet-bar__added { color: var(--accent); }

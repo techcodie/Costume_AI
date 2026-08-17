@@ -18,79 +18,15 @@ import { insertScenes, parseAndPersist } from '../persist.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
-import { AlreadyAnalysed, analyseScript, jobFor, PROMPT_VERSION } from '../analyse.js';
+import {
+  AlreadyAnalysed, analyseScript, analysisTargets, jobFor, projectCost, PROMPT_VERSION,
+  type AnalysisScope,
+} from '../analyse.js';
 import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
+import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
-import { defaultProviderName, ProviderUnavailableError } from '@costume/llm';
-
-/**
- * Everything the scene card renders, in one query.
- *
- * The cast comes back as an aggregated JSON array rather than a second round
- * trip per scene: a 134-scene feature would otherwise be 135 queries, and the
- * costume-relevant fact — who is PHYSICALLY PRESENT versus heard only — is on
- * the join row, so it has to come from here.
- *
- * `mood_tag` and `mood_label` are joined from the CURRENT analysis and will be
- * null for every scene today: nothing has analysed anything. The columns are
- * selected anyway so the shape does not change on the day they light up.
- */
-function sceneColumns(tx: OrgTx) {
-  return tx`
-  s.id, s.script_id, s.scene_index, s.display_number, s.slug, s.int_ext, s.location,
-  -- Identity the operation log matches on. Sent to the client too: an edit
-  -- layer the client cannot reason about is one it has to guess at.
-  s.fingerprint, s.slug_fingerprint, s.slug_occurrence,
-  s.time_of_day, s.time_of_day_raw, s.time_of_day_inherited,
-  s.page_start, s.page_end, s.printed_page_start, s.printed_page_end,
-  s.eighths, s.eighths_source, s.omitted, s.scene_kind, s.intercut_with,
-  s.revision_marked, s.boundary_rule_id, s.location_parts,
-  -- The scene TEXT and the parser's classification of it. The detail panel is
-  -- where a costume director actually reads the scene, and until it existed
-  -- there was nowhere to do that at all.
-  s.body, s.body_elements,
-  (select coalesce(json_agg(json_build_object(
-       'cue', sc.cue, 'speaking', sc.speaking,
-       'physicallyPresent', sc.physically_present, 'extensions', sc.extensions
-     ) order by sc.first_line_index nulls last, sc.cue), '[]'::json)
-   from scene_characters sc where sc.scene_id = s.id) as characters,
-  -- THE WHOLE METADATA ROW, on the SAME endpoint as the scene.
-  --
-  -- A parallel /metadata endpoint would be two views of one thing, which is
-  -- exactly how the header once said 1 scene while the contact sheet showed
-  -- 85. One query, one answer, and NULL where nothing has been generated —
-  -- which is a state the UI must render, not an absence it can ignore.
-  --
-  -- present_characters is deliberately NOT selected. It is stored and measured
-  -- unreliable; see docs/parser-design.md §7. Not sending it is what stops it
-  -- being rendered by accident.
-  (select json_build_object(
-     'moodTag', a.mood_tag,
-     'moodDeclined', a.mood_declined,
-     'moodLabel', a.mood_label,
-     'moodConfidence', a.mood_confidence,
-     'settingType', a.setting_type,
-     'weather', a.weather,
-     'backgroundCount', a.background_count,
-     'continuityNotes', a.continuity_notes,
-     'costumeBrief', a.costume_brief,
-     'provider', a.provider,
-     'model', a.model,
-     'promptVersion', a.prompt_version,
-     'parserVersion', a.parser_version,
-     'tokensIn', a.tokens_in,
-     'tokensOut', a.tokens_out,
-     'costUsd', a.cost_usd,
-     'status', a.status,
-     'generatedAt', to_json(a.created_at)#>>'{}'
-   ) from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as metadata,
-  (select a.mood_tag from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as mood_tag,
-  (select a.mood_label from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as mood_label`;
-}
+import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -494,14 +430,7 @@ export function registerScripts(
      * Ordered by order_key — the USER's order — not scene_index, which is
      * where the parser found them.
      */
-    const rows = await tx<SceneRow[]>`
-      select ${sceneColumns(tx)}
-      from scenes s
-      where script_id = ${scriptId}::uuid
-      order by order_key asc, id asc`;
-
-    const log = await readLog(tx, scriptId);
-    const breakdown = applyOperations(rows.map(toScene), log);
+    const breakdown = await loadBreakdown(tx, scriptId);
 
     // A cursor names a scene in the BREAKDOWN, which may be a merged scene.
     // Merged ids are derived from their constituents, so a cursor stays valid
@@ -563,7 +492,7 @@ export function registerScripts(
        * costume director's work disappearing with no event to point at.
        */
       operations: {
-        total: log.length,
+        total: breakdown.operations,
         applied: breakdown.applied,
         conflicts: breakdown.conflicts,
       },
@@ -624,6 +553,72 @@ export function registerScripts(
   }));
 
   /**
+   * GET /v1/scripts/:id/operations/preview?afterSceneId=…
+   *
+   * THE NUMBER AN ADDED SCENE WOULD GET, before committing to it. 47A is the
+   * part a user checks, and checking it after the fact means undoing.
+   *
+   * Answered by SIMULATING the add against the current breakdown, so the
+   * preview is produced by the same code that will produce the real thing. A
+   * client-side "take the number and append A" would be a second
+   * implementation of the numbering rule, free to disagree — and it would
+   * disagree exactly when 47A already exists, which is the case worth
+   * previewing.
+   */
+  app.get('/v1/scripts/:id/operations/preview', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const rows = await tx<SceneRow[]>`
+      select ${sceneColumns(tx)}
+      from scenes s where script_id = ${scriptId}::uuid
+      order by order_key asc, id asc`;
+    if (rows.length === 0) return reply.code(404).send({ error: 'script not found' });
+
+    const parsedScenes = rows.map(toScene);
+    const log = await readLog(tx, scriptId);
+    const current = applyOperations(parsedScenes, log);
+    const nextSeq = log.reduce((m, o) => Math.max(m, o.seq), 0) + 1;
+
+    const afterSceneId = (request.query as { afterSceneId?: string }).afterSceneId;
+    let after: SceneRef | null = null;
+    if (afterSceneId !== undefined && afterSceneId !== '') {
+      const anchor = current.scenes.find((s) => s.id === afterSceneId);
+      if (anchor === undefined) return reply.code(400).send({ error: 'scene not in this breakdown' });
+      if (anchor.origin === 'added') {
+        return reply.code(409).send({
+          error: 'anchor_not_parsed',
+          message: 'A scene can only be added after a scene the parser found.',
+        });
+      }
+      const parts = anchor.isMerged && anchor.mergedFrom !== null ? anchor.mergedFrom : [anchor];
+      const last = parts[parts.length - 1];
+      if (last === undefined) return reply.code(400).send({ error: 'anchor has no parsed scenes' });
+      after = {
+        fingerprint: last.fingerprint, slugFingerprint: last.slugFingerprint,
+        slugOccurrence: last.slugOccurrence, index: last.index,
+        displayNumber: last.displayNumber, slug: last.slug,
+      };
+    }
+
+    const trial = applyOperations(parsedScenes, [...log, {
+      seq: nextSeq,
+      body: { kind: 'add', after, slug: 'PREVIEW', body: '' },
+      createdBy: null,
+      createdAt: new Date().toISOString(),
+    }]);
+    const refused = trial.conflicts.find((c) => c.seq === nextSeq);
+    if (refused !== undefined) {
+      return reply.code(409).send({ error: refused.code, message: refused.message });
+    }
+    const preview = trial.scenes.find((s) => s.addedBySeq === nextSeq);
+    return {
+      /** Null on a spec script, which numbers nothing. Not an error. */
+      displayNumber: preview?.displayNumber ?? null,
+      sceneCount: trial.scenes.length,
+    };
+  }));
+
+  /**
    * POST /v1/scripts/:id/operations -> append one entry.
    *
    * Body is `{ kind: "merge", sceneIds: [...] }` or `{ kind: "undo", undoes: n }`.
@@ -665,8 +660,9 @@ export function registerScripts(
       from scenes s
       where script_id = ${scriptId}::uuid
       order by order_key asc, id asc`;
+    const parsedScenes = rows.map(toScene);
     const log = await readLog(tx, scriptId);
-    const current = applyOperations(rows.map(toScene), log);
+    const current = applyOperations(parsedScenes, log);
     const nextSeq = log.reduce((m, o) => Math.max(m, o.seq), 0) + 1;
 
     let body: OperationBody;
@@ -826,7 +822,7 @@ export function registerScripts(
     const candidate: Operation = {
       seq: nextSeq, body, createdBy: membership.userId, createdAt: new Date().toISOString(),
     };
-    const trial = applyOperations(rows.map(toScene), [...log, candidate]);
+    const trial = applyOperations(parsedScenes, [...log, candidate]);
     const refused = trial.conflicts.find((c) => c.seq === nextSeq);
     if (refused !== undefined) {
       // 409, not 400: the request is well formed and would have been valid
@@ -860,6 +856,55 @@ export function registerScripts(
   }));
 
   /**
+   * GET /v1/scripts/:id/analyse/estimate?scope=missing|all
+   *
+   * WHAT IT WOULD COST, BEFORE IT RUNS. Same estimator and same price table as
+   * the real call — a second projection would drift from what is billed, and
+   * the drift would only show up on the invoice.
+   *
+   * Returns costUsd: null for a provider we hold no prices for, never zero.
+   * Unknown cost is not free cost; the ledger and --max-cost follow the same
+   * rule and this must not be the one place that rounds it down.
+   */
+  app.get('/v1/scripts/:id/analyse/estimate', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const q = request.query as { scope?: string; scene?: string };
+    const scope: AnalysisScope =
+      q.scope === 'all' ? 'all' : q.scope === 'scene' ? 'scene' : 'missing';
+    const providerName = defaultProviderName();
+    const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
+
+    const [missing, all] = await Promise.all([
+      analysisTargets(tx, scriptId, 'missing'),
+      analysisTargets(tx, scriptId, 'all'),
+    ]);
+    const targets = scope === 'all' ? all
+      : scope === 'scene' ? await analysisTargets(tx, scriptId, 'scene', q.scene)
+        : missing;
+    return {
+      scriptId,
+      scope,
+      provider: providerName,
+      model,
+      /** Both counts, so the UI can offer the choice without a second call. */
+      missingScenes: missing.length,
+      totalScenes: all.length,
+      ...projectCost(targets, model),
+      /**
+       * A FAKE provider spends nothing and produces nothing worth reading. Said
+       * here so the button can say it too, rather than showing $0.0000 and
+       * letting a user conclude the model is free.
+       */
+      isFake: providerName === 'fake',
+    };
+  }));
+
+  /**
    * POST /v1/scripts/:id/analyse -> 202 with the job.
    *
    * Synchronous today: a 112-scene script is ~14 calls and under a minute, and
@@ -874,24 +919,38 @@ export function registerScripts(
       select id from scripts where id = ${scriptId}::uuid`;
     if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
 
-    const force = (request.query as { force?: string }).force === 'true';
+    /*
+     * `missing` by default, and `all` only when asked for by name.
+     *
+     * Regenerating 112 briefs to pick up the two a merge invalidated is money
+     * nobody agreed to spend, so the default is the narrow one and the wide
+     * one has to be typed.
+     */
+    const q = request.query as { scope?: string; scene?: string };
+    if (q.scope !== undefined && !['all', 'missing', 'scene'].includes(q.scope)) {
+      return reply.code(400).send({ error: 'scope must be "all", "missing" or "scene"' });
+    }
+    const scope: AnalysisScope =
+      q.scope === 'all' ? 'all' : q.scope === 'scene' ? 'scene' : 'missing';
+    if (scope === 'scene' && (q.scene === undefined || q.scene === '')) {
+      return reply.code(400).send({ error: 'scope=scene requires a scene key' });
+    }
     const providerName = defaultProviderName();
 
     try {
       const job = await analyseScript(tx, {
-        orgId: (request.headers['x-org-id'] as string), scriptId, providerName, force,
+        orgId: (request.headers['x-org-id'] as string), scriptId, providerName, scope,
+        ...(q.scene === undefined ? {} : { sceneKey: q.scene }),
       });
       return reply.code(202).send({ job });
     } catch (error) {
       if (error instanceof AlreadyAnalysed) {
-        // 409, WITH the cost of the run that already happened, so a UI can say
-        // "this exists and cost $x" instead of spending again to find out.
+        // 409, WITH the cost so far, so a UI can say "a run is already going"
+        // instead of starting a second one to find out.
         return reply.code(409).send({
-          error: 'already analysed',
+          error: 'analysis already running',
           costUsd: error.costUsd,
-          detail:
-            'This script already has metadata. Re-generating spends money again — ' +
-            'pass ?force=true to do it deliberately.',
+          detail: 'A run is already in flight for this script. Wait for it to finish.',
         });
       }
       if (error instanceof ProviderUnavailableError) {
@@ -912,62 +971,6 @@ export function registerScripts(
 }
 
 /** One row to the shape the client renders. */
-function toScene(s: SceneRow) {
-  return {
-    id: s.id,
-    scriptId: s.script_id,
-    index: s.scene_index,
-    fingerprint: s.fingerprint,
-    slugFingerprint: s.slug_fingerprint,
-    slugOccurrence: s.slug_occurrence,
-    displayNumber: s.display_number,
-    slug: s.slug,
-    intExt: s.int_ext,
-    location: s.location,
-    // EVERY segment, not just the first. Grouping every scene at STATE
-    // HOSPITAL is how a breakdown is scheduled, and a rejoined
-    // "ADMINISTRATION - THIRD FLOOR" cannot be re-split — a segment is free
-    // to contain a hyphen of its own.
-    locationParts: s.location_parts ?? [],
-    timeOfDay: s.time_of_day,
-    // Exactly as printed. "MAGIC HOUR" is a costume decision in a way
-    // "DUSK" is not, and normalisation is lossy in precisely that way.
-    timeOfDayRaw: s.time_of_day_raw,
-    // An inherited value is only as good as the chain behind it.
-    timeOfDayInherited: s.time_of_day_inherited,
-    pageStart: s.page_start,
-    pageEnd: s.page_end,
-    printedPageStart: s.printed_page_start,
-    printedPageEnd: s.printed_page_end,
-    eighths: s.eighths,
-    // Never sent without its source. An estimate presented as a measurement
-    // is a day of shooting nobody costed.
-    eighthsSource: s.eighths_source,
-    omitted: s.omitted,
-    sceneKind: s.scene_kind,
-    // An intercut's characters are NOT all at the heading's location.
-    intercutWith: s.intercut_with ?? [],
-    revisionMarked: s.revision_marked,
-    boundaryRuleId: s.boundary_rule_id,
-    // Speaking vs physically present: a (V.O.) character needs no costume,
-    // and a flat count cannot say so.
-    characters: s.characters ?? [],
-    body: s.body,
-    bodyElements: s.body_elements ?? [],
-    // Kept for the card, which reads only the mood. The panel reads `metadata`.
-    moodTag: s.mood_tag,
-    moodLabel: s.mood_label,
-    /**
-     * The whole generated row, or NULL where nothing has been generated.
-     *
-     * Null is a STATE the UI renders ("not analysed"), never an absence it
-     * quietly skips — the same reason the mood chip shows a visible hole
-     * rather than nothing at all.
-     */
-    metadata: s.metadata ?? null,
-  };
-}
-
 interface ScriptListRow {
   id: string;
   filename: string | null;
@@ -1024,44 +1027,3 @@ interface ScriptRow {
   error: unknown;
 }
 
-interface SceneRow {
-  id: string;
-  script_id: string;
-  scene_index: number;
-  /** Identity for the operation log. Per-CONTENT, so it survives a re-parse. */
-  fingerprint: string;
-  slug_fingerprint: string;
-  slug_occurrence: number;
-  display_number: string | null;
-  slug: string;
-  int_ext: string | null;
-  location: string | null;
-  time_of_day: string | null;
-  time_of_day_raw: string | null;
-  time_of_day_inherited: boolean;
-  page_start: number | null;
-  page_end: number | null;
-  printed_page_start: string | null;
-  printed_page_end: string | null;
-  eighths: number | null;
-  /**
-   * Narrowed against the database, not by hope: `scenes_eighths_source_valid`
-   * restricts the column to these two values, and `scenes_eighths_needs_source`
-   * makes (eighths IS NULL) = (eighths_source IS NULL). The merged figure
-   * upholds the same pairing — an unknown length carries an unknown source.
-   */
-  eighths_source: 'measured' | 'estimated' | null;
-  omitted: boolean;
-  scene_kind: string;
-  intercut_with: string[] | null;
-  revision_marked: boolean;
-  boundary_rule_id: string;
-  location_parts: string[] | null;
-  body: string;
-  body_elements: { type: string; text: string }[] | null;
-  /** The whole generated row, or null where nothing has been generated. */
-  metadata: Record<string, unknown> | null;
-  characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];
-  mood_tag: string | null;
-  mood_label: string | null;
-}

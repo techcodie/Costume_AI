@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COPY } from '../lib/tokens';
 import {
   newIdempotencyKey, sha256,
-  type ApiFailure, type Scene, type Script,
+  type AnalysisEstimate, type ApiFailure, type Scene, type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
@@ -60,6 +60,18 @@ export function SceneStudio({
   const [merging, setMerging] = useState<string[] | null>(null);
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [mergeBusy, setMergeBusy] = useState(false);
+
+  /** The add-scene form, or null when it is closed. */
+  const [adding, setAdding] = useState<{ slug: string; body: string } | null>(null);
+  const [addPreview, setAddPreview] = useState<{ displayNumber: string | null } | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [opBusy, setOpBusy] = useState(false);
+
+  /** What Analyze would do, fetched before it can be pressed. */
+  const [estimate, setEstimate] = useState<AnalysisEstimate | null>(null);
+  const [analyseScope, setAnalyseScope] = useState<'missing' | 'all'>('missing');
+  const [analysing, setAnalysing] = useState(false);
+  const [analyseError, setAnalyseError] = useState<string | null>(null);
 
   /**
    * Has React attached its handlers yet?
@@ -100,6 +112,16 @@ export function SceneStudio({
 
   /** Does this script number its scenes at all? See SceneCard.showNumbers. */
   const showNumbers = scenes.some((s) => s.displayNumber !== null);
+
+  /** Scenes the user invented. Counted apart from the script's own. */
+  const addedCount = useMemo(
+    () => scenes.filter((s) => s.origin === 'added').length,
+    [scenes],
+  );
+  const approvedCount = useMemo(
+    () => scenes.filter((s) => s.approvedAt !== null).length,
+    [scenes],
+  );
 
   /**
    * WHICH SCENES CAN JOIN THE CURRENT SELECTION.
@@ -305,6 +327,101 @@ export function SceneStudio({
     }
   }, [script, merging, scenes, loadScript]);
 
+  /**
+   * Append an operation and read the breakdown back.
+   *
+   * The refusal string is the API's own. Writing a friendlier one here would
+   * be a second explanation of a rule this code does not implement, free to
+   * drift from the one that actually refused.
+   */
+  const runOperation = useCallback(async (payload: Record<string, unknown>): Promise<boolean> => {
+    if (script === null) return false;
+    setOpBusy(true);
+    try {
+      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setAddError(
+          typeof out.message === 'string' ? out.message
+            : typeof out.error === 'string' ? out.error
+              : `refused (${response.status})`,
+        );
+        return false;
+      }
+      await loadScript(script.id);
+      return true;
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      setOpBusy(false);
+    }
+  }, [script, loadScript]);
+
+  /**
+   * The number the added scene would get, from the SERVER.
+   *
+   * Fetched rather than computed: "take the anchor's number and append A" is
+   * the numbering rule reimplemented in a second place, and it gives the wrong
+   * answer in exactly the case worth previewing — when 47A already exists.
+   */
+  useEffect(() => {
+    if (script === null || adding === null) { setAddPreview(null); return; }
+    let live = true;
+    const anchor = selectedId ?? '';
+    void fetch(`/api/scripts/${script.id}/operations/preview?afterSceneId=${encodeURIComponent(anchor)}`)
+      .then((r) => r.json())
+      .then((body) => { if (live) setAddPreview(body); })
+      .catch(() => { if (live) setAddPreview(null); });
+    return () => { live = false; };
+  }, [script, adding !== null, selectedId]);
+
+  /**
+   * WHAT ANALYZE WOULD DO, fetched whenever the breakdown changes.
+   *
+   * The count and the cost are on screen BEFORE the button can be pressed. A
+   * figure that only appears above some threshold teaches people that no
+   * figure means free, so this shows a cent as readily as a dollar.
+   */
+  useEffect(() => {
+    if (script === null) { setEstimate(null); return; }
+    let live = true;
+    void fetch(`/api/scripts/${script.id}/analyse?scope=${analyseScope}`)
+      .then((r) => r.json())
+      .then((body) => { if (live && typeof body?.scenes === 'number') setEstimate(body); })
+      .catch(() => { if (live) setEstimate(null); });
+    return () => { live = false; };
+  }, [script, scenes, analyseScope]);
+
+  const analyse = useCallback(async (scope: 'missing' | 'all' | 'scene', sceneKey?: string) => {
+    if (script === null) return;
+    setAnalysing(true);
+    setAnalyseError(null);
+    try {
+      const url = `/api/scripts/${script.id}/analyse?scope=${scope}`
+        + (sceneKey === undefined ? '' : `&scene=${encodeURIComponent(sceneKey)}`);
+      const response = await fetch(url, { method: 'POST' });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setAnalyseError(
+          typeof out.detail === 'string' ? out.detail
+            : typeof out.error === 'string' ? out.error
+              : `analysis refused (${response.status})`,
+        );
+        return;
+      }
+      await loadScript(script.id);
+    } catch (error) {
+      setAnalyseError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setAnalysing(false);
+    }
+  }, [script, loadScript]);
+
   /** Switching drafts. The old one is not touched — it is still there to return to. */
   const pickDraft = useCallback((scriptId: string) => {
     void loadScript(scriptId).then(() => setPhase('ready'));
@@ -448,8 +565,17 @@ export function SceneStudio({
                 from the script row — two different sources that must always
                 agree. When they disagreed, the contact sheet was showing every
                 draft in the project at once. */}
+            {/* THE COUNT IS HONEST ABOUT WHAT IT IS COUNTING.
+                "112 scenes" after you added one is a claim about the script
+                that the script does not support. The added ones are counted
+                separately, in the same breath. */}
             <span className="sheet-bar__count" data-testid="scene-count">
-              {scenes.length} scenes
+              {scenes.length - addedCount} scenes
+              {addedCount > 0 ? (
+                <span className="sheet-bar__added" data-testid="scene-count-added">
+                  {' '}+ {addedCount} added by you
+                </span>
+              ) : null}
             </span>
             <span className="sheet-bar__rule" />
 
@@ -457,14 +583,26 @@ export function SceneStudio({
                 The count above is the POST-MERGE count — it is read from the
                 scenes actually rendered, so it cannot disagree with them. */}
             {merging === null ? (
-              <button
-                type="button"
-                className="button button--ghost button--sm"
-                data-testid="merge-start"
-                onClick={() => { setMergeError(null); setMerging([]); }}
-              >
-                Merge Scenes
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="merge-start"
+                  onClick={() => { setMergeError(null); setMerging([]); }}
+                >
+                  Merge Scenes
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="add-start"
+                  disabled={selected === null}
+                  title={selected === null ? 'Select the scene it follows first' : undefined}
+                  onClick={() => { setAddError(null); setAdding({ slug: '', body: '' }); }}
+                >
+                  + Add Scene
+                </button>
+              </>
             ) : (
               <>
                 <span className="sheet-bar__merge-hint" data-testid="merge-hint">
@@ -504,6 +642,89 @@ export function SceneStudio({
             </p>
           ) : null}
 
+          {/* ADD SCENE. Slugline and body, nothing else — everything a parser
+              would derive is not derivable for a scene that is not in the
+              script, and the form must not invite anyone to type it. */}
+          {adding !== null && selected !== null ? (
+            <form
+              className="add-form"
+              data-testid="add-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runOperation({
+                  kind: 'add',
+                  afterSceneId: selected.id,
+                  slug: adding.slug,
+                  body: adding.body,
+                }).then((ok) => { if (ok) setAdding(null); });
+              }}
+            >
+              <div className="add-form__head">
+                <span className="add-form__title">
+                  New scene after {selected.displayNumber ?? selected.slug}
+                </span>
+                {/* THE NUMBER IT WILL GET, before committing. This is the part
+                    a user checks, and checking it afterwards means undoing. */}
+                <span className="add-form__number" data-testid="add-preview-number">
+                  {addPreview === null
+                    ? 'numbering…'
+                    : addPreview.displayNumber === null
+                      ? 'no number — this script numbers nothing'
+                      : `will be ${addPreview.displayNumber}`}
+                </span>
+              </div>
+              <input
+                className="add-form__slug"
+                data-testid="add-slug"
+                placeholder="INT. GENERATOR ROOM - NIGHT"
+                value={adding.slug}
+                onChange={(e) => setAdding({ ...adding, slug: e.target.value })}
+                required
+              />
+              <textarea
+                className="add-form__body"
+                data-testid="add-body"
+                placeholder="What happens in the scene."
+                rows={4}
+                value={adding.body}
+                onChange={(e) => setAdding({ ...adding, body: e.target.value })}
+              />
+              <div className="add-form__actions">
+                <button type="submit" className="button button--sm" data-testid="add-confirm" disabled={opBusy}>
+                  {opBusy ? 'Adding…' : 'Add Scene'}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="add-cancel"
+                  onClick={() => { setAdding(null); setAddError(null); }}
+                >
+                  Cancel
+                </button>
+                <span className="add-form__note">
+                  Not in the script: no pages, no length, no cast.
+                </span>
+              </div>
+              {addError !== null ? (
+                <p className="sheet-bar__merge-error" data-testid="add-error" role="alert">{addError}</p>
+              ) : null}
+            </form>
+          ) : null}
+
+          {/* THE ANALYZE GATE. Parse, then review and edit, THEN ask for the
+              model. What it will cover and what it will cost are on screen
+              before the button can be pressed. */}
+          <AnalyzeBar
+            estimate={estimate}
+            scope={analyseScope}
+            onScope={setAnalyseScope}
+            busy={analysing}
+            error={analyseError}
+            approved={approvedCount}
+            total={scenes.length}
+            onRun={() => { void analyse(analyseScope); }}
+          />
+
           <MetadataStrip scenes={scenes} />
 
           <WarningStrip warnings={script.warnings} />
@@ -513,6 +734,15 @@ export function SceneStudio({
             selectedId={selectedId}
             onSelect={select}
             showNumbers={showNumbers}
+            {...(merging !== null ? {} : {
+              actions: {
+                busy: opBusy || analysing,
+                onApprove: (scene: Scene) => {
+                  void runOperation({ kind: 'approve', sceneId: scene.id });
+                },
+                onReanalyse: (scene: Scene) => { void analyse('scene', scene.id); },
+              },
+            })}
             {...(merging === null ? {} : {
               merge: {
                 isChecked: (scene: Scene) => merging.includes(scene.id),
@@ -590,6 +820,109 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
         <span className="meta-strip__stale" data-testid="metadata-stale-parser">
           ⚠ generated against more than one parser version — boundaries may have moved
         </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The analyze gate.
+ *
+ * ── WHY THE COST IS ALWAYS SHOWN, EVEN AT A CENT ──
+ *
+ * A figure that appears only above some threshold teaches a reader that no
+ * figure means free. It does not: it means nobody looked. So the projection is
+ * rendered whenever there is one, at four decimal places, and `null` is
+ * rendered as UNKNOWN rather than as zero — the same rule the spend ledger and
+ * `--max-cost` follow.
+ *
+ * ── AND WHY `missing` IS THE DEFAULT ──
+ *
+ * After a merge or an add, the affected scenes have no metadata. Regenerating
+ * all 112 briefs to pick up two is money nobody agreed to spend, so the narrow
+ * scope is the default and the wide one has to be chosen.
+ */
+function AnalyzeBar({
+  estimate, scope, onScope, busy, error, approved, total, onRun,
+}: {
+  estimate: AnalysisEstimate | null;
+  scope: 'missing' | 'all';
+  onScope: (s: 'missing' | 'all') => void;
+  busy: boolean;
+  error: string | null;
+  approved: number;
+  total: number;
+  onRun: () => void;
+}): React.ReactElement | null {
+  if (estimate === null) return null;
+  const generated = estimate.totalScenes - estimate.missingScenes;
+  const nothingToDo = estimate.scenes === 0;
+
+  return (
+    <div className="analyze-bar" data-testid="analyze-bar">
+      <div className="analyze-bar__state">
+        <span className="analyze-bar__generated" data-testid="analyze-generated">
+          {generated} of {estimate.totalScenes} analysed
+        </span>
+        {/* A director working 112 scenes needs to see what is left at a glance. */}
+        <span className="analyze-bar__approved" data-testid="analyze-approved">
+          {approved} of {total} approved
+        </span>
+      </div>
+
+      <div className="analyze-bar__scope">
+        <label>
+          <input
+            type="radio"
+            name="analyse-scope"
+            checked={scope === 'missing'}
+            onChange={() => onScope('missing')}
+            data-testid="scope-missing"
+          />
+          {' '}not yet analysed ({estimate.missingScenes})
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="analyse-scope"
+            checked={scope === 'all'}
+            onChange={() => onScope('all')}
+            data-testid="scope-all"
+          />
+          {' '}everything again ({estimate.totalScenes})
+        </label>
+      </div>
+
+      <div className="analyze-bar__cost" data-testid="analyze-cost">
+        <b>{estimate.scenes}</b> scene{estimate.scenes === 1 ? '' : 's'}
+        {' · '}
+        {estimate.isFake ? (
+          /* A fake run spends nothing AND produces nothing worth reading.
+             $0.0000 alone would read as "the model is free". */
+          <span className="analyze-bar__fake" data-testid="analyze-fake">
+            FAKE provider — no spend, and nothing written by a model
+          </span>
+        ) : estimate.costUsd === null ? (
+          <span title="No price on file for this model">cost UNKNOWN</span>
+        ) : (
+          <>est. <b>${estimate.costUsd.toFixed(4)}</b></>
+        )}
+        <span className="analyze-bar__model"> {estimate.provider}/{estimate.model}</span>
+      </div>
+
+      <button
+        type="button"
+        className="button button--sm"
+        data-testid="analyze-run"
+        disabled={busy || nothingToDo}
+        title={nothingToDo ? 'Every scene in this breakdown already has metadata' : undefined}
+        onClick={onRun}
+      >
+        {busy ? 'Analysing…' : 'Analyze'}
+      </button>
+
+      {error !== null ? (
+        <p className="sheet-bar__merge-error" data-testid="analyze-error" role="alert">{error}</p>
       ) : null}
     </div>
   );
