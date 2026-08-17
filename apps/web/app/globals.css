@@ -820,3 +820,73 @@ html, body {
 .scene-card__action.is-done { border-color: transparent; color: var(--good-ink); cursor: default; }
 
 .sheet-bar__added { color: var(--accent); }
+
+/* ── quick-look ─────────────────────────────────────────────────────────────
+ *
+ * Hover OR focus. Hidden by default and revealed by the card's own state, so
+ * there is no JS timer to get wrong and nothing to tear down on unmount when
+ * the strip virtualises a card away mid-hover.
+ */
+.ql {
+  position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
+  width: 320px; max-height: 340px; z-index: 40;
+  display: none; flex-direction: column; gap: var(--space-sm);
+  padding: var(--space-lg); background: var(--surface);
+  border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  box-shadow: 0 18px 40px -18px rgba(60, 44, 24, .55);
+  cursor: default; text-align: left;
+}
+.scene-card:hover > .ql,
+.scene-card:focus-within > .ql,
+.scene-card:focus > .ql { display: flex; }
+/* Near the right edge the panel would leave the viewport; anchor it inward. */
+.strip__slot:nth-last-child(-n+3) .ql { left: auto; right: 0; transform: none; }
+
+.ql__head { display: flex; align-items: baseline; gap: var(--space-md); flex-wrap: wrap; }
+.ql__number {
+  font-family: var(--font-mono); font-weight: 700; font-size: var(--size-meta); color: var(--ink);
+}
+.ql__slug { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-muted); }
+.ql__added {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .6px;
+  color: var(--on-accent); background: var(--accent); padding: 1px 4px;
+  border-radius: var(--radius-sharp);
+}
+.ql__merged {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent);
+}
+.ql__facts {
+  display: flex; gap: var(--space-md); flex-wrap: wrap;
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  padding-bottom: var(--space-sm); border-bottom: 1px solid var(--rule);
+}
+.ql__mood { font-weight: 700; }
+.ql__mood.is-declined { color: var(--ink-tertiary); font-style: italic; font-weight: 400; }
+.ql__setting { color: var(--ink-muted); }
+.ql__cast { color: var(--ink-tertiary); }
+/* No empty chips. The absence of analysis is stated, not reserved for. */
+.ql__unanalysed { color: var(--ink-tertiary); font-style: italic; }
+
+/*
+ * The parser's text, VERBATIM. Scrollable, and the fade at the foot is a
+ * gradient over a scroll region — nothing is removed from the DOM to make it.
+ */
+.ql__body {
+  display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
+  font-size: var(--size-micro); line-height: 1.45; padding-right: var(--space-sm);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 28px), transparent 100%);
+}
+.ql__action { font-style: italic; color: var(--ink-body); }
+.ql__cue {
+  font-family: var(--font-mono); font-weight: 700; color: var(--ink);
+  margin-top: var(--space-sm); letter-spacing: .4px;
+}
+.ql__dialogue { color: var(--ink-body); padding-left: var(--space-lg); }
+.ql__paren { color: var(--ink-tertiary); padding-left: var(--space-lg); font-size: 10.5px; }
+.ql__transition {
+  font-family: var(--font-mono); color: var(--ink-tertiary); text-align: right;
+  letter-spacing: .5px;
+}
+.ql__more {
+  margin: 0; font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-tertiary);
+}

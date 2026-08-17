@@ -63,6 +63,7 @@ export function sceneColumns(tx: OrgTx) {
      'backgroundCount', a.background_count,
      'continuityNotes', a.continuity_notes,
      'costumeBrief', a.costume_brief,
+     'garments', a.garments,
      'provider', a.provider,
      'model', a.model,
      'promptVersion', a.prompt_version,
@@ -215,7 +216,8 @@ export async function loadBreakdown(tx: OrgTx, scriptId: string): Promise<{
         'moodTag', mood_tag, 'moodDeclined', mood_declined, 'moodLabel', mood_label,
         'moodConfidence', mood_confidence, 'settingType', setting_type, 'weather', weather,
         'backgroundCount', background_count, 'continuityNotes', continuity_notes,
-        'costumeBrief', costume_brief, 'provider', provider, 'model', model,
+        'costumeBrief', costume_brief, 'garments', garments,
+        'provider', provider, 'model', model,
         'promptVersion', prompt_version, 'parserVersion', parser_version,
         'tokensIn', tokens_in, 'tokensOut', tokens_out, 'costUsd', cost_usd,
         'status', status, 'generatedAt', to_json(created_at)#>>'{}'

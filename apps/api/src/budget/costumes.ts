@@ -1,0 +1,222 @@
+/**
+ * COSTUMES, NOT SCENES, ARE THE UNIT OF COST.
+ *
+ * A character wears one outfit across many scenes. Costing per scene and
+ * summing multiplies a feature's wardrobe by roughly the number of scenes a
+ * character appears in — on the 112-scene script that is a factor of thirty on
+ * the lead alone. So a COSTUME belongs to a character and spans a set of
+ * scenes, and a per-scene figure is an ALLOCATION of that costume's cost.
+ *
+ * The distinction is carried in the data (`CostumeAllocation.kind`) rather than
+ * left to the UI, so a screen cannot present a share of a coat as the price of
+ * a coat.
+ *
+ * ── HOW A CHANGE IS DECIDED, AND WHY THIS WAY ──
+ *
+ * The default is CONTINUITY: same character, no evidence of change, same
+ * costume. That is what is true on set — an actor wears one outfit until
+ * something makes them change — and it is the assumption that produces ~30
+ * costumes for a feature rather than 112.
+ *
+ * A change has to be ASSERTED BY EVIDENCE, ranked strongest first:
+ *
+ *   1. `wardrobe_line`  the action says so: "she changes into", "now in
+ *                       uniform", "pulls on his coat". Strongest, because the
+ *                       writer wrote it down.
+ *   2. `time_break`     a DAY/NIGHT flip, or an explicit day marker. A costume
+ *                       survives a location change; it does not survive a
+ *                       night's sleep.
+ *
+ * A THIRD RULE WAS BUILT AND THEN DELETED, and the measurement is the reason.
+ * `garment_shift` split a span when the model's garment list for a scene shared
+ * no item with the running span's. On the real 112-scene script it fired on
+ * **77 of 78** consecutive appearances where both scenes named anything — 99% —
+ * and produced 138 costumes from 112 scenes, which is worse than not modelling
+ * reuse at all.
+ *
+ * It was not detecting change. The model names a MEAN OF 1.45 GARMENTS PER
+ * SCENE out of a whole outfit, so two scenes describing the same look name
+ * different pieces of it: "sleep mask" then "casual shirt". Item-string
+ * equality measured the model's coverage, not the character's wardrobe. Nothing
+ * about the rule was subtle enough to save; a comparator over a 1.45-item
+ * sample of an outfit cannot carry that weight.
+ *
+ * THE MODEL NEVER DECIDES THE SPAN. It reports garments per scene; this code
+ * compares consecutive scenes and applies the rules. Same split as the parser:
+ * the model observes, code decides — so the boundary is deterministic,
+ * inspectable, and re-derivable from stored data.
+ *
+ * ── WHERE THIS WILL BE WRONG ──
+ *
+ * Flashbacks and intercuts: a character in two time periods in adjacent scenes
+ * reads as one span and is not. Dream sequences. A change that happens
+ * off-page with no marker. Doubles and stunt versions of one look. The
+ * dominant error is OVER-MERGING — too few costumes — because absence of
+ * evidence reads as continuity.
+ *
+ * That is why every span carries the rule that created it and a `source`, and
+ * why a director's split or join is an operation in the append-only log rather
+ * than an edit here. Continuity is the costume director's actual job; this is a
+ * starting point they correct, never an answer.
+ */
+import type { BreakdownScene } from '../breakdown/types.js';
+import type { SceneDto } from '../scene-dto.js';
+
+export const COSTUME_RULES = [
+  'costume.split.wardrobe_line.v1',
+  'costume.split.time_break.v1',
+  'costume.continuity.v1',
+] as const;
+export type CostumeRule = (typeof COSTUME_RULES)[number];
+
+export interface Garment {
+  character: string;
+  item: string;
+  complexity: 'simple' | 'standard' | 'complex' | 'specialist';
+  sourcing: 'rent' | 'make' | 'either';
+}
+
+export interface Costume {
+  /** Deterministic: character + the first scene of the span. */
+  id: string;
+  character: string;
+  /** Breakdown scene keys this costume is worn in, in document order. */
+  sceneKeys: string[];
+  /** Distinct garments across the span, de-duplicated by item. */
+  garments: Garment[];
+  /** Why this span STARTED. `continuity.v1` only for a character's first. */
+  startedBy: CostumeRule;
+  /** Derived by this code, or asserted by a person. */
+  source: 'derived' | 'user';
+}
+
+/**
+ * A wardrobe line: the script saying the costume changed.
+ *
+ * Deliberately narrow. "wears" and "in a coat" describe a costume rather than
+ * announce a change, and treating description as a change event would split
+ * every scene — turning the over-merge error into an under-merge one, which is
+ * worse because it looks like detail.
+ */
+const WARDROBE_LINE =
+  /\b(changes? into|changed into|change of clothes|now (?:in|wearing)|pulls? on|puts? on|strips? off|takes? off|in fresh|redressed|new (?:suit|dress|uniform|clothes))\b/i;
+
+/** Story-time markers that mean a night has passed. */
+const DAY_MARKER = /\b(the next (?:day|morning)|next morning|days? later|weeks? later|months? later|years? later)\b/i;
+
+function garmentsOf(scene: BreakdownScene<SceneDto>): Garment[] {
+  const meta = scene.metadata as { garments?: unknown } | null;
+  const raw = meta?.garments;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((g): g is Garment =>
+    typeof g === 'object' && g !== null
+    && typeof (g as Garment).character === 'string'
+    && typeof (g as Garment).item === 'string');
+}
+
+const norm = (s: string) => s.trim().toUpperCase();
+
+/**
+ * Does scene B start a new costume for this character, given scene A?
+ *
+ * Returns the rule that split them, or null for continuity.
+ */
+function splitRule(
+  previous: BreakdownScene<SceneDto>,
+  current: BreakdownScene<SceneDto>,
+  character: string,
+): CostumeRule | null {
+  // 1. The writer wrote it down. Checked against THIS scene's text only —
+  //    a wardrobe line in the previous scene changed them INTO what they are
+  //    already wearing here.
+  const body = `${current.slug}\n${current.body}`;
+  if (WARDROBE_LINE.test(body) && norm(body).includes(norm(character))) {
+    return 'costume.split.wardrobe_line.v1';
+  }
+
+  // 2. A night, or a stated jump. A costume survives a walk across town; it
+  //    does not survive going to bed. `timeOfDay` is the parser's resolved
+  //    value, so an inherited CONTINUOUS does not read as a change.
+  const before = previous.timeOfDay;
+  const after = current.timeOfDay;
+  const flipped =
+    before !== null && after !== null && before !== after
+    && (before === 'NIGHT' || after === 'NIGHT');
+  if (flipped || DAY_MARKER.test(`${current.slug} ${current.timeOfDayRaw ?? ''}`)) {
+    return 'costume.split.time_break.v1';
+  }
+
+  return null;
+}
+
+/**
+ * Derive the costume spans for a breakdown.
+ *
+ * Scenes must be in document order. Only scenes WITH analysis contribute
+ * garments; a scene nobody has analysed still belongs to whatever span is
+ * running, because a gap in our data is not evidence of a costume change.
+ */
+export function deriveCostumes(scenes: readonly BreakdownScene<SceneDto>[]): Costume[] {
+  /** character -> the span currently being extended */
+  const open = new Map<string, Costume>();
+  /** character -> the scene that span was last seen in */
+  const lastScene = new Map<string, BreakdownScene<SceneDto>>();
+  const out: Costume[] = [];
+
+  for (const scene of scenes) {
+    const garments = garmentsOf(scene);
+    const byCharacter = new Map<string, Garment[]>();
+    for (const g of garments) {
+      const key = norm(g.character);
+      byCharacter.set(key, [...(byCharacter.get(key) ?? []), g]);
+    }
+
+    // A character can be in a scene without the model naming their wardrobe.
+    // They are still wearing something, so they still extend their span.
+    for (const cue of scene.characters.filter((c) => c.speaking).map((c) => norm(c.cue))) {
+      if (!byCharacter.has(cue)) byCharacter.set(cue, []);
+    }
+
+    for (const [character, items] of byCharacter) {
+      const previous = lastScene.get(character);
+      const span = open.get(character);
+
+      if (span === undefined || previous === undefined) {
+        const fresh: Costume = {
+          id: `c:${character}:${scene.id}`,
+          character,
+          sceneKeys: [scene.id],
+          garments: [...items],
+          startedBy: 'costume.continuity.v1',
+          source: 'derived',
+        };
+        open.set(character, fresh);
+        out.push(fresh);
+      } else {
+        const rule = splitRule(previous, scene, character);
+        if (rule === null) {
+          span.sceneKeys.push(scene.id);
+          for (const g of items) {
+            if (!span.garments.some((existing) => norm(existing.item) === norm(g.item))) {
+              span.garments.push(g);
+            }
+          }
+        } else {
+          const fresh: Costume = {
+            id: `c:${character}:${scene.id}`,
+            character,
+            sceneKeys: [scene.id],
+            garments: [...items],
+            startedBy: rule,
+            source: 'derived',
+          };
+          open.set(character, fresh);
+          out.push(fresh);
+        }
+      }
+      lastScene.set(character, scene);
+    }
+  }
+
+  return out;
+}

@@ -25,6 +25,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -528,6 +529,15 @@ export const sceneAnalyses = pgTable('scene_analyses', {
    */
   breakdownKey: text('breakdown_key').notNull(),
 
+  /**
+   * Per-character garments with a complexity tier and a sourcing judgement.
+   *
+   * NEVER a price — there is no money column here and there will not be one.
+   * The model identifies and judges; code multiplies by `rate_cards`. The
+   * content validator rejects an extraction carrying a currency in any field.
+   */
+  garments: jsonb('garments').notNull().default(sql`'[]'::jsonb`),
+
   /** Attribution. "Why was this scene tagged ROMANTIC three months ago" is a real question. */
   provider: text('provider').notNull(),
   /**
@@ -642,6 +652,9 @@ export const sceneAnalyses = pgTable('scene_analyses', {
    * Written NULL-safe: `scene_id IS NULL` is a boolean and never unknown, so
    * this cannot be satisfied by UNKNOWN the way `body->>'kind' = kind` was.
    */
+  // jsonb_typeof first: a CHECK passes on NULL, so a scalar body would slip a
+  // bare type comparison. Same lesson as breakdown_operations — see §3.
+  check('scene_analyses_garments_is_array', sql`jsonb_typeof(${t.garments}) = 'array'`),
   check(
     'scene_analyses_key_shape',
     sql`(${t.sceneId} is not null and ${t.breakdownKey} = ${t.sceneId}::text)
@@ -739,8 +752,52 @@ export const breakdownOperations = pgTable('breakdown_operations', {
   check('breakdown_operations_seq_positive', sql`${t.seq} >= 1`),
 ]);
 
+/**
+ * THE PRODUCTION'S OWN RATES. The only table in this schema that holds money.
+ *
+ * Append-only and versioned: a changed rate must not silently rewrite an
+ * estimate somebody has already circulated, so an estimate names the version
+ * it was computed against. No row means CANNOT ESTIMATE — never zero, and
+ * never somebody else's defaults.
+ *
+ * Amounts are integer MINOR UNITS (paise, cents). A budget in floating point
+ * accumulates error that nobody can trace back to a line.
+ */
+export const rateCards = pgTable('rate_cards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  /** ISO 4217, deliberately NOT defaulted — a guessed currency reads as fact. */
+  currency: text('currency').notNull(),
+  designSimple: bigint('design_simple', { mode: 'number' }).notNull(),
+  designStandard: bigint('design_standard', { mode: 'number' }).notNull(),
+  designComplex: bigint('design_complex', { mode: 'number' }).notNull(),
+  designSpecialist: bigint('design_specialist', { mode: 'number' }).notNull(),
+  fabricPerGarment: bigint('fabric_per_garment', { mode: 'number' }).notNull(),
+  tailoringPerGarment: bigint('tailoring_per_garment', { mode: 'number' }).notNull(),
+  rentalPerGarment: bigint('rental_per_garment', { mode: 'number' }).notNull(),
+  /** Basis points. 1500 = 15%. */
+  bufferBps: integer('buffer_bps').notNull(),
+  totalBudget: bigint('total_budget', { mode: 'number' }),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+}, (t) => [
+  index('rate_cards_project_version_idx').on(t.projectId, t.version),
+  unique('rate_cards_version_unique').on(t.projectId, t.version),
+  check('rate_cards_version_positive', sql`${t.version} >= 1`),
+  check('rate_cards_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('rate_cards_rates_non_negative', sql`
+    ${t.designSimple} >= 0 and ${t.designStandard} >= 0 and ${t.designComplex} >= 0
+    and ${t.designSpecialist} >= 0 and ${t.fabricPerGarment} >= 0
+    and ${t.tailoringPerGarment} >= 0 and ${t.rentalPerGarment} >= 0`),
+  check('rate_cards_buffer_range', sql`${t.bufferBps} >= 0 and ${t.bufferBps} <= 10000`),
+  check('rate_cards_total_budget_non_negative',
+    sql`${t.totalBudget} is null or ${t.totalBudget} >= 0`),
+]);
+
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, sceneAnalyses,
-  jobsAudit, usageEvents, breakdownOperations,
+  jobsAudit, usageEvents, breakdownOperations, rateCards,
 ] as const;

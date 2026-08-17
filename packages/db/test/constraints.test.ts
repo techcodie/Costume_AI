@@ -259,6 +259,18 @@ describe('scene_analyses: the three mood states stay three', () => {
     await expect(analysis({ scene_id: null, breakdown_key: 'a:7' })()).resolves.toBeDefined();
   });
 
+  /* jsonb_typeof first, for the same reason as breakdown_operations.body. */
+  it('rejects garments that are not an array', async () => {
+    await expectCheckViolation(
+      'scene_analyses_garments_is_array',
+      analysis({ garments: sql.json({ character: 'WYN' } as never) }),
+    );
+  });
+
+  it('accepts an empty garments array', async () => {
+    await expect(analysis({ garments: sql.json([] as never) })()).resolves.toBeDefined();
+  });
+
   it('rejects a confidence outside 0..1', async () => {
     await expectCheckViolation(
       'scene_analyses_confidence_range',
@@ -336,6 +348,45 @@ describe('scenes: a length always carries its provenance', () => {
  * Org scoping
  * ──────────────────────────────────────────────────────────────────────────*/
 
+describe('rate_cards: the only table that holds money', () => {
+  let v = 0;
+  const card = (over: Record<string, unknown>) => () => {
+    v += 1;
+    return sql`insert into rate_cards ${sql({
+      org_id: ORG, project_id: projectId, version: v, currency: 'INR',
+      design_simple: 100, design_standard: 200, design_complex: 300, design_specialist: 400,
+      fabric_per_garment: 50, tailoring_per_garment: 70, rental_per_garment: 30,
+      buffer_bps: 1500, total_budget: 1000000, ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed card', async () => {
+    await expect(card({})()).resolves.toBeDefined();
+  });
+
+  // A guessed currency reads as authoritative. It must look like ISO 4217 or
+  // not be stored at all.
+  it('rejects a currency that is not three capitals', async () => {
+    await expectCheckViolation('rate_cards_currency_shape', card({ currency: 'rupees' }));
+  });
+
+  it('rejects a negative rate — zero is legitimate, negative is a typo', async () => {
+    await expectCheckViolation('rate_cards_rates_non_negative', card({ fabric_per_garment: -1 }));
+  });
+
+  it('rejects a buffer over 100%', async () => {
+    await expectCheckViolation('rate_cards_buffer_range', card({ buffer_bps: 10001 }));
+  });
+
+  it('rejects a negative total budget', async () => {
+    await expectCheckViolation('rate_cards_total_budget_non_negative', card({ total_budget: -5 }));
+  });
+
+  it('rejects version 0 — versions are 1-based and dense', async () => {
+    await expectCheckViolation('rate_cards_version_positive', card({ version: 0 }));
+  });
+});
+
 describe('org scoping is not a CHECK, and that is why it has no hole', () => {
   it('orgs.org_id must equal the id it points at', async () => {
     await expectCheckViolation('orgs_org_id_is_self', () => sql`
@@ -391,6 +442,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['scene_analyses', 'status', 'scene_analyses_status_valid'],
     ['scene_analyses', 'breakdown_key', 'scene_analyses_key_shape'],
     ['scene_analyses', 'script_id', 'scene_analyses_key_shape'],
+    ['scene_analyses', 'garments', 'scene_analyses_garments_is_array'],
+    ['rate_cards', 'currency', 'rate_cards_currency_shape'],
+    ['rate_cards', 'buffer_bps', 'rate_cards_buffer_range'],
+    ['rate_cards', 'version', 'rate_cards_version_positive'],
     ['scenes', 'scene_kind', 'scenes_kind_valid'],
     ['scenes', 'status', 'scenes_status_valid'],
     ['scripts', 'status', 'scripts_status_valid'],
@@ -424,13 +479,25 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
       'breakdown_operations_body_is_object',
+      'rate_cards_buffer_range',
+      'rate_cards_currency_shape',
+      'rate_cards_rates_non_negative',
+      'rate_cards_total_budget_non_negative',
+      'rate_cards_version_positive',
+      'scene_analyses_garments_is_array',
       'breakdown_operations_body_kind_agrees',
       'breakdown_operations_kind_valid',
       'breakdown_operations_seq_positive',
       'character_aliases_source_valid',
       'memberships_role_valid',
       'orgs_org_id_is_self',
+      'rate_cards_buffer_range',
+      'rate_cards_currency_shape',
+      'rate_cards_rates_non_negative',
+      'rate_cards_total_budget_non_negative',
+      'rate_cards_version_positive',
       'scene_analyses_confidence_range',
+      'scene_analyses_garments_is_array',
       'scene_analyses_mood_applicable',
       'scene_analyses_mood_declined_exclusive',
       'scene_analyses_key_shape',

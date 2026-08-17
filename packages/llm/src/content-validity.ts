@@ -23,7 +23,24 @@ export type ContentViolation =
   | 'prompt_example_echo'
   | 'missing_mood'
   | 'zero_confidence'
-  | 'multi_setting';
+  | 'multi_setting'
+  /**
+   * A model field contains money.
+   *
+   * THE RULE THIS ENFORCES: the model never produces a number with a currency
+   * attached. It identifies garments and judges complexity; CODE multiplies by
+   * the production's own rates. Every figure that reaches a budget panel has
+   * to be arithmetic somebody can point at and check, and a number the model
+   * invented is not — it is a guess wearing a decimal point.
+   *
+   * Built BEFORE the garments field existed, deliberately. The pattern that
+   * produced this rule is in docs/parser-design.md §9: a prompt's examples get
+   * copied verbatim, and we have twice discovered a contamination only after
+   * paying for the run that revealed it. The first run that tries to sneak a
+   * price in now fails loudly instead of surfacing months later on a panel
+   * nobody can audit.
+   */
+  | 'currency_leak';
 
 export interface ContentCheck {
   ok: boolean;
@@ -63,6 +80,50 @@ const SCENE_REF = /\bs\d+\b/;
 /** A setting that describes a batch rather than a place. */
 const MULTI_SETTING = /\b(transition|various|multiple|scenes)\b/i;
 
+/**
+ * MONEY, in any of the shapes a model reaches for.
+ *
+ *   ₹1,200   $45   45 USD   INR 900   Rs. 300   €12.50   approx 2000 rupees
+ *
+ * Two families, deliberately separate:
+ *
+ *   SYMBOL   a currency symbol or code anywhere near a number. Catches the
+ *            obvious case and is nearly free of false positives.
+ *   BARE     a bare figure with a money word next to it. "2000 rupees" carries
+ *            no symbol and is exactly as much of a fabricated price.
+ *
+ * What is deliberately NOT here: a bare number on its own. "three buttons",
+ * "1940s", "size 12" and "two coats" are all legitimate and none of them is a
+ * price. Flagging every digit would make the guard so noisy it would be turned
+ * off, which is the failure mode that matters — a guard nobody trusts is a
+ * guard nobody keeps.
+ */
+const CURRENCY_SYMBOL = /(?:[₹$€£¥]\s*\d|\d\s*(?:USD|INR|EUR|GBP|JPY)\b|\b(?:USD|INR|EUR|GBP|JPY|Rs\.?)\s*\d)/i;
+const CURRENCY_WORD =
+  /\b\d[\d,.]*\s*(?:rupees?|dollars?|euros?|pounds?|lakh|lakhs|crore|crores|k\b)/i;
+/** Words that mean "this is a price", even without a figure yet. */
+const PRICE_WORD = /\b(?:price[ds]?|pricing|cost(?:s|ing)?|budget(?:ed)?|quote[ds]?|₹|\bUSD\b|\bINR\b)\b/i;
+
+/** Does this text contain a price-shaped value? Returns what matched. */
+export function findCurrency(text: string): string | null {
+  return CURRENCY_SYMBOL.exec(text)?.[0]
+    ?? CURRENCY_WORD.exec(text)?.[0]
+    ?? null;
+}
+
+/**
+ * A price WORD with a figure somewhere in the same field.
+ *
+ * Separate from the two above because "costs" alone is ordinary English in a
+ * costume note — "the coat costs her the scene" — while "costs 400" is a
+ * price. The figure is what turns it.
+ */
+function findPricedPhrase(text: string): string | null {
+  if (!PRICE_WORD.test(text)) return null;
+  const figure = /\d[\d,.]*/.exec(text);
+  return figure === null ? null : `${PRICE_WORD.exec(text)?.[0]} … ${figure[0]}`;
+}
+
 interface Checkable {
   present_characters?: string[] | undefined;
   setting_type?: string | null | undefined;
@@ -100,6 +161,24 @@ export function checkContent(
 
   for (const [field, text] of textFields) {
     if (text === '') continue;
+
+    /*
+     * MONEY IN A MODEL FIELD IS INVALID, wherever it appears.
+     *
+     * Checked on EVERY text field rather than only the garments list: a price
+     * smuggled into a costume brief reaches a reader just as readily, and the
+     * reader has no way to tell an invented figure from a computed one.
+     */
+    const money = findCurrency(text) ?? findPricedPhrase(text);
+    if (money !== null) {
+      violations.push({
+        code: 'currency_leak',
+        field,
+        detail:
+          `contains a price-shaped value (${money}) — the model must never `
+          + 'produce money. Code multiplies garments by the production rate card.',
+      });
+    }
 
     // A brief that names another scene is describing that scene. It is
     // specific, plausible and about the wrong thing — worse than empty.

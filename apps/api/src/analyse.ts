@@ -301,7 +301,7 @@ export async function analyseScript(
         org_id, scene_id, script_id, breakdown_key,
         provider, model, prompt_version, parser_version,
         input_hash, present_characters, background_count, setting_type, weather,
-        continuity_notes, costume_brief, mood_tag, mood_label, mood_confidence,
+        continuity_notes, costume_brief, garments, mood_tag, mood_label, mood_confidence,
         mood_declined, tokens_in, tokens_out, cost_usd, latency_ms, is_current, status
       ) values (
         ${input.orgId}::uuid, ${row.sceneId}::uuid,
@@ -314,6 +314,9 @@ export async function analyseScript(
         ${value?.setting_type ?? null}, ${value?.weather ?? null},
         ${tx.array(value?.continuity_notes ?? [])},
         ${value?.costume_brief ?? null},
+        -- Items and tiers only. There is no money column here and there will
+        -- not be one; the rate card is the only place a currency exists.
+        ${tx.json((value?.garments ?? []) as never)},
         ${value?.mood_tag ?? null}, ${value?.mood_label ?? null},
         ${value?.mood_confidence ?? null},
         -- "declined" and "nothing came back" are different answers and the UI

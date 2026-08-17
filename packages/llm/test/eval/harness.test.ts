@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { checkContent } from '../../src/content-validity.js';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
   assertScoredEqualsAttempted, formatRate, loadEvalSet, majorityClassExtractor, perClassMood,
@@ -529,7 +530,7 @@ describe('schema is the provider intersection', () => {
     const parsed = parseExtraction({
       present_characters: [], background_count: 0, setting_type: 'x',
       weather: '', continuity_notes: [], costume_brief: 'y',
-      mood_tag: 'none', mood_label: '', mood_confidence: 0,
+      mood_tag: 'none', mood_label: '', mood_confidence: 0, garments: [],
     });
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
@@ -1096,7 +1097,7 @@ describe('roster repeats wearing a disguise', () => {
       {
         present_characters: predicted, background_count: 0, setting_type: 'x',
         weather: null, continuity_notes: [], costume_brief: 'x',
-        mood_tag: null, mood_label: null, mood_confidence: 0,
+        mood_tag: null, mood_label: null, mood_confidence: 0, garments: [],
       },
       roster.map((cue) => ({ cue })),
       counts,
@@ -1141,5 +1142,62 @@ describe('roster repeats wearing a disguise', () => {
   it('leaves single-token names to the exact-match check', () => {
     expect(strip(['YARDLEY'], ['YARDLEY']).kept).toEqual([]);      // exact repeat
     expect(strip(['EDIE'], ['YARDLEY', 'ZOUCHE']).kept).toEqual(['EDIE']);  // real delta
+  });
+});
+
+/**
+ * THE MODEL NEVER PRODUCES MONEY.
+ *
+ * Written BEFORE the garments field existed. The rule it guards is the one the
+ * whole budget feature rests on: the model identifies garments and judges
+ * complexity, and CODE multiplies by the production's own rates. A figure the
+ * model invented cannot be checked by pointing at an arithmetic step, so it
+ * must never reach a panel — and the way we have twice found contamination is
+ * by paying for the run that revealed it.
+ */
+describe('currency never comes back from the model', () => {
+  const brief = (costume_brief: string) => checkContent({
+    setting_type: 'Indoor Kitchen', costume_brief, mood_tag: 'tense',
+    mood_label: 'Tense', mood_confidence: 0.8,
+  });
+
+  it.each([
+    ['a symbol', 'A wool coat, ₹1,200 to hire'],
+    ['a dollar figure', 'Rent the uniform, $45 per day'],
+    ['a trailing code', 'Boots, 900 INR'],
+    ['a leading code', 'Approx USD 30 for the gloves'],
+    ['rupees in words', 'The sari runs about 2000 rupees'],
+    ['lakhs', 'Full military dress, 1.5 lakh to make'],
+    ['a price word with a figure', 'Estimated cost 400 for the alterations'],
+  ])('rejects %s', (_name, text) => {
+    const result = brief(text);
+    expect(result.ok, `"${text}" was accepted`).toBe(false);
+    expect(result.violations.map((v) => v.code)).toContain('currency_leak');
+  });
+
+  /*
+   * A guard nobody trusts is a guard nobody keeps. Bare numbers are ordinary
+   * in a costume note and flagging them would make this so noisy it would be
+   * switched off — which is the failure that matters more than a missed price.
+   */
+  it.each([
+    ['a count', 'Three brass buttons, one missing'],
+    ['a decade', 'A 1940s cut, heavily worn'],
+    ['a size', 'Size 12 boots, scuffed'],
+    ['a duration', 'Changes twice across 2 days of story time'],
+    ['cost used figuratively', 'The coat costs her the argument'],
+  ])('accepts %s', (_name, text) => {
+    expect(brief(text).violations.map((v) => v.code)).not.toContain('currency_leak');
+  });
+
+  it('flags money in any field, not just the brief', () => {
+    const result = checkContent({
+      setting_type: 'Indoor Kitchen',
+      costume_brief: 'A wool coat.',
+      continuity_notes: ['Same coat as before', 'Replacement costs $80'],
+      mood_tag: 'tense', mood_label: 'Tense', mood_confidence: 0.8,
+    });
+    expect(result.violations.find((v) => v.code === 'currency_leak')?.field)
+      .toBe('continuity_notes[1]');
   });
 });

@@ -1,0 +1,218 @@
+/**
+ * The costume model and the arithmetic, without a database.
+ *
+ * The number that matters here is the REUSE FACTOR. A model that produces one
+ * costume per scene has not modelled reuse at all, and the failure is silent —
+ * it produces a bigger, entirely plausible budget.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { deriveCostumes, type Garment } from '../src/budget/costumes.js';
+import { estimateBudget, type RateCard } from '../src/budget/estimate.js';
+import type { BreakdownScene } from '../src/breakdown/types.js';
+import type { SceneDto } from '../src/scene-dto.js';
+
+type S = BreakdownScene<SceneDto>;
+
+const g = (character: string, item: string, over: Partial<Garment> = {}): Garment => ({
+  character, item, complexity: 'simple', sourcing: 'either', ...over,
+});
+
+function scene(over: {
+  id: string; body?: string; timeOfDay?: string | null; cues?: string[];
+  garments?: Garment[] | null;
+}): S {
+  return {
+    id: over.id, slug: `INT. ROOM - DAY`, body: over.body ?? 'action',
+    timeOfDay: over.timeOfDay ?? null, timeOfDayRaw: null,
+    characters: (over.cues ?? ['WYN']).map((cue) => ({ cue, speaking: true })),
+    metadata: over.garments === null ? null : { garments: over.garments ?? [] },
+    origin: 'parsed', isMerged: false, mergedFrom: null,
+  } as unknown as S;
+}
+
+describe('a costume spans scenes — that is the whole point', () => {
+  it('one character across five quiet scenes is ONE costume', () => {
+    const scenes = [1, 2, 3, 4, 5].map((i) => scene({ id: `s${i}`, garments: [g('WYN', 'wool coat')] }));
+    const costumes = deriveCostumes(scenes);
+    expect(costumes).toHaveLength(1);
+    expect(costumes[0]?.sceneKeys).toHaveLength(5);
+  });
+
+  /**
+   * THE REGRESSION THIS FILE EXISTS FOR.
+   *
+   * A `garment_shift` rule split a span whenever the scene's garment list
+   * shared no item with the running span's. On the real 112-scene script that
+   * fired on 77 of 78 comparisons and produced 138 costumes from 112 scenes.
+   * The model names ~1.45 garments per scene out of a whole outfit, so two
+   * scenes describing the same look name different pieces of it.
+   */
+  it('does NOT split when the model names a different piece of the same outfit', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', garments: [g('WYN', 'sleep mask')] }),
+      scene({ id: 's2', garments: [g('WYN', 'casual shirt')] }),
+      scene({ id: 's3', garments: [g('WYN', 'open collared shirt')] }),
+    ]);
+    expect(costumes, 'a differently-described outfit was read as a change').toHaveLength(1);
+    expect(costumes[0]?.garments.map((x) => x.item)).toEqual([
+      'sleep mask', 'casual shirt', 'open collared shirt',
+    ]);
+  });
+
+  it('a scene nobody analysed does not break the span', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', garments: null }),
+      scene({ id: 's3', garments: [g('WYN', 'coat')] }),
+    ]);
+    expect(costumes).toHaveLength(1);
+    expect(costumes[0]?.sceneKeys).toEqual(['s1', 's2', 's3']);
+  });
+
+  it('two characters are two costumes', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', cues: ['WYN', 'COLM'], garments: [g('WYN', 'coat'), g('COLM', 'suit')] }),
+    ]);
+    expect(costumes).toHaveLength(2);
+  });
+});
+
+describe('what splits a span', () => {
+  it('the script saying so', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', body: 'WYN changes into a uniform.', garments: [g('WYN', 'uniform')] }),
+    ]);
+    expect(costumes).toHaveLength(2);
+    expect(costumes[1]?.startedBy).toBe('costume.split.wardrobe_line.v1');
+  });
+
+  it('a wardrobe line about somebody ELSE does not split this character', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', cues: ['WYN'], body: 'COLM changes into a uniform.', garments: [g('WYN', 'coat')] }),
+    ]);
+    expect(costumes).toHaveLength(1);
+  });
+
+  // A costume survives a walk across town. It does not survive a night's sleep.
+  it('a day/night flip', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', timeOfDay: 'DAY', garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', timeOfDay: 'NIGHT', garments: [g('WYN', 'coat')] }),
+    ]);
+    expect(costumes).toHaveLength(2);
+    expect(costumes[1]?.startedBy).toBe('costume.split.time_break.v1');
+  });
+
+  /*
+   * 107 of the 112 real scenes carry NO time of day, so this rule never fires
+   * there. Pinned here because the script cannot exercise it and an untested
+   * rule that looks tested is worse than an absent one.
+   */
+  it('does not fire when the parser found no time of day', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', timeOfDay: null, garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', timeOfDay: null, garments: [g('WYN', 'coat')] }),
+    ]);
+    expect(costumes).toHaveLength(1);
+  });
+
+  it('every span records the rule that made it, so a person can argue with it', () => {
+    const costumes = deriveCostumes([
+      scene({ id: 's1', garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', body: 'WYN pulls on a jacket.', garments: [g('WYN', 'jacket')] }),
+    ]);
+    expect(costumes.map((c) => c.startedBy)).toEqual([
+      'costume.continuity.v1', 'costume.split.wardrobe_line.v1',
+    ]);
+    expect(costumes.every((c) => c.source === 'derived')).toBe(true);
+  });
+});
+
+const RATES: RateCard = {
+  version: 3, currency: 'INR',
+  design: { simple: 100, standard: 200, complex: 300, specialist: 400 },
+  fabricPerGarment: 50, tailoringPerGarment: 70, rentalPerGarment: 30,
+  bufferBps: 1000, totalBudget: 100000,
+};
+
+describe('the arithmetic', () => {
+  const costumes = deriveCostumes([
+    scene({ id: 's1', garments: [g('WYN', 'coat', { complexity: 'complex', sourcing: 'make' })] }),
+    scene({ id: 's2', garments: [g('WYN', 'coat', { complexity: 'complex', sourcing: 'make' })] }),
+  ]);
+
+  it('is a chain somebody can check line by line', () => {
+    const result = estimateBudget(costumes, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    const c = result.costumes[0];
+    expect(c?.lines).toEqual([
+      { label: 'design (complex)', garments: 1, rate: 300, amount: 300 },
+      { label: 'fabric', garments: 1, rate: 50, amount: 50 },
+      { label: 'tailoring', garments: 1, rate: 70, amount: 70 },
+    ]);
+    expect(c?.subtotal).toBe(420);
+    expect(c?.buffer).toBe(42);
+    expect(c?.total).toBe(462);
+  });
+
+  it('names itself an ESTIMATE in the data, not just in a caption', () => {
+    const result = estimateBudget(costumes, RATES);
+    expect(result.kind).toBe('estimate');
+  });
+
+  it('records the rate card version, so a rate change cannot rewrite it silently', () => {
+    const result = estimateBudget(costumes, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.rateCardVersion).toBe(3);
+  });
+
+  /*
+   * A per-scene column that does not add up to the header is the first thing a
+   * producer notices and the last thing they forgive.
+   */
+  it('allocations sum EXACTLY to the total, remainder and all', () => {
+    const four = deriveCostumes([1, 2, 3, 4].map((i) =>
+      scene({ id: `s${i}`, garments: [g('WYN', 'coat', { complexity: 'complex', sourcing: 'make' })] })));
+    const result = estimateBudget(four, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    // 462 over four scenes is 115.5 — the case that loses money to rounding
+    // if the remainder is dropped. Asserted so the test cannot pass on an
+    // evenly-divisible total, which is the version that proves nothing.
+    expect(result.total % 4, 'pick a total that does NOT divide evenly').not.toBe(0);
+    const summed = result.perScene.reduce((s, p) => s + p.amount, 0);
+    expect(summed).toBe(result.total);
+    expect(result.perScene).toHaveLength(4);
+  });
+
+  it('every per-scene figure is labelled an ALLOCATION, never a price', () => {
+    const result = estimateBudget(costumes, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.perScene.every((p) => p.kind === 'allocation')).toBe(true);
+  });
+});
+
+describe('with no rate card', () => {
+  const costumes = deriveCostumes([scene({ id: 's1', garments: [g('WYN', 'coat')] })]);
+
+  // Not zero, and not somebody else's defaults. A default rate card produces
+  // entirely plausible figures for a production that gave us no numbers.
+  it('CANNOT ESTIMATE — never zero', () => {
+    const result = estimateBudget(costumes, null);
+    expect(result.status).toBe('cannot_estimate');
+    expect(JSON.stringify(result)).not.toContain('"total":0');
+  });
+
+  it('still says how much work is waiting on rates', () => {
+    const result = estimateBudget(costumes, null);
+    if (result.status !== 'cannot_estimate') throw new Error('expected cannot_estimate');
+    expect(result.costumes).toBe(1);
+    expect(result.garments).toBe(1);
+  });
+
+  it('is still named an estimate, so nothing downstream can call it spend', () => {
+    expect(estimateBudget(costumes, null).kind).toBe('estimate');
+  });
+});

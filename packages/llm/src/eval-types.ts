@@ -121,9 +121,26 @@ export interface CostumeExtraction {
    * is has still returned a mood for an unmoodable scene.
    */
   mood_confidence?: number | null;
+  /**
+   * Garments, per character, with a complexity TIER and a sourcing judgement.
+   *
+   * NEVER a price. The model identifies and judges; code multiplies by the
+   * production's rate card. `currency_leak` in content-validity.ts rejects an
+   * extraction that puts money in any field, and it was written before this
+   * one existed.
+   */
+  garments: { character: string; item: string; complexity: string; sourcing: string }[];
 }
 
-export type EvalLabel = Omit<CostumeExtraction, 'mood_confidence'> & {
+/**
+ * `garments` is omitted as well as `mood_confidence`.
+ *
+ * A label asserts what the answer SHOULD be, and nothing scores garments yet —
+ * requiring the field would mean hand-authoring a wardrobe for every fixture
+ * to satisfy a compiler rather than to check anything. It comes back the day
+ * garment accuracy is measured, and not before.
+ */
+export type EvalLabel = Omit<CostumeExtraction, 'mood_confidence' | 'garments'> & {
   id: string;
   /**
    * Can this scene carry a mood at all?

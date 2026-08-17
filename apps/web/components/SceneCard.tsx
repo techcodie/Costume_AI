@@ -29,6 +29,7 @@ import type { Scene } from '../lib/api';
 import {
   SCENE_KIND_LABEL, formatEighths, formatPages, formatTimeOfDay, splitCast,
 } from '../lib/format';
+import { SceneQuickLook } from './SceneQuickLook';
 
 export function SceneCard({
   scene, selected, onSelect, showNumbers, merge, actions,
