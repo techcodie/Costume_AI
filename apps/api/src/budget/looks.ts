@@ -11,11 +11,54 @@
  * the previous one produced an eighteen-item "outfit", and a guard that runs
  * after the number reaches a panel is not a guard.
  */
-import { checkLook, completeJson, isOpenAiModel, LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS, renderLook } from '@costume/llm';
+import {
+  checkLook, completeJson, costOf, estimateTokens, isOpenAiModel, LOOK_PROMPT_VERSION,
+  LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS, MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLook,
+} from '@costume/llm';
 
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes, type Costume } from './costumes.js';
+import { userBoundaries } from './service.js';
+
+/**
+ * What re-asking a set of costumes would cost, before it runs.
+ *
+ * Same estimator and price table as the real call, for the same reason the
+ * analyse gate uses them: a second projection drifts from what is billed and
+ * the drift only shows up on the invoice.
+ */
+export async function projectLooks(
+  tx: OrgTx, input: { scriptId: string; model: string; only?: readonly string[] },
+): Promise<{ costumes: number; inputTokens: number; outputTokens: number; costUsd: number | null }> {
+  const { scenes } = await loadBreakdown(tx, input.scriptId);
+  const byKey = new Map(scenes.map((s) => [s.id, s]));
+  const boundaries = await userBoundaries(tx, input.scriptId, scenes);
+  const all = deriveCostumes(scenes, boundaries);
+  const wanted = input.only === undefined ? null : new Set(input.only);
+  const costumes = wanted === null ? all : all.filter((c) => wanted.has(c.id));
+
+  let inputTokens = 0;
+  for (const costume of costumes) {
+    const spanScenes = costume.sceneKeys
+      .map((k) => byKey.get(k))
+      .filter((s): s is NonNullable<typeof s> => s !== undefined)
+      .map((s) => ({ slug: s.slug, body: s.body }));
+    if (spanScenes.length === 0) continue;
+    const { text } = renderLook({ character: costume.character, scenes: spanScenes });
+    inputTokens += estimateTokens(LOOK_SYSTEM_PROMPT) + estimateTokens(text);
+  }
+  const outputTokens = costumes.length * MEASURED_OUTPUT_TOKENS_PER_SCENE;
+  return {
+    costumes: costumes.length,
+    inputTokens,
+    outputTokens,
+    // Null for a model with no price on file. UNKNOWN, never free.
+    costUsd: isOpenAiModel(input.model)
+      ? costOf(input.model, { inputTokens, outputTokens })
+      : null,
+  };
+}
 
 /** OpenAI strict mode: every property required, no extras. */
 const LOOK_JSON_SCHEMA: Record<string, unknown> = {
@@ -64,11 +107,21 @@ export interface LookRun {
  */
 export async function runLooks(
   tx: OrgTx,
-  input: { orgId: string; scriptId: string; model: string },
+  input: {
+    orgId: string; scriptId: string; model: string;
+    /** Restrict to these costume keys. Undefined means every costume. */
+    only?: readonly string[];
+  },
 ): Promise<LookRun> {
   const { scenes } = await loadBreakdown(tx, input.scriptId);
   const byKey = new Map(scenes.map((s) => [s.id, s]));
-  const costumes = deriveCostumes(scenes);
+  const boundaries = await userBoundaries(tx, input.scriptId, scenes);
+  const all = deriveCostumes(scenes, boundaries);
+  // After a split the sub-spans are new costumes with new keys, and only they
+  // need asking. Re-asking all 35 to pick up two is money nobody agreed to
+  // spend — the same rule as the analyse gate's default scope.
+  const wanted = input.only === undefined ? null : new Set(input.only);
+  const costumes = wanted === null ? all : all.filter((c) => wanted.has(c.id));
 
   const run: LookRun = {
     costumes: costumes.length, called: 0, ok: 0, invalid: 0, failed: 0,

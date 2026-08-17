@@ -31,7 +31,7 @@
  */
 import { useMemo, useState } from 'react';
 
-import type { BudgetResponse, CostumeView } from '../lib/api';
+import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
 /** Minor units to a readable amount. The currency comes from the rate card. */
 function money(minor: number, currency: string): string {
@@ -107,12 +107,22 @@ function Donut({ slices }: { slices: { label: string; amount: number; pct: numbe
 }
 
 export function BudgetPanel({
-  data, onEnterRates,
+  data, onEnterRates, onSplit, onJoin, busy, quote, onRunLooks, onDismissQuote,
 }: {
   data: BudgetResponse;
   onEnterRates: () => void;
+  /** Emits costume_split at a chosen scene. */
+  onSplit: (costume: CostumeView, sceneKey: string) => void;
+  /** Emits costume_join, merging this costume into the one before it. */
+  onJoin: (costume: CostumeView) => void;
+  busy: boolean;
+  /** What re-asking the stale costumes would cost, after a boundary changed. */
+  quote: { keys: string[]; estimate: LookEstimate } | null;
+  onRunLooks: () => void;
+  onDismissQuote: () => void;
 }): React.ReactElement {
   const [open, setOpen] = useState<string | null>(null);
+  const [splitting, setSplitting] = useState<string | null>(null);
 
   /**
    * The worklist: least-described costumes first.
@@ -210,7 +220,52 @@ export function BudgetPanel({
 
       <Worklist costumes={worklist} />
 
+      {/*
+        THE COST BEFORE THE SPEND, every time. A split changes which costumes
+        exist, so their outfits are stale — but re-asking without being asked is
+        what the analyse gate exists to prevent, and a boundary change is
+        exactly when somebody is experimenting.
+      */}
+      {quote !== null ? (
+        <div className="budget__quote" data-testid="look-quote">
+          <span>
+            <b>{quote.estimate.costumes}</b> costume{quote.estimate.costumes === 1 ? '' : 's'} now
+            have no outfit.
+            {' '}
+            {quote.estimate.isFake
+              ? 'The FAKE provider would write empty outfits over them.'
+              : quote.estimate.costUsd === null
+                ? 'Cost UNKNOWN for this model.'
+                : <>Re-asking costs about <b>${quote.estimate.costUsd.toFixed(4)}</b>.</>}
+          </span>
+          <button
+            type="button" className="button button--sm" data-testid="look-run"
+            disabled={busy || quote.estimate.isFake} onClick={onRunLooks}
+          >
+            {busy ? 'Asking…' : 'Describe them'}
+          </button>
+          <button
+            type="button" className="button button--ghost button--sm"
+            data-testid="look-dismiss" onClick={onDismissQuote}
+          >
+            Later
+          </button>
+        </div>
+      ) : null}
+
       <h3 className="budget__section">Every costume, and the arithmetic</h3>
+      {/*
+        THE CONTROL IS WHAT MAKES THE TOTAL TRUSTWORTHY — not that the derived
+        boundary is right, but that a director can make it right. The derivation
+        is a guess: the deterministic rules cannot fire on a script with no
+        time-of-day, and the model's own detector missed a change its look-call
+        had already described.
+      */}
+      <p className="budget__correct-why">
+        A costume&apos;s scene range is derived and often wrong. Split one where the
+        character changes; join two that are really one look. Both are recorded
+        in the edit log and survive a re-parse.
+      </p>
       <table className="budget__table" data-testid="budget-table">
         <thead>
           <tr>
@@ -221,6 +276,7 @@ export function BudgetPanel({
         <tbody>
           {budget.costumes.map((c) => {
             const isOpen = open === c.costumeId;
+            const view = data.costumes.find((v) => v.id === c.costumeId);
             return (
               <>
                 <tr key={c.costumeId} data-testid="budget-row">
@@ -228,7 +284,7 @@ export function BudgetPanel({
                   <td>{c.sceneCount}</td>
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{money(c.total, currency)}</td>
-                  <td>
+                  <td className="budget__controls">
                     {/* The answer to "why that number" is one click, always. */}
                     <button
                       type="button"
@@ -239,8 +295,60 @@ export function BudgetPanel({
                     >
                       {isOpen ? 'hide' : 'why'}
                     </button>
+                    {view !== undefined && view.sceneCount > 1 ? (
+                      <button
+                        type="button"
+                        className="scene-card__action"
+                        data-testid="costume-split"
+                        disabled={busy}
+                        onClick={() => setSplitting(splitting === c.costumeId ? null : c.costumeId)}
+                      >
+                        split
+                      </button>
+                    ) : null}
+                    {view?.joinableWith !== null && view !== undefined ? (
+                      <button
+                        type="button"
+                        className="scene-card__action"
+                        data-testid="costume-join"
+                        disabled={busy}
+                        title="Join with the previous costume for this character"
+                        onClick={() => onJoin(view)}
+                      >
+                        join ↑
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
+                {/*
+                  SPLIT AT A CHOSEN SCENE. The scene list is the costume's own
+                  span, and the first scene is absent: a split there is not a
+                  split, it is where the costume already starts.
+                */}
+                {splitting === c.costumeId && view !== undefined ? (
+                  <tr key={`${c.costumeId}-split`} className="budget__lines">
+                    <td colSpan={5}>
+                      <p className="budget__split-why">
+                        A new costume for {view.character} starts at:
+                      </p>
+                      <ul className="budget__split-list" data-testid="split-choices">
+                        {view.scenes.slice(1).map((s) => (
+                          <li key={s.key}>
+                            <button
+                              type="button"
+                              className="scene-card__action"
+                              data-testid="split-at"
+                              disabled={busy}
+                              onClick={() => { setSplitting(null); onSplit(view, s.key); }}
+                            >
+                              {s.displayNumber ?? '—'} {s.slug}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
+                  </tr>
+                ) : null}
                 {isOpen ? (
                   <tr key={`${c.costumeId}-lines`} className="budget__lines">
                     <td colSpan={5}>

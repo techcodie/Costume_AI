@@ -24,7 +24,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COPY } from '../lib/tokens';
 import {
   newIdempotencyKey, sha256,
-  type AnalysisEstimate, type ApiFailure, type BudgetResponse, type Scene, type Script,
+  type AnalysisEstimate, type ApiFailure, type BudgetResponse, type CostumeView,
+  type LookEstimate, type Scene, type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
@@ -78,6 +79,9 @@ export function SceneStudio({
   /** The wardrobe budget, and whether the rate-card form is open. */
   const [budget, setBudget] = useState<BudgetResponse | null>(null);
   const [ratesOpen, setRatesOpen] = useState(false);
+  /** After a split, the sub-spans need looks. Cost first, then the button. */
+  const [lookQuote, setLookQuote] = useState<
+  { keys: string[]; estimate: LookEstimate } | null>(null);
 
   /**
    * Has React attached its handlers yet?
@@ -412,6 +416,71 @@ export function SceneStudio({
     if (script === null) { setBudget(null); return; }
     void loadBudget(script.id);
   }, [script, scenes, loadBudget]);
+
+  /**
+   * Emit a costume boundary operation, then quote what re-asking would cost.
+   *
+   * The looks are NOT re-asked automatically. A split changes which costumes
+   * exist, so their outfits are stale — but spending on that without being
+   * asked is the thing the analyse gate exists to prevent, and a split is
+   * exactly when somebody is experimenting.
+   */
+  const costumeBoundary = useCallback(async (
+    kind: 'costume_split' | 'costume_join', character: string, sceneId: string,
+  ) => {
+    if (script === null) return;
+    setOpBusy(true);
+    setAddError(null);
+    try {
+      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, character, sceneId }),
+      });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setAddError(typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
+        return;
+      }
+      const fresh = await fetch(`/api/scripts/${script.id}/budget`).then((r) => r.json());
+      setBudget(fresh);
+      // Which costumes now have no outfit? Those are what a re-ask would cover.
+      const stale = (fresh?.costumes ?? [])
+        .filter((c: CostumeView) => c.lookStatus === null)
+        .map((c: CostumeView) => c.id);
+      if (stale.length === 0) { setLookQuote(null); return; }
+      const estimate = await fetch(
+        `/api/scripts/${script.id}/looks?costumes=${encodeURIComponent(stale.join(','))}`,
+      ).then((r) => r.json());
+      setLookQuote(typeof estimate?.costumes === 'number' ? { keys: stale, estimate } : null);
+    } catch (error) {
+      setAddError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setOpBusy(false);
+    }
+  }, [script]);
+
+  const runLooksFor = useCallback(async (keys: string[]) => {
+    if (script === null) return;
+    setOpBusy(true);
+    try {
+      const response = await fetch(
+        `/api/scripts/${script.id}/looks?costumes=${encodeURIComponent(keys.join(','))}`,
+        { method: 'POST' },
+      );
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setAddError(typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
+        return;
+      }
+      setLookQuote(null);
+      setBudget(await fetch(`/api/scripts/${script.id}/budget`).then((r) => r.json()));
+    } finally {
+      setOpBusy(false);
+    }
+  }, [script]);
 
   const analyse = useCallback(async (scope: 'missing' | 'all' | 'scene', sceneKey?: string) => {
     if (script === null) return;
@@ -770,7 +839,25 @@ export function SceneStudio({
 
           {/* THE WARDROBE. Read-only, and it says so on its own header. */}
           {budget !== null ? (
-            <BudgetPanel data={budget} onEnterRates={() => setRatesOpen(true)} />
+            <BudgetPanel
+              data={budget}
+              busy={opBusy}
+              onEnterRates={() => setRatesOpen(true)}
+              onSplit={(costume, sceneKey) => {
+                void costumeBoundary('costume_split', costume.character, sceneKey);
+              }}
+              onJoin={(costume) => {
+                // Joining means "this scene no longer starts a costume", so the
+                // boundary named is this costume's FIRST scene.
+                const first = costume.sceneKeys[0];
+                if (first !== undefined) {
+                  void costumeBoundary('costume_join', costume.character, first);
+                }
+              }}
+              quote={lookQuote}
+              onRunLooks={() => { if (lookQuote !== null) void runLooksFor(lookQuote.keys); }}
+              onDismissQuote={() => setLookQuote(null)}
+            />
           ) : null}
           {ratesOpen && script !== null ? (
             <RateCardForm

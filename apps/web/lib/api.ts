@@ -246,6 +246,10 @@ export interface CostumeEstimate {
 }
 export interface CostumeView {
   id: string; character: string; sceneKeys: string[]; sceneCount: number;
+  /** Enough to label a split control without a second request. */
+  scenes: { key: string; displayNumber: string | null; slug: string }[];
+  /** The previous costume for the same character, when there is one. */
+  joinableWith: string | null;
   startedBy: string; source: 'derived' | 'user';
   garments: { character: string; item: string; complexity: string; sourcing: string }[];
   /** How much the SCRIPT says. Low is the worklist, not a defect. */
@@ -282,6 +286,13 @@ export type BudgetResponse = {
       costumes: number; garments: number;
     };
 };
+
+/** What re-asking a set of costumes would cost, before it runs. */
+export interface LookEstimate {
+  scriptId: string; provider: string; model: string;
+  costumes: number; inputTokens: number; outputTokens: number;
+  costUsd: number | null; isFake: boolean;
+}
 
 export interface OperationsSummary {
   total: number;

@@ -1378,3 +1378,41 @@ describe('span split answers are validated against the span', () => {
     ).disagreed).toBe(false);
   });
 });
+
+/**
+ * A "CHANGE" WHOSE REASON SAYS NOTHING CHANGED IS NOT A CHANGE.
+ *
+ * Widening the detector's window flipped it from under-detecting to
+ * enumerating: 13 reported changes across 14 appearances, every reason reading
+ * "no clothing change described; dialogue continues". Deterministic to catch,
+ * and only catchable because the prompt asks for the words that told it.
+ */
+describe('reasons that deny themselves', () => {
+  it.each([
+    'No clothing change described; dialogue continues.',
+    'no explicit wardrobe change mentioned',
+    'Scene 8 continues; no clothing change described.',
+    'same outfit implied',
+    'not explicitly described',
+    // The plural escaped the first version of this regex on a live run.
+    'No clothing changes described; just dialogue in restaurant.',
+    'no dressing change indicated for Toyota',
+    'Elliot’s clothing not noted changing',
+  ])('drops "%s"', (reason) => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 4, reason }] }, 10,
+    );
+    expect(kept).toEqual([]);
+    expect(dropped).toBe(1);
+  });
+
+  it.each([
+    'Laurel is shown with her blouse off and her skirt unzipped',
+    'she changes into a uniform before the ceremony',
+    'wakes the next morning and dresses',
+    'his coat is soaked through and he leaves it behind',
+  ])('keeps "%s"', (reason) => {
+    const { kept } = usableChanges({ oneOutfit: false, changes: [{ atScene: 4, reason }] }, 10);
+    expect(kept).toHaveLength(1);
+  });
+});

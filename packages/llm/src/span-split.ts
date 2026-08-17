@@ -1,6 +1,18 @@
 /**
- * DOES THIS SPAN SHOW ONE SET OF CLOTHES OR SEVERAL — a neutral question about
- * a candidate we supplied, never an open request to find changes.
+ * WHERE DOES THIS CHARACTER'S COSTUME CHANGE, ACROSS EVERYTHING THEY APPEAR IN.
+ *
+ * ── THE WINDOW IS THE WHOLE SEQUENCE, AND THAT IS THE POINT ──
+ *
+ * This was first run WITHIN each derived span, and by construction such a call
+ * cannot report a boundary at position 1 — position 1 is where the span starts.
+ * The 26-scene span whose boundary was wrong had its only wardrobe evidence in
+ * its FIRST scene, so the detector was asked to find a misplaced edge inside a
+ * window whose edge was the misplaced thing. It answered "no change" three
+ * times and was right each time; the answer was outside the frame.
+ *
+ * So the window is now every scene the character appears in, in order, and the
+ * spans fall OUT of the answer rather than framing the question. See
+ * docs/parser-design.md §9, "check whether the window can contain the answer".
  *
  * ── WHY THIS SHAPE, AND ONLY THIS SHAPE ──
  *
@@ -8,8 +20,8 @@
  * badly: non-speaking presence topped out at ~16% recall, and the candidate
  * generator that looked promising proposed 59 names for a scene with two.
  * Every time it has asked a model to JUDGE something we supplied, it has
- * worked. So the question here is: here is a span, here are its scenes — what
- * do they show about what this person is wearing, and where does it change?
+ * worked. So the question here is: here is one character and every scene they
+ * are in — where do the clothes change?
  *
  * The question carries NO PRIOR. v1 told the model to prefer one outfit when
  * unsure and got exactly that, 16 times out of 16, on spans that contained
@@ -57,7 +69,12 @@ export type WireSpanSplit = z.infer<typeof spanSplitSchema>;
  * v2 removed the prior. v1 is kept for comparison and must not be edited — a
  * version whose text changes cannot be compared against a run that used it.
  */
-export const SPAN_SPLIT_PROMPT_VERSION = 'split-v2';
+/**
+ * v3 widened the window from one span to the character's whole sequence. v1 and
+ * v2 are kept unedited: a version whose text changes cannot be compared against
+ * a run that used it.
+ */
+export const SPAN_SPLIT_PROMPT_VERSION = 'split-v3';
 
 /**
  * NEUTRAL. No prior in either direction, and that is the whole change from v1.
@@ -78,12 +95,15 @@ export const SPAN_SPLIT_PROMPT_VERSION = 'split-v2';
  */
 export const SPAN_SPLIT_SYSTEM_PROMPT = `You are a costume supervisor reading continuity.
 
-You are given ONE character and a numbered list of consecutive scenes in which
-they appear.
+You are given ONE character and a numbered list of EVERY scene they appear in,
+in story order.
 
-Question: across these scenes, does the character wear the same clothes
-throughout, or different clothes at different points? If different, at which
-scene does each change begin?
+Question: across the whole sequence, where does what they are wearing change?
+
+Position 1 is the first outfit and needs no reporting. Report every position at
+which they are wearing something different from the position before it. A
+character who never changes has no changes to report; a character who changes
+six times has six.
 
 WHAT COUNTS AS EVIDENCE
 
@@ -106,13 +126,19 @@ Things that do NOT show one:
 QUOTE THE WORDS that told you, for every change you report.
 
 POSITIONS, NOT SCENE NUMBERS. Give the 1-based position in the list you were
-given. Position 1 is where the span starts and cannot be a change.
+given. Position 1 is where the sequence starts and cannot be a change.
 
 Report what the scenes show. Somebody else decides what to do about it.
 
 Return JSON matching the schema you were given.`;
 
-export const SPAN_SPLIT_SCENE_CHAR_CAP = 3000;
+/*
+ * Lower than the look call's, because the window is now the character's WHOLE
+ * sequence rather than one span — 60 scenes at 3000 would be a very large call
+ * for a question that turns on a sentence or two per scene. The dropped count
+ * is reported by the caller, never swallowed.
+ */
+export const SPAN_SPLIT_SCENE_CHAR_CAP = 1500;
 
 export interface SpanSplitInput {
   character: string;
@@ -146,6 +172,39 @@ export function renderSpanSplit(input: SpanSplitInput): { text: string; truncate
  * the model invent a span after all, which is the whole thing this shape exists
  * to prevent.
  */
+/**
+ * A "change" whose own reason says nothing changed.
+ *
+ * Widening the window from one span to a character's whole sequence flipped the
+ * failure from under-detection to over-detection: on the real script one
+ * character got 13 reported changes across 14 appearances, every one carrying a
+ * reason reading `no clothing change described; dialogue continues`. The model
+ * had stopped detecting and started enumerating positions, and it SAID SO in
+ * the field we asked it to fill with evidence.
+ *
+ * Deterministic, and it costs nothing. The instruction "quote the words that
+ * told you" is what makes this checkable: a reason that quotes nothing and
+ * denies itself is not evidence, whatever the boolean beside it says.
+ */
+const DENIES_CHANGE = new RegExp(
+  [
+    // "no clothing change", "no explicit wardrobe changes", "no change"
+    '\\bno\\s+(?:explicit\\s+|apparent\\s+|specific\\s+|dressing\\s+)?'
+    + '(?:clothing|wardrobe|costume|outfit|garment|dressing)?\\s*changes?\\b',
+    // "not described", "not explicitly noted"
+    '\\bnot?\\s+(?:explicitly\\s+)?(?:described|noted|mentioned|indicated)\\b',
+    // "same outfit", "same clothes"
+    '\\bsame\\s+(?:outfit|clothes|clothing|wardrobe)\\b',
+    // "clothing not noted changing"
+    '\\bnot\\s+noted\\s+changing\\b',
+  ].join('|'),
+  'i',
+);
+
+export function deniesChange(reason: string): boolean {
+  return DENIES_CHANGE.test(reason);
+}
+
 export function usableChanges(
   answer: { oneOutfit: boolean; changes: { atScene: number; reason: string }[] },
   sceneCount: number,
@@ -169,6 +228,8 @@ export function usableChanges(
   for (const change of answer.changes) {
     const at = Math.trunc(change.atScene);
     if (!Number.isFinite(at) || at < 2 || at > sceneCount || seen.has(at)) { dropped += 1; continue; }
+    // The reason is the evidence. One that denies itself is not evidence.
+    if (deniesChange(change.reason)) { dropped += 1; continue; }
     seen.add(at);
     kept.push({ atScene: at, reason: change.reason });
   }

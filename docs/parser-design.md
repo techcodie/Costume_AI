@@ -803,6 +803,66 @@ proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
 `architecture.md` §4.3.
 
+### CHECK WHETHER THE WINDOW CAN CONTAIN THE ANSWER
+
+Third instance of one family on this feature, so it is the family that matters
+rather than any of the three.
+
+**The instance.** A change detector was run *within* each derived span: here are
+this character's scenes, where does the costume change? By construction it
+cannot report a boundary at position 1 — position 1 is where the span starts.
+And the 26-scene span's only wardrobe evidence is in its FIRST scene,
+`INT. BEDROOM -- LATER`. The detector was asked to find the misplaced boundary
+inside a window whose edge WAS the misplaced boundary. It correctly reported no
+change, three times, and the correct answer was outside the frame.
+
+**The family, all three from this one feature:**
+
+| asked | unit of the question | unit of the answer |
+|---|---|---|
+| garments per scene | a scene | a LOOK spanning scenes |
+| the delta — who is present and not in the roster | a set subtraction | a full list the model can produce |
+| change within a span | inside the span | the span's own edges |
+
+Each looked like a reasonable question. Each framed the question in a unit the
+answer could not be expressed in, and each produced a confident, well-formed,
+useless result rather than an error.
+
+**The check, before running anything:**
+
+> Take the answer you are hoping for and ask whether it is REPRESENTABLE in the
+> shape you are asking for. If the best possible answer cannot be said in the
+> reply, the question is wrong and no amount of prompt work will fix it.
+
+Cheap to apply and it would have caught all three: an outfit spanning 26 scenes
+cannot be expressed as an answer about scene 4; a full roster cannot be
+expressed as a subtraction the model performs; a boundary at the edge of a
+window cannot be expressed as a position inside it.
+
+**The fix is always the same shape — widen or change the unit, never tune the
+prompt.** Ask for the look per span, ask for the whole list and subtract in
+code, ask for changes across the character's ENTIRE appearance sequence and let
+the spans fall out of the answer.
+
+### A model that cannot take temperature 0 needs N runs before a result counts
+
+`gpt-5-nano` rejects `temperature: 0` — the parameter is not supported and the
+sampling temperature is fixed at 1. That is recorded in the adapter, and its
+consequence was not.
+
+The span-split detector returned **1 split, then 0, then 0** on byte-identical
+input. The first run was read as a result. It was a sample.
+
+> On this model, a detector's output is a draw, not a measurement. Run it N
+> times and report the distribution — a single run is evidence of nothing, and
+> a single run that agrees with your hypothesis is worse than nothing.
+
+This compounds with everything else in this section: a rule whose firing rate
+you are measuring, a comparison between two prompt versions, an A/B on a
+threshold — all of them need the repeat count stated alongside the number.
+`gpt-4.1-nano` remains the option when reproducibility matters more than cost,
+and choosing it is a legitimate reason to spend more.
+
 ### A POLICY BAKED INTO A DETECTOR STOPS IT DETECTING
 
 Two instances now, in unrelated parts of the system, so it is a pattern rather

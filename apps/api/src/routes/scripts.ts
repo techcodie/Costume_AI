@@ -26,6 +26,7 @@ import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { budgetFor } from '../budget/service.js';
+import { projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
 
@@ -897,6 +898,70 @@ export function registerScripts(
   }));
 
   /**
+   * GET  /v1/scripts/:id/looks?costumes=a,b  -> what re-asking would cost
+   * POST /v1/scripts/:id/looks?costumes=a,b  -> ask, and write the answers
+   *
+   * `costumes` restricts to specific keys. After a split only the sub-spans
+   * need asking, and re-asking all 35 to pick up two is money nobody agreed to
+   * spend — the same rule as the analyse gate's default scope.
+   */
+  app.get('/v1/scripts/:id/looks', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const providerName = defaultProviderName();
+    const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
+    const raw = (request.query as { costumes?: string }).costumes;
+    const only = raw === undefined || raw === '' ? undefined : raw.split(',');
+    return {
+      scriptId,
+      provider: providerName,
+      model,
+      ...(await projectLooks(tx, { scriptId, model, ...(only === undefined ? {} : { only }) })),
+      /** A fake run spends nothing and writes nothing worth reading. */
+      isFake: providerName === 'fake',
+    };
+  }));
+
+  app.post('/v1/scripts/:id/looks', orgRoute(async ({ tx, membership, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const providerName = defaultProviderName();
+    if (providerName === 'fake') {
+      // Refused rather than run: a fake look writes an empty outfit over a real
+      // one, and the costume would silently drop out of the total.
+      return reply.code(409).send({
+        error: 'fake_provider',
+        message:
+          'The fake provider writes empty outfits, which would replace real ones and '
+          + 'silently drop those costumes from the total. Set LLM_PROVIDER to run this.',
+      });
+    }
+    const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
+    const raw = (request.query as { costumes?: string }).costumes;
+    const only = raw === undefined || raw === '' ? undefined : raw.split(',');
+    try {
+      const run = await runLooks(tx, {
+        orgId: membership.orgId, scriptId, model,
+        ...(only === undefined ? {} : { only }),
+      });
+      return reply.code(202).send({ run });
+    } catch (error) {
+      if (error instanceof ProviderUnavailableError) {
+        return reply.code(503).send({ error: 'provider unavailable', detail: error.message });
+      }
+      throw error;
+    }
+  }));
+
+  /**
    * GET /v1/scripts/:id/budget
    *
    * Costumes, their looks, and the arithmetic — ONE endpoint, because "what
@@ -918,15 +983,37 @@ export function registerScripts(
     const { costumes, budget, rateCard } = await budgetFor(tx, {
       scriptId, projectId: script.project_id,
     });
+    const breakdown = await loadBreakdown(tx, scriptId);
+    const sceneByKey = new Map(breakdown.scenes.map((s) => [s.id, s]));
     return {
       scriptId,
       /** Null means CANNOT ESTIMATE. The client must not substitute defaults. */
       rateCard,
       budget,
-      costumes: costumes.map((c) => ({
+      costumes: costumes.map((c, i, all) => ({
         id: c.id,
         character: c.character,
         sceneKeys: c.sceneKeys,
+        /** Enough to label a split control without a second request. */
+        scenes: c.sceneKeys.map((k) => {
+          const scene = sceneByKey.get(k);
+          return {
+            key: k,
+            displayNumber: scene?.displayNumber ?? null,
+            slug: scene?.slug ?? '',
+          };
+        }),
+        /**
+         * The costume immediately before this one for the SAME character, when
+         * there is one. Join is only meaningful between adjacent spans, and
+         * working that out in the client would be a second implementation of
+         * what "adjacent" means.
+         */
+        joinableWith: (() => {
+          const previous = all.slice(0, i).reverse()
+            .find((other) => other.character === c.character);
+          return previous === undefined ? null : previous.id;
+        })(),
         sceneCount: c.sceneKeys.length,
         startedBy: c.startedBy,
         source: c.source,

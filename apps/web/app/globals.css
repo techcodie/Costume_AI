@@ -1021,3 +1021,20 @@ html, body {
   font-style: normal; font-size: var(--size-micro); color: var(--ink-tertiary);
 }
 .rates__actions { display: flex; gap: var(--space-md); margin-top: var(--space-sm); }
+
+/* Boundary controls and the cost-before-spend quote. */
+.budget__correct-why {
+  margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-muted); max-width: 68ch;
+}
+.budget__controls { display: flex; gap: var(--space-sm); }
+.budget__split-why {
+  margin: 0 0 var(--space-sm); font-family: var(--font-mono);
+  font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.budget__split-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.budget__quote {
+  display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap;
+  margin: var(--space-lg) 0; padding: var(--space-md) var(--space-lg);
+  background: var(--inset); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); font-size: var(--size-meta); color: var(--ink-body);
+}
