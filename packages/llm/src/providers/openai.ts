@@ -364,3 +364,110 @@ export function costOf(
     (tokens.outputTokens / 1e6) * price.output
   );
 }
+
+/**
+ * ONE JSON CALL AGAINST AN ARBITRARY SCHEMA.
+ *
+ * Added for the per-costume look, whose unit is a SPAN rather than a scene and
+ * therefore cannot go through `extract()`. It shares this module's key
+ * handling, pacing, backoff, secret redaction and price table on purpose: a
+ * second transport in apps/api would be a second place for a 429 to be
+ * miscounted as a bad answer, which is exactly how 49 rate limits once
+ * rendered as "schema validity 0.125".
+ *
+ * Provider failures are returned, never thrown as quality signals. `costUsd`
+ * is null when the model has no price on file — UNKNOWN, never free.
+ */
+export async function completeJson(input: {
+  model: string;
+  system: string;
+  user: string;
+  schemaName: string;
+  schema: Record<string, unknown>;
+  maxOutputTokens: number;
+  signal?: AbortSignal;
+}): Promise<{
+  json: unknown | null;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+  providerError?: string;
+}> {
+  const key = apiKey();
+  const body: Record<string, unknown> = {
+    model: input.model,
+    max_completion_tokens: input.maxOutputTokens,
+    messages: [
+      { role: 'system', content: input.system },
+      { role: 'user', content: input.user },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: input.schemaName, strict: true, schema: input.schema },
+    },
+  };
+  if (isReasoningModel(input.model)) body['reasoning_effort'] = 'minimal';
+  else body['temperature'] = 0;
+
+  for (let throttled = 0; throttled <= 4; throttled += 1) {
+    await pace('openai');
+    let response: Response;
+    try {
+      response = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+        ...(input.signal ? { signal: input.signal } : {}),
+      });
+    } catch (error) {
+      return {
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        providerError: redactSecrets(
+          `network: ${error instanceof Error ? error.message : String(error)}`, [key],
+        ),
+      };
+    }
+    if (response.status === 429 || response.status >= 500) {
+      await sleep(backoffFor(throttled, response.headers.get('retry-after')));
+      continue;
+    }
+    const text = await response.text();
+    if (!response.ok) {
+      return {
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        providerError: redactSecrets(`${response.status}: ${text.slice(0, 400)}`, [key]),
+      };
+    }
+    let parsed: {
+      choices?: { message?: { content?: string } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number;
+                prompt_tokens_details?: { cached_tokens?: number } };
+    };
+    try {
+      parsed = JSON.parse(text) as typeof parsed;
+    } catch {
+      return {
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        providerError: 'response was not JSON',
+      };
+    }
+    const content = parsed.choices?.[0]?.message?.content ?? '';
+    const inputTokens = parsed.usage?.prompt_tokens ?? 0;
+    const outputTokens = parsed.usage?.completion_tokens ?? 0;
+    const cached = parsed.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+    const costUsd = isOpenAiModelLocal(input.model)
+      ? costOf(input.model, { inputTokens, outputTokens, cachedInputTokens: cached })
+      : null;
+    let json: unknown = null;
+    try { json = JSON.parse(content); } catch { /* schema failure, not provider */ }
+    return { json, inputTokens, outputTokens, costUsd };
+  }
+  return {
+    json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+    providerError: 'throttled: gave up after 5 attempts',
+  };
+}
+
+function isOpenAiModelLocal(model: string): model is OpenAiModel {
+  return (SUPPORTED_MODELS as readonly string[]).includes(model);
+}

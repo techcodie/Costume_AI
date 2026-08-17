@@ -1,0 +1,163 @@
+/**
+ * ONE CALL PER COSTUME, NOT PER SCENE.
+ *
+ * ── WHY THE UNIT CHANGED ──
+ *
+ * Asking per scene and union-ing the answers cannot work, and the reason is
+ * not that any answer is wrong. On the real 112-scene script a 29-scene span
+ * accumulated 18 "garments" — `shirt`, `casual shirt`, `collared shirt with
+ * blazer`, `smart casual shirt` — because the model sees one scene at a time
+ * and names whatever that scene mentions. Every answer was a defensible
+ * partial view of ONE outfit. Union-ing partial views of one thing produces a
+ * wardrobe, not an outfit, and the cost estimate that follows is wrong by the
+ * number of views.
+ *
+ * So the unit is the SPAN. The span is derived deterministically — character
+ * from the parser's roster, boundaries from explicit evidence, no model input
+ * at all — and then the model is asked once: this person, these scenes, what
+ * is the single outfit?
+ *
+ * ── AND THE MODEL NEVER NAMES THE CHARACTER ──
+ *
+ * The span already knows who it is. Asking cost us thirteen invented people on
+ * the first run: full names where the cue is a first name, descriptions, and
+ * placeholders like "(NOT PROVIDED)". A field the model cannot fill wrongly is
+ * better than a field we have to reconcile.
+ *
+ * ── NO PRICES, SAME AS EVERYWHERE ──
+ *
+ * The model identifies and judges; code multiplies by the production's rates.
+ * `currency_leak` rejects money in any field of this response too.
+ */
+import { z } from 'zod';
+
+import { GARMENT_COMPLEXITY, GARMENT_SOURCING } from './schema.js';
+
+/**
+ * How many items one outfit can plausibly have.
+ *
+ * A costume is ONE LOOK. Head to foot with accessories, a heavily specified
+ * military dress runs to about eight named pieces — tunic, trousers, boots,
+ * belt, cap, gloves, insignia, greatcoat. Ten is generous.
+ *
+ * Above that the model is not itemising an outfit, it is either listing several
+ * outfits or naming the same garment repeatedly, and both produce a cost
+ * inflated by exactly the amount of the duplication. The 18-item span that
+ * produced this constant would have been ~18x the true figure for that
+ * character on a panel nobody could audit.
+ */
+export const MAX_OUTFIT_ITEMS = 10;
+
+export const outfitItemSchema = z.object({
+  item: z
+    .string()
+    .describe('One garment, in as few words as possible: "wool overcoat", "state trooper uniform".'),
+  complexity: z
+    .enum(GARMENT_COMPLEXITY)
+    .describe(
+      'simple: everyday clothing, off the shelf. standard: needs fitting or ageing. '
+        + 'complex: period, uniform, or built to a design. specialist: stunt, effects, '
+        + 'or a hero piece needing duplicates.',
+    ),
+  sourcing: z
+    .enum(GARMENT_SOURCING)
+    .describe('rent | make | either. Say "either" when the script does not settle it.'),
+});
+
+export const lookSchema = z.object({
+  items: z
+    .array(outfitItemSchema)
+    .describe(
+      `The pieces of this ONE outfit, head to foot. At most ${MAX_OUTFIT_ITEMS}. `
+        + 'Do not list the same garment twice under different words, and do not '
+        + 'list a second outfit — if the character changes, that is a different '
+        + 'costume and you are not being asked about it.',
+    ),
+  /** Free text for the designer. Not costed, not parsed. */
+  notes: z
+    .string()
+    .describe('One sentence a costume designer would want. "" when there is nothing to add.'),
+  confidence: z
+    .number()
+    .describe('0 to 1. How much the scenes actually say about what this person wears.'),
+});
+
+export type WireLook = z.infer<typeof lookSchema>;
+
+export const LOOK_PROMPT_VERSION = 'look-v1';
+
+/**
+ * The system prompt for a look.
+ *
+ * NO WORKED EXAMPLES, for the reason recorded in §9: v4b shipped five and the
+ * model copied the character names into its answers. The tiers are defined,
+ * not illustrated.
+ */
+export const LOOK_SYSTEM_PROMPT = `You are a costume supervisor reading a film script.
+
+You are given ONE character and the scenes in which they wear ONE outfit. The
+scene range has already been decided; you are not being asked when they change.
+
+Describe that single outfit, itemised.
+
+RULES
+
+1. ONE OUTFIT. The scenes are a continuity span — the same clothes throughout.
+   Different scenes will mention different parts of it. Combine them into one
+   list of distinct garments; do not list "shirt" and "casual shirt" as two
+   items, and do not produce a wardrobe.
+
+2. AT MOST ${MAX_OUTFIT_ITEMS} ITEMS. An outfit is head to foot with
+   accessories. If you find yourself past ten you are describing more than one
+   look, or repeating one garment in different words.
+
+3. GARMENTS ONLY. A cigar, a coffee cup, a briefcase and a newspaper are props,
+   not costume. Do not list them.
+
+4. WHAT THE SCRIPT SAYS. Where it says nothing about a garment, do not invent
+   one — return fewer items and a lower confidence. An empty list is a valid
+   answer for a character the script never dresses.
+
+5. COMPLEXITY IS A JUDGEMENT, NOT A PRICE.
+     simple      everyday clothing, off the shelf
+     standard    needs fitting, ageing or alteration
+     complex     period, uniform, or built to a design
+     specialist  stunt, effects, or a hero piece needing duplicates
+
+6. NEVER RETURN A PRICE. No currency symbol, no amount, no "approximately X",
+   in any field. You do not know what this production pays for anything and a
+   figure you supply cannot be checked. Costing is arithmetic done elsewhere
+   from rates the production enters itself.
+
+Return JSON matching the schema you were given.`;
+
+/**
+ * How much of each scene to send.
+ *
+ * A span can cover thirty scenes; sending them whole would make one call larger
+ * than the entire per-scene run it replaces. The cap is applied per scene and
+ * the number of characters dropped is REPORTED by the caller rather than
+ * silently swallowed — a truncation nobody is told about is the same defect as
+ * a silently truncated preview.
+ */
+export const LOOK_SCENE_CHAR_CAP = 1200;
+
+export interface LookInput {
+  /** The parser's cue. Given for context, never asked for back. */
+  character: string;
+  scenes: { slug: string; body: string }[];
+}
+
+export function renderLook(input: LookInput): { text: string; truncatedChars: number } {
+  let truncated = 0;
+  const parts = input.scenes.map((s) => {
+    const body = s.body.length > LOOK_SCENE_CHAR_CAP
+      ? (truncated += s.body.length - LOOK_SCENE_CHAR_CAP, `${s.body.slice(0, LOOK_SCENE_CHAR_CAP)}\n[…]`)
+      : s.body;
+    return `${s.slug}\n${body}`;
+  });
+  return {
+    text: `CHARACTER: ${input.character}\nSCENES: ${input.scenes.length}\n\n${parts.join('\n\n---\n\n')}`,
+    truncatedChars: truncated,
+  };
+}

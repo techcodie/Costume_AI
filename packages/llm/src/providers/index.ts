@@ -4,7 +4,7 @@ import { openaiProvider, SUPPORTED_MODELS, type OpenAiModel } from './openai.js'
 import { makeFakeProvider } from './fake.js';
 
 export { anthropicProvider, openaiProvider, makeFakeProvider };
-export { costOf, PRICES, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
+export { completeJson, costOf, PRICES, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
 
 /**
  * Is this model id one we hold a price for?

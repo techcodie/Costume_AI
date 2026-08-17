@@ -164,17 +164,32 @@ export function deriveCostumes(scenes: readonly BreakdownScene<SceneDto>[]): Cos
   const out: Costume[] = [];
 
   for (const scene of scenes) {
-    const garments = garmentsOf(scene);
+    /*
+     * THE ROSTER IS THE PARSER'S, AND ONLY THE PARSER'S.
+     *
+     * Spans used to be keyed on whatever the model put in a garment's
+     * `character` field. On the real script that produced 43 characters
+     * against a roster of 30: the model returns full names where the cue is a
+     * first name ("STEVEN SCHWIMMER" for STEVEN), descriptions ("THE MAN IN
+     * THE CUTAWAY"), and placeholders ("(NOT PROVIDED)", "-"). Thirteen of its
+     * thirty-five labels matched no cue in the script, so thirteen invented
+     * people were being budgeted for.
+     *
+     * Who is in a scene is a PARSED fact with a corpus behind it. Letting a
+     * model's free text define the cast is the same error as letting it find
+     * scenes, one layer along — so the model does not name characters here at
+     * all any more. A garment whose character matches no cue is dropped, and
+     * the drop is counted rather than silent.
+     */
+    const roster = new Set(
+      scene.characters.filter((c) => c.speaking).map((c) => norm(c.cue)),
+    );
     const byCharacter = new Map<string, Garment[]>();
-    for (const g of garments) {
+    for (const cue of roster) byCharacter.set(cue, []);
+    for (const g of garmentsOf(scene)) {
       const key = norm(g.character);
+      if (!roster.has(key)) continue;
       byCharacter.set(key, [...(byCharacter.get(key) ?? []), g]);
-    }
-
-    // A character can be in a scene without the model naming their wardrobe.
-    // They are still wearing something, so they still extend their span.
-    for (const cue of scene.characters.filter((c) => c.speaking).map((c) => norm(c.cue))) {
-      if (!byCharacter.has(cue)) byCharacter.set(cue, []);
     }
 
     for (const [character, items] of byCharacter) {

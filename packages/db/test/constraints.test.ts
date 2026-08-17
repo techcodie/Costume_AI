@@ -387,6 +387,44 @@ describe('rate_cards: the only table that holds money', () => {
   });
 });
 
+describe('costume_looks: one outfit per span', () => {
+  let n = 0;
+  const look = (over: Record<string, unknown>) => () => {
+    n += 1;
+    return sql`insert into costume_looks ${sql({
+      org_id: ORG, script_id: scriptId, costume_key: `c:WYN:${n}`, character: 'WYN',
+      scene_keys: sql.array(['s1']), items: sql.json([] as never), provider: 'openai',
+      model: 'gpt-5-nano', prompt_version: 'look-v1', ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed look', async () => {
+    await expect(look({})()).resolves.toBeDefined();
+  });
+
+  // jsonb_typeof first, same NULL lesson as everywhere else in this file.
+  it('rejects items that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_items_is_array', look({ items: sql.json({ item: 'coat' } as never) }),
+    );
+  });
+
+  it('rejects an unknown status', async () => {
+    await expectCheckViolation('costume_looks_status_valid', look({ status: 'maybe' }));
+  });
+
+  it('rejects a confidence outside 0..1', async () => {
+    await expectCheckViolation('costume_looks_confidence_range', look({ confidence: 2 }));
+  });
+
+  // Truncation is REPORTED, so the count must be a real count.
+  it('rejects a negative truncation count', async () => {
+    await expectCheckViolation(
+      'costume_looks_truncated_non_negative', look({ truncated_chars: -1 }),
+    );
+  });
+});
+
 describe('org scoping is not a CHECK, and that is why it has no hole', () => {
   it('orgs.org_id must equal the id it points at', async () => {
     await expectCheckViolation('orgs_org_id_is_self', () => sql`
@@ -479,6 +517,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
       'breakdown_operations_body_is_object',
+      'costume_looks_confidence_range',
+      'costume_looks_items_is_array',
+      'costume_looks_status_valid',
+      'costume_looks_truncated_non_negative',
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',

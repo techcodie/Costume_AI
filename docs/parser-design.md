@@ -803,6 +803,59 @@ proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
 `architecture.md` §4.3.
 
+### A rule that looks like it detects change but detects DESCRIPTION VARIANCE
+
+Named because it will recur, and because it is invisible in every way a rule
+normally announces itself: it does not throw, it produces well-formed output,
+and the output is wrong in a direction that looks like thoroughness.
+
+**The instance.** Costume spans were split when a scene's garment list shared no
+item with the running span's. On the real 112-scene script it fired on **77 of
+78** comparisons — 99% — and produced 138 costumes from 112 scenes.
+
+It was not measuring what it appeared to. The model names a **mean of 1.45
+garments per scene** out of a whole outfit, so two scenes describing the same
+look name different pieces of it: `sleep mask`, then `casual shirt`, then
+`collared shirt with blazer`. **Item equality measured the model's COVERAGE, not
+the character's WARDROBE.** Every individual answer was defensible. The
+comparison between them was not.
+
+**The shape, stated generally:**
+
+> When a rule compares two model outputs and treats a difference as a change in
+> the WORLD, ask first whether the difference is a change in the DESCRIPTION.
+> A model given a partial view produces a partial answer, and two partial
+> answers about one thing differ almost always.
+
+**How to tell them apart before shipping.** The diagnostic is one query and it
+is the same one every time: *how often does this rule fire, as a fraction of its
+opportunities?* A change-detector that fires on 99% of comparisons is not
+detecting change — nothing in a screenplay happens 99% of the time. A rule whose
+firing rate is close to 0% or close to 100% is describing its own input, not the
+document. Measure the rate on real material before the rule is load-bearing.
+
+**The fix was not a better comparator — it was a different unit.** Nothing about
+a 1.45-item sample of an outfit can be made to carry that weight. Spans are now
+derived without garments at all, and the model is asked ONCE PER SPAN for the
+whole outfit. Same lesson as batch size: when the unit is wrong, tuning the
+comparison is rearranging the error.
+
+**Two further measurements from the same episode**, both worth keeping:
+
+- **The model's free text must not define a key.** Spans were keyed on the
+  garment's `character` field. It returned 35 distinct labels against a parser
+  roster of 30 — full names where the cue is a first name, descriptions
+  (`THE MAN IN THE CUTAWAY`), and placeholders (`(NOT PROVIDED)`, `-`).
+  Thirteen invented people were being budgeted for. Who is in a scene is a
+  PARSED fact; letting a model name the cast is letting it find scenes, one
+  layer along.
+- **A guard's false positives cost as much as its misses when it refuses paid
+  work.** The new outfit-duplicate rule took the last word of an item as its
+  head noun, so `pocket square (subtle color)` and `dress shirt (light color)`
+  both reduced to `color)` and it rejected a perfectly good answer that had
+  already been paid for. Parentheticals are stripped now. A validator that
+  throws away good runs is one somebody switches off.
+
 ## 10. Eighths: the formula, written down once
 
 Contested twice. Settled here so it is not re-argued.

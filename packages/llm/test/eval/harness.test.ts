@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkContent } from '../../src/content-validity.js';
+import { checkLook } from '../../src/content-validity.js';
+import { MAX_OUTFIT_ITEMS } from '../../src/look.js';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
   assertScoredEqualsAttempted, formatRate, loadEvalSet, majorityClassExtractor, perClassMood,
@@ -1199,5 +1201,73 @@ describe('currency never comes back from the model', () => {
     });
     expect(result.violations.find((v) => v.code === 'currency_leak')?.field)
       .toBe('continuity_notes[1]');
+  });
+});
+
+/**
+ * ONE OUTFIT IS ONE OUTFIT.
+ *
+ * Deterministic, and it would have caught the 18-garment span before a human
+ * read the output. The failure it guards is not a wrong answer — it is many
+ * partial answers unioned into something that is not an outfit at all.
+ */
+describe('an outfit has a plausible number of items', () => {
+  const look = (items: string[], notes = '') =>
+    checkLook({ items: items.map((item) => ({ item })), notes }, { maxItems: MAX_OUTFIT_ITEMS });
+
+  it('accepts an ordinary outfit', () => {
+    expect(look(['wool overcoat', 'grey trousers', 'brogues']).ok).toBe(true);
+  });
+
+  it('accepts a heavily specified uniform at the limit', () => {
+    const uniform = [
+      'tunic', 'breeches', 'riding boots', 'leather belt', 'peaked cap',
+      'gloves', 'insignia', 'greatcoat', 'sidearm holster', 'scarf',
+    ];
+    expect(uniform).toHaveLength(MAX_OUTFIT_ITEMS);
+    expect(look(uniform).violations.map((v) => v.code)).not.toContain('outfit_too_many_items');
+  });
+
+  // The real 29-scene span, which arrived as 18 items.
+  it('rejects a wardrobe presented as one outfit', () => {
+    const result = look([
+      'boxer shorts', 'shirt', 'casual shirt', 'collared shirt with blazer',
+      'smart casual shirt', 'jacket and shirt', 'casual streetwear jacket',
+      'casual shirt or sweater', 'suit or smart casual jacket', 'trousers',
+      'jacket or coat', 'coat or jacket', 'jacket', 'dark suit', 'jacket or sweater',
+      'jacket and trousers', 'sport coat', 'undershirt',
+    ]);
+    expect(result.ok).toBe(false);
+    expect(result.violations.map((v) => v.code)).toContain('outfit_too_many_items');
+  });
+
+  /*
+   * The duplicates are the mechanism, and they are NOT exact repeats — which is
+   * why matching whole strings would have missed every one of them.
+   */
+  it('catches one garment named several ways, within the limit', () => {
+    const result = look(['shirt', 'casual shirt', 'smart casual shirt', 'trousers']);
+    expect(result.violations.map((v) => v.code)).toContain('outfit_duplicate_item');
+    expect(result.violations.find((v) => v.code === 'outfit_duplicate_item')?.detail)
+      .toContain('casual shirt');
+  });
+
+  /*
+   * The false positive this rule produced on its first real run: it refused a
+   * paid-for answer because two items ended in the same parenthetical word.
+   */
+  it('is not fooled by parenthetical qualifiers', () => {
+    const result = look(['dress shirt (light color)', 'pocket square (subtle color)']);
+    expect(result.violations.map((v) => v.code)).not.toContain('outfit_duplicate_item');
+  });
+
+  it('does not confuse two genuinely different garments', () => {
+    const result = look(['wool coat', 'leather gloves', 'felt hat', 'ankle boots']);
+    expect(result.violations.map((v) => v.code)).not.toContain('outfit_duplicate_item');
+  });
+
+  it('rejects money in a look, same as everywhere else', () => {
+    const result = look(['wool coat'], 'Hire from a costumier, about ₹4,000');
+    expect(result.violations.map((v) => v.code)).toContain('currency_leak');
   });
 });

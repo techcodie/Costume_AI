@@ -40,7 +40,18 @@ export type ContentViolation =
    * price in now fails loudly instead of surfacing months later on a panel
    * nobody can audit.
    */
-  | 'currency_leak';
+  | 'currency_leak'
+  /**
+   * An outfit carrying more items than one outfit can have.
+   *
+   * DETERMINISTIC, and it would have caught the 18-garment span before a human
+   * did. A costume is ONE LOOK; past ten named pieces the model is listing
+   * several outfits or naming one garment repeatedly, and the cost that
+   * follows is inflated by exactly the amount of the duplication.
+   */
+  | 'outfit_too_many_items'
+  /** The same garment twice under different words, within one outfit. */
+  | 'outfit_duplicate_item';
 
 export interface ContentCheck {
   ok: boolean;
@@ -135,6 +146,84 @@ interface Checkable {
   mood_confidence?: number | null | undefined;
   /** Stored form of the decline. On the wire it is `mood_tag: "none"`. */
   mood_declined?: boolean | undefined;
+}
+
+/**
+ * Check ONE outfit — the per-span look, not the per-scene extraction.
+ *
+ * Separate entry point because the unit is different: `checkContent` validates
+ * a scene's extraction, this validates a costume's. Both run the same currency
+ * guard, because money must not appear anywhere a model wrote.
+ */
+export function checkLook(
+  look: { items?: { item?: string }[]; notes?: string | null },
+  options: { maxItems: number },
+): ContentCheck {
+  const violations: ContentCheck['violations'] = [];
+  const items = look.items ?? [];
+
+  if (items.length > options.maxItems) {
+    violations.push({
+      code: 'outfit_too_many_items',
+      field: 'items',
+      detail:
+        `${items.length} items for one outfit, limit ${options.maxItems}. `
+        + 'This is more than one look, or one garment named several ways — and the '
+        + 'cost that follows is inflated by the duplication.',
+    });
+  }
+
+  /*
+   * Duplicates by NORMALISED HEAD NOUN, not by exact string. "shirt",
+   * "casual shirt" and "smart casual shirt" are the failure this exists for,
+   * and none of them is an exact repeat of another.
+   */
+  const seen = new Map<string, string>();
+  for (const [i, entry] of items.entries()) {
+    const raw = (entry.item ?? '').trim().toLowerCase();
+    if (raw === '') continue;
+    /*
+     * PARENTHETICAL QUALIFIERS ARE STRIPPED FIRST, and that is not a detail.
+     *
+     * The first version took the last word outright, so "pocket square (subtle
+     * color)" and "dress shirt (light color)" both reduced to "color)" and the
+     * rule refused a perfectly good outfit. A guard's false positives are as
+     * expensive as its misses here: this one REJECTS a paid-for answer, and a
+     * validator that throws away good runs is one somebody turns off.
+     */
+    const bare = raw.replace(/\([^)]*\)/g, ' ').replace(/[^a-z\s'-]/g, ' ');
+    const head = bare.split(/\s+/)
+      .filter((w) => w !== '' && !['a', 'an', 'the', 'or', 'and', 'with'].includes(w))
+      .pop();
+    if (head === undefined) continue;
+    const first = seen.get(head);
+    if (first !== undefined) {
+      violations.push({
+        code: 'outfit_duplicate_item',
+        field: `items[${i}]`,
+        detail: `"${raw}" repeats "${first}" — the same garment described twice`,
+      });
+    } else {
+      seen.set(head, raw);
+    }
+  }
+
+  for (const [field, text] of [
+    ['notes', look.notes ?? ''],
+    ...items.map((g, i) => [`items[${i}]`, g.item ?? ''] as [string, string]),
+  ] as [string, string][]) {
+    if (text === '') continue;
+    const money = findCurrency(text);
+    if (money !== null) {
+      violations.push({
+        code: 'currency_leak',
+        field,
+        detail: `contains a price-shaped value (${money}) — the model must never produce money`,
+      });
+    }
+  }
+
+  return { ok: violations.length === 0, violations };
 }
 
 export function checkContent(
