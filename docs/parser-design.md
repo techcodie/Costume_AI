@@ -803,6 +803,64 @@ proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
 `architecture.md` §4.3.
 
+### A POLICY BAKED INTO A DETECTOR STOPS IT DETECTING
+
+Two instances now, in unrelated parts of the system, so it is a pattern rather
+than an anecdote.
+
+**Instance 1 — v3's presence prompt.** The instruction *"INVENTING IS WORSE THAN
+DECLINING"* was correct as a statement about consequences. Put inside the
+extraction prompt, it suppressed delta extraction to near-silence: the model
+stopped reporting non-speaking presence at all rather than reporting it and
+being wrong. Recall collapsed and the cause looked like model weakness.
+
+**Instance 2 — the span-split call.** Its rule 4 read *"if you are unsure, say
+one outfit"*, justified by the asymmetry that a wrong split invents a costume
+the production does not have while a missed split leaves one a director can
+add. Given that instruction the model answered ONE OUTFIT **16 times out of
+16** — including on a span whose own look-call note says the character
+*"transition[s] to sleepwear as the scenes progress"*. The detector could see
+the change and had been told not to say so.
+
+**In both cases the asymmetry was RIGHT and in the WRONG PLACE.**
+
+> A prior belongs downstream, where evidence becomes action — not upstream,
+> where it decides what may be seen. Baked into the detector it does not make
+> the system cautious; it makes the system blind, and then the caution is
+> indistinguishable from an absence of evidence.
+
+**The fix has the same shape both times, and it is the shape of everything else
+here:** detect neutrally, then apply the policy at the point of consequence. A
+detected costume change becomes a SUGGESTION a human confirms; nothing in the
+costing moves until they do. That is the parser proposing and a person
+disposing, one layer along.
+
+**How to spot it before it costs a run.** Read the prompt and ask: *does any
+sentence here tell the model what to conclude, rather than what to look at?* An
+instruction naming an outcome — decline, one outfit, prefer fewer — is a policy.
+An instruction naming evidence — "quote the words that told you" — is not.
+
+#### Corollary: trust what LEAKS OUT of a task over what comes back from asking
+
+From the same run, and it is the more useful half.
+
+| | confidence | was it right |
+|---|---|---|
+| split call, asked directly "is this one outfit?" | **0.55 – 0.62** | **no** — missed every change |
+| look call, asked to describe the outfit | **0.18 – 0.48** | **yes** — and its free-text note named the change |
+
+The confident answer came from the question carrying a prior. The unconfident
+one came from a task with no opinion about the outcome, and the evidence fell
+out of it as a side effect — an aside in a `notes` field nobody had asked to
+read.
+
+> When a prompt carries a prior, a by-product of a neutral task is better
+> evidence than a direct answer to a loaded question.
+
+Practically: mine the outputs you already have before adding a call. The
+sleepwear transition was sitting in a stored `notes` column through two runs and
+one wrong conclusion, at a cost of zero.
+
 ### A score that answers a different question than its name suggests
 
 More evidence made an answer worse, and the obvious reading of that is wrong.

@@ -1356,11 +1356,25 @@ describe('span split answers are validated against the span', () => {
     expect(dropped).toBe(1);
   });
 
-  it('ignores changes entirely when the answer is ONE OUTFIT', () => {
-    const { kept, dropped } = usableChanges(
-      { oneOutfit: true, changes: [{ atScene: 4, reason: 'contradicts itself' }] }, 10,
+  /*
+   * THE EVIDENCE OUTRANKS THE SUMMARY FLAG. `oneOutfit` is a conclusion;
+   * `changes` is what was observed, with the words that prompted it. Dropping
+   * the observation because a flag disagreed is how the sleepwear transition
+   * sat unread in a notes column through two runs.
+   */
+  it('keeps a reported change even when the summary flag says one outfit', () => {
+    const { kept, dropped, disagreed } = usableChanges(
+      { oneOutfit: true, changes: [{ atScene: 4, reason: 'she changes into a uniform' }] }, 10,
     );
-    expect(kept).toEqual([]);
-    expect(dropped).toBe(1);
+    expect(kept.map((c) => c.atScene)).toEqual([4]);
+    expect(dropped).toBe(0);
+    expect(disagreed, 'the disagreement must be reported, not smoothed over').toBe(true);
+  });
+
+  it('reports no disagreement when the flag and the list agree', () => {
+    expect(usableChanges({ oneOutfit: true, changes: [] }, 10).disagreed).toBe(false);
+    expect(usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 3, reason: 'x' }] }, 10,
+    ).disagreed).toBe(false);
   });
 });

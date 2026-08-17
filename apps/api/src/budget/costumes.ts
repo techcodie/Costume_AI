@@ -73,6 +73,8 @@ export const COSTUME_RULES = [
    * director looking at the span is entitled to know which it was.
    */
   'costume.split.model_judged.v1',
+  /** A person said so. Outranks every derived rule and is never overridden. */
+  'costume.split.user.v1',
   'costume.continuity.v1',
 ] as const;
 export type CostumeRule = (typeof COSTUME_RULES)[number];
@@ -164,7 +166,26 @@ function splitRule(
  * garments; a scene nobody has analysed still belongs to whatever span is
  * running, because a gap in our data is not evidence of a costume change.
  */
-export function deriveCostumes(scenes: readonly BreakdownScene<SceneDto>[]): Costume[] {
+/**
+ * Boundaries a person asserted, keyed by character.
+ *
+ * A user split OUTRANKS every derived rule and a user join suppresses one.
+ * Continuity is the costume director's actual job, so their judgement is not a
+ * hint that the derivation weighs — it is the answer.
+ */
+export interface UserBoundaries {
+  /** character -> scene keys where a costume must START. */
+  splits: Map<string, Set<string>>;
+  /** character -> scene keys where a costume must NOT start. */
+  joins: Map<string, Set<string>>;
+}
+
+export const NO_USER_BOUNDARIES: UserBoundaries = { splits: new Map(), joins: new Map() };
+
+export function deriveCostumes(
+  scenes: readonly BreakdownScene<SceneDto>[],
+  user: UserBoundaries = NO_USER_BOUNDARIES,
+): Costume[] {
   /** character -> the span currently being extended */
   const open = new Map<string, Costume>();
   /** character -> the scene that span was last seen in */
@@ -216,7 +237,16 @@ export function deriveCostumes(scenes: readonly BreakdownScene<SceneDto>[]): Cos
         open.set(character, fresh);
         out.push(fresh);
       } else {
-        const rule = splitRule(previous, scene, character);
+        /*
+         * A PERSON'S JUDGEMENT FIRST, and it is not weighed against anything.
+         * A split they asserted starts a costume; a join they asserted
+         * suppresses a boundary the rules would otherwise have made.
+         */
+        const forcedSplit = user.splits.get(character)?.has(scene.id) === true;
+        const forcedJoin = user.joins.get(character)?.has(scene.id) === true;
+        const rule = forcedSplit
+          ? 'costume.split.user.v1'
+          : forcedJoin ? null : splitRule(previous, scene, character);
         if (rule === null) {
           span.sceneKeys.push(scene.id);
           for (const g of items) {

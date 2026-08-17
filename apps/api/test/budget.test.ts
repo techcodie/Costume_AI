@@ -216,3 +216,52 @@ describe('with no rate card', () => {
     expect(estimateBudget(costumes, null).kind).toBe('estimate');
   });
 });
+
+/**
+ * A DIRECTOR'S BOUNDARY OUTRANKS EVERY DERIVED RULE.
+ *
+ * The derivation is a guess: the deterministic rules cannot fire on a script
+ * with no time-of-day, and the model's own detector missed a change its
+ * look-call had already described. A director who cannot correct that will not
+ * trust the total, and a total nobody trusts is worse than no total.
+ */
+describe('user boundaries', () => {
+  const quiet = [1, 2, 3, 4].map((i) =>
+    scene({ id: `s${i}`, garments: [g('WYN', 'coat')] }));
+
+  it('a user split starts a costume where no rule would', () => {
+    const costumes = deriveCostumes(quiet, {
+      splits: new Map([['WYN', new Set(['s3'])]]),
+      joins: new Map(),
+    });
+    expect(costumes).toHaveLength(2);
+    expect(costumes[0]?.sceneKeys).toEqual(['s1', 's2']);
+    expect(costumes[1]?.sceneKeys).toEqual(['s3', 's4']);
+    expect(costumes[1]?.startedBy).toBe('costume.split.user.v1');
+  });
+
+  it('a user join suppresses a boundary a rule would have made', () => {
+    const changing = [
+      scene({ id: 's1', garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', body: 'WYN changes into a uniform.', garments: [g('WYN', 'uniform')] }),
+    ];
+    expect(deriveCostumes(changing)).toHaveLength(2);
+    const joined = deriveCostumes(changing, {
+      splits: new Map(),
+      joins: new Map([['WYN', new Set(['s2'])]]),
+    });
+    expect(joined, 'the wardrobe line outranked the person').toHaveLength(1);
+  });
+
+  it('applies only to the character it names', () => {
+    const two = [
+      scene({ id: 's1', cues: ['WYN', 'COLM'], garments: [g('WYN', 'coat'), g('COLM', 'suit')] }),
+      scene({ id: 's2', cues: ['WYN', 'COLM'], garments: [g('WYN', 'coat'), g('COLM', 'suit')] }),
+    ];
+    const costumes = deriveCostumes(two, {
+      splits: new Map([['WYN', new Set(['s2'])]]), joins: new Map(),
+    });
+    expect(costumes.filter((c) => c.character === 'WYN')).toHaveLength(2);
+    expect(costumes.filter((c) => c.character === 'COLM')).toHaveLength(1);
+  });
+});

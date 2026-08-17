@@ -292,6 +292,17 @@ export function applyOperations<S extends MergeableScene>(
       op.body.kind === 'merge' ? applyMerge(entries, op.seq, op.body)
         : op.body.kind === 'add' ? applyAdd(entries, op, op.body)
           : op.body.kind === 'approve' ? applyApprove(entries, op, op.body)
+            /*
+             * COSTUME BOUNDARIES ARE NOT SCENE OPERATIONS. They live in the
+             * same log — one place a correction is recorded, one replay on
+             * re-parse — but they change how scenes are GROUPED into costumes,
+             * not what the scenes are. deriveCostumes() reads them; this
+             * function passes over them rather than reporting them as
+             * unimplemented, which would fill the breakdown with conflicts for
+             * operations that applied perfectly well elsewhere.
+             */
+            : op.body.kind === 'costume_split' || op.body.kind === 'costume_join'
+              ? { entries }
             : {
               conflict: {
                 seq: op.seq,

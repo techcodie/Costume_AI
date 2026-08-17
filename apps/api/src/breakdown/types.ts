@@ -120,16 +120,47 @@ export interface ApproveOperation {
  * and the constraint already names them. Reaching one in apply() is a
  * `not_implemented` conflict, never a silent skip.
  */
-export type OperationKind = 'merge' | 'undo' | 'add' | 'approve' | 'override';
+export type OperationKind =
+  | 'merge' | 'undo' | 'add' | 'approve' | 'override'
+  | 'costume_split' | 'costume_join';
 
 export const OPERATION_KINDS: readonly OperationKind[] =
-  ['merge', 'undo', 'add', 'approve', 'override'] as const;
+  ['merge', 'undo', 'add', 'approve', 'override', 'costume_split', 'costume_join'] as const;
+
+/**
+ * Move a costume boundary: a new costume for this character starts HERE.
+ *
+ * The derived span is a guess — the deterministic rules cannot fire on a script
+ * with no time-of-day, and the model's own detector missed a change its
+ * look-call had already described. A director who cannot correct that will not
+ * trust the total.
+ *
+ * Anchored on the character (from the parser's roster, so stable) and a scene
+ * REF rather than a costume id, because a costume id contains a scene row id
+ * and row ids do not survive a re-parse.
+ */
+export interface CostumeSplitOperation {
+  kind: 'costume_split';
+  /** The cue, exactly as the parser has it. */
+  character: string;
+  /** The scene at which the new costume begins. */
+  at: SceneRef;
+}
+
+/** Remove a boundary: this scene no longer starts a new costume. */
+export interface CostumeJoinOperation {
+  kind: 'costume_join';
+  character: string;
+  at: SceneRef;
+}
 
 export type OperationBody =
   | MergeOperation
   | UndoOperation
   | AddOperation
   | ApproveOperation
+  | CostumeSplitOperation
+  | CostumeJoinOperation
   | { kind: 'override'; [k: string]: unknown };
 
 /** One entry in the log, as stored. */

@@ -61,6 +61,8 @@ export interface SplitOutcome {
   oneOutfit: boolean;
   splitAt: { atScene: number; reason: string }[];
   droppedBoundaries: number;
+  /** The model's summary flag disagreed with its own list of changes. */
+  disagreed: boolean;
   splitConfidence: number | null;
   costUsd: number | null;
   error?: string;
@@ -127,13 +129,13 @@ export async function examineLowConfidenceSpans(
       run.outcomes.push({
         costumeKey: span.id, character: span.character, sceneCount: span.sceneKeys.length,
         confidenceBefore: confidence, oneOutfit: true, splitAt: [], droppedBoundaries: 0,
-        splitConfidence: null, costUsd: result.costUsd,
+        disagreed: false, splitConfidence: null, costUsd: result.costUsd,
         error: result.providerError ?? 'no answer',
       });
       continue;
     }
 
-    const { kept, dropped } = usableChanges(
+    const { kept, dropped, disagreed } = usableChanges(
       { oneOutfit: answer.oneOutfit ?? true, changes: answer.changes ?? [] },
       span.sceneKeys.length,
     );
@@ -149,6 +151,7 @@ export async function examineLowConfidenceSpans(
       oneOutfit: kept.length === 0,
       splitAt: kept,
       droppedBoundaries: dropped,
+      disagreed,
       splitConfidence: answer.confidence ?? null,
       costUsd: result.costUsd,
     });

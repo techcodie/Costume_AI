@@ -8,7 +8,8 @@
  */
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
-import { deriveCostumes, type Costume } from './costumes.js';
+import { readLog } from '../breakdown/store.js';
+import { deriveCostumes, type Costume, type UserBoundaries } from './costumes.js';
 import { estimateBudget, type BudgetResult, type Excluded, type RateCard } from './estimate.js';
 
 export interface StoredLook {
@@ -20,6 +21,44 @@ export interface StoredLook {
   confidence: number | null;
   status: 'ok' | 'failed' | 'invalid';
   truncatedChars: number;
+}
+
+/**
+ * The costume boundaries a person asserted, from the operation log.
+ *
+ * Resolved against the CURRENT parse the same way every other operation is —
+ * fingerprint, then slug identity — so a correction survives a revision. A
+ * boundary whose scene is gone is simply absent; it is not a conflict on the
+ * breakdown, because the scenes are all still fine.
+ */
+export async function userBoundaries(
+  tx: OrgTx, scriptId: string, scenes: readonly { id: string; fingerprint: string;
+    slugFingerprint: string; slugOccurrence: number }[],
+): Promise<UserBoundaries> {
+  const log = await readLog(tx, scriptId);
+  const splits = new Map<string, Set<string>>();
+  const joins = new Map<string, Set<string>>();
+  const undone = new Set(
+    log.flatMap((o) => (o.body.kind === 'undo' ? [o.body.undoes] : [])),
+  );
+
+  for (const op of log) {
+    if (undone.has(op.seq)) continue;
+    if (op.body.kind !== 'costume_split' && op.body.kind !== 'costume_join') continue;
+    const ref = op.body.at;
+    const scene = scenes.find((s) => s.fingerprint === ref.fingerprint)
+      ?? scenes.find((s) => s.slugFingerprint === ref.slugFingerprint
+        && s.slugOccurrence === ref.slugOccurrence);
+    if (scene === undefined) continue;
+    const character = op.body.character.trim().toUpperCase();
+    const target = op.body.kind === 'costume_split' ? splits : joins;
+    const other = op.body.kind === 'costume_split' ? joins : splits;
+    // A later assertion supersedes an earlier opposite one: the log is ordered
+    // and the last thing the person said is what they mean.
+    other.get(character)?.delete(scene.id);
+    target.set(character, (target.get(character) ?? new Set()).add(scene.id));
+  }
+  return { splits, joins };
 }
 
 /** The current rate card, or null. Null is CANNOT ESTIMATE, never a default. */
@@ -100,7 +139,7 @@ export async function budgetFor(
   tx: OrgTx, input: { scriptId: string; projectId: string },
 ): Promise<{ costumes: CostumeView[]; budget: BudgetResult; rateCard: RateCard | null }> {
   const { scenes } = await loadBreakdown(tx, input.scriptId);
-  const spans = deriveCostumes(scenes);
+  const spans = deriveCostumes(scenes, await userBoundaries(tx, input.scriptId, scenes));
   const looks = new Map((await storedLooks(tx, input.scriptId)).map((l) => [l.costumeKey, l]));
   const rateCard = await currentRateCard(tx, input.projectId);
 

@@ -806,6 +806,44 @@ export function registerScripts(
           slug: c.slug,
         })),
       };
+    } else if (input.kind === 'costume_split' || input.kind === 'costume_join') {
+      /*
+       * A DIRECTOR'S CORRECTION TO A DERIVED BOUNDARY.
+       *
+       * Anchored on the character and a scene REF rather than a costume id: a
+       * costume id contains a scene row id, and row ids do not survive a
+       * re-parse. This way the correction replays onto the next draft like
+       * every other operation.
+       */
+      const { character, sceneId } = input as { character?: unknown; sceneId?: unknown };
+      if (typeof character !== 'string' || character.trim() === '') {
+        return reply.code(400).send({ error: 'character is required' });
+      }
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required' });
+      }
+      const scene = current.scenes.find((s) => s.id === sceneId);
+      if (scene === undefined) {
+        return reply.code(400).send({ error: 'scene not in this breakdown', detail: sceneId });
+      }
+      if (scene.origin === 'added') {
+        return reply.code(409).send({
+          error: 'anchor_not_parsed',
+          message: 'A costume boundary can only be anchored to a scene the parser found.',
+        });
+      }
+      const parts = scene.isMerged && scene.mergedFrom !== null ? scene.mergedFrom : [scene];
+      const first = parts[0];
+      if (first === undefined) return reply.code(400).send({ error: 'scene has no parsed identity' });
+      body = {
+        kind: input.kind,
+        character: character.trim().toUpperCase(),
+        at: {
+          fingerprint: first.fingerprint, slugFingerprint: first.slugFingerprint,
+          slugOccurrence: first.slugOccurrence, index: first.index,
+          displayNumber: first.displayNumber, slug: first.slug,
+        },
+      };
     } else if (input.kind === 'undo') {
       const undoes = input.undoes;
       if (typeof undoes !== 'number' || !Number.isInteger(undoes) || undoes < 1) {
@@ -815,7 +853,9 @@ export function registerScripts(
     } else {
       return reply.code(400).send({
         error: 'unsupported operation kind',
-        detail: 'merge, undo, add and approve are implemented; override is declared but not built',
+        detail:
+          'merge, undo, add, approve, costume_split and costume_join are implemented; '
+          + 'override is declared but not built',
       });
     }
 

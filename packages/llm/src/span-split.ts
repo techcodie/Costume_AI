@@ -1,6 +1,6 @@
 /**
- * ASK WHETHER A SPAN WE DERIVED IS ONE OUTFIT — a closed question about a
- * candidate, never an open request to find changes.
+ * DOES THIS SPAN SHOW ONE SET OF CLOTHES OR SEVERAL — a neutral question about
+ * a candidate we supplied, never an open request to find changes.
  *
  * ── WHY THIS SHAPE, AND ONLY THIS SHAPE ──
  *
@@ -8,8 +8,14 @@
  * badly: non-speaking presence topped out at ~16% recall, and the candidate
  * generator that looked promising proposed 59 names for a scene with two.
  * Every time it has asked a model to JUDGE something we supplied, it has
- * worked. So the question here is: here is a span, here are its scenes — is it
- * one outfit or more, and if more, at which scene does it change?
+ * worked. So the question here is: here is a span, here are its scenes — what
+ * do they show about what this person is wearing, and where does it change?
+ *
+ * The question carries NO PRIOR. v1 told the model to prefer one outfit when
+ * unsure and got exactly that, 16 times out of 16, on spans that contained
+ * changes. A policy inside a detector stops it detecting — §9. The asymmetry
+ * that motivated it is real and now lives downstream: a detected change is a
+ * SUGGESTION, and no costing moves until a person confirms it.
  *
  * The model does not choose the character, does not choose the scene range, and
  * cannot invent a boundary outside the range it was given. Code validates the
@@ -47,33 +53,62 @@ export const spanSplitSchema = z.object({
 
 export type WireSpanSplit = z.infer<typeof spanSplitSchema>;
 
-export const SPAN_SPLIT_PROMPT_VERSION = 'split-v1';
+/**
+ * v2 removed the prior. v1 is kept for comparison and must not be edited — a
+ * version whose text changes cannot be compared against a run that used it.
+ */
+export const SPAN_SPLIT_PROMPT_VERSION = 'split-v2';
 
-export const SPAN_SPLIT_SYSTEM_PROMPT = `You are a costume supervisor checking continuity.
+/**
+ * NEUTRAL. No prior in either direction, and that is the whole change from v1.
+ *
+ * v1 said "the default is one outfit" and "if you are unsure, say one outfit",
+ * justified by a real asymmetry: a wrong split invents a costume the production
+ * does not have. The model complied — ONE OUTFIT on 16 spans out of 16,
+ * including one whose own look note described the change. The asymmetry was
+ * correct and in the wrong place: a policy inside a detector stops it
+ * detecting. See docs/parser-design.md §9.
+ *
+ * So the policy moved downstream. This asks only what the material shows; a
+ * detected change becomes a SUGGESTION a person confirms, and nothing in the
+ * costing moves until they do.
+ *
+ * Note what is NOT here: no instruction naming an outcome. Every rule below
+ * names EVIDENCE — what to look at, and to quote it.
+ */
+export const SPAN_SPLIT_SYSTEM_PROMPT = `You are a costume supervisor reading continuity.
 
-You are given ONE character and a numbered list of consecutive scenes they
-appear in. Somebody has proposed that they wear the SAME outfit throughout.
+You are given ONE character and a numbered list of consecutive scenes in which
+they appear.
 
-Your only job is to say whether that is true, and if not, where it breaks.
+Question: across these scenes, does the character wear the same clothes
+throughout, or different clothes at different points? If different, at which
+scene does each change begin?
 
-RULES
+WHAT COUNTS AS EVIDENCE
 
-1. THE DEFAULT IS ONE OUTFIT. An actor wears the same clothes until something
-   makes them change. Do not split because scenes are in different locations,
-   or because different scenes mention different garments — a scene mentioning
-   a coat and the next mentioning a shirt is one person in a coat and shirt.
+Report a change where the text shows one. Things that show one:
 
-2. SPLIT ONLY ON EVIDENCE IN THE TEXT. Something that says the clothes changed:
-   an explicit change of clothes, sleeping or waking, a stated passage of time,
-   a bath or a swim, an injury that destroys a garment, a formal occasion they
-   dress for. Quote the words that told you.
+  - the character dressing, undressing, or changing clothes
+  - sleeping, waking, bathing, swimming
+  - a stated passage of time between scenes — the next day, weeks later
+  - dressing for an occasion: a wedding, a funeral, a uniform, a performance
+  - a garment destroyed, soaked, bloodied or lost
+  - the text describing them in clothes incompatible with the previous scenes
 
-3. POSITIONS, NOT SCENE NUMBERS. Give the 1-based position in the list you were
-   given. Position 1 is never a change — it is where the span starts.
+Things that do NOT show one:
 
-4. IF YOU ARE UNSURE, SAY ONE OUTFIT with a low confidence. A wrong split
-   creates a costume the production does not have; a missed split leaves one
-   the director can add. Those are not equally bad.
+  - a different location, or moving between rooms
+  - different scenes mentioning different garments — a coat in one and a shirt
+    in the next is one person wearing both
+  - a change of mood, company or activity
+
+QUOTE THE WORDS that told you, for every change you report.
+
+POSITIONS, NOT SCENE NUMBERS. Give the 1-based position in the list you were
+given. Position 1 is where the span starts and cannot be a change.
+
+Report what the scenes show. Somebody else decides what to do about it.
 
 Return JSON matching the schema you were given.`;
 
@@ -114,8 +149,20 @@ export function renderSpanSplit(input: SpanSplitInput): { text: string; truncate
 export function usableChanges(
   answer: { oneOutfit: boolean; changes: { atScene: number; reason: string }[] },
   sceneCount: number,
-): { kept: { atScene: number; reason: string }[]; dropped: number } {
-  if (answer.oneOutfit) return { kept: [], dropped: answer.changes.length };
+): { kept: { atScene: number; reason: string }[]; dropped: number; disagreed: boolean } {
+  /*
+   * THE EVIDENCE OUTRANKS THE SUMMARY.
+   *
+   * `oneOutfit` is a conclusion; `changes` is what was observed, each entry
+   * carrying the words that prompted it. When they disagree — a true boolean
+   * beside a populated list — the list wins, and the disagreement is reported.
+   *
+   * This is the corollary in §9: a by-product of a neutral task is better
+   * evidence than a direct answer. Dropping the changes because a flag said
+   * "one outfit" is how the sleepwear transition sat unread in a notes column
+   * through two runs.
+   */
+  const disagreed = answer.oneOutfit && answer.changes.length > 0;
   const seen = new Set<number>();
   const kept: { atScene: number; reason: string }[] = [];
   let dropped = 0;
@@ -126,5 +173,5 @@ export function usableChanges(
     kept.push({ atScene: at, reason: change.reason });
   }
   kept.sort((a, b) => a.atScene - b.atScene);
-  return { kept, dropped };
+  return { kept, dropped, disagreed };
 }
