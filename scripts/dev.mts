@@ -52,6 +52,36 @@ const BUCKET = 'costume-dev';
  */
 const JWT_SECRET = process.env['JWT_SECRET'] ?? 'costume-dev-secret-not-for-production-use!!';
 
+/**
+ * `.env` REACHES THE SERVERS. Until now it did not, and nothing said so.
+ *
+ * `process.loadEnvFile` runs in the CLI and eval entry points only, and this
+ * script passes children an explicit environment. `LLM_PROVIDER` was in neither
+ * — so `.env.example` documented a variable that could not affect the running
+ * app, and the API silently used the `fake` provider no matter what was set.
+ * The symptom is the worst kind: everything works, and every costume brief
+ * reads "No brief."
+ *
+ * Absent .env is NOT an error. The dev default is `fake`, which spends nothing.
+ */
+try { process.loadEnvFile(path.join(ROOT, '.env')); } catch { /* no .env; fake it is */ }
+
+/**
+ * Which provider the servers will use, and whether it can work.
+ *
+ * Forwarded EXPLICITLY rather than by passing the whole environment through:
+ * the point of the explicit `shared` block below is that a child's
+ * configuration is readable in one place, and `...process.env` would undo it.
+ */
+const LLM_ENV: Record<string, string> = {};
+for (const name of [
+  'LLM_PROVIDER', 'OPENAI_API_KEY', 'OPENAI_MODEL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL',
+  'LLM_MIN_INTERVAL_MS', 'OPENAI_MIN_INTERVAL_MS', 'ANTHROPIC_MIN_INTERVAL_MS',
+]) {
+  const value = process.env[name];
+  if (value !== undefined && value !== '') LLM_ENV[name] = value;
+}
+
 const red = (s: string) => `[31m${s}[0m`;
 const dim = (s: string) => `[2m${s}[0m`;
 const bold = (s: string) => `[1m${s}[0m`;
@@ -254,6 +284,29 @@ async function main(): Promise<void> {
   step('creating the bucket and verifying browser CORS');
   await ensureStorage();
 
+  /*
+   * SAY WHICH PROVIDER IS WIRED, AND NEVER PRINT THE KEY.
+   *
+   * Redacted to the last four characters — enough to tell two keys apart, not
+   * enough to be one. A run that silently uses `fake` produces briefs reading
+   * "No brief.", which looks like a model failure rather than the
+   * configuration one it is, so this is stated at boot rather than discovered.
+   */
+  const providerName = LLM_ENV['LLM_PROVIDER'] ?? 'fake (default — spends nothing)';
+  step(`llm provider: ${providerName}`);
+  const keyName = providerName.startsWith('openai') ? 'OPENAI_API_KEY'
+    : providerName.startsWith('anthropic') ? 'ANTHROPIC_API_KEY' : null;
+  if (keyName === null) {
+    process.stdout.write(dim(
+      '  costume briefs will read "No brief." — set LLM_PROVIDER in .env to change that\n',
+    ));
+  } else {
+    const key = LLM_ENV[keyName];
+    process.stdout.write(key === undefined
+      ? red(`  ${keyName} is NOT set — analysis will fail. Add it to .env.\n`)
+      : dim(`  ${keyName} present (…${key.slice(-4)})\n`));
+  }
+
   const shared = {
     DATABASE_URL: OWNER_URL,
     DATABASE_URL_APP: APP_URL,
@@ -271,6 +324,9 @@ async function main(): Promise<void> {
     DEV_ORG_ID: DEV.orgId,
     DEV_USER_ID: DEV.userId,
     DEV_PROJECT_ID: DEV.projectId,
+    // Forwarded from .env. Without this the API can only ever use `fake`,
+    // whatever .env says — see the loadEnvFile note at the top.
+    ...LLM_ENV,
   };
 
   /**
