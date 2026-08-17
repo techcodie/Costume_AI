@@ -803,6 +803,82 @@ proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
 `architecture.md` §4.3.
 
+### Two errors of opposite sign can make a wrong number look right
+
+The most dangerous result this project has produced, because nothing about it
+looked wrong. A wardrobe estimate of **₹7,36,575** against a ₹40,00,000 film
+budget is entirely plausible — roughly 18% of wardrobe on a period-inflected
+feature. It passed a sanity check. It was wrong twice.
+
+**The sequence, all three figures against the same rate card:**
+
+| | total | what changed |
+|---|---|---|
+| as first produced | **₹7,36,575** | 52 costumes, per-scene garment union |
+| after the roster fix | **₹4,05,605** | 13 invented characters removed — **−45%** |
+| after the unit fix | **₹8,48,700** | outfits asked for whole — **+109%** |
+
+Thirteen phantom characters INFLATED it. Every real costume being described by
+a 1.45-item sample of an outfit DEFLATED it. The two errors were independent,
+had opposite signs, and partially cancelled — so the product landed in the
+range a reader would accept, and neither fault was visible from the total.
+
+Note also that the two corrections cannot be applied in either order and read
+sensibly on the way: fixing only the roster would have made the estimate look
+*worse* (₹4,05,605 is implausibly low), which is a real risk of reverting a
+correct fix because the number moved the wrong way.
+
+**The moral, and it generalises past budgets:**
+
+> A number that survives a sanity check has not been verified. It has only
+> failed to look wrong.
+
+**What to do instead.** Verify the INPUTS to a figure, separately, against
+something that is not the figure:
+
+- Count the entities and compare against an independently known count. 35
+  costume labels against a 30-cue parser roster is a defect visible without any
+  money in the picture at all.
+- Check the distribution, not the total. `max items per costume = 18` is absurd
+  on its face; `mean 2.69` is absurd in the other direction. Neither is visible
+  in a sum.
+- Change one thing and re-measure. Both faults here were found by changing one
+  input and watching the total move by an amount that made no sense.
+
+A plausible total is the weakest evidence available, and it is the one everybody
+reaches for first.
+
+### The parser is ground truth for CAST, exactly as it is for boundaries
+
+Recorded beside the above because it is where those 13 phantoms came from, and
+because the principle is already settled elsewhere in this document.
+
+Costume spans were keyed on the `character` field of the model's garment list.
+On the real script that field returned **35 distinct labels against a parser
+roster of 30**:
+
+- full names where the cue is a first name — `STEVEN SCHWIMMER` for `STEVEN`
+- descriptions — `THE MAN IN THE CUTAWAY`, `THE SAME MAN -- THE PLAYWRIGHT …`
+- placeholders — `(NOT PROVIDED)`, `(UNNAMED)`, `-`, `MATT...`
+
+Thirteen matched no cue in the script. Every one became a person with a costume
+and a cost.
+
+Keying on the parser's roster instead admitted **none**, and the character count
+became exactly the roster: 30.
+
+**Who is in a scene is a parsed fact with a corpus behind it.** It is the same
+class of fact as where a scene starts, and the governing rule already covers it:
+scene boundaries, scene numbers, page ranges and the speaking roster are never
+the LLM's job. Letting a model's free text define the cast is letting it find
+scenes, one layer along — and it is harder to notice, because a fabricated
+character does not produce a missing scene, it produces an extra line item that
+looks like every other line item.
+
+**So: a model may DESCRIBE an entity the parser found. It may not CREATE one.**
+Where a model returns an identifier, reconcile it against the parser's set and
+drop what does not match — counting the drops, never silently.
+
 ### A rule that looks like it detects change but detects DESCRIPTION VARIANCE
 
 Named because it will recur, and because it is invisible in every way a rule

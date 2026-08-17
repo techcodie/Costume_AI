@@ -1,0 +1,341 @@
+/**
+ * The budget panel. READ-ONLY, and it says so.
+ *
+ * ── EVERY FIGURE IS AN ESTIMATE, AND THE WORD IS NOT DECORATION ──
+ *
+ * Nothing in this system knows what anyone paid — no invoice, no purchase
+ * order has ever entered it. "Spent so far" is a label we cannot honestly
+ * print, so there is no code here that could produce one. The envelope carries
+ * `kind: 'estimate'` in the DATA; this component renders that rather than
+ * asserting it.
+ *
+ * ── THE ARITHMETIC IS REACHABLE, NOT CLAIMED ──
+ *
+ * A producer will ask "why ₹8,48,700", and the answer has to be a list of
+ * lines they can add up themselves. Every costume expands to its own rows:
+ * garments × rate = amount. A total a reader cannot decompose is a number they
+ * have to trust, and trust is not what this product sells.
+ *
+ * ── CONFIDENCE IS THE FEATURE ──
+ *
+ * A low confidence is not a defect to hide behind a tooltip; it is where the
+ * script says least and where a costume director's judgement is actually
+ * needed. So it is a WORKLIST, ordered, at the top — not a column somebody
+ * might sort by.
+ *
+ * ── WHAT IS DELIBERATELY ABSENT ──
+ *
+ * The mock's "AI Recommendations" panel — "Rent Viktoria's uniform, saves
+ * $250" — is a model producing a currency figure, which is the single thing
+ * this feature forbids. It is not built and should not be.
+ */
+import { useMemo, useState } from 'react';
+
+import type { BudgetResponse, CostumeView } from '../lib/api';
+
+/** Minor units to a readable amount. The currency comes from the rate card. */
+function money(minor: number, currency: string): string {
+  const major = minor / 100;
+  try {
+    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+      style: 'currency', currency, maximumFractionDigits: 0,
+    }).format(major);
+  } catch {
+    return `${currency} ${major.toLocaleString()}`;
+  }
+}
+
+/**
+ * The category split, as the mock's donut.
+ *
+ * Computed from the same line items the table shows, so the chart and the
+ * numbers under it cannot disagree — two derivations of one figure is the
+ * failure this codebase keeps meeting.
+ */
+function byCategory(budget: Extract<BudgetResponse['budget'], { status: 'ok' }>) {
+  const totals = new Map<string, number>();
+  for (const costume of budget.costumes) {
+    for (const line of costume.lines) {
+      // "design (complex)" and "design (simple)" are one category to a producer.
+      const category = line.label.startsWith('design') ? 'design' : line.label;
+      totals.set(category, (totals.get(category) ?? 0) + line.amount);
+    }
+  }
+  totals.set('buffer', budget.buffer);
+  const sum = [...totals.values()].reduce((a, b) => a + b, 0);
+  return [...totals]
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, amount]) => ({ label, amount, pct: sum === 0 ? 0 : (amount / sum) * 100 }));
+}
+
+const SLICE_COLOUR: Record<string, string> = {
+  design: 'var(--accent)',
+  fabric: 'var(--mood-melancholic, #2b5c86)',
+  tailoring: 'var(--good-ink)',
+  rental: 'var(--warn-ink)',
+  buffer: 'var(--rule-faint)',
+};
+
+function Donut({ slices }: { slices: { label: string; amount: number; pct: number }[] }) {
+  // A conic gradient rather than a chart library: five numbers do not justify a
+  // dependency, and the arithmetic stays visible in the markup.
+  let at = 0;
+  const stops = slices.map((s) => {
+    const from = at;
+    at += s.pct;
+    return `${SLICE_COLOUR[s.label] ?? 'var(--rule)'} ${from}% ${at}%`;
+  });
+  return (
+    <div className="budget__donut-wrap">
+      <div
+        className="budget__donut"
+        data-testid="budget-donut"
+        style={{ background: `conic-gradient(${stops.join(', ')})` }}
+        role="img"
+        aria-label={slices.map((s) => `${s.label} ${s.pct.toFixed(0)}%`).join(', ')}
+      />
+      <ul className="budget__legend">
+        {slices.map((s) => (
+          <li key={s.label}>
+            <span className="budget__swatch" style={{ background: SLICE_COLOUR[s.label] ?? 'var(--rule)' }} />
+            {s.label} <b>{s.pct.toFixed(0)}%</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function BudgetPanel({
+  data, onEnterRates,
+}: {
+  data: BudgetResponse;
+  onEnterRates: () => void;
+}): React.ReactElement {
+  const [open, setOpen] = useState<string | null>(null);
+
+  /**
+   * The worklist: least-described costumes first.
+   *
+   * Nulls sort to the end — "never asked" is a different state from "asked and
+   * the script said little", and only the second is a judgement call.
+   */
+  const worklist = useMemo(
+    () => [...data.costumes]
+      .filter((c) => c.confidence !== null)
+      .sort((a, b) => (a.confidence ?? 1) - (b.confidence ?? 1))
+      .slice(0, 6),
+    [data.costumes],
+  );
+
+  if (data.budget.status === 'cannot_estimate') {
+    return (
+      <section className="budget" data-testid="budget-panel">
+        <BudgetHeader />
+        <div className="budget__cannot" data-testid="budget-cannot-estimate">
+          <h3>CANNOT ESTIMATE</h3>
+          {/*
+            Never zero, and never somebody else's defaults. A default rate card
+            would produce entirely plausible figures for a production that gave
+            us no numbers — the most expensive kind of wrong, because it looks
+            right.
+          */}
+          <p>{data.budget.detail}</p>
+          <p className="budget__cannot-counts">
+            <b>{data.budget.costumes}</b> costumes and <b>{data.budget.garments}</b> garments
+            are waiting on rates.
+          </p>
+          <button type="button" className="button button--sm" onClick={onEnterRates} data-testid="budget-enter-rates">
+            Enter this production&apos;s rates
+          </button>
+        </div>
+        <Worklist costumes={worklist} />
+      </section>
+    );
+  }
+
+  const budget = data.budget;
+  const currency = budget.currency;
+  const slices = byCategory(budget);
+
+  return (
+    <section className="budget" data-testid="budget-panel">
+      <BudgetHeader />
+
+      <div className="budget__totals">
+        <div className="budget__figure">
+          <dt>Estimated wardrobe</dt>
+          <dd data-testid="budget-total">{money(budget.total, currency)}</dd>
+        </div>
+        <div className="budget__figure is-minor">
+          <dt>Subtotal</dt>
+          <dd data-testid="budget-subtotal">{money(budget.subtotal, currency)}</dd>
+        </div>
+        <div className="budget__figure is-minor">
+          <dt>Buffer</dt>
+          <dd data-testid="budget-buffer">{money(budget.buffer, currency)}</dd>
+        </div>
+        {budget.totalBudget !== null ? (
+          <>
+            <div className="budget__figure is-minor">
+              <dt>Wardrobe budget</dt>
+              <dd>{money(budget.totalBudget, currency)}</dd>
+            </div>
+            <div className="budget__figure is-minor">
+              <dt>Remaining</dt>
+              <dd data-testid="budget-remaining">
+                {budget.remaining === null ? '—' : money(budget.remaining, currency)}
+              </dd>
+            </div>
+          </>
+        ) : null}
+        <span className="budget__version">
+          rate card v{budget.rateCardVersion} · {currency}
+        </span>
+      </div>
+
+      <Donut slices={slices} />
+
+      {/*
+        Costumes NOT in the total, counted. A total that quietly covers fewer
+        costumes than the production has reads as complete and is not.
+      */}
+      {budget.excluded.length > 0 ? (
+        <p className="budget__excluded" data-testid="budget-excluded">
+          <b>{budget.excluded.length}</b> costume{budget.excluded.length === 1 ? '' : 's'} not
+          included — the model&apos;s outfit was refused as implausible and there is nothing
+          honest to cost: {budget.excluded.map((e) => e.character).join(', ')}
+        </p>
+      ) : null}
+
+      <Worklist costumes={worklist} />
+
+      <h3 className="budget__section">Every costume, and the arithmetic</h3>
+      <table className="budget__table" data-testid="budget-table">
+        <thead>
+          <tr>
+            <th>Costume</th><th>Scenes</th><th>Items</th>
+            <th className="is-num">Estimate</th><th />
+          </tr>
+        </thead>
+        <tbody>
+          {budget.costumes.map((c) => {
+            const isOpen = open === c.costumeId;
+            return (
+              <>
+                <tr key={c.costumeId} data-testid="budget-row">
+                  <td>{c.character}</td>
+                  <td>{c.sceneCount}</td>
+                  <td>{c.garmentCount}</td>
+                  <td className="is-num">{money(c.total, currency)}</td>
+                  <td>
+                    {/* The answer to "why that number" is one click, always. */}
+                    <button
+                      type="button"
+                      className="scene-card__action"
+                      data-testid="budget-expand"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpen(isOpen ? null : c.costumeId)}
+                    >
+                      {isOpen ? 'hide' : 'why'}
+                    </button>
+                  </td>
+                </tr>
+                {isOpen ? (
+                  <tr key={`${c.costumeId}-lines`} className="budget__lines">
+                    <td colSpan={5}>
+                      <table data-testid="budget-lines">
+                        <tbody>
+                          {c.lines.map((l) => (
+                            <tr key={l.label}>
+                              <td>{l.label}</td>
+                              <td className="is-num">{l.garments}</td>
+                              <td>×</td>
+                              <td className="is-num">{money(l.rate, currency)}</td>
+                              <td>=</td>
+                              <td className="is-num">{money(l.amount, currency)}</td>
+                            </tr>
+                          ))}
+                          <tr className="is-sum">
+                            <td>subtotal</td><td /><td /><td /><td />
+                            <td className="is-num">{money(c.subtotal, currency)}</td>
+                          </tr>
+                          <tr className="is-sum">
+                            <td>buffer</td><td /><td /><td /><td />
+                            <td className="is-num">{money(c.buffer, currency)}</td>
+                          </tr>
+                          <tr className="is-sum is-total">
+                            <td>total</td><td /><td /><td /><td />
+                            <td className="is-num">{money(c.total, currency)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                      {/*
+                        ALLOCATION, never a cost. A costume worn in 26 scenes
+                        contributes a twenty-sixth of itself to each; calling
+                        that the scene's wardrobe cost is the per-scene
+                        multiplication this whole model exists to avoid.
+                      */}
+                      <p className="budget__allocation" data-testid="budget-allocation">
+                        Worn in {c.sceneCount} scene{c.sceneCount === 1 ? '' : 's'} —{' '}
+                        <b>{money(Math.floor(c.total / Math.max(1, c.sceneCount)), currency)}</b>{' '}
+                        allocated per scene. An allocation, not a per-scene cost.
+                      </p>
+                    </td>
+                  </tr>
+                ) : null}
+              </>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function BudgetHeader(): React.ReactElement {
+  return (
+    <header className="budget__head">
+      <h2>Wardrobe</h2>
+      {/*
+        Both facts, in the interface, permanently: these are estimates, and
+        this screen cannot yet be corrected. A read-only panel that does not
+        say so looks finished.
+      */}
+      <span className="budget__estimate-tag" data-testid="budget-estimate-tag">ESTIMATE</span>
+      <span className="budget__readonly" data-testid="budget-readonly">
+        read-only — corrections are not built yet
+      </span>
+    </header>
+  );
+}
+
+function Worklist({ costumes }: { costumes: CostumeView[] }): React.ReactElement | null {
+  if (costumes.length === 0) return null;
+  return (
+    <div className="budget__worklist" data-testid="budget-worklist">
+      <h3 className="budget__section">Where the script says least</h3>
+      <p className="budget__worklist-why">
+        These are the costumes with the least to go on. A low figure is not a
+        failure — it is where your judgement is needed and where a derived
+        estimate should be trusted least.
+      </p>
+      <ul>
+        {costumes.map((c) => (
+          <li key={c.id} data-testid="worklist-item">
+            <span className="budget__conf" data-confidence={c.confidence}>
+              {c.confidence === null ? '—' : c.confidence.toFixed(2)}
+            </span>
+            <b>{c.character}</b>
+            <span className="budget__worklist-scenes">
+              {c.sceneKeys.length} scene{c.sceneKeys.length === 1 ? '' : 's'}
+            </span>
+            <span className="budget__worklist-items">
+              {c.garments.length} item{c.garments.length === 1 ? '' : 's'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

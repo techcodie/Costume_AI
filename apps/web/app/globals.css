@@ -890,3 +890,134 @@ html, body {
 .ql__more {
   margin: 0; font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-tertiary);
 }
+
+/* ── budget panel ───────────────────────────────────────────────────────────
+ *
+ * READ-ONLY, and the header says so. Information follows the mock; the visual
+ * layer is this product's and will change. Every value is a token.
+ */
+.budget {
+  margin: var(--space-2xl) 0; padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.budget__head { display: flex; align-items: baseline; gap: var(--space-lg); flex-wrap: wrap; }
+.budget__head h2 {
+  margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
+}
+/* Not a caption the UI invented — the data says kind: 'estimate'. */
+.budget__estimate-tag {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .8px;
+  color: var(--on-accent); background: var(--ink-tertiary);
+  padding: 1px 5px; border-radius: var(--radius-sharp);
+}
+.budget__readonly {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.budget__totals {
+  display: flex; gap: var(--space-3xl); align-items: baseline; flex-wrap: wrap;
+  margin: var(--space-lg) 0; padding-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--rule);
+}
+.budget__figure dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  letter-spacing: .5px;
+}
+.budget__figure dd {
+  margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.budget__figure.is-minor dd { font-size: var(--size-body-lg); color: var(--ink-muted); }
+.budget__version {
+  margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+.budget__donut-wrap { display: flex; align-items: center; gap: var(--space-3xl); margin: var(--space-lg) 0; }
+.budget__donut {
+  width: 132px; height: 132px; border-radius: 50%;
+  mask: radial-gradient(circle, transparent 54%, #000 55%);
+  -webkit-mask: radial-gradient(circle, transparent 54%, #000 55%);
+}
+.budget__legend { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.budget__legend li {
+  display: flex; align-items: center; gap: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body);
+}
+.budget__swatch { width: 10px; height: 10px; border-radius: var(--radius-sharp); }
+
+.budget__excluded {
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink); font-size: var(--size-meta);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+}
+.budget__section {
+  margin: var(--space-xl) 0 var(--space-md); font-family: var(--font-sans);
+  font-size: var(--size-title); color: var(--ink);
+}
+
+/* Low confidence is the WORKLIST, not a footnote. */
+.budget__worklist { margin-top: var(--space-xl); }
+.budget__worklist-why {
+  margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-muted); max-width: 62ch;
+}
+.budget__worklist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.budget__worklist li {
+  display: flex; align-items: center; gap: var(--space-lg);
+  padding: var(--space-sm) var(--space-md); background: var(--inset);
+  border-radius: var(--radius-sharp); font-size: var(--size-body);
+}
+.budget__conf {
+  font-family: var(--font-mono); font-weight: 700; color: var(--warn-ink);
+  min-width: 3.5ch; font-variant-numeric: tabular-nums;
+}
+.budget__worklist-scenes, .budget__worklist-items {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.budget__table { width: 100%; border-collapse: collapse; font-size: var(--size-body); }
+.budget__table th {
+  text-align: left; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); border-bottom: 1px solid var(--rule); padding: var(--space-sm);
+  letter-spacing: .5px;
+}
+.budget__table td { padding: var(--space-sm); border-bottom: 1px solid var(--rule); }
+.budget__table .is-num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.budget__lines > td { background: var(--inset); }
+.budget__lines table { width: 100%; font-family: var(--font-mono); font-size: var(--size-micro); }
+.budget__lines td { border: 0; padding: 1px var(--space-sm); }
+.budget__lines .is-sum td { color: var(--ink-muted); }
+.budget__lines .is-total td { font-weight: 700; color: var(--ink); }
+/* An allocation is not a price, and the sentence says so every time. */
+.budget__allocation {
+  margin: var(--space-md) 0 0; font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.budget__cannot {
+  padding: var(--space-xl); background: var(--inset); border-radius: var(--radius);
+  border: 1px dashed var(--rule-strong);
+}
+.budget__cannot h3 {
+  margin: 0 0 var(--space-md); font-family: var(--font-mono); font-size: var(--size-title);
+  color: var(--warn-ink); letter-spacing: 1px;
+}
+.budget__cannot p { margin: 0 0 var(--space-md); font-size: var(--size-body); color: var(--ink-body); max-width: 62ch; }
+
+/* ── rate card form ─────────────────────────────────────────────────────── */
+.rates {
+  display: grid; gap: var(--space-md); margin: var(--space-lg) 0; padding: var(--space-xl);
+  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.rates__head h3 { margin: 0 0 var(--space-xs); font-size: var(--size-title); color: var(--ink); }
+.rates__note { font-size: var(--size-meta); color: var(--ink-muted); }
+.rates__field { display: grid; gap: 2px; }
+.rates__field span { font-size: var(--size-meta); color: var(--ink); font-weight: 600; }
+.rates__field input {
+  font-family: var(--font-mono); font-size: var(--size-body); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  background: var(--surface); color: var(--ink);
+}
+.rates__field em {
+  font-style: normal; font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.rates__actions { display: flex; gap: var(--space-md); margin-top: var(--space-sm); }

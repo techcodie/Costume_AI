@@ -1,0 +1,144 @@
+/**
+ * One place that answers "what does this script's wardrobe cost".
+ *
+ * The routes below it are thin. That is deliberate for the same reason
+ * `loadBreakdown` exists: two code paths assembling a budget would drift, and
+ * the drift would show up as a panel and an export disagreeing about a number
+ * a producer is reading off a screen.
+ */
+import type { OrgTx } from '../org-context.js';
+import { loadBreakdown } from '../scene-dto.js';
+import { deriveCostumes, type Costume } from './costumes.js';
+import { estimateBudget, type BudgetResult, type Excluded, type RateCard } from './estimate.js';
+
+export interface StoredLook {
+  costumeKey: string;
+  character: string;
+  sceneKeys: string[];
+  items: { item: string; complexity: string; sourcing: string }[];
+  notes: string | null;
+  confidence: number | null;
+  status: 'ok' | 'failed' | 'invalid';
+  truncatedChars: number;
+}
+
+/** The current rate card, or null. Null is CANNOT ESTIMATE, never a default. */
+export async function currentRateCard(
+  tx: OrgTx, projectId: string,
+): Promise<RateCard | null> {
+  const [row] = await tx<{
+    version: number; currency: string;
+    design_simple: string; design_standard: string; design_complex: string;
+    design_specialist: string; fabric_per_garment: string; tailoring_per_garment: string;
+    rental_per_garment: string; buffer_bps: number; total_budget: string | null;
+  }[]>`
+    select version, currency, design_simple, design_standard, design_complex,
+           design_specialist, fabric_per_garment, tailoring_per_garment,
+           rental_per_garment, buffer_bps, total_budget
+    from rate_cards where project_id = ${projectId}::uuid
+    order by version desc limit 1`;
+  if (row === undefined) return null;
+  return {
+    version: row.version,
+    currency: row.currency,
+    design: {
+      simple: Number(row.design_simple),
+      standard: Number(row.design_standard),
+      complex: Number(row.design_complex),
+      specialist: Number(row.design_specialist),
+    },
+    fabricPerGarment: Number(row.fabric_per_garment),
+    tailoringPerGarment: Number(row.tailoring_per_garment),
+    rentalPerGarment: Number(row.rental_per_garment),
+    bufferBps: row.buffer_bps,
+    totalBudget: row.total_budget === null ? null : Number(row.total_budget),
+  };
+}
+
+export async function storedLooks(tx: OrgTx, scriptId: string): Promise<StoredLook[]> {
+  const rows = await tx<{
+    costume_key: string; character: string; scene_keys: string[];
+    items: StoredLook['items']; notes: string | null; confidence: string | null;
+    status: StoredLook['status']; truncated_chars: number;
+  }[]>`
+    select costume_key, "character", scene_keys, items, notes, confidence, status, truncated_chars
+    from costume_looks where script_id = ${scriptId}::uuid and is_current`;
+  return rows.map((r) => ({
+    costumeKey: r.costume_key,
+    character: r.character,
+    sceneKeys: r.scene_keys,
+    items: r.items ?? [],
+    notes: r.notes,
+    confidence: r.confidence === null ? null : Number(r.confidence),
+    status: r.status,
+    truncatedChars: r.truncated_chars,
+  }));
+}
+
+export interface CostumeView extends Costume {
+  /** The itemised outfit, when one has been asked for. */
+  look: StoredLook | null;
+  /**
+   * How much the SCRIPT says about what this person wears, 0..1.
+   *
+   * Surfaced rather than buried: a low number is not a defect, it is the
+   * feature. It is where a costume director's judgement is needed and where a
+   * derived figure should be trusted least.
+   */
+  confidence: number | null;
+}
+
+/**
+ * Costumes with their looks attached, and the budget computed from them.
+ *
+ * A costume whose look was REFUSED by the validator is excluded from the total
+ * and listed in `excluded` — a refused look has no costable outfit, but a total
+ * that quietly covers fewer costumes than the production has is worse than one
+ * that says so.
+ */
+export async function budgetFor(
+  tx: OrgTx, input: { scriptId: string; projectId: string },
+): Promise<{ costumes: CostumeView[]; budget: BudgetResult; rateCard: RateCard | null }> {
+  const { scenes } = await loadBreakdown(tx, input.scriptId);
+  const spans = deriveCostumes(scenes);
+  const looks = new Map((await storedLooks(tx, input.scriptId)).map((l) => [l.costumeKey, l]));
+  const rateCard = await currentRateCard(tx, input.projectId);
+
+  const views: CostumeView[] = spans.map((c) => {
+    const look = looks.get(c.id) ?? null;
+    return {
+      ...c,
+      look,
+      confidence: look?.confidence ?? null,
+      // The look's items supersede the per-scene union when there is one: it
+      // is the answer to the right question, asked once.
+      garments: look !== null && look.status === 'ok'
+        ? look.items.map((i) => ({
+          character: c.character,
+          item: i.item,
+          complexity: i.complexity as Costume['garments'][number]['complexity'],
+          sourcing: i.sourcing as Costume['garments'][number]['sourcing'],
+        }))
+        : c.garments,
+    };
+  });
+
+  const excluded: Excluded[] = [];
+  const costable: Costume[] = [];
+  for (const v of views) {
+    if (v.look === null) {
+      // No look asked for yet. The per-scene union is what we have, and it is
+      // costed — but it is the weaker number and the UI should say so.
+      costable.push(v);
+      continue;
+    }
+    if (v.look.status === 'ok') { costable.push(v); continue; }
+    excluded.push({
+      costumeId: v.id,
+      character: v.character,
+      reason: v.look.status === 'invalid' ? 'look_invalid' : 'look_failed',
+    });
+  }
+
+  return { costumes: views, budget: estimateBudget(costable, rateCard, excluded), rateCard };
+}

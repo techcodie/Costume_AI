@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COPY } from '../lib/tokens';
 import {
   newIdempotencyKey, sha256,
-  type AnalysisEstimate, type ApiFailure, type Scene, type Script,
+  type AnalysisEstimate, type ApiFailure, type BudgetResponse, type Scene, type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
@@ -32,6 +32,8 @@ import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
 import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
+import { BudgetPanel } from './BudgetPanel';
+import { RateCardForm } from './RateCardForm';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
 
@@ -72,6 +74,10 @@ export function SceneStudio({
   const [analyseScope, setAnalyseScope] = useState<'missing' | 'all'>('missing');
   const [analysing, setAnalysing] = useState(false);
   const [analyseError, setAnalyseError] = useState<string | null>(null);
+
+  /** The wardrobe budget, and whether the rate-card form is open. */
+  const [budget, setBudget] = useState<BudgetResponse | null>(null);
+  const [ratesOpen, setRatesOpen] = useState(false);
 
   /**
    * Has React attached its handlers yet?
@@ -396,6 +402,16 @@ export function SceneStudio({
       .catch(() => { if (live) setEstimate(null); });
     return () => { live = false; };
   }, [script, scenes, analyseScope]);
+
+  const loadBudget = useCallback(async (scriptId: string) => {
+    const body = await fetch(`/api/scripts/${scriptId}/budget`).then((r) => r.json()).catch(() => null);
+    setBudget(body !== null && typeof body?.budget === 'object' ? body : null);
+  }, []);
+
+  useEffect(() => {
+    if (script === null) { setBudget(null); return; }
+    void loadBudget(script.id);
+  }, [script, scenes, loadBudget]);
 
   const analyse = useCallback(async (scope: 'missing' | 'all' | 'scene', sceneKey?: string) => {
     if (script === null) return;
@@ -751,6 +767,18 @@ export function SceneStudio({
               },
             })}
           />
+
+          {/* THE WARDROBE. Read-only, and it says so on its own header. */}
+          {budget !== null ? (
+            <BudgetPanel data={budget} onEnterRates={() => setRatesOpen(true)} />
+          ) : null}
+          {ratesOpen && script !== null ? (
+            <RateCardForm
+              current={budget?.rateCard ?? null}
+              onClose={() => setRatesOpen(false)}
+              onSaved={() => { setRatesOpen(false); void loadBudget(script.id); }}
+            />
+          ) : null}
 
           <div ref={panelRef}>
             {selected !== null ? (

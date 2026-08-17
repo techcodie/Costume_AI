@@ -63,6 +63,22 @@ export interface BudgetEstimate {
    * be the per-scene multiplication this whole model exists to avoid.
    */
   perScene: { sceneKey: string; kind: 'allocation'; amount: number }[];
+  /**
+   * Costumes NOT in the total.
+   *
+   * A refused look has no costable outfit, so leaving it out is right — but
+   * leaving it out silently would make the total read as complete when it
+   * covers fewer costumes than the production has. The count is part of the
+   * answer, not a footnote.
+   */
+  excluded: Excluded[];
+}
+
+/** Costumes excluded from a total, and why. Never silently dropped. */
+export interface Excluded {
+  costumeId: string;
+  character: string;
+  reason: 'look_invalid' | 'look_failed' | 'no_look';
 }
 
 export interface CannotEstimate {
@@ -134,7 +150,10 @@ function costCostume(costume: Costume, rates: RateCard): CostumeEstimate {
 }
 
 export function estimateBudget(
-  costumes: readonly Costume[], rates: RateCard | null,
+  costumes: readonly Costume[],
+  rates: RateCard | null,
+  /** Costumes with no costable outfit. Reported in the result, never dropped. */
+  excluded: readonly Excluded[] = [],
 ): BudgetResult {
   if (rates === null) {
     return {
@@ -183,6 +202,7 @@ export function estimateBudget(
     total,
     totalBudget: rates.totalBudget,
     remaining: rates.totalBudget === null ? null : rates.totalBudget - total,
+    excluded: [...excluded],
     perScene: [...perScene].map(([sceneKey, amount]) => ({
       sceneKey, kind: 'allocation' as const, amount,
     })),

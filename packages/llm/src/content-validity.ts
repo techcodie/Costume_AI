@@ -51,7 +51,16 @@ export type ContentViolation =
    */
   | 'outfit_too_many_items'
   /** The same garment twice under different words, within one outfit. */
-  | 'outfit_duplicate_item';
+  | 'outfit_duplicate_item'
+  /**
+   * Two garments joined into one entry: "shirt over t-shirt".
+   *
+   * That is the DEFECT, not the validator noticing it. Layered pieces are worn
+   * separately, made separately and costed separately, so one line carrying two
+   * of them costs one where it should cost two — and it defeats the duplicate
+   * check, because the joined string is not a repeat of either half.
+   */
+  | 'outfit_joined_items';
 
 export interface ContentCheck {
   ok: boolean;
@@ -171,6 +180,34 @@ export function checkLook(
         + 'This is more than one look, or one garment named several ways — and the '
         + 'cost that follows is inflated by the duplication.',
     });
+  }
+
+  /*
+   * TWO GARMENTS IN ONE STRING. Checked before duplicates, because a joined
+   * entry hides one of its halves from the duplicate check.
+   *
+   * Anchored on the joining word with a garment-ish word either side, so
+   * "shirt with a torn collar" and "coat with brass buttons" — a garment and
+   * its own detail — do not trip it. What does trip it is a garment on both
+   * sides: "shirt over t-shirt", "waistcoat under jacket".
+   */
+  const JOINED = /\b([a-z-]{3,})\s+(over|under|with|and)\s+(?:a |an |the )?([a-z-]{3,})\b/i;
+  const GARMENTY =
+    /(shirt|jacket|coat|trouser|pant|dress|skirt|suit|vest|waistcoat|sweater|jumper|cardigan|blouse|tie|scarf|hat|cap|boot|shoe|glove|belt|sock|tunic|robe|gown|apron|uniform|jean|short|top|blazer|overall|kurta|sari|saree|dhoti|hoodie|sweatshirt|tee|pyjama|pajama|sleepwear|nightgown|anorak|parka|poncho|shawl|cape|lungi|salwar|kameez|churidar)/i;
+  for (const [i, entry] of items.entries()) {
+    const raw = (entry.item ?? '').trim();
+    const joined = JOINED.exec(raw);
+    if (joined === null) continue;
+    const [, left, word, right] = joined;
+    if (GARMENTY.test(left ?? '') && GARMENTY.test(right ?? '')) {
+      violations.push({
+        code: 'outfit_joined_items',
+        field: `items[${i}]`,
+        detail:
+          `"${raw}" is two garments in one entry ("${left} ${word} ${right}"). `
+          + 'Layered pieces are separate lines — they are made and costed separately.',
+      });
+    }
   }
 
   /*

@@ -235,6 +235,54 @@ export interface AnalysisEstimate {
   isFake: boolean;
 }
 
+/* ── budget ─────────────────────────────────────────────────────────────── */
+
+export interface BudgetLine {
+  label: string; garments: number; rate: number; amount: number;
+}
+export interface CostumeEstimate {
+  costumeId: string; character: string; sceneCount: number; garmentCount: number;
+  lines: BudgetLine[]; subtotal: number; buffer: number; total: number;
+}
+export interface CostumeView {
+  id: string; character: string; sceneKeys: string[]; sceneCount: number;
+  startedBy: string; source: 'derived' | 'user';
+  garments: { character: string; item: string; complexity: string; sourcing: string }[];
+  /** How much the SCRIPT says. Low is the worklist, not a defect. */
+  confidence: number | null;
+  lookStatus: 'ok' | 'failed' | 'invalid' | null;
+  notes: string | null;
+}
+export interface RateCard {
+  version: number; currency: string;
+  design: { simple: number; standard: number; complex: number; specialist: number };
+  fabricPerGarment: number; tailoringPerGarment: number; rentalPerGarment: number;
+  bufferBps: number; totalBudget: number | null;
+}
+/**
+ * Every figure is an ESTIMATE and the envelope says so in the DATA.
+ *
+ * There is no "spent so far" and there cannot be — nothing in this system
+ * knows what anyone paid.
+ */
+export type BudgetResponse = {
+  scriptId: string;
+  rateCard: RateCard | null;
+  costumes: CostumeView[];
+  budget:
+    | {
+      kind: 'estimate'; status: 'ok'; currency: string; rateCardVersion: number;
+      costumes: CostumeEstimate[]; subtotal: number; buffer: number; total: number;
+      totalBudget: number | null; remaining: number | null;
+      perScene: { sceneKey: string; kind: 'allocation'; amount: number }[];
+      excluded: { costumeId: string; character: string; reason: string }[];
+    }
+    | {
+      kind: 'estimate'; status: 'cannot_estimate'; reason: string; detail: string;
+      costumes: number; garments: number;
+    };
+};
+
 export interface OperationsSummary {
   total: number;
   applied: number;

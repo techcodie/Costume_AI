@@ -10,6 +10,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import { currentRateCard } from '../budget/service.js';
 
 /**
  * CURSOR, never OFFSET (architecture.md §5.3). An OFFSET scan re-reads every
@@ -92,6 +93,113 @@ function iso(value: Date | string): string {
 }
 
 export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+
+  /**
+   * GET /v1/projects/:id/rate-card -> the current rates, or null.
+   *
+   * NULL IS THE ANSWER, not an error and not an empty card. A production that
+   * has entered no rates cannot be costed, and returning zeros or defaults here
+   * would produce entirely plausible figures from numbers nobody supplied.
+   */
+  app.get('/v1/projects/:id/rate-card', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const [project] = await tx<{ id: string }[]>`
+      select id from projects where id = ${projectId}::uuid`;
+    if (project === undefined) return reply.code(404).send({ error: 'project not found' });
+    const rateCard = await currentRateCard(tx, projectId);
+    return {
+      projectId,
+      rateCard,
+      /** Said explicitly so a client cannot read null as "zero rates". */
+      canEstimate: rateCard !== null,
+    };
+  }));
+
+  /**
+   * PUT /v1/projects/:id/rate-card -> 201 with the NEW VERSION.
+   *
+   * Append-only: this never updates a row. A rate that changed must not
+   * retroactively rewrite an estimate somebody has already circulated, so a
+   * new version supersedes and every estimate names the version it used.
+   *
+   * Amounts are integer MINOR UNITS — paise, cents. Rejected if fractional: a
+   * budget in floating point loses lines that nobody can trace back.
+   */
+  app.put('/v1/projects/:id/rate-card', orgRoute(async ({ tx, membership, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const [project] = await tx<{ id: string }[]>`
+      select id from projects where id = ${projectId}::uuid`;
+    if (project === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const body = request.body as Record<string, unknown> | null;
+    if (body === null || typeof body !== 'object') {
+      return reply.code(400).send({ error: 'body must be an object' });
+    }
+
+    const currency = body['currency'];
+    if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) {
+      return reply.code(400).send({
+        error: 'currency must be a three-letter ISO 4217 code',
+        detail: 'Not defaulted deliberately — a guessed currency reads as authoritative.',
+      });
+    }
+
+    const MONEY = [
+      'designSimple', 'designStandard', 'designComplex', 'designSpecialist',
+      'fabricPerGarment', 'tailoringPerGarment', 'rentalPerGarment',
+    ] as const;
+    const amounts: Record<string, number> = {};
+    for (const field of MONEY) {
+      const value = body[field];
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+        return reply.code(400).send({
+          error: `${field} must be a non-negative integer in minor units`,
+          detail: 'Paise or cents. Zero is legitimate; fractional is not.',
+        });
+      }
+      amounts[field] = value;
+    }
+
+    const bufferBps = body['bufferBps'];
+    if (typeof bufferBps !== 'number' || !Number.isInteger(bufferBps)
+      || bufferBps < 0 || bufferBps > 10000) {
+      return reply.code(400).send({ error: 'bufferBps must be an integer 0..10000 (1500 = 15%)' });
+    }
+    const totalBudget = body['totalBudget'];
+    if (totalBudget !== null && totalBudget !== undefined
+      && (typeof totalBudget !== 'number' || !Number.isInteger(totalBudget) || totalBudget < 0)) {
+      return reply.code(400).send({ error: 'totalBudget must be a non-negative integer or null' });
+    }
+
+    // Version allocated inside the statement, so two submissions collide on the
+    // unique constraint rather than both reading the same max.
+    const [row] = await tx<{ version: number }[]>`
+      insert into rate_cards (
+        org_id, project_id, version, currency,
+        design_simple, design_standard, design_complex, design_specialist,
+        fabric_per_garment, tailoring_per_garment, rental_per_garment,
+        buffer_bps, total_budget, created_by
+      )
+      select ${membership.orgId}::uuid, ${projectId}::uuid,
+             coalesce(max(version), 0) + 1, ${currency},
+             ${amounts['designSimple'] ?? 0}, ${amounts['designStandard'] ?? 0},
+             ${amounts['designComplex'] ?? 0}, ${amounts['designSpecialist'] ?? 0},
+             ${amounts['fabricPerGarment'] ?? 0}, ${amounts['tailoringPerGarment'] ?? 0},
+             ${amounts['rentalPerGarment'] ?? 0},
+             ${bufferBps}, ${(totalBudget as number | null | undefined) ?? null},
+             ${membership.userId}::uuid
+      from rate_cards where project_id = ${projectId}::uuid
+      returning version`;
+    if (row === undefined) throw new Error('rate card insert returned no row');
+
+    return reply.code(201).send({
+      projectId,
+      version: row.version,
+      rateCard: await currentRateCard(tx, projectId),
+    });
+  }));
   app.get('/v1/projects', orgRoute(async ({ tx, membership, request, reply }) => {
     const query = request.query as { cursor?: string; limit?: string };
 

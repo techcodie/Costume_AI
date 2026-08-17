@@ -1271,3 +1271,44 @@ describe('an outfit has a plausible number of items', () => {
     expect(result.violations.map((v) => v.code)).toContain('currency_leak');
   });
 });
+
+/**
+ * ONE GARMENT PER ENTRY.
+ *
+ * A joined entry is the defect, not the validator noticing it: layered pieces
+ * are made and costed separately, so one line carrying two of them costs one
+ * where it should cost two — and it defeats the duplicate check, because the
+ * joined string is not a repeat of either half.
+ */
+describe('an entry is one garment', () => {
+  const look = (items: string[]) =>
+    checkLook({ items: items.map((item) => ({ item })), notes: '' }, { maxItems: MAX_OUTFIT_ITEMS });
+
+  it.each([
+    'casual unbuttoned shirt over t-shirt',
+    'waistcoat under jacket',
+    'jacket and trousers',
+    'blouse with cardigan',
+  ])('rejects "%s"', (entry) => {
+    expect(look([entry]).violations.map((v) => v.code)).toContain('outfit_joined_items');
+  });
+
+  /*
+   * A garment and its own DETAIL is not two garments, and this is where a
+   * naive "contains with/over" rule would refuse good answers — the expensive
+   * kind of false positive, because it throws away a paid-for run.
+   */
+  it.each([
+    'shirt with a torn collar',
+    'wool coat with brass buttons',
+    'boots with worn heels',
+    'dress with a hand-stitched hem',
+  ])('accepts "%s"', (entry) => {
+    expect(look([entry]).violations.map((v) => v.code)).not.toContain('outfit_joined_items');
+  });
+
+  it('a joined entry hides a duplicate, which is why it is checked first', () => {
+    const result = look(['t-shirt (solid color)', 'casual unbuttoned shirt over t-shirt']);
+    expect(result.violations.map((v) => v.code)).toContain('outfit_joined_items');
+  });
+});

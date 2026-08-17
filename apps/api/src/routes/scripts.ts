@@ -25,6 +25,7 @@ import {
 import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
+import { budgetFor } from '../budget/service.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
 
@@ -853,6 +854,49 @@ export function registerScripts(
       previousSceneCount: current.scenes.length,
       conflicts: trial.conflicts,
     });
+  }));
+
+  /**
+   * GET /v1/scripts/:id/budget
+   *
+   * Costumes, their looks, and the arithmetic — ONE endpoint, because "what
+   * does this wardrobe cost" is one question. A separate /costumes would be a
+   * second answer to it, which is how the header once said 1 scene while the
+   * contact sheet showed 85.
+   *
+   * With no rate card the budget comes back `cannot_estimate`. That is a
+   * state the UI renders, not an error: the production has entered no rates
+   * and there is nothing honest to put in the column.
+   */
+  app.get('/v1/scripts/:id/budget', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const { costumes, budget, rateCard } = await budgetFor(tx, {
+      scriptId, projectId: script.project_id,
+    });
+    return {
+      scriptId,
+      /** Null means CANNOT ESTIMATE. The client must not substitute defaults. */
+      rateCard,
+      budget,
+      costumes: costumes.map((c) => ({
+        id: c.id,
+        character: c.character,
+        sceneKeys: c.sceneKeys,
+        sceneCount: c.sceneKeys.length,
+        startedBy: c.startedBy,
+        source: c.source,
+        garments: c.garments,
+        /** Low confidence is the WORKLIST, not a footnote. */
+        confidence: c.confidence,
+        lookStatus: c.look?.status ?? null,
+        notes: c.look?.notes ?? null,
+      })),
+    };
   }));
 
   /**

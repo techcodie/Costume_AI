@@ -51,7 +51,11 @@ export const MAX_OUTFIT_ITEMS = 10;
 export const outfitItemSchema = z.object({
   item: z
     .string()
-    .describe('One garment, in as few words as possible: "wool overcoat", "state trooper uniform".'),
+    .describe(
+      'ONE garment, in as few words as possible: "wool overcoat", "state trooper '
+        + 'uniform". Never two joined by over/with/under/and — a shirt worn over a '
+        + 't-shirt is two entries, because they are made and costed separately.',
+    ),
   complexity: z
     .enum(GARMENT_COMPLEXITY)
     .describe(
@@ -111,20 +115,25 @@ RULES
    accessories. If you find yourself past ten you are describing more than one
    look, or repeating one garment in different words.
 
-3. GARMENTS ONLY. A cigar, a coffee cup, a briefcase and a newspaper are props,
+3. ONE GARMENT PER ENTRY. "Casual unbuttoned shirt over t-shirt" is two
+   garments and must be two lines: the shirt, and the t-shirt. Layered pieces
+   are worn separately, made separately and costed separately. Never join two
+   items with "over", "with", "under" or "and".
+
+4. GARMENTS ONLY. A cigar, a coffee cup, a briefcase and a newspaper are props,
    not costume. Do not list them.
 
-4. WHAT THE SCRIPT SAYS. Where it says nothing about a garment, do not invent
+5. WHAT THE SCRIPT SAYS. Where it says nothing about a garment, do not invent
    one — return fewer items and a lower confidence. An empty list is a valid
    answer for a character the script never dresses.
 
-5. COMPLEXITY IS A JUDGEMENT, NOT A PRICE.
+6. COMPLEXITY IS A JUDGEMENT, NOT A PRICE.
      simple      everyday clothing, off the shelf
      standard    needs fitting, ageing or alteration
      complex     period, uniform, or built to a design
      specialist  stunt, effects, or a hero piece needing duplicates
 
-6. NEVER RETURN A PRICE. No currency symbol, no amount, no "approximately X",
+7. NEVER RETURN A PRICE. No currency symbol, no amount, no "approximately X",
    in any field. You do not know what this production pays for anything and a
    figure you supply cannot be checked. Costing is arithmetic done elsewhere
    from rates the production enters itself.
@@ -140,7 +149,13 @@ Return JSON matching the schema you were given.`;
  * silently swallowed — a truncation nobody is told about is the same defect as
  * a silently truncated preview.
  */
-export const LOOK_SCENE_CHAR_CAP = 1200;
+/*
+ * Raised from 1200 on 2026-08-17. At 1200 the cap dropped 39,316 characters
+ * across the run — about a third of the evidence — and the whole cost of
+ * keeping it was $0.001. Reasoning from less material to save a tenth of a cent
+ * is the wrong trade on a feature whose output is a budget.
+ */
+export const LOOK_SCENE_CHAR_CAP = 3000;
 
 export interface LookInput {
   /** The parser's cue. Given for context, never asked for back. */
