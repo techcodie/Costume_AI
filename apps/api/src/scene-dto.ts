@@ -10,7 +10,7 @@
 import type { OrgTx } from './org-context.js';
 import { applyOperations } from './breakdown/apply.js';
 import { readLog } from './breakdown/store.js';
-import type { BreakdownScene, Conflict } from './breakdown/types.js';
+import type { BreakdownScene, Conflict, Operation } from './breakdown/types.js';
 
 /**
  * Everything the scene card renders, in one query.
@@ -199,6 +199,15 @@ export async function loadBreakdown(tx: OrgTx, scriptId: string): Promise<{
   conflicts: Conflict[];
   applied: number;
   operations: number;
+  /**
+   * The log this was applied from.
+   *
+   * Returned so a caller that also needs the operations does not read them a
+   * second time. A budget request used to read the log three times and scan
+   * every scene twice; on a CI runner that was enough to time out an unrelated
+   * upload.
+   */
+  log: Operation[];
 }> {
   const rows = await tx<SceneRow[]>`
     select ${sceneColumns(tx)}
@@ -242,5 +251,6 @@ export async function loadBreakdown(tx: OrgTx, scriptId: string): Promise<{
     conflicts: result.conflicts,
     applied: result.applied,
     operations: log.length,
+    log,
   };
 }

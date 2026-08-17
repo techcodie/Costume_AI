@@ -19,7 +19,7 @@ import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
 import {
-  AlreadyAnalysed, analyseScript, analysisTargets, jobFor, projectCost, PROMPT_VERSION,
+  AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, targetsFrom,
   type AnalysisScope,
 } from '../analyse.js';
 import { applyOperations } from '../breakdown/apply.js';
@@ -980,11 +980,12 @@ export function registerScripts(
       select id, project_id from scripts where id = ${scriptId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
-    const { costumes, budget, rateCard } = await budgetFor(tx, {
+    // ONE breakdown per request. This used to load a second one purely to
+    // label the split control, which doubled the scan on every scene load.
+    const { costumes, budget, rateCard, scenes } = await budgetFor(tx, {
       scriptId, projectId: script.project_id,
     });
-    const breakdown = await loadBreakdown(tx, scriptId);
-    const sceneByKey = new Map(breakdown.scenes.map((s) => [s.id, s]));
+    const sceneByKey = new Map(scenes.map((s) => [s.id, s]));
     return {
       scriptId,
       /** Null means CANNOT ESTIMATE. The client must not substitute defaults. */
@@ -1050,12 +1051,18 @@ export function registerScripts(
     const providerName = defaultProviderName();
     const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
 
-    const [missing, all] = await Promise.all([
-      analysisTargets(tx, scriptId, 'missing'),
-      analysisTargets(tx, scriptId, 'all'),
-    ]);
+    /*
+     * ONE breakdown, both scopes derived from it.
+     *
+     * This used to call analysisTargets twice in a Promise.all, and each call
+     * computed a whole breakdown — so answering "what would this cost" scanned
+     * every scene twice, concurrently, on every scene load.
+     */
+    const { scenes: breakdownScenes } = await loadBreakdown(tx, scriptId);
+    const all = targetsFrom(breakdownScenes, 'all');
+    const missing = targetsFrom(breakdownScenes, 'missing');
     const targets = scope === 'all' ? all
-      : scope === 'scene' ? await analysisTargets(tx, scriptId, 'scene', q.scene)
+      : scope === 'scene' ? targetsFrom(breakdownScenes, 'scene', q.scene)
         : missing;
     return {
       scriptId,

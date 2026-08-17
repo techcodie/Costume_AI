@@ -32,7 +32,8 @@ import {
 import { PARSER_VERSION } from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
-import { loadBreakdown } from './scene-dto.js';
+import { loadBreakdown, type SceneDto } from './scene-dto.js';
+import type { BreakdownScene } from './breakdown/types.js';
 
 /**
  * Per-SCRIPT ceiling, on top of the per-run one.
@@ -137,6 +138,20 @@ export async function analysisTargets(
   tx: OrgTx, scriptId: string, scope: AnalysisScope, sceneKey?: string,
 ): Promise<AnalysisTarget[]> {
   const { scenes } = await loadBreakdown(tx, scriptId);
+  return targetsFrom(scenes, scope, sceneKey);
+}
+
+/**
+ * The selection, WITHOUT loading anything.
+ *
+ * Split out so a caller answering about several scopes computes the breakdown
+ * once. The estimate endpoint needs both `missing` and `all` on every request,
+ * and loading twice for that doubled a full scene scan on every scene load —
+ * enough, on a CI runner, to time out an unrelated upload.
+ */
+export function targetsFrom(
+  scenes: readonly BreakdownScene<SceneDto>[], scope: AnalysisScope, sceneKey?: string,
+): AnalysisTarget[] {
   // 'scene' is Re-analyze: one scene, deliberately, and it regenerates even
   // when that scene already has a brief — which is the whole point of asking.
   const wanted = scope === 'scene'

@@ -31,9 +31,9 @@ import { userBoundaries } from './service.js';
 export async function projectLooks(
   tx: OrgTx, input: { scriptId: string; model: string; only?: readonly string[] },
 ): Promise<{ costumes: number; inputTokens: number; outputTokens: number; costUsd: number | null }> {
-  const { scenes } = await loadBreakdown(tx, input.scriptId);
+  const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const byKey = new Map(scenes.map((s) => [s.id, s]));
-  const boundaries = await userBoundaries(tx, input.scriptId, scenes);
+  const boundaries = await userBoundaries(tx, input.scriptId, scenes, log);
   const all = deriveCostumes(scenes, boundaries);
   const wanted = input.only === undefined ? null : new Set(input.only);
   const costumes = wanted === null ? all : all.filter((c) => wanted.has(c.id));
@@ -113,9 +113,9 @@ export async function runLooks(
     only?: readonly string[];
   },
 ): Promise<LookRun> {
-  const { scenes } = await loadBreakdown(tx, input.scriptId);
+  const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const byKey = new Map(scenes.map((s) => [s.id, s]));
-  const boundaries = await userBoundaries(tx, input.scriptId, scenes);
+  const boundaries = await userBoundaries(tx, input.scriptId, scenes, log);
   const all = deriveCostumes(scenes, boundaries);
   // After a split the sub-spans are new costumes with new keys, and only they
   // need asking. Re-asking all 35 to pick up two is money nobody agreed to

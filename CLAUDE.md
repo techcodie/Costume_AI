@@ -73,7 +73,35 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
   **And this is why it still matters now that the pressure is off.** The two scripts audited turned out to be publicly available, so nothing here was a contract breach. **The gap that let it happen is unchanged.** Real client screenplays under NDA are the actual product of this system — the first one arrives and every one of those seven habits is still there, still convenient, and still invisible to the decoys. The audit method is `docs/parser-design.md` §11: ground truth from the parse rather than from memory, six-word shingles rather than keyword search, and commit messages searched as content. Run it before a client script has been anywhere near this repo, not after.
 - **Never print, echo, `cat` or log a key value.** Check for a variable by NAME. When you must identify a key, redact to the last four characters.
-- **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install. If CI cannot be read at all (no `gh` auth, an API that 404s), say so explicitly and name what would unblock it. Never infer a result, and never describe unverified work as done.
+- **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
+
+  **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**
+
+  The required procedure, in order:
+
+  1. `gh run list --commit <sha> --json databaseId,status,conclusion,headSha` — or the API equivalent, `/repos/:owner/:repo/commits/<sha>/check-runs`. Both key on the SHA. If `gh` is unauthenticated, `gh auth login` first; the repo is private, so an unauthenticated API call returns 404 and **404 is not a result**.
+  2. Read `conclusion` as a value. Not a colour, not an icon, not a row position.
+  3. **If `status` is not `completed`, the answer is "not yet".** It is never the previous run's conclusion.
+  4. Quote the SHA next to the conclusion in the report, so the reader can check the pairing you claim.
+
+  **Fallback when `gh` is not authenticated** (it currently is not; `gh auth login` is interactive and only Ritik can run it). Open `https://github.com/techcodie/Costume_AI/actions?query=branch%3Amain` and read the ACCESSIBILITY TREE, not a screenshot. Each row exposes two adjacent links:
+
+  ```
+  link "failed: Run 27 of CI. Neutral detector, and the prior was NOT the cause"
+  link "a1b97fc"          <- the SHA for THAT row
+  ```
+
+  The conclusion is the first word of the run's own label and the SHA is the link beside it. **Match the SHA to the commit you pushed before reading the conclusion** — that pairing is the entire check, and skipping it is how the wrong report happened. A row whose label begins `in progress` or `queued` means "not yet".
+
+  **The failure this exists to prevent, which has happened here.** On 2026-08-18 a report read "a1b97fc pushed — CI #27: success". Run 27 was attached to a1b97fc and had **failed**. The run number was extrapolated from the previous commit's and the conclusion was assumed from a run of greens; the Actions page was never opened for that push. A wrong green is indistinguishable from a right one, so every earlier report becomes suspect too.
+
+  Two adjacent failure modes, both of which have occurred or nearly occurred:
+
+  - **Top-of-list is not your commit.** The list is newest-first by start time, and your run may be queued while somebody else's — or your own previous — sits above it wearing a green tick.
+  - **A green for the parent is not a green for the child.** The parent passing is the thing that makes a child's failure surprising, which is exactly when it gets misread.
+
+  If CI cannot be read at all, say so explicitly and name what would unblock it. Never infer a result, never extrapolate a run number, and never describe unverified work as done.
+- **Run the suite you are about to claim passed.** A commit message saying "39 e2e — all pass" when the e2e suite was last run one commit earlier is a false statement, and it was the same push that produced the wrong CI report above. If a suite is too slow to run every time, say which ones you ran and which you did not, rather than repeating a number from memory.
 - **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
 - **When the human in your session asserts something about the state of the disk — a file edited, a key present, a service running, a commit pushed — VERIFY IT before relying on it.** Check by name, not by trust, and say what you found.
 

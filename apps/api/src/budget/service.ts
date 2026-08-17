@@ -9,6 +9,7 @@
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { readLog } from '../breakdown/store.js';
+import type { Operation } from '../breakdown/types.js';
 import { deriveCostumes, type Costume, type UserBoundaries } from './costumes.js';
 import { estimateBudget, type BudgetResult, type Excluded, type RateCard } from './estimate.js';
 
@@ -34,8 +35,16 @@ export interface StoredLook {
 export async function userBoundaries(
   tx: OrgTx, scriptId: string, scenes: readonly { id: string; fingerprint: string;
     slugFingerprint: string; slugOccurrence: number }[],
+  /**
+   * The already-read log, when the caller has one.
+   *
+   * Not an optimisation for its own sake: without it a budget request read the
+   * operation log three times and scanned every scene twice, and on a CI runner
+   * that was enough to time out an unrelated upload. See §9.
+   */
+  known?: readonly Operation[],
 ): Promise<UserBoundaries> {
-  const log = await readLog(tx, scriptId);
+  const log = known ?? await readLog(tx, scriptId);
   const splits = new Map<string, Set<string>>();
   const joins = new Map<string, Set<string>>();
   const undone = new Set(
@@ -137,9 +146,13 @@ export interface CostumeView extends Costume {
  */
 export async function budgetFor(
   tx: OrgTx, input: { scriptId: string; projectId: string },
-): Promise<{ costumes: CostumeView[]; budget: BudgetResult; rateCard: RateCard | null }> {
-  const { scenes } = await loadBreakdown(tx, input.scriptId);
-  const spans = deriveCostumes(scenes, await userBoundaries(tx, input.scriptId, scenes));
+): Promise<{
+  costumes: CostumeView[]; budget: BudgetResult; rateCard: RateCard | null;
+  /** The breakdown this was computed from, so the caller need not reload it. */
+  scenes: Awaited<ReturnType<typeof loadBreakdown>>['scenes'];
+}> {
+  const { scenes, log } = await loadBreakdown(tx, input.scriptId);
+  const spans = deriveCostumes(scenes, await userBoundaries(tx, input.scriptId, scenes, log));
   const looks = new Map((await storedLooks(tx, input.scriptId)).map((l) => [l.costumeKey, l]));
   const rateCard = await currentRateCard(tx, input.projectId);
 
@@ -179,5 +192,7 @@ export async function budgetFor(
     });
   }
 
-  return { costumes: views, budget: estimateBudget(costable, rateCard, excluded), rateCard };
+  return {
+    costumes: views, budget: estimateBudget(costable, rateCard, excluded), rateCard, scenes,
+  };
 }
