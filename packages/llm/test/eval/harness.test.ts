@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkContent } from '../../src/content-validity.js';
 import { checkLook } from '../../src/content-validity.js';
+import { usableChanges } from '../../src/span-split.js';
 import { MAX_OUTFIT_ITEMS } from '../../src/look.js';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
@@ -1310,5 +1311,56 @@ describe('an entry is one garment', () => {
   it('a joined entry hides a duplicate, which is why it is checked first', () => {
     const result = look(['t-shirt (solid color)', 'casual unbuttoned shirt over t-shirt']);
     expect(result.violations.map((v) => v.code)).toContain('outfit_joined_items');
+  });
+});
+
+/**
+ * A SPLIT ANSWER IS A JUDGEMENT ABOUT A CANDIDATE WE SUPPLIED.
+ *
+ * An answer outside the range it was given is not a judgement about that range,
+ * so it is dropped and counted. Honouring one silently would let the model
+ * invent a span after all — the exact shape this closed question exists to
+ * prevent.
+ */
+describe('span split answers are validated against the span', () => {
+  it('keeps changes inside the range, in order', () => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 7, reason: 'wakes' }, { atScene: 3, reason: 'changes' }] },
+      10,
+    );
+    expect(kept.map((c) => c.atScene)).toEqual([3, 7]);
+    expect(dropped).toBe(0);
+  });
+
+  it('drops a boundary past the end of the span', () => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 99, reason: 'invented' }] }, 10,
+    );
+    expect(kept).toEqual([]);
+    expect(dropped).toBe(1);
+  });
+
+  // Position 1 is where the span starts. A "change" there is not a change.
+  it('drops a boundary at position 1', () => {
+    const { dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 1, reason: 'start' }] }, 10,
+    );
+    expect(dropped).toBe(1);
+  });
+
+  it('drops duplicates', () => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 4, reason: 'a' }, { atScene: 4, reason: 'b' }] }, 10,
+    );
+    expect(kept).toHaveLength(1);
+    expect(dropped).toBe(1);
+  });
+
+  it('ignores changes entirely when the answer is ONE OUTFIT', () => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: true, changes: [{ atScene: 4, reason: 'contradicts itself' }] }, 10,
+    );
+    expect(kept).toEqual([]);
+    expect(dropped).toBe(1);
   });
 });

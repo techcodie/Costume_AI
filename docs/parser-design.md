@@ -803,6 +803,58 @@ proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
 `architecture.md` §4.3.
 
+### A score that answers a different question than its name suggests
+
+More evidence made an answer worse, and the obvious reading of that is wrong.
+
+**The measurement.** The per-scene cap on look extraction was raised from 1200
+to 3000 characters, cutting dropped text from 39,316 to 10,873. On the longest
+span — one character across 26 scenes — the result went backwards:
+
+| | cap 1200 | cap 3000 |
+|---|---|---|
+| confidence | 0.35 | **0.18** |
+| items | 8 | **10** (the ceiling) |
+| character of the items | specific | hedged — `jacket or outer layer (if worn for scenes outside)`, `scarf or headwear (if mentioned in any scene)` |
+
+**The wrong conclusion is "more context is worse".** It is not. More context
+exposed that the QUESTION was wrong. The model's own note gave it away: *"a man
+in a shirt and boxer shorts, transitioning to sleepwear as the scenes
+progress"*. That span contains a costume CHANGE. It was asked to describe one
+outfit across scenes that hold more than one, and with thin evidence it could
+answer thinly; with full evidence it could see the contradiction and had
+nowhere to put it, so it padded to the cap with conditionals.
+
+**The hazard, stated generally:**
+
+> `confidence` was read as a description-quality score — "how well did I answer"
+> — for two whole runs. It is not. It is the model's report on how well the
+> QUESTION fits the material it was given. Those coincide only while the
+> premise is sound, and they diverge exactly when something is wrong, which is
+> the moment the number matters.
+
+This is the denominator hazard (§4) in another costume. A rate without its
+denominator and a score without its question are the same defect: a number
+whose meaning is carried outside the number, in a name, and the name is wrong.
+
+**What to do about it.** Two things, and the first is cheap:
+
+1. **Say what a score is a score OF, at the point it is stored.** Not in a
+   variable name. `confidence` here means *how well one-outfit fits these
+   scenes*, and once that is written down, 0.18 across 26 scenes reads as "your
+   span is wrong" rather than "the model was vague".
+2. **Then use it as a CONTROL SIGNAL rather than a label.** A low score is an
+   instruction to ask a different question, not a caveat to display. The fix
+   that followed this entry does exactly that: low confidence triggers a second,
+   closed question — *is this one outfit or more, and where does it change* —
+   on three spans rather than thirty-five.
+
+**And the discipline that nearly went wrong here.** The instinct on seeing the
+regression was to revert the cap. That would have changed two things at once —
+the cap and the span defect it revealed — and produced another uninterpretable
+result, the same failure as the three prompt rewrites recorded above. The cap
+stays at 3000 until spans are coherent; if it still hurts then, it reverts then.
+
 ### Two errors of opposite sign can make a wrong number look right
 
 The most dangerous result this project has produced, because nothing about it

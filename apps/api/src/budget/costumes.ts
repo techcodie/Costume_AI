@@ -65,6 +65,14 @@ import type { SceneDto } from '../scene-dto.js';
 export const COSTUME_RULES = [
   'costume.split.wardrobe_line.v1',
   'costume.split.time_break.v1',
+  /**
+   * A boundary the MODEL judged, on a span it reported as ill-fitting.
+   *
+   * Distinct from the two deterministic rules on purpose: this one is an
+   * opinion about a candidate we supplied, not a fact read off the page, and a
+   * director looking at the span is entitled to know which it was.
+   */
+  'costume.split.model_judged.v1',
   'costume.continuity.v1',
 ] as const;
 export type CostumeRule = (typeof COSTUME_RULES)[number];

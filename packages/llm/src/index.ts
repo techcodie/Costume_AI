@@ -7,3 +7,4 @@ export * from './content-validity.js';
 export * from './local-dir.js';
 export * from './estimate.js';
 export * from './look.js';
+export * from './span-split.js';
