@@ -990,6 +990,28 @@ threshold — all of them need the repeat count stated alongside the number.
 `gpt-4.1-nano` remains the option when reproducibility matters more than cost,
 and choosing it is a legitimate reason to spend more.
 
+**Second instance, and it was on a panel: A REFUSAL IS ALSO A DRAW.** Four
+costume looks out of 35 were refused by the content validator and shown as
+`4 not costed`. Re-asked — same prompt, same span, same model, no code
+change — **all four came back compliant**. The panel had been reporting a
+sampling outcome as a property of the material.
+
+The check that separates the two explanations is worth copying, because "the
+model answered differently" and "the rule changed underneath us" produce the
+same screen:
+
+> Run the CURRENT validator over the SUPERSEDED answers. If it still refuses
+> them, the ANSWER changed. If it accepts them, the RULE changed and the
+> refusals were never real.
+
+Run here, it was four of five still refused — the answers changed — and the
+fifth accepted, which is the parenthetical-stripping fix in the entry above,
+visible as its own artefact. Both facts came out of one query.
+
+The consequence for the UI is that a refusal count is not a stable number to
+put in front of a director. `Re-ask` is the cheapest response to one — four
+calls, $0.0005 — and it is a better first move than reading the screenplay.
+
 ### A POLICY BAKED INTO A DETECTOR STOPS IT DETECTING
 
 Two instances now, in unrelated parts of the system, so it is a pattern rather
@@ -1228,6 +1250,28 @@ comparison is rearranging the error.
   both reduced to `color)` and it rejected a perfectly good answer that had
   already been paid for. Parentheticals are stripped now. A validator that
   throws away good runs is one somebody switches off.
+
+### A REJECTED APPROACH THAT SURVIVES AS A FALLBACK
+
+The per-scene garment union was removed as the primary unit for producing an
+outfit — it made an eighteen-item "outfit" out of a 29-scene span, and the entry
+above records why. It **remained as the no-look fallback**: a costume with no
+look was costed on the union instead.
+
+A fallback runs precisely when the main path failed, so a rejected method hides
+in the one place least likely to be inspected. Nobody demonstrating the feature
+takes the degraded branch; nobody reviewing the diff reads the `else`; and the
+output it produces is a number, not an error, so nothing announces it. Here it
+was worse than dormant — the branch it sat behind was the COMMON one, because
+most costumes have no look until somebody pays for one.
+
+**When an approach is rejected, delete it everywhere, including the degraded
+path.** If the fallback is worth keeping, then the approach was not rejected and
+the entry above is wrong; both cannot be true at once.
+
+The replacement is not a better fallback. It is `[]`, which makes the costume
+`not_described` and takes it out of the total by name — see the UNKNOWN-is-never-
+zero entry, which is the same rule seen from the other side.
 
 ## 10. Eighths: the formula, written down once
 

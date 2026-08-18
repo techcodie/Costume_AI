@@ -47,8 +47,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUITES: { dir: string; expected: number }[] = [
   { dir: 'packages/screenplay-parser', expected: 186 },
   { dir: 'packages/llm', expected: 122 },
-  { dir: 'packages/db', expected: 115 },
-  { dir: 'apps/api', expected: 125 },
+  { dir: 'packages/db', expected: 118 },
+  { dir: 'apps/api', expected: 130 },
 ];
 
 const ESC = String.fromCharCode(27);

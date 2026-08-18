@@ -162,14 +162,32 @@ export async function runLooks(
     } | null;
 
     let status: 'ok' | 'failed' | 'invalid' = 'ok';
+    /*
+     * The refusal and its reason are written together.
+     *
+     * They used to live only in the HTTP response of the run that produced
+     * them, so a refused look reached the panel as a bare "refused" — which
+     * reads as a defect in the SCRIPT. Every refusal seen so far is a defect in
+     * OUR output, and telling a director otherwise sends them to read a
+     * screenplay for a problem that is not in it.
+     */
+    let violations: { code: string; field: string; detail: string }[] = [];
     if (result.providerError !== undefined || look === null) {
       status = 'failed';
       run.failed += 1;
+      violations = [{
+        code: 'provider_failed',
+        field: '',
+        detail: result.providerError ?? 'the provider returned no answer',
+      }];
     } else {
       const check = checkLook(look, { maxItems: MAX_OUTFIT_ITEMS });
       if (!check.ok) {
         status = 'invalid';
         run.invalid += 1;
+        violations = check.violations.map((v) => ({
+          code: v.code, field: v.field, detail: v.detail,
+        }));
         for (const v of check.violations) {
           run.violations.push({ costumeKey: costume.id, code: v.code, detail: v.detail });
         }
@@ -187,6 +205,7 @@ export async function runLooks(
       costUsd: result.costUsd,
       truncatedChars,
       status,
+      violations,
     });
   }
 
@@ -201,6 +220,7 @@ async function writeLook(
     items: unknown[]; notes: string | null; confidence: number | null;
     inputTokens: number; outputTokens: number; costUsd: number | null;
     truncatedChars: number; status: 'ok' | 'failed' | 'invalid';
+    violations: { code: string; field: string; detail: string }[];
   },
 ): Promise<void> {
   // Supersede rather than delete. One current row per costume is a unique
@@ -213,12 +233,12 @@ async function writeLook(
     insert into costume_looks (
       org_id, script_id, costume_key, "character", scene_keys, items, notes, confidence,
       provider, model, prompt_version, input_tokens, output_tokens, cost_usd,
-      truncated_chars, status
+      truncated_chars, status, violations
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
       ${tx.array(costume.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
       ${row.confidence}, 'openai', ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
-      ${row.truncatedChars}, ${row.status}
+      ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)}
     )`;
 }

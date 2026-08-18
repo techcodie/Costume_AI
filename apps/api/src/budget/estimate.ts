@@ -109,6 +109,21 @@ export interface NotCosted {
     | 'look_invalid'
     /** The provider failed on this one. */
     | 'look_failed';
+  /**
+   * WHAT WAS WRONG, in the words of whatever refused it.
+   *
+   * A count of refusals is not a reason, and "refused" on its own reads as a
+   * defect in the SCRIPT. Every refusal seen so far is a defect in OUR output —
+   * a model told to give one garment per entry returning `shirt over t-shirt` —
+   * and a director shown it as theirs will search a screenplay for a problem
+   * that is not in it.
+   *
+   * Null where there is genuinely nothing to say: `not_described` means nobody
+   * has asked yet, which the reason already states. Null on a refusal means the
+   * refusal predates the column that records reasons — stated as that, never
+   * back-filled with the current validator's opinion of an old answer.
+   */
+  detail: string | null;
 }
 
 /** @deprecated Kept as an alias while callers migrate. */
@@ -216,6 +231,7 @@ export function estimateBudget(
       character: c.character,
       sceneCount: c.sceneKeys.length,
       reason: 'not_described',
+      detail: null,
     });
     return false;
   });

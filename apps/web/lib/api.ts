@@ -286,6 +286,12 @@ export type BudgetResponse = {
       notCosted: {
         costumeId: string; character: string; sceneCount: number;
         reason: 'not_described' | 'look_invalid' | 'look_failed';
+        /**
+         * What was wrong, in the refusing code's own words. Null when there is
+         * nothing to say — `not_described` needs no elaboration, and a refusal
+         * predating the stored reason says so rather than guessing one.
+         */
+        detail: string | null;
       }[];
       /** How many costumes the total actually covers. */
       costumesCosted: number;

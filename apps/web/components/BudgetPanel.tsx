@@ -139,15 +139,23 @@ export function BudgetPanel({
    * confidence is a judgement call, a missing outfit is a missing outfit.
    */
   const worklist = useMemo(() => {
-    const uncosted = data.budget.status === 'ok'
-      ? new Set(data.budget.notCosted.map((n) => n.costumeId))
-      : new Set<string>();
+    /*
+     * Keyed by REASON, not by a boolean. "not costed — no outfit yet" printed
+     * against a costume whose outfit was REFUSED is a false statement about the
+     * one thing this list exists to make actionable: the two need different
+     * work, and one of them is our bug rather than the script's silence.
+     */
+    const uncosted = new Map(
+      data.budget.status === 'ok'
+        ? data.budget.notCosted.map((n) => [n.costumeId, n.reason] as const)
+        : [],
+    );
     const rank = (c: CostumeView): number => (uncosted.has(c.id) ? -1 : (c.confidence ?? 1));
     return [...data.costumes]
       .filter((c) => uncosted.has(c.id) || c.confidence !== null)
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 8)
-      .map((c) => ({ costume: c, uncosted: uncosted.has(c.id) }));
+      .map((c) => ({ costume: c, uncostedReason: uncosted.get(c.id) ?? null }));
   }, [data.costumes, data.budget]);
 
   if (data.budget.status === 'cannot_estimate') {
@@ -179,6 +187,22 @@ export function BudgetPanel({
   const budget = data.budget;
   const currency = budget.currency;
   const slices = byCategory(budget);
+  /*
+   * NOTHING COSTED IS NOT ₹0, AND THE HEADLINE IS WHERE THAT GETS READ.
+   *
+   * The arithmetic is right — no costable costume, no lines, sum zero — and the
+   * coverage line underneath already said "across 0 costumes — 55 not costed".
+   * It still rendered ₹0 in the largest type on the page, which is the one
+   * thing on the panel a producer reads without reading. A correct zero beside
+   * a correct caption is still a screen whose loudest statement is false.
+   *
+   * This is the same rule as an unknown model's cost, an unset rate card, and
+   * an undescribed costume: UNKNOWN IS NEVER ZERO, including when the zero is
+   * arithmetically correct. Every figure derived from the total goes with it —
+   * a "remaining" equal to the whole budget says nothing has been committed,
+   * when what is true is that nothing has been estimated.
+   */
+  const nothingCosted = budget.costumesCosted === 0;
 
   return (
     <section className="budget" data-testid="budget-panel">
@@ -187,7 +211,11 @@ export function BudgetPanel({
       <div className="budget__totals">
         <div className="budget__figure">
           <dt>Estimated wardrobe</dt>
-          <dd data-testid="budget-total">{money(budget.total, currency)}</dd>
+          <dd data-testid="budget-total" data-nothing-costed={nothingCosted ? 'true' : 'false'}>
+            {nothingCosted
+              ? <span className="budget__nothing">NOTHING COSTED YET</span>
+              : money(budget.total, currency)}
+          </dd>
           {/*
             WHAT THE TOTAL COVERS, beside the total itself rather than below
             the fold. An undescribed costume is not a free costume, and a
@@ -203,26 +231,38 @@ export function BudgetPanel({
             ) : null}
           </dd>
         </div>
-        <div className="budget__figure is-minor">
-          <dt>Subtotal</dt>
-          <dd data-testid="budget-subtotal">{money(budget.subtotal, currency)}</dd>
-        </div>
-        <div className="budget__figure is-minor">
-          <dt>Buffer</dt>
-          <dd data-testid="budget-buffer">{money(budget.buffer, currency)}</dd>
-        </div>
+        {/*
+          The derived figures go with the total. A subtotal, a buffer and a
+          "remaining" of the whole budget are all zero-or-full for the same
+          reason — nothing was costed — and printing them makes four statements
+          out of one absence.
+        */}
+        {nothingCosted ? null : (
+          <>
+            <div className="budget__figure is-minor">
+              <dt>Subtotal</dt>
+              <dd data-testid="budget-subtotal">{money(budget.subtotal, currency)}</dd>
+            </div>
+            <div className="budget__figure is-minor">
+              <dt>Buffer</dt>
+              <dd data-testid="budget-buffer">{money(budget.buffer, currency)}</dd>
+            </div>
+          </>
+        )}
         {budget.totalBudget !== null ? (
           <>
             <div className="budget__figure is-minor">
               <dt>Wardrobe budget</dt>
               <dd>{money(budget.totalBudget, currency)}</dd>
             </div>
-            <div className="budget__figure is-minor">
-              <dt>Remaining</dt>
-              <dd data-testid="budget-remaining">
-                {budget.remaining === null ? '—' : money(budget.remaining, currency)}
-              </dd>
-            </div>
+            {nothingCosted ? null : (
+              <div className="budget__figure is-minor">
+                <dt>Remaining</dt>
+                <dd data-testid="budget-remaining">
+                  {budget.remaining === null ? '—' : money(budget.remaining, currency)}
+                </dd>
+              </div>
+            )}
           </>
         ) : null}
         <span className="budget__version">
@@ -242,7 +282,8 @@ export function BudgetPanel({
         ) : null}
       </div>
 
-      <Donut slices={slices} />
+      {/* An empty ring labelled "buffer 0%" is a chart of nothing. */}
+      {nothingCosted ? null : <Donut slices={slices} />}
 
       {/*
         Costumes NOT in the total, counted. A total that quietly covers fewer
@@ -260,8 +301,8 @@ export function BudgetPanel({
           <p>
             <b>{budget.notCosted.length}</b> costume
             {budget.notCosted.length === 1 ? ' is' : 's are'} not in this total. They are not
-            free — they are undescribed, and a figure that leaves them out silently would
-            read as complete.
+            free — nobody has a costable outfit for them yet, and a figure that left them
+            out silently would read as complete.
           </p>
           <ul>
             {budget.notCosted.map((n) => (
@@ -272,9 +313,21 @@ export function BudgetPanel({
                 </span>
                 <span className="budget__uncosted-reason" data-reason={n.reason}>
                   {n.reason === 'not_described' ? 'no outfit described yet'
-                    : n.reason === 'look_invalid' ? 'the outfit that came back was refused'
+                    : n.reason === 'look_invalid' ? 'we refused the outfit that came back'
                       : 'the model failed on this one'}
                 </span>
+                {/*
+                  THE REASON, NOT JUST THE COUNT.
+                  "Refused" alone reads as a fault in the SCRIPT, and a director
+                  will go and read the screenplay looking for one. Every refusal
+                  so far is a fault in OUR output, and the validator's own words
+                  say which — they name the offending string.
+                */}
+                {n.detail !== null ? (
+                  <span className="budget__uncosted-detail" data-testid="not-costed-detail">
+                    {n.detail}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -446,11 +499,24 @@ export function BudgetPanel({
                         contributes a twenty-sixth of itself to each; calling
                         that the scene's wardrobe cost is the per-scene
                         multiplication this whole model exists to avoid.
+
+                        AND NOT PRINTED AT ALL WHEN THE SPAN IS ONE. Dividing by
+                        one restates the total, so the row would carry the same
+                        figure twice under two different labels — which invites
+                        a reader to take them for two facts and add them. The
+                        word "allocated" does no work when there is nothing to
+                        allocate across.
                       */}
                       <p className="budget__allocation" data-testid="budget-allocation">
-                        Worn in {c.sceneCount} scene{c.sceneCount === 1 ? '' : 's'} —{' '}
-                        <b>{money(Math.floor(c.total / Math.max(1, c.sceneCount)), currency)}</b>{' '}
-                        allocated per scene. An allocation, not a per-scene cost.
+                        {c.sceneCount === 1 ? (
+                          <>Worn in 1 scene, so the whole estimate sits there. Nothing to allocate.</>
+                        ) : (
+                          <>
+                            Worn in {c.sceneCount} scenes —{' '}
+                            <b>{money(Math.floor(c.total / c.sceneCount), currency)}</b>{' '}
+                            allocated per scene. An allocation, not a per-scene cost.
+                          </>
+                        )}
                       </p>
                     </td>
                   </tr>
@@ -481,8 +547,17 @@ function BudgetHeader(): React.ReactElement {
   );
 }
 
+/** What a not-costed costume needs a person to do, in four words. */
+const UNCOSTED_WORDING: Record<string, string> = {
+  not_described: 'not costed — no outfit yet',
+  look_invalid: 'not costed — we refused the outfit',
+  look_failed: 'not costed — the model failed',
+};
+
 function Worklist(
-  { costumes }: { costumes: { costume: CostumeView; uncosted: boolean }[] },
+  { costumes }: {
+    costumes: { costume: CostumeView; uncostedReason: string | null }[];
+  },
 ): React.ReactElement | null {
   if (costumes.length === 0) return null;
   return (
@@ -494,17 +569,22 @@ function Worklist(
         estimate should be trusted least.
       </p>
       <ul>
-        {costumes.map(({ costume: c, uncosted }) => (
-          <li key={c.id} data-testid="worklist-item" data-uncosted={uncosted ? 'true' : 'false'}>
+        {costumes.map(({ costume: c, uncostedReason }) => (
+          <li
+            key={c.id}
+            data-testid="worklist-item"
+            data-uncosted={uncostedReason === null ? 'false' : 'true'}
+          >
             <span className="budget__conf" data-confidence={c.confidence}>
-              {uncosted ? '!' : c.confidence === null ? '—' : c.confidence.toFixed(2)}
+              {uncostedReason !== null ? '!' : c.confidence === null ? '—' : c.confidence.toFixed(2)}
             </span>
             <b>{c.character}</b>
             <span className="budget__worklist-scenes">
               {c.sceneKeys.length} scene{c.sceneKeys.length === 1 ? '' : 's'}
             </span>
             <span className="budget__worklist-items">
-              {uncosted ? 'not costed — no outfit yet'
+              {uncostedReason !== null
+                ? UNCOSTED_WORDING[uncostedReason] ?? 'not costed'
                 : `${c.garments.length} item${c.garments.length === 1 ? '' : 's'}`}
             </span>
           </li>

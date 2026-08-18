@@ -22,6 +22,31 @@ export interface StoredLook {
   confidence: number | null;
   status: 'ok' | 'failed' | 'invalid';
   truncatedChars: number;
+  /** Why it was refused, written at the same moment as the status. */
+  violations: { code: string; field: string; detail: string }[];
+}
+
+/**
+ * The refusal, in one sentence a costume director can act on.
+ *
+ * Deliberately the validator's own `detail` rather than a re-worded version of
+ * it: the validator names the offending string, and that string is the whole
+ * point — "\"shirt over t-shirt\" is two garments in one entry" tells somebody
+ * what happened, where "invalid outfit" tells them nothing and implies the
+ * script is at fault.
+ */
+export function refusalDetail(
+  look: Pick<StoredLook, 'status' | 'violations'>,
+): string | null {
+  const [first] = look.violations;
+  if (first === undefined) {
+    // An `invalid` row with no violations is one written before they were
+    // recorded. Say that; do not run today's validator over an old answer and
+    // present its verdict as the one that caused the refusal.
+    return look.status === 'ok' ? null : 'refused before the reason was recorded';
+  }
+  const rest = look.violations.length - 1;
+  return rest > 0 ? `${first.detail} (+${rest} more)` : first.detail;
 }
 
 /**
@@ -110,8 +135,10 @@ export async function storedLooks(tx: OrgTx, scriptId: string): Promise<StoredLo
     costume_key: string; character: string; scene_keys: string[];
     items: StoredLook['items']; notes: string | null; confidence: string | null;
     status: StoredLook['status']; truncated_chars: number;
+    violations: StoredLook['violations'] | null;
   }[]>`
-    select costume_key, "character", scene_keys, items, notes, confidence, status, truncated_chars
+    select costume_key, "character", scene_keys, items, notes, confidence, status,
+           truncated_chars, violations
     from costume_looks where script_id = ${scriptId}::uuid and is_current`;
   return rows.map((r) => ({
     costumeKey: r.costume_key,
@@ -122,6 +149,7 @@ export async function storedLooks(tx: OrgTx, scriptId: string): Promise<StoredLo
     confidence: r.confidence === null ? null : Number(r.confidence),
     status: r.status,
     truncatedChars: r.truncated_chars,
+    violations: r.violations ?? [],
   }));
 }
 
@@ -207,6 +235,7 @@ export async function budgetFor(
       character: v.character,
       sceneCount: v.sceneKeys.length,
       reason: v.look.status === 'invalid' ? 'look_invalid' : 'look_failed',
+      detail: refusalDetail(v.look),
     });
   }
 

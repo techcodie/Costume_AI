@@ -1053,6 +1053,12 @@ html, body {
   color: var(--ink-tertiary);
 }
 .budget__uncosted-count { color: var(--warn-ink); font-weight: 700; }
+/* Not a number, and deliberately not shaped like one — a zero in this slot is
+   the loudest false statement the panel can make. */
+.budget__nothing {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .5px;
+  color: var(--warn-ink);
+}
 .budget__uncosted {
   margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
   background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
@@ -1061,10 +1067,16 @@ html, body {
 .budget__uncosted p { margin: 0 0 var(--space-sm); font-size: var(--size-meta); color: var(--warn-ink); max-width: 68ch; }
 .budget__uncosted ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .budget__uncosted li {
-  display: flex; gap: var(--space-lg); align-items: baseline; font-size: var(--size-meta);
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: baseline;
+  font-size: var(--size-meta); padding-bottom: var(--space-sm);
 }
 .budget__uncosted-reason {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+}
+/* The refusal's own words, on their own line — a sentence does not belong in a
+   flex row of labels, and this one is the actionable part of the entry. */
+.budget__uncosted-detail {
+  flex-basis: 100%; font-size: var(--size-micro); color: var(--ink-body); max-width: 68ch;
 }
 /* An undescribed costume outranks a low-confidence one: certainly wrong, trivially fixable. */
 .budget__worklist li[data-uncosted="true"] { background: var(--warn-bg); }

@@ -909,6 +909,16 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
     return sum === null || c === null ? null : sum + Number(c);
   }, 0);
   const fake = providers.includes('fake');
+  /*
+   * ALL fake is a different fact from SOME fake.
+   *
+   * The fake provider charges nothing and there is nothing left to find out, so
+   * "cost unknown" beside it is false in the direction that matters: UNKNOWN
+   * means nobody looked, and it reads as broken rather than as free. Where the
+   * scenes are a MIX, the real ones did cost something we have no price for,
+   * and unknown is then the honest word.
+   */
+  const allFake = providers.length === 1 && fake;
 
   return (
     <div
@@ -925,7 +935,11 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
       <span>{providers.join(', ')} / {first.model}</span>
       <span>prompt <b>{prompts.join(', ')}</b></span>
       <span>parser <b>{parsers.join(', ')}</b></span>
-      <span>{cost === null ? 'cost unknown' : <>cost <b>${cost.toFixed(4)}</b></>}</span>
+      <span data-testid="metadata-cost">
+        {allFake ? 'no spend — the fake provider charges nothing and writes nothing'
+          : cost === null ? 'cost unknown'
+            : <>cost <b>${cost.toFixed(4)}</b></>}
+      </span>
       {prompts.length > 1 ? (
         <span className="meta-strip__stale" data-testid="metadata-stale-prompt">
           ⚠ mixed prompt versions

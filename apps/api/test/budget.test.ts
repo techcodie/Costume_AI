@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { deriveCostumes, type Garment } from '../src/budget/costumes.js';
 import { estimateBudget, type RateCard } from '../src/budget/estimate.js';
+import { refusalDetail } from '../src/budget/service.js';
 import type { BreakdownScene } from '../src/breakdown/types.js';
 import type { SceneDto } from '../src/scene-dto.js';
 
@@ -347,9 +348,64 @@ describe('a costume with no garments is NOT COSTED', () => {
 
   it('a refused look is named as refused, not as undescribed', () => {
     const result = estimateBudget(described, RATES, [
-      { costumeId: 'c:X:1', character: 'X', sceneCount: 3, reason: 'look_invalid' },
+      { costumeId: 'c:X:1', character: 'X', sceneCount: 3, reason: 'look_invalid', detail: null },
     ]);
     if (result.status !== 'ok') throw new Error('expected ok');
     expect(result.notCosted.map((n) => n.reason)).toEqual(['look_invalid']);
+  });
+
+  /*
+   * "Nobody has asked yet" is the whole reason, so there is nothing to add. A
+   * detail invented here would be filler occupying the slot where a real
+   * refusal's words belong.
+   */
+  it('an undescribed costume carries no detail — the reason IS the detail', () => {
+    const result = estimateBudget(undescribed, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.notCosted[0]?.detail).toBeNull();
+  });
+});
+
+/**
+ * A REFUSAL HAS TO SAY WHOSE FAULT IT IS.
+ *
+ * "The outfit that came back was refused" reads as a defect in the SCRIPT, and
+ * a costume director will go and read the screenplay looking for one. Every
+ * refusal observed so far is a defect in OUR output — a model told to give one
+ * garment per entry returning "shirt over t-shirt" — and the validator already
+ * names the offending string. Passing that through is the fix.
+ */
+describe('the refusal carries the validator\'s own words', () => {
+  const v = (code: string, detail: string) => ({ code, field: 'items[0]', detail });
+
+  it('surfaces the violation detail, not a re-worded summary', () => {
+    expect(refusalDetail({
+      status: 'invalid',
+      violations: [v('outfit_joined_items', '"shirt over t-shirt" is two garments in one entry')],
+    })).toBe('"shirt over t-shirt" is two garments in one entry');
+  });
+
+  it('counts the rest rather than dropping them silently', () => {
+    expect(refusalDetail({
+      status: 'invalid',
+      violations: [v('a', 'first'), v('b', 'second'), v('c', 'third')],
+    })).toBe('first (+2 more)');
+  });
+
+  /*
+   * THE ROW THAT PREDATES THE COLUMN.
+   *
+   * The items are still on it and `checkLook` is deterministic, so today's
+   * validator COULD be run over an old answer — and would then show its own
+   * verdict beside a status written by a different version of itself, with
+   * nothing on screen to say which. It says what it knows instead.
+   */
+  it('says the reason is missing rather than reconstructing one', () => {
+    expect(refusalDetail({ status: 'invalid', violations: [] }))
+      .toBe('refused before the reason was recorded');
+  });
+
+  it('has nothing to say about a look that was accepted', () => {
+    expect(refusalDetail({ status: 'ok', violations: [] })).toBeNull();
   });
 });

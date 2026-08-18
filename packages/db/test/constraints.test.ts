@@ -439,6 +439,32 @@ describe('costume_looks: one outfit per span', () => {
       'costume_looks_truncated_non_negative', look({ truncated_chars: -1 }),
     );
   });
+
+  /*
+   * A REFUSAL WITHOUT ITS REASON IS A COUNT, NOT AN ANSWER.
+   *
+   * Same jsonb_typeof-first shape as `items`: an object here would satisfy a
+   * naive `violations ? 0` test and then break every reader expecting a list.
+   */
+  it('rejects violations that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_violations_is_array',
+      look({ violations: sql.json({ code: 'outfit_joined_items' } as never) }),
+    );
+  });
+
+  it('defaults to an empty array, so a reader never meets NULL', async () => {
+    n += 1;
+    const key = `c:WYN:default:${n}`;
+    await sql`insert into costume_looks ${sql({
+      org_id: ORG, script_id: scriptId, costume_key: key, character: 'WYN',
+      scene_keys: sql.array(['s1']), items: sql.json([] as never), provider: 'openai',
+      model: 'gpt-5-nano', prompt_version: 'look-v1',
+    } as never)}`;
+    const [row] = await sql<{ violations: unknown[] }[]>`
+      select violations from costume_looks where costume_key = ${key}`;
+    expect(row?.violations).toEqual([]);
+  });
 });
 
 describe('org scoping is not a CHECK, and that is why it has no hole', () => {
@@ -511,6 +537,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['breakdown_operations', 'kind', 'breakdown_operations_kind_valid'],
     ['breakdown_operations', 'body', 'breakdown_operations_body_is_object'],
     ['breakdown_operations', 'seq', 'breakdown_operations_seq_positive'],
+    ['costume_looks', 'violations', 'costume_looks_violations_is_array'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -538,6 +565,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_looks_items_is_array',
       'costume_looks_status_valid',
       'costume_looks_truncated_non_negative',
+      'costume_looks_violations_is_array',
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',
