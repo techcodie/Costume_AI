@@ -380,14 +380,14 @@ describe('the refusal carries the validator\'s own words', () => {
 
   it('surfaces the violation detail, not a re-worded summary', () => {
     expect(refusalDetail({
-      status: 'invalid',
+      status: 'invalid', draws: 1, refusedDraws: 0,
       violations: [v('outfit_joined_items', '"shirt over t-shirt" is two garments in one entry')],
     })).toBe('"shirt over t-shirt" is two garments in one entry');
   });
 
   it('counts the rest rather than dropping them silently', () => {
     expect(refusalDetail({
-      status: 'invalid',
+      status: 'invalid', draws: 1, refusedDraws: 0,
       violations: [v('a', 'first'), v('b', 'second'), v('c', 'third')],
     })).toBe('first (+2 more)');
   });
@@ -401,11 +401,111 @@ describe('the refusal carries the validator\'s own words', () => {
    * nothing on screen to say which. It says what it knows instead.
    */
   it('says the reason is missing rather than reconstructing one', () => {
-    expect(refusalDetail({ status: 'invalid', violations: [] }))
+    expect(refusalDetail({ status: 'invalid', violations: [], draws: 1, refusedDraws: 0 }))
       .toBe('refused before the reason was recorded');
   });
 
   it('has nothing to say about a look that was accepted', () => {
-    expect(refusalDetail({ status: 'ok', violations: [] })).toBeNull();
+    expect(refusalDetail({ status: 'ok', violations: [], draws: 1, refusedDraws: 0 })).toBeNull();
+  });
+
+  /*
+   * THE DENOMINATOR IS THE POINT.
+   *
+   * "refused 3 of 3" says there is something in this span the validator will
+   * not accept — a finding about the script. "refused 1 of 3" says the model
+   * wobbled and the script is blameless. Without the count both read as the
+   * first, which is the reading that sends somebody to the screenplay.
+   */
+  it('says how many draws were refused, out of how many', () => {
+    expect(refusalDetail({
+      status: 'invalid', draws: 3, refusedDraws: 3,
+      violations: [v('outfit_joined_items', 'two garments in one entry')],
+    })).toBe('refused 3 of 3 — two garments in one entry');
+  });
+
+  it('a row that predates the counting says nothing about draws', () => {
+    expect(refusalDetail({
+      status: 'invalid', draws: 1, refusedDraws: 0,
+      violations: [v('outfit_joined_items', 'two garments in one entry')],
+    })).toBe('two garments in one entry');
+  });
+});
+
+/**
+ * A CONDITIONAL GARMENT IS NOT A GARMENT.
+ *
+ * `jacket (if worn for scenes outside)` is not something a production buys.
+ * Costing it identically to a garment the script names is the same error as
+ * costing an undescribed costume at zero, in the other direction: one turns an
+ * unknown into a free thing, this one turns an unknown into a purchase.
+ */
+describe('contingent garments leave the committed total', () => {
+  const mixed = deriveCostumes([
+    scene({
+      id: 's1',
+      cues: ['WYN'],
+      garments: [
+        g('WYN', 'wool coat'),
+        { ...g('WYN', 'hat (if specified in any scene)'), contingent: true },
+      ],
+    }),
+  ]);
+
+  it('the total covers the committed garment only', () => {
+    const result = estimateBudget(mixed, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    const only = estimateBudget(
+      deriveCostumes([scene({ id: 's1', cues: ['WYN'], garments: [g('WYN', 'wool coat')] })]),
+      RATES,
+    );
+    if (only.status !== 'ok') throw new Error('expected ok');
+    expect(result.total).toBe(only.total);
+    expect(result.costumes[0]?.garmentCount).toBe(1);
+  });
+
+  // Not dropped. A director needs the bill if every "if worn" turns out to be.
+  it('the conditional one is costed, and reported separately', () => {
+    const result = estimateBudget(mixed, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.contingent.garments).toBe(1);
+    expect(result.contingent.total).toBeGreaterThan(0);
+    expect(result.contingent.total).toBe(result.costumes[0]?.contingent.total);
+  });
+
+  it('the allocation follows the committed total, not the possible one', () => {
+    const result = estimateBudget(mixed, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.perScene.reduce((s, p) => s + p.amount, 0)).toBe(result.total);
+  });
+
+  /*
+   * THE HOLE THIS FEATURE OPENED, CLOSED IN THE SAME COMMIT.
+   *
+   * A costume whose every garment is conditional still HAS garments, so it
+   * passed the not-described test, costed to zero, and sat in the total
+   * contributing nothing — which reads as free. Exactly the bug the
+   * `not_described` case exists to prevent, arrived by a new route.
+   */
+  it('a costume made entirely of conditionals is NOT COSTED, not costed at zero', () => {
+    const allMaybe = deriveCostumes([
+      scene({
+        id: 's1',
+        cues: ['COLM'],
+        garments: [{ ...g('COLM', 'coat (if worn outside)'), contingent: true }],
+      }),
+    ]);
+    const result = estimateBudget(allMaybe, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.costumesCosted).toBe(0);
+    expect(result.notCosted[0]?.reason).toBe('all_contingent');
+    expect(result.notCosted[0]?.detail).not.toBeNull();
+  });
+
+  it('and is distinguished from one nobody has described at all', () => {
+    const undescribed = deriveCostumes([scene({ id: 's9', cues: ['COLM'], garments: [] })]);
+    const result = estimateBudget(undescribed, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.notCosted[0]?.reason).toBe('not_described');
   });
 });

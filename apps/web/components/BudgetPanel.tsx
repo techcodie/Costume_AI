@@ -29,7 +29,7 @@
  * $250" — is a model producing a currency figure, which is the single thing
  * this feature forbids. It is not built and should not be.
  */
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
@@ -247,6 +247,25 @@ export function BudgetPanel({
               <dt>Buffer</dt>
               <dd data-testid="budget-buffer">{money(budget.buffer, currency)}</dd>
             </div>
+            {/*
+              A CONDITIONAL GARMENT IS NOT A GARMENT, so it is not in the total
+              — and it is not nothing either, so it is not hidden. Two figures
+              side by side: what the production is committed to, and what it
+              becomes if every "if worn" turns out to be worn. A single blended
+              number would be neither, and a producer could not check it.
+            */}
+            {budget.contingent.garments > 0 ? (
+              <div className="budget__figure is-minor is-contingent">
+                <dt>If also needed</dt>
+                <dd data-testid="budget-contingent">
+                  + {money(budget.contingent.total, currency)}
+                </dd>
+                <dd className="budget__coverage">
+                  {budget.contingent.garments} conditional garment
+                  {budget.contingent.garments === 1 ? '' : 's'}
+                </dd>
+              </div>
+            ) : null}
           </>
         )}
         {budget.totalBudget !== null ? (
@@ -314,7 +333,8 @@ export function BudgetPanel({
                 <span className="budget__uncosted-reason" data-reason={n.reason}>
                   {n.reason === 'not_described' ? 'no outfit described yet'
                     : n.reason === 'look_invalid' ? 'we refused the outfit that came back'
-                      : 'the model failed on this one'}
+                      : n.reason === 'all_contingent' ? 'every garment listed is conditional'
+                        : 'the model failed on this one'}
                 </span>
                 {/*
                   THE REASON, NOT JUST THE COUNT.
@@ -394,9 +414,35 @@ export function BudgetPanel({
             const isOpen = open === c.costumeId;
             const view = data.costumes.find((v) => v.id === c.costumeId);
             return (
-              <>
-                <tr key={c.costumeId} data-testid="budget-row">
-                  <td>{c.character}</td>
+              /*
+                KEYED ON THE FRAGMENT, not on the first row inside it. A costume
+                renders up to three sibling rows — the row, its split list, its
+                lines — and React needs one key for the group. Keying the <tr>
+                instead left the fragment unkeyed and React warned on every
+                render, which is the sort of warning that is still there in six
+                months because it broke nothing visible.
+              */
+              <Fragment key={c.costumeId}>
+                <tr data-testid="budget-row">
+                  <td>
+                    {c.character}
+                    {/*
+                      ACCEPTED, BUT NOT EVERY TIME. The model cannot take
+                      temperature 0, so a look is a draw — and a costume the
+                      validator refused on one draw and accepted on another is
+                      not the same as one that came back clean. It is not a
+                      refusal either, so it stays in the total and says so here.
+                    */}
+                    {view?.unstable != null ? (
+                      <span
+                        className="budget__unstable"
+                        data-testid="costume-unstable"
+                        title="The model was asked more than once. The figure comes from a draw the validator accepted."
+                      >
+                        refused {view.unstable.refusedDraws} of {view.unstable.draws}
+                      </span>
+                    ) : null}
+                  </td>
                   <td>{c.sceneCount}</td>
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{money(c.total, currency)}</td>
@@ -492,6 +538,20 @@ export function BudgetPanel({
                             <td>total</td><td /><td /><td /><td />
                             <td className="is-num">{money(c.total, currency)}</td>
                           </tr>
+                          {/*
+                            Below the total, and outside it. A conditional
+                            garment sits under the line a reader has just added
+                            up, because putting it above would make the sum
+                            wrong for whichever reading they took.
+                          */}
+                          {c.contingent.garments > 0 ? (
+                            <tr className="is-sum is-contingent">
+                              <td>if also needed</td>
+                              <td className="is-num">{c.contingent.garments}</td>
+                              <td /><td /><td />
+                              <td className="is-num">+ {money(c.contingent.total, currency)}</td>
+                            </tr>
+                          ) : null}
                         </tbody>
                       </table>
                       {/*
@@ -521,7 +581,7 @@ export function BudgetPanel({
                     </td>
                   </tr>
                 ) : null}
-              </>
+              </Fragment>
             );
           })}
         </tbody>
@@ -552,6 +612,7 @@ const UNCOSTED_WORDING: Record<string, string> = {
   not_described: 'not costed — no outfit yet',
   look_invalid: 'not costed — we refused the outfit',
   look_failed: 'not costed — the model failed',
+  all_contingent: 'not costed — every garment is conditional',
 };
 
 function Worklist(

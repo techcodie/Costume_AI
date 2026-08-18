@@ -1055,6 +1055,15 @@ html, body {
 .budget__uncosted-count { color: var(--warn-ink); font-weight: 700; }
 /* Not a number, and deliberately not shaped like one — a zero in this slot is
    the loudest false statement the panel can make. */
+.budget__unstable {
+  margin-left: var(--space-sm); padding: 1px 5px; border-radius: var(--radius-sharp);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  background: var(--warn-bg); color: var(--warn-ink);
+}
+/* Set apart from the committed figures, deliberately: it is an addition a
+   reader must not add up with the rest by eye. */
+.budget__figure.is-contingent dd { color: var(--ink-tertiary); }
+.budget__table tr.is-contingent td { color: var(--ink-tertiary); font-style: italic; }
 .budget__nothing {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .5px;
   color: var(--warn-ink);

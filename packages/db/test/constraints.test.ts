@@ -453,6 +453,29 @@ describe('costume_looks: one outfit per span', () => {
     );
   });
 
+  /*
+   * A PAIR THAT CANNOT BE READ IS WORSE THAN A WRONG NUMBER.
+   *
+   * "refused 4 of 3" is not a bad measurement, it is one nobody can interpret,
+   * and a panel showing it has no correct thing to say. The constraint is on
+   * the RELATION between the two columns, which is the only place it can be.
+   */
+  it('rejects more refusals than draws', async () => {
+    await expectCheckViolation(
+      'costume_looks_refused_draws_in_range', look({ draws: 3, refused_draws: 4 }),
+    );
+  });
+
+  it('rejects a negative refusal count', async () => {
+    await expectCheckViolation(
+      'costume_looks_refused_draws_in_range', look({ draws: 3, refused_draws: -1 }),
+    );
+  });
+
+  it('rejects an answer that was never asked for', async () => {
+    await expectCheckViolation('costume_looks_draws_positive', look({ draws: 0 }));
+  });
+
   it('defaults to an empty array, so a reader never meets NULL', async () => {
     n += 1;
     const key = `c:WYN:default:${n}`;
@@ -538,6 +561,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['breakdown_operations', 'body', 'breakdown_operations_body_is_object'],
     ['breakdown_operations', 'seq', 'breakdown_operations_seq_positive'],
     ['costume_looks', 'violations', 'costume_looks_violations_is_array'],
+    ['costume_looks', 'draws', 'costume_looks_draws_positive'],
+    ['costume_looks', 'refused_draws', 'costume_looks_refused_draws_in_range'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -566,6 +591,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_looks_status_valid',
       'costume_looks_truncated_non_negative',
       'costume_looks_violations_is_array',
+      'costume_looks_draws_positive',
+      'costume_looks_refused_draws_in_range',
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',

@@ -86,6 +86,16 @@ export interface Garment {
   item: string;
   complexity: 'simple' | 'standard' | 'complex' | 'specialist';
   sourcing: 'rent' | 'make' | 'either';
+  /**
+   * The model made this garment's EXISTENCE conditional — `if worn`, `optional`,
+   * `otherwise omit`. Not something a production buys, so not something the
+   * committed total may contain. Costed separately as a possible addition.
+   *
+   * Derived from the item text by `isContingent`, never asked for: a field the
+   * model fills is a field it fills inconsistently, and this one has to mean
+   * the same thing on every row for the arithmetic to hold.
+   */
+  contingent?: boolean;
 }
 
 export interface Costume {

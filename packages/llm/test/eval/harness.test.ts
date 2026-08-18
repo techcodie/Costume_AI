@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkContent } from '../../src/content-validity.js';
 import { checkLook } from '../../src/content-validity.js';
 import { usableChanges } from '../../src/span-split.js';
-import { MAX_OUTFIT_ITEMS } from '../../src/look.js';
+import { MAX_OUTFIT_ITEMS, isContingent } from '../../src/look.js';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
   assertScoredEqualsAttempted, formatRate, loadEvalSet, majorityClassExtractor, perClassMood,
@@ -1311,6 +1311,53 @@ describe('an entry is one garment', () => {
   it('a joined entry hides a duplicate, which is why it is checked first', () => {
     const result = look(['t-shirt (solid color)', 'casual unbuttoned shirt over t-shirt']);
     expect(result.violations.map((v) => v.code)).toContain('outfit_joined_items');
+  });
+});
+
+/**
+ * A CONDITIONAL GARMENT IS NOT A GARMENT.
+ *
+ * `jacket or outer layer (if worn for scenes outside)` is not something a
+ * production buys, and costing it identically to a garment the script names is
+ * the same error as costing an undescribed costume at zero — pointed the other
+ * way. One turns an unknown into a free thing; this turns an unknown into a
+ * committed one.
+ *
+ * The line that matters is EXISTENCE versus IDENTITY. "if worn" is a doubt
+ * about whether the thing gets bought. "watch or bracelet" is a doubt about
+ * which thing gets bought, and one of them does — so it is costed once, in
+ * full, like any other garment.
+ */
+describe('a conditional garment is separated from a committed one', () => {
+  it.each([
+    'jacket or outer layer (if worn for scenes outside)',
+    'hat (if specified in any scene; otherwise omit)',
+    'watch or wrist accessories (if worn)',
+    'pocket square (optional small accessory)',
+    'layered undershirt (if appears)',
+    'scarf (as needed)',
+  ])('treats "%s" as contingent', (item) => {
+    expect(isContingent(item)).toBe(true);
+  });
+
+  /*
+   * THE FALSE POSITIVES THAT WOULD COST MOST.
+   *
+   * On the real script 49 of 215 entries hedge in some way but only 11 make
+   * existence conditional. A rule that moved all 49 out of the committed total
+   * would understate the budget by more than this one corrects, and would say
+   * something false about 38 garments that are simply underspecified.
+   */
+  it.each([
+    'watch or bracelet as accessory',
+    'sleepwear / pajama shorts or pants',
+    'dress shirt (light color)',
+    'dark blazer or suit jacket',
+    'wool overcoat',
+    'boots with worn heels',
+    'shirt with a torn collar',
+  ])('treats "%s" as committed', (item) => {
+    expect(isContingent(item)).toBe(false);
   });
 });
 

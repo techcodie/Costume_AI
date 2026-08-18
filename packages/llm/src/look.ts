@@ -176,3 +176,45 @@ export function renderLook(input: LookInput): { text: string; truncatedChars: nu
     truncatedChars: truncated,
   };
 }
+
+/**
+ * IS THIS ITEM A GARMENT, OR A GARMENT THE MODEL IS NOT SURE ABOUT?
+ *
+ * ── WHY IT MATTERS ──
+ *
+ * `jacket or outer layer (if worn for scenes outside)` is not something a
+ * production buys. Costing it identically to a garment the script names is the
+ * same error as costing an undescribed costume at zero, pointed the other way:
+ * one turns an unknown into a free thing, this one turns an unknown into a
+ * committed thing. Both put a number on a screen that nothing supports.
+ *
+ * On the 112-scene script, 11 of 215 entries were conditional in this sense —
+ * about ₹51,300 before buffer, on a total of ₹9,94,175.
+ *
+ * ── WHAT COUNTS, AND WHAT DELIBERATELY DOES NOT ──
+ *
+ * CONDITIONAL: the model attaches a condition to the garment's EXISTENCE.
+ * `if worn`, `if specified`, `otherwise omit`, `optional`. The production may
+ * buy it or may not, and which is not yet known.
+ *
+ * NOT conditional: an ALTERNATIVE. `watch or bracelet as accessory` is one
+ * garment whose identity is unsettled, not a garment whose existence is. It is
+ * costed once, because one thing gets bought. Folding these in would move 49
+ * entries instead of 11 and would say something false about most of them.
+ *
+ * Nor is a parenthetical DESCRIPTION conditional: `dress shirt (light color)`
+ * is a garment with a note attached.
+ */
+const CONTINGENT =
+  /\b(?:if\s+(?:worn|specified|appears?|mentioned|any|it|they|the|in|for|needed|required)|otherwise\s+omit|optional|as\s+needed)\b/i;
+
+/**
+ * True when the model made this garment's existence conditional.
+ *
+ * Deterministic and cheap on purpose: the same rule has to run at costing time
+ * and in any report, and two spellings of it would drift the way two budget
+ * assemblers would.
+ */
+export function isContingent(item: string): boolean {
+  return CONTINGENT.test(item);
+}

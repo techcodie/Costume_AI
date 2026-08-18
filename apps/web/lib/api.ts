@@ -240,9 +240,16 @@ export interface AnalysisEstimate {
 export interface BudgetLine {
   label: string; garments: number; rate: number; amount: number;
 }
+/** Garments the model made conditional. Costed, and NOT in `total`. */
+export interface Contingent {
+  garments: number; subtotal: number; buffer: number; total: number;
+}
 export interface CostumeEstimate {
-  costumeId: string; character: string; sceneCount: number; garmentCount: number;
+  costumeId: string; character: string; sceneCount: number;
+  /** COMMITTED garments. The conditional ones are counted in `contingent`. */
+  garmentCount: number;
   lines: BudgetLine[]; subtotal: number; buffer: number; total: number;
+  contingent: Contingent;
 }
 export interface CostumeView {
   id: string; character: string; sceneKeys: string[]; sceneCount: number;
@@ -251,7 +258,17 @@ export interface CostumeView {
   /** The previous costume for the same character, when there is one. */
   joinableWith: string | null;
   startedBy: string; source: 'derived' | 'user';
-  garments: { character: string; item: string; complexity: string; sourcing: string }[];
+  garments: {
+    character: string; item: string; complexity: string; sourcing: string;
+    /** The model made this garment's existence conditional. Not in the total. */
+    contingent?: boolean;
+  }[];
+  /**
+   * Accepted, but not on every draw. `refused 1 of 3` means the figure came
+   * from a different sample of the same question — worth showing, and not the
+   * same thing as a refusal.
+   */
+  unstable: { draws: number; refusedDraws: number } | null;
   /** How much the SCRIPT says. Low is the worklist, not a defect. */
   confidence: number | null;
   lookStatus: 'ok' | 'failed' | 'invalid' | null;
@@ -285,7 +302,7 @@ export type BudgetResponse = {
       /** Costumes NOT in the total, with the reason. Never silently absent. */
       notCosted: {
         costumeId: string; character: string; sceneCount: number;
-        reason: 'not_described' | 'look_invalid' | 'look_failed';
+        reason: 'not_described' | 'look_invalid' | 'look_failed' | 'all_contingent';
         /**
          * What was wrong, in the refusing code's own words. Null when there is
          * nothing to say — `not_described` needs no elaboration, and a refusal
@@ -295,6 +312,12 @@ export type BudgetResponse = {
       }[];
       /** How many costumes the total actually covers. */
       costumesCosted: number;
+      /**
+       * A POSSIBLE ADDITION, not part of `total`. Garments the model made
+       * conditional on something it could not settle — a production does not
+       * buy those, and they are not zero either.
+       */
+      contingent: Contingent;
     }
     | {
       kind: 'estimate'; status: 'cannot_estimate'; reason: string; detail: string;

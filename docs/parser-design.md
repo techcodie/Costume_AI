@@ -1012,6 +1012,57 @@ The consequence for the UI is that a refusal count is not a stable number to
 put in front of a director. `Re-ask` is the cheapest response to one — four
 calls, $0.0005 — and it is a better first move than reading the screenplay.
 
+### THE GRAND TOTAL'S SPREAD IS 26%, AND THAT DECIDES HOW IT CAN BE SHOWN
+
+The entry above measured the instrument on four spans. This measures it on the
+whole thing. **Three complete look runs, same script, same prompt, same model,
+nothing changed between them:**
+
+| run | grand total | costumes costed | refused | garments |
+|---|---|---|---|---|
+| 1 | ₹8,59,625 | 28 | 7 | 175 |
+| 2 | ₹10,25,570 | 34 | 1 | 196 |
+| 3 | ₹7,90,050 | 31 | 4 | 165 |
+
+`(max − min) / mean = 26.4%`. **34 of the 35 costumes produced a different
+figure between runs**, and individual spans moved by more than the whole
+budget's spread — one went ₹6,670 → ₹53,360 → ₹6,670, an eightfold swing on
+byte-identical input.
+
+**What produces it.** Not one thing, which is why it is this large. Item COUNT
+varies (165–196 garments), each item is priced by a `complexity` the model also
+draws, and a refusal takes a whole costume to zero. The three compound: a
+refused span is a 100% error on that line, and there were between one and seven
+of them.
+
+**What it means for the product, stated plainly:**
+
+> A single run is not a number we can print. If a producer runs this twice they
+> get two answers a quarter apart, and no caveat rescues that — a caveat
+> explains a number, it does not make one reproducible.
+
+So the honest presentations are, in order of preference:
+
+1. **N draws and a stated range.** "₹7.9L–₹10.3L across 3 runs" is true, and it
+   is the kind of thing a producer already understands from a quote.
+2. **A model that can take `temperature: 0`.** `gpt-4.1-nano` can. This is the
+   cost of the cheap model stated in the unit that matters, and it is now a
+   quantified reason to spend more rather than a preference.
+3. **Never a single figure to four significant digits.** `₹8,19,490` claims a
+   precision of one rupee on a quantity that moves by two lakh.
+
+**The general shape, because it is not about money.** Every number this system
+derives from a model is a draw, and a number's SPREAD has to be measured before
+its VALUE is presented. A single run tells you the instrument produced an
+answer; it does not tell you the answer is a property of the input. Measuring
+spread costs N times one run — here, three runs of the whole script for
+$0.0141 — and it is the cheapest thing in this document relative to what it
+prevents.
+
+The refusal count is a component of this and the entry above deals with it.
+The other components — item count and complexity drift — are unaddressed and
+should not be assumed smaller.
+
 ### A POLICY BAKED INTO A DETECTOR STOPS IT DETECTING
 
 Two instances now, in unrelated parts of the system, so it is a pattern rather

@@ -85,6 +85,27 @@ const LOOK_JSON_SCHEMA: Record<string, unknown> = {
   },
 };
 
+/**
+ * HOW MANY TIMES A REFUSED LOOK IS ASKED BEFORE IT IS REPORTED AS UNCOSTABLE.
+ *
+ * `gpt-5-nano` cannot take `temperature: 0`, so its output is a draw. Four
+ * looks refused on one run came back compliant on the next, with no code
+ * change — the panel had been reporting a sampling outcome as a property of
+ * the script. Three is the smallest number that can show a majority, the same
+ * reason the span-split detector uses it.
+ *
+ * THIS IS NOT RETRY-UNTIL-GREEN. All N draws are taken even after one is
+ * accepted, and the count is reported. Stopping at the first pass would be the
+ * flaky-test wrong-green with a label on it: it converts "the model is
+ * unreliable here" into "this look is fine", silently, and the more unreliable
+ * the model the more often it would appear to succeed.
+ *
+ * The count is the deliverable. `refused 3 of 3` is a finding about the
+ * script — there is something here the validator will not accept. `refused 1
+ * of 3` is a finding about the model, and the script is blameless.
+ */
+export const LOOK_DRAWS = 3;
+
 export interface LookRun {
   costumes: number;
   called: number;
@@ -96,6 +117,21 @@ export interface LookRun {
   costUsd: number | null;
   truncatedChars: number;
   violations: { costumeKey: string; code: string; detail: string }[];
+  /** Costumes that took more than one draw because the first was refused. */
+  redrawn: number;
+  /** Of those, how many were still refused on every draw. */
+  refusedEveryDraw: number;
+}
+
+/** One draw: what came back, and whether we would accept it. */
+interface Draw {
+  status: 'ok' | 'failed' | 'invalid';
+  look: { items?: { item: string; complexity: string; sourcing: string }[];
+    notes?: string; confidence?: number; } | null;
+  violations: { code: string; field: string; detail: string }[];
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
 }
 
 /**
@@ -126,7 +162,7 @@ export async function runLooks(
   const run: LookRun = {
     costumes: costumes.length, called: 0, ok: 0, invalid: 0, failed: 0,
     inputTokens: 0, outputTokens: 0, costUsd: isOpenAiModel(input.model) ? 0 : null,
-    truncatedChars: 0, violations: [],
+    truncatedChars: 0, violations: [], redrawn: 0, refusedEveryDraw: 0,
   };
 
   for (const costume of costumes) {
@@ -138,78 +174,116 @@ export async function runLooks(
 
     const { text, truncatedChars } = renderLook({ character: costume.character, scenes: spanScenes });
     run.truncatedChars += truncatedChars;
-    run.called += 1;
 
-    const result = await completeJson({
-      model: input.model,
-      system: LOOK_SYSTEM_PROMPT,
-      user: text,
-      schemaName: 'costume_look',
-      schema: LOOK_JSON_SCHEMA,
-      // One outfit is small. Sized from the schema rather than the span: a
-      // 30-scene span does not produce a longer answer than a 3-scene one.
-      maxOutputTokens: 700,
-    });
-
-    run.inputTokens += result.inputTokens;
-    run.outputTokens += result.outputTokens;
-    if (run.costUsd !== null && result.costUsd !== null) run.costUsd += result.costUsd;
-    else if (result.costUsd === null) run.costUsd = null;
-
-    const look = result.json as {
-      items?: { item: string; complexity: string; sourcing: string }[];
-      notes?: string; confidence?: number;
-    } | null;
-
-    let status: 'ok' | 'failed' | 'invalid' = 'ok';
     /*
-     * The refusal and its reason are written together.
+     * ONE DRAW, AND N ONLY IF THE FIRST IS REFUSED.
      *
-     * They used to live only in the HTTP response of the run that produced
-     * them, so a refused look reached the panel as a bare "refused" — which
-     * reads as a defect in the SCRIPT. Every refusal seen so far is a defect in
-     * OUR output, and telling a director otherwise sends them to read a
-     * screenplay for a problem that is not in it.
+     * Drawing N times for every costume would triple the bill to measure
+     * something that is only in question when the validator objects. Drawing
+     * once and stopping is what produced a panel reporting a coin toss. So:
+     * one draw normally, the full N the moment one comes back refused, and
+     * every one of those N taken even after a later draw is accepted.
      */
-    let violations: { code: string; field: string; detail: string }[] = [];
-    if (result.providerError !== undefined || look === null) {
-      status = 'failed';
-      run.failed += 1;
-      violations = [{
-        code: 'provider_failed',
-        field: '',
-        detail: result.providerError ?? 'the provider returned no answer',
-      }];
-    } else {
-      const check = checkLook(look, { maxItems: MAX_OUTFIT_ITEMS });
-      if (!check.ok) {
-        status = 'invalid';
-        run.invalid += 1;
-        violations = check.violations.map((v) => ({
-          code: v.code, field: v.field, detail: v.detail,
-        }));
-        for (const v of check.violations) {
-          run.violations.push({ costumeKey: costume.id, code: v.code, detail: v.detail });
-        }
-      } else {
-        run.ok += 1;
-      }
+    const draws: Draw[] = [await drawLook(input.model, text)];
+    if (draws[0]?.status !== 'ok') {
+      run.redrawn += 1;
+      for (let i = 1; i < LOOK_DRAWS; i += 1) draws.push(await drawLook(input.model, text));
+    }
+
+    for (const draw of draws) {
+      run.called += 1;
+      run.inputTokens += draw.inputTokens;
+      run.outputTokens += draw.outputTokens;
+      if (run.costUsd !== null && draw.costUsd !== null) run.costUsd += draw.costUsd;
+      else if (draw.costUsd === null) run.costUsd = null;
+    }
+
+    /*
+     * WHICH DRAW GETS STORED. The first accepted one, or — when every draw was
+     * refused — the first refusal, so the reason shown is the one that came
+     * back first rather than whichever happened to be last.
+     */
+    const refusedDraws = draws.filter((d) => d.status !== 'ok').length;
+    const chosen = draws.find((d) => d.status === 'ok') ?? draws[0];
+    if (chosen === undefined) continue;
+
+    if (chosen.status === 'ok') run.ok += 1;
+    else if (chosen.status === 'invalid') run.invalid += 1;
+    else run.failed += 1;
+    if (refusedDraws === draws.length && draws.length > 1) run.refusedEveryDraw += 1;
+    for (const v of chosen.violations) {
+      run.violations.push({ costumeKey: costume.id, code: v.code, detail: v.detail });
     }
 
     await writeLook(tx, input, costume, {
-      items: look?.items ?? [],
-      notes: look?.notes ?? null,
-      confidence: look?.confidence ?? null,
-      inputTokens: result.inputTokens,
-      outputTokens: result.outputTokens,
-      costUsd: result.costUsd,
+      items: chosen.look?.items ?? [],
+      notes: chosen.look?.notes ?? null,
+      confidence: chosen.look?.confidence ?? null,
+      inputTokens: draws.reduce((n, d) => n + d.inputTokens, 0),
+      outputTokens: draws.reduce((n, d) => n + d.outputTokens, 0),
+      costUsd: draws.reduce<number | null>(
+        (n, d) => (n === null || d.costUsd === null ? null : n + d.costUsd), 0,
+      ),
       truncatedChars,
-      status,
-      violations,
+      status: chosen.status,
+      violations: chosen.violations,
+      draws: draws.length,
+      refusedDraws,
     });
   }
 
   return run;
+}
+
+/** Ask once. No retry, no judgement about what to do with the answer. */
+async function drawLook(model: string, text: string): Promise<Draw> {
+  const result = await completeJson({
+    model,
+    system: LOOK_SYSTEM_PROMPT,
+    user: text,
+    schemaName: 'costume_look',
+    schema: LOOK_JSON_SCHEMA,
+    // One outfit is small. Sized from the schema rather than the span: a
+    // 30-scene span does not produce a longer answer than a 3-scene one.
+    maxOutputTokens: 700,
+  });
+
+  const look = result.json as Draw['look'];
+  const shared = {
+    inputTokens: result.inputTokens,
+    outputTokens: result.outputTokens,
+    costUsd: result.costUsd,
+  };
+
+  /*
+   * The refusal and its reason are produced together and written together.
+   *
+   * They used to live only in the HTTP response of the run that produced them,
+   * so a refused look reached the panel as a bare "refused" — which reads as a
+   * defect in the SCRIPT. Every refusal seen so far is a defect in OUR output,
+   * and telling a director otherwise sends them to read a screenplay for a
+   * problem that is not in it.
+   */
+  if (result.providerError !== undefined || look === null) {
+    return {
+      status: 'failed',
+      look: null,
+      violations: [{
+        code: 'provider_failed',
+        field: '',
+        detail: result.providerError ?? 'the provider returned no answer',
+      }],
+      ...shared,
+    };
+  }
+
+  const check = checkLook(look, { maxItems: MAX_OUTFIT_ITEMS });
+  return {
+    status: check.ok ? 'ok' : 'invalid',
+    look,
+    violations: check.violations.map((v) => ({ code: v.code, field: v.field, detail: v.detail })),
+    ...shared,
+  };
 }
 
 async function writeLook(
@@ -221,6 +295,7 @@ async function writeLook(
     inputTokens: number; outputTokens: number; costUsd: number | null;
     truncatedChars: number; status: 'ok' | 'failed' | 'invalid';
     violations: { code: string; field: string; detail: string }[];
+    draws: number; refusedDraws: number;
   },
 ): Promise<void> {
   // Supersede rather than delete. One current row per costume is a unique
@@ -233,12 +308,13 @@ async function writeLook(
     insert into costume_looks (
       org_id, script_id, costume_key, "character", scene_keys, items, notes, confidence,
       provider, model, prompt_version, input_tokens, output_tokens, cost_usd,
-      truncated_chars, status, violations
+      truncated_chars, status, violations, draws, refused_draws
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
       ${tx.array(costume.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
       ${row.confidence}, 'openai', ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
-      ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)}
+      ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},
+      ${row.draws}, ${row.refusedDraws}
     )`;
 }

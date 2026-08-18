@@ -1023,6 +1023,16 @@ export function registerScripts(
         confidence: c.confidence,
         lookStatus: c.look?.status ?? null,
         notes: c.look?.notes ?? null,
+        /**
+         * Accepted, but not on every draw.
+         *
+         * `refused 1 of 3` is a different claim from a clean answer and from a
+         * refusal: the model produced something the validator would not take,
+         * and the figure on screen came from another sample of the same
+         * question. The costume is still costed, so it is not in `notCosted` —
+         * this is the only place that fact can be said.
+         */
+        unstable: c.unstable,
       })),
     };
   }));

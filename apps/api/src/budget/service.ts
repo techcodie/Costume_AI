@@ -6,6 +6,8 @@
  * the drift would show up as a panel and an export disagreeing about a number
  * a producer is reading off a screen.
  */
+import { isContingent } from '@costume/llm';
+
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { readLog } from '../breakdown/store.js';
@@ -24,6 +26,9 @@ export interface StoredLook {
   truncatedChars: number;
   /** Why it was refused, written at the same moment as the status. */
   violations: { code: string; field: string; detail: string }[];
+  /** How many times this span was asked, and how many of those were refused. */
+  draws: number;
+  refusedDraws: number;
 }
 
 /**
@@ -36,7 +41,7 @@ export interface StoredLook {
  * script is at fault.
  */
 export function refusalDetail(
-  look: Pick<StoredLook, 'status' | 'violations'>,
+  look: Pick<StoredLook, 'status' | 'violations' | 'draws' | 'refusedDraws'>,
 ): string | null {
   const [first] = look.violations;
   if (first === undefined) {
@@ -46,7 +51,24 @@ export function refusalDetail(
     return look.status === 'ok' ? null : 'refused before the reason was recorded';
   }
   const rest = look.violations.length - 1;
-  return rest > 0 ? `${first.detail} (+${rest} more)` : first.detail;
+  const why = rest > 0 ? `${first.detail} (+${rest} more)` : first.detail;
+  return `${drawCount(look)}${why}`;
+}
+
+/**
+ * "refused 3 of 3 — " or "refused 1 of 3 — ", in front of the reason.
+ *
+ * The count changes what the sentence means. Refused on every draw says there
+ * is something in this span the validator will not accept; refused on one says
+ * the model wobbled and the script is blameless. A refusal without its
+ * denominator invites the first reading for both.
+ *
+ * Empty for a row that predates the counting — `refusedDraws` is 0 there, and
+ * "refused 0 of 1" is worse than saying nothing.
+ */
+function drawCount(look: Pick<StoredLook, 'draws' | 'refusedDraws'>): string {
+  if (look.refusedDraws === 0) return '';
+  return `refused ${look.refusedDraws} of ${look.draws} — `;
 }
 
 /**
@@ -136,9 +158,10 @@ export async function storedLooks(tx: OrgTx, scriptId: string): Promise<StoredLo
     items: StoredLook['items']; notes: string | null; confidence: string | null;
     status: StoredLook['status']; truncated_chars: number;
     violations: StoredLook['violations'] | null;
+    draws: number; refused_draws: number;
   }[]>`
     select costume_key, "character", scene_keys, items, notes, confidence, status,
-           truncated_chars, violations
+           truncated_chars, violations, draws, refused_draws
     from costume_looks where script_id = ${scriptId}::uuid and is_current`;
   return rows.map((r) => ({
     costumeKey: r.costume_key,
@@ -150,6 +173,8 @@ export async function storedLooks(tx: OrgTx, scriptId: string): Promise<StoredLo
     status: r.status,
     truncatedChars: r.truncated_chars,
     violations: r.violations ?? [],
+    draws: r.draws,
+    refusedDraws: r.refused_draws,
   }));
 }
 
@@ -164,6 +189,18 @@ export interface CostumeView extends Costume {
    * derived figure should be trusted least.
    */
   confidence: number | null;
+  /**
+   * THE ANSWER THAT ONLY HELD ON SOME DRAWS.
+   *
+   * A costume can be accepted and still be unstable: `refused 1 of 3` means the
+   * model produced something the validator would not take, and the figure on
+   * screen came from a different draw of the same question. That is worth
+   * seeing on the row — it is not a refusal, so it does not belong in
+   * `notCosted`, but it is not the same as an answer that came back clean.
+   *
+   * Null when the look was accepted first time or predates the counting.
+   */
+  unstable: { draws: number; refusedDraws: number } | null;
 }
 
 /**
@@ -192,6 +229,9 @@ export async function budgetFor(
       ...c,
       look,
       confidence: look?.confidence ?? null,
+      unstable: look !== null && look.status === 'ok' && look.refusedDraws > 0
+        ? { draws: look.draws, refusedDraws: look.refusedDraws }
+        : null,
       /*
        * ONLY A LOOK IS A COSTING INPUT.
        *
@@ -212,6 +252,13 @@ export async function budgetFor(
           item: i.item,
           complexity: i.complexity as Costume['garments'][number]['complexity'],
           sourcing: i.sourcing as Costume['garments'][number]['sourcing'],
+          /*
+           * Derived here, from the item text, rather than stored. The rule is
+           * deterministic and it has to give the same answer at costing time
+           * and in any report — two spellings of it would drift exactly the
+           * way two budget assemblers would.
+           */
+          contingent: isContingent(i.item),
         }))
         : [],
     };

@@ -40,12 +40,21 @@ export interface CostumeEstimate {
   costumeId: string;
   character: string;
   sceneCount: number;
+  /** COMMITTED garments only. The contingent ones are counted separately. */
   garmentCount: number;
   /** Per-line so a reader can check the total rather than trust it. */
   lines: { label: string; garments: number; rate: number; amount: number }[];
   subtotal: number;
   buffer: number;
   total: number;
+  /**
+   * Garments the model made conditional, costed but NOT in `total`.
+   *
+   * A separate figure rather than a discount on the main one: the production
+   * may buy these and may not, and averaging that uncertainty into a single
+   * number is how an estimate stops being checkable.
+   */
+  contingent: { garments: number; subtotal: number; buffer: number; total: number };
 }
 
 export interface BudgetEstimate {
@@ -80,6 +89,19 @@ export interface BudgetEstimate {
   notCosted: NotCosted[];
   /** How many costumes the total actually covers. */
   costumesCosted: number;
+  /**
+   * A POSSIBLE ADDITION, NOT PART OF THE TOTAL.
+   *
+   * Garments the model made conditional on something it could not settle:
+   * `if worn for scenes outside`, `if specified in any scene; otherwise omit`.
+   * A production does not buy those, so `total` must not contain them — and
+   * they are not zero either, so they are not silently dropped.
+   *
+   * Two figures beside each other is the honest shape. One blended number
+   * would be neither the committed cost nor the ceiling, and a producer could
+   * not check it against anything.
+   */
+  contingent: { garments: number; subtotal: number; buffer: number; total: number };
 }
 
 /**
@@ -108,7 +130,15 @@ export interface NotCosted {
     /** A look came back and the validator refused it as implausible. */
     | 'look_invalid'
     /** The provider failed on this one. */
-    | 'look_failed';
+    | 'look_failed'
+    /**
+     * Every garment the model listed is conditional, so nothing is committed.
+     *
+     * Distinct from `not_described` on purpose: the script was read and an
+     * answer came back. What came back is a list of maybes, which is a
+     * different problem needing a different fix.
+     */
+    | 'all_contingent';
   /**
    * WHAT WAS WRONG, in the words of whatever refused it.
    *
@@ -152,12 +182,58 @@ export type BudgetResult = BudgetEstimate | CannotEstimate;
  * ordinary shirt into a build.
  */
 function costCostume(costume: Costume, rates: RateCard): CostumeEstimate {
+  /*
+   * CONTINGENT GARMENTS ARE COSTED WITH THE SAME ARITHMETIC AND KEPT APART.
+   *
+   * `jacket or outer layer (if worn for scenes outside)` is not something a
+   * production buys. Putting it in the committed total is the same error as
+   * costing an undescribed costume at zero, pointed the other way: one turns an
+   * unknown into a free thing, this turns an unknown into a purchase.
+   *
+   * They are not dropped, because they are not nothing — 11 of 215 entries on
+   * the real script, ~₹51,300 before buffer. A director needs to see what the
+   * bill becomes if they all turn out to be real.
+   */
+  const committed = costume.garments.filter((g) => g.contingent !== true);
+  const contingent = costume.garments.filter((g) => g.contingent === true);
+  const lines = costLines(committed, rates);
+  const contingentLines = costLines(contingent, rates);
+  const contingentSubtotal = contingentLines.reduce((sum, l) => sum + l.amount, 0);
+  const contingentBuffer = Math.floor((contingentSubtotal * rates.bufferBps) / 10000);
+
+  const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
+  // Integer arithmetic throughout: basis points, then floor. A budget that
+  // disagrees with the sum of its own lines by a rounding cent is a budget
+  // somebody spends an afternoon reconciling.
+  const buffer = Math.floor((subtotal * rates.bufferBps) / 10000);
+  return {
+    costumeId: costume.id,
+    character: costume.character,
+    sceneCount: costume.sceneKeys.length,
+    garmentCount: committed.length,
+    lines,
+    subtotal,
+    buffer,
+    total: subtotal + buffer,
+    contingent: {
+      garments: contingent.length,
+      subtotal: contingentSubtotal,
+      buffer: contingentBuffer,
+      total: contingentSubtotal + contingentBuffer,
+    },
+  };
+}
+
+/** The lines for one set of garments. Same rates, whatever the set is. */
+function costLines(
+  garments: readonly Garment[], rates: RateCard,
+): CostumeEstimate['lines'] {
   const byTier: Record<Garment['complexity'], number> = {
     simple: 0, standard: 0, complex: 0, specialist: 0,
   };
   let made = 0;
   let rented = 0;
-  for (const g of costume.garments) {
+  for (const g of garments) {
     byTier[g.complexity] = (byTier[g.complexity] ?? 0) + 1;
     if (g.sourcing === 'make') made += 1;
     else rented += 1;
@@ -180,21 +256,7 @@ function costCostume(costume: Costume, rates: RateCard): CostumeEstimate {
     lines.push({ label: 'rental', garments: rented, rate: rates.rentalPerGarment, amount: rented * rates.rentalPerGarment });
   }
 
-  const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
-  // Integer arithmetic throughout: basis points, then floor. A budget that
-  // disagrees with the sum of its own lines by a rounding cent is a budget
-  // somebody spends an afternoon reconciling.
-  const buffer = Math.floor((subtotal * rates.bufferBps) / 10000);
-  return {
-    costumeId: costume.id,
-    character: costume.character,
-    sceneCount: costume.sceneKeys.length,
-    garmentCount: costume.garments.length,
-    lines,
-    subtotal,
-    buffer,
-    total: subtotal + buffer,
-  };
+  return lines;
 }
 
 export function estimateBudget(
@@ -225,13 +287,25 @@ export function estimateBudget(
    */
   const notCosted: NotCosted[] = [...knownNotCosted];
   const costable = costumes.filter((c) => {
-    if (c.garments.length > 0) return true;
+    const committed = c.garments.filter((g) => g.contingent !== true).length;
+    if (committed > 0) return true;
+    /*
+     * A COSTUME WHOSE EVERY GARMENT IS CONDITIONAL IS THE SAME HOLE AGAIN.
+     *
+     * Separating contingent garments out of the committed subtotal opened it:
+     * such a costume still HAS garments, so it passed the old test, and then
+     * costed to zero and sat in the total contributing nothing — which reads as
+     * free. It is not undescribed either; the model described it entirely in
+     * conditionals, and that is its own finding.
+     */
     notCosted.push({
       costumeId: c.id,
       character: c.character,
       sceneCount: c.sceneKeys.length,
-      reason: 'not_described',
-      detail: null,
+      reason: c.garments.length === 0 ? 'not_described' : 'all_contingent',
+      detail: c.garments.length === 0 ? null
+        : `every one of the ${c.garments.length} garments listed is conditional `
+          + '("if worn", "optional") — nothing here is committed',
     });
     return false;
   });
@@ -240,6 +314,14 @@ export function estimateBudget(
   const subtotal = costed.reduce((sum, c) => sum + c.subtotal, 0);
   const buffer = costed.reduce((sum, c) => sum + c.buffer, 0);
   const total = subtotal + buffer;
+  /*
+   * Contingent garments on costumes that ARE costed. A costume made entirely of
+   * conditionals left above as `all_contingent`, so this is the addition to a
+   * bill somebody is otherwise committed to — which is the number a director
+   * asked "what if these all turn out to be real" wants.
+   */
+  const contingentSubtotal = costed.reduce((sum, c) => sum + c.contingent.subtotal, 0);
+  const contingentBuffer = costed.reduce((sum, c) => sum + c.contingent.buffer, 0);
 
   /*
    * ALLOCATION, not price. A costume worn in 30 scenes contributes a THIRTIETH
@@ -273,6 +355,12 @@ export function estimateBudget(
     remaining: rates.totalBudget === null ? null : rates.totalBudget - total,
     notCosted,
     costumesCosted: costed.length,
+    contingent: {
+      garments: costed.reduce((n, c) => n + c.contingent.garments, 0),
+      subtotal: contingentSubtotal,
+      buffer: contingentBuffer,
+      total: contingentSubtotal + contingentBuffer,
+    },
     perScene: [...perScene].map(([sceneKey, amount]) => ({
       sceneKey, kind: 'allocation' as const, amount,
     })),
