@@ -262,6 +262,8 @@ export interface RateCard {
   design: { simple: number; standard: number; complex: number; specialist: number };
   fabricPerGarment: number; tailoringPerGarment: number; rentalPerGarment: number;
   bufferBps: number; totalBudget: number | null;
+  /** `seed` = an example, not this production's figures. */
+  source: 'user' | 'seed';
 }
 /**
  * Every figure is an ESTIMATE and the envelope says so in the DATA.
@@ -276,6 +278,7 @@ export type BudgetResponse = {
   budget:
     | {
       kind: 'estimate'; status: 'ok'; currency: string; rateCardVersion: number;
+      rateCardSource: 'user' | 'seed';
       costumes: CostumeEstimate[]; subtotal: number; buffer: number; total: number;
       totalBudget: number | null; remaining: number | null;
       perScene: { sceneKey: string; kind: 'allocation'; amount: number }[];

@@ -803,6 +803,48 @@ proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
 `architecture.md` §4.3.
 
+### An intermittent that erases its own evidence can only be re-encountered
+
+The e2e suite has a real intermittent: `scene-count` never appears within 60s
+after an upload. Seen **twice in one CI run** (2026-08-18, `a1b97fc`, run 27)
+and **once in seven consecutive local runs** afterwards. It is not fixed. What
+is fixed is the ability to look at it.
+
+**How the evidence was lost.** The failure was reproduced locally, and the next
+two runs — both passing — cleared `test-results` before the trace was read.
+Playwright wipes that directory at the start of every run by default, which is
+correct for a deterministic suite and exactly wrong for this one: the runs most
+likely to follow a rare failure are passing runs, so the default guarantees the
+evidence is destroyed by the thing that proves it was rare.
+
+`preserveOutput: 'failures-only'` now keeps failures across runs, with a
+screenshot and a video alongside the trace.
+
+**And retries stay at zero.** A retry would turn the second attempt green and
+label the test "flaky", which is the same wrong-green this repo has already been
+burned by — a masked failure is indistinguishable from no failure, and the
+label makes it somebody's else's problem forever.
+
+**The rule, generally:**
+
+> For a failure you cannot reproduce on demand, the first fix is not a
+> hypothesis about the cause. It is making the next occurrence legible. Until
+> then every encounter costs the same and teaches nothing.
+
+**What is known so far**, recorded so the next occurrence adds to it rather
+than starting over:
+
+- Symptom: `getByTestId('scene-count')` never becomes visible after `upload()`;
+  60s timeout. The upload itself does not error.
+- Both CI failures were the same symptom in different tests, and other tests
+  uploading the same fixture in the same run passed.
+- It survived the fix that took a scene-load from five breakdown computations
+  to three, so request fan-out is at most a contributing factor and not the
+  cause.
+- There is an older, unexplained `@costume/api` intermittent from the same
+  suite lineage. Whether they are one fault is unknown; nobody has had two
+  captured traces to compare.
+
 ### CHECK WHETHER THE WINDOW CAN CONTAIN THE ANSWER
 
 Third instance of one family on this feature, so it is the family that matters

@@ -1038,3 +1038,11 @@ html, body {
   background: var(--inset); border: 1px solid var(--rule-soft);
   border-radius: var(--radius); font-size: var(--size-meta); color: var(--ink-body);
 }
+
+/* Example rates are never mistakable for the production's own. */
+.budget__seeded {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
+  color: var(--warn-ink); background: var(--warn-bg);
+  padding: 2px 6px; border-radius: var(--radius-sharp);
+  border: 1px solid var(--warn-ink);
+}

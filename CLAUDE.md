@@ -102,6 +102,22 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
   If CI cannot be read at all, say so explicitly and name what would unblock it. Never infer a result, never extrapolate a run number, and never describe unverified work as done.
 - **Run the suite you are about to claim passed.** A commit message saying "39 e2e — all pass" when the e2e suite was last run one commit earlier is a false statement, and it was the same push that produced the wrong CI report above. If a suite is too slow to run every time, say which ones you ran and which you did not, rather than repeating a number from memory.
+- **EVERY NUMBER IN A REPORT COMES FROM A COMMAND RUN IN THIS TURN, or is explicitly labelled as carried forward from an earlier one.**
+
+  When claiming a suite passed, **paste the runner's own output line** rather than the count:
+
+  ```
+  Tests  114 passed (114)          <- vitest said this, in this turn
+  39 passed (48.7s)                <- playwright said this, in this turn
+  ```
+
+  not "114 api tests pass", which is a sentence I can write without running anything.
+
+  **A fabricated number is easy; fabricated output is not.** That asymmetry is the whole mechanism — copying a line means the line existed, and a line that did not exist has to be invented character by character, which is a thing you notice yourself doing.
+
+  This covers the surface the SHA rule does not. The push that produced the wrong CI report also carried "39 e2e — all pass" forward from the previous commit: same lapse, different place, and the SHA procedure would not have caught it because no CI claim was involved. The rule generalises past test counts — a cost figure, a scene count, a token estimate, a timing. If it is a number and it is in a report, either a command produced it in this turn or the report says where it came from.
+
+  Carrying a number forward is legitimate and often sensible. Doing it silently is not. Say "unchanged since <sha>" or "not re-run this turn".
 - **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
 - **When the human in your session asserts something about the state of the disk — a file edited, a key present, a service running, a commit pushed — VERIFY IT before relying on it.** Check by name, not by trust, and say what you found.
 

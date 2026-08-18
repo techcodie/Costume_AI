@@ -135,7 +135,7 @@ const RATES: RateCard = {
   version: 3, currency: 'INR',
   design: { simple: 100, standard: 200, complex: 300, specialist: 400 },
   fabricPerGarment: 50, tailoringPerGarment: 70, rentalPerGarment: 30,
-  bufferBps: 1000, totalBudget: 100000,
+  bufferBps: 1000, totalBudget: 100000, source: 'user',
 };
 
 describe('the arithmetic', () => {
@@ -167,6 +167,19 @@ describe('the arithmetic', () => {
     const result = estimateBudget(costumes, RATES);
     if (result.status !== 'ok') throw new Error('expected ok');
     expect(result.rateCardVersion).toBe(3);
+  });
+
+  /*
+   * A seeded card produces plausible figures nobody entered. That is tolerable
+   * only while every surface showing the money can say whose it is, so the
+   * provenance travels with the estimate rather than being looked up beside it.
+   */
+  it('carries WHOSE figures produced it', () => {
+    const user = estimateBudget(costumes, RATES);
+    const seeded = estimateBudget(costumes, { ...RATES, source: 'seed' as const });
+    if (user.status !== 'ok' || seeded.status !== 'ok') throw new Error('expected ok');
+    expect(user.rateCardSource).toBe('user');
+    expect(seeded.rateCardSource).toBe('seed');
   });
 
   /*

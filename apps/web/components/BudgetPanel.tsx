@@ -202,6 +202,18 @@ export function BudgetPanel({
         <span className="budget__version">
           rate card v{budget.rateCardVersion} · {currency}
         </span>
+        {/*
+          A SEEDED CARD PRODUCES PLAUSIBLE FIGURES NOBODY ENTERED, which is the
+          exact thing this product refuses everywhere else — the invented
+          "Projects 12", the stock-photo scene card. It is tolerable only while
+          it is impossible to mistake for the production's own, so it says so
+          beside every total it produced, not in a tooltip.
+        */}
+        {budget.rateCardSource === 'seed' ? (
+          <span className="budget__seeded" data-testid="budget-seeded-rates">
+            EXAMPLE RATES — not this production&apos;s. Enter your own to replace them.
+          </span>
+        ) : null}
       </div>
 
       <Donut slices={slices} />

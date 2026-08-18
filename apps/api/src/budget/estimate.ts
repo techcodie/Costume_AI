@@ -28,6 +28,11 @@ export interface RateCard {
   rentalPerGarment: number;
   bufferBps: number;
   totalBudget: number | null;
+  /**
+   * `seed` = example figures, not the production's. Carried into the estimate
+   * so a panel cannot show money without saying whose numbers made it.
+   */
+  source: 'user' | 'seed';
 }
 
 /** One costume's cost, with the arithmetic left visible. */
@@ -50,6 +55,8 @@ export interface BudgetEstimate {
   currency: string;
   /** The rate card version these figures were computed against. */
   rateCardVersion: number;
+  /** Whose figures produced this. `seed` must be visible wherever money is. */
+  rateCardSource: 'user' | 'seed';
   costumes: CostumeEstimate[];
   subtotal: number;
   buffer: number;
@@ -196,6 +203,7 @@ export function estimateBudget(
     status: 'ok',
     currency: rates.currency,
     rateCardVersion: rates.version,
+    rateCardSource: rates.source,
     costumes: costed,
     subtotal,
     buffer,

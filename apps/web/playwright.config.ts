@@ -58,13 +58,38 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env['CI'],
+  /**
+   * ZERO RETRIES, DELIBERATELY, and it stays that way.
+   *
+   * This suite has a real intermittent: a scene-count that never appears after
+   * an upload, seen twice in CI and once in seven local runs. A retry would
+   * turn it green and label it "flaky", which is the same wrong-green this
+   * repo has already been burned by — a masked failure is indistinguishable
+   * from no failure. It must keep failing until somebody finds it.
+   */
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
   reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
+  /**
+   * NEVER WIPE THE PREVIOUS RUN'S EVIDENCE.
+   *
+   * The default clears `test-results` at the start of every run. That is fine
+   * for a deterministic suite and actively harmful for an intermittent one: a
+   * failure was reproduced locally, and the next two passing runs deleted its
+   * trace before it could be read. An intermittent that erases its own
+   * diagnosis can only ever be re-encountered, never understood.
+   *
+   * 'failures-only' keeps what failed and discards what passed, so the
+   * directory holds evidence rather than everything.
+   */
+  preserveOutput: 'failures-only',
   use: {
     baseURL: resolveBaseUrl(),
     trace: 'retain-on-failure',
+    /* The screenshot and the DOM at the moment of failure, not just a stack. */
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
   },
   /**
    * Both servers are started here, so a bare `pnpm test` works.

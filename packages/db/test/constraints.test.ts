@@ -385,6 +385,22 @@ describe('rate_cards: the only table that holds money', () => {
   it('rejects version 0 — versions are 1-based and dense', async () => {
     await expectCheckViolation('rate_cards_version_positive', card({ version: 0 }));
   });
+
+  /*
+   * A seeded card produces plausible figures nobody entered. That is only
+   * tolerable while every surface can say whose figures they are, so the
+   * provenance is a closed set rather than free text.
+   */
+  it('rejects a source outside user|seed', async () => {
+    await expectCheckViolation('rate_cards_source_valid', card({ source: 'imported' }));
+  });
+
+  it('defaults to user — a card arriving through the API is somebody own figures', async () => {
+    await expect(card({})()).resolves.toBeDefined();
+    const [row] = await sql<{ source: string }[]>`
+      select source from rate_cards where project_id = ${projectId}::uuid order by version desc limit 1`;
+    expect(row?.source).toBe('user');
+  });
 });
 
 describe('costume_looks: one outfit per span', () => {
@@ -484,6 +500,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['rate_cards', 'currency', 'rate_cards_currency_shape'],
     ['rate_cards', 'buffer_bps', 'rate_cards_buffer_range'],
     ['rate_cards', 'version', 'rate_cards_version_positive'],
+    ['rate_cards', 'source', 'rate_cards_source_valid'],
     ['scenes', 'scene_kind', 'scenes_kind_valid'],
     ['scenes', 'status', 'scenes_status_valid'],
     ['scripts', 'status', 'scripts_status_valid'],
@@ -524,6 +541,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',
+      'rate_cards_source_valid',
       'rate_cards_total_budget_non_negative',
       'rate_cards_version_positive',
       'scene_analyses_garments_is_array',
@@ -536,6 +554,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',
+      'rate_cards_source_valid',
       'rate_cards_total_budget_non_negative',
       'rate_cards_version_positive',
       'scene_analyses_confidence_range',

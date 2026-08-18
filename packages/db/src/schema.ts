@@ -780,6 +780,15 @@ export const rateCards = pgTable('rate_cards', {
   /** Basis points. 1500 = 15%. */
   bufferBps: integer('buffer_bps').notNull(),
   totalBudget: bigint('total_budget', { mode: 'number' }),
+  /**
+   * `user` = the production entered these. `seed` = an example the dev seed
+   * put here, plausible but nobody's actual rates.
+   *
+   * NOT a fallback. A project with no row still reads CANNOT ESTIMATE; this
+   * only says whose numbers a row holds, so a surface showing money from it
+   * can say where the money came from.
+   */
+  source: text('source').notNull().default('user'),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt,
 }, (t) => [
@@ -792,6 +801,7 @@ export const rateCards = pgTable('rate_cards', {
     and ${t.designSpecialist} >= 0 and ${t.fabricPerGarment} >= 0
     and ${t.tailoringPerGarment} >= 0 and ${t.rentalPerGarment} >= 0`),
   check('rate_cards_buffer_range', sql`${t.bufferBps} >= 0 and ${t.bufferBps} <= 10000`),
+  check('rate_cards_source_valid', sql`${t.source} in ('user', 'seed')`),
   check('rate_cards_total_budget_non_negative',
     sql`${t.totalBudget} is null or ${t.totalBudget} >= 0`),
 ]);

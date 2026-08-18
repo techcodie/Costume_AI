@@ -62,6 +62,40 @@ export async function seed(url: string): Promise<{ created: boolean }> {
       values (${DEV.projectId}, ${DEV.orgId}, ${DEV.projectTitle}, 'Dev Atelier', 'Feature Film')
       on conflict (id) do nothing`;
 
+    /*
+     * AN EXAMPLE RATE CARD, MARKED AS ONE.
+     *
+     * The budget panel cannot show a figure without rates, and filling seven
+     * fields before seeing whether the feature works at all is a step that gets
+     * skipped rather than done. So the dev project starts with plausible
+     * numbers — and `source: 'seed'` travels with them so no surface can
+     * present them as the production's own.
+     *
+     * This does NOT weaken the rule it sits beside. Nothing falls back to these
+     * figures: a project without a row still reads CANNOT ESTIMATE. This is one
+     * row in one development project, editable like any other — saving over it
+     * appends version 2 with source 'user', and from then on they are yours.
+     *
+     * Amounts are integer MINOR UNITS (paise). ₹1,500 design fee on a simple
+     * garment, ₹12,000 on a complex one, 15% contingency, ₹40,00,000 wardrobe.
+     * Chosen to be the right ORDER OF MAGNITUDE for a mid-budget Indian feature
+     * and nothing more precise than that — they are an example, not a quote.
+     */
+    await sql`
+      insert into rate_cards (
+        org_id, project_id, version, currency,
+        design_simple, design_standard, design_complex, design_specialist,
+        fabric_per_garment, tailoring_per_garment, rental_per_garment,
+        buffer_bps, total_budget, source
+      )
+      values (
+        ${DEV.orgId}, ${DEV.projectId}, 1, 'INR',
+        150000, 400000, 1200000, 3000000,
+        250000, 350000, 180000,
+        1500, 400000000, 'seed'
+      )
+      on conflict (project_id, version) do nothing`;
+
     const after = await sql<{ n: string }[]>`select count(*)::text as n from orgs`;
     return { created: before[0]?.n !== after[0]?.n };
   } finally {

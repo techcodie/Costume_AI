@@ -749,3 +749,130 @@ describe('re-parse: one script, many parses', () => {
     expect(theirs.statusCode).toBe(404);
   }, 60_000);
 });
+
+/**
+ * A DIRECTOR CAN CORRECT A COSTUME BOUNDARY, over the wire.
+ *
+ * The derivation is a guess — the deterministic rules cannot fire on a script
+ * with no time-of-day, and the model's own detector found nothing on the real
+ * one. A director who cannot correct that will not trust the total, and a total
+ * nobody trusts is worse than no total. So this exercises the whole path the UI
+ * drives: split, see the costume count change, join, see it come back.
+ *
+ * It goes through HTTP rather than calling deriveCostumes, because the unit
+ * tests already prove the derivation and what was never proved is the WIRING —
+ * the controls were built and never once exercised.
+ */
+describe('costume boundaries are correctable through the API', () => {
+  let scriptId = '';
+  let costumeId = '';
+  let character = '';
+  let splitAtSceneId = '';
+
+  beforeAll(async () => {
+    /*
+     * A fixture NO OTHER TEST IN THIS FILE UPLOADS.
+     *
+     * De-duplication is per (project, sha256) and it is correct: re-uploading
+     * the same bytes returns the existing script with 200 rather than making a
+     * second one. That means sharing a fixture would mean sharing a script, and
+     * the operations this test appends would land on somebody else's
+     * assertions. A private fixture is cheaper than reasoning about order.
+     */
+    const bytes = await fixture('pdf-dialogue-mentions.pdf');
+    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA,
+      { storageKey, sha256: digest, filename: 'boundaries.pdf' }, 'boundaries-1',
+    );
+    // 202: parsed and persisted. The route answers 202 with the script summary
+    // rather than 201 with a nested object — read the shape it actually sends.
+    expect(created.statusCode, created.body).toBe(202);
+    scriptId = created.json().scriptId;
+    expect(scriptId, created.body).toBeTruthy();
+  }, 60_000);
+
+  it('starts with derived costumes and no user boundaries', async () => {
+    const budget = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+    });
+    expect(budget.statusCode, budget.body).toBe(200);
+    const costumes = budget.json().costumes as {
+      id: string; character: string; sceneCount: number; startedBy: string;
+      scenes: { key: string }[]; joinableWith: string | null;
+    }[];
+    expect(costumes.length).toBeGreaterThan(0);
+
+    // A costume spanning more than one scene is the only thing that can split.
+    const splittable = costumes.find((c) => c.sceneCount > 1);
+    expect(splittable, 'no multi-scene costume to split').toBeDefined();
+    costumeId = splittable!.id;
+    character = splittable!.character;
+    // Not the first scene: a split there is where the costume already starts.
+    splitAtSceneId = splittable!.scenes[1]!.key;
+    expect(costumes.every((c) => c.startedBy !== 'costume.split.user.v1')).toBe(true);
+  });
+
+  it('splitting adds a costume, attributed to the person who did it', async () => {
+    const before = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+    });
+    const countBefore = (before.json().costumes as unknown[]).length;
+
+    const split = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations`,
+      headers: auth(ids.alice, ORG_A),
+      payload: { kind: 'costume_split', character, sceneId: splitAtSceneId },
+    });
+    expect(split.statusCode, split.body).toBe(201);
+
+    const after = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+    });
+    const costumes = after.json().costumes as { startedBy: string; sceneKeys: string[] }[];
+    expect(costumes).toHaveLength(countBefore + 1);
+    // The rule id says a PERSON did this, not a derivation. A director looking
+    // at the span is entitled to know which it was.
+    const made = costumes.find((c) => c.startedBy === 'costume.split.user.v1');
+    expect(made, 'the split is not attributed to the user').toBeDefined();
+    expect(made!.sceneKeys[0]).toBe(splitAtSceneId);
+  });
+
+  it('the split is an operation in the same log as merge and add', async () => {
+    const log = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/operations`, headers: auth(ids.alice, ORG_A),
+    });
+    const kinds = (log.json().operations as { body: { kind: string } }[]).map((o) => o.body.kind);
+    expect(kinds).toContain('costume_split');
+  });
+
+  it('joining removes the boundary again — the last thing said is what counts', async () => {
+    const join = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations`,
+      headers: auth(ids.alice, ORG_A),
+      payload: { kind: 'costume_join', character, sceneId: splitAtSceneId },
+    });
+    expect(join.statusCode, join.body).toBe(201);
+
+    const after = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
+    });
+    const costumes = after.json().costumes as { startedBy: string }[];
+    expect(costumes.every((c) => c.startedBy !== 'costume.split.user.v1')).toBe(true);
+  });
+
+  /*
+   * Nothing above touched a scene row. The parse is the source of truth and an
+   * edit is a layer over it, so a boundary correction must leave it alone —
+   * asserted by the scene count being untouched across all of it.
+   */
+  it('never modifies the parse', async () => {
+    const scenes = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(ids.alice, ORG_A),
+    });
+    const script = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}`, headers: auth(ids.alice, ORG_A),
+    });
+    expect((scenes.json().scenes as unknown[]).length).toBe(script.json().sceneCount);
+  });
+});

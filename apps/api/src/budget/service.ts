@@ -79,10 +79,11 @@ export async function currentRateCard(
     design_simple: string; design_standard: string; design_complex: string;
     design_specialist: string; fabric_per_garment: string; tailoring_per_garment: string;
     rental_per_garment: string; buffer_bps: number; total_budget: string | null;
+    source: 'user' | 'seed';
   }[]>`
     select version, currency, design_simple, design_standard, design_complex,
            design_specialist, fabric_per_garment, tailoring_per_garment,
-           rental_per_garment, buffer_bps, total_budget
+           rental_per_garment, buffer_bps, total_budget, source
     from rate_cards where project_id = ${projectId}::uuid
     order by version desc limit 1`;
   if (row === undefined) return null;
@@ -100,6 +101,7 @@ export async function currentRateCard(
     rentalPerGarment: Number(row.rental_per_garment),
     bufferBps: row.buffer_bps,
     totalBudget: row.total_budget === null ? null : Number(row.total_budget),
+    source: row.source,
   };
 }
 
