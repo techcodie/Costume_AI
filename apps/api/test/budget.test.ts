@@ -278,3 +278,78 @@ describe('user boundaries', () => {
     expect(costumes.filter((c) => c.character === 'COLM')).toHaveLength(1);
   });
 });
+
+/**
+ * AN UNDESCRIBED COSTUME IS NOT A FREE COSTUME.
+ *
+ * A costume with no garments used to be costed at zero and sat in the total
+ * contributing nothing. That reads as "free" when the truth is "nobody has
+ * described it yet" — the same error as an unknown model costing zero or an
+ * unset rate card defaulting. UNKNOWN IS NEVER ZERO.
+ *
+ * The way it bites: splitting a costume creates sub-spans with no look, both
+ * cost zero, the total does not move, and the screen says the split was free
+ * when two costumes just stopped being described.
+ */
+describe('a costume with no garments is NOT COSTED', () => {
+  const described = deriveCostumes([
+    scene({ id: 's1', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
+  ]);
+  const undescribed = deriveCostumes([
+    scene({ id: 's2', cues: ['COLM'], garments: [] }),
+  ]);
+
+  it('is excluded from the total, not costed at zero', () => {
+    const result = estimateBudget([...described, ...undescribed], RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.costumes).toHaveLength(1);
+    expect(result.costumesCosted).toBe(1);
+    expect(result.notCosted.map((n) => n.character)).toEqual(['COLM']);
+    expect(result.notCosted[0]?.reason).toBe('not_described');
+  });
+
+  // The distinction that makes the total honest: 1 costed of 2, not 2 of 2.
+  it('the total covers fewer costumes than exist, and says so', () => {
+    const result = estimateBudget([...described, ...undescribed], RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.costumesCosted + result.notCosted.length).toBe(2);
+  });
+
+  it('contributes no per-scene allocation either', () => {
+    const result = estimateBudget([...described, ...undescribed], RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.perScene.map((p) => p.sceneKey)).toEqual(['s1']);
+    expect(result.perScene.reduce((s, p) => s + p.amount, 0)).toBe(result.total);
+  });
+
+  /*
+   * The exact regression. Both halves of a split are undescribed, so the total
+   * must NOT stay the same while claiming to cover the same ground — it must
+   * lose the costume it can no longer describe.
+   */
+  it('splitting a described costume leaves BOTH halves uncosted, visibly', () => {
+    const whole = deriveCostumes([
+      scene({ id: 's1', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
+      scene({ id: 's2', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
+    ]);
+    expect(whole).toHaveLength(1);
+
+    // After a user split the sub-spans carry no look, hence no garments.
+    const halves = whole.flatMap((c) => c.sceneKeys.map((key) => ({
+      ...c, id: `c:WYN:${key}`, sceneKeys: [key], garments: [],
+    })));
+    const result = estimateBudget(halves, RATES);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.costumesCosted, 'an undescribed half was costed').toBe(0);
+    expect(result.notCosted).toHaveLength(2);
+    expect(result.notCosted.every((n) => n.reason === 'not_described')).toBe(true);
+  });
+
+  it('a refused look is named as refused, not as undescribed', () => {
+    const result = estimateBudget(described, RATES, [
+      { costumeId: 'c:X:1', character: 'X', sceneCount: 3, reason: 'look_invalid' },
+    ]);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    expect(result.notCosted.map((n) => n.reason)).toEqual(['look_invalid']);
+  });
+});

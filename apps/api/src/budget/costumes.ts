@@ -59,6 +59,8 @@
  * than an edit here. Continuity is the costume director's actual job; this is a
  * starting point they correct, never an answer.
  */
+import { createHash } from 'node:crypto';
+
 import type { BreakdownScene } from '../breakdown/types.js';
 import type { SceneDto } from '../scene-dto.js';
 
@@ -87,7 +89,20 @@ export interface Garment {
 }
 
 export interface Costume {
-  /** Deterministic: character + the first scene of the span. */
+  /**
+   * Deterministic: character + a hash of the SCENES IT COVERS.
+   *
+   * The extent is in the identity on purpose. It used to be character + first
+   * scene, and splitting a span left the first half with an unchanged id — so
+   * it silently kept the parent's stored outfit, an answer computed across
+   * four scenes now describing one. Nothing said so.
+   *
+   * This is the same rule a merged scene already follows: a costume covering
+   * different scenes is a DIFFERENT costume, and its predecessor's outfit
+   * describes something that no longer exists. Changing the extent changes the
+   * key, the look does not follow, and the costume correctly reads as
+   * undescribed until somebody asks again.
+   */
   id: string;
   character: string;
   /** Breakdown scene keys this costume is worn in, in document order. */
@@ -227,7 +242,7 @@ export function deriveCostumes(
 
       if (span === undefined || previous === undefined) {
         const fresh: Costume = {
-          id: `c:${character}:${scene.id}`,
+          id: '',
           character,
           sceneKeys: [scene.id],
           garments: [...items],
@@ -256,7 +271,7 @@ export function deriveCostumes(
           }
         } else {
           const fresh: Costume = {
-            id: `c:${character}:${scene.id}`,
+            id: '',
             character,
             sceneKeys: [scene.id],
             garments: [...items],
@@ -271,5 +286,20 @@ export function deriveCostumes(
     }
   }
 
+  /*
+   * Identity is assigned at the END, when every span's extent is final.
+   *
+   * It cannot be assigned on creation: a span grows as scenes are appended, and
+   * an id minted from a one-scene span would not match the same span once it
+   * covers six. Doing it here is what makes the key a function of the whole
+   * extent rather than of the moment the span happened to start.
+   */
+  for (const costume of out) costume.id = costumeKey(costume.character, costume.sceneKeys);
   return out;
+}
+
+/** `c:CHARACTER:<hash of the scenes covered>`. Stable, and extent-sensitive. */
+export function costumeKey(character: string, sceneKeys: readonly string[]): string {
+  const digest = createHash('sha256').update(sceneKeys.join('|')).digest('hex').slice(0, 12);
+  return `c:${character}:${digest}`;
 }

@@ -282,7 +282,13 @@ export type BudgetResponse = {
       costumes: CostumeEstimate[]; subtotal: number; buffer: number; total: number;
       totalBudget: number | null; remaining: number | null;
       perScene: { sceneKey: string; kind: 'allocation'; amount: number }[];
-      excluded: { costumeId: string; character: string; reason: string }[];
+      /** Costumes NOT in the total, with the reason. Never silently absent. */
+      notCosted: {
+        costumeId: string; character: string; sceneCount: number;
+        reason: 'not_described' | 'look_invalid' | 'look_failed';
+      }[];
+      /** How many costumes the total actually covers. */
+      costumesCosted: number;
     }
     | {
       kind: 'estimate'; status: 'cannot_estimate'; reason: string; detail: string;

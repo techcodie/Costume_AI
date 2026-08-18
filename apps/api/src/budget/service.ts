@@ -11,7 +11,7 @@ import { loadBreakdown } from '../scene-dto.js';
 import { readLog } from '../breakdown/store.js';
 import type { Operation } from '../breakdown/types.js';
 import { deriveCostumes, type Costume, type UserBoundaries } from './costumes.js';
-import { estimateBudget, type BudgetResult, type Excluded, type RateCard } from './estimate.js';
+import { estimateBudget, type BudgetResult, type NotCosted, type RateCard } from './estimate.js';
 
 export interface StoredLook {
   costumeKey: string;
@@ -164,8 +164,20 @@ export async function budgetFor(
       ...c,
       look,
       confidence: look?.confidence ?? null,
-      // The look's items supersede the per-scene union when there is one: it
-      // is the answer to the right question, asked once.
+      /*
+       * ONLY A LOOK IS A COSTING INPUT.
+       *
+       * This used to fall back to the per-scene garment union when no look
+       * existed. That union is precisely the unit this feature ABANDONED: the
+       * model names ~1.45 garments per scene out of a whole outfit, and
+       * union-ing those partial views produced an eighteen-item "outfit". It is
+       * not a weaker answer to the same question, it is an answer to a
+       * different one — so costing on it produced a number with no defensible
+       * meaning, silently, for any costume that had not been described.
+       *
+       * With no look the costume is UNDESCRIBED, which is what the total now
+       * says. See the `not_described` reason.
+       */
       garments: look !== null && look.status === 'ok'
         ? look.items.map((i) => ({
           character: c.character,
@@ -173,28 +185,32 @@ export async function budgetFor(
           complexity: i.complexity as Costume['garments'][number]['complexity'],
           sourcing: i.sourcing as Costume['garments'][number]['sourcing'],
         }))
-        : c.garments,
+        : [],
     };
   });
 
-  const excluded: Excluded[] = [];
+  /*
+   * A REFUSED LOOK HAS NO COSTABLE OUTFIT, and saying so is the whole point.
+   *
+   * A costume with NO look is passed through: it may still have garments from
+   * the per-scene union, which is a weaker answer but a real one. If it has
+   * none, estimateBudget takes it out itself and names it `not_described` —
+   * done there rather than here so no caller can forget, because a costume
+   * quietly worth zero is the failure this all exists to prevent.
+   */
+  const notCosted: NotCosted[] = [];
   const costable: Costume[] = [];
   for (const v of views) {
-    if (v.look === null) {
-      // No look asked for yet. The per-scene union is what we have, and it is
-      // costed — but it is the weaker number and the UI should say so.
-      costable.push(v);
-      continue;
-    }
-    if (v.look.status === 'ok') { costable.push(v); continue; }
-    excluded.push({
+    if (v.look === null || v.look.status === 'ok') { costable.push(v); continue; }
+    notCosted.push({
       costumeId: v.id,
       character: v.character,
+      sceneCount: v.sceneKeys.length,
       reason: v.look.status === 'invalid' ? 'look_invalid' : 'look_failed',
     });
   }
 
   return {
-    costumes: views, budget: estimateBudget(costable, rateCard, excluded), rateCard, scenes,
+    costumes: views, budget: estimateBudget(costable, rateCard, notCosted), rateCard, scenes,
   };
 }

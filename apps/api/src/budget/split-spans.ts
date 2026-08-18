@@ -17,7 +17,7 @@ import {
 
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
-import { deriveCostumes, type Costume } from './costumes.js';
+import { costumeKey, deriveCostumes, type Costume } from './costumes.js';
 import { storedLooks } from './service.js';
 
 /**
@@ -180,7 +180,9 @@ export function applySplit(
     if (keys.length === 0) { from = bound; continue; }
     out.push({
       ...span,
-      id: `c:${span.character}:${keys[0] as string}`,
+      // Extent-sensitive, like every other costume key — a sub-span must not
+      // inherit the parent's identity and with it the parent's outfit.
+      id: costumeKey(span.character, keys),
       sceneKeys: keys,
       // Cleared: the parent's outfit described a span that no longer exists.
       garments: [],

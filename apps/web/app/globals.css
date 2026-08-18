@@ -1046,3 +1046,26 @@ html, body {
   padding: 2px 6px; border-radius: var(--radius-sharp);
   border: 1px solid var(--warn-ink);
 }
+
+/* Not costed is not zero — and the reasons need different actions. */
+.budget__coverage {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+.budget__uncosted-count { color: var(--warn-ink); font-weight: 700; }
+.budget__uncosted {
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp);
+}
+.budget__uncosted p { margin: 0 0 var(--space-sm); font-size: var(--size-meta); color: var(--warn-ink); max-width: 68ch; }
+.budget__uncosted ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.budget__uncosted li {
+  display: flex; gap: var(--space-lg); align-items: baseline; font-size: var(--size-meta);
+}
+.budget__uncosted-reason {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+}
+/* An undescribed costume outranks a low-confidence one: certainly wrong, trivially fixable. */
+.budget__worklist li[data-uncosted="true"] { background: var(--warn-bg); }
+.budget__worklist li[data-uncosted="true"] .budget__conf { color: var(--warn-ink); }

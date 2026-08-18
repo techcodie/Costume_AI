@@ -130,13 +130,25 @@ export function BudgetPanel({
    * Nulls sort to the end — "never asked" is a different state from "asked and
    * the script said little", and only the second is a judgement call.
    */
-  const worklist = useMemo(
-    () => [...data.costumes]
-      .filter((c) => c.confidence !== null)
-      .sort((a, b) => (a.confidence ?? 1) - (b.confidence ?? 1))
-      .slice(0, 6),
-    [data.costumes],
-  );
+  /**
+   * The worklist: what needs a person, most actionable first.
+   *
+   * UNDESCRIBED COSTUMES COME FIRST, above low confidence. A director who just
+   * split a costume created them seconds ago, and they are the only entries
+   * here that are both certainly wrong and trivially fixable — a low
+   * confidence is a judgement call, a missing outfit is a missing outfit.
+   */
+  const worklist = useMemo(() => {
+    const uncosted = data.budget.status === 'ok'
+      ? new Set(data.budget.notCosted.map((n) => n.costumeId))
+      : new Set<string>();
+    const rank = (c: CostumeView): number => (uncosted.has(c.id) ? -1 : (c.confidence ?? 1));
+    return [...data.costumes]
+      .filter((c) => uncosted.has(c.id) || c.confidence !== null)
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, 8)
+      .map((c) => ({ costume: c, uncosted: uncosted.has(c.id) }));
+  }, [data.costumes, data.budget]);
 
   if (data.budget.status === 'cannot_estimate') {
     return (
@@ -176,6 +188,20 @@ export function BudgetPanel({
         <div className="budget__figure">
           <dt>Estimated wardrobe</dt>
           <dd data-testid="budget-total">{money(budget.total, currency)}</dd>
+          {/*
+            WHAT THE TOTAL COVERS, beside the total itself rather than below
+            the fold. An undescribed costume is not a free costume, and a
+            figure that silently spans fewer costumes than the production has
+            reads as complete when it is not.
+          */}
+          <dd className="budget__coverage" data-testid="budget-coverage">
+            across {budget.costumesCosted} costume{budget.costumesCosted === 1 ? '' : 's'}
+            {budget.notCosted.length > 0 ? (
+              <span className="budget__uncosted-count">
+                {' '}— {budget.notCosted.length} not costed
+              </span>
+            ) : null}
+          </dd>
         </div>
         <div className="budget__figure is-minor">
           <dt>Subtotal</dt>
@@ -222,12 +248,37 @@ export function BudgetPanel({
         Costumes NOT in the total, counted. A total that quietly covers fewer
         costumes than the production has reads as complete and is not.
       */}
-      {budget.excluded.length > 0 ? (
-        <p className="budget__excluded" data-testid="budget-excluded">
-          <b>{budget.excluded.length}</b> costume{budget.excluded.length === 1 ? '' : 's'} not
-          included — the model&apos;s outfit was refused as implausible and there is nothing
-          honest to cost: {budget.excluded.map((e) => e.character).join(', ')}
-        </p>
+      {/*
+        NOT COSTED IS NOT ZERO. Each of these has a reason, and the reasons
+        need different things done about them: `not_described` wants a look
+        asked for, `look_invalid` wants a human to look at what came back.
+        Rendering them as one undifferentiated "excluded" would make the
+        actionable case invisible inside the unactionable one.
+      */}
+      {budget.notCosted.length > 0 ? (
+        <div className="budget__uncosted" data-testid="budget-not-costed">
+          <p>
+            <b>{budget.notCosted.length}</b> costume
+            {budget.notCosted.length === 1 ? ' is' : 's are'} not in this total. They are not
+            free — they are undescribed, and a figure that leaves them out silently would
+            read as complete.
+          </p>
+          <ul>
+            {budget.notCosted.map((n) => (
+              <li key={n.costumeId} data-testid="not-costed-row">
+                <b>{n.character}</b>
+                <span className="budget__worklist-scenes">
+                  {n.sceneCount} scene{n.sceneCount === 1 ? '' : 's'}
+                </span>
+                <span className="budget__uncosted-reason" data-reason={n.reason}>
+                  {n.reason === 'not_described' ? 'no outfit described yet'
+                    : n.reason === 'look_invalid' ? 'the outfit that came back was refused'
+                      : 'the model failed on this one'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       <Worklist costumes={worklist} />
@@ -430,7 +481,9 @@ function BudgetHeader(): React.ReactElement {
   );
 }
 
-function Worklist({ costumes }: { costumes: CostumeView[] }): React.ReactElement | null {
+function Worklist(
+  { costumes }: { costumes: { costume: CostumeView; uncosted: boolean }[] },
+): React.ReactElement | null {
   if (costumes.length === 0) return null;
   return (
     <div className="budget__worklist" data-testid="budget-worklist">
@@ -441,17 +494,18 @@ function Worklist({ costumes }: { costumes: CostumeView[] }): React.ReactElement
         estimate should be trusted least.
       </p>
       <ul>
-        {costumes.map((c) => (
-          <li key={c.id} data-testid="worklist-item">
+        {costumes.map(({ costume: c, uncosted }) => (
+          <li key={c.id} data-testid="worklist-item" data-uncosted={uncosted ? 'true' : 'false'}>
             <span className="budget__conf" data-confidence={c.confidence}>
-              {c.confidence === null ? '—' : c.confidence.toFixed(2)}
+              {uncosted ? '!' : c.confidence === null ? '—' : c.confidence.toFixed(2)}
             </span>
             <b>{c.character}</b>
             <span className="budget__worklist-scenes">
               {c.sceneKeys.length} scene{c.sceneKeys.length === 1 ? '' : 's'}
             </span>
             <span className="budget__worklist-items">
-              {c.garments.length} item{c.garments.length === 1 ? '' : 's'}
+              {uncosted ? 'not costed — no outfit yet'
+                : `${c.garments.length} item${c.garments.length === 1 ? '' : 's'}`}
             </span>
           </li>
         ))}

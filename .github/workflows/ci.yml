@@ -149,6 +149,18 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # SKIPPED IS NOT PASSED.
+      #
+      # `pnpm test` above reports "29 passed | 5 skipped" as success — the
+      # runner counts passes and skips separately and treats neither as
+      # failure. That line was the only report of five tests never executing
+      # because their beforeAll threw. This re-runs each suite and fails on any
+      # skip at all, and on a suite that ran fewer tests than it contains.
+      #
+      # It runs AFTER `pnpm test` rather than replacing it: the turbo run is
+      # what produces the readable output, and this is the assertion about it.
+      - run: pnpm test:no-skips
+
       - run: pnpm corpus
       - run: pnpm corpus:lint
       - run: pnpm corpus:mutate

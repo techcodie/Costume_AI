@@ -325,6 +325,43 @@ and the gate that rejected each style. **A warning that describes our last
 attempt rather than the cause is worse than no warning**, because it is
 confidently wrong about where to look, and a reader trusts it.
 
+### A test run containing unintended skips is not a pass
+
+The runner's headline counts passes and skips separately and treats neither as
+failure. So a broken `beforeAll` silently removes the only tests that mattered
+and the summary still reads green:
+
+```
+Tests  29 passed | 5 skipped (34)
+```
+
+Five tests written specifically to prove that costume boundaries work over HTTP
+never executed — their suite's `beforeAll` asserted `201` where the route
+answers `202` — and the line above was the only report of it. The word "failed"
+appears nowhere in it.
+
+**This is the same family as a fabricated CI conclusion:** a summary asserting
+success for work that never ran. The two differ only in who wrote the summary.
+
+> A skip is a MISSING RESULT. It is neither a pass nor a failure, and a
+> headline that puts it beside "passed" invites it to be read as one.
+
+**Which is why the rule is not "look more carefully".** Reading harder is the
+mitigation that fails on the day it is needed, because the day it is needed is
+the day something else has already gone wrong. It is enforced instead:
+
+- Each suite asserts its own expected test count (`test/expected-counts.ts`), so
+  a suite that runs fewer tests than it contains fails rather than shrinking
+  quietly. Adding a test means updating the number — deliberately, in the same
+  commit.
+- CI runs `pnpm test:no-skips`, which fails on any skip at all.
+
+**The legitimate-skip escape hatch is deliberately absent**, and that is a
+consequence of the standing rule one section up: no `skip`, `skipIf` or `runIf`
+on a missing key, service or file. If nothing may skip conditionally, then any
+skip is unintended by definition, and a check for "zero skips" needs no
+allow-list to maintain.
+
 ### A guard is not only satisfied by being TRUE — it is also satisfied by being UNKNOWN
 
 The §3 pattern in its database form, and it is worth stating separately because
@@ -802,6 +839,54 @@ The same principle governs the LLM schema's banned-construct list — judge a
 proposed exception by which way it moves the contract, not by whether the
 keyword is on a list. That belongs with the schema it governs and lives in
 `architecture.md` §4.3.
+
+### UNKNOWN IS NEVER ZERO — including when the zero is arithmetically correct
+
+The rule already covers an unknown model's cost, an unset rate card and an
+estimate presented as a measurement. This is the instance where the zero is not
+a placeholder or a default but a genuine sum, which is what made it survive.
+
+**A costume with no garments cost zero.** Not by omission — the arithmetic ran:
+no garment lines, subtotal 0, buffer 0, total 0. It then sat inside the wardrobe
+total contributing nothing, and the total read as covering it.
+
+The failure that exposed it: **splitting a costume left both halves undescribed,
+both costing zero, and the total unchanged** — so the screen said the split was
+free when what actually happened is that two costumes stopped being described.
+
+> A number that is arithmetically correct can still be an answer to the wrong
+> question. Zero is the right sum of no line items and the wrong description of
+> a costume nobody has costed.
+
+The fix is a state, not a value: a costume with no garments is `not_costed` with
+a reason, the total says how many it covers, and every surface showing the total
+shows the shortfall beside it.
+
+**Two adjacent defects fell out of the same walk-through**, both invisible to
+every test and every metric:
+
+- **Identity that ignores extent.** A costume's key was `character + first
+  scene`. Splitting a span left the first half's key unchanged, so it silently
+  inherited the parent's outfit — seven garments derived from four scenes, now
+  describing one. The key is now `character + hash(scenes covered)`: change the
+  extent and it is a different costume, which is the rule a merged scene has
+  followed all along.
+- **A fallback to a unit that had been abandoned.** With no look, costing fell
+  back to the per-scene garment union — the exact unit this feature abandoned
+  after it produced an eighteen-item "outfit". It is not a weaker answer to the
+  same question, it is an answer to a different one, and costing on it produced
+  a number with no defensible meaning for any costume nobody had described.
+
+**Known cost of the identity fix, stated rather than discovered later:** merging
+two scenes changes the extent of every costume spanning them, so those costumes
+lose their outfits and become `not_costed`. One merge un-described two costumes
+on the real script. That is over-invalidation in the safe direction — it
+under-claims and says so — and it is the price of never silently over-claiming.
+
+**All three were found by opening the thing and reading what it said**, not by a
+failing test. None of them failed anything: the suites were green, the totals
+summed, the allocations reconciled, and every figure was wrong in a way only
+prose could catch.
 
 ### An intermittent that erases its own evidence can only be re-encountered
 

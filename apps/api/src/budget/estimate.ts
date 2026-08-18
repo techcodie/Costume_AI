@@ -71,22 +71,48 @@ export interface BudgetEstimate {
    */
   perScene: { sceneKey: string; kind: 'allocation'; amount: number }[];
   /**
-   * Costumes NOT in the total.
+   * Costumes NOT in the total, with the reason for each.
    *
-   * A refused look has no costable outfit, so leaving it out is right — but
-   * leaving it out silently would make the total read as complete when it
-   * covers fewer costumes than the production has. The count is part of the
-   * answer, not a footnote.
+   * Part of the answer, not a footnote: a total that quietly covers fewer
+   * costumes than the production has reads as complete and is not. Every
+   * surface showing `total` must also show `notCosted.length`.
    */
-  excluded: Excluded[];
+  notCosted: NotCosted[];
+  /** How many costumes the total actually covers. */
+  costumesCosted: number;
 }
 
-/** Costumes excluded from a total, and why. Never silently dropped. */
-export interface Excluded {
+/**
+ * A costume that is NOT COSTED, and why.
+ *
+ * ── AN UNDESCRIBED COSTUME IS NOT A FREE COSTUME ──
+ *
+ * A costume with no garments used to be costed at zero: no lines, subtotal 0,
+ * and it sat in the total contributing nothing. That reads as "this costume is
+ * free" when the truth is "nobody has described it yet" — and it is the same
+ * error as an unknown model costing zero, an unset rate card defaulting, or an
+ * estimate presented as a measurement. UNKNOWN IS NEVER ZERO.
+ *
+ * It has a specific way of biting. Splitting a costume creates sub-spans with
+ * no look; both cost zero; the total does not move; and the screen says the
+ * split was free when what actually happened is that two costumes stopped
+ * being described.
+ */
+export interface NotCosted {
   costumeId: string;
   character: string;
-  reason: 'look_invalid' | 'look_failed' | 'no_look';
+  sceneCount: number;
+  reason:
+    /** No look has been asked for. The common case, and the most actionable. */
+    | 'not_described'
+    /** A look came back and the validator refused it as implausible. */
+    | 'look_invalid'
+    /** The provider failed on this one. */
+    | 'look_failed';
 }
+
+/** @deprecated Kept as an alias while callers migrate. */
+export type Excluded = NotCosted;
 
 export interface CannotEstimate {
   kind: 'estimate';
@@ -159,8 +185,8 @@ function costCostume(costume: Costume, rates: RateCard): CostumeEstimate {
 export function estimateBudget(
   costumes: readonly Costume[],
   rates: RateCard | null,
-  /** Costumes with no costable outfit. Reported in the result, never dropped. */
-  excluded: readonly Excluded[] = [],
+  /** Costumes the caller already knows cannot be costed — a refused look. */
+  knownNotCosted: readonly NotCosted[] = [],
 ): BudgetResult {
   if (rates === null) {
     return {
@@ -175,7 +201,26 @@ export function estimateBudget(
     };
   }
 
-  const costed = costumes.map((c) => costCostume(c, rates));
+  /*
+   * A COSTUME WITH NO GARMENTS CANNOT BE COSTED. It is not worth zero.
+   *
+   * Filtered here rather than at the call site so no caller can forget: every
+   * path into this function gets the same treatment, and a costume that leaves
+   * the total is named in `notCosted` with its reason.
+   */
+  const notCosted: NotCosted[] = [...knownNotCosted];
+  const costable = costumes.filter((c) => {
+    if (c.garments.length > 0) return true;
+    notCosted.push({
+      costumeId: c.id,
+      character: c.character,
+      sceneCount: c.sceneKeys.length,
+      reason: 'not_described',
+    });
+    return false;
+  });
+
+  const costed = costable.map((c) => costCostume(c, rates));
   const subtotal = costed.reduce((sum, c) => sum + c.subtotal, 0);
   const buffer = costed.reduce((sum, c) => sum + c.buffer, 0);
   const total = subtotal + buffer;
@@ -188,7 +233,7 @@ export function estimateBudget(
    * first thing a producer notices and the last thing they forgive.
    */
   const perScene = new Map<string, number>();
-  for (const [i, costume] of costumes.entries()) {
+  for (const [i, costume] of costable.entries()) {
     const estimate = costed[i];
     if (estimate === undefined || costume.sceneKeys.length === 0) continue;
     const share = Math.floor(estimate.total / costume.sceneKeys.length);
@@ -210,7 +255,8 @@ export function estimateBudget(
     total,
     totalBudget: rates.totalBudget,
     remaining: rates.totalBudget === null ? null : rates.totalBudget - total,
-    excluded: [...excluded],
+    notCosted,
+    costumesCosted: costed.length,
     perScene: [...perScene].map(([sceneKey, amount]) => ({
       sceneKey, kind: 'allocation' as const, amount,
     })),
