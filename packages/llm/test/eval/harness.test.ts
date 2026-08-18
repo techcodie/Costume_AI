@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkContent } from '../../src/content-validity.js';
 import { checkLook } from '../../src/content-validity.js';
 import { usableChanges } from '../../src/span-split.js';
-import { MAX_OUTFIT_ITEMS, isContingent } from '../../src/look.js';
+import { MAX_OUTFIT_ITEMS, aggregationKey, garmentKey, isContingent } from '../../src/look.js';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
   assertScoredEqualsAttempted, formatRate, loadEvalSet, majorityClassExtractor, perClassMood,
@@ -1311,6 +1311,92 @@ describe('an entry is one garment', () => {
   it('a joined entry hides a duplicate, which is why it is checked first', () => {
     const result = look(['t-shirt (solid color)', 'casual unbuttoned shirt over t-shirt']);
     expect(result.violations.map((v) => v.code)).toContain('outfit_joined_items');
+  });
+});
+
+/**
+ * TWO KEYS, BECAUSE THE TWO QUESTIONS HAVE OPPOSITE ERROR TOLERANCES.
+ *
+ * The validator asks "did ONE answer name a garment twice?" — a false positive
+ * refuses work already paid for, so it must be reluctant to merge. The
+ * aggregator asks "did TWO draws name the same garment?" — a false negative
+ * invents disagreement and drops a real garment out of the committed total, so
+ * it must be willing.
+ *
+ * They shared one function, the strict rule won, and 65% of distinct garments on
+ * the real script read as named-once-in-five because the model writes phrases
+ * whose last word is not the garment.
+ */
+describe('the aggregation key merges what the duplicate key must not', () => {
+  /*
+   * THE EXACT STRINGS FROM THE MEASUREMENT. Each pair came back from the same
+   * costume on different draws and was counted as two garments.
+   */
+  it.each([
+    ['Trousers in a neutral tone (slacks)', 'trousers'],
+    ['Jacket or blazer in a dark, classic cut', 'suit jacket'],
+    ['Watch or minimal jewelry', 'Watch (discreet)'],
+    ['necktie', 'tie'],
+    ['Dress slacks', 'dark trousers'],
+    ['Footwear (casual shoes)', 'black shoes'],
+  ])('counts "%s" and "%s" as one garment', (a, b) => {
+    expect(aggregationKey(a)).toBe(aggregationKey(b));
+  });
+
+  /*
+   * THE DIRECTION THAT COSTS MONEY. A hyponym is not a synonym: a production
+   * buys a blazer and a jacket separately, so folding them would merge two real
+   * garments and understate the wardrobe. Better to leave a little agreement on
+   * the table than to lose a garment.
+   */
+  it.each([
+    ['sweatshirt', 'dress shirt'],
+    ['undershirt', 'dress shirt'],
+    ['leather boots', 'dress shoes'],
+    ['flat cap', 'wool hat'],
+    ['wool coat', 'wool trousers'],
+  ])('keeps "%s" and "%s" apart', (a, b) => {
+    expect(aggregationKey(a)).not.toBe(aggregationKey(b));
+  });
+
+  /*
+   * THE FIRST ALTERNATIVE IS THE HEAD. "jacket or blazer" is one garment named
+   * loosely; keying on whichever term the model put second is arbitrary, and it
+   * is why the same outfit came back as `blazer` on one draw and `coat` on the
+   * next.
+   */
+  it('keys an alternative on its first term, not its last', () => {
+    expect(aggregationKey('jacket or blazer')).toBe(aggregationKey('jacket'));
+    expect(aggregationKey('coat or jacket')).toBe(aggregationKey('coat'));
+  });
+
+  /*
+   * AND THE HEAD OF A PHRASE IS ITS LAST NOUN, not its first. `suit jacket` is
+   * a jacket; keying on `suit` returns the modifier and splits it from every
+   * other jacket — the original bug arriving from the other side.
+   */
+  it.each([
+    ['suit jacket', 'jacket'],
+    ['dress slacks', 'trousers'],
+    ['wool overcoat', 'overcoat'],
+    ['leather belt', 'belt'],
+  ])('keys "%s" on its head noun, %s', (item, expected) => {
+    expect(aggregationKey(item)).toBe(expected);
+  });
+
+  it('falls back to the strict key for a garment it does not know', () => {
+    expect(aggregationKey('ceremonial gorget')).toBe(garmentKey('ceremonial gorget'));
+  });
+
+  /*
+   * AND THE VALIDATOR'S KEY IS UNCHANGED. Loosening it to fix an aggregation
+   * problem is the merge the split exists to prevent — it would start refusing
+   * good answers, one screen away from where anybody was looking.
+   */
+  it('leaves the duplicate key strict, so a paid-for answer is not refused', () => {
+    expect(garmentKey('pocket square (subtle color)'))
+      .not.toBe(garmentKey('dress shirt (light color)'));
+    expect(garmentKey('Trousers in a neutral tone')).toBe('tone');
   });
 });
 

@@ -312,7 +312,7 @@ dev-login shim is ready; that will recur and is a harness problem. What made it
 a catastrophe rather than a retry was application code treating a failed
 request as data.
 
-**Three things worth keeping:**
+**Two things worth keeping, and then the one that actually closed it:**
 
 - **A "flaky test" that fails at a locator may be reporting a crashed page.**
   The absence of an element is the same observation either way. Look at what the
@@ -321,9 +321,36 @@ request as data.
   type said `ParseProfile | null` and the value was `undefined`. A type is a
   claim about code; this value came from a socket, where the claim is not
   enforced.
-- **Evidence capture is what closed it.** The fix took twenty minutes once the
-  trace existed and had been impossible for weeks without it. Retries would have
-  hidden it permanently — which is why retries stay at 0.
+
+**AND THE GENERAL LESSON: BUILD THE INSTRUMENT INSTEAD OF RE-RUNNING.**
+
+This bug survived weeks of being looked at. Every look was the same look — run
+the suite again, watch it pass, conclude "flaky". Re-running is the tempting
+move because it is free and immediate, and it cannot work: an intermittent that
+passes tells you nothing, and the one run that fails is the one nobody is
+watching.
+
+What closed it was a one-line config change made when the cause was still
+unknown:
+
+```
+preserveOutput: 'failures-only'
+```
+
+That is not a fix and it does not make anything more likely to be found. It
+makes the finding SURVIVE. It cost minutes, it sat there doing nothing visible,
+and on the intermittent's first firing afterwards it handed over the entire
+causal chain — four network lines and a stack — and the fix took twenty minutes.
+
+> When something fails intermittently, the next action is not another run. It is
+> whatever makes the NEXT failure legible: preserved artefacts, a captured
+> trace, a log that survives the process, a counter that persists. Spend on the
+> instrument, then wait.
+
+**And retries stay at 0.** A retry is the opposite move — it converts the one
+informative event into a green tick. Combined with a suite that reports "element
+not found", it would have hidden this permanently while reporting success, which
+is the same shape as a skip counted as a pass.
 
 ### A test that passes for an unrelated reason is not a passing test
 
@@ -1300,6 +1327,50 @@ taken with an instrument shown, in the same breath, to be miscounting. The
 honest statement is: a five-draw committed core moves 17.2% with a key that is
 partly wrong, and nobody has yet measured what it moves with a key that is
 right.
+
+### RE-MEASURED AFTER THE KEY SPLIT: 8.9%, AND HALF AN OUTFIT
+
+The 17.2% above was taken with an instrument that was miscounting. One function
+served both the validator's duplicate check and the aggregator's support count,
+and those questions have **opposite error tolerances** — a false merge refuses
+paid-for work in one and invents disagreement in the other. Held together, the
+strict rule won.
+
+Split into `garmentKey` (unchanged, strict) and `aggregationKey` (first
+alternative, then the LAST garment noun in it, then synonyms folded). Three more
+five-draw runs, $0.0669:
+
+| | old key | split key |
+|---|---|---|
+| committed-core spread | 17.2% | **8.9%** |
+| committed core | ₹4.85L / ₹5.79L / ₹5.79L | ₹7.14L / ₹6.54L / ₹6.56L |
+| costumes costed | 30 / 31 / 31 | 34 / 33 / 33 |
+| named once in five | 65.3% | **49.3%** |
+| median agreement | 0.38 | **0.50** |
+| contingent, as a multiple of the core | 3.1x | 1.8x |
+
+**The spread test passes and the reliability test does not, and both are true
+for the same reason.** The committed core is stable BECAUSE it discards the
+disputed half. Only garments three of five draws agree on reach it —
+**4.2 garments per costume, out of 12.2 the model names across the five draws.**
+An outfit head to foot with accessories is about eight.
+
+> The committed core is a stable estimate of roughly half a costume. That is not
+> the same thing as a stable estimate of the wardrobe, and the difference is
+> invisible in the spread figure — which is exactly why the spread figure must
+> never be quoted on its own.
+
+**The inversion also reversed.** Under the old key the contingent union was the
+stable figure (1.8%) and the core moved 17.2%. Under the split key the core
+moves 8.9% and the union moves 15.4%. That is what should happen — the union was
+stable before because it was absorbing nearly everything, so its membership
+barely changed. A quantity that is stable because it contains all the noise is
+not a stable measurement, and it looked like one for a whole round of analysis.
+
+**And a caution against reading 8.9% as the answer.** Three runs give a spread,
+not a confidence interval; the true spread could be wider and three draws cannot
+say by how much. What the number does support is a decision about which product
+this is, which is what it was taken for.
 
 ### A score that answers a different question than its name suggests
 

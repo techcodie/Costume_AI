@@ -220,24 +220,45 @@ export function isContingent(item: string): boolean {
 }
 
 /**
- * WHEN ARE TWO ITEM STRINGS THE SAME GARMENT?
+ * WHEN ARE TWO ITEM STRINGS THE SAME GARMENT? TWO ANSWERS, ON PURPOSE.
  *
- * One rule, used in two places that must not disagree:
+ * This was one function serving both callers, on the reasoning that a single
+ * notion of "same garment" is better than two that could drift. That reasoning
+ * was wrong, and measurement is what showed it: the two callers are asking
+ * different questions with OPPOSITE ERROR TOLERANCES.
  *
- *   the VALIDATOR   refuses a look naming one garment twice — `shirt` and
- *                   `casual shirt` in the same answer
- *   the AGGREGATOR  counts how many draws named a garment, so `dress shirt`
- *                   in draw 1 and `light-colored dress shirt` in draw 4 have
- *                   to land on the same tally
+ *   the VALIDATOR   "did one answer name a garment twice?" A false positive
+ *                   REFUSES a paid-for answer. It must be reluctant to merge.
+ *   the AGGREGATOR  "did two draws name the same garment?" A false negative
+ *                   invents disagreement that is not there and drops a real
+ *                   garment out of the committed total. It must be willing.
  *
- * A second spelling of "same garment" would make the support count disagree
- * with the duplicate check — a garment could be counted twice by one and once
- * by the other, and the number on screen would be neither.
+ * One function cannot be both reluctant and willing. Held together, the strict
+ * rule won and the aggregator inherited it: on the real script 65% of distinct
+ * garments read as named-once-in-five, because `garmentKey` takes the LAST WORD
+ * and the model writes descriptive phrases —
  *
- * THE HEAD NOUN, after stripping parentheticals. Coarse on purpose: `dress
- * shirt` and `sport shirt` both reduce to `shirt`, which is right for both
- * callers. Within one answer they are the same garment described twice; across
- * answers they are the same slot in the outfit, described differently.
+ *     "Trousers in a neutral tone (slacks)"      -> tone
+ *     "Jacket or blazer in a dark, classic cut"  -> cut
+ *     "Watch or minimal jewelry"                 -> jewelry
+ *
+ * — so the support count was partly measuring whether two draws ended their
+ * sentence the same way. See docs/parser-design.md §9.
+ */
+
+/**
+ * THE DUPLICATE KEY. Unchanged, and deliberately so.
+ *
+ * Last content word, parentheticals stripped. Strict: it merges only strings
+ * that end the same way, so it rarely calls two different garments one. That is
+ * the right bias HERE, because saying "you listed that twice" about an answer
+ * that did not is how a validator ends up switched off — and this one refuses
+ * work somebody has already paid for.
+ *
+ * NOT FOR COUNTING SUPPORT. Use `aggregationKey`. If you find yourself loosening
+ * this function to fix an aggregation problem, that is the merge this comment
+ * exists to prevent: it will start refusing good answers, and the two failures
+ * are a screen apart and will not be connected.
  *
  * Parentheticals go first because they carry adjectives, not garments — taking
  * the last word outright once reduced `pocket square (subtle color)` and `dress
@@ -246,26 +267,6 @@ export function isContingent(item: string): boolean {
  *
  * Returns '' when there is no word left to key on. A caller must skip those
  * rather than group them together.
- *
- * ── MEASURED DEFECT, UNFIXED: THE LAST WORD IS OFTEN NOT THE GARMENT ──
- *
- * Right for `wool overcoat`. Wrong for every descriptive phrase the model
- * writes, and it writes a lot of them:
- *
- *     "Trousers in a neutral tone (slacks)"     -> tone
- *     "Jacket or blazer in a dark, classic cut" -> cut
- *     "Watch or minimal jewelry"                -> jewelry
- *
- * On the real script this splits one garment into two tallies and inflates the
- * "named once" share from about 51% to 65%. Re-aggregating the stored draws
- * under a first-vocabulary-word key merged 105 of 517 distinct garments and
- * moved median agreement 0.38 -> 0.45. See docs/parser-design.md §9.
- *
- * NOT CHANGED YET, deliberately: `checkLook`'s duplicate rule uses this same
- * function, and a looser key there refuses more answers. The two callers want
- * the same NOTION of sameness but tolerate errors in opposite directions, and
- * that is a decision to take on purpose rather than as a side effect of fixing
- * the aggregator. Whoever changes it must re-run both measurements.
  */
 export function garmentKey(item: string): string {
   const bare = item.trim().toLowerCase()
@@ -275,3 +276,90 @@ export function garmentKey(item: string): string {
     .filter((w) => w !== '' && !['a', 'an', 'the', 'or', 'and', 'with'].includes(w))
     .pop() ?? '';
 }
+
+/**
+ * Garment nouns, longest first so a compound wins over its own suffix.
+ *
+ * `sweatshirt` must not key as `shirt` and `undershirt` must not either — they
+ * are different garments a production buys separately. Ordering by length makes
+ * that automatic rather than a list of special cases.
+ */
+const GARMENT_NOUNS = [
+  'sweatshirt', 'undershirt', 'nightgown', 'turtleneck', 'waistcoat', 'overcoat',
+  'stockings', 'cufflinks', 'jumpsuit', 'raincoat', 'trousers', 'slippers', 'cardigan',
+  'pullover', 'sneakers', 'trainers', 'necklace', 'bracelet', 'earrings', 'headscarf',
+  'sleepwear', 'footwear', 'overalls', 'leggings', 'sandals', 'blouse', 'blazer',
+  'jacket', 'sweater', 'hoodie', 'anorak', 'jersey', 'shorts', 'slacks', 'kameez',
+  'salwar', 'apron', 'tunic', 'parka', 'poncho', 'shawl', 'gloves', 'scarf', 'boots',
+  'shoes', 'socks', 'jeans', 'shirt', 'dress', 'skirt', 'pants', 'tshirt', 'watch',
+  'badge', 'kurta', 'dhoti', 'saree', 'lungi', 'gown', 'robe', 'suit', 'vest', 'coat',
+  'belt', 'sari', 'hat', 'cap', 'tie', 'bag', 'tee',
+].sort((a, b) => b.length - a.length);
+
+/**
+ * Words for one garment, folded to one.
+ *
+ * SYNONYMS ONLY — different words for the same purchase. Not hyponyms: a blazer
+ * is a kind of jacket and a boot is a kind of shoe, and a production buys those
+ * separately, so folding them would merge two real garments into one and
+ * UNDERSTATE the wardrobe. Getting this list wrong in that direction is the
+ * expensive mistake; leaving a pair unfolded only costs a little agreement.
+ */
+const SYNONYM: Record<string, string> = {
+  slacks: 'trousers', pants: 'trousers',
+  footwear: 'shoes',
+  tee: 'tshirt',
+  pullover: 'sweater',
+  trainers: 'sneakers',
+  vest: 'waistcoat',
+  sleepwear: 'pyjamas',
+};
+
+/**
+ * THE AGGREGATION KEY. Willing to merge, because a missed merge invents
+ * disagreement and drops a real garment out of the committed total.
+ *
+ * Three steps, each answering one of the ways the model varies its wording:
+ *
+ * 1. TAKE THE FIRST ALTERNATIVE. `jacket or blazer` is one garment named
+ *    loosely, and the alternatives are offered best-first. Keying on whichever
+ *    term the model happened to put second is arbitrary — the same outfit came
+ *    back as `blazer` on one draw and `coat` on the next.
+ * 2. TAKE THE LAST GARMENT NOUN IN IT, longest-match first so `necktie` and
+ *    `tie` land together while `sweatshirt` and `shirt` do not.
+ *
+ *    LAST, not first, because an English noun phrase heads on its final noun:
+ *    `suit jacket` is a jacket, `dress slacks` are slacks, `wool overcoat` is
+ *    an overcoat. Keying on the first match returns the MODIFIER — the first
+ *    draft of this function did exactly that and split `suit jacket` from
+ *    `jacket`, which is the bug it was written to fix arriving from the other
+ *    side. Three tests caught it.
+ *
+ *    Note this is not "the last WORD", which is what `garmentKey` does and what
+ *    produced `tone` and `cut`. Non-garment words are skipped entirely.
+ * 3. FOLD SYNONYMS. `slacks`, `pants` and `trousers` are one purchase.
+ *
+ * Falls back to `garmentKey` when no garment noun is found, so an item this
+ * vocabulary does not know still gets counted rather than silently dropped —
+ * it just gets counted strictly, which is the old behaviour and not a
+ * regression.
+ */
+export function aggregationKey(item: string): string {
+  const bare = item.trim().toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z\s'-]/g, ' ');
+  // The first alternative only. "or" and "/" both introduce one.
+  const head = bare.split(/\s+or\s+|\//)[0] ?? bare;
+  let found: string | null = null;
+  for (const word of head.split(/\s+/)) {
+    if (word === '') continue;
+    for (const noun of GARMENT_NOUNS) {
+      if (!word.includes(noun)) continue;
+      // Keep going rather than returning: the LAST garment noun is the head.
+      found = SYNONYM[noun] ?? noun;
+      break;
+    }
+  }
+  return found ?? garmentKey(item);
+}
+

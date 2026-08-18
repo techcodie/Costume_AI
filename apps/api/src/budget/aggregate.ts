@@ -37,24 +37,25 @@
  *
  * TWO FINDINGS THAT QUALIFY EVERY NUMBER THIS FILE PRODUCES:
  *
- * 1. THE MODEL DOES NOT AGREE WITH ITSELF. Half of every outfit is named in one
- *    draw out of five, even after correcting for the key defect recorded on garmentKey. Median
- *    agreement is 0.38 (0.45 with a better key). Agreement cannot stabilise a
- *    total when there is not much agreement to harvest.
+ * 1. THE COMMITTED CORE IS STABLE TO 8.9% across three five-draw runs. Under
+ *    the wrong key it was 17.2%; the split fixed the instrument, not the model.
  *
- * 2. THE CONTINGENT UNION IS THE STABLE FIGURE, not the committed core — 1.8%
- *    across the same three runs. The set of garments the model MIGHT name is
- *    reproducible; which of them clear a majority on a given run is not. That
- *    is the reverse of what the majority rule assumes, and it is not yet
- *    exploited.
+ * 2. AND IT COVERS ABOUT HALF AN OUTFIT. 4.2 garments per costume reach a
+ *    majority, out of 12.2 the model names across the five draws. Head to foot
+ *    with accessories is about eight. 49.3% of distinct garments are named
+ *    exactly once; median agreement is 0.50.
  *
- * The contingent total also runs ~3.1x the committed core (352 garments against
- * 105), which makes "if also needed + ₹17L" unfit to show beside a ₹5L
- * committed figure: it is not a possible addition, it is the union of five
- * alternative wardrobes. Same shape as the per-scene garment union this feature
- * already abandoned once.
+ * THOSE TWO FACTS ARE THE SAME FACT. The core is stable BECAUSE it discards the
+ * disputed half — the instability is still there, sitting outside the total. A
+ * stable estimate of half a costume is not a stable estimate of the wardrobe,
+ * and nothing in the spread figure says which one you are holding. Never quote
+ * the spread without the coverage.
+ *
+ * The contingent set is what was discarded: 1.8x the committed core in money,
+ * and NOT shown as money anywhere — see `contingent` in estimate.ts for why a
+ * union of five alternative wardrobes must not sit beside a total.
  */
-import { garmentKey, isContingent } from '@costume/llm';
+import { aggregationKey, isContingent } from '@costume/llm';
 
 import type { Garment } from './costumes.js';
 
@@ -134,14 +135,17 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
 
   for (const draw of accepted) {
     /*
-     * ONE VOTE PER DRAW PER GARMENT. A draw naming `shirt` and `dress shirt`
-     * has already failed the duplicate check and would not be here, but a
-     * defensive `seen` keeps the support count bounded by the draw count —
-     * "named in 6 of 5" is not a number anybody can read.
+     * ONE VOTE PER DRAW PER GARMENT, and now it does real work.
+     *
+     * `aggregationKey` is LOOSER than the validator's duplicate key on purpose,
+     * so a single draw can legitimately contain two items that share an
+     * aggregation key — `trousers` and `dark slacks` pass the duplicate check
+     * and fold to one here. Without `seen` that draw would vote twice and
+     * produce "named in 6 of 5", which is not a number anybody can read.
      */
     const seen = new Set<string>();
     for (const entry of draw) {
-      const key = garmentKey(entry.item);
+      const key = aggregationKey(entry.item);
       if (key === '' || seen.has(key)) continue;
       seen.add(key);
       const tally = tallies.get(key) ?? { support: 0, texts: [], complexities: [], sourcings: [] };

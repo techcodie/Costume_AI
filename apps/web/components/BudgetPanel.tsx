@@ -252,6 +252,8 @@ export function BudgetPanel({
    * when what is true is that nothing has been estimated.
    */
   const nothingCosted = budget.costumesCosted === 0;
+  /** How many costumes those unspecified garments are spread across. */
+  const contingentCostumes = budget.costumes.filter((c) => c.contingent.garments > 0).length;
 
   return (
     <section className="budget" data-testid="budget-panel">
@@ -267,21 +269,34 @@ export function BudgetPanel({
           </dd>
           {/*
             THE RANGE, AND WHAT IT IS A RANGE OF.
-            Five draws of the same question produced five different totals. That
-            is the model's spread, NOT our uncertainty about the wardrobe — and a
-            producer reads the second into the first every time unless the words
-            say otherwise. The committed figure above is the central one; this
-            says how far the answers moved around it.
+
+            Two traps here, and the second was found by looking at the rendered
+            page rather than at the data.
+
+            FIRST: five draws of one question gave five totals. That is the
+            MODEL's spread, not our uncertainty about the wardrobe, and a
+            producer reads the second into the first unless the words forbid it.
+
+            SECOND, AND IT WAS DESIGNED WRONG: this was built expecting the
+            committed core to sit in the MIDDLE of the range. It does not — it
+            sits BELOW it, every time, because a single draw counts every
+            garment it named while the core counts only what a majority agreed
+            on. Two adjacent figures where the smaller looks like it should be
+            inside the larger is a misreading waiting to happen, so the label
+            says outright that this is a different basis rather than a bracket.
           */}
           {!nothingCosted && budget.drawRange !== null ? (
             <dd className="budget__range" data-testid="budget-draw-range">
+              A single draw would have said{' '}
               <b>
                 {approx(budget.drawRange.low, currency)}–{approx(budget.drawRange.high, currency)}
-              </b>{' '}
-              across {budget.drawRange.draws} draws
+              </b>
               <span className="budget__range-why">
-                How much the MODEL&apos;s answer moved, asked {budget.drawRange.draws} times with
-                the same script. Not a range of what the wardrobe might cost.
+                What each of the {budget.drawRange.draws} draws would have cost ON ITS OWN,
+                counting every garment it named. It is higher than the figure above because
+                that one counts only the garments a majority of draws agreed on. It is not a
+                range around that figure, and it is not a range of what the wardrobe might
+                cost — it is how far the model moved.
               </span>
             </dd>
           ) : null}
@@ -317,21 +332,29 @@ export function BudgetPanel({
               <dd data-testid="budget-buffer">{approx(budget.buffer, currency)}</dd>
             </div>
             {/*
-              A CONDITIONAL GARMENT IS NOT A GARMENT, so it is not in the total
-              — and it is not nothing either, so it is not hidden. Two figures
-              side by side: what the production is committed to, and what it
-              becomes if every "if worn" turns out to be worn. A single blended
-              number would be neither, and a producer could not check it.
+              A COUNT, AND DELIBERATELY NO MONEY.
+
+              This showed "+ ₹17.2L if also needed" until it was measured. On the
+              real script that figure ran 3.1x the committed core — 352 garments
+              against 105 — because five draws of one outfit union to the set of
+              everything the model might say, not to a plausible addition. It is
+              the per-scene garment union failure again, one layer along: union
+              partial views of one thing and you get a wardrobe, not an outfit.
+
+              A number that size cannot sit beside a total. A producer adds two
+              adjacent figures, and this pair does not add to anything real. The
+              COUNT is true under any reading — the script leaves these garments
+              unspecified — so the count is what is shown.
             */}
             {budget.contingent.garments > 0 ? (
               <div className="budget__figure is-minor is-contingent">
-                <dt>If also needed</dt>
+                <dt>Left unspecified</dt>
                 <dd data-testid="budget-contingent">
-                  + {approx(budget.contingent.total, currency)}
+                  {budget.contingent.garments} garment
+                  {budget.contingent.garments === 1 ? '' : 's'}
                 </dd>
                 <dd className="budget__coverage">
-                  {budget.contingent.garments} conditional garment
-                  {budget.contingent.garments === 1 ? '' : 's'}
+                  across {contingentCostumes} costume{contingentCostumes === 1 ? '' : 's'}
                 </dd>
               </div>
             ) : null}
@@ -629,10 +652,10 @@ export function BudgetPanel({
                           */}
                           {c.contingent.garments > 0 ? (
                             <tr className="is-sum is-contingent">
-                              <td>if also needed</td>
+                              <td>left unspecified</td>
                               <td className="is-num">{c.contingent.garments}</td>
                               <td /><td /><td />
-                              <td className="is-num">+ {approx(c.contingent.total, currency)}</td>
+                              <td className="is-num">not costed</td>
                             </tr>
                           ) : null}
                         </tbody>

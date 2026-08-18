@@ -90,16 +90,25 @@ export interface BudgetEstimate {
   /** How many costumes the total actually covers. */
   costumesCosted: number;
   /**
-   * A POSSIBLE ADDITION, NOT PART OF THE TOTAL.
+   * GARMENTS THE SCRIPT LEAVES UNSPECIFIED. Show the COUNT, never the money.
    *
-   * Garments the model made conditional on something it could not settle:
-   * `if worn for scenes outside`, `if specified in any scene; otherwise omit`.
-   * A production does not buy those, so `total` must not contain them — and
-   * they are not zero either, so they are not silently dropped.
+   * Two ways in: the model made the garment conditional (`if worn for scenes
+   * outside`), or the draws did not agree on it. Either way it is not something
+   * a production has been told to buy, so `total` must not contain it.
    *
-   * Two figures beside each other is the honest shape. One blended number
-   * would be neither the committed cost nor the ceiling, and a producer could
-   * not check it against anything.
+   * ── WHY `total` HERE MUST NOT REACH A SCREEN ──
+   *
+   * It was shown, as "+ ₹17.2L if also needed", and then measured: on the real
+   * script it ran 3.1x the committed core — 352 garments against 105. Five
+   * draws of ONE outfit union to the set of everything the model might say, not
+   * to a plausible addition, which is the per-scene garment union failure one
+   * layer along.
+   *
+   * A figure of that size beside a total invites a producer to add them, and
+   * the sum is not a quantity. The COUNT is true under every reading and is
+   * what the panel renders. The money stays computed because dropping it would
+   * lose the ability to answer "how much would that be" if the itemisation ever
+   * becomes reliable enough to ask — but it is not an answer today.
    */
   contingent: { garments: number; subtotal: number; buffer: number; total: number };
   /**
