@@ -476,6 +476,37 @@ describe('costume_looks: one outfit per span', () => {
     await expectCheckViolation('costume_looks_draws_positive', look({ draws: 0 }));
   });
 
+  it('rejects more accepted draws than draws', async () => {
+    await expectCheckViolation(
+      'costume_looks_accepted_draws_in_range', look({ draws: 5, accepted_draws: 6 }),
+    );
+  });
+
+  /*
+   * AGREEMENT IS A RATIO AND MUST BE ONE. A value outside 0..1 is not a weak
+   * measurement, it is an arithmetic error, and it would render as a confidence
+   * of 340% next to somebody's budget.
+   */
+  it('rejects an agreement outside 0..1', async () => {
+    await expectCheckViolation('costume_looks_agreement_range', look({ agreement: 1.5 }));
+  });
+
+  /*
+   * NULL IS "NOT MEASURED", and it must pass. A look asked once has no
+   * agreement — one draw agreeing with itself is not agreement — and storing
+   * 1.0 there would claim the strongest possible evidence for the weakest case.
+   */
+  it('accepts a NULL agreement, which is what "asked once" means', async () => {
+    await expect(look({ agreement: null })()).resolves.toBeDefined();
+  });
+
+  it('rejects draw_items that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_draw_items_is_array',
+      look({ draw_items: sql.json({ item: 'coat' } as never) }),
+    );
+  });
+
   it('defaults to an empty array, so a reader never meets NULL', async () => {
     n += 1;
     const key = `c:WYN:default:${n}`;
@@ -563,6 +594,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['costume_looks', 'violations', 'costume_looks_violations_is_array'],
     ['costume_looks', 'draws', 'costume_looks_draws_positive'],
     ['costume_looks', 'refused_draws', 'costume_looks_refused_draws_in_range'],
+    ['costume_looks', 'accepted_draws', 'costume_looks_accepted_draws_in_range'],
+    ['costume_looks', 'draw_items', 'costume_looks_draw_items_is_array'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -593,6 +626,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_looks_violations_is_array',
       'costume_looks_draws_positive',
       'costume_looks_refused_draws_in_range',
+      'costume_looks_accepted_draws_in_range',
+      'costume_looks_agreement_range',
+      'costume_looks_draw_items_is_array',
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',

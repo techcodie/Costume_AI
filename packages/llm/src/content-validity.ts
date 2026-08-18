@@ -17,6 +17,7 @@
  */
 
 import { MOOD_TAGS } from './eval-types.js';
+import { garmentKey } from './look.js';
 
 export type ContentViolation =
   | 'scene_ref_leak'
@@ -228,11 +229,8 @@ export function checkLook(
      * expensive as its misses here: this one REJECTS a paid-for answer, and a
      * validator that throws away good runs is one somebody turns off.
      */
-    const bare = raw.replace(/\([^)]*\)/g, ' ').replace(/[^a-z\s'-]/g, ' ');
-    const head = bare.split(/\s+/)
-      .filter((w) => w !== '' && !['a', 'an', 'the', 'or', 'and', 'with'].includes(w))
-      .pop();
-    if (head === undefined) continue;
+    const head = garmentKey(raw);
+    if (head === '') continue;
     const first = seen.get(head);
     if (first !== undefined) {
       violations.push({

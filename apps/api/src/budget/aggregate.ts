@@ -1,0 +1,209 @@
+/**
+ * FIVE ANSWERS TO ONE QUESTION, COMBINED INTO ONE OUTFIT.
+ *
+ * ── WHY N DRAWS AT ALL ──
+ *
+ * Three complete runs of this pipeline over one script produced grand totals of
+ * ₹8,59,625 / ₹10,25,570 / ₹7,90,050 — a 26.4% spread, on byte-identical input,
+ * with 34 of 35 costumes moving. A single draw tells you the model produced an
+ * answer. It does not tell you the answer is a property of the script.
+ *
+ * ── AND WHY THE DRAWS ARE WORTH MORE THAN A RANGE ──
+ *
+ * A range is the cheap use of N draws. The valuable one is AGREEMENT: a garment
+ * five draws out of five agree on is a different object from one that appeared
+ * once, and the difference is measurable rather than asserted.
+ *
+ * That is the whole point. Every confidence this system has shown a user until
+ * now was the model's own report of itself, and this codebase has caught that
+ * number mismeasuring three separate times — a "confidence" that scored one
+ * thing while its name promised another, a detector whose score answered a
+ * different question, a per-scene number read as being about the brief when it
+ * was about the mood. Agreement across draws is not a self-report. It is a
+ * count, of something we did, and it cannot flatter itself.
+ *
+ * ── THE MODE, NOT THE FIRST ANSWER ──
+ *
+ * `complexity` is drawn by the model too, and the rate card spreads 3x across
+ * tiers — so on a single draw the model is choosing a price through a
+ * classification, silently. Taking the modal tier across draws removes that for
+ * nothing: the same calls, better used.
+ *
+ * WHAT THIS MEASURED, ONCE IT WAS RUN ON REAL MATERIAL.
+ *
+ * Three five-draw runs over the 112-scene script: committed core ₹4,84,725 /
+ * ₹5,78,910 / ₹5,79,140, a 17.2% spread against 26.4% for a single draw. Real,
+ * and not enough to print.
+ *
+ * TWO FINDINGS THAT QUALIFY EVERY NUMBER THIS FILE PRODUCES:
+ *
+ * 1. THE MODEL DOES NOT AGREE WITH ITSELF. Half of every outfit is named in one
+ *    draw out of five, even after correcting for the key defect recorded on garmentKey. Median
+ *    agreement is 0.38 (0.45 with a better key). Agreement cannot stabilise a
+ *    total when there is not much agreement to harvest.
+ *
+ * 2. THE CONTINGENT UNION IS THE STABLE FIGURE, not the committed core — 1.8%
+ *    across the same three runs. The set of garments the model MIGHT name is
+ *    reproducible; which of them clear a majority on a given run is not. That
+ *    is the reverse of what the majority rule assumes, and it is not yet
+ *    exploited.
+ *
+ * The contingent total also runs ~3.1x the committed core (352 garments against
+ * 105), which makes "if also needed + ₹17L" unfit to show beside a ₹5L
+ * committed figure: it is not a possible addition, it is the union of five
+ * alternative wardrobes. Same shape as the per-scene garment union this feature
+ * already abandoned once.
+ */
+import { garmentKey, isContingent } from '@costume/llm';
+
+import type { Garment } from './costumes.js';
+
+export interface DrawItem {
+  item: string;
+  complexity: string;
+  sourcing: string;
+}
+
+export interface AggregatedGarment {
+  /** The clearest text seen for this garment across the draws. */
+  item: string;
+  /** MODAL across draws, not whichever draw happened to be first. */
+  complexity: Garment['complexity'];
+  sourcing: Garment['sourcing'];
+  /** How many accepted draws named this garment. */
+  support: number;
+  /** Out of how many. Stored beside support: "3" alone is not a claim. */
+  draws: number;
+}
+
+export interface Aggregate {
+  garments: AggregatedGarment[];
+  /** Draws the validator accepted. Refused ones contribute nothing. */
+  acceptedDraws: number;
+  /**
+   * Mean support ratio, 0..1. AN EMPIRICAL CONFIDENCE, not a self-report.
+   *
+   * 1.0 means every draw named exactly the same garments. 0.2 with five draws
+   * means almost nothing was named twice, and the outfit on screen is one
+   * sample of a wide distribution rather than a description of the script.
+   */
+  agreement: number;
+}
+
+const TIERS: Garment['complexity'][] = ['simple', 'standard', 'complex', 'specialist'];
+const SOURCINGS: Garment['sourcing'][] = ['either', 'rent', 'make'];
+
+/**
+ * The most common value, ties broken toward the CHEAPER option.
+ *
+ * A tie is not evidence for the more expensive branch. This is the same
+ * direction the `either`-is-costed-as-rental assumption already takes, and for
+ * the same reason: the estimate is a floor, and it says so.
+ */
+function mode<T extends string>(values: readonly T[], cheapestFirst: readonly T[]): T {
+  const counts = new Map<T, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  let best = cheapestFirst[0] as T;
+  let bestCount = -1;
+  for (const candidate of cheapestFirst) {
+    const n = counts.get(candidate) ?? 0;
+    if (n > bestCount) { best = candidate; bestCount = n; }
+  }
+  return best;
+}
+
+/**
+ * Combine the accepted draws into one outfit with support counts.
+ *
+ * `accepted` is the item list from each draw the validator ACCEPTED. A refused
+ * draw is excluded entirely rather than contributing its garments: it failed
+ * validation, so its list is known to contain a defect, and letting it vote
+ * would put that defect into the tally with a straight face.
+ */
+export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggregate {
+  const acceptedDraws = accepted.length;
+  if (acceptedDraws === 0) return { garments: [], acceptedDraws: 0, agreement: 0 };
+
+  interface Tally {
+    support: number;
+    texts: string[];
+    complexities: string[];
+    sourcings: string[];
+  }
+  const tallies = new Map<string, Tally>();
+
+  for (const draw of accepted) {
+    /*
+     * ONE VOTE PER DRAW PER GARMENT. A draw naming `shirt` and `dress shirt`
+     * has already failed the duplicate check and would not be here, but a
+     * defensive `seen` keeps the support count bounded by the draw count —
+     * "named in 6 of 5" is not a number anybody can read.
+     */
+    const seen = new Set<string>();
+    for (const entry of draw) {
+      const key = garmentKey(entry.item);
+      if (key === '' || seen.has(key)) continue;
+      seen.add(key);
+      const tally = tallies.get(key) ?? { support: 0, texts: [], complexities: [], sourcings: [] };
+      tally.support += 1;
+      tally.texts.push(entry.item.trim());
+      tally.complexities.push(entry.complexity);
+      tally.sourcings.push(entry.sourcing);
+      tallies.set(key, tally);
+    }
+  }
+
+  const garments: AggregatedGarment[] = [...tallies.values()].map((t) => ({
+    item: clearestText(t.texts),
+    complexity: mode(t.complexities as Garment['complexity'][], TIERS),
+    sourcing: mode(t.sourcings as Garment['sourcing'][], SOURCINGS),
+    support: t.support,
+    draws: acceptedDraws,
+  }));
+  // Most agreed first. A reader scanning the list meets the certain things
+  // before the ones that turned up once.
+  garments.sort((a, b) => b.support - a.support || a.item.localeCompare(b.item));
+
+  const agreement = garments.length === 0
+    ? 0
+    : garments.reduce((sum, g) => sum + g.support / acceptedDraws, 0) / garments.length;
+
+  return { garments, acceptedDraws, agreement };
+}
+
+/**
+ * THE MOST COMMON WORDING, not the longest.
+ *
+ * Longest would systematically pick the most hedged phrasing — `jacket or outer
+ * layer (if worn for scenes outside)` over `jacket` — and hedging is the thing
+ * the contingent rule exists to catch. Ties go to the shorter string, because a
+ * designer reads these.
+ */
+function clearestText(texts: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const t of texts) counts.set(t, (counts.get(t) ?? 0) + 1);
+  return [...counts].sort(
+    (a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]),
+  )[0]?.[0] ?? texts[0] ?? '';
+}
+
+/**
+ * IS THIS GARMENT COMMITTED, OR A MAYBE?
+ *
+ * Two independent ways to be a maybe, and both land in the same place:
+ *
+ *   the model SAID SO       `hat (if specified in any scene; otherwise omit)`
+ *   the model DID NOT AGREE named in 2 of 5 draws
+ *
+ * The second is the one worth having. A garment that appears in a minority of
+ * draws is one the model invented on that occasion, and until now it was costed
+ * at full rate with nothing on screen to distinguish it from a coat the script
+ * names outright.
+ *
+ * MAJORITY, not a tuned threshold. With five draws that is three, and the rule
+ * needs no constant anybody could quietly move.
+ */
+export function isCommitted(g: Pick<AggregatedGarment, 'item' | 'support' | 'draws'>): boolean {
+  if (isContingent(g.item)) return false;
+  return g.support * 2 > g.draws;
+}

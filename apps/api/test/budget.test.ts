@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { deriveCostumes, type Garment } from '../src/budget/costumes.js';
 import { estimateBudget, type RateCard } from '../src/budget/estimate.js';
+import { aggregateDraws, isCommitted } from '../src/budget/aggregate.js';
 import { refusalDetail } from '../src/budget/service.js';
 import type { BreakdownScene } from '../src/breakdown/types.js';
 import type { SceneDto } from '../src/scene-dto.js';
@@ -507,5 +508,144 @@ describe('contingent garments leave the committed total', () => {
     const result = estimateBudget(undescribed, RATES);
     if (result.status !== 'ok') throw new Error('expected ok');
     expect(result.notCosted[0]?.reason).toBe('not_described');
+  });
+});
+
+/**
+ * FIVE ANSWERS TO ONE QUESTION.
+ *
+ * Three complete runs of this pipeline over one script produced grand totals
+ * 26.4% apart on byte-identical input, with 34 of 35 costumes moving. A single
+ * draw tells you the model produced an answer, not that the answer is a
+ * property of the script.
+ *
+ * The range is the cheap use of N draws. AGREEMENT is the valuable one.
+ */
+describe('draws are aggregated, not sampled', () => {
+  const d = (item: string, complexity = 'simple', sourcing = 'either') =>
+    ({ item, complexity, sourcing });
+
+  it('a garment every draw names is supported by every draw', () => {
+    const a = aggregateDraws([[d('wool coat')], [d('wool coat')], [d('wool coat')]]);
+    expect(a.garments).toHaveLength(1);
+    expect(a.garments[0]?.support).toBe(3);
+    expect(a.garments[0]?.draws).toBe(3);
+    expect(a.agreement).toBe(1);
+  });
+
+  /*
+   * The whole reason the key is a head noun. "dress shirt" in one draw and
+   * "light-coloured dress shirt" in another are the same slot in the outfit,
+   * and counting them separately would report two garments with support 1 each
+   * where the truth is one garment with support 2.
+   */
+  it('counts differently-worded namings of one garment as one garment', () => {
+    const a = aggregateDraws([
+      [d('dress shirt')], [d('light-coloured dress shirt')], [d('shirt')],
+    ]);
+    expect(a.garments).toHaveLength(1);
+    expect(a.garments[0]?.support).toBe(3);
+  });
+
+  it('picks the wording most draws used, not the longest', () => {
+    const a = aggregateDraws([
+      [d('wool coat')],
+      [d('wool coat')],
+      [d('heavy wool coat, possibly ankle-length and belted')],
+    ]);
+    expect(a.garments[0]?.item).toBe('wool coat');
+  });
+
+  /*
+   * THE MODEL CHOOSES A PRICE THROUGH A CLASSIFICATION.
+   *
+   * The rate card spreads 3x across tiers, so a `complexity` drawn afresh each
+   * time moves the money on its own. Taking the mode across draws removes that
+   * for nothing — the same calls, better used.
+   */
+  it('takes the MODAL tier, so one eccentric draw cannot set the price', () => {
+    const a = aggregateDraws([
+      [d('wool coat', 'simple')],
+      [d('wool coat', 'simple')],
+      [d('wool coat', 'specialist')],
+    ]);
+    expect(a.garments[0]?.complexity).toBe('simple');
+  });
+
+  // A tie is not evidence for the more expensive branch. Same direction as
+  // costing `either` as rental, and stated for the same reason.
+  it('breaks a tier tie toward the cheaper tier', () => {
+    const a = aggregateDraws([[d('wool coat', 'simple')], [d('wool coat', 'complex')]]);
+    expect(a.garments[0]?.complexity).toBe('simple');
+  });
+
+  it('takes the modal sourcing too', () => {
+    const a = aggregateDraws([
+      [d('wool coat', 'simple', 'make')],
+      [d('wool coat', 'simple', 'make')],
+      [d('wool coat', 'simple', 'rent')],
+    ]);
+    expect(a.garments[0]?.sourcing).toBe('make');
+  });
+
+  /*
+   * AGREEMENT IS THE CONFIDENCE WE SHOW.
+   *
+   * The model's own confidence is a self-report, and this codebase has caught
+   * that number mismeasuring three separate times. This one is a count of what
+   * five independent calls had in common; it cannot flatter itself.
+   */
+  it('agreement falls when the draws describe different outfits', () => {
+    const same = aggregateDraws([[d('coat')], [d('coat')], [d('coat')]]);
+    const scattered = aggregateDraws([[d('coat')], [d('hat')], [d('boots')]]);
+    expect(same.agreement).toBe(1);
+    expect(scattered.agreement).toBeCloseTo(1 / 3, 5);
+  });
+
+  it('a refused draw contributes nothing — the caller passes accepted draws only', () => {
+    const a = aggregateDraws([]);
+    expect(a).toEqual({ garments: [], acceptedDraws: 0, agreement: 0 });
+  });
+
+  // "named in 6 of 5" is not a number anybody can read.
+  it('one vote per draw, even if a draw names the same garment twice', () => {
+    const a = aggregateDraws([[d('shirt'), d('casual shirt')], [d('shirt')]]);
+    expect(a.garments[0]?.support).toBe(2);
+    expect(a.garments[0]?.support).toBeLessThanOrEqual(a.acceptedDraws);
+  });
+});
+
+/**
+ * A GARMENT THE MODEL NAMED ONCE IS NOT A GARMENT THE PRODUCTION BUYS.
+ *
+ * Two independent ways to be a maybe, landing in the same place: the model said
+ * so, or the model did not agree with itself. The second is the one worth
+ * having — until now a garment invented on one draw was costed at full rate
+ * with nothing distinguishing it from a coat the script names outright.
+ */
+describe('majority support is what makes a garment committed', () => {
+  const g5 = (item: string, support: number) => ({ item, support, draws: 5 });
+
+  it.each([[5], [4], [3]])('named in %i of 5 is committed', (support) => {
+    expect(isCommitted(g5('wool coat', support))).toBe(true);
+  });
+
+  it.each([[2], [1], [0]])('named in %i of 5 is a maybe', (support) => {
+    expect(isCommitted(g5('wool coat', support))).toBe(false);
+  });
+
+  // Majority, not a tuned constant somebody could quietly move.
+  it('an even split is not a majority', () => {
+    expect(isCommitted({ item: 'wool coat', support: 2, draws: 4 })).toBe(false);
+    expect(isCommitted({ item: 'wool coat', support: 3, draws: 4 })).toBe(true);
+  });
+
+  /*
+   * The two rules are independent and either is enough. A garment all five
+   * draws agree is CONDITIONAL is still conditional — unanimity about a maybe
+   * does not make it a purchase.
+   */
+  it('an explicit conditional stays a maybe however many draws name it', () => {
+    expect(isCommitted(g5('hat (if specified in any scene)', 5))).toBe(false);
   });
 });

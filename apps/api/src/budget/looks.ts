@@ -18,6 +18,7 @@ import {
 
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
+import { aggregateDraws } from './aggregate.js';
 import { deriveCostumes, type Costume } from './costumes.js';
 import { userBoundaries } from './service.js';
 
@@ -30,7 +31,10 @@ import { userBoundaries } from './service.js';
  */
 export async function projectLooks(
   tx: OrgTx, input: { scriptId: string; model: string; only?: readonly string[] },
-): Promise<{ costumes: number; inputTokens: number; outputTokens: number; costUsd: number | null }> {
+): Promise<{
+  costumes: number; draws: number; inputTokens: number; outputTokens: number;
+  costUsd: number | null;
+}> {
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const byKey = new Map(scenes.map((s) => [s.id, s]));
   const boundaries = await userBoundaries(tx, input.scriptId, scenes, log);
@@ -48,9 +52,20 @@ export async function projectLooks(
     const { text } = renderLook({ character: costume.character, scenes: spanScenes });
     inputTokens += estimateTokens(LOOK_SYSTEM_PROMPT) + estimateTokens(text);
   }
-  const outputTokens = costumes.length * MEASURED_OUTPUT_TOKENS_PER_SCENE;
+  /*
+   * MULTIPLIED BY THE DRAW COUNT, and the caller is told the count.
+   *
+   * Every costume is asked N times. A projection that quoted one draw would be
+   * wrong by a factor of five in the direction that matters — the user approves
+   * a figure and is billed another — and it would be wrong silently, showing up
+   * only on the invoice. `draws` travels with the number so the screen can say
+   * "5 draws each" rather than leaving a reader to wonder why it went up.
+   */
+  inputTokens *= LOOK_DRAWS;
+  const outputTokens = costumes.length * MEASURED_OUTPUT_TOKENS_PER_SCENE * LOOK_DRAWS;
   return {
     costumes: costumes.length,
+    draws: LOOK_DRAWS,
     inputTokens,
     outputTokens,
     // Null for a model with no price on file. UNKNOWN, never free.
@@ -86,25 +101,40 @@ const LOOK_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 /**
- * HOW MANY TIMES A REFUSED LOOK IS ASKED BEFORE IT IS REPORTED AS UNCOSTABLE.
+ * HOW MANY TIMES EVERY COSTUME IS ASKED.
  *
- * `gpt-5-nano` cannot take `temperature: 0`, so its output is a draw. Four
- * looks refused on one run came back compliant on the next, with no code
- * change — the panel had been reporting a sampling outcome as a property of
- * the script. Three is the smallest number that can show a majority, the same
- * reason the span-split detector uses it.
+ * `gpt-5-nano` cannot take `temperature: 0`, so its output is a draw. Three
+ * complete runs over one script produced grand totals of 8,59,625 / 10,25,570 /
+ * 7,90,050 — a 26.4% spread on byte-identical input, 34 of 35 costumes moving.
+ * A single draw tells you the model produced an answer; it does not tell you
+ * the answer is a property of the script.
  *
- * THIS IS NOT RETRY-UNTIL-GREEN. All N draws are taken even after one is
- * accepted, and the count is reported. Stopping at the first pass would be the
- * flaky-test wrong-green with a label on it: it converts "the model is
- * unreliable here" into "this look is fine", silently, and the more unreliable
- * the model the more often it would appear to succeed.
+ * FIVE, AND FOR EVERY COSTUME rather than only the refused ones. Five is the
+ * smallest odd number giving a majority with room to spare — a garment needs
+ * three of five, so one eccentric draw cannot carry it and one missing draw
+ * cannot sink it.
  *
- * The count is the deliverable. `refused 3 of 3` is a finding about the
- * script — there is something here the validator will not accept. `refused 1
- * of 3` is a finding about the model, and the script is blameless.
+ * THIS IS NOT RETRY-UNTIL-GREEN. Every draw is taken regardless of what the
+ * earlier ones returned. Stopping at the first accepted answer would be the
+ * flaky-test wrong-green with a label on it — it converts "the model is
+ * unreliable here" into "this look is fine", and the more unreliable the model
+ * the more often it would appear to succeed. Taking every draw is what makes
+ * the counts a measurement rather than a search.
+ *
+ * WHAT THE DRAWS BUY, beyond a range:
+ *
+ *   SUPPORT       how many draws named a garment. Three of five is committed;
+ *                 one of five is a maybe the model invented that time.
+ *   MODAL TIER    `complexity` is drawn too, and the rate card spreads 3x
+ *                 across tiers — so a single draw lets the model pick a PRICE
+ *                 through a classification. The mode removes that for nothing.
+ *   AGREEMENT     an empirical confidence, computed from our own calls rather
+ *                 than reported by the thing being measured.
+ *
+ * The cost is N times a single run — about $0.025 for a 112-scene script — and
+ * every projection multiplies by this constant and says so.
  */
-export const LOOK_DRAWS = 3;
+export const LOOK_DRAWS = 5;
 
 export interface LookRun {
   costumes: number;
@@ -117,9 +147,9 @@ export interface LookRun {
   costUsd: number | null;
   truncatedChars: number;
   violations: { costumeKey: string; code: string; detail: string }[];
-  /** Costumes that took more than one draw because the first was refused. */
-  redrawn: number;
-  /** Of those, how many were still refused on every draw. */
+  /** Costumes where at least one draw was refused. */
+  withRefusedDraw: number;
+  /** Of those, how many were refused on EVERY draw — the script, not the model. */
   refusedEveryDraw: number;
 }
 
@@ -162,7 +192,7 @@ export async function runLooks(
   const run: LookRun = {
     costumes: costumes.length, called: 0, ok: 0, invalid: 0, failed: 0,
     inputTokens: 0, outputTokens: 0, costUsd: isOpenAiModel(input.model) ? 0 : null,
-    truncatedChars: 0, violations: [], redrawn: 0, refusedEveryDraw: 0,
+    truncatedChars: 0, violations: [], withRefusedDraw: 0, refusedEveryDraw: 0,
   };
 
   for (const costume of costumes) {
@@ -175,20 +205,8 @@ export async function runLooks(
     const { text, truncatedChars } = renderLook({ character: costume.character, scenes: spanScenes });
     run.truncatedChars += truncatedChars;
 
-    /*
-     * ONE DRAW, AND N ONLY IF THE FIRST IS REFUSED.
-     *
-     * Drawing N times for every costume would triple the bill to measure
-     * something that is only in question when the validator objects. Drawing
-     * once and stopping is what produced a panel reporting a coin toss. So:
-     * one draw normally, the full N the moment one comes back refused, and
-     * every one of those N taken even after a later draw is accepted.
-     */
-    const draws: Draw[] = [await drawLook(input.model, text)];
-    if (draws[0]?.status !== 'ok') {
-      run.redrawn += 1;
-      for (let i = 1; i < LOOK_DRAWS; i += 1) draws.push(await drawLook(input.model, text));
-    }
+    const draws: Draw[] = [];
+    for (let i = 0; i < LOOK_DRAWS; i += 1) draws.push(await drawLook(input.model, text));
 
     for (const draw of draws) {
       run.called += 1;
@@ -198,37 +216,67 @@ export async function runLooks(
       else if (draw.costUsd === null) run.costUsd = null;
     }
 
-    /*
-     * WHICH DRAW GETS STORED. The first accepted one, or — when every draw was
-     * refused — the first refusal, so the reason shown is the one that came
-     * back first rather than whichever happened to be last.
-     */
-    const refusedDraws = draws.filter((d) => d.status !== 'ok').length;
-    const chosen = draws.find((d) => d.status === 'ok') ?? draws[0];
-    if (chosen === undefined) continue;
-
-    if (chosen.status === 'ok') run.ok += 1;
-    else if (chosen.status === 'invalid') run.invalid += 1;
-    else run.failed += 1;
-    if (refusedDraws === draws.length && draws.length > 1) run.refusedEveryDraw += 1;
-    for (const v of chosen.violations) {
-      run.violations.push({ costumeKey: costume.id, code: v.code, detail: v.detail });
-    }
-
-    await writeLook(tx, input, costume, {
-      items: chosen.look?.items ?? [],
-      notes: chosen.look?.notes ?? null,
-      confidence: chosen.look?.confidence ?? null,
+    const accepted = draws.filter((d) => d.status === 'ok');
+    const refusedDraws = draws.length - accepted.length;
+    if (refusedDraws > 0) run.withRefusedDraw += 1;
+    const shared = {
+      drawItems: draws.map((d) => d.look?.items ?? []),
       inputTokens: draws.reduce((n, d) => n + d.inputTokens, 0),
       outputTokens: draws.reduce((n, d) => n + d.outputTokens, 0),
       costUsd: draws.reduce<number | null>(
         (n, d) => (n === null || d.costUsd === null ? null : n + d.costUsd), 0,
       ),
       truncatedChars,
-      status: chosen.status,
-      violations: chosen.violations,
       draws: draws.length,
       refusedDraws,
+    };
+
+    /*
+     * REFUSED ON EVERY DRAW is a finding about the script — there is something
+     * here the validator will not accept however the model phrases it. Refused
+     * on some is a finding about the model, and the accepted draws still
+     * describe an outfit, so the costume stays costed.
+     */
+    if (accepted.length === 0) {
+      const first = draws[0];
+      const everyDrawFailed = draws.every((d) => d.status === 'failed');
+      if (everyDrawFailed) run.failed += 1; else run.invalid += 1;
+      run.refusedEveryDraw += 1;
+      for (const v of first?.violations ?? []) {
+        run.violations.push({ costumeKey: costume.id, code: v.code, detail: v.detail });
+      }
+      await writeLook(tx, input, costume, {
+        ...shared,
+        items: [],
+        notes: first?.look?.notes ?? null,
+        confidence: first?.look?.confidence ?? null,
+        agreement: null,
+        status: everyDrawFailed ? 'failed' : 'invalid',
+        violations: first?.violations ?? [],
+        acceptedDraws: 0,
+      });
+      continue;
+    }
+
+    run.ok += 1;
+    const aggregate = aggregateDraws(accepted.map((d) => d.look?.items ?? []));
+    /*
+     * THE NOTES COME FROM ONE DRAW, not from all of them. They are free text a
+     * designer reads, and five concatenated is not five times as useful — it is
+     * a paragraph nobody finishes. The first accepted draw's, because that is
+     * the one that would have been used if N were 1.
+     */
+    await writeLook(tx, input, costume, {
+      ...shared,
+      items: aggregate.garments.map((g) => ({
+        item: g.item, complexity: g.complexity, sourcing: g.sourcing, support: g.support,
+      })),
+      notes: accepted[0]?.look?.notes ?? null,
+      confidence: accepted[0]?.look?.confidence ?? null,
+      agreement: aggregate.agreement,
+      status: 'ok',
+      violations: [],
+      acceptedDraws: accepted.length,
     });
   }
 
@@ -291,11 +339,12 @@ async function writeLook(
   input: { orgId: string; scriptId: string; model: string },
   costume: Costume,
   row: {
-    items: unknown[]; notes: string | null; confidence: number | null;
+    items: unknown[]; drawItems: unknown[][]; notes: string | null;
+    confidence: number | null; agreement: number | null;
     inputTokens: number; outputTokens: number; costUsd: number | null;
     truncatedChars: number; status: 'ok' | 'failed' | 'invalid';
     violations: { code: string; field: string; detail: string }[];
-    draws: number; refusedDraws: number;
+    draws: number; acceptedDraws: number; refusedDraws: number;
   },
 ): Promise<void> {
   // Supersede rather than delete. One current row per costume is a unique
@@ -308,13 +357,15 @@ async function writeLook(
     insert into costume_looks (
       org_id, script_id, costume_key, "character", scene_keys, items, notes, confidence,
       provider, model, prompt_version, input_tokens, output_tokens, cost_usd,
-      truncated_chars, status, violations, draws, refused_draws
+      truncated_chars, status, violations, draws, refused_draws,
+      accepted_draws, agreement, draw_items
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
       ${tx.array(costume.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
       ${row.confidence}, 'openai', ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
       ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},
-      ${row.draws}, ${row.refusedDraws}
+      ${row.draws}, ${row.refusedDraws},
+      ${row.acceptedDraws}, ${row.agreement}, ${tx.json(row.drawItems as never)}
     )`;
 }

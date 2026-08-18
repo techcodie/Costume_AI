@@ -96,6 +96,15 @@ export interface Garment {
    * the same thing on every row for the arithmetic to hold.
    */
   contingent?: boolean;
+  /**
+   * How many of the draws named this garment, out of how many were accepted.
+   *
+   * The evidence behind `contingent`, kept beside it: "named in 2 of 5" is
+   * something a director can act on, where a bare "conditional" flag is a
+   * verdict they have to take on trust. Null on a look asked once.
+   */
+  support?: number | null;
+  draws?: number;
 }
 
 export interface Costume {

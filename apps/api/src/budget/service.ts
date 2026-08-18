@@ -8,6 +8,8 @@
  */
 import { isContingent } from '@costume/llm';
 
+import { isCommitted } from './aggregate.js';
+
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { readLog } from '../breakdown/store.js';
@@ -19,16 +21,43 @@ export interface StoredLook {
   costumeKey: string;
   character: string;
   sceneKeys: string[];
-  items: { item: string; complexity: string; sourcing: string }[];
+  /** The AGGREGATE outfit: one entry per garment, with how many draws named it. */
+  items: { item: string; complexity: string; sourcing: string; support?: number }[];
+  /** Every draw's raw answer, kept so the range can be recosted at today's rates. */
+  drawItems: { item: string; complexity: string; sourcing: string }[][];
   notes: string | null;
   confidence: number | null;
   status: 'ok' | 'failed' | 'invalid';
   truncatedChars: number;
   /** Why it was refused, written at the same moment as the status. */
   violations: { code: string; field: string; detail: string }[];
-  /** How many times this span was asked, and how many of those were refused. */
+  /** How many times this span was asked, accepted, and refused. */
   draws: number;
+  acceptedDraws: number;
   refusedDraws: number;
+  /**
+   * Mean support ratio across the accepted draws, 0..1.
+   *
+   * EMPIRICAL, and that is the point. Every confidence this system has shown a
+   * user until now was the model reporting on itself, and that number has been
+   * caught mismeasuring three times here. This one is a count of what our own
+   * calls agreed on. Null means not measured — a look asked once — and
+   * deliberately not 1.0, because one draw agreeing with itself is not
+   * agreement.
+   */
+  agreement: number | null;
+}
+
+/**
+ * How many draws this look's items were counted from.
+ *
+ * ONE, for a row written before draws were counted. `acceptedDraws` is 0 there,
+ * and dividing by it would make every garment on every legacy row a minority of
+ * nothing — every costume `all_contingent`, every total zero, silently. A row
+ * with no draw count is a row asked once, which is exactly what it was.
+ */
+function drawsBehind(look: Pick<StoredLook, 'acceptedDraws'>): number {
+  return Math.max(1, look.acceptedDraws);
 }
 
 /**
@@ -158,23 +187,28 @@ export async function storedLooks(tx: OrgTx, scriptId: string): Promise<StoredLo
     items: StoredLook['items']; notes: string | null; confidence: string | null;
     status: StoredLook['status']; truncated_chars: number;
     violations: StoredLook['violations'] | null;
-    draws: number; refused_draws: number;
+    draws: number; refused_draws: number; accepted_draws: number;
+    agreement: string | null; draw_items: StoredLook['drawItems'] | null;
   }[]>`
     select costume_key, "character", scene_keys, items, notes, confidence, status,
-           truncated_chars, violations, draws, refused_draws
+           truncated_chars, violations, draws, refused_draws, accepted_draws,
+           agreement, draw_items
     from costume_looks where script_id = ${scriptId}::uuid and is_current`;
   return rows.map((r) => ({
     costumeKey: r.costume_key,
     character: r.character,
     sceneKeys: r.scene_keys,
     items: r.items ?? [],
+    drawItems: r.draw_items ?? [],
     notes: r.notes,
     confidence: r.confidence === null ? null : Number(r.confidence),
     status: r.status,
     truncatedChars: r.truncated_chars,
     violations: r.violations ?? [],
     draws: r.draws,
+    acceptedDraws: r.accepted_draws,
     refusedDraws: r.refused_draws,
+    agreement: r.agreement === null ? null : Number(r.agreement),
   }));
 }
 
@@ -189,6 +223,17 @@ export interface CostumeView extends Costume {
    * derived figure should be trusted least.
    */
   confidence: number | null;
+  /**
+   * AGREEMENT ACROSS DRAWS, 0..1 — the confidence that gets shown.
+   *
+   * It replaces the model's self-reported `confidence`, which is kept above for
+   * provenance and no longer ranks anything. This codebase has caught a
+   * self-reported number mismeasuring three separate times; a count of what our
+   * own repeated calls agreed on cannot flatter itself the same way.
+   *
+   * Null means not measured — a look asked once — never 1.0.
+   */
+  agreement: number | null;
   /**
    * THE ANSWER THAT ONLY HELD ON SOME DRAWS.
    *
@@ -229,6 +274,7 @@ export async function budgetFor(
       ...c,
       look,
       confidence: look?.confidence ?? null,
+      agreement: look?.agreement ?? null,
       unstable: look !== null && look.status === 'ok' && look.refusedDraws > 0
         ? { draws: look.draws, refusedDraws: look.refusedDraws }
         : null,
@@ -253,12 +299,26 @@ export async function budgetFor(
           complexity: i.complexity as Costume['garments'][number]['complexity'],
           sourcing: i.sourcing as Costume['garments'][number]['sourcing'],
           /*
-           * Derived here, from the item text, rather than stored. The rule is
-           * deterministic and it has to give the same answer at costing time
-           * and in any report — two spellings of it would drift exactly the
-           * way two budget assemblers would.
+           * TWO WAYS TO BE A MAYBE, and both land here.
+           *
+           * The model SAID SO — "hat (if specified in any scene)" — or the
+           * model DID NOT AGREE WITH ITSELF: named in 2 of 5 draws. The second
+           * is the one worth having, because a garment that turns up in a
+           * minority of draws is one the model invented on that occasion and
+           * until now it was costed at full rate with nothing distinguishing it
+           * from a coat the script names outright.
+           *
+           * Derived at read time rather than stored, so the rule has one
+           * spelling. `support` is what is stored, because it is the
+           * measurement; committed-or-not is a judgement about it.
            */
-          contingent: isContingent(i.item),
+          contingent: !isCommitted({
+            item: i.item,
+            support: i.support ?? drawsBehind(look),
+            draws: drawsBehind(look),
+          }),
+          support: i.support ?? null,
+          draws: look.acceptedDraws,
         }))
         : [],
     };
@@ -286,7 +346,38 @@ export async function budgetFor(
     });
   }
 
+  /*
+   * The raw draws, costed as whole alternative answers.
+   *
+   * Only for costumes that ARE costed: a refused or undescribed costume
+   * contributes nothing to any draw, so including it would widen the range with
+   * zeros that are not answers.
+   */
+  const drawGarments = costable.map((c) => {
+    const look = looks.get(c.id);
+    if (look === undefined) return [];
+    return look.drawItems.map((draw) => draw.map((i) => ({
+      character: c.character,
+      item: i.item,
+      complexity: i.complexity as Costume['garments'][number]['complexity'],
+      sourcing: i.sourcing as Costume['garments'][number]['sourcing'],
+      /*
+       * THE TEXT RULE ONLY, on purpose.
+       *
+       * The range answers "what would this have cost if draw i had been the
+       * only one" — and with one draw there is no support to measure, so the
+       * agreement rule cannot apply. Applying it here would compare a
+       * single-draw counterfactual against a five-draw filter and produce a
+       * range narrower than the thing it claims to describe.
+       */
+      contingent: isContingent(i.item),
+    })));
+  });
+
   return {
-    costumes: views, budget: estimateBudget(costable, rateCard, notCosted), rateCard, scenes,
+    costumes: views,
+    budget: estimateBudget(costable, rateCard, notCosted, drawGarments),
+    rateCard,
+    scenes,
   };
 }

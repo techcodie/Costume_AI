@@ -102,6 +102,19 @@ export interface BudgetEstimate {
    * not check it against anything.
    */
   contingent: { garments: number; subtotal: number; buffer: number; total: number };
+  /**
+   * WHAT THE SAME QUESTION COST ON EACH OF THE N DRAWS.
+   *
+   * A RANGE OF THE MODEL'S ANSWERS — not a range of what the wardrobe might
+   * cost. Those are different claims and a producer will read the second into
+   * the first unless the screen says otherwise, so every surface showing this
+   * must say what it is a range OF.
+   *
+   * Null when the looks predate multi-draw runs. Not a zero-width range: one
+   * draw is not a measurement of spread, and rendering `₹8.2L–₹8.2L` would
+   * claim a stability nobody measured.
+   */
+  drawRange: { draws: number; low: number; high: number } | null;
 }
 
 /**
@@ -264,6 +277,15 @@ export function estimateBudget(
   rates: RateCard | null,
   /** Costumes the caller already knows cannot be costed — a refused look. */
   knownNotCosted: readonly NotCosted[] = [],
+  /**
+   * Each draw's raw garment list per costume, for the range.
+   *
+   * Costed HERE from stored garments rather than stored as a computed range:
+   * the rate card changes, and a frozen range would quietly become yesterday's
+   * rates presented as today's — the same staleness this whole model avoids by
+   * holding garments instead of money.
+   */
+  drawGarments: readonly (readonly (readonly Garment[])[])[] = [],
 ): BudgetResult {
   if (rates === null) {
     return {
@@ -341,9 +363,35 @@ export function estimateBudget(
     }
   }
 
+  /*
+   * THE RANGE, from costing each draw whole.
+   *
+   * Draw i of every costume, summed, is what this script would have cost if
+   * that draw had been the only one — which is exactly the counterfactual a
+   * producer is asking about when they run it twice and get two answers.
+   */
+  const drawCount = Math.max(0, ...drawGarments.map((d) => d.length));
+  const drawTotals: number[] = [];
+  for (let i = 0; i < drawCount; i += 1) {
+    let sum = 0;
+    for (const perCostume of drawGarments) {
+      const garments = perCostume[i];
+      if (garments === undefined) continue;
+      const lines = costLines(garments.filter((g) => g.contingent !== true), rates);
+      const sub = lines.reduce((n, l) => n + l.amount, 0);
+      sum += sub + Math.floor((sub * rates.bufferBps) / 10000);
+    }
+    drawTotals.push(sum);
+  }
+
   return {
     kind: 'estimate',
     status: 'ok',
+    drawRange: drawTotals.length < 2 ? null : {
+      draws: drawTotals.length,
+      low: Math.min(...drawTotals),
+      high: Math.max(...drawTotals),
+    },
     currency: rates.currency,
     rateCardVersion: rates.version,
     rateCardSource: rates.source,

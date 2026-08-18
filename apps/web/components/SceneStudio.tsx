@@ -288,12 +288,53 @@ export function SceneStudio({
     }
   }, []);
 
-  /** Load one script and its own scenes. The only path that sets both. */
+  /**
+   * Load one script and its own scenes. The only path that sets both.
+   *
+   * ── AN ERROR BODY IS NOT A SCRIPT ──
+   *
+   * This called `.json()` without looking at `r.ok`, so a 404's `{error: …}`
+   * was stored as the script. Everything downstream then read fields that were
+   * not there: `script.id` became `undefined` — visible in the network log as a
+   * request to `/api/scripts/undefined/analyse` — and `ProfileStrip`'s
+   * `profile === null` guard did not catch `undefined`, so it dereferenced it
+   * and React replaced the entire page with "Application error: a client-side
+   * exception has occurred".
+   *
+   * THAT IS THE INTERMITTENT. It failed roughly one run in seven for weeks and
+   * was assumed to be a flaky selector, because the only symptom the suite
+   * reported was `getByTestId('scene-count')` never appearing — which is what a
+   * crashed page looks like from the outside. The trace kept on the first
+   * failure after `preserveOutput: 'failures-only'` landed had the whole chain
+   * in it: `/api/dev-login` 404, scenes 404, then the TypeError.
+   *
+   * The trigger is a race — the worker asks before the dev-login shim is
+   * ready — and it will recur. What must not recur is a failed fetch becoming
+   * state. A 404 is now a FAILURE with a remedy on screen, which is the same
+   * treatment every other request in this file already gets.
+   */
   const loadScript = useCallback(async (scriptId: string) => {
-    const [detail, list] = await Promise.all([
-      fetch(`/api/scripts/${scriptId}`).then((r) => r.json()),
-      fetch(`/api/scripts/${scriptId}/scenes?limit=500`).then((r) => r.json()),
+    const [detailResponse, listResponse] = await Promise.all([
+      fetch(`/api/scripts/${scriptId}`),
+      fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
     ]);
+    if (!detailResponse.ok || !listResponse.ok) {
+      const bad = detailResponse.ok ? listResponse : detailResponse;
+      const body = (await bad.json().catch(() => ({}))) as {
+        error?: unknown; message?: unknown;
+      };
+      setFailure({
+        status: bad.status,
+        code: typeof body.error === 'string' ? body.error : 'LOAD_FAILED',
+        message: typeof body.message === 'string'
+          ? body.message
+          : `Could not load this script (${bad.status}).`,
+        retryable: true,
+      });
+      setPhase('error');
+      return;
+    }
+    const [detail, list] = await Promise.all([detailResponse.json(), listResponse.json()]);
     setScript(detail);
     setScenes(list.scenes ?? []);
     setSelectedId(list.scenes?.[0]?.id ?? null);

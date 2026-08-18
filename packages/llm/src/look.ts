@@ -218,3 +218,60 @@ const CONTINGENT =
 export function isContingent(item: string): boolean {
   return CONTINGENT.test(item);
 }
+
+/**
+ * WHEN ARE TWO ITEM STRINGS THE SAME GARMENT?
+ *
+ * One rule, used in two places that must not disagree:
+ *
+ *   the VALIDATOR   refuses a look naming one garment twice — `shirt` and
+ *                   `casual shirt` in the same answer
+ *   the AGGREGATOR  counts how many draws named a garment, so `dress shirt`
+ *                   in draw 1 and `light-colored dress shirt` in draw 4 have
+ *                   to land on the same tally
+ *
+ * A second spelling of "same garment" would make the support count disagree
+ * with the duplicate check — a garment could be counted twice by one and once
+ * by the other, and the number on screen would be neither.
+ *
+ * THE HEAD NOUN, after stripping parentheticals. Coarse on purpose: `dress
+ * shirt` and `sport shirt` both reduce to `shirt`, which is right for both
+ * callers. Within one answer they are the same garment described twice; across
+ * answers they are the same slot in the outfit, described differently.
+ *
+ * Parentheticals go first because they carry adjectives, not garments — taking
+ * the last word outright once reduced `pocket square (subtle color)` and `dress
+ * shirt (light color)` both to `color)` and the validator refused a paid-for
+ * answer that was fine.
+ *
+ * Returns '' when there is no word left to key on. A caller must skip those
+ * rather than group them together.
+ *
+ * ── MEASURED DEFECT, UNFIXED: THE LAST WORD IS OFTEN NOT THE GARMENT ──
+ *
+ * Right for `wool overcoat`. Wrong for every descriptive phrase the model
+ * writes, and it writes a lot of them:
+ *
+ *     "Trousers in a neutral tone (slacks)"     -> tone
+ *     "Jacket or blazer in a dark, classic cut" -> cut
+ *     "Watch or minimal jewelry"                -> jewelry
+ *
+ * On the real script this splits one garment into two tallies and inflates the
+ * "named once" share from about 51% to 65%. Re-aggregating the stored draws
+ * under a first-vocabulary-word key merged 105 of 517 distinct garments and
+ * moved median agreement 0.38 -> 0.45. See docs/parser-design.md §9.
+ *
+ * NOT CHANGED YET, deliberately: `checkLook`'s duplicate rule uses this same
+ * function, and a looser key there refuses more answers. The two callers want
+ * the same NOTION of sameness but tolerate errors in opposite directions, and
+ * that is a decision to take on purpose rather than as a side effect of fixing
+ * the aggregator. Whoever changes it must re-run both measurements.
+ */
+export function garmentKey(item: string): string {
+  const bare = item.trim().toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/[^a-z\s'-]/g, ' ');
+  return bare.split(/\s+/)
+    .filter((w) => w !== '' && !['a', 'an', 'the', 'or', 'and', 'with'].includes(w))
+    .pop() ?? '';
+}

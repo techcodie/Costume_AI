@@ -33,6 +33,46 @@ import { Fragment, useMemo, useState } from 'react';
 
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
+/**
+ * A FIGURE MAY NOT CLAIM MORE PRECISION THAN THE MEASUREMENT SUPPORTS.
+ *
+ * `₹8,19,490` asserts the wardrobe to the rupee. Three identical runs of this
+ * pipeline produced totals spanning ₹2.35 lakh, so four of those six digits are
+ * noise dressed as measurement — and a reader has no way to tell which. The
+ * exactness is not a small overclaim either: it is the single thing that makes
+ * a derived number look like a quoted one.
+ *
+ * TWO SIGNIFICANT FIGURES, which is still generous against a 26% spread, and a
+ * lakh/crore suffix so the magnitude reads at a glance.
+ *
+ * ── WHERE THIS IS *NOT* USED ──
+ *
+ * The line items inside "why". Those are the audit trail — `garments × rate =
+ * amount` — and a reader must be able to add them up and arrive at the total.
+ * Rounding them would break that, which is the one property this panel has that
+ * the prototype did not. Summaries round; arithmetic does not.
+ */
+function approx(minor: number, currency: string): string {
+  const major = minor / 100;
+  if (major === 0) return money(0, currency);
+  const digits = Math.floor(Math.log10(Math.abs(major)));
+  const step = 10 ** (digits - 1);
+  const rounded = Math.round(major / step) * step;
+
+  if (currency === 'INR') {
+    const CRORE = 10_000_000;
+    const LAKH = 100_000;
+    if (Math.abs(rounded) >= CRORE) return `₹${trim(rounded / CRORE)}Cr`;
+    if (Math.abs(rounded) >= LAKH) return `₹${trim(rounded / LAKH)}L`;
+  }
+  return money(Math.round(rounded * 100), currency);
+}
+
+/** `8.2` not `8.20`, `12` not `12.0`. */
+function trim(n: number): string {
+  return n.toFixed(n >= 10 ? 0 : 1).replace(/\.0$/, '');
+}
+
 /** Minor units to a readable amount. The currency comes from the rate card. */
 function money(minor: number, currency: string): string {
   const major = minor / 100;
@@ -150,9 +190,18 @@ export function BudgetPanel({
         ? data.budget.notCosted.map((n) => [n.costumeId, n.reason] as const)
         : [],
     );
-    const rank = (c: CostumeView): number => (uncosted.has(c.id) ? -1 : (c.confidence ?? 1));
+    /*
+     * RANKED ON AGREEMENT, not on the model's self-report.
+     *
+     * `confidence` is the model scoring its own answer, and this codebase has
+     * caught that number mismeasuring three separate times. Agreement is a
+     * count of what five independent draws had in common — it cannot flatter
+     * itself, and a costume the model described differently every time is
+     * exactly where a director's judgement is needed.
+     */
+    const rank = (c: CostumeView): number => (uncosted.has(c.id) ? -1 : (c.agreement ?? 1));
     return [...data.costumes]
-      .filter((c) => uncosted.has(c.id) || c.confidence !== null)
+      .filter((c) => uncosted.has(c.id) || c.agreement !== null)
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 8)
       .map((c) => ({ costume: c, uncostedReason: uncosted.get(c.id) ?? null }));
@@ -214,8 +263,28 @@ export function BudgetPanel({
           <dd data-testid="budget-total" data-nothing-costed={nothingCosted ? 'true' : 'false'}>
             {nothingCosted
               ? <span className="budget__nothing">NOTHING COSTED YET</span>
-              : money(budget.total, currency)}
+              : approx(budget.total, currency)}
           </dd>
+          {/*
+            THE RANGE, AND WHAT IT IS A RANGE OF.
+            Five draws of the same question produced five different totals. That
+            is the model's spread, NOT our uncertainty about the wardrobe — and a
+            producer reads the second into the first every time unless the words
+            say otherwise. The committed figure above is the central one; this
+            says how far the answers moved around it.
+          */}
+          {!nothingCosted && budget.drawRange !== null ? (
+            <dd className="budget__range" data-testid="budget-draw-range">
+              <b>
+                {approx(budget.drawRange.low, currency)}–{approx(budget.drawRange.high, currency)}
+              </b>{' '}
+              across {budget.drawRange.draws} draws
+              <span className="budget__range-why">
+                How much the MODEL&apos;s answer moved, asked {budget.drawRange.draws} times with
+                the same script. Not a range of what the wardrobe might cost.
+              </span>
+            </dd>
+          ) : null}
           {/*
             WHAT THE TOTAL COVERS, beside the total itself rather than below
             the fold. An undescribed costume is not a free costume, and a
@@ -241,11 +310,11 @@ export function BudgetPanel({
           <>
             <div className="budget__figure is-minor">
               <dt>Subtotal</dt>
-              <dd data-testid="budget-subtotal">{money(budget.subtotal, currency)}</dd>
+              <dd data-testid="budget-subtotal">{approx(budget.subtotal, currency)}</dd>
             </div>
             <div className="budget__figure is-minor">
               <dt>Buffer</dt>
-              <dd data-testid="budget-buffer">{money(budget.buffer, currency)}</dd>
+              <dd data-testid="budget-buffer">{approx(budget.buffer, currency)}</dd>
             </div>
             {/*
               A CONDITIONAL GARMENT IS NOT A GARMENT, so it is not in the total
@@ -258,7 +327,7 @@ export function BudgetPanel({
               <div className="budget__figure is-minor is-contingent">
                 <dt>If also needed</dt>
                 <dd data-testid="budget-contingent">
-                  + {money(budget.contingent.total, currency)}
+                  + {approx(budget.contingent.total, currency)}
                 </dd>
                 <dd className="budget__coverage">
                   {budget.contingent.garments} conditional garment
@@ -272,13 +341,13 @@ export function BudgetPanel({
           <>
             <div className="budget__figure is-minor">
               <dt>Wardrobe budget</dt>
-              <dd>{money(budget.totalBudget, currency)}</dd>
+              <dd>{approx(budget.totalBudget, currency)}</dd>
             </div>
             {nothingCosted ? null : (
               <div className="budget__figure is-minor">
                 <dt>Remaining</dt>
                 <dd data-testid="budget-remaining">
-                  {budget.remaining === null ? '—' : money(budget.remaining, currency)}
+                  {budget.remaining === null ? '—' : approx(budget.remaining, currency)}
                 </dd>
               </div>
             )}
@@ -372,7 +441,21 @@ export function BudgetPanel({
               ? 'The FAKE provider would write empty outfits over them.'
               : quote.estimate.costUsd === null
                 ? 'Cost UNKNOWN for this model.'
-                : <>Re-asking costs about <b>${quote.estimate.costUsd.toFixed(4)}</b>.</>}
+                : (
+                  <>
+                    {/*
+                      THE DRAW COUNT IS PART OF THE PRICE. Each costume is asked
+                      N times, so a quote naming one call would be wrong by a
+                      factor of N in the direction that bills the user — and
+                      wrong silently, surfacing on the invoice. The projection
+                      already multiplies; this says so, because a figure that
+                      went up without explanation is a figure nobody trusts.
+                    */}
+                    Re-asking costs about <b>${quote.estimate.costUsd.toFixed(4)}</b> —{' '}
+                    {quote.estimate.draws} draws each, because one answer from this model is
+                    a sample rather than a measurement.
+                  </>
+                )}
           </span>
           <button
             type="button" className="button button--sm" data-testid="look-run"
@@ -445,7 +528,7 @@ export function BudgetPanel({
                   </td>
                   <td>{c.sceneCount}</td>
                   <td>{c.garmentCount}</td>
-                  <td className="is-num">{money(c.total, currency)}</td>
+                  <td className="is-num">{approx(c.total, currency)}</td>
                   <td className="budget__controls">
                     {/* The answer to "why that number" is one click, always. */}
                     <button
@@ -549,11 +632,46 @@ export function BudgetPanel({
                               <td>if also needed</td>
                               <td className="is-num">{c.contingent.garments}</td>
                               <td /><td /><td />
-                              <td className="is-num">+ {money(c.contingent.total, currency)}</td>
+                              <td className="is-num">+ {approx(c.contingent.total, currency)}</td>
                             </tr>
                           ) : null}
                         </tbody>
                       </table>
+                      {/*
+                        WHICH GARMENTS, AND HOW MANY DRAWS NAMED EACH.
+
+                        The cost lines above are tiers and counts — they cannot
+                        say WHAT the money is for. "named in 5 of 5" beside a
+                        wool coat and "2 of 5" beside a pocket square is the
+                        difference between a garment the script supports and one
+                        the model produced on one occasion, and it is the
+                        EVIDENCE behind the contingent split rather than a
+                        verdict a reader has to take on trust.
+                      */}
+                      {view !== undefined && view.garments.length > 0 ? (
+                        <ul className="budget__garments" data-testid="budget-garments">
+                          {view.garments.map((g, gi) => (
+                            <li
+                              key={`${g.item}-${String(gi)}`}
+                              data-contingent={g.contingent === true ? 'true' : 'false'}
+                            >
+                              <span className="budget__garment-item">{g.item}</span>
+                              <span className="budget__garment-tier">
+                                {g.complexity} · {g.sourcing}
+                              </span>
+                              {typeof g.support === 'number' && typeof g.draws === 'number'
+                              && g.draws > 1 ? (
+                                <span className="budget__garment-support">
+                                  named in {g.support} of {g.draws}
+                                </span>
+                                ) : null}
+                              {g.contingent === true ? (
+                                <span className="budget__garment-maybe">not in the total</span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                       {/*
                         ALLOCATION, never a cost. A costume worn in 26 scenes
                         contributes a twenty-sixth of itself to each; calling
@@ -573,7 +691,7 @@ export function BudgetPanel({
                         ) : (
                           <>
                             Worn in {c.sceneCount} scenes —{' '}
-                            <b>{money(Math.floor(c.total / c.sceneCount), currency)}</b>{' '}
+                            <b>{approx(Math.floor(c.total / c.sceneCount), currency)}</b>{' '}
                             allocated per scene. An allocation, not a per-scene cost.
                           </>
                         )}
@@ -625,9 +743,11 @@ function Worklist(
     <div className="budget__worklist" data-testid="budget-worklist">
       <h3 className="budget__section">Where the script says least</h3>
       <p className="budget__worklist-why">
-        These are the costumes with the least to go on. A low figure is not a
-        failure — it is where your judgement is needed and where a derived
-        estimate should be trusted least.
+        The number is AGREEMENT: how much five independent draws of the same
+        question had in common. It is measured from our own calls, not reported
+        by the model. A low figure is not a failure — it is where the script
+        says least, where your judgement is needed, and where a derived estimate
+        should be trusted least.
       </p>
       <ul>
         {costumes.map(({ costume: c, uncostedReason }) => (
@@ -636,8 +756,8 @@ function Worklist(
             data-testid="worklist-item"
             data-uncosted={uncostedReason === null ? 'false' : 'true'}
           >
-            <span className="budget__conf" data-confidence={c.confidence}>
-              {uncostedReason !== null ? '!' : c.confidence === null ? '—' : c.confidence.toFixed(2)}
+            <span className="budget__conf" data-confidence={c.agreement}>
+              {uncostedReason !== null ? '!' : c.agreement === null ? '—' : c.agreement.toFixed(2)}
             </span>
             <b>{c.character}</b>
             <span className="budget__worklist-scenes">

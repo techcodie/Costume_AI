@@ -272,6 +272,59 @@ What is in place for the next occurrence: CI now uploads test output as an
 artifact on failure for both suites, so sighting #2 of the API intermittent will
 be a recording rather than another "did not reproduce".
 
+**A THIRD one has since been found and explained** — the e2e `scene-count`
+failure, next entry. It is not either of the above: different suite, different
+mechanism, and it is now fixed. The API intermittent in the table remains
+UNEXPLAINED, and must not be quietly closed on the strength of the other two
+having causes. That is the exact merge this entry exists to prevent.
+
+### THE E2E INTERMITTENT, EXPLAINED: A FAILED FETCH BECAME STATE
+
+Roughly one run in seven, for weeks. The only symptom the suite could report was
+
+```
+Locator: getByTestId('scene-count')
+Expected: visible
+Error: element(s) not found
+```
+
+which reads exactly like a flaky selector, and was treated as one. It was not.
+`preserveOutput: 'failures-only'` was added specifically so the next occurrence
+would keep its trace, and the trace had the entire chain:
+
+```
+404  /api/dev-login
+404  /api/scripts/<id>/scenes?limit=500
+400  /api/scripts/undefined/analyse?scope=missing
+TypeError: Cannot read properties of undefined (reading 'candidateCounts')
+"Application error: a client-side exception has occurred"
+```
+
+**Read it backwards and every step is forced.** `loadScript` called `.json()`
+without looking at `r.ok`, so a 404's `{error: …}` body was stored as the
+script. `script.id` was then `undefined` — the third line is that fact arriving
+at the server. `ProfileStrip` guarded with `profile === null`, which does not
+catch `undefined`, dereferenced it, and React replaced the whole page. No
+`scene-count` anywhere, because there was no page.
+
+**The trigger is a race and the crash is not.** The worker asks before the
+dev-login shim is ready; that will recur and is a harness problem. What made it
+a catastrophe rather than a retry was application code treating a failed
+request as data.
+
+**Three things worth keeping:**
+
+- **A "flaky test" that fails at a locator may be reporting a crashed page.**
+  The absence of an element is the same observation either way. Look at what the
+  page IS before concluding the test is at fault.
+- **`=== null` is not a null check on anything that crossed the network.** The
+  type said `ParseProfile | null` and the value was `undefined`. A type is a
+  claim about code; this value came from a socket, where the claim is not
+  enforced.
+- **Evidence capture is what closed it.** The fix took twenty minutes once the
+  trace existed and had been impossible for weeks without it. Retries would have
+  hidden it permanently — which is why retries stay at 0.
+
 ### A test that passes for an unrelated reason is not a passing test
 
 **It is an unexamined one.** The single upload test in the e2e suite that never
@@ -987,8 +1040,11 @@ input. The first run was read as a result. It was a sample.
 This compounds with everything else in this section: a rule whose firing rate
 you are measuring, a comparison between two prompt versions, an A/B on a
 threshold — all of them need the repeat count stated alongside the number.
-`gpt-4.1-nano` remains the option when reproducibility matters more than cost,
-and choosing it is a legitimate reason to spend more.
+`gpt-4.1-nano` accepts `temperature: 0` and is the option when LESS variance is
+worth more than the cost. **Less, not none** — it was run here at temperature 0
+on identical inputs minutes apart and differed on every metric. See the
+correction under the 26.4% entry below; do not read this paragraph as a
+reproducibility guarantee, because that is exactly how it would be read.
 
 **Second instance, and it was on a panel: A REFUSAL IS ALSO A DRAW.** Four
 costume looks out of 35 were refused by the content validator and shown as
@@ -1045,11 +1101,31 @@ So the honest presentations are, in order of preference:
 
 1. **N draws and a stated range.** "₹7.9L–₹10.3L across 3 runs" is true, and it
    is the kind of thing a producer already understands from a quote.
-2. **A model that can take `temperature: 0`.** `gpt-4.1-nano` can. This is the
-   cost of the cheap model stated in the unit that matters, and it is now a
-   quantified reason to spend more rather than a preference.
-3. **Never a single figure to four significant digits.** `₹8,19,490` claims a
-   precision of one rupee on a quantity that moves by two lakh.
+2. **Never a single figure to four significant digits.** `₹8,19,490` claims a
+   precision of one rupee on a quantity that moves by two lakh. Round to what
+   the measurement supports and the number stops overclaiming for free.
+
+**AND NOT `temperature: 0`. IT IS NOT A FIX AND IT WAS ALREADY TESTED HERE.**
+
+The obvious move from the entry above is "use a model that accepts
+`temperature: 0`", and `gpt-4.1-nano` does. **It was run on this project at
+temperature 0, on identical inputs, minutes apart, and it differed on every
+metric.** Temperature 0 selects the highest-probability token at each step; it
+does not make a distributed floating-point pipeline deterministic, and batching,
+kernel selection and hardware scheduling all vary underneath it.
+
+> `temperature: 0` is a VARIANCE REDUCTION to be measured like any other. It is
+> never a reproducibility guarantee, and a design that assumes it is has an
+> unmeasured instrument at its centre with a label saying the opposite.
+
+Written down here rather than in the adapter because the adapter is not where
+somebody reaches for it. The failure mode is a future decision — "switch models
+and the spread problem goes away" — made without re-measuring, and it would be
+made in exactly this document.
+
+If it is tried, the bar is the same as everything else in this section: N runs,
+report the spread, compare it against the 26.4% above. A smaller spread is a
+result worth having. A claim of no spread is not a result at all.
 
 **The general shape, because it is not about money.** Every number this system
 derives from a model is a draw, and a number's SPREAD has to be measured before
@@ -1120,6 +1196,110 @@ read.
 Practically: mine the outputs you already have before adding a call. The
 sleepwear transition was sitting in a stored `notes` column through two runs and
 one wrong conclusion, at a cost of zero.
+
+### A SELF-REPORTED CONFIDENCE IS NOT A MEASUREMENT — REPLACE IT WITH AGREEMENT
+
+Three separate times in this project a number called "confidence" has turned
+out not to measure what its name promised:
+
+| where | what it actually measured |
+|---|---|
+| the split detector's score | how well the answer fitted the window it was given, not whether a change occurred |
+| the mood confidence | the mood — and it was read, by me, as being about the costume brief printed beside it |
+| the look's `confidence` | whatever the model felt about its own output, on a scale nobody calibrated |
+
+Every one is the same shape. **A model asked to score itself is the instrument
+reporting on its own accuracy, which is the one thing an instrument cannot do.**
+The number is well-formed, it varies plausibly between 0 and 1, and nothing
+about it announces that it is not evidence.
+
+**The replacement is a count of something we did.** Ask N times and record what
+the answers had in common:
+
+- a garment named in 5 of 5 draws and one named in 1 of 5 are different objects,
+  and the difference is arithmetic rather than assertion
+- `agreement` = the mean support ratio over a costume's garments — 1.0 means
+  every draw described the same outfit, 0.2 with five draws means almost nothing
+  was named twice
+- it cannot flatter itself, because the model is never asked about it
+
+**The three uses this buys, in ascending order of value:**
+
+1. **A range.** The cheap one. Cost each draw whole and report low–high.
+2. **Committed versus contingent.** A garment with minority support is a maybe
+   the model produced on one occasion, and it leaves the committed total for the
+   same reason an explicit `if worn` does.
+3. **The modal tier.** `complexity` is drawn too, and the rate card spreads 3x
+   across tiers — so a single draw lets the model set a PRICE through a
+   classification, silently. Taking the mode removes that for no extra calls.
+
+The third is the one worth noticing: it costs nothing beyond draws already
+taken, and without it the largest single lever on the number is a field nobody
+was watching.
+
+**The general rule.** When a model reports a confidence, treat it as free text.
+If a number has to carry weight, compute it from repeated calls — and if the
+budget will not stretch to repeats, show no confidence at all rather than one
+that cannot be checked.
+
+### MEASURED: AGREEMENT BUYS 26.4% -> 17.2%, AND THE INSTRUMENT IS PARTLY BROKEN
+
+Three complete FIVE-DRAW runs, same script, same prompt, same model, $0.0675:
+
+| run | committed core | costed | committed garments | contingent | in-run range |
+|---|---|---|---|---|---|
+| 1 | ₹4,84,725 | 30 | 105 | 352 (₹17,22,240) | ₹9,66,115–₹11,06,760 |
+| 2 | ₹5,78,910 | 31 | 123 | 357 (₹17,12,350) | ₹9,59,215–₹12,18,310 |
+| 3 | ₹5,79,140 | 31 | 117 | 355 (₹16,91,305) | ₹9,34,030–₹11,34,935 |
+
+**Committed-core spread 17.2%**, against 26.4% for a single draw. Real, and not
+enough — a producer running it twice still gets answers a sixth apart.
+
+**The unexpected result is which figure is STABLE.** The contingent union moved
+1.8% across the three runs while the committed core moved 17.2%. The SET of
+garments the model might name is reproducible; which members of it clear a
+majority on any given run is not. That is the opposite of the assumption the
+majority rule was built on.
+
+**And the majority rule is measuring the wrong thing.** 65% of distinct garments
+were named in exactly 1 of 5 draws. Nothing in a wardrobe behaves that way — it
+is the firing-rate tell again, and the cause is the KEY:
+
+```
+"Trousers in a neutral tone (slacks)"      -> tone      vs  "trousers" -> trousers
+"Jacket or blazer in a dark, classic cut"  -> cut       vs  "suit jacket" -> jacket
+"Watch or minimal jewelry"                 -> jewelry   vs  "Watch (discreet)" -> watch
+```
+
+`garmentKey` takes the last word. That is right for `wool overcoat` and wrong
+for every descriptive phrase, so **the support count has partly been measuring
+whether two draws ended their sentence the same way** — the third instance of
+the description-variance pattern in this document.
+
+**How much of it is the key was measured, not guessed.** Re-aggregating the
+stored draws under a candidate key (first vocabulary word, substring-matched, so
+`necktie` and `tie` land together):
+
+| | distinct | named once | committed | median agreement |
+|---|---|---|---|---|
+| shipped, last word | 517 | 335 (64.8%) | 23.4% | 0.38 |
+| candidate | 412 | 212 (51.5%) | 33.0% | 0.45 |
+
+So roughly **a third of the singletons were our key and two thirds are the
+model**. Fixing the key is worth doing and does not rescue the approach: even
+with it, half of every outfit is named once in five draws.
+
+**What that means, stated plainly.** The model does not agree with itself about
+what a character wears. It agrees on about a third of an outfit. Agreement
+cannot stabilise a total when there is not much agreement to harvest, and no
+threshold tuning changes that — the same conclusion as `garment_shift`, reached
+the same way, and for the same underlying reason.
+
+**Do not read the 17.2% as the floor for this approach.** It is a measurement
+taken with an instrument shown, in the same breath, to be miscounting. The
+honest statement is: a five-draw committed core moves 17.2% with a key that is
+partly wrong, and nobody has yet measured what it moves with a key that is
+right.
 
 ### A score that answers a different question than its name suggests
 

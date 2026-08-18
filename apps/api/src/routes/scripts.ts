@@ -1019,8 +1019,15 @@ export function registerScripts(
         startedBy: c.startedBy,
         source: c.source,
         garments: c.garments,
-        /** Low confidence is the WORKLIST, not a footnote. */
+        /** The model's own number. Kept for provenance; ranks nothing. */
         confidence: c.confidence,
+        /**
+         * AGREEMENT ACROSS DRAWS — the confidence the panel actually shows.
+         *
+         * Computed from our own repeated calls rather than reported by the
+         * thing being measured. Null means asked once, never 1.0.
+         */
+        agreement: c.agreement,
         lookStatus: c.look?.status ?? null,
         notes: c.look?.notes ?? null,
         /**

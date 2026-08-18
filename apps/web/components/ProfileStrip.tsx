@@ -89,7 +89,20 @@ export function ProfileStrip({
   sourceFormat: string;
   onOverride: (style: string) => void;
 }): React.ReactElement | null {
-  if (profile === null) return null;
+  /*
+   * `== null`, not `=== null`, and that is the whole fix at this end.
+   *
+   * The prop is typed `ParseProfile | null`, so `=== null` looks exhaustive. It
+   * is not: this data crosses an API boundary, and when a request failed the
+   * field was simply ABSENT — `undefined`, which slips past a strict null check
+   * and is then dereferenced. `Cannot read properties of undefined (reading
+   * 'candidateCounts')` replaced the entire page with React's error screen.
+   *
+   * The caller no longer stores an error body as a script, so this should be
+   * unreachable. It stays because a type is a claim about the code and this
+   * value comes from the network, where the claim is not enforced.
+   */
+  if (profile == null) return null;
 
   /**
    * A close call is worth surfacing even when nothing warned.

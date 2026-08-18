@@ -260,9 +260,17 @@ export interface CostumeView {
   startedBy: string; source: 'derived' | 'user';
   garments: {
     character: string; item: string; complexity: string; sourcing: string;
-    /** The model made this garment's existence conditional. Not in the total. */
+    /** Conditional: the model said so, or the draws did not agree. */
     contingent?: boolean;
+    /** Named in `support` of `draws` accepted draws. Null when asked once. */
+    support?: number | null;
+    draws?: number;
   }[];
+  /**
+   * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not
+   * reported by the model. Null means asked once — never 1.0.
+   */
+  agreement: number | null;
   /**
    * Accepted, but not on every draw. `refused 1 of 3` means the figure came
    * from a different sample of the same question — worth showing, and not the
@@ -318,6 +326,14 @@ export type BudgetResponse = {
        * buy those, and they are not zero either.
        */
       contingent: Contingent;
+      /**
+       * What the same question cost on each draw.
+       *
+       * A range of THE MODEL'S ANSWERS, not of what the wardrobe might cost.
+       * Any surface showing it must say which, because a producer will read the
+       * second into the first.
+       */
+      drawRange: { draws: number; low: number; high: number } | null;
     }
     | {
       kind: 'estimate'; status: 'cannot_estimate'; reason: string; detail: string;
@@ -328,7 +344,10 @@ export type BudgetResponse = {
 /** What re-asking a set of costumes would cost, before it runs. */
 export interface LookEstimate {
   scriptId: string; provider: string; model: string;
-  costumes: number; inputTokens: number; outputTokens: number;
+  costumes: number;
+  /** Each costume is asked this many times. The projection already includes it. */
+  draws: number;
+  inputTokens: number; outputTokens: number;
   costUsd: number | null; isFake: boolean;
 }
 

@@ -1055,6 +1055,22 @@ html, body {
 .budget__uncosted-count { color: var(--warn-ink); font-weight: 700; }
 /* Not a number, and deliberately not shaped like one — a zero in this slot is
    the loudest false statement the panel can make. */
+/* The range sits under the headline, quieter than it: the committed figure is
+   the central claim and the spread qualifies it. */
+.budget__range { font-size: var(--size-meta); color: var(--ink-body); margin-top: 2px; }
+.budget__range-why {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary); max-width: 52ch;
+}
+.budget__garments { list-style: none; margin: var(--space-md) 0 0; padding: 0; display: grid; gap: 2px; }
+.budget__garments li {
+  display: flex; gap: var(--space-md); align-items: baseline; font-size: var(--size-micro);
+}
+.budget__garment-item { min-width: 26ch; }
+.budget__garment-tier { font-family: var(--font-mono); color: var(--ink-tertiary); }
+.budget__garment-support { font-family: var(--font-mono); color: var(--ink-tertiary); }
+/* A maybe must not read like a line item. */
+.budget__garments li[data-contingent="true"] { color: var(--ink-tertiary); font-style: italic; }
+.budget__garment-maybe { font-family: var(--font-mono); color: var(--warn-ink); }
 .budget__unstable {
   margin-left: var(--space-sm); padding: 1px 5px; border-radius: var(--radius-sharp);
   font-family: var(--font-mono); font-size: var(--size-micro);
