@@ -17,15 +17,26 @@
  * Same rule as an unknown model's cost being UNKNOWN rather than free.
  */
 import type { Costume, Garment } from './costumes.js';
+import { COSTUME_TIERS, type CostumeTier } from './tiers.js';
 
 export interface RateCard {
   version: number;
   currency: string;
-  /** Minor units (paise, cents). Integers — a budget in floats loses lines. */
-  design: Record<Garment['complexity'], number>;
-  fabricPerGarment: number;
-  tailoringPerGarment: number;
-  rentalPerGarment: number;
+  /**
+   * Cost of ONE COSTUME at each tier, in minor units. Integers — a budget in
+   * floats loses lines.
+   *
+   * Per costume, not per garment. The itemisation covers about half an outfit
+   * and costing from it underestimated by that much on every run; the tier is
+   * derived from the parser's cast structure instead. See tiers.ts.
+   */
+  costume: Record<CostumeTier, number>;
+  /**
+   * How many characters this production counts as principals. Entered, because
+   * the distribution of scenes per character has no natural break below the
+   * lead and any boundary there would be a number somebody chose.
+   */
+  principalCount: number;
   bufferBps: number;
   totalBudget: number | null;
   /**
@@ -39,22 +50,18 @@ export interface RateCard {
 export interface CostumeEstimate {
   costumeId: string;
   character: string;
+  /** Derived from the parser's cast structure. Never from the model. */
+  tier: CostumeTier;
   sceneCount: number;
-  /** COMMITTED garments only. The contingent ones are counted separately. */
+  /** DESCRIPTION, not a cost input. How many garments the draws agreed on. */
   garmentCount: number;
+  /** How many the script left unspecified. A count, never money. */
+  unspecifiedGarments: number;
   /** Per-line so a reader can check the total rather than trust it. */
-  lines: { label: string; garments: number; rate: number; amount: number }[];
+  lines: { label: string; units: number; rate: number; amount: number }[];
   subtotal: number;
   buffer: number;
   total: number;
-  /**
-   * Garments the model made conditional, costed but NOT in `total`.
-   *
-   * A separate figure rather than a discount on the main one: the production
-   * may buy these and may not, and averaging that uncertainty into a single
-   * number is how an estimate stops being checkable.
-   */
-  contingent: { garments: number; subtotal: number; buffer: number; total: number };
 }
 
 export interface BudgetEstimate {
@@ -87,43 +94,18 @@ export interface BudgetEstimate {
    * surface showing `total` must also show `notCosted.length`.
    */
   notCosted: NotCosted[];
-  /** How many costumes the total actually covers. */
+  /** How many costumes the total actually covers. Now: all of them. */
   costumesCosted: number;
   /**
-   * GARMENTS THE SCRIPT LEAVES UNSPECIFIED. Show the COUNT, never the money.
+   * Garments the script left unspecified, across every costume. A COUNT.
    *
-   * Two ways in: the model made the garment conditional (`if worn for scenes
-   * outside`), or the draws did not agree on it. Either way it is not something
-   * a production has been told to buy, so `total` must not contain it.
-   *
-   * ── WHY `total` HERE MUST NOT REACH A SCREEN ──
-   *
-   * It was shown, as "+ ₹17.2L if also needed", and then measured: on the real
-   * script it ran 3.1x the committed core — 352 garments against 105. Five
-   * draws of ONE outfit union to the set of everything the model might say, not
-   * to a plausible addition, which is the per-scene garment union failure one
-   * layer along.
-   *
-   * A figure of that size beside a total invites a producer to add them, and
-   * the sum is not a quantity. The COUNT is true under every reading and is
-   * what the panel renders. The money stays computed because dropping it would
-   * lose the ability to answer "how much would that be" if the itemisation ever
-   * becomes reliable enough to ask — but it is not an answer today.
+   * There is no money attached and there is none to attach: the itemisation
+   * prices nothing. It is here because "the script leaves 275 garments
+   * undetermined" is a real and useful thing to tell a costume director.
    */
-  contingent: { garments: number; subtotal: number; buffer: number; total: number };
-  /**
-   * WHAT THE SAME QUESTION COST ON EACH OF THE N DRAWS.
-   *
-   * A RANGE OF THE MODEL'S ANSWERS — not a range of what the wardrobe might
-   * cost. Those are different claims and a producer will read the second into
-   * the first unless the screen says otherwise, so every surface showing this
-   * must say what it is a range OF.
-   *
-   * Null when the looks predate multi-draw runs. Not a zero-width range: one
-   * draw is not a measurement of spread, and rendering `₹8.2L–₹8.2L` would
-   * claim a stability nobody measured.
-   */
-  drawRange: { draws: number; low: number; high: number } | null;
+  unspecifiedGarments: number;
+  /** Where the money is, by tier. The whole of the total, decomposed once. */
+  byTier: { tier: CostumeTier; costumes: number; total: number }[];
 }
 
 /**
@@ -194,91 +176,48 @@ export interface CannotEstimate {
 export type BudgetResult = BudgetEstimate | CannotEstimate;
 
 /**
- * Cost one costume.
+ * Cost one costume: ONE COSTUME AT ITS TIER, and that is the whole sum.
  *
- * Design fee is per GARMENT at its own tier. Fabric and tailoring apply only
- * when the garment must be made; rental only when it is hired. `either` is
- * costed as RENTAL, and that is a stated assumption rather than a neutral
- * one — it is the cheaper branch, so a total built from `either` garments is a
- * floor. The alternative, costing `either` as `make`, would inflate every
- * ordinary shirt into a build.
+ * The line is kept in the same shape the panel already renders — label, count,
+ * rate, amount — so the arithmetic stays reachable. It is a shorter chain than
+ * the garment breakdown it replaces, and that is the point: every term in it
+ * came from the parser or from the production, and none from a model.
  */
-function costCostume(costume: Costume, rates: RateCard): CostumeEstimate {
-  /*
-   * CONTINGENT GARMENTS ARE COSTED WITH THE SAME ARITHMETIC AND KEPT APART.
-   *
-   * `jacket or outer layer (if worn for scenes outside)` is not something a
-   * production buys. Putting it in the committed total is the same error as
-   * costing an undescribed costume at zero, pointed the other way: one turns an
-   * unknown into a free thing, this turns an unknown into a purchase.
-   *
-   * They are not dropped, because they are not nothing — 11 of 215 entries on
-   * the real script, ~₹51,300 before buffer. A director needs to see what the
-   * bill becomes if they all turn out to be real.
-   */
-  const committed = costume.garments.filter((g) => g.contingent !== true);
-  const contingent = costume.garments.filter((g) => g.contingent === true);
-  const lines = costLines(committed, rates);
-  const contingentLines = costLines(contingent, rates);
-  const contingentSubtotal = contingentLines.reduce((sum, l) => sum + l.amount, 0);
-  const contingentBuffer = Math.floor((contingentSubtotal * rates.bufferBps) / 10000);
-
-  const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
+function costCostume(
+  costume: Costume, tier: CostumeTier, rates: RateCard,
+): CostumeEstimate {
+  const rate = rates.costume[tier];
+  const lines: CostumeEstimate['lines'] = [
+    { label: `${tier} costume`, units: 1, rate, amount: rate },
+  ];
+  const subtotal = rate;
   // Integer arithmetic throughout: basis points, then floor. A budget that
   // disagrees with the sum of its own lines by a rounding cent is a budget
   // somebody spends an afternoon reconciling.
   const buffer = Math.floor((subtotal * rates.bufferBps) / 10000);
+
+  /*
+   * THE GARMENTS ARE COUNTED, NOT COSTED.
+   *
+   * They stay on the row because a designer reads them and because the support
+   * counts are real information about what the script specifies. They no longer
+   * contribute to any figure — which is exactly the separation this redesign
+   * exists to make, and the reason the counts can be shown without the numbers
+   * moving when the model changes its mind.
+   */
+  const described = costume.garments.filter((g) => g.contingent !== true).length;
   return {
     costumeId: costume.id,
     character: costume.character,
+    tier,
     sceneCount: costume.sceneKeys.length,
-    garmentCount: committed.length,
+    garmentCount: described,
+    unspecifiedGarments: costume.garments.length - described,
     lines,
     subtotal,
     buffer,
     total: subtotal + buffer,
-    contingent: {
-      garments: contingent.length,
-      subtotal: contingentSubtotal,
-      buffer: contingentBuffer,
-      total: contingentSubtotal + contingentBuffer,
-    },
   };
-}
-
-/** The lines for one set of garments. Same rates, whatever the set is. */
-function costLines(
-  garments: readonly Garment[], rates: RateCard,
-): CostumeEstimate['lines'] {
-  const byTier: Record<Garment['complexity'], number> = {
-    simple: 0, standard: 0, complex: 0, specialist: 0,
-  };
-  let made = 0;
-  let rented = 0;
-  for (const g of garments) {
-    byTier[g.complexity] = (byTier[g.complexity] ?? 0) + 1;
-    if (g.sourcing === 'make') made += 1;
-    else rented += 1;
-  }
-
-  const lines: CostumeEstimate['lines'] = [];
-  for (const tier of ['simple', 'standard', 'complex', 'specialist'] as const) {
-    const n = byTier[tier];
-    if (n === 0) continue;
-    lines.push({
-      label: `design (${tier})`, garments: n, rate: rates.design[tier],
-      amount: n * rates.design[tier],
-    });
-  }
-  if (made > 0) {
-    lines.push({ label: 'fabric', garments: made, rate: rates.fabricPerGarment, amount: made * rates.fabricPerGarment });
-    lines.push({ label: 'tailoring', garments: made, rate: rates.tailoringPerGarment, amount: made * rates.tailoringPerGarment });
-  }
-  if (rented > 0) {
-    lines.push({ label: 'rental', garments: rented, rate: rates.rentalPerGarment, amount: rented * rates.rentalPerGarment });
-  }
-
-  return lines;
 }
 
 export function estimateBudget(
@@ -287,14 +226,14 @@ export function estimateBudget(
   /** Costumes the caller already knows cannot be costed — a refused look. */
   knownNotCosted: readonly NotCosted[] = [],
   /**
-   * Each draw's raw garment list per costume, for the range.
+   * A costume's tier, from the parser's cast structure. See tiers.ts.
    *
-   * Costed HERE from stored garments rather than stored as a computed range:
-   * the rate card changes, and a frozen range would quietly become yesterday's
-   * rates presented as today's — the same staleness this whole model avoids by
-   * holding garments instead of money.
+   * Passed in rather than computed here because it needs the whole breakdown —
+   * who speaks in which scene — and this function is deliberately given only
+   * costumes and rates, so that everything it does is arithmetic somebody can
+   * check by hand.
    */
-  drawGarments: readonly (readonly (readonly Garment[])[])[] = [],
+  tierFor: (costume: Costume) => CostumeTier = () => 'incidental',
 ): BudgetResult {
   if (rates === null) {
     return {
@@ -310,49 +249,25 @@ export function estimateBudget(
   }
 
   /*
-   * A COSTUME WITH NO GARMENTS CANNOT BE COSTED. It is not worth zero.
+   * EVERY COSTUME IS COSTED. THAT IS THE CHANGE.
    *
-   * Filtered here rather than at the call site so no caller can forget: every
-   * path into this function gets the same treatment, and a costume that leaves
-   * the total is named in `notCosted` with its reason.
+   * A costume used to leave the total when the model had not described it, or
+   * had described it only in conditionals, because the garments WERE the price.
+   * They are not any more: the price is the character's tier and the parser
+   * always knows that. A costume the model has never seen still costs what a
+   * costume of its tier costs.
+   *
+   * The whole family of "not costed" reasons therefore disappears from the
+   * money, which is the point — it existed to stop an undescribed costume
+   * reading as free, and nothing is undescribed for costing purposes now. The
+   * DESCRIPTION can still be missing, and the panel still says so, but that is
+   * a note to a designer rather than a hole in a total.
    */
   const notCosted: NotCosted[] = [...knownNotCosted];
-  const costable = costumes.filter((c) => {
-    const committed = c.garments.filter((g) => g.contingent !== true).length;
-    if (committed > 0) return true;
-    /*
-     * A COSTUME WHOSE EVERY GARMENT IS CONDITIONAL IS THE SAME HOLE AGAIN.
-     *
-     * Separating contingent garments out of the committed subtotal opened it:
-     * such a costume still HAS garments, so it passed the old test, and then
-     * costed to zero and sat in the total contributing nothing — which reads as
-     * free. It is not undescribed either; the model described it entirely in
-     * conditionals, and that is its own finding.
-     */
-    notCosted.push({
-      costumeId: c.id,
-      character: c.character,
-      sceneCount: c.sceneKeys.length,
-      reason: c.garments.length === 0 ? 'not_described' : 'all_contingent',
-      detail: c.garments.length === 0 ? null
-        : `every one of the ${c.garments.length} garments listed is conditional `
-          + '("if worn", "optional") — nothing here is committed',
-    });
-    return false;
-  });
-
-  const costed = costable.map((c) => costCostume(c, rates));
+  const costed = costumes.map((c) => costCostume(c, tierFor(c), rates));
   const subtotal = costed.reduce((sum, c) => sum + c.subtotal, 0);
   const buffer = costed.reduce((sum, c) => sum + c.buffer, 0);
   const total = subtotal + buffer;
-  /*
-   * Contingent garments on costumes that ARE costed. A costume made entirely of
-   * conditionals left above as `all_contingent`, so this is the addition to a
-   * bill somebody is otherwise committed to — which is the number a director
-   * asked "what if these all turn out to be real" wants.
-   */
-  const contingentSubtotal = costed.reduce((sum, c) => sum + c.contingent.subtotal, 0);
-  const contingentBuffer = costed.reduce((sum, c) => sum + c.contingent.buffer, 0);
 
   /*
    * ALLOCATION, not price. A costume worn in 30 scenes contributes a THIRTIETH
@@ -362,7 +277,7 @@ export function estimateBudget(
    * first thing a producer notices and the last thing they forgive.
    */
   const perScene = new Map<string, number>();
-  for (const [i, costume] of costable.entries()) {
+  for (const [i, costume] of costumes.entries()) {
     const estimate = costed[i];
     if (estimate === undefined || costume.sceneKeys.length === 0) continue;
     const share = Math.floor(estimate.total / costume.sceneKeys.length);
@@ -372,35 +287,9 @@ export function estimateBudget(
     }
   }
 
-  /*
-   * THE RANGE, from costing each draw whole.
-   *
-   * Draw i of every costume, summed, is what this script would have cost if
-   * that draw had been the only one — which is exactly the counterfactual a
-   * producer is asking about when they run it twice and get two answers.
-   */
-  const drawCount = Math.max(0, ...drawGarments.map((d) => d.length));
-  const drawTotals: number[] = [];
-  for (let i = 0; i < drawCount; i += 1) {
-    let sum = 0;
-    for (const perCostume of drawGarments) {
-      const garments = perCostume[i];
-      if (garments === undefined) continue;
-      const lines = costLines(garments.filter((g) => g.contingent !== true), rates);
-      const sub = lines.reduce((n, l) => n + l.amount, 0);
-      sum += sub + Math.floor((sub * rates.bufferBps) / 10000);
-    }
-    drawTotals.push(sum);
-  }
-
   return {
     kind: 'estimate',
     status: 'ok',
-    drawRange: drawTotals.length < 2 ? null : {
-      draws: drawTotals.length,
-      low: Math.min(...drawTotals),
-      high: Math.max(...drawTotals),
-    },
     currency: rates.currency,
     rateCardVersion: rates.version,
     rateCardSource: rates.source,
@@ -412,12 +301,12 @@ export function estimateBudget(
     remaining: rates.totalBudget === null ? null : rates.totalBudget - total,
     notCosted,
     costumesCosted: costed.length,
-    contingent: {
-      garments: costed.reduce((n, c) => n + c.contingent.garments, 0),
-      subtotal: contingentSubtotal,
-      buffer: contingentBuffer,
-      total: contingentSubtotal + contingentBuffer,
-    },
+    unspecifiedGarments: costed.reduce((n, c) => n + c.unspecifiedGarments, 0),
+    byTier: COSTUME_TIERS.map((tier) => ({
+      tier,
+      costumes: costed.filter((c) => c.tier === tier).length,
+      total: costed.filter((c) => c.tier === tier).reduce((n, c) => n + c.total, 0),
+    })),
     perScene: [...perScene].map(([sceneKey, amount]) => ({
       sceneKey, kind: 'allocation' as const, amount,
     })),

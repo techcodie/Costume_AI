@@ -238,18 +238,19 @@ export interface AnalysisEstimate {
 /* ── budget ─────────────────────────────────────────────────────────────── */
 
 export interface BudgetLine {
-  label: string; garments: number; rate: number; amount: number;
+  label: string; units: number; rate: number; amount: number;
 }
-/** Garments the model made conditional. Costed, and NOT in `total`. */
-export interface Contingent {
-  garments: number; subtotal: number; buffer: number; total: number;
-}
+export type CostumeTier = 'principal' | 'supporting' | 'incidental';
 export interface CostumeEstimate {
-  costumeId: string; character: string; sceneCount: number;
-  /** COMMITTED garments. The conditional ones are counted in `contingent`. */
+  costumeId: string; character: string;
+  /** From the parser's cast structure. Never from the model. */
+  tier: CostumeTier;
+  sceneCount: number;
+  /** DESCRIPTION, not a cost input: how many garments the draws agreed on. */
   garmentCount: number;
+  /** How many the script left unspecified. A count, never money. */
+  unspecifiedGarments: number;
   lines: BudgetLine[]; subtotal: number; buffer: number; total: number;
-  contingent: Contingent;
 }
 export interface CostumeView {
   id: string; character: string; sceneKeys: string[]; sceneCount: number;
@@ -284,8 +285,10 @@ export interface CostumeView {
 }
 export interface RateCard {
   version: number; currency: string;
-  design: { simple: number; standard: number; complex: number; specialist: number };
-  fabricPerGarment: number; tailoringPerGarment: number; rentalPerGarment: number;
+  /** Cost of ONE COSTUME at each tier, minor units. Not per garment. */
+  costume: { principal: number; supporting: number; incidental: number };
+  /** How many characters this production counts as principals. Entered. */
+  principalCount: number;
   bufferBps: number; totalBudget: number | null;
   /** `seed` = an example, not this production's figures. */
   source: 'user' | 'seed';
@@ -318,22 +321,12 @@ export type BudgetResponse = {
          */
         detail: string | null;
       }[];
-      /** How many costumes the total actually covers. */
+      /** How many costumes the total covers. Now: all of them. */
       costumesCosted: number;
-      /**
-       * A POSSIBLE ADDITION, not part of `total`. Garments the model made
-       * conditional on something it could not settle — a production does not
-       * buy those, and they are not zero either.
-       */
-      contingent: Contingent;
-      /**
-       * What the same question cost on each draw.
-       *
-       * A range of THE MODEL'S ANSWERS, not of what the wardrobe might cost.
-       * Any surface showing it must say which, because a producer will read the
-       * second into the first.
-       */
-      drawRange: { draws: number; low: number; high: number } | null;
+      /** Garments the script left unspecified. A COUNT — there is no money. */
+      unspecifiedGarments: number;
+      /** Where the money is, by tier. The total, decomposed once. */
+      byTier: { tier: CostumeTier; costumes: number; total: number }[];
     }
     | {
       kind: 'estimate'; status: 'cannot_estimate'; reason: string; detail: string;

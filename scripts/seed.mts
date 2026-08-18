@@ -76,22 +76,27 @@ export async function seed(url: string): Promise<{ created: boolean }> {
      * row in one development project, editable like any other — saving over it
      * appends version 2 with source 'user', and from then on they are yours.
      *
-     * Amounts are integer MINOR UNITS (paise). ₹1,500 design fee on a simple
-     * garment, ₹12,000 on a complex one, 15% contingency, ₹40,00,000 wardrobe.
-     * Chosen to be the right ORDER OF MAGNITUDE for a mid-budget Indian feature
-     * and nothing more precise than that — they are an example, not a quote.
+     * Amounts are integer MINOR UNITS (paise), PER COSTUME. ₹60,000 for a
+     * principal's costume, ₹25,000 supporting, ₹8,000 for a day player, 15%
+     * contingency, ₹40,00,000 wardrobe. Chosen to be the right ORDER OF
+     * MAGNITUDE for a mid-budget Indian feature and nothing more precise than
+     * that — they are an example, not a quote, and `source: 'seed'` says so on
+     * every screen that renders money from them.
+     *
+     * `principal_count` is 3. It is the one figure here that is not even an
+     * order-of-magnitude guess — the script cannot supply it and neither can
+     * this seed. It exists so the dev stack renders something; a production
+     * enters its own with the rates.
      */
     await sql`
       insert into rate_cards (
         org_id, project_id, version, currency,
-        design_simple, design_standard, design_complex, design_specialist,
-        fabric_per_garment, tailoring_per_garment, rental_per_garment,
+        costume_principal, costume_supporting, costume_incidental, principal_count,
         buffer_bps, total_budget, source
       )
       values (
         ${DEV.orgId}, ${DEV.projectId}, 1, 'INR',
-        150000, 400000, 1200000, 3000000,
-        250000, 350000, 180000,
+        6000000, 2500000, 800000, 3,
         1500, 400000000, 'seed'
       )
       on conflict (project_id, version) do nothing`;

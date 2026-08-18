@@ -6,9 +6,8 @@
  * the drift would show up as a panel and an export disagreeing about a number
  * a producer is reading off a screen.
  */
-import { isContingent } from '@costume/llm';
-
 import { isCommitted } from './aggregate.js';
+import { standings, tierOf, type CharacterStanding } from './tiers.js';
 
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
@@ -152,29 +151,24 @@ export async function currentRateCard(
 ): Promise<RateCard | null> {
   const [row] = await tx<{
     version: number; currency: string;
-    design_simple: string; design_standard: string; design_complex: string;
-    design_specialist: string; fabric_per_garment: string; tailoring_per_garment: string;
-    rental_per_garment: string; buffer_bps: number; total_budget: string | null;
+    costume_principal: string; costume_supporting: string; costume_incidental: string;
+    principal_count: number; buffer_bps: number; total_budget: string | null;
     source: 'user' | 'seed';
   }[]>`
-    select version, currency, design_simple, design_standard, design_complex,
-           design_specialist, fabric_per_garment, tailoring_per_garment,
-           rental_per_garment, buffer_bps, total_budget, source
+    select version, currency, costume_principal, costume_supporting, costume_incidental,
+           principal_count, buffer_bps, total_budget, source
     from rate_cards where project_id = ${projectId}::uuid
     order by version desc limit 1`;
   if (row === undefined) return null;
   return {
     version: row.version,
     currency: row.currency,
-    design: {
-      simple: Number(row.design_simple),
-      standard: Number(row.design_standard),
-      complex: Number(row.design_complex),
-      specialist: Number(row.design_specialist),
+    costume: {
+      principal: Number(row.costume_principal),
+      supporting: Number(row.costume_supporting),
+      incidental: Number(row.costume_incidental),
     },
-    fabricPerGarment: Number(row.fabric_per_garment),
-    tailoringPerGarment: Number(row.tailoring_per_garment),
-    rentalPerGarment: Number(row.rental_per_garment),
+    principalCount: row.principal_count,
     bufferBps: row.buffer_bps,
     totalBudget: row.total_budget === null ? null : Number(row.total_budget),
     source: row.source,
@@ -262,6 +256,8 @@ export async function budgetFor(
   costumes: CostumeView[]; budget: BudgetResult; rateCard: RateCard | null;
   /** The breakdown this was computed from, so the caller need not reload it. */
   scenes: Awaited<ReturnType<typeof loadBreakdown>>['scenes'];
+  /** The cast standing that set every tier, so a reader can check the tiering. */
+  cast: Map<string, CharacterStanding>;
 }> {
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const spans = deriveCostumes(scenes, await userBoundaries(tx, input.scriptId, scenes, log));
@@ -347,37 +343,20 @@ export async function budgetFor(
   }
 
   /*
-   * The raw draws, costed as whole alternative answers.
+   * THE CAST STRUCTURE IS THE PRICE NOW.
    *
-   * Only for costumes that ARE costed: a refused or undescribed costume
-   * contributes nothing to any draw, so including it would widen the range with
-   * zeros that are not answers.
+   * Computed from the breakdown, once, and handed to the estimator as a
+   * function. Everything in it — who speaks, in which scenes, in what order —
+   * is the parser's and identical on every run, which is what makes the total
+   * reproducible rather than merely stable.
    */
-  const drawGarments = costable.map((c) => {
-    const look = looks.get(c.id);
-    if (look === undefined) return [];
-    return look.drawItems.map((draw) => draw.map((i) => ({
-      character: c.character,
-      item: i.item,
-      complexity: i.complexity as Costume['garments'][number]['complexity'],
-      sourcing: i.sourcing as Costume['garments'][number]['sourcing'],
-      /*
-       * THE TEXT RULE ONLY, on purpose.
-       *
-       * The range answers "what would this have cost if draw i had been the
-       * only one" — and with one draw there is no support to measure, so the
-       * agreement rule cannot apply. Applying it here would compare a
-       * single-draw counterfactual against a five-draw filter and produce a
-       * range narrower than the thing it claims to describe.
-       */
-      contingent: isContingent(i.item),
-    })));
-  });
+  const cast = standings(scenes, rateCard?.principalCount ?? 0);
 
   return {
     costumes: views,
-    budget: estimateBudget(costable, rateCard, notCosted, drawGarments),
+    budget: estimateBudget(costable, rateCard, notCosted, (c) => tierOf(c, cast)),
     rateCard,
     scenes,
+    cast,
   };
 }

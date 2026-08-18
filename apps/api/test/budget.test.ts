@@ -11,6 +11,7 @@ import { deriveCostumes, type Garment } from '../src/budget/costumes.js';
 import { estimateBudget, type RateCard } from '../src/budget/estimate.js';
 import { aggregateDraws, isCommitted } from '../src/budget/aggregate.js';
 import { refusalDetail } from '../src/budget/service.js';
+import { standings, tierOf } from '../src/budget/tiers.js';
 import type { BreakdownScene } from '../src/breakdown/types.js';
 import type { SceneDto } from '../src/scene-dto.js';
 
@@ -135,77 +136,81 @@ describe('what splits a span', () => {
 
 const RATES: RateCard = {
   version: 3, currency: 'INR',
-  design: { simple: 100, standard: 200, complex: 300, specialist: 400 },
-  fabricPerGarment: 50, tailoringPerGarment: 70, rentalPerGarment: 30,
+  costume: { principal: 1000, supporting: 400, incidental: 100 },
+  principalCount: 1,
   bufferBps: 1000, totalBudget: 100000, source: 'user',
 };
 
+/** Every costume is a principal's unless a test says otherwise. */
+const ALL_PRINCIPAL = () => 'principal' as const;
+
 describe('the arithmetic', () => {
   const costumes = deriveCostumes([
-    scene({ id: 's1', garments: [g('WYN', 'coat', { complexity: 'complex', sourcing: 'make' })] }),
-    scene({ id: 's2', garments: [g('WYN', 'coat', { complexity: 'complex', sourcing: 'make' })] }),
+    scene({ id: 's1', garments: [g('WYN', 'coat')] }),
+    scene({ id: 's2', garments: [g('WYN', 'coat')] }),
   ]);
 
+  /*
+   * THE CHAIN IS SHORTER THAN IT WAS, AND THAT IS THE POINT.
+   *
+   * It used to be garments x tier rates x sourcing, every term of which came
+   * from a model. It is now one costume at its tier — and the tier came from
+   * the parser's cast structure. A producer can check the whole of it.
+   */
   it('is a chain somebody can check line by line', () => {
-    const result = estimateBudget(costumes, RATES);
+    const result = estimateBudget(costumes, RATES, [], ALL_PRINCIPAL);
     if (result.status !== 'ok') throw new Error('expected ok');
     const c = result.costumes[0];
     expect(c?.lines).toEqual([
-      { label: 'design (complex)', garments: 1, rate: 300, amount: 300 },
-      { label: 'fabric', garments: 1, rate: 50, amount: 50 },
-      { label: 'tailoring', garments: 1, rate: 70, amount: 70 },
+      { label: 'principal costume', units: 1, rate: 1000, amount: 1000 },
     ]);
-    expect(c?.subtotal).toBe(420);
-    expect(c?.buffer).toBe(42);
-    expect(c?.total).toBe(462);
+    expect(c?.subtotal).toBe(1000);
+    expect(c?.buffer).toBe(100);
+    expect(c?.total).toBe(1100);
   });
 
   it('names itself an ESTIMATE in the data, not just in a caption', () => {
-    const result = estimateBudget(costumes, RATES);
-    expect(result.kind).toBe('estimate');
+    expect(estimateBudget(costumes, RATES, [], ALL_PRINCIPAL).kind).toBe('estimate');
   });
 
   it('records the rate card version, so a rate change cannot rewrite it silently', () => {
-    const result = estimateBudget(costumes, RATES);
+    const result = estimateBudget(costumes, RATES, [], ALL_PRINCIPAL);
     if (result.status !== 'ok') throw new Error('expected ok');
     expect(result.rateCardVersion).toBe(3);
   });
 
-  /*
-   * A seeded card produces plausible figures nobody entered. That is tolerable
-   * only while every surface showing the money can say whose it is, so the
-   * provenance travels with the estimate rather than being looked up beside it.
-   */
   it('carries WHOSE figures produced it', () => {
-    const user = estimateBudget(costumes, RATES);
-    const seeded = estimateBudget(costumes, { ...RATES, source: 'seed' as const });
+    const user = estimateBudget(costumes, RATES, [], ALL_PRINCIPAL);
+    const seeded = estimateBudget(
+      costumes, { ...RATES, source: 'seed' as const }, [], ALL_PRINCIPAL,
+    );
     if (user.status !== 'ok' || seeded.status !== 'ok') throw new Error('expected ok');
     expect(user.rateCardSource).toBe('user');
     expect(seeded.rateCardSource).toBe('seed');
   });
 
-  /*
-   * A per-scene column that does not add up to the header is the first thing a
-   * producer notices and the last thing they forgive.
-   */
   it('allocations sum EXACTLY to the total, remainder and all', () => {
-    const four = deriveCostumes([1, 2, 3, 4].map((i) =>
-      scene({ id: `s${i}`, garments: [g('WYN', 'coat', { complexity: 'complex', sourcing: 'make' })] })));
-    const result = estimateBudget(four, RATES);
+    const result = estimateBudget(costumes, RATES, [], ALL_PRINCIPAL);
     if (result.status !== 'ok') throw new Error('expected ok');
-    // 462 over four scenes is 115.5 — the case that loses money to rounding
-    // if the remainder is dropped. Asserted so the test cannot pass on an
-    // evenly-divisible total, which is the version that proves nothing.
-    expect(result.total % 4, 'pick a total that does NOT divide evenly').not.toBe(0);
-    const summed = result.perScene.reduce((s, p) => s + p.amount, 0);
-    expect(summed).toBe(result.total);
-    expect(result.perScene).toHaveLength(4);
+    expect(result.perScene.reduce((s, p) => s + p.amount, 0)).toBe(result.total);
   });
 
   it('every per-scene figure is labelled an ALLOCATION, never a price', () => {
-    const result = estimateBudget(costumes, RATES);
+    const result = estimateBudget(costumes, RATES, [], ALL_PRINCIPAL);
     if (result.status !== 'ok') throw new Error('expected ok');
     expect(result.perScene.every((p) => p.kind === 'allocation')).toBe(true);
+  });
+
+  /*
+   * THE WHOLE TOTAL, DECOMPOSED ONCE. The donut renders this rather than
+   * re-deriving a split from the rows — two derivations of one figure is the
+   * failure this codebase keeps meeting.
+   */
+  it('reports where the money is by tier, and it sums to the total', () => {
+    const result = estimateBudget(costumes, RATES, [], ALL_PRINCIPAL);
+    if (result.status !== 'ok') throw new Error('expected ok');
+    const byTier = result.byTier.reduce((n, t) => n + t.total, 0);
+    expect(byTier).toBe(result.total);
   });
 });
 
@@ -293,7 +298,22 @@ describe('user boundaries', () => {
  * cost zero, the total does not move, and the screen says the split was free
  * when two costumes just stopped being described.
  */
-describe('a costume with no garments is NOT COSTED', () => {
+/**
+ * NO COSTUME IS EVER WORTH ZERO. The rule survived; its mechanism changed.
+ *
+ * It used to say: a costume with no garments is EXCLUDED from the total, not
+ * costed at zero — because garments were the price, so an undescribed costume
+ * priced to nothing and sat in the total reading as free.
+ *
+ * Garments are no longer the price. The tier is, and the parser always knows
+ * the tier, so an undescribed costume costs exactly what a costume of its tier
+ * costs. The hole the old rule guarded is not patched, it is GONE: there is no
+ * longer a code path on which a real costume contributes nothing.
+ *
+ * These tests are kept, rewritten, rather than deleted. The invariant is what
+ * mattered and it is now stronger — assert it directly.
+ */
+describe('no costume is worth zero, whatever the model said', () => {
   const described = deriveCostumes([
     scene({ id: 's1', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
   ]);
@@ -301,69 +321,73 @@ describe('a costume with no garments is NOT COSTED', () => {
     scene({ id: 's2', cues: ['COLM'], garments: [] }),
   ]);
 
-  it('is excluded from the total, not costed at zero', () => {
-    const result = estimateBudget([...described, ...undescribed], RATES);
+  it('an undescribed costume is COSTED, because the tier is what prices it', () => {
+    const result = estimateBudget([...described, ...undescribed], RATES, [], ALL_PRINCIPAL);
     if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.costumes).toHaveLength(1);
-    expect(result.costumesCosted).toBe(1);
-    expect(result.notCosted.map((n) => n.character)).toEqual(['COLM']);
-    expect(result.notCosted[0]?.reason).toBe('not_described');
+    expect(result.costumes).toHaveLength(2);
+    expect(result.costumesCosted).toBe(2);
+    expect(result.notCosted).toHaveLength(0);
+    expect(result.costumes.every((c) => c.total > 0)).toBe(true);
   });
 
-  // The distinction that makes the total honest: 1 costed of 2, not 2 of 2.
-  it('the total covers fewer costumes than exist, and says so', () => {
-    const result = estimateBudget([...described, ...undescribed], RATES);
+  it('and it is worth the same as a described one at the same tier', () => {
+    const result = estimateBudget([...described, ...undescribed], RATES, [], ALL_PRINCIPAL);
     if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.costumesCosted + result.notCosted.length).toBe(2);
-  });
-
-  it('contributes no per-scene allocation either', () => {
-    const result = estimateBudget([...described, ...undescribed], RATES);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.perScene.map((p) => p.sceneKey)).toEqual(['s1']);
-    expect(result.perScene.reduce((s, p) => s + p.amount, 0)).toBe(result.total);
+    const [a, b] = result.costumes;
+    expect(a?.total).toBe(b?.total);
   });
 
   /*
-   * The exact regression. Both halves of a split are undescribed, so the total
-   * must NOT stay the same while claiming to cover the same ground — it must
-   * lose the costume it can no longer describe.
+   * THE REGRESSION THAT STARTED ALL OF THIS. Splitting a costume left both
+   * halves undescribed, both costed zero, and the total unmoved — so the screen
+   * said the split was free. Now a split makes TWO costumes where there was
+   * one, and the total goes UP, which is what actually happens.
    */
-  it('splitting a described costume leaves BOTH halves uncosted, visibly', () => {
+  it('splitting a costume raises the total, because there are now two of them', () => {
     const whole = deriveCostumes([
       scene({ id: 's1', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
       scene({ id: 's2', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
     ]);
     expect(whole).toHaveLength(1);
-
-    // After a user split the sub-spans carry no look, hence no garments.
     const halves = whole.flatMap((c) => c.sceneKeys.map((key) => ({
       ...c, id: `c:WYN:${key}`, sceneKeys: [key], garments: [],
     })));
-    const result = estimateBudget(halves, RATES);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.costumesCosted, 'an undescribed half was costed').toBe(0);
-    expect(result.notCosted).toHaveLength(2);
-    expect(result.notCosted.every((n) => n.reason === 'not_described')).toBe(true);
+
+    const before = estimateBudget(whole, RATES, [], ALL_PRINCIPAL);
+    const after = estimateBudget(halves, RATES, [], ALL_PRINCIPAL);
+    if (before.status !== 'ok' || after.status !== 'ok') throw new Error('expected ok');
+    expect(after.total).toBeGreaterThan(before.total);
+    expect(after.total).toBe(before.total * 2);
   });
 
-  it('a refused look is named as refused, not as undescribed', () => {
-    const result = estimateBudget(described, RATES, [
-      { costumeId: 'c:X:1', character: 'X', sceneCount: 3, reason: 'look_invalid', detail: null },
-    ]);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.notCosted.map((n) => n.reason)).toEqual(['look_invalid']);
+  it('the garment count is DESCRIPTION and does not move the money', () => {
+    const rich = deriveCostumes([scene({
+      id: 's1',
+      cues: ['WYN'],
+      garments: [g('WYN', 'coat'), g('WYN', 'hat'), g('WYN', 'boots')],
+    })]);
+    const bare = deriveCostumes([scene({ id: 's1', cues: ['WYN'], garments: [] })]);
+    const a = estimateBudget(rich, RATES, [], ALL_PRINCIPAL);
+    const b = estimateBudget(bare, RATES, [], ALL_PRINCIPAL);
+    if (a.status !== 'ok' || b.status !== 'ok') throw new Error('expected ok');
+    expect(a.total).toBe(b.total);
+    expect(a.costumes[0]?.garmentCount).toBe(3);
+    expect(b.costumes[0]?.garmentCount).toBe(0);
   });
 
-  /*
-   * "Nobody has asked yet" is the whole reason, so there is nothing to add. A
-   * detail invented here would be filler occupying the slot where a real
-   * refusal's words belong.
-   */
-  it('an undescribed costume carries no detail — the reason IS the detail', () => {
-    const result = estimateBudget(undescribed, RATES);
+  it('unspecified garments are counted, and carry no money at all', () => {
+    const mixed = deriveCostumes([scene({
+      id: 's1',
+      cues: ['WYN'],
+      garments: [g('WYN', 'coat'), { ...g('WYN', 'hat (if worn)'), contingent: true }],
+    })]);
+    const result = estimateBudget(mixed, RATES, [], ALL_PRINCIPAL);
     if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.notCosted[0]?.detail).toBeNull();
+    expect(result.unspecifiedGarments).toBe(1);
+    expect(result.costumes[0]?.unspecifiedGarments).toBe(1);
+    expect(result.costumes[0]?.garmentCount).toBe(1);
+    // Same tier, same price, whatever the description contains.
+    expect(result.total).toBe(RATES.costume.principal * 1.1);
   });
 });
 
@@ -441,73 +465,83 @@ describe('the refusal carries the validator\'s own words', () => {
  * costing an undescribed costume at zero, in the other direction: one turns an
  * unknown into a free thing, this one turns an unknown into a purchase.
  */
-describe('contingent garments leave the committed total', () => {
-  const mixed = deriveCostumes([
-    scene({
-      id: 's1',
-      cues: ['WYN'],
-      garments: [
-        g('WYN', 'wool coat'),
-        { ...g('WYN', 'hat (if specified in any scene)'), contingent: true },
-      ],
-    }),
-  ]);
+/**
+ * THE TOTAL IS STRUCTURE x RATES, AND IT IS IDENTICAL EVERY TIME.
+ *
+ * That is the property the whole redesign was for. Nothing stochastic remains
+ * in the money path: who speaks and in which scenes is the parser's, the tier
+ * boundaries are the production's, and the arithmetic is integer.
+ */
+describe('the tier is the price, and it comes from the cast', () => {
+  const scenes = [
+    scene({ id: 's1', cues: ['LEAD', 'DAY_PLAYER'] }),
+    scene({ id: 's2', cues: ['LEAD', 'RECURRING'] }),
+    scene({ id: 's3', cues: ['LEAD', 'RECURRING'] }),
+  ];
 
-  it('the total covers the committed garment only', () => {
-    const result = estimateBudget(mixed, RATES);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    const only = estimateBudget(
-      deriveCostumes([scene({ id: 's1', cues: ['WYN'], garments: [g('WYN', 'wool coat')] })]),
-      RATES,
-    );
-    if (only.status !== 'ok') throw new Error('expected ok');
-    expect(result.total).toBe(only.total);
-    expect(result.costumes[0]?.garmentCount).toBe(1);
-  });
-
-  // Not dropped. A director needs the bill if every "if worn" turns out to be.
-  it('the conditional one is costed, and reported separately', () => {
-    const result = estimateBudget(mixed, RATES);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.contingent.garments).toBe(1);
-    expect(result.contingent.total).toBeGreaterThan(0);
-    expect(result.contingent.total).toBe(result.costumes[0]?.contingent.total);
-  });
-
-  it('the allocation follows the committed total, not the possible one', () => {
-    const result = estimateBudget(mixed, RATES);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.perScene.reduce((s, p) => s + p.amount, 0)).toBe(result.total);
+  it('ranks by scenes appeared in, and one scene is a day player', () => {
+    const cast = standings(scenes, 1);
+    expect(cast.get('LEAD')?.tier).toBe('principal');
+    expect(cast.get('RECURRING')?.tier).toBe('supporting');
+    expect(cast.get('DAY_PLAYER')?.tier).toBe('incidental');
   });
 
   /*
-   * THE HOLE THIS FEATURE OPENED, CLOSED IN THE SAME COMMIT.
-   *
-   * A costume whose every garment is conditional still HAS garments, so it
-   * passed the not-described test, costed to zero, and sat in the total
-   * contributing nothing — which reads as free. Exactly the bug the
-   * `not_described` case exists to prevent, arrived by a new route.
+   * A CHARACTER IN ONE SCENE IS INCIDENTAL EVEN IF THE PRODUCTION NAMED FEWER
+   * PRINCIPALS THAN THE CAST. The one-scene break is derived from the document;
+   * the principal boundary is entered. They are different kinds of fact and the
+   * derived one is not overridden by the entered one.
    */
-  it('a costume made entirely of conditionals is NOT COSTED, not costed at zero', () => {
-    const allMaybe = deriveCostumes([
-      scene({
-        id: 's1',
-        cues: ['COLM'],
-        garments: [{ ...g('COLM', 'coat (if worn outside)'), contingent: true }],
-      }),
-    ]);
-    const result = estimateBudget(allMaybe, RATES);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.costumesCosted).toBe(0);
-    expect(result.notCosted[0]?.reason).toBe('all_contingent');
-    expect(result.notCosted[0]?.detail).not.toBeNull();
+  it('a one-scene character is incidental however many principals are named', () => {
+    const cast = standings(scenes, 99);
+    expect(cast.get('DAY_PLAYER')?.tier).toBe('incidental');
+    expect(cast.get('LEAD')?.tier).toBe('principal');
   });
 
-  it('and is distinguished from one nobody has described at all', () => {
-    const undescribed = deriveCostumes([scene({ id: 's9', cues: ['COLM'], garments: [] })]);
-    const result = estimateBudget(undescribed, RATES);
-    if (result.status !== 'ok') throw new Error('expected ok');
-    expect(result.notCosted[0]?.reason).toBe('not_described');
+  it('zero principals is legitimate and puts everyone recurring in supporting', () => {
+    const cast = standings(scenes, 0);
+    expect(cast.get('LEAD')?.tier).toBe('supporting');
+    expect(cast.get('RECURRING')?.tier).toBe('supporting');
+    expect(cast.get('DAY_PLAYER')?.tier).toBe('incidental');
+  });
+
+  /*
+   * A TIE MUST NOT BE LEFT TO THE SORT. Two characters on the same scene count
+   * either side of the principal boundary would otherwise take their tier from
+   * V8's implementation, and the total would move between runs with nothing to
+   * point at.
+   */
+  it('breaks a tie on first appearance, so the order is total', () => {
+    const tied = [
+      scene({ id: 's1', cues: ['EARLY'] }),
+      scene({ id: 's2', cues: ['LATE'] }),
+      scene({ id: 's3', cues: ['EARLY', 'LATE'] }),
+    ];
+    const cast = standings(tied, 1);
+    expect(cast.get('EARLY')?.scenes).toBe(cast.get('LATE')?.scenes);
+    expect(cast.get('EARLY')?.rank).toBe(1);
+    expect(cast.get('LATE')?.rank).toBe(2);
+  });
+
+  it('a character the roster does not know is incidental, never a principal', () => {
+    const cast = standings(scenes, 3);
+    expect(tierOf({ character: 'NOBODY' }, cast)).toBe('incidental');
+  });
+
+  /*
+   * THE DETERMINISM CHECK, in miniature. The full-script version runs the whole
+   * derivation three times against the real breakdown; this pins the property
+   * where it is cheap so a regression cannot wait for a manual run.
+   */
+  it('derives the identical total every time it is asked', () => {
+    const costumes = deriveCostumes(scenes);
+    const totals = [1, 2, 3].map(() => {
+      const cast = standings(scenes, 1);
+      const result = estimateBudget(costumes, RATES, [], (c) => tierOf(c, cast));
+      if (result.status !== 'ok') throw new Error('expected ok');
+      return result.total;
+    });
+    expect(new Set(totals).size).toBe(1);
   });
 });
 

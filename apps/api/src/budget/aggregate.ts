@@ -45,15 +45,19 @@
  *    with accessories is about eight. 49.3% of distinct garments are named
  *    exactly once; median agreement is 0.50.
  *
- * THOSE TWO FACTS ARE THE SAME FACT. The core is stable BECAUSE it discards the
- * disputed half — the instability is still there, sitting outside the total. A
- * stable estimate of half a costume is not a stable estimate of the wardrobe,
- * and nothing in the spread figure says which one you are holding. Never quote
- * the spread without the coverage.
+ * THOSE TWO FACTS ARE THE SAME FACT. The core was stable BECAUSE it discarded
+ * the disputed half. A stable estimate of half a costume is not a stable
+ * estimate of the wardrobe, and costing from it understated by that much on
+ * every run, in one direction — a systematic error, which does not average out
+ * and does not announce itself.
  *
- * The contingent set is what was discarded: 1.8x the committed core in money,
- * and NOT shown as money anywhere — see `contingent` in estimate.ts for why a
- * union of five alternative wardrobes must not sit beside a total.
+ * ── SO NOTHING HERE PRICES ANYTHING ANY MORE ──
+ *
+ * The money is the parser's cast structure times the production's rates; see
+ * tiers.ts. What this file produces is DESCRIPTION: the outfit a designer
+ * reads, and the support count beside each garment, which is real information
+ * about what the script specifies and is worth showing precisely because it no
+ * longer moves a number.
  */
 import { aggregationKey, isContingent } from '@costume/llm';
 

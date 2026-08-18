@@ -354,8 +354,8 @@ describe('rate_cards: the only table that holds money', () => {
     v += 1;
     return sql`insert into rate_cards ${sql({
       org_id: ORG, project_id: projectId, version: v, currency: 'INR',
-      design_simple: 100, design_standard: 200, design_complex: 300, design_specialist: 400,
-      fabric_per_garment: 50, tailoring_per_garment: 70, rental_per_garment: 30,
+      costume_principal: 6000, costume_supporting: 2500, costume_incidental: 800,
+      principal_count: 3,
       buffer_bps: 1500, total_budget: 1000000, ...over,
     } as never)}`;
   };
@@ -371,7 +371,22 @@ describe('rate_cards: the only table that holds money', () => {
   });
 
   it('rejects a negative rate — zero is legitimate, negative is a typo', async () => {
-    await expectCheckViolation('rate_cards_rates_non_negative', card({ fabric_per_garment: -1 }));
+    await expectCheckViolation('rate_cards_rates_non_negative', card({ costume_supporting: -1 }));
+  });
+
+  /*
+   * HOW MANY PRINCIPALS IS ENTERED, so it is a number a person can typo. Zero
+   * is a real answer — no principals named, everyone recurring is supporting —
+   * and negative is not an assignment anybody can read.
+   */
+  it('rejects a negative principal count', async () => {
+    await expectCheckViolation(
+      'rate_cards_principal_count_non_negative', card({ principal_count: -1 }),
+    );
+  });
+
+  it('accepts zero principals, which means none are named', async () => {
+    await expect(card({ principal_count: 0 })()).resolves.toBeDefined();
   });
 
   it('rejects a buffer over 100%', async () => {
@@ -581,6 +596,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['rate_cards', 'buffer_bps', 'rate_cards_buffer_range'],
     ['rate_cards', 'version', 'rate_cards_version_positive'],
     ['rate_cards', 'source', 'rate_cards_source_valid'],
+    ['rate_cards', 'principal_count', 'rate_cards_principal_count_non_negative'],
     ['scenes', 'scene_kind', 'scenes_kind_valid'],
     ['scenes', 'status', 'scenes_status_valid'],
     ['scripts', 'status', 'scripts_status_valid'],
@@ -633,6 +649,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',
       'rate_cards_source_valid',
+      'rate_cards_principal_count_non_negative',
       'rate_cards_total_budget_non_negative',
       'rate_cards_version_positive',
       'scene_analyses_garments_is_array',
@@ -646,6 +663,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',
       'rate_cards_source_valid',
+      'rate_cards_principal_count_non_negative',
       'rate_cards_total_budget_non_negative',
       'rate_cards_version_positive',
       'scene_analyses_confidence_range',

@@ -1372,6 +1372,113 @@ not a confidence interval; the true spread could be wider and three draws cannot
 say by how much. What the number does support is a decision about which product
 this is, which is what it was taken for.
 
+### STABILITY IS NOT ACCURACY
+
+The strongest thing this feature taught, and it was learned by getting it wrong
+in both directions inside one week.
+
+> A quantity can be reproducible because it ABSORBS everything disputed, or
+> because it DISCARDS everything disputed. Neither makes it accurate.
+
+Both happened here, on the same script, in opposite directions:
+
+| | spread across 3 runs | why it was stable |
+|---|---|---|
+| the contingent union | **1.8%** | it contained all the noise — every garment any draw named, so its membership barely moved |
+| the committed core | **8.9%** | it excluded all the noise — only garments a majority agreed on, so the disputed half never entered |
+
+Neither is an accurate wardrobe. The union is about 1.5 outfits per costume; the
+core is about half of one. **A round of analysis was spent treating the union's
+1.8% as a finding** — "the set of garments the model might name is reproducible"
+— when the correct reading was that a bucket wide enough to catch everything
+does not move when the contents shuffle.
+
+**Reproducibility is a necessary property of a measurement and never a
+sufficient one.** The question a spread figure answers is "would I get this
+number again". It is silent on "is this number the thing I wanted", and the two
+get conflated precisely when the spread comes back reassuring.
+
+The diagnostic that separates them is COVERAGE, and it has to be quoted
+alongside: the core is stable at 8.9% and covers **4.2 garments of the ~8 in an
+outfit**. Stability without coverage is a claim about the instrument dressed as
+a claim about the world.
+
+**AND THREE RUNS ARE NOT A CONFIDENCE INTERVAL.** Every spread in this document
+is `(max − min) / mean` over three samples. That is a lower bound on the
+dispersion and nothing more — three draws cannot say how much wider the true
+spread is, and the smallest of them is the most likely to be an underestimate.
+Quote them as "moved by at least X% across three runs", never as "±X%". The
+figures were taken to choose between designs, which they can support; they
+cannot support a tolerance printed next to money.
+
+### THE MONEY LEFT THE MODEL: STRUCTURE x RATES, AND THE TOTAL IS IDENTICAL
+
+The conclusion of everything above. The committed core is stable to 8.9% and
+covers 4.2 garments of the ~8 in an outfit, so costing from it understates the
+wardrobe by about half — **always, in one direction**. A systematic error is
+worse than a noisy one: it does not average out across a production and nothing
+on the screen announces it.
+
+So the total is no longer derived from the itemisation at all.
+
+| | source | property |
+|---|---|---|
+| how many costumes, for whom, worn in which scenes | the parser | exact |
+| which characters are principal | the production, once | entered |
+| cost per costume by tier | the production | theirs |
+| the itemisation | the model | **description only** |
+
+**THE TIER COMES FROM THE CAST, NOT FROM THE COSTUME.** Production cost attaches
+to a character's standing: a lead's sixth costume, worn in two scenes, still gets
+the fittings, the duplicates and the continuity discipline of a lead's costume.
+Tiering on the costume's own extent inverts that — it would make a lead's brief
+costume incidental and a lingering background character principal. Extent varies
+with the story; budget varies with the cast list.
+
+**SCENES, NOT EIGHTHS.** Eighths measure screen time better and are NULL on an
+added scene and `estimated` on some parsed ones. An estimated denominator inside
+the money path is the thing this redesign exists to remove. Revisit when eighths
+are measured everywhere.
+
+**TWO BOUNDARIES ARE DERIVED AND ONE IS ASKED FOR.** Measured on the real
+script, scenes per character came out as
+
+    53, 14, 10, 9, 9, 7, 5, 4, 4, 4, 3x6, 2x3, 1x11
+
+— one gap, between the lead and everyone else, and a smooth tail below it.
+`incidental` is a real break (speaks in exactly one scene: 11 of 30 characters,
+37% of the cast). A principal/supporting boundary under the lead is **not**
+there to be found, so it is entered by the production rather than invented on
+their behalf. Thresholds are derived, never chosen — and when a threshold is
+genuinely not derivable, the honest move is to ask rather than to pick one and
+document the pick.
+
+**THE RESULT, which is the only question left:**
+
+```
+run 1  total 10,32,700  subtotal 8,98,000  buffer 1,34,700  costumes 35
+run 2  total 10,32,700  subtotal 8,98,000  buffer 1,34,700  costumes 35
+run 3  total 10,32,700  subtotal 8,98,000  buffer 1,34,700  costumes 35
+
+IDENTICAL across 3 runs
+```
+
+Not 8.9%, not 1.8%. Identical, to the rupee, with no model call in the
+derivation — the check runs for free and can be run on every change.
+
+**AND EXACTLY REPRODUCIBLE IS NOT EXACTLY ACCURATE.** The figure is a count
+times rates a production entered as round numbers. It is auditable and it is the
+same every time; it is not correct to the rupee and the panel must not imply it
+is. That is why the headline still rounds to two significant figures — for a
+different reason than before, and the old justification was replaced rather than
+left standing.
+
+**What the model still does**, and it is not a demotion: the costume brief a
+designer reads, the garment list with its support counts, and the worklist of
+costumes the script barely describes. "Named in 5 of 5" is real information
+about what a script specifies, and it is worth showing precisely because it no
+longer moves a number.
+
 ### A score that answers a different question than its name suggests
 
 More evidence made an answer worse, and the obvious reading of that is wrong.

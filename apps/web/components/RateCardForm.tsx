@@ -24,14 +24,18 @@ import { useState } from 'react';
 
 import type { RateCard } from '../lib/api';
 
+/**
+ * PER COSTUME, BY TIER. The seven per-garment fields are gone.
+ *
+ * They priced the model's itemisation, which covers about half an outfit — so
+ * the total understated the wardrobe by roughly that much, on every run, in one
+ * direction. The tier comes from the parser's cast structure instead, and these
+ * are the only figures the production supplies.
+ */
 const FIELDS = [
-  ['designSimple', 'Design fee — simple', 'everyday clothing, off the shelf'],
-  ['designStandard', 'Design fee — standard', 'needs fitting, ageing or alteration'],
-  ['designComplex', 'Design fee — complex', 'period, uniform, or built to a design'],
-  ['designSpecialist', 'Design fee — specialist', 'stunt, effects, hero piece with duplicates'],
-  ['fabricPerGarment', 'Fabric per garment', 'applied when a garment is made'],
-  ['tailoringPerGarment', 'Tailoring per garment', 'applied when a garment is made'],
-  ['rentalPerGarment', 'Rental per garment', 'applied when a garment is hired'],
+  ['costumePrincipal', 'Cost per principal costume', 'a lead: fittings, duplicates, continuity'],
+  ['costumeSupporting', 'Cost per supporting costume', 'recurring character, dressed deliberately'],
+  ['costumeIncidental', 'Cost per incidental costume', 'a day player — speaks in one scene'],
 ] as const;
 
 type FieldName = (typeof FIELDS)[number][0];
@@ -47,15 +51,21 @@ export function RateCardForm({
   const [values, setValues] = useState<Record<string, string>>(() => {
     if (current === null) return {} as Record<string, string>;
     return {
-      designSimple: String(current.design.simple / 100),
-      designStandard: String(current.design.standard / 100),
-      designComplex: String(current.design.complex / 100),
-      designSpecialist: String(current.design.specialist / 100),
-      fabricPerGarment: String(current.fabricPerGarment / 100),
-      tailoringPerGarment: String(current.tailoringPerGarment / 100),
-      rentalPerGarment: String(current.rentalPerGarment / 100),
+      costumePrincipal: String(current.costume.principal / 100),
+      costumeSupporting: String(current.costume.supporting / 100),
+      costumeIncidental: String(current.costume.incidental / 100),
     };
   });
+  /*
+   * HOW MANY LEADS. A count, not money, so it is its own field.
+   *
+   * Asked rather than derived: the distribution of scenes per character has one
+   * gap — the lead — and a smooth tail below it, so any principal boundary
+   * under that would be a number we invented on the production's behalf.
+   */
+  const [principalCount, setPrincipalCount] = useState(
+    current === null ? '' : String(current.principalCount),
+  );
   const [bufferPct, setBufferPct] = useState(
     current === null ? '' : String(current.bufferBps / 100),
   );
@@ -85,6 +95,13 @@ export function RateCardForm({
       }
       payload[name] = value;
     }
+    const principals = Number(principalCount);
+    if (principalCount.trim() === '' || !Number.isInteger(principals) || principals < 0) {
+      setError('How many principals? A whole number, and zero is allowed.');
+      return;
+    }
+    payload['principalCount'] = principals;
+
     const buffer = Number(bufferPct);
     if (bufferPct.trim() === '' || !Number.isFinite(buffer) || buffer < 0 || buffer > 100) {
       setError('Buffer must be a percentage between 0 and 100.');
@@ -156,6 +173,27 @@ export function RateCardForm({
           <em>{hint}</em>
         </label>
       ))}
+
+      {/*
+        A COUNT, NOT MONEY, and it sits with the rates because it is the other
+        thing only the production knows. The script says who speaks and how
+        often; it cannot say where the lead ends and the supporting cast begins.
+      */}
+      <label className="rates__field">
+        <span>How many principals</span>
+        <input
+          data-testid="rates-principals"
+          inputMode="numeric"
+          value={principalCount}
+          onChange={(e) => setPrincipalCount(e.target.value)}
+          placeholder="3"
+          required
+        />
+        <em>
+          The top N characters by scenes they appear in. Everyone else recurring is
+          supporting; anyone who speaks in one scene only is incidental.
+        </em>
+      </label>
 
       <label className="rates__field">
         <span>Buffer %</span>

@@ -36,14 +36,22 @@ import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 /**
  * A FIGURE MAY NOT CLAIM MORE PRECISION THAN THE MEASUREMENT SUPPORTS.
  *
- * `₹8,19,490` asserts the wardrobe to the rupee. Three identical runs of this
- * pipeline produced totals spanning ₹2.35 lakh, so four of those six digits are
- * noise dressed as measurement — and a reader has no way to tell which. The
- * exactness is not a small overclaim either: it is the single thing that makes
- * a derived number look like a quoted one.
+ * ── AND THE REASON CHANGED, SO THE OLD ONE IS NOT LEFT HERE ──
  *
- * TWO SIGNIFICANT FIGURES, which is still generous against a 26% spread, and a
- * lakh/crore suffix so the magnitude reads at a glance.
+ * This was introduced because the total moved 26% between identical runs, so
+ * four of its six digits were noise. That is no longer true: the money is the
+ * parser's cast structure times the production's rates, and three consecutive
+ * derivations return the same figure to the rupee.
+ *
+ * The rounding stays for a DIFFERENT reason, and the difference matters. The
+ * total is now exactly REPRODUCIBLE; it is not exactly ACCURATE. It is a count
+ * multiplied by rates a production entered as round numbers — ₹60,000 a
+ * principal costume, not ₹60,000.00 — so printing ₹10,32,700 claims a precision
+ * the inputs never had. Stability is not accuracy, and a headline that reads
+ * like a quotation is exactly how the two get confused.
+ *
+ * TWO SIGNIFICANT FIGURES, and a lakh/crore suffix so the magnitude reads at a
+ * glance. Anyone reconciling opens the rows, where nothing is rounded.
  *
  * ── WHERE THIS IS *NOT* USED ──
  *
@@ -86,33 +94,30 @@ function money(minor: number, currency: string): string {
 }
 
 /**
- * The category split, as the mock's donut.
+ * Where the money is, as the mock's donut.
  *
- * Computed from the same line items the table shows, so the chart and the
- * numbers under it cannot disagree — two derivations of one figure is the
- * failure this codebase keeps meeting.
+ * BY TIER, because that is now the only thing the total is made of. It used to
+ * split by design/fabric/tailoring/rental — categories that came from pricing
+ * the model's garment list, which no longer prices anything.
+ *
+ * Computed from the same figures the table shows, so the chart and the numbers
+ * under it cannot disagree: two derivations of one total is the failure this
+ * codebase keeps meeting.
  */
 function byCategory(budget: Extract<BudgetResponse['budget'], { status: 'ok' }>) {
-  const totals = new Map<string, number>();
-  for (const costume of budget.costumes) {
-    for (const line of costume.lines) {
-      // "design (complex)" and "design (simple)" are one category to a producer.
-      const category = line.label.startsWith('design') ? 'design' : line.label;
-      totals.set(category, (totals.get(category) ?? 0) + line.amount);
-    }
-  }
-  totals.set('buffer', budget.buffer);
-  const sum = [...totals.values()].reduce((a, b) => a + b, 0);
-  return [...totals]
-    .sort((a, b) => b[1] - a[1])
-    .map(([label, amount]) => ({ label, amount, pct: sum === 0 ? 0 : (amount / sum) * 100 }));
+  const rows = budget.byTier
+    .filter((t) => t.total > 0)
+    .map((t) => ({ label: t.tier, amount: t.total }));
+  const sum = rows.reduce((a, r) => a + r.amount, 0) + budget.buffer;
+  return [...rows, { label: 'buffer', amount: budget.buffer }]
+    .sort((a, b) => b.amount - a.amount)
+    .map((r) => ({ ...r, pct: sum === 0 ? 0 : (r.amount / sum) * 100 }));
 }
 
 const SLICE_COLOUR: Record<string, string> = {
-  design: 'var(--accent)',
-  fabric: 'var(--mood-melancholic, #2b5c86)',
-  tailoring: 'var(--good-ink)',
-  rental: 'var(--warn-ink)',
+  principal: 'var(--accent)',
+  supporting: 'var(--mood-melancholic, #2b5c86)',
+  incidental: 'var(--good-ink)',
   buffer: 'var(--rule-faint)',
 };
 
@@ -253,7 +258,7 @@ export function BudgetPanel({
    */
   const nothingCosted = budget.costumesCosted === 0;
   /** How many costumes those unspecified garments are spread across. */
-  const contingentCostumes = budget.costumes.filter((c) => c.contingent.garments > 0).length;
+  const contingentCostumes = budget.costumes.filter((c) => c.unspecifiedGarments > 0).length;
 
   return (
     <section className="budget" data-testid="budget-panel">
@@ -268,38 +273,14 @@ export function BudgetPanel({
               : approx(budget.total, currency)}
           </dd>
           {/*
-            THE RANGE, AND WHAT IT IS A RANGE OF.
+            THE RANGE IS GONE, AND ITS ABSENCE IS THE HEADLINE.
 
-            Two traps here, and the second was found by looking at the rendered
-            page rather than at the data.
-
-            FIRST: five draws of one question gave five totals. That is the
-            MODEL's spread, not our uncertainty about the wardrobe, and a
-            producer reads the second into the first unless the words forbid it.
-
-            SECOND, AND IT WAS DESIGNED WRONG: this was built expecting the
-            committed core to sit in the MIDDLE of the range. It does not — it
-            sits BELOW it, every time, because a single draw counts every
-            garment it named while the core counts only what a majority agreed
-            on. Two adjacent figures where the smaller looks like it should be
-            inside the larger is a misreading waiting to happen, so the label
-            says outright that this is a different basis rather than a bracket.
+            It reported how far the model's answer moved across five draws,
+            because the money came from the model. It does not any more: the
+            total is the parser's cast structure times the production's own
+            rates, and running the derivation again returns the same number to
+            the rupee. There is no spread left to report.
           */}
-          {!nothingCosted && budget.drawRange !== null ? (
-            <dd className="budget__range" data-testid="budget-draw-range">
-              A single draw would have said{' '}
-              <b>
-                {approx(budget.drawRange.low, currency)}–{approx(budget.drawRange.high, currency)}
-              </b>
-              <span className="budget__range-why">
-                What each of the {budget.drawRange.draws} draws would have cost ON ITS OWN,
-                counting every garment it named. It is higher than the figure above because
-                that one counts only the garments a majority of draws agreed on. It is not a
-                range around that figure, and it is not a range of what the wardrobe might
-                cost — it is how far the model moved.
-              </span>
-            </dd>
-          ) : null}
           {/*
             WHAT THE TOTAL COVERS, beside the total itself rather than below
             the fold. An undescribed costume is not a free costume, and a
@@ -346,12 +327,12 @@ export function BudgetPanel({
               COUNT is true under any reading — the script leaves these garments
               unspecified — so the count is what is shown.
             */}
-            {budget.contingent.garments > 0 ? (
+            {budget.unspecifiedGarments > 0 ? (
               <div className="budget__figure is-minor is-contingent">
                 <dt>Left unspecified</dt>
                 <dd data-testid="budget-contingent">
-                  {budget.contingent.garments} garment
-                  {budget.contingent.garments === 1 ? '' : 's'}
+                  {budget.unspecifiedGarments} garment
+                  {budget.unspecifiedGarments === 1 ? '' : 's'}
                 </dd>
                 <dd className="budget__coverage">
                   across {contingentCostumes} costume{contingentCostumes === 1 ? '' : 's'}
@@ -625,7 +606,7 @@ export function BudgetPanel({
                           {c.lines.map((l) => (
                             <tr key={l.label}>
                               <td>{l.label}</td>
-                              <td className="is-num">{l.garments}</td>
+                              <td className="is-num">{l.units}</td>
                               <td>×</td>
                               <td className="is-num">{money(l.rate, currency)}</td>
                               <td>=</td>
@@ -650,12 +631,12 @@ export function BudgetPanel({
                             up, because putting it above would make the sum
                             wrong for whichever reading they took.
                           */}
-                          {c.contingent.garments > 0 ? (
+                          {c.unspecifiedGarments > 0 ? (
                             <tr className="is-sum is-contingent">
                               <td>left unspecified</td>
-                              <td className="is-num">{c.contingent.garments}</td>
+                              <td className="is-num">{c.unspecifiedGarments}</td>
                               <td /><td /><td />
-                              <td className="is-num">not costed</td>
+                              <td className="is-num">description only</td>
                             </tr>
                           ) : null}
                         </tbody>

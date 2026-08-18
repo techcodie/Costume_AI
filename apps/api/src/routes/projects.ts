@@ -146,10 +146,14 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       });
     }
 
-    const MONEY = [
-      'designSimple', 'designStandard', 'designComplex', 'designSpecialist',
-      'fabricPerGarment', 'tailoringPerGarment', 'rentalPerGarment',
-    ] as const;
+    /*
+     * PER COSTUME, BY TIER. Not per garment.
+     *
+     * The garment rates priced the model's itemisation, which covers about half
+     * an outfit and so understated the wardrobe by that much on every run. The
+     * money now comes from the parser's cast structure times these figures.
+     */
+    const MONEY = ['costumePrincipal', 'costumeSupporting', 'costumeIncidental'] as const;
     const amounts: Record<string, number> = {};
     for (const field of MONEY) {
       const value = body[field];
@@ -160,6 +164,24 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
         });
       }
       amounts[field] = value;
+    }
+
+    /*
+     * HOW MANY LEADS. Entered, because the script cannot say.
+     *
+     * The measured distribution of scenes per character has one gap — the lead —
+     * and a smooth tail below it, so any principal boundary under that is a
+     * number somebody chose. Zero is legitimate and means no principals named.
+     */
+    const principalCount = body['principalCount'];
+    if (typeof principalCount !== 'number' || !Number.isInteger(principalCount)
+      || principalCount < 0) {
+      return reply.code(400).send({
+        error: 'principalCount must be a non-negative integer',
+        detail:
+          'How many characters this production counts as principals. The top N by scenes '
+          + 'appeared in. Not defaulted: the script has no natural boundary below the lead.',
+      });
     }
 
     const bufferBps = body['bufferBps'];
@@ -178,16 +200,13 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const [row] = await tx<{ version: number }[]>`
       insert into rate_cards (
         org_id, project_id, version, currency,
-        design_simple, design_standard, design_complex, design_specialist,
-        fabric_per_garment, tailoring_per_garment, rental_per_garment,
+        costume_principal, costume_supporting, costume_incidental, principal_count,
         buffer_bps, total_budget, created_by
       )
       select ${membership.orgId}::uuid, ${projectId}::uuid,
              coalesce(max(version), 0) + 1, ${currency},
-             ${amounts['designSimple'] ?? 0}, ${amounts['designStandard'] ?? 0},
-             ${amounts['designComplex'] ?? 0}, ${amounts['designSpecialist'] ?? 0},
-             ${amounts['fabricPerGarment'] ?? 0}, ${amounts['tailoringPerGarment'] ?? 0},
-             ${amounts['rentalPerGarment'] ?? 0},
+             ${amounts['costumePrincipal'] ?? 0}, ${amounts['costumeSupporting'] ?? 0},
+             ${amounts['costumeIncidental'] ?? 0}, ${principalCount},
              ${bufferBps}, ${(totalBudget as number | null | undefined) ?? null},
              ${membership.userId}::uuid
       from rate_cards where project_id = ${projectId}::uuid
