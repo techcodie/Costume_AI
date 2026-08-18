@@ -10,7 +10,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import type { BrowserContext } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 import { WEB_ORIGIN } from './ports';
 
@@ -177,5 +177,55 @@ export async function seedWarnedScript(
     return { scriptId };
   } finally {
     await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * WAIT FOR THE BREAKDOWN, AND NAME THE STATE WHEN IT DOES NOT ARRIVE.
+ *
+ * ── WHY THIS EXISTS ──
+ *
+ * `expect(getByTestId('scene-count')).toBeVisible()` fails with
+ *
+ *     Locator: getByTestId('scene-count')
+ *     Error: element(s) not found
+ *
+ * and that one message is produced by every distinct failure this page has:
+ * a crashed page, an error panel, an un-hydrated input that swallowed the file,
+ * a session that was not applied, and a parse that is genuinely slow. They are
+ * different bugs with different fixes and the suite reports them identically.
+ *
+ * That is what made the intermittent unreadable for weeks. Three re-runs each
+ * concluded "did not reproduce", because a re-run of a passing test says
+ * nothing and the failing run is the one nobody is watching.
+ *
+ * So this asks the page what state it is in — `data-phase` is published for
+ * exactly this — and puts it in the message. The next failure, local or in CI,
+ * arrives as a sentence instead of a locator.
+ *
+ * ── AND IT IS NOT A RETRY ──
+ *
+ * It waits once, for the same timeout, and fails. Retrying would convert the
+ * one informative event into a green tick, which is the same shape as a skip
+ * counted as a pass.
+ */
+export async function expectBreakdown(page: Page, timeout = 60_000): Promise<void> {
+  try {
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout });
+  } catch {
+    const studio = page.locator('.studio');
+    const [phase, hydrated] = await Promise.all([
+      studio.getAttribute('data-phase').catch(() => null),
+      studio.getAttribute('data-hydrated').catch(() => null),
+    ]);
+    const headings = await page.locator('h1, h2').allInnerTexts().catch(() => []);
+    const text = (await page.locator('body').innerText().catch(() => '')).trim();
+    throw new Error(
+      'scene-count never appeared, and the page was not merely slow.\n'
+      + `  data-phase     ${phase ?? '(no .studio element — the page did not render)'}\n`
+      + `  data-hydrated  ${hydrated ?? '(absent)'}\n`
+      + `  headings       ${headings.join(' | ') || '(none)'}\n`
+      + `  page text      ${text.slice(0, 600).replace(/\n+/g, ' ⏎ ')}`,
+    );
   }
 }

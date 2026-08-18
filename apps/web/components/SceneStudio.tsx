@@ -561,7 +561,21 @@ export function SceneStudio({
   }, [send]);
 
   return (
-    <div className="studio" data-hydrated={hydrated ? 'true' : 'false'}>
+    /*
+      `data-phase` EXISTS FOR THE TEST SUITE, and it earns its place.
+
+      When `scene-count` does not appear, every state looks the same from
+      outside: "element(s) not found". That is what made the e2e intermittent
+      unreadable for weeks — a crashed page, an error panel, an un-hydrated page
+      and a slow parse all produce the identical failure message, and the suite
+      cannot tell you which it met. Publishing the state machine costs one
+      attribute and turns the next failure into a sentence.
+    */
+    <div
+      className="studio"
+      data-hydrated={hydrated ? 'true' : 'false'}
+      data-phase={phase}
+    >
       <section className="generator" data-testid="generator">
         {phase === 'uploading' || phase === 'parsing' ? (
           <div className="generator__progress" aria-hidden="true" />

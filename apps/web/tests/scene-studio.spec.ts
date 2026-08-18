@@ -15,8 +15,8 @@ import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
 import {
-  expectation, fixturePath, seedOrg, seedWarnedScript, useSession, type Seeded,
-  OWNER_URL,
+  expectBreakdown, expectation, fixturePath, seedOrg, seedWarnedScript, useSession,
+  type Seeded, OWNER_URL,
 } from './fixtures';
 
 /**
@@ -67,7 +67,7 @@ test.describe('a PDF becomes a breakdown', () => {
 
     await upload(page, 'pdf-standard.pdf');
 
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
     await expect(page.getByTestId('scene-count'))
       .toHaveText(`${expected.scenes.length} scenes`);
 
@@ -82,7 +82,7 @@ test.describe('a PDF becomes a breakdown', () => {
     // costed, so the source travels with the number or the number is wrong.
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const eighths = page.getByTestId('scene-eighths').first();
     await expect(eighths).toBeVisible();
@@ -106,7 +106,7 @@ test.describe('a PDF becomes a breakdown', () => {
   test('page range renders, preferring the printed number', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const pages = page.getByTestId('scene-pages').first();
     await expect(pages).toBeVisible();
@@ -132,7 +132,7 @@ test.describe('a PDF becomes a breakdown', () => {
   test('cards carry PARSER data only — no mood, no setting', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     await expect(page.getByTestId('scene-mood')).toHaveCount(0);
 
@@ -147,7 +147,7 @@ test.describe('a PDF becomes a breakdown', () => {
   test('merge mode: adjacent scenes can be selected, non-adjacent say why not', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const before = await page.getByTestId('scene-count').textContent();
 
@@ -178,7 +178,7 @@ test.describe('a PDF becomes a breakdown', () => {
   test('the strip virtualises — it does not mount every card', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const strip = page.getByTestId('scene-strip');
     const total = Number(await strip.getAttribute('data-total'));
@@ -250,7 +250,7 @@ test.describe('the four states', () => {
     if (await loading.isVisible().catch(() => false)) {
       await expect(page.getByTestId('scene-strip')).toHaveCount(0);
     }
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
   });
 
   test('the profile strip shows the detected format and its confidence', async ({ page, context }) => {
@@ -258,7 +258,7 @@ test.describe('the four states', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     await expect(page.getByTestId('profile-strip')).toBeVisible();
     await expect(page.getByTestId('profile-confidence')).toHaveText(/confidence \d\.\d\d/);
@@ -292,7 +292,7 @@ test.describe('warnings reach the screen', () => {
 
     // It sits between the contact-sheet bar and the cards, and the breakdown is
     // still shown — a weaker parse is still a parse.
-    await expect(page.getByTestId('scene-count')).toBeVisible();
+    await expectBreakdown(page);
     await expect(page.getByTestId('scene-card').first()).toBeVisible();
 
     // And the low confidence is visible in the profile strip too.
@@ -398,7 +398,7 @@ test.describe('warnings reach the screen', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'pdf-watermarked.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
     await expect(page.getByTestId('warning-strip')).toHaveCount(0);
   });
 });
@@ -412,7 +412,7 @@ test.describe('OMITTED', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'pdf-shooting-script.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     // THE STRIP IS VIRTUALISED, so the omitted card is not in the DOM until it
     // is scrolled into range. An earlier version of this test looked only at
@@ -514,7 +514,7 @@ test.describe('the scene detail panel', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
   });
 
   test('selecting a card opens the scene, with cue / dialogue / action distinguished', async ({ page }) => {
@@ -562,7 +562,7 @@ test.describe('the scene detail panel', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'text-vo-os.txt');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const strip = page.getByTestId('scene-strip');
     const withVoice = page.locator('[data-testid="scene-card"]:has([data-testid="voice-only"])');
@@ -620,7 +620,7 @@ test.describe('the scene detail panel', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'text-intercut.txt');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const intercut = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
     await expect(intercut.first(), 'text-intercut has intercut scenes').toBeVisible();
@@ -642,7 +642,7 @@ test.describe('the scene detail panel', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'text-montage.txt');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const kinded = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
     await expect(kinded.first()).toBeVisible();
@@ -726,7 +726,7 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await page.goto('/scene');
 
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
     const first = await expectation('pdf-standard');
     await expect(page.getByTestId('scene-count')).toHaveText(`${first.scenes.length} scenes`);
     const firstName = await page.getByTestId('current-draft').innerText();
@@ -753,7 +753,7 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
 
     for (const fixture of ['pdf-standard.pdf', 'pdf-numbered.pdf', 'pdf-shooting-script.pdf']) {
       await upload(page, fixture);
-      await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+      await expectBreakdown(page);
       await expect(page.getByTestId('current-draft')).toContainText(fixture, { timeout: 60_000 });
 
       const strip = await page.getByTestId('profile-strip').innerText();
@@ -771,7 +771,7 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await page.goto('/scene');
 
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
     const firstCount = await page.getByTestId('scene-count').innerText();
 
     await upload(page, 'pdf-numbered.pdf');
@@ -803,7 +803,7 @@ test.describe('a breakdown that predates the current parser', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     // A fresh parse says nothing.
     await expect(page.getByTestId('stale-banner')).toHaveCount(0);
@@ -911,6 +911,6 @@ test.describe('the hydration race, pinned', () => {
     // and fires no `change` at all — a second way to lose an upload, and one
     // worth not confusing with the first.
     await upload(page, 'pdf-shooting-script.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
   });
 });

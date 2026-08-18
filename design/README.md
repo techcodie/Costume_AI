@@ -1,6 +1,6 @@
 # design/ — the approved prototype, as approved
 
-This is the HTML prototype Ritik signed off on. It is committed **unchanged**:
+This is the HTML prototype. It is committed **unchanged**:
 same filenames, same directory shape, same 1,557 inline `style=""` attributes.
 Nothing here has been tidied, split, reformatted or "improved". If it looks odd,
 that is what the approved artefact looks like, and knowing that is the point.
