@@ -196,3 +196,85 @@ whether this feature is worth building at all.
 - [Black Forest Labs pricing](https://bfl.ai/pricing)
 - [FLUX API service terms](https://bfl.ai/legal/flux-api-service-terms)
 - [fal.ai model pricing](https://fal.ai/docs/platform-apis/v1/models/pricing)
+
+---
+
+# The spike — run 2026-08-20
+
+**20 images, $1.0643** (plus a $0.0532 single-image dry run first = **$1.1175**).
+Every prompt built from a **real** entry in `costume_looks.items` — the itemised,
+one-garment-per-entry, complexity-tiered structure the wardrobe already stores.
+One prompt template for all twenty; tuning per garment would measure how well a
+person can coax one image, which is not what the feature does.
+
+**Run against `gpt-image-2` (medium, 1024×1024), NOT Gemini 3.1 Flash Lite.**
+There is no Gemini key on this machine — `.env` carries OpenAI and Anthropic
+only. gpt-image-2 is the documented fallback and the same generation family with
+the same absence of negative prompting, so the capability question is the same
+one; **the rates below are specific to this model.**
+
+Cost per image came out at **$0.0532**, not the ~$0.032 the published token
+table implied — 1756 output tokens rather than 1056. Worth carrying into any
+budgeting: the medium tier costs about 65% more than the table suggests.
+
+## Binary 1 — is there a person, mannequin, torso or partial body in frame?
+
+**0 of 20. A clean sweep.** Every image is a flat, overhead, product-only shot
+on a white background with no wearer of any kind, no dress form, no hanger.
+
+This is the founder's requirement and **it is met**, from a positive-only prompt
+with an exclusion clause in plain language, on a model with no negative-prompt
+parameter. The concern that "some models fight it" did not materialise here.
+
+## Binary 2 — is the garment recognisable as the item the entry names, alone?
+
+**18 of 20 clear, 1 clear miss, 1 ambiguous.** Scored strictly: **18/20 (90%)**.
+
+- **The miss is a DATA failure, not a model failure.** The entry names a small
+  attached item and describes it *in context* — the model rendered the container
+  instead of the item, alone and beautifully. The prompt was faithful to an
+  entry that describes where something sits rather than what it is.
+- **The ambiguous one** is an entry describing a garment worn as a different
+  garment over other clothes. The model rendered the right object alone, but the
+  material reads wrong.
+
+## What the spike found that was not the question
+
+**1. Several entries carry CONTEXT, not just an item.** "…beneath the coverall",
+"…underneath", "…worn as a shawl over sweat clothes", "…(on shirt pocket)". The
+model dropped the context correctly in most cases and followed it into the wrong
+subject once. **The garment list was built for costing, where context is
+harmless, and it is about to be used as an image prompt, where it is not.**
+
+**2. Several entries are DISJUNCTIONS** — "boots or flats", "slippers or casual
+shoes", "sweater or cardigan". The model picks one, silently. A costume
+reference sheet showing one of two named options, with nothing saying a choice
+was made, is the shape this codebase refuses everywhere else.
+
+**3. THE MODEL INVENTS ATTRIBUTES THE ENTRY DOES NOT STATE** — colour, material,
+finish. A t-shirt entry with no colour came back purple; an underwear entry with
+no material came back red satin with lace. **This is the finding that matters
+most.** An image is far more assertive than prose: a costume department handed a
+purple t-shirt reference will source a purple t-shirt, and nothing in the script
+said purple. It is the same failure as a rendered `Projects 12` — a confident
+value where the truth is UNKNOWN — and it will be much harder to argue with,
+because it is a photograph.
+
+**4. Zero refusals in 20.** No moderation blocks on garment prompts, so the
+refusal-billing question is not urgent — though it is still undocumented for
+OpenAI.
+
+## Verdict
+
+**The capability is there.** Flat, product-only, no wearer, first try, 20 out of
+20 — this does not gate the feature.
+
+**What gates it is the input.** The garment list is good enough to cost from and
+is not yet good enough to render from: it mixes items with context, offers
+alternatives without choosing, and omits attributes the image will invent
+anyway. Two of those are fixable in the extraction; the third is not fixable at
+all and needs a UI answer — an image whose invented attributes are labelled as
+invented, or a garment entry a person has confirmed before anything is drawn.
+
+Images and contact sheets: `.local/garment-spike/` (gitignored — the prompts are
+screenplay-derived). Per-garment results with token counts: `results.json`.
