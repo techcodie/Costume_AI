@@ -300,7 +300,39 @@ export function registerScripts(
         password: body.password,
         insertScenes,
       });
-      return reply.code(200).send(outcome);
+      /*
+       * WHAT WAS CHECKED, AND WHAT WAS NOT.
+       *
+       * This route returned `conflicts: []` and nothing else, and that zero was
+       * read as covering the whole operation. It never was: it reports
+       * OPERATIONS that failed to reapply. A re-parse that reported no
+       * conflicts also deleted ~500 scene analyses — 196 scenes of paid model
+       * output — and no field on the response was wrong, because no field was
+       * about that.
+       *
+       * A success signal scoped to one subsystem will be read as covering
+       * everything unless it says what it covers. So the response now names
+       * both, and where it cannot report on something it says so rather than
+       * printing a zero next to silence.
+       */
+      const [after] = await tx<{ analyses: string; tagged: string }[]>`
+        select
+          (select count(*)::text from scene_analyses
+            where script_id = ${scriptId}::uuid and is_current) as analyses,
+          (select count(*)::text from breakdown_operations
+            where script_id = ${scriptId}::uuid and kind = 'tag') as tagged`;
+      return reply.code(200).send({
+        ...outcome,
+        checked: {
+          operations: 'every entry in the log was replayed; conflicts lists any that could not be',
+          analyses: `${after?.analyses ?? '0'} current after the re-parse`,
+        },
+        notChecked: [
+          'costume looks — keyed on the script, not on scene rows, so a re-parse does not touch them',
+          'whether an analysis still DESCRIBES its scene — a scene whose body changed keeps its '
+          + 'analysis and nothing here compares the two',
+        ],
+      });
     } catch (error) {
       // Thrown, not returned: the transaction must roll back so a failed
       // re-parse leaves the EXISTING breakdown intact rather than deleting it.

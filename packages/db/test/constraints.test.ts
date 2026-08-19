@@ -182,10 +182,16 @@ describe('scene_analyses: the three mood states stay three', () => {
       insert into scene_analyses ${sql({
       org_id: ORG,
       scene_id: sceneId,
-      // An analysis is keyed on the BREAKDOWN scene, not the row. For a parsed
-      // scene the key IS the row id — see migration 0011.
+      /*
+       * KEYED ON THE BREAKDOWN SCENE, NOT THE ROW.
+       *
+       * 0011 said that and then made a parsed scene's key the row uuid, which
+       * is not a breakdown identity — it dies on the next re-parse, and it took
+       * ~500 analyses with it. 0021/0022 made the parsed form `p:<fingerprint>`
+       * so all three forms mean what the sentence always claimed.
+       */
       script_id: scriptId,
-      breakdown_key: sceneId,
+      breakdown_key: `p:${h.toString(16).padStart(32, '0')}`,
       provider: 'fake',
       model: 'fake-1',
       prompt_version: 'v3',
@@ -227,28 +233,52 @@ describe('scene_analyses: the three mood states stay three', () => {
   });
 
   /**
-   * The key and the row must agree. A parsed analysis names its row; a merged
-   * or added one has no row and must carry an m:/a: key instead.
+   * THE KEY IS ONE OF THREE DERIVED FORMS, all of which survive a re-parse.
+   *
+   * This constraint used to require a parsed analysis's key to EQUAL its row
+   * uuid — which is precisely the property that killed ~500 analyses in one
+   * re-parse, because a re-parse makes new rows. The rule and the defect were
+   * the same sentence, so the code fix could not land until the rule moved.
+   *
+   * It now says nothing about `scene_id`, deliberately: that column is nullable
+   * and a CHECK over a nullable column is satisfied by UNKNOWN, which is the
+   * hole this whole file exists for.
    */
-  it('rejects a parsed analysis whose key does not match its row', async () => {
+  it('rejects a key in none of the three forms', async () => {
     await expectCheckViolation(
       'scene_analyses_key_shape',
       analysis({ breakdown_key: 'something-else' }),
     );
   });
 
-  it('rejects a synthetic key that still names a row', async () => {
+  it('rejects a bare row uuid — the form that did not survive a re-parse', async () => {
     await expectCheckViolation(
       'scene_analyses_key_shape',
-      analysis({ breakdown_key: 'm:abc123' }),
+      analysis({ breakdown_key: '11111111-2222-4333-8444-555555555555' }),
     );
   });
 
-  it('rejects a rowless analysis whose key is neither merged nor added', async () => {
+  it('rejects a p: key that is not a hex fingerprint', async () => {
     await expectCheckViolation(
       'scene_analyses_key_shape',
-      analysis({ scene_id: null, breakdown_key: 'just-a-string' }),
+      analysis({ breakdown_key: 'p:not-a-hash' }),
     );
+  });
+
+  it('accepts a parsed scene keyed on its fingerprint', async () => {
+    await expect(
+      analysis({ breakdown_key: `p:${'a1b2c3d4'.repeat(4)}` })(),
+    ).resolves.toBeDefined();
+  });
+
+  /*
+   * A parsed analysis may keep its scene_id OR have lost it to a re-parse. Both
+   * are valid: scene_id is a convenience join, not the identity.
+   */
+  it('accepts a parsed key whose scene row is gone', async () => {
+    await expect(
+      analysis({ scene_id: null, breakdown_key: `p:${'f0e1d2c3'.repeat(4)}` })(),
+    ).resolves.toBeDefined();
   });
 
   it('accepts a merged scene: no row, an m: key', async () => {

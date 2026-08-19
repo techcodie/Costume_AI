@@ -32,7 +32,7 @@ import {
 import { PARSER_VERSION } from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
-import { loadBreakdown, type SceneDto } from './scene-dto.js';
+import { breakdownKeyOf, loadBreakdown, type SceneDto } from './scene-dto.js';
 import type { BreakdownScene } from './breakdown/types.js';
 
 /**
@@ -178,7 +178,9 @@ export function targetsFrom(
     ? scenes.filter((s) => s.id === sceneKey)
     : scope === 'all' ? scenes : scenes.filter((s) => s.metadata === null);
   return wanted.map((s) => ({
-    key: s.id,
+    // The DERIVED identity, not the row id — see breakdownKeyOf. A row uuid
+    // does not survive a re-parse and keying on one cost ~500 analyses.
+    key: breakdownKeyOf(s),
     sceneId: s.isMerged || s.origin === 'added' ? null : s.id,
     input: {
       slug: s.slug,

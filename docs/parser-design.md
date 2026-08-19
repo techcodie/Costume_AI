@@ -323,6 +323,42 @@ it wipes the accounting of any run already in flight. That is a guard which
 disables another guard. Snapshot and check the DELTA instead; concurrency then
 inflates a run's delta, which aborts early rather than late — the safe direction.
 
+### THE INTERMITTENT, CLOSED — and the sequence is the lesson
+
+Four sightings across several weeks, and they were not one bug.
+
+| # | what it was | how it was found |
+|---|---|---|
+| 1–3 | a hydration race: the file input is server-rendered, so a file set before React attaches fires `change` into nothing | reasoning, after three "did not reproduce" re-runs |
+| 4 | `phase=ready` with no script — **introduced BY the fix for #3** | the instrument, one commit after the defect landed |
+
+**The fourth is the interesting one.** The fix for #3 gave `loadScript` an early
+return on a failed fetch. That early return RESOLVES rather than throwing, so
+both callers carried on and set `phase = 'ready'` over the error state, with
+`script` never assigned. A state the machine should not be able to reach.
+
+**Every attempt to reproduce it passed.** What found it was two things built
+when the cause was still unknown:
+
+- `preserveOutput: 'failures-only'`, added after sighting #3 so the next
+  failure would keep its trace
+- a `data-phase` attribute and an `expectBreakdown` helper that reports the
+  page's state instead of a locator
+
+**And the instrument caught a defect it was not built for.** It was built to
+distinguish a crashed page from a slow one. It named a bug that did not exist
+when it was written, one commit after that bug was introduced. That is the
+argument for instrumenting on the way past rather than only when stuck.
+
+**THE RULE:**
+
+> A function that can fail without throwing must say so in its return type.
+> Otherwise every caller assumes it succeeded, and the assumption is invisible
+> at the call site.
+
+`loadScript` now returns `Promise<boolean>` and both callers check. The
+signature carries the possibility, so a new caller cannot fail to notice it.
+
 ### THE E2E INTERMITTENT, EXPLAINED: A FAILED FETCH BECAME STATE
 
 Roughly one run in seven, for weeks. The only symptom the suite could report was
@@ -604,6 +640,94 @@ diagnostic had been discarded at write time.
 Same family as the denominator hazard below: **a measurement that destroyed the
 evidence it was measuring.** Storage is a few hundred KB per run; re-running is
 money, time, and — on a non-deterministic model — a different sample.
+
+### A WRITE THAT FAILS AFTER THE MODEL RAN HAS ALREADY SPENT THE MONEY
+
+Found by causing it. Re-analysing 112 scenes threw on a CHECK constraint at the
+first INSERT, the transaction rolled back, and **$0.0168 had already been
+billed** for output that never landed. Nothing was written and nothing was
+free.
+
+The shape is structural, not a slip:
+
+```
+provider.extract(every scene)      <- all the money is spent here
+  ...
+INSERT ... INSERT ... INSERT       <- the first failure discards all of it
+```
+
+**The spend ceiling cannot help.** It guards against spending too much, and
+this is not that: the spend was correct, budgeted and under ceiling. It was the
+WRITE that failed, by which time there is nothing left to protect.
+
+Two things follow, and only the second is cheap:
+
+- **Validate the write shape before the calls, not after.** Any constraint the
+  rows must satisfy is knowable in advance — a single throwaway INSERT into a
+  rolled-back savepoint, before the first API call, would have failed in
+  milliseconds for nothing.
+- **Persist per batch rather than per run.** `batchSize: 1` already means one
+  call per scene; committing alongside would turn "lose the run" into "lose one
+  scene". It costs transactional atomicity across the run, which is a real
+  trade: a half-written analysis set is a state the UI must then describe.
+
+Neither is built. Recorded because the failure is invisible in every log —
+the run reports an error, the ledger reports a spend, and nothing connects the
+two into "we paid for nothing".
+
+**And the constraint that caused it is worth its own line.** It required a
+parsed analysis's key to equal its scene row's uuid — which is exactly the
+property that made analyses die on re-parse. The rule and the defect were the
+same sentence, so the fix could not land until the rule moved. A guard that
+encodes the bug it is guarding will reject the correction and look right doing
+it.
+
+### ZERO CONFLICTS IS NOT ZERO DAMAGE
+
+Same family as the denominator bugs below, with a new cost attached.
+
+A re-parse of two scripts reported **`conflicts: 0`** and deleted **~500
+`scene_analyses` rows — 196 scenes of paid model output.** Every operation in
+the log reapplied; the report was accurate.
+
+**The report was also read as a statement about the operation as a whole, and
+it was never that.** `conflicts` counts entries in the append-only log that
+failed to reapply. It says nothing about rows in other tables, and nothing in
+the response said it was silent about them.
+
+> A success signal scoped to one subsystem will be read as covering everything
+> unless it says what it covers.
+
+That is the whole finding and it generalises past this bug. `0 failures` from a
+test runner that never loaded a file. `0 skipped` from a suite that shrank.
+`conflicts: 0` from a replay that never looked at analyses. **The number is
+right; the scope is the claim, and the scope is invisible.**
+
+**The fix is not a better count.** It is the response naming both halves:
+
+```
+checked      operations — every entry replayed, conflicts lists any that failed
+             analyses   — N current after the re-parse
+notChecked   costume looks — keyed on the script, untouched by a re-parse
+             whether an analysis still DESCRIBES its scene — nothing compares them
+```
+
+Where it cannot report on something it says so, rather than printing a zero
+next to silence.
+
+**And the damage had a second cause worth separating from the first.** The
+conflict count did not hide the loss so much as fail to mention it; what CAUSED
+the loss was `scene_analyses.scene_id REFERENCES scenes(id) ON DELETE CASCADE`
+plus a `breakdown_key` that was a row uuid for parsed scenes. Two tables in the
+same schema already had it right and both survived untouched —
+`breakdown_operations` anchors on fingerprints, `costume_looks` on the script —
+so the correction was to bring the third into line rather than to design
+anything. See migration 0021.
+
+**The distinction that decides which tables may cascade:** cascade is right for
+data the parser REGENERATES and wrong for data that cost money or came from a
+person. `scene_characters` still cascades and should — it is parse output.
+`scene_analyses` must not, and now does not.
 
 ### The denominator hazard: three bugs that were one bug
 

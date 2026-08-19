@@ -1,0 +1,14 @@
+{
+  "notes": "THE HEADING SEPARATOR, in every spacing a writer actually produces. A dash separates segments when it has whitespace on AT LEAST ONE side; a dash with whitespace on NEITHER side belongs to the word. Traps: (1) 'INT. WAR ROOM -LATER' has a space only BEFORE the dash. It is a separator: location WAR ROOM, timeOfDayRaw LATER. Requiring space on both sides left the marker inside the location, which inflated a location count and lost a time — measured on a real script at 2 scenes, and it reported nothing. (2) 'INT. WAR ROOM- DAWN' is the mirror case, space only AFTER. (3) 'INT. NIZAMUDDIN-BASTI CLINIC - DAY' has NO space either side of the first hyphen, so the clinic keeps its name and does not become two locations. This is the case that motivated the both-sides rule and it must stay safe. (4) 'INT. TRAWLER SVETLANA -- HOLD' uses a double dash as a separator; HOLD is a sub-location, not a time, so timeOfDay stays null. (5) Bare LATER is UNRESOLVABLE — it can cross a time boundary — so timeOfDay is null while timeOfDayRaw keeps it, and unresolved_relative_time is raised. EIGHTHS: not covered, no pagination in the source.",
+  "sourceFormat": "text",
+  "expectedStyle": "intext",
+  "pageCount": 1,
+  "scenes": [
+    { "displayNumber": null, "slug": "INT. WAR ROOM - NIGHT", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "NIGHT", "timeOfDayRaw": "NIGHT", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI"] },
+    { "displayNumber": null, "slug": "INT. WAR ROOM -LATER", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": null, "timeOfDayRaw": "LATER", "timeOfDayInherited": false, "omitted": false, "characters": ["MARIA"] },
+    { "displayNumber": null, "slug": "INT. WAR ROOM- DAWN", "intExt": "INT", "location": "WAR ROOM", "subLocation": null, "timeOfDay": "DAWN", "timeOfDayRaw": "DAWN", "timeOfDayInherited": false, "omitted": false, "characters": ["ALEXEI"] },
+    { "displayNumber": null, "slug": "INT. NIZAMUDDIN-BASTI CLINIC - DAY", "intExt": "INT", "location": "NIZAMUDDIN-BASTI CLINIC", "subLocation": null, "timeOfDay": "DAY", "timeOfDayRaw": "DAY", "timeOfDayInherited": false, "omitted": false, "characters": ["DRAGUTIN MILOSAVLJEVIC"] },
+    { "displayNumber": null, "slug": "INT. TRAWLER SVETLANA -- HOLD", "intExt": "INT", "location": "TRAWLER SVETLANA", "subLocation": "HOLD", "timeOfDay": null, "timeOfDayRaw": null, "timeOfDayInherited": false, "omitted": false, "characters": ["VESNA"] }
+  ],
+  "mustWarn": ["unresolved_relative_time"]
+}

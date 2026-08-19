@@ -43,6 +43,15 @@ export function sceneColumns(tx: OrgTx) {
        'physicallyPresent', sc.physically_present, 'extensions', sc.extensions
      ) order by sc.first_line_index nulls last, sc.cue), '[]'::json)
    from scene_characters sc where sc.scene_id = s.id) as characters,
+  -- JOINED ON THE FINGERPRINT, NOT THE ROW ID.
+  --
+  -- The join was a.scene_id = s.id, and that is why a re-parse lost every
+  -- analysis: new rows, new ids, nothing matched — and ON DELETE CASCADE had
+  -- already removed the rows anyway. The fingerprint is the identity the
+  -- operation log anchors on, and the reason the log survived the same
+  -- re-parse. scene_id remains a convenience column; nothing reads through it
+  -- to find an analysis.
+  --
   -- THE WHOLE METADATA ROW, on the SAME endpoint as the scene.
   --
   -- A parallel /metadata endpoint would be two views of one thing, which is
@@ -74,13 +83,36 @@ export function sceneColumns(tx: OrgTx) {
      'status', a.status,
      'generatedAt', to_json(a.created_at)#>>'{}'
    ) from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as metadata,
+   where a.breakdown_key = 'p:' || s.fingerprint and a.is_current limit 1) as metadata,
   (select a.mood_tag from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as mood_tag,
+   where a.breakdown_key = 'p:' || s.fingerprint and a.is_current limit 1) as mood_tag,
   (select a.mood_label from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as mood_label`;
+   where a.breakdown_key = 'p:' || s.fingerprint and a.is_current limit 1) as mood_label`;
 }
 
+
+/**
+ * THE BREAKDOWN IDENTITY AN ANALYSIS IS KEYED ON.
+ *
+ * `scene.id` is the API's handle: a row uuid for a parsed scene, `m:…` merged,
+ * `a:…` added. Two of those three are DERIVED and survive a re-parse. The row
+ * uuid does not — and keying analyses on it cost ~500 rows of model output in
+ * one re-parse that reported `conflicts: 0`.
+ *
+ * A parsed scene therefore keys on `p:<fingerprint>`: the content hash the
+ * operation log already anchors on, and the reason the log came through that
+ * same re-parse intact.
+ *
+ * ONE FUNCTION, read path and write path. Two spellings of a key are two
+ * queries disagreeing about which analysis belongs to which scene, and the
+ * disagreement surfaces as metadata that quietly disappears.
+ */
+export function breakdownKeyOf(
+  scene: { id: string; fingerprint?: string },
+): string {
+  if (scene.id.startsWith('m:') || scene.id.startsWith('a:')) return scene.id;
+  return scene.fingerprint === undefined ? scene.id : `p:${scene.fingerprint}`;
+}
 
 export interface SceneRow {
   id: string;

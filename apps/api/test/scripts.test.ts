@@ -917,7 +917,10 @@ describe('a script that has spent its allowance is refused before it spends more
           prompt_version, input_hash, cost_usd, is_current
         ) values (
           ${ORG_A}::uuid, ${scene?.id ?? ''}::uuid, ${scriptId}::uuid,
-          ${scene?.id ?? ''}, 'openai', 'gpt-5-nano', 'v6', 'deadbeef', 99.0, false
+          -- The DERIVED key. A row uuid here is rejected by
+          -- scene_analyses_key_shape: it is the form that did not survive a
+          -- re-parse, and it took ~500 analyses with it once.
+          ${`p:${'0123abcd'.repeat(4)}`}, 'openai', 'gpt-5-nano', 'v6', 'deadbeef', 99.0, false
         )`;
 
       const response = await app.inject({
