@@ -1106,3 +1106,58 @@ html, body {
 /* An undescribed costume outranks a low-confidence one: certainly wrong, trivially fixable. */
 .budget__worklist li[data-uncosted="true"] { background: var(--warn-bg); }
 .budget__worklist li[data-uncosted="true"] .budget__conf { color: var(--warn-ink); }
+
+/* ── the production summary ─────────────────────────────────────────────── */
+
+.summary { margin: var(--space-xl) 0; }
+.summary__provenance {
+  font-size: var(--size-meta); color: var(--ink-body); margin: 0 0 var(--space-lg);
+  max-width: 78ch;
+}
+.summary__conflict { color: var(--warn-ink); font-weight: 700; }
+.summary__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-lg); margin: 0;
+}
+.summary__figure dt {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  text-transform: uppercase; letter-spacing: .5px; color: var(--ink-tertiary);
+}
+.summary__figure dd { margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); }
+.summary__note {
+  font-size: var(--size-micro) !important; font-family: var(--font-sans) !important;
+  color: var(--ink-tertiary); margin-top: 2px !important; max-width: 30ch;
+}
+/* UNKNOWN must not look like a number. It is not one. */
+.summary__unknown {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--warn-ink);
+}
+.summary__why {
+  display: block; font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); max-width: 32ch; margin-top: 2px;
+}
+.summary__review { color: var(--warn-ink); }
+.summary__aliases {
+  margin: var(--space-xl) 0; padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp);
+}
+.summary__aliases h3 { margin: 0 0 var(--space-sm); font-size: var(--size-body); }
+.summary__aliases p { font-size: var(--size-meta); max-width: 72ch; margin: 0 0 var(--space-md); }
+.summary__aliases ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.summary__aliases li { display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap; }
+.summary__alias-pair { font-family: var(--font-mono); font-size: var(--size-micro); }
+.summary__alias-why { font-size: var(--size-micro); color: var(--ink-tertiary); }
+/* The model's block is fenced and looks nothing like the counts above it. */
+.summary__model {
+  margin-top: var(--space-xl); padding: var(--space-lg);
+  border: 1px dashed var(--rule); border-radius: var(--radius-sharp);
+  background: var(--surface-sunken, transparent);
+}
+.summary__model h3 {
+  margin: 0 0 var(--space-sm); font-family: var(--font-mono);
+  font-size: var(--size-micro); text-transform: uppercase; letter-spacing: .5px;
+}
+.summary__model p { font-size: var(--size-meta); margin: 0 0 var(--space-sm); max-width: 72ch; }
+.summary__model-figures { font-family: var(--font-mono) !important; }
+.summary__warn { color: var(--warn-ink) !important; font-weight: 700; }

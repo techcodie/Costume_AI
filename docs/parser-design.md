@@ -723,6 +723,78 @@ These are the LLM's job in M2 and **must not leak into rules**:
   cue extension, whether they are physically present. **The LLM does not do
   this either — see below.**
 
+### SONG DETECTION IS A LABEL. IT NEVER MOVES A SCENE BOUNDARY.
+
+Written down BEFORE any of it is built, so that nobody later improves it into
+something else.
+
+**The rule, and it is not negotiable:** a slugline starts a scene. That rule
+already decides whether a song sequence is its own scene, because it decides it
+the way the WRITER wrote it. Song detection may attach a label to a scene the
+boundary rules have already found. It may not add a scene, remove one, merge
+two, or move an edge.
+
+**Why this is stated in advance rather than after the first bug.** A
+song-specific boundary rule would be a SECOND AUTHORITY over scene boundaries,
+and two authorities over one fact is the failure this document keeps recording:
+a guard that stops applying, a rejected approach surviving as a fallback, a
+policy baked into a detector. Boundaries have exactly one owner. The moment a
+song rule can split a scene, "how many scenes are in this script" has two
+answers and no way to tell which you are holding — and a costume director who
+finds one extra scene stops trusting the tool exactly as fast as one who finds
+one missing.
+
+It is also the tempting improvement. Song sequences are scheduled and costed as
+their own unit, so it feels natural to make them their own scene. That is a
+BREAKDOWN concern, and the breakdown already has a place for it: the operation
+log, where a person merges or splits and the edit is recorded. A parser rule
+would do it silently to everyone.
+
+**AND THERE IS NO EVIDENCE TO BUILD AGAINST.** Surveyed 2026-08-19 across the
+whole corpus and both real scripts:
+
+| source | scanned | song constructs found |
+|---|---|---|
+| fixtures, txt/fountain/fdx | 34 | 0 |
+| fixtures, pdf | 18 of 20 | 0 |
+| real scripts | 2 | **0 structural** |
+
+Thirteen patterns: SONG/MUSICAL in a slugline, standalone and numbered SONG
+headers, `MUSIC:` cues, MUSIC CUE/END MUSIC, `(singing)` parentheticals,
+`(SINGING)` cue extensions, lyric glyphs, hash-prefixed lines, quoted all-caps
+title lines, sings/singing in action, dance/choreography, playback/lip-sync.
+
+The two fixture hits were both FALSE POSITIVES and both are worth keeping:
+
+- `# ACT ONE` in a Fountain file is **Fountain's SECTION syntax**. Any
+  hash-prefixed lyric rule collides with it head-on.
+- "choreography" in an action line was a character rehearsing, not a number.
+
+In the real scripts the word stems do occur — 19 action lines and 3 dialogue
+lines between them — and **not one is a cue, a parenthetical, a transition or a
+slugline.** They are the way "music" appears in any film: a radio, a dance
+floor, someone singing along.
+
+**So the summary renders `songs — UNKNOWN`, not 0.** Zero is a claim, and there
+is no evidence for it: no detection rule exists and no script here contains a
+song. UNKNOWN IS NEVER ZERO applies to a count nobody has a rule for exactly as
+it applies to a costume nobody has described.
+
+**THE FIXTURE TO BUILD WHEN A SCRIPT WITH SONGS ARRIVES.** Specified now, while
+the reasoning is fresh:
+
+1. a song sequence marked as its own SLUGLINE
+2. a second marked as a HEADER INSIDE a scene — so the label attaches without
+   the boundary moving, which is the invariant above, tested
+3. lyrics set at the dialogue margin under a cue, so they are not mistaken for
+   dialogue by the margin rules
+4. **a `MUSIC:` score cue that must NOT count.** This is the negative case and
+   it is the one somebody skips: score is not a song sequence, and a rule that
+   cannot tell them apart will count every underscored montage as a musical
+   number
+5. an expectation JSON stating the song count and which scenes carry the label —
+   and stating the SCENE COUNT, so a rule that quietly split one fails loudly
+
 ### Non-speaking presence: PARKED, and it ships as a manual affordance
 
 **This is a decision with reasons, not a gap awaiting a retry.** Four

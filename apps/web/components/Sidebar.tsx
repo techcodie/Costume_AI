@@ -59,7 +59,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'INSPIRATION',
     items: [
       { key: 'moodboard', icon: '⌘', name: 'Moodboards' },
-      { key: 'reports', icon: '▢', name: 'Reports' },
+      { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
       { key: 'settings', icon: '⚙', name: 'Settings' },
     ],
   },

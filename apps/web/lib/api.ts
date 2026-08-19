@@ -470,3 +470,48 @@ export async function sha256(file: Blob): Promise<string> {
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
+
+/**
+ * The one-page production summary. EVERY FIGURE IS A COUNT.
+ *
+ * `null` means UNKNOWN and never 0 — a count with no evidence behind it is not
+ * a count of zero, and the reason travels with the absence so a renderer
+ * cannot show the gap without it.
+ */
+export interface SuspectedAlias {
+  premises: string[];
+  sharedTokens: string[];
+  /** How many premises use the rarest shared token. 2 means a proper noun. */
+  rarity: number;
+}
+
+export interface ProductionSummary {
+  scriptId: string;
+  filename: string | null;
+  breakdown: {
+    source: 'parse' | 'edited';
+    operations: number; merged: number; added: number; approved: number; conflicts: number;
+  };
+  scenes: { total: number; omitted: number };
+  cast: { speaking: number };
+  locations: {
+    premises: number; setups: number; withSubArea: number; bothIntAndExt: number;
+    suspectedAliases: SuspectedAlias[];
+  };
+  pages: { physical: number | null; printed: { first: string; last: string } | null };
+  eighths: {
+    total: number | null; measured: number; estimated: number;
+    unmeasurable: number; unknown: number;
+  };
+  intExt: { int: number; ext: number; other: number };
+  timeOfDay: { day: number; night: number; other: number; none: number };
+  costumes: { total: number; principal: number; supporting: number; incidental: number };
+  /** UNKNOWN, never 0. The reason is on the page. */
+  songs: { count: null; reason: string };
+  /** The ONLY model-derived figures. Kept apart so a renderer cannot mix them in. */
+  analysis: {
+    scenesAnalysed: number; scenesTotal: number;
+    providers: string[]; promptVersions: string[]; parserVersions: string[];
+    fake: boolean; currentParserVersion: string; staleParser: boolean; mixedPrompts: boolean;
+  };
+}

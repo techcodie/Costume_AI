@@ -26,6 +26,7 @@ import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { budgetFor } from '../budget/service.js';
+import { summaryFor } from '../summary/service.js';
 import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
@@ -974,6 +975,27 @@ export function registerScripts(
       }
       throw error;
     }
+  }));
+
+  /**
+   * GET /v1/scripts/:id/summary — the one-page production summary.
+   *
+   * EVERY FIGURE IS A COUNT AND THE PARSER COUNTS IT. No provider is called
+   * here and none ever should be: scenes, characters, locations, pages,
+   * eighths, INT/EXT and DAY/NIGHT are arithmetic over a parse, and a page
+   * labelled AI-generated hands away the only property that makes a summary
+   * worth reading. See design/README.md, claim 3.
+   */
+  app.get('/v1/scripts/:id/summary', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const summary = await summaryFor(tx, { scriptId, projectId: script.project_id });
+    if (summary === null) return reply.code(404).send({ error: 'script not found' });
+    return { summary };
   }));
 
   /**
