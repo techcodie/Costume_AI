@@ -40,7 +40,7 @@ function scene(over: Partial<{
 
 const base = {
   scriptId: 'x', filename: 'f.pdf', pageCount: 10,
-  operations: 0, conflicts: 0, currentParserVersion: '0.3.0',
+  operations: 0, conflicts: 0, currentParserVersion: '0.4.0',
   taggedMusicScenes: 0,
 };
 
