@@ -37,9 +37,10 @@ test.describe('a failed read is never rendered as a finding', () => {
     await loadBreakdown(page, 'fail-budget', context);
 
     await page.route('**/api/scripts/*/budget', (route) => route.abort('failed'));
-    // Re-enter the page so the load runs under the interception.
-    await page.reload();
-    await expectBreakdown(page);
+    // The wardrobe lives on its OWN page since the workspace split. Same
+    // property, different route — and the test moving is the evidence the
+    // panel moved rather than being duplicated.
+    await page.goto('/costume');
 
     const failed = page.getByTestId('budget-unavailable');
     await expect(failed).toBeVisible({ timeout: 15_000 });

@@ -148,6 +148,82 @@ There is **no `MoodBadge` component**. Mood is rendered inline as coloured
 monospace text in `SceneCard` and `ScenePanel` (`.scene-card__mood`,
 `.panel-scene__mood`). That is deliberate and explained under *Mood*.
 
+### WHAT IS ACTUALLY SHARED — measured, before the workspace split
+
+The table above reads as an inventory of reusable parts. **It is not one, and
+the numbers say so.** Every component, with its consumers:
+
+```
+Sidebar            <- app/history  app/scene  app/summary
+DevBanner          <- app/history  app/scene  app/summary
+SummaryPage        <- app/summary
+HistoryPage/View   <- app/history
+BudgetPanel        <- components/SceneStudio.tsx
+DraftPicker        <- components/SceneStudio.tsx
+ParseErrorPanel    <- components/SceneStudio.tsx
+ProfileStrip       <- components/SceneStudio.tsx
+RateCardForm       <- components/SceneStudio.tsx
+ScenePanel         <- components/SceneStudio.tsx
+SceneStrip         <- components/SceneStudio.tsx
+StaleBanner        <- components/SceneStudio.tsx
+TagBar             <- components/SceneStudio.tsx
+SceneCard          <- components/SceneStrip.tsx
+SceneQuickLook     <- components/SceneCard.tsx
+```
+
+**Two components are shared across pages. Eleven have exactly one consumer and
+that consumer is `SceneStudio.tsx`.** `components/` is a flat directory that
+looks like a shared inventory and is, in fact, one page's internals sitting
+beside two genuinely shared shell pieces.
+
+#### Genuinely shared — these must not fork
+
+| | why |
+|---|---|
+| `lib/tokens.ts` + the `:root` block | the design system. Fork it and the product becomes two products that happen to be adjacent |
+| `Sidebar` | it is how a page becomes reachable. Shared by definition |
+| `DevBanner` / `DevSignIn` | the auth shim announces itself on every page or it is a lie on the ones it does not |
+| `lib/proxy.ts` — `readSession`, `apiFetch` | one session, one way to reach the API. Two would eventually disagree about which org is loaded |
+| **scene identity** — the `p:` / `m:` / `a:` keys and `SceneDto` | **the one domain thing that must never fork.** Both workspaces name the same scenes. If the costume side invents its own notion of which scene is which, tags, analyses and costume spans stop lining up, and nothing on screen would say so |
+| the error-surface convention | a failed read must look like a failed read on every page, not just the one where somebody remembered |
+
+#### Only LOOKS shared
+
+| | why not |
+|---|---|
+| `components/` **as a directory** | see above. Moving files into a second page shares nothing that is not already single-consumer |
+| `SceneCard` / `SceneStrip` / `ScenePanel` | they read as scene primitives. They are breakdown-REVIEW UI: merge checkboxes, approve buttons, diagnostics, cue/dialogue/action typography. The costume side wants a scene *reference* — number, slug, who is in it — and reusing these would drag merge-mode props into a page that cannot merge |
+| `BudgetPanel`, `RateCardForm` | **these are already the costume workspace**, living inside Scene Studio. The split is not "build a new page", it is "these move out" |
+| `TagBar` | looks costume-ish because `Costumes` is one of the categories. It is breakdown tagging — a person highlighting a span of script. Stays with the breakdown |
+| the operations log | both sides append to it (`merge`, `add` on one; `costume_split`, `costume_join` on the other), which makes the transport look shared. The MEANING is not: one changes which scenes exist, the other changes how they group |
+
+#### The real coupling, and it is not routing
+
+`SceneStudio.tsx` is **1,463 lines** holding both workspaces' state in one
+component: `merging` / `adding` / `scenes` sit in the same hook soup as
+`budget` / `lookQuote` / `ratesOpen`. The split is difficult exactly there and
+nowhere else.
+
+**Both pages need `script` and `scenes`. They each load their own, and that is
+correct rather than wasteful.** A breakdown is `parse + operations` computed on
+read — a shared client cache would be a second source of truth for a thing
+whose entire design is that there is only one, computed fresh. Two reads are
+cheap and always current; a cache is neither.
+
+#### And the argument for splitting that has nothing to do with size
+
+design/README.md claims the parser finds the scenes and the AI does not cost the
+wardrobe. Today ONE page renders deterministic parser output and model-derived
+costume briefs side by side, so the provenance labelling has to be re-made per
+panel and re-checked every time a panel is added. Split, each page states its
+provenance once: Scene Studio is parser output and says so; the costume
+workspace is where a model and a rate card are involved and says that.
+
+**This is why the split goes before images.** An image attaches to a costume or
+a look — never to a scene — so image work belongs on the costume side. Doing it
+in the other order means building it into `SceneStudio.tsx` and extracting it
+afterwards.
+
 ### Do NOT extract a shared component library yet
 
 One page is built. A design system abstracted from a single example encodes that

@@ -51,7 +51,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: 'houses', icon: '▤', name: 'Production Houses' },
       { key: 'content', icon: '▥', name: 'Content Types' },
-      { key: 'budget', icon: '₹', name: 'Budgeting' },
+      { key: 'costume', icon: '₹', name: 'Costume Workspace', href: '/costume' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network' },
     ],
   },

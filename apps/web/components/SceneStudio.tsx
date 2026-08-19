@@ -35,8 +35,6 @@ import { ScenePanel } from './ScenePanel';
 import { PropagationOffer, TagBar } from './TagBar';
 import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
-import { BudgetPanel } from './BudgetPanel';
-import { RateCardForm } from './RateCardForm';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
 
@@ -119,22 +117,15 @@ export function SceneStudio({
   const [tagOffer, setTagOffer] =
     useState<{ category: string; text: string; sceneIds: string[] } | null>(null);
 
-  /** The wardrobe budget, and whether the rate-card form is open. */
-  const [budget, setBudget] = useState<BudgetResponse | null>(null);
   /*
    * WHY A READ NEEDS THREE STATES AND NOT TWO.
    *
-   * `budget === null` used to mean both "not loaded yet" and "the load
-   * failed", and the panel simply did not render for either — which on screen
-   * is indistinguishable from "this script has no wardrobe". A dropped request
-   * must not be able to produce a statement about the production.
+   * A read that failed is not a read that found nothing, and the difference has
+   * to survive into the render or a dropped request becomes a statement about
+   * the production. See CostumeWorkspace.tsx, which applies the same rule to
+   * the budget it now owns.
    */
-  const [budgetState, setBudgetState] = useState<ReadState>('idle');
   const [tagsState, setTagsState] = useState<ReadState>('idle');
-  const [ratesOpen, setRatesOpen] = useState(false);
-  /** After a split, the sub-spans need looks. Cost first, then the button. */
-  const [lookQuote, setLookQuote] = useState<
-  { keys: string[]; estimate: LookEstimate } | null>(null);
 
   /**
    * Has React attached its handlers yet?
@@ -557,38 +548,6 @@ export function SceneStudio({
     return () => { live = false; };
   }, [script, scenes, analyseScope]);
 
-  const loadBudget = useCallback(async (scriptId: string) => {
-    /*
-     * A FAILED FETCH IS NOT A FINDING ABOUT THE RATE CARD.
-     *
-     * This used to be `.catch(() => null)` into `setBudget(null)`, and null is
-     * also "no data yet" — so the panel vanished, which on screen says "this
-     * script has no wardrobe". CANNOT ESTIMATE is a state this codebase chose
-     * deliberately over rendering zero, three separate times; nothing on the
-     * page can be believed if a dropped request can reach any of its states.
-     */
-    try {
-      const response = await fetch(`/api/scripts/${scriptId}/budget`);
-      if (!response.ok) { setBudgetState('failed'); setBudget(null); return; }
-      const body = await response.json() as unknown;
-      if (typeof (body as { budget?: unknown }).budget !== 'object') {
-        setBudgetState('failed');
-        setBudget(null);
-        return;
-      }
-      setBudget(body as BudgetResponse);
-      setBudgetState('loaded');
-    } catch {
-      setBudgetState('failed');
-      setBudget(null);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (script === null) { setBudget(null); return; }
-    void loadBudget(script.id);
-  }, [script, scenes, loadBudget]);
-
   /**
    * Emit a costume boundary operation, then quote what re-asking would cost.
    *
@@ -597,66 +556,6 @@ export function SceneStudio({
    * asked is the thing the analyse gate exists to prevent, and a split is
    * exactly when somebody is experimenting.
    */
-  const costumeBoundary = useCallback(async (
-    kind: 'costume_split' | 'costume_join', character: string, sceneId: string,
-  ) => {
-    if (script === null) return;
-    setOpBusy(true);
-    setAddError(null);
-    try {
-      const response = await fetch(`/api/scripts/${script.id}/operations`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ kind, character, sceneId }),
-      });
-      const out = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setAddError(typeof out.message === 'string' ? out.message
-          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
-        return;
-      }
-      const fresh = await fetch(`/api/scripts/${script.id}/budget`).then((r) => r.json());
-      setBudget(fresh);
-      // Which costumes now have no outfit? Those are what a re-ask would cover.
-      const stale = (fresh?.costumes ?? [])
-        .filter((c: CostumeView) => c.lookStatus === null)
-        .map((c: CostumeView) => c.id);
-      if (stale.length === 0) { setLookQuote(null); return; }
-      const estimate = await fetch(
-        `/api/scripts/${script.id}/looks?costumes=${encodeURIComponent(stale.join(','))}`,
-      ).then((r) => r.json());
-      setLookQuote(typeof estimate?.costumes === 'number' ? { keys: stale, estimate } : null);
-    } catch (error) {
-      setAddError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setOpBusy(false);
-    }
-  }, [script]);
-
-  const runLooksFor = useCallback(async (keys: string[]) => {
-    if (script === null) return;
-    setOpBusy(true);
-    try {
-      const response = await fetch(
-        `/api/scripts/${script.id}/looks?costumes=${encodeURIComponent(keys.join(','))}`,
-        { method: 'POST' },
-      );
-      const out = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setAddError(typeof out.message === 'string' ? out.message
-          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
-        return;
-      }
-      setLookQuote(null);
-      // Through loadBudget, which knows the difference between "no budget" and
-      // "the budget did not load". This used to store whatever came back,
-      // including an error body, as if it were a budget.
-      await loadBudget(script.id);
-    } finally {
-      setOpBusy(false);
-    }
-  }, [script, loadBudget]);
-
   const analyse = useCallback(async (scope: 'missing' | 'all' | 'scene', sceneKey?: string) => {
     if (script === null) return;
     setAnalysing(true);
@@ -1180,60 +1079,14 @@ export function SceneStudio({
           />
 
           {/*
-            THE WARDROBE. Read-only, and it says so on its own header.
-
-            THREE STATES. `failed` is not `null`: a panel that simply vanishes
-            says "this script has no wardrobe", which is a claim, and a dropped
-            request must not be able to make one.
+            THE WARDROBE MOVED. It is /costume now — see CostumeWorkspace.tsx
+            for the line between the two pages and why it is also a provenance
+            line. A link rather than a duplicate panel: two renderings of one
+            budget would eventually disagree.
           */}
-          {budgetState === 'failed' ? (
-            <section className="panel panel--error" data-testid="budget-unavailable">
-              <div className="panel__eyebrow">WARDROBE</div>
-              <h2 className="panel__headline">The wardrobe could not be loaded</h2>
-              <p className="panel__detail">
-                This is a failed request, not a finding about the production. Nothing here is
-                cached or guessed — reload the page. If it keeps failing, the API is not
-                reachable from this browser.
-              </p>
-              <button
-                type="button"
-                className="button button--ghost"
-                data-testid="budget-retry"
-                onClick={() => { if (script !== null) void loadBudget(script.id); }}
-              >
-                Try again
-              </button>
-            </section>
-          ) : null}
-
-          {budgetState === 'loaded' && budget !== null ? (
-            <BudgetPanel
-              data={budget}
-              busy={opBusy}
-              onEnterRates={() => setRatesOpen(true)}
-              onSplit={(costume, sceneKey) => {
-                void costumeBoundary('costume_split', costume.character, sceneKey);
-              }}
-              onJoin={(costume) => {
-                // Joining means "this scene no longer starts a costume", so the
-                // boundary named is this costume's FIRST scene.
-                const first = costume.sceneKeys[0];
-                if (first !== undefined) {
-                  void costumeBoundary('costume_join', costume.character, first);
-                }
-              }}
-              quote={lookQuote}
-              onRunLooks={() => { if (lookQuote !== null) void runLooksFor(lookQuote.keys); }}
-              onDismissQuote={() => setLookQuote(null)}
-            />
-          ) : null}
-          {ratesOpen && script !== null ? (
-            <RateCardForm
-              current={budget?.rateCard ?? null}
-              onClose={() => setRatesOpen(false)}
-              onSaved={() => { setRatesOpen(false); void loadBudget(script.id); }}
-            />
-          ) : null}
+          <a className="workspace-link" href="/costume" data-testid="to-costume">
+            Costumes, rates and the budget →
+          </a>
 
           <div ref={panelRef}>
             {selected !== null ? (

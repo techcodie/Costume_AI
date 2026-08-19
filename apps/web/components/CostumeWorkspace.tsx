@@ -1,0 +1,263 @@
+/**
+ * THE COSTUME WORKSPACE. Costumes, their boundaries, their looks, the rates,
+ * the money and the time.
+ *
+ * ── WHAT MOVED HERE, AND FROM WHERE ──
+ *
+ * Nothing here is new. `BudgetPanel` and `RateCardForm` lived inside
+ * `SceneStudio.tsx` — which is to say the costume workspace already existed and
+ * was rendered on the breakdown page. Splitting is moving it out, not building
+ * it.
+ *
+ * ── THE LINE BETWEEN THE TWO PAGES ──
+ *
+ *   Scene Studio       what the PARSER established, and what a person corrects
+ *                      about it: scenes, merges, adds, approvals, tags.
+ *   this page          what MONEY and MODELS are spent on: costume spans, look
+ *                      generation, rates, budget, shooting days.
+ *
+ * That line is also a provenance line, which is the argument for the split that
+ * has nothing to do with file size. design/README.md claims the parser finds the
+ * scenes and the AI does not cost the wardrobe. One page rendering both meant
+ * the labelling had to be remade per panel; two pages state it once each. Scene
+ * Studio is parser output. This page is where a model and a rate card are
+ * involved, and it says so at the top.
+ *
+ * ── WHAT IS DELIBERATELY NOT SHARED ──
+ *
+ * This page loads its own `script` and `scenes` rather than receiving them.
+ * A breakdown is `parse + operations` computed on read, so a shared client
+ * cache would be a second source of truth for a thing whose entire design is
+ * that there is exactly one, computed fresh. Two reads are cheap and always
+ * current; a cache is neither.
+ *
+ * It does NOT reuse `SceneCard` / `SceneStrip` / `ScenePanel`. Those read like
+ * scene primitives and are breakdown-REVIEW UI — merge checkboxes, approve
+ * buttons, cue/dialogue typography. A costume span needs a scene REFERENCE, and
+ * reusing them would drag merge-mode props into a page that cannot merge.
+ *
+ * ── WHAT IS NOT SPLIT, AND WHY IT IS LEFT ALONE ──
+ *
+ * `analyse` — mood and costume briefs. It is model spend, which argues for this
+ * page; it is operated per scene from the scene panel, which argues for the
+ * other. Rather than half-move it, it stays in Scene Studio and is named here
+ * as the one boundary not drawn. A control that works from two pages and is
+ * owned by neither is worse than one in an arguable place.
+ */
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+
+import { BudgetPanel } from './BudgetPanel';
+import { RateCardForm } from './RateCardForm';
+import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
+
+/** Same three-state discipline as Scene Studio: a failed read is not "no data". */
+type ReadState = 'idle' | 'loaded' | 'failed';
+
+export function CostumeWorkspace({ scriptId }: {
+  /** Null when the project has no script yet. The page says so; this does not. */
+  scriptId: string | null;
+}): React.ReactElement {
+  const [budget, setBudget] = useState<BudgetResponse | null>(null);
+  const [budgetState, setBudgetState] = useState<ReadState>('idle');
+  const [ratesOpen, setRatesOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [lookQuote, setLookQuote] = useState<
+    { keys: string[]; estimate: LookEstimate } | null
+  >(null);
+
+  /**
+   * A FAILED FETCH IS NOT A FINDING ABOUT THE RATE CARD.
+   *
+   * Three states, not two. `budget === null` used to mean both "not loaded" and
+   * "the load failed", and the panel rendered for neither — which on screen
+   * says *this script has no wardrobe*. CANNOT ESTIMATE is a state this
+   * codebase chose over rendering zero, three separate times; a dropped request
+   * must not be able to reach any of them.
+   */
+  const loadBudget = useCallback(async (id: string) => {
+    try {
+      const response = await fetch(`/api/scripts/${id}/budget`);
+      if (!response.ok) { setBudgetState('failed'); setBudget(null); return; }
+      const body = await response.json() as unknown;
+      if (typeof (body as { budget?: unknown }).budget !== 'object') {
+        setBudgetState('failed'); setBudget(null); return;
+      }
+      setBudget(body as BudgetResponse);
+      setBudgetState('loaded');
+    } catch {
+      setBudgetState('failed');
+      setBudget(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (scriptId === null) return;
+    void loadBudget(scriptId);
+  }, [scriptId, loadBudget]);
+
+  const costumeBoundary = useCallback(async (
+    kind: 'costume_split' | 'costume_join', character: string, sceneId: string,
+  ) => {
+    if (scriptId === null) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind, character, sceneId }),
+      });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice(typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
+        return;
+      }
+      // Read back through loadBudget, which knows the difference between "no
+      // budget" and "the budget did not load".
+      await loadBudget(scriptId);
+      const fresh = await fetch(`/api/scripts/${scriptId}/budget`).then((r) => r.json())
+        .catch(() => null) as { costumes?: CostumeView[] } | null;
+      if (fresh === null) { setLookQuote(null); return; }
+      // Which costumes now have no outfit? Those are what a re-ask would cover.
+      const stale = (fresh.costumes ?? [])
+        .filter((c) => c.lookStatus === null)
+        .map((c) => c.id);
+      if (stale.length === 0) { setLookQuote(null); return; }
+      const estimate = await fetch(
+        `/api/scripts/${scriptId}/looks?costumes=${encodeURIComponent(stale.join(','))}`,
+      ).then((r) => r.json()).catch(() => null);
+      setLookQuote(typeof estimate?.costumes === 'number'
+        ? { keys: stale, estimate: estimate as LookEstimate } : null);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [scriptId, loadBudget]);
+
+  const runLooksFor = useCallback(async (keys: string[]) => {
+    if (scriptId === null) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await fetch(
+        `/api/scripts/${scriptId}/looks?costumes=${encodeURIComponent(keys.join(','))}`,
+        { method: 'POST' },
+      );
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice(typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error : `refused (${response.status})`);
+        return;
+      }
+      setLookQuote(null);
+      await loadBudget(scriptId);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [scriptId, loadBudget]);
+
+  if (scriptId === null) {
+    return (
+      <section className="panel panel--empty" data-testid="costume-no-script">
+        <div className="panel__eyebrow">NO SCRIPT YET</div>
+        <h2 className="panel__headline">Upload a script to build the wardrobe</h2>
+        <p className="panel__detail">
+          Costumes are derived from the parsed breakdown — who appears in which scenes — so
+          there is nothing here until a script has been parsed in Scene Studio.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <div className="workspace" data-testid="costume-workspace">
+      {/*
+        PROVENANCE, ONCE, FOR THE WHOLE PAGE. This is the half of the product
+        where a model and a rate card are involved, and saying so here is only
+        possible because the parser half is a different page now.
+      */}
+      <section className="panel" data-testid="costume-provenance">
+        <div className="panel__eyebrow">WHERE THESE NUMBERS COME FROM</div>
+        <p className="panel__detail">
+          Costume spans and their tiers are <b>structural</b> — derived from which characters
+          the parser found in which scenes. The money is those spans times <b>this
+          production&apos;s rates</b>. A model is involved in one thing only: describing what a
+          costume consists of, and every garment it names is marked as its own.
+        </p>
+      </section>
+
+      {notice !== null ? (
+        <div className="page-error" role="alert" data-testid="page-error">
+          <span className="page-error__mark" aria-hidden="true">⚠</span>
+          <p>{notice}</p>
+          <button
+            type="button"
+            className="page-error__dismiss"
+            data-testid="page-error-dismiss"
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
+      {budgetState === 'failed' ? (
+        <section className="panel panel--error" data-testid="budget-unavailable">
+          <div className="panel__eyebrow">WARDROBE</div>
+          <h2 className="panel__headline">The wardrobe could not be loaded</h2>
+          <p className="panel__detail">
+            This is a failed request, not a finding about the production. Nothing here is
+            cached or guessed — try again, and if it keeps failing the API is not reachable
+            from this browser.
+          </p>
+          <button
+            type="button"
+            className="button button--ghost"
+            data-testid="budget-retry"
+            onClick={() => { void loadBudget(scriptId); }}
+          >
+            Try again
+          </button>
+        </section>
+      ) : null}
+
+      {budgetState === 'loaded' && budget !== null ? (
+        <BudgetPanel
+          data={budget}
+          busy={busy}
+          onEnterRates={() => setRatesOpen(true)}
+          onSplit={(costume, sceneKey) => {
+            void costumeBoundary('costume_split', costume.character, sceneKey);
+          }}
+          onJoin={(costume) => {
+            // Joining means "this scene no longer starts a costume", so the
+            // boundary named is this costume's FIRST scene.
+            const first = costume.sceneKeys[0];
+            if (first !== undefined) {
+              void costumeBoundary('costume_join', costume.character, first);
+            }
+          }}
+          quote={lookQuote}
+          onRunLooks={() => { if (lookQuote !== null) void runLooksFor(lookQuote.keys); }}
+          onDismissQuote={() => setLookQuote(null)}
+        />
+      ) : null}
+
+      {ratesOpen ? (
+        <RateCardForm
+          current={budget?.rateCard ?? null}
+          onClose={() => setRatesOpen(false)}
+          onSaved={() => { setRatesOpen(false); void loadBudget(scriptId); }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
