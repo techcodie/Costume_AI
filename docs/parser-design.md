@@ -377,14 +377,73 @@ distinguish a crashed page from a slow one. It named a bug that did not exist
 when it was written, one commit after that bug was introduced. That is the
 argument for instrumenting on the way past rather than only when stuck.
 
-**THE RULE:**
+**THE RULE — REWRITTEN, because the first version of it did not hold.**
 
-> A function that can fail without throwing must say so in its return type.
-> Otherwise every caller assumes it succeeded, and the assumption is invisible
-> at the call site.
+It used to read: *a function that can fail without throwing must say so in its
+return type.* `loadScript` was duly changed to `Promise<boolean>`, and the
+entry claimed "a new caller cannot fail to notice it". **Four of its six
+callers dropped the boolean in silence.** The audit below found them.
 
-`loadScript` now returns `Promise<boolean>` and both callers check. The
-signature carries the possibility, so a new caller cannot fail to notice it.
+> A return type DOCUMENTS failure; it does not ENFORCE handling. TypeScript
+> permits discarding a returned boolean without complaint, so a
+> `Promise<boolean>` is a comment with a type annotation on it.
+>
+> **Failure should THROW** unless a caller has a specific reason to handle it
+> inline. Where a returned result genuinely is the right shape, it needs a lint
+> rule to have any force — otherwise the signature is documentation that reads
+> like a guarantee.
+
+**And the lint option is not available here, which settles it.** There is no
+eslint in this repo at all — no config, no dependency, and `pnpm lint` runs
+turbo against zero lint tasks and **exits green having executed nothing**
+(itself the same family: a command shaped like a guard that checks nothing).
+Buying the rule would mean adding eslint, a TypeScript plugin, a config and a
+per-function annotation convention, to enforce one property at six call sites.
+
+So: **throw**. Six sites is small enough to convert, and a throw is enforced by
+control flow rather than by anyone remembering — a caller that does not handle
+it does not reach the line after it, which is precisely the behaviour that was
+wanted and was not obtained.
+
+**The trade-off, stated because it is real.** Throwing costs the cheap inline
+handle. Where a caller genuinely must continue past a failure — a tag reload
+failing should not abort the tag that succeeded — the catch stays, but it must
+DO something visible rather than swallow. A bare `catch {}` is the same silent
+drop wearing different syntax, and the throw does not prevent it. What the
+throw buys is the DEFAULT: silence now requires typing something, instead of
+being what happens when you type nothing.
+
+**A throw is only better if something catches it and shows the user.** That is
+why this and the error-surface finding below are one change and not two: before
+this, `runOperation` reported into `addError`, which renders only inside the
+add-scene form, so a failed approve had nowhere to appear. Failures now land on
+a page-level surface that exists independently of any form.
+
+### MOVING WORK EARLIER MOVES ITS ERRORS EARLIER
+
+Hoisting `storage.get` out of the transaction put the fetch before the
+handler. The first version also answered from there — a 409 when the object was
+unreadable — and a request missing its `Idempotency-Key`, which the route
+answers 400, started coming back 409.
+
+**No validation changed. The ORDER of validation changed**, because a step that
+used to run after the header check now ran before it. The work was the same work
+and its result was the same result; only its position moved, and its errors came
+with it.
+
+An existing test caught it, and the test was about the header rather than about
+any of this. That is the thing worth remembering: this class surfaces somewhere
+that reads as unrelated to what you changed, because the change is described as
+"where the fetch happens" and the symptom is "the wrong status code on a
+different failure".
+
+> **THE RULE:** moving a step earlier moves its failures earlier. Before
+> relocating work, ask which errors it can raise and what used to be answered
+> first.
+
+The fix is that the preload REPORTS and never answers: an unreadable object
+arrives as a flag, and the handler reports it at exactly the point the old
+`storage.get` sat. Same order, same wording, same status.
 
 ### THE SIBLING AUDIT: A RETURN TYPE IS NOT A READ RECEIPT
 
@@ -438,6 +497,28 @@ though all had landed. Seven scenes offered, three written, offer gone.
 **5. `runLooksFor` refetches the budget with no `ok` check** —
 `setBudget(await fetch(...).then((r) => r.json()))` — so a failed refetch stores
 an error body where a budget goes.
+
+**FIXED, and the correction to finding 2.** The report above said `loadBudget`
+renders a failed fetch as CANNOT ESTIMATE. It does not — the panel is not
+rendered AT ALL, because `budget === null` meant both "not loaded yet" and
+"the load failed", and neither draws anything. That is the same family and a
+different symptom: on screen it says *this script has no wardrobe*, which is
+still a claim a dropped request has no business making. Established by running
+the test before the fix rather than by reading the code, which is how the first
+description got it wrong.
+
+Each fix has a test that aborts the real request with `page.route` and was seen
+RED first — a test for a silent failure that has never failed is worthless,
+because passing is precisely what the bug does.
+
+| | now |
+|---|---|
+| `loadScript` | THROWS. Six call sites converted; the ones that had more to do afterwards no longer reach it |
+| `loadBudget` | three states, not two. `failed` renders its own panel saying the request failed, with a retry |
+| `loadTags` | `failed` renders "tags are UNKNOWN — not none", and warns against re-applying one, because that is the write this read was causing |
+| `runOperation` | reports to a page-level surface as well as the inline one, and a failed reload is now a failure rather than a silent `await` |
+| `acceptPropagation` | counts what landed, stops at the first failure, keeps the offer holding the scenes that did not get it |
+| `runLooksFor` | goes through `loadBudget` instead of storing whatever came back |
 
 **Checked and NOT siblings**, recorded so the next audit does not re-derive
 them: `decodeCursor` returns `null` and every caller answers 400;

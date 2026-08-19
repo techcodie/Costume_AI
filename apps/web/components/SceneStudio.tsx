@@ -40,6 +40,25 @@ import { RateCardForm } from './RateCardForm';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
 
+/**
+ * A load that failed. THROWN, so a caller cannot carry on by doing nothing.
+ *
+ * `rendered` says whether the failure already put a full panel on screen. When
+ * it did, a caller that catches this must not ALSO raise a banner — two
+ * descriptions of one failure read as two failures.
+ */
+class LoadFailed extends Error {
+  readonly rendered: boolean;
+  constructor(message: string, rendered = false) {
+    super(message);
+    this.name = 'LoadFailed';
+    this.rendered = rendered;
+  }
+}
+
+/** How a read that did not complete is held, so it cannot be mistaken for data. */
+type ReadState = 'idle' | 'loaded' | 'failed';
+
 export function SceneStudio({
   initialScript, initialScenes, initialDrafts,
 }: {
@@ -70,6 +89,15 @@ export function SceneStudio({
   const [adding, setAdding] = useState<{ slug: string; body: string } | null>(null);
   const [addPreview, setAddPreview] = useState<{ displayNumber: string | null } | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  /**
+   * THE PAGE'S ERROR SURFACE, and the reason it exists.
+   *
+   * `addError` renders only inside the add-scene form. A failed APPROVE — a
+   * different button, elsewhere entirely — set it, and it had nowhere to
+   * appear: the failure was detected, recorded, and invisible. An error needs a
+   * home that is not one specific form.
+   */
+  const [notice, setNotice] = useState<string | null>(null);
   const [opBusy, setOpBusy] = useState(false);
 
   /** What Analyze would do, fetched before it can be pressed. */
@@ -93,6 +121,16 @@ export function SceneStudio({
 
   /** The wardrobe budget, and whether the rate-card form is open. */
   const [budget, setBudget] = useState<BudgetResponse | null>(null);
+  /*
+   * WHY A READ NEEDS THREE STATES AND NOT TWO.
+   *
+   * `budget === null` used to mean both "not loaded yet" and "the load
+   * failed", and the panel simply did not render for either — which on screen
+   * is indistinguishable from "this script has no wardrobe". A dropped request
+   * must not be able to produce a statement about the production.
+   */
+  const [budgetState, setBudgetState] = useState<ReadState>('idle');
+  const [tagsState, setTagsState] = useState<ReadState>('idle');
   const [ratesOpen, setRatesOpen] = useState(false);
   /** After a split, the sub-spans need looks. Cost first, then the button. */
   const [lookQuote, setLookQuote] = useState<
@@ -290,10 +328,16 @@ export function SceneStudio({
       // endpoint that can express that question.
       // The load already put a failure on screen if it failed. Carrying on to
       // `ready` would replace that with an empty page claiming success.
-      if (!await loadScript(body.scriptId)) return;
+      // Throws on failure, so `ready` below is unreachable when it fails. That
+      // is the whole point of the throw: the old boolean had to be READ.
+      await loadScript(body.scriptId);
       setDrafts(await fetch('/api/drafts').then((r) => r.json()).then((d) => d.scripts ?? []));
       setPhase('ready');
     } catch (error) {
+      // A LoadFailed has already put its own panel on screen with the server's
+      // wording. Relabelling it NETWORK here would replace a specific message
+      // with a vaguer one.
+      if (error instanceof LoadFailed) { if (!error.rendered) setNotice(error.message); return; }
       // Network-level failure. Still a state with a remedy, never a blank page.
       setFailure({
         status: 0,
@@ -343,32 +387,54 @@ export function SceneStudio({
    * A function that can fail without throwing has to say so in its return type,
    * or every caller silently assumes it succeeded.
    */
-  const loadScript = useCallback(async (scriptId: string): Promise<boolean> => {
-    const [detailResponse, listResponse] = await Promise.all([
-      fetch(`/api/scripts/${scriptId}`),
-      fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
-    ]);
+  const loadScript = useCallback(async (scriptId: string): Promise<void> => {
+    /*
+     * IT THROWS. It used to return `Promise<boolean>`, which was itself a fix
+     * for an early return that resolved — and FOUR OF ITS SIX CALLERS dropped
+     * the boolean without a word. A return type documents failure; it does not
+     * enforce handling, and TypeScript will not complain about a discarded one.
+     *
+     * A throw is enforced by control flow instead: a caller that does not
+     * handle it does not reach the line after it. See docs/parser-design.md §3.
+     */
+    let detailResponse: Response;
+    let listResponse: Response;
+    try {
+      [detailResponse, listResponse] = await Promise.all([
+        fetch(`/api/scripts/${scriptId}`),
+        fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
+      ]);
+    } catch (error) {
+      // The request never completed. Distinct from a refusal, and the message
+      // has to say so — "not found" would be a claim about the script.
+      throw new LoadFailed(
+        `This script could not be reloaded: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     if (!detailResponse.ok || !listResponse.ok) {
       const bad = detailResponse.ok ? listResponse : detailResponse;
       const body = (await bad.json().catch(() => ({}))) as {
         error?: unknown; message?: unknown;
       };
+      const message = typeof body.message === 'string'
+        ? body.message
+        : `Could not load this script (${bad.status}).`;
       setFailure({
         status: bad.status,
         code: typeof body.error === 'string' ? body.error : 'LOAD_FAILED',
-        message: typeof body.message === 'string'
-          ? body.message
-          : `Could not load this script (${bad.status}).`,
+        message,
         retryable: true,
       });
       setPhase('error');
-      return false;
+      // Thrown as well as rendered. The panel covers the case where this IS the
+      // whole operation; the throw covers every caller that had more to do
+      // afterwards and would otherwise have carried on.
+      throw new LoadFailed(message, true);
     }
     const [detail, list] = await Promise.all([detailResponse.json(), listResponse.json()]);
     setScript(detail);
     setScenes(list.scenes ?? []);
     setSelectedId(list.scenes?.[0]?.id ?? null);
-    return true;
   }, []);
 
   /**
@@ -427,17 +493,29 @@ export function SceneStudio({
       });
       const out = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setAddError(
-          typeof out.message === 'string' ? out.message
-            : typeof out.error === 'string' ? out.error
-              : `refused (${response.status})`,
-        );
+        const message = typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error
+            : `refused (${response.status})`;
+        // BOTH. The inline one is where a user working in the add form is
+        // looking; the page-level one is the only place a failed approve — a
+        // different control entirely — can appear at all.
+        setAddError(message);
+        setNotice(message);
         return false;
       }
+      /*
+       * A FAILED RELOAD IS STILL A FAILURE. The write landed; the read-back did
+       * not, so the screen and the database now disagree and the screen is the
+       * one being acted on. This used to be an unchecked `await`.
+       */
       await loadScript(script.id);
       return true;
     } catch (error) {
-      setAddError(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      setAddError(message);
+      // A LoadFailed that already rendered a full panel does not also get a
+      // banner — two descriptions of one failure read as two failures.
+      if (!(error instanceof LoadFailed && error.rendered)) setNotice(message);
       return false;
     } finally {
       setOpBusy(false);
@@ -480,8 +558,30 @@ export function SceneStudio({
   }, [script, scenes, analyseScope]);
 
   const loadBudget = useCallback(async (scriptId: string) => {
-    const body = await fetch(`/api/scripts/${scriptId}/budget`).then((r) => r.json()).catch(() => null);
-    setBudget(body !== null && typeof body?.budget === 'object' ? body : null);
+    /*
+     * A FAILED FETCH IS NOT A FINDING ABOUT THE RATE CARD.
+     *
+     * This used to be `.catch(() => null)` into `setBudget(null)`, and null is
+     * also "no data yet" — so the panel vanished, which on screen says "this
+     * script has no wardrobe". CANNOT ESTIMATE is a state this codebase chose
+     * deliberately over rendering zero, three separate times; nothing on the
+     * page can be believed if a dropped request can reach any of its states.
+     */
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/budget`);
+      if (!response.ok) { setBudgetState('failed'); setBudget(null); return; }
+      const body = await response.json() as unknown;
+      if (typeof (body as { budget?: unknown }).budget !== 'object') {
+        setBudgetState('failed');
+        setBudget(null);
+        return;
+      }
+      setBudget(body as BudgetResponse);
+      setBudgetState('loaded');
+    } catch {
+      setBudgetState('failed');
+      setBudget(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -548,11 +648,14 @@ export function SceneStudio({
         return;
       }
       setLookQuote(null);
-      setBudget(await fetch(`/api/scripts/${script.id}/budget`).then((r) => r.json()));
+      // Through loadBudget, which knows the difference between "no budget" and
+      // "the budget did not load". This used to store whatever came back,
+      // including an error body, as if it were a budget.
+      await loadBudget(script.id);
     } finally {
       setOpBusy(false);
     }
-  }, [script]);
+  }, [script, loadBudget]);
 
   const analyse = useCallback(async (scope: 'missing' | 'all' | 'scene', sceneKey?: string) => {
     if (script === null) return;
@@ -581,7 +684,14 @@ export function SceneStudio({
 
   /** Switching drafts. The old one is not touched — it is still there to return to. */
   const pickDraft = useCallback((scriptId: string) => {
-    void loadScript(scriptId).then((loaded) => { if (loaded) setPhase('ready'); });
+    // `ready` is set only on the success path; a throw skips it, and the
+    // failure panel loadScript raised is what remains on screen.
+    void loadScript(scriptId)
+      .then(() => { setPhase('ready'); })
+      .catch((error: unknown) => {
+        if (error instanceof LoadFailed && error.rendered) return;
+        setNotice(error instanceof Error ? error.message : String(error));
+      });
   }, [loadScript]);
 
   /** The vocabulary. Fetched once — it is data and it does not change per script. */
@@ -593,12 +703,25 @@ export function SceneStudio({
   }, []);
 
   const loadTags = useCallback(async (scriptId: string) => {
-    const response = await fetch(`/api/scripts/${scriptId}/tags`);
-    if (!response.ok) return;
-    const body = await response.json().catch(() => ({ tags: [] }));
-    const next: Record<string, SceneTag[]> = {};
-    for (const row of body.tags ?? []) next[row.sceneId] = row.tags;
-    setTagsByScene(next);
+    /*
+     * AN UNREAD TAG LIST IS NOT AN EMPTY ONE.
+     *
+     * This returned void on `!ok`, leaving the previous map in place — usually
+     * empty — so a scene that IS tagged rendered as untagged. The user then
+     * applies the tag again and the append-only log gains a duplicate. A failed
+     * READ causing a WRITE is the worst version of this shape.
+     */
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/tags`);
+      if (!response.ok) { setTagsState('failed'); return; }
+      const body = await response.json() as { tags?: { sceneId: string; tags: SceneTag[] }[] };
+      const next: Record<string, SceneTag[]> = {};
+      for (const row of body.tags ?? []) next[row.sceneId] = row.tags;
+      setTagsByScene(next);
+      setTagsState('loaded');
+    } catch {
+      setTagsState('failed');
+    }
   }, []);
 
   useEffect(() => {
@@ -649,14 +772,38 @@ export function SceneStudio({
     if (script === null || tagOffer === null) return;
     setTagBusy(true);
     try {
+      /*
+       * COUNT WHAT LANDED. This awaited `runOperation` once per scene, DISCARDED
+       * every result, and then cleared the offer as though all of them had been
+       * written. Seven offered, three written, offer gone, and nothing on screen
+       * distinguishes that from success.
+       *
+       * It stops at the first failure rather than pressing on: the failures in
+       * a propagation are overwhelmingly one cause — a refused operation, a
+       * dropped connection — so continuing would produce N copies of one message
+       * and N more chances to half-apply.
+       */
+      let applied = 0;
       for (const sceneId of tagOffer.sceneIds) {
-        await runOperation({
+        const ok = await runOperation({
           kind: 'tag', category: tagOffer.category, text: tagOffer.text,
           sceneId, propagated: true,
         });
+        if (!ok) break;
+        applied += 1;
       }
       await loadTags(script.id);
-      setTagOffer(null);
+      if (applied === tagOffer.sceneIds.length) {
+        setTagOffer(null);
+      } else {
+        // The offer STAYS, holding the scenes that did not get it, so the
+        // remedy is to press it again rather than to work out what happened.
+        setTagOffer({ ...tagOffer, sceneIds: tagOffer.sceneIds.slice(applied) });
+        setNotice(
+          `Tagged ${applied} of ${tagOffer.sceneIds.length} scenes. `
+          + `${tagOffer.sceneIds.length - applied} were not tagged and are still offered.`,
+        );
+      }
     } finally {
       setTagBusy(false);
     }
@@ -751,6 +898,26 @@ export function SceneStudio({
         </section>
       ) : null}
 
+      {/*
+        THE PAGE'S ERROR SURFACE. Above everything, outside every panel and
+        every form, and dismissible — because the failure it reports is often
+        about a control that is nowhere near it.
+      */}
+      {notice !== null ? (
+        <div className="page-error" role="alert" data-testid="page-error">
+          <span className="page-error__mark" aria-hidden="true">⚠</span>
+          <p>{notice}</p>
+          <button
+            type="button"
+            className="page-error__dismiss"
+            data-testid="page-error-dismiss"
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
       {phase === 'error' && failure !== null ? (
         <ParseErrorPanel
           failure={failure}
@@ -787,10 +954,21 @@ export function SceneStudio({
               parserVersion={script.parserVersion}
               currentParserVersion={script.currentParserVersion}
               onReparsed={() => {
-                void loadScript(script.id).then(async () => {
-                  setDrafts(await fetch('/api/drafts').then((r) => r.json())
-                    .then((d) => d.scripts ?? []));
-                });
+                // A re-parse that succeeded and then failed to reload leaves the
+                // OLD breakdown on screen under a banner saying it was replaced.
+                // Silence there is the most misleading of the six.
+                void loadScript(script.id)
+                  .then(async () => {
+                    setDrafts(await fetch('/api/drafts').then((r) => r.json())
+                      .then((d) => d.scripts ?? []));
+                  })
+                  .catch((error: unknown) => {
+                    if (error instanceof LoadFailed && error.rendered) return;
+                    setNotice(
+                      'The re-parse finished, but the new breakdown could not be loaded. '
+                      + 'What is shown below is the PREVIOUS parse. Reload the page.',
+                    );
+                  });
               }}
             />
           ) : null}
@@ -1001,8 +1179,34 @@ export function SceneStudio({
             })}
           />
 
-          {/* THE WARDROBE. Read-only, and it says so on its own header. */}
-          {budget !== null ? (
+          {/*
+            THE WARDROBE. Read-only, and it says so on its own header.
+
+            THREE STATES. `failed` is not `null`: a panel that simply vanishes
+            says "this script has no wardrobe", which is a claim, and a dropped
+            request must not be able to make one.
+          */}
+          {budgetState === 'failed' ? (
+            <section className="panel panel--error" data-testid="budget-unavailable">
+              <div className="panel__eyebrow">WARDROBE</div>
+              <h2 className="panel__headline">The wardrobe could not be loaded</h2>
+              <p className="panel__detail">
+                This is a failed request, not a finding about the production. Nothing here is
+                cached or guessed — reload the page. If it keeps failing, the API is not
+                reachable from this browser.
+              </p>
+              <button
+                type="button"
+                className="button button--ghost"
+                data-testid="budget-retry"
+                onClick={() => { if (script !== null) void loadBudget(script.id); }}
+              >
+                Try again
+              </button>
+            </section>
+          ) : null}
+
+          {budgetState === 'loaded' && budget !== null ? (
             <BudgetPanel
               data={budget}
               busy={opBusy}
@@ -1040,6 +1244,19 @@ export function SceneStudio({
                 onSelectText={setSelection}
                 tagBar={(
                   <>
+                    {/*
+                      AN UNREAD TAG LIST IS NOT AN EMPTY ONE. Without this, a
+                      scene that IS tagged renders as untagged, the user applies
+                      the tag again, and the append-only log gains a duplicate —
+                      a failed READ producing a WRITE.
+                    */}
+                    {tagsState === 'failed' ? (
+                      <p className="tags-unavailable" role="alert" data-testid="tags-unavailable">
+                        Tags could not be loaded, so this scene&apos;s tags are UNKNOWN — not
+                        none. Do not re-apply one from here: it would be recorded twice.
+                        Reload the page.
+                      </p>
+                    ) : null}
                     <TagBar
                       selection={selection}
                       categories={categories}

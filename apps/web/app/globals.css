@@ -1288,3 +1288,27 @@ html, body {
 /* A column waiting for a person, styled so it does not read as a value. */
 .summary__unset { color: var(--ink-tertiary); font-style: italic; }
 .summary__note { font-size: var(--size-meta); color: var(--ink-tertiary); margin-top: var(--space-md); }
+
+/* ── the page's error surface ───────────────────────────────────────────────
+   Outside every panel and every form on purpose: the failure it reports is
+   usually about a control nowhere near it. Additive; no token redefined. */
+.page-error {
+  display: flex; align-items: flex-start; gap: var(--space-md);
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border: 1px solid rgba(143, 53, 32, .28); border-left: 3px solid var(--warn-ink);
+  border-radius: var(--radius);
+}
+.page-error p { margin: 0; flex: 1; }
+.page-error__mark { font-size: var(--size-title); line-height: 1; }
+.page-error__dismiss {
+  background: none; border: none; cursor: pointer; padding: 0;
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--warn-ink); text-decoration: underline;
+}
+.tags-unavailable {
+  margin: 0 0 var(--space-md); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+  font-size: var(--size-meta);
+}
