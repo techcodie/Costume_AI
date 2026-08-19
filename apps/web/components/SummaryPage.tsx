@@ -267,6 +267,41 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
               The set is from the slugline. The shooting location is a production decision and
               is not in the script — nothing here guesses one.
             </p>
+
+            {/*
+              PER SCENE. A 1st AD schedules from this, not from the total — and
+              it was computed, returned by the API, and absent from the client
+              type, so nothing could render it. See docs/reachability.md.
+            */}
+            <details className="summary__scenes" data-testid="shoot-per-scene">
+              <summary>Every scene, longest first</summary>
+              <table className="summary__places">
+                <thead>
+                  <tr><th>Scene</th><th>Eighths</th><th>Days</th><th></th></tr>
+                </thead>
+                <tbody>
+                  {[...s.shootTime.scenes]
+                    .sort((a, b) => (b.days ?? -1) - (a.days ?? -1))
+                    .map((scene) => (
+                      <tr
+                        key={scene.key}
+                        data-testid="shoot-scene-row"
+                        data-unreliable={scene.unreliable ? 'true' : 'false'}
+                      >
+                        <td>{scene.slug}</td>
+                        <td>
+                          {scene.eighths === null ? '—' : `${scene.eighths}/8`}
+                          {scene.eighthsSource === null ? '' : ` ${scene.eighthsSource}`}
+                        </td>
+                        <td>{scene.days ?? '—'}</td>
+                        {/* The reason travels with the absence or the flag,
+                            never a bare dash. */}
+                        <td className="summary__unset">{scene.reason ?? ''}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </details>
           </>
         )}
       </div>

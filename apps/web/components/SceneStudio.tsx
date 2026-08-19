@@ -34,6 +34,7 @@ import { ProfileStrip, WarningStrip } from './ProfileStrip';
 import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
 import { PropagationOffer, TagBar } from './TagBar';
+import { SpendMeter } from './SpendMeter';
 import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
 
@@ -1144,6 +1145,9 @@ export function SceneStudio({
             is what the costume workspace reads, and that is where the user now
             has something to do.
           */}
+          {/* What has been spent, beside the button that spends. */}
+          <SpendMeter />
+
           <AnalyzeBar
             estimate={estimate}
             scope={analyseScope}

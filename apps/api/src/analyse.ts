@@ -242,6 +242,15 @@ export async function analyseScript(
     maxCostUsd?: number;
     /** Required when scope is 'scene'. The breakdown key to regenerate. */
     sceneKey?: string;
+    /**
+     * Called once with what the provider actually billed, on a connection
+     * OUTSIDE this transaction. See spend/usage.ts — a receipt that rolls back
+     * with the work is no receipt at all, and this run has already lost $0.0168
+     * that way.
+     */
+    onSpend?: (usage: {
+      inputTokens: number; outputTokens: number; costUsd: number | null;
+    }) => Promise<void>;
   },
 ): Promise<AnalysisJob> {
   const [script] = await tx<{ parser_version: string }[]>`
@@ -409,6 +418,18 @@ export async function analyseScript(
       )`;
     written += 1;
     job.scenesDone = written;
+  }
+
+  /*
+   * THE RECEIPT, before the job is marked done and regardless of what happens
+   * to this transaction afterwards. The money is already gone by this line.
+   */
+  if (input.onSpend !== undefined) {
+    await input.onSpend({
+      inputTokens: result.usage.inputTokens,
+      outputTokens: result.usage.outputTokens,
+      costUsd: result.costUsd,
+    });
   }
 
   job.costUsd = result.costUsd;

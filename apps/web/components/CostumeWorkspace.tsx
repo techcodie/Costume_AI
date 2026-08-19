@@ -50,6 +50,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { BudgetPanel } from './BudgetPanel';
 import { RateCardForm } from './RateCardForm';
+import { SpendMeter } from './SpendMeter';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
@@ -207,6 +208,9 @@ export function CostumeWorkspace({ scriptId }: {
           </button>
         </div>
       ) : null}
+
+      {/* Looks are the other place money leaves. Same meter, same figure. */}
+      <SpendMeter />
 
       {budgetState === 'failed' ? (
         <section className="panel panel--error" data-testid="budget-unavailable">

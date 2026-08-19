@@ -17,6 +17,7 @@ import {
   type Membership,
   type OrgTx,
 } from './org-context.js';
+import { recordUsage, type UsageRecord } from './spend/usage.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import {
@@ -130,6 +131,16 @@ export type OrgHandler = (args: {
    * should come first.
    */
   bytesUnreadable?: boolean | undefined;
+  /**
+   * RECORD MONEY SPENT. Writes on its OWN connection, outside `tx`.
+   *
+   * That is the entire point: §4 — a write that fails after the model ran has
+   * already spent the money, and it has happened here. A receipt inside the
+   * caller's transaction rolls back with it and reproduces the bug it exists
+   * to catch. The pool is not reachable from route code by design, so this is
+   * injected the same way `bytes` is.
+   */
+  recordUsage: (record: Omit<UsageRecord, 'orgId'>) => Promise<void>;
 }) => Promise<unknown>;
 
 /**
@@ -291,6 +302,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
           handler({
             tx, membership, request, reply: deferred,
             bytes: preloaded, bytesUnreadable: unreadable,
+            // Bound to the POOL, not to `tx` — a receipt must survive the
+            // rollback of the work it paid for.
+            recordUsage: (record) => recordUsage(sql, { ...record, orgId: membership.orgId }),
           }));
 
         // COMMITTED. Only now may the client learn anything, because only now

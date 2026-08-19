@@ -1323,3 +1323,33 @@ html, body {
 }
 .workspace-link:hover { color: var(--ink); border-color: var(--ink); }
 .workspace { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+/* ── spend to date ──────────────────────────────────────────────────────────
+   Beside the buttons that spend, not on a settings page: the moment the figure
+   is worth knowing is the moment before pressing. */
+.spend {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-md);
+  margin: var(--space-lg) 0 var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-tertiary);
+}
+.spend__label { letter-spacing: .7px; text-transform: uppercase; }
+.spend__total { color: var(--ink); font-weight: 700; font-size: var(--size-body); }
+.spend__breakdown { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.spend__unknown {
+  flex-basis: 100%; color: var(--warn-ink); background: var(--warn-bg);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+  padding: var(--space-sm) var(--space-md);
+}
+.spend--failed { color: var(--warn-ink); }
+
+/* The re-parse preview. Inside the banner, before the button that destroys. */
+.stale-banner__preview {
+  margin-top: var(--space-md); padding: var(--space-md) var(--space-lg);
+  background: var(--inset); border-radius: var(--radius);
+  font-size: var(--size-meta);
+}
+.stale-banner__preview ul { margin: var(--space-sm) 0 0; padding-left: var(--space-xl); }
+.stale-banner__preview li { margin: 2px 0; }
+.stale-banner__warn { color: var(--warn-ink); font-weight: 600; }
+.stale-banner__note { margin-top: var(--space-sm); color: var(--ink-tertiary); }

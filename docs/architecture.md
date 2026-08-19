@@ -20,6 +20,24 @@
 
 ---
 
+> **A STANDING BIAS TO CHECK FOR: we are better at recording than at showing.**
+>
+> Found by audit rather than by anyone noticing — `docs/reachability.md`, August
+> 2026. Of the eight capabilities a user could not reach, **five were read-backs
+> of things the system already records**: what has been spent, shoot time per
+> scene, character aliases, the diff a re-parse would make. The data was there,
+> correct, and unreachable.
+>
+> This is the predictable outcome of building data-first, and it is not a
+> failure of any one feature — the shoot-time work of the same week returned a
+> per-scene array the client type did not carry, so the feature was named
+> per-scene and shipped as totals.
+>
+> **The check: a feature is not done when the API returns it.** When a capability
+> lands, name the screen a user reaches it from, and if there isn't one, say so
+> in the same breath.
+
+
 ## 0. The one thing to get right first
 
 Everything in this product is downstream of the scene list. If the parser drops a scene, every costume brief, every budget line, and every continuity check inherits that error, and the user loses trust permanently — a costume director who finds one missing scene will go back to printing the PDF.

@@ -2404,6 +2404,46 @@ looks like every other line item.
 Where a model returns an identifier, reconcile it against the parser's set and
 drop what does not match — counting the drops, never silently.
 
+### AN IMAGE CANNOT DECLINE TO ASSERT
+
+The rule above — a model may describe what the parser found, not create it —
+holds because prose can be vague. **A rendered image cannot be.**
+
+Prose can say *a shirt*. A rendered shirt has a colour, a neckline, a fabric,
+a cut and a hem whether or not the script named any of them. Measured on the
+first twenty-image spike: a garment entry naming a t-shirt with no colour came
+back **purple**; an entry naming underwear with no material came back **red
+satin with lace**. Neither attribute exists anywhere in the source.
+
+**This is not a prompt defect and cannot be fixed by prompting**, because the
+medium requires the commitment. There is no image of an unspecified colour. A
+model instructed to leave colour unstated will still emit pixels, and those
+pixels will be some colour, and a costume department will read it as the answer.
+
+**Every guard this project has built for "unspecified is not zero" has to be
+rethought for a medium where unspecified is UNRENDERABLE.** `mood_declined`,
+CANNOT ESTIMATE, `eighths: null`, UNKNOWN page counts — all of them work by
+withholding. Withholding is not available here. The picture is drawn or it is
+not, and if it is drawn it has committed.
+
+**And an image is more assertive than the prose that produced it**, which
+inverts the usual risk. A costume brief saying "a t-shirt" is read as a
+placeholder; a photograph of a purple t-shirt is read as a decision. The
+failure is the same one as the prototype's `Projects 12` — a confident value
+where the truth is UNKNOWN — and it is materially harder to argue with, because
+it does not look like a claim. It looks like a photograph.
+
+**THE PROPOSED ANSWER, which is Ritik's and is not yet built:** the generated
+image is a **SILHOUETTE reference, not a colour reference**. Shape, cut, length,
+layering — the properties a script's wardrobe line actually constrains. Colour,
+fabric and finish come from the palette and swatch tools in the original spec,
+where a person picks them. Costume departments already keep those as two
+separate boards, so this is not a workaround invented for a model's limitation;
+it is the division the discipline already uses.
+
+**Whether it survives contact with the pipeline is a measurement, not an
+argument** — see the second spike below.
+
 ### A rule that looks like it detects change but detects DESCRIPTION VARIANCE
 
 Named because it will recur, and because it is invisible in every way a rule

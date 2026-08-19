@@ -16,6 +16,8 @@ import type { OrgTx } from '../org-context.js';
 import { isParseError, mapParseError } from '../parse-errors.js';
 import { insertScenes, parseAndPersist } from '../persist.js';
 import { historyFor } from '../history/history.js';
+import { spendFor } from '../spend/usage.js';
+import { previewReparse } from '../reparse-preview.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
@@ -458,6 +460,73 @@ export function registerScripts(
       })),
     };
   }));
+
+  /**
+   * GET /v1/scripts/:id/reparse/preview — what a re-parse WOULD do.
+   *
+   * The most destructive action in the product was the only one with no
+   * preview. Shares `matchScenes` with the real thing, so the two cannot
+   * disagree, and writes nothing.
+   *
+   * Same `preloadBytes` as the re-parse itself: the stored file is fetched
+   * before the transaction opens, because parsing needs the bytes and an S3
+   * read must not hold a pooled connection.
+   */
+  app.get('/v1/scripts/:id/reparse/preview', orgRoute(async ({
+    tx, request, reply, bytes, bytesUnreadable,
+  }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ storage_key: string | null }[]>`
+      select storage_key from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    if (script.storage_key === null || script.storage_key === '') {
+      return reply.code(409).send({
+        error: 'this script has no stored file',
+        detail: 'It was created before the file was retained, so there is nothing to re-read.',
+      });
+    }
+    if (bytesUnreadable === true) {
+      return reply.code(409).send({
+        error: 'the stored file is not readable',
+        detail: 'The object is missing from storage. Upload the script again.',
+      });
+    }
+    if (bytes === undefined) throw new Error('bytes were not preloaded for a re-parse preview');
+
+    try {
+      const preview = await previewReparse(tx, { scriptId, bytes });
+      if (preview === null) return reply.code(404).send({ error: 'script not found' });
+      return preview;
+    } catch (error) {
+      // A file that no longer parses is exactly what a preview should surface,
+      // and it is the strongest possible reason not to press the button.
+      if (isParseError(error)) throw new ParseFailure(error);
+      throw error;
+    }
+  }, {
+    preloadBytes: {
+      key: async ({ tx, request }) => {
+        const scriptId = (request.params as { id: string }).id;
+        if (!UUID.test(scriptId)) return null;
+        const rows = await tx<{ storage_key: string | null }[]>`
+          select storage_key from scripts where id = ${scriptId}::uuid`;
+        return rows[0]?.storage_key ?? null;
+      },
+    },
+  }));
+
+  /**
+   * GET /v1/spend — WHAT THIS ORGANISATION HAS ACTUALLY SPENT.
+   *
+   * Org-scoped rather than script-scoped: money is spent by an account, and
+   * "what has this cost me" is not a question about one screenplay.
+   *
+   * Until this existed the only record of any charge was a JSONL file on one
+   * developer's machine. A user saw an estimate before every run and could
+   * never see a total.
+   */
+  app.get('/v1/spend', orgRoute(async ({ tx }) => spendFor(tx)));
 
   /**
    * GET /v1/scripts/:id/history — what has been done to this breakdown.
@@ -1092,7 +1161,9 @@ export function registerScripts(
     };
   }));
 
-  app.post('/v1/scripts/:id/looks', orgRoute(async ({ tx, membership, request, reply }) => {
+  app.post('/v1/scripts/:id/looks', orgRoute(async ({
+    tx, membership, request, reply, recordUsage,
+  }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
     const [script] = await tx<{ id: string }[]>`
@@ -1117,6 +1188,19 @@ export function registerScripts(
       const run = await runLooks(tx, {
         orgId: membership.orgId, scriptId, model,
         ...(only === undefined ? {} : { only }),
+      });
+      /*
+       * RECORDED EVEN THOUGH runLooks ALSO WRITES cost_usd ON EACH ROW.
+       *
+       * Not duplication — the two answer different questions. The rows say what
+       * each costume's outfit cost; this says what left the account, and it
+       * survives a rollback that would take the rows with it.
+       */
+      await recordUsage({
+        kind: 'look',
+        inputTokens: run.inputTokens ?? null,
+        outputTokens: run.outputTokens ?? null,
+        costUsd: run.costUsd,
       });
       return reply.code(202).send({ run });
     } catch (error) {
@@ -1362,7 +1446,7 @@ export function registerScripts(
    * the response returns when the work is done. GET polls for a client that
    * disconnects. BullMQ when concurrency is real, not before.
    */
-  app.post('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply }) => {
+  app.post('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply, recordUsage }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
 
@@ -1392,6 +1476,8 @@ export function registerScripts(
       const job = await analyseScript(tx, {
         orgId: (request.headers['x-org-id'] as string), scriptId, providerName, scope,
         ...(q.scene === undefined ? {} : { sceneKey: q.scene }),
+        // The receipt, on its own connection. See spend/usage.ts.
+        onSpend: (usage) => recordUsage({ kind: 'analysis', ...usage }),
       });
       return reply.code(202).send({ job });
     } catch (error) {

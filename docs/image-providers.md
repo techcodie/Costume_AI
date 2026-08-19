@@ -278,3 +278,81 @@ invented, or a garment entry a person has confirmed before anything is drawn.
 
 Images and contact sheets: `.local/garment-spike/` (gitignored — the prompts are
 screenplay-derived). Per-garment results with token counts: `results.json`.
+
+
+---
+
+# Spike 2 — does shape-only survive contact? Run 2026-08-20
+
+**12 images, $0.6399.** Six garments from the first spike — two structured, one
+soft and draped, one workwear, one accessory, and one whose entry **specifies a
+print** — each rendered two ways:
+
+- **A · neutral photograph.** The same product shot, in undyed natural calico,
+  no dye, no print, no metallic finish. Realistic drape, no colour claim.
+- **B · technical flat.** The black-and-white CAD line drawing a wardrobe
+  department already uses for construction. Asserts nothing about cloth *by
+  construction*, not by instruction.
+
+## The answer: the proposal is right about the board and wrong about the rule
+
+**Neither treatment is washed out.** That was the risk and it did not
+materialise — the neutral calico renders are genuinely usable shape references
+with full drape and legible construction, and the technical flats are clean
+industry-standard artefacts. **Usability is not the problem.**
+
+**The problem is that both LOSE information the entry actually gave.**
+
+Of the twenty garment entries in spike 1, **9 of 20 state a colour, material or
+pattern** — "dark burgundy blazer", "black leather belt", "aloha shirt in a bold
+print", "grey or charcoal knit sweater". That text is **script-derived. It is
+not invention.** A neutral render throws it away.
+
+In the six tested, four specified colour or material, and treatment A discarded
+it in all four: the leather jacket lost its leather, the black belt lost black
+and leather, the bold-print shirt came back plain.
+
+**So the distinction that matters is not colour versus shape. It is SPECIFIED
+versus UNSPECIFIED** — which is the distinction this codebase already draws
+everywhere else, and the rule should be the same one: render what the entry
+states, and mark what it does not.
+
+## And the technical flat is worse, not better
+
+It was the strongest candidate going in — the industry's own answer, older than
+generative models. Measured, it has two faults:
+
+1. **It drifts to a category archetype.** The gathered midi skirt came back as a
+   denim A-line mini. The plain carpenter trousers came back as cargo trousers
+   with six pockets. The flats are drawings of *the category*, not of the item.
+2. **It moves invention from colour to CONSTRUCTION** — inventing pockets,
+   topstitching and seam lines the entry never mentioned. That is worse for this
+   purpose: construction is precisely what a shape reference is supposed to be
+   authoritative about, so the invention lands exactly where it does most harm.
+
+One point in its favour, and it is a real one: asked for a garment whose entry
+specified a bold print, the flat **kept the print as line art** — shape and the
+specified pattern, with no colour claim. That is the only output across both
+spikes that held specified information without asserting unspecified
+information.
+
+## What this changes about the proposal
+
+**Keep:** colour, fabric and finish belong on a palette and swatch board where a
+person picks them. Costume departments already separate those boards and the
+division is sound.
+
+**Change:** "the image is a silhouette reference" is too blunt a rule, because
+it discards script-derived colour in nearly half of all entries. The rule that
+survives is:
+
+> Render every attribute the entry STATES. Render nothing it does not. Where an
+> attribute is unstated and the medium demands one, the image must SAY that the
+> attribute was chosen by the renderer and not by the script.
+
+The last clause is the unsolved part and it is a UI problem rather than a
+prompting one — a caption, a swatch marked "not specified", a per-attribute
+provenance line. It cannot be prompted away, because the medium requires the
+commitment.
+
+Images: `.local/garment-spike/silhouette/`, sheets `sil-1.png`, `sil-2.png`.

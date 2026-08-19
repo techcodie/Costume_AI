@@ -130,6 +130,50 @@ const history = async () => {
   };
 };
 
+describe('a re-parse says what it would do, before it does it', () => {
+  it('previews the diff and writes nothing', async () => {
+    const before = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/history`, headers: auth(),
+    });
+    const entriesBefore = (before.json() as { entries: unknown[] }).entries.length;
+
+    const preview = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/reparse/preview`, headers: auth(),
+    });
+    expect(preview.statusCode, preview.body).toBe(200);
+    const body = preview.json() as {
+      sceneCountNow: number; sceneCountAfter: number;
+      parserVersionNow: string; parserVersionAfter: string;
+      matched: { byFingerprint: number; unmatched: number };
+      dropped: number;
+      attached: { operations: number; analyses: number; tags: number; looks: number };
+      analysesLosingTheirScene: number;
+      writes: string;
+    };
+
+    expect(body.sceneCountAfter).toBeGreaterThan(0);
+    expect(body.parserVersionAfter).toBeTruthy();
+    // Re-parsing the SAME bytes with the SAME parser must match everything by
+    // fingerprint and drop nothing — if this ever says otherwise, the preview
+    // and the matcher have come apart.
+    expect(body.matched.byFingerprint).toBe(body.sceneCountAfter);
+    expect(body.dropped).toBe(0);
+    expect(body.analysesLosingTheirScene).toBe(0);
+
+    // WHAT ELSE IS ATTACHED, which is the thing the real re-parse reported
+    // nothing about while deleting 500 analyses.
+    expect(body.attached.operations).toBeGreaterThanOrEqual(0);
+    expect(body.writes).toBe('nothing');
+
+    // AND IT WROTE NOTHING. The history is the sensitive record — a preview
+    // that appended a parse event would be a preview that happened.
+    const after = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/history`, headers: auth(),
+    });
+    expect((after.json() as { entries: unknown[] }).entries).toHaveLength(entriesBefore);
+  });
+});
+
 describe('a breakdown records what was done to it', () => {
   it('the first parse is an entry, with nothing before it', async () => {
     const { entries, model, parseHistoryComplete } = await history();

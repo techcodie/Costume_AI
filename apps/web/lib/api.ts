@@ -494,6 +494,18 @@ export interface SuspectedAlias {
 export interface ShootTimeReport {
   eighthsPerDay: number | null;
   pagesPerDay: number | null;
+  /**
+   * PER SCENE — days, source and the Music flag with its reason.
+   *
+   * The API has returned this since the feature was built and the client type
+   * did not carry it, so nothing could render it: a feature named "shoot time
+   * per scene" delivering only totals. See docs/reachability.md.
+   */
+  scenes: {
+    key: string; slug: string;
+    eighths: number | null; eighthsSource: string | null;
+    days: number | null; unreliable: boolean; reason: string | null;
+  }[];
   totals: {
     days: number | null; flaggedDays: number | null;
     unestimated: number; flagged: number;
