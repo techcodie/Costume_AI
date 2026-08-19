@@ -1,0 +1,198 @@
+# Image generation providers — research, August 2026
+
+**Nothing here is built.** This is the provider decision for the costume-image
+feature, with current numbers rather than priors. Prices verified against
+official pricing pages on **2026-08-20**; blog aggregators disagreed with the
+official pages on several points and were not used.
+
+> **The cost per click is the design constraint**, exactly as it was for the
+> mood eval. The founder asked for a per-costume button specifically to control
+> it, so a price that only works at one image per costume is a different feature
+> from one that survives three attempts.
+
+---
+
+## 1. The finding that changes the shortlist
+
+**Two of the obvious candidates are disqualified before price is considered,
+and one of them is disqualified by its own terms.**
+
+### Black Forest Labs (FLUX) — RULED OUT on data use
+
+The FLUX API Service Terms state that
+
+> "the Company may use Inputs and Outputs to train and improve its artificial
+> intelligence models."
+
+and the terms **do not explicitly grant output ownership or commercial use** at
+all. For this product the *input* is the problem, not the output: a costume
+brief is derived from a client screenplay held under NDA, so the prompt itself
+carries material we are contractually forbidden to disclose. A provider that
+reserves the right to train on prompts cannot receive them.
+
+This is the same rule as `packages/screenplay-parser/test/real/` — NDA material
+does not leave, and a prompt is a way out that has no file path.
+
+### Imagen 4 — GONE. Shut down 2026-08-17, three days ago
+
+Google's pricing page lists Imagen 4 Fast / Standard / Ultra at
+**$0.02 / $0.04 / $0.06** per image and marks them **deprecated, shut down
+17 August 2026**. Any recommendation naming Imagen 4 is out of date. It has been
+replaced by the Gemini image models below.
+
+---
+
+## 2. Current per-image cost — the viable options
+
+| provider / model | per image | notes |
+|---|---|---|
+| **Gemini 3.1 Flash Lite Image** (Nano Banana 2 Lite) | **$0.0336** at 1K | cheapest credible option. **$0.0168** in batch |
+| **Gemini 2.5 Flash Image** (Nano Banana) | **$0.039** | $0.0195 batch |
+| **Gemini 3.1 Flash Image** (Nano Banana 2) | **$0.045** 0.5K · **$0.067** 1K · **$0.101** 2K · **$0.151** 4K | resolution is a price axis, not a flag |
+| **Gemini 3 Pro Image** (Nano Banana Pro) | **$0.134** 1K/2K · **$0.24** 4K | $0.067 / $0.12 batch |
+| **OpenAI gpt-image-2** | **$0.005–0.006** low · **$0.041–0.053** medium · **$0.165–0.211** high | token-billed, not per-image — see below |
+| **OpenAI gpt-image-1-mini** | ~**$0.005** | legacy per-image pricing |
+| FLUX.2 [pro] | $0.03 first megapixel, +$0.015/extra MP | **ruled out above regardless** |
+
+**OpenAI bills images as output TOKENS, not per image**, which matters for
+budgeting: gpt-image-2 emits 272 tokens at 1024×1024 low, 1056 medium, **4160
+high**. The per-image figures above are that token count times $30/1M. A
+resolution change is a ~15× cost change on the same button.
+
+### What a per-costume button actually costs
+
+Taking the real script measured earlier — 84 scenes, and the wardrobe on it
+derives to tens of costumes:
+
+| | 30 costumes, 1 image each | 30 costumes, 3 attempts each |
+|---|---|---|
+| Gemini 3.1 Flash Lite | **$1.01** | **$3.02** |
+| Gemini 3.1 Flash Image, 1K | **$2.01** | **$6.03** |
+| gpt-image-2 medium | **$1.23–1.59** | **$3.69–4.77** |
+| Gemini 3 Pro Image, 2K | **$4.02** | **$12.06** |
+| gpt-image-2 high | **$4.95–6.33** | **$14.85–18.99** |
+
+For scale: the entire mood + costume-brief analysis of both scripts cost
+**$0.0298**. **Images are two orders of magnitude more expensive than every
+model call this product currently makes**, which is why the per-costume button
+is the right shape and why a "generate all" button would need the same ceiling
+treatment `assertUnderCeiling` got.
+
+---
+
+## 3. Flat, product-only garment images — the honest answer
+
+**This is the constraint most likely to decide the feature, and the tooling
+that advertises it does not do what we need.**
+
+Every "ghost mannequin" product on the market — Photoroom, Pokecut, wearview,
+Photta — is **image-to-image**. It takes a photograph of a real garment, on a
+model or a mannequin, and removes the wearer. **We have no photograph.** Our
+input is a text brief derived from a screenplay. None of that tooling applies.
+
+For text-to-image, the lever is whether a model can be told *not* to include a
+wearer, and the APIs split cleanly:
+
+| | negative prompt |
+|---|---|
+| Gemini / Nano Banana | **none.** No `negativePrompt`, no seed, no cfg_scale, no sampler. Google's documented position is that the model should read natural language, and their guidance is to describe the intended scene positively rather than list exclusions |
+| OpenAI gpt-image | **none.** Same generation family, same absence |
+| Stable Diffusion / FLUX | `negative_prompt`, from classifier-free guidance — the only family where "no person, no mannequin" is a parameter rather than a hope |
+
+So the one family that supports the constraint mechanically is the family ruled
+out on NDA grounds.
+
+**What this means, stated plainly: this needs a spike before it needs a
+provider.** The question "does a flat garment-only render come back reliably
+from a positive-only prompt" is answerable for about **$2** — twenty prompts
+against Gemini 3.1 Flash Lite at $0.0336 — and no amount of further reading
+answers it. Reliability here is not a documented property; it is a measurement,
+and it is cheap.
+
+**What I would measure:** N garment briefs × one prompt formulation, scored on
+a single binary — *is there a person, mannequin or torso in the frame*. That is
+the same shape as the mood eval, and for the same reason: a rate, from draws,
+rather than an impression from three good-looking examples.
+
+---
+
+## 4. Resolution and aspect — his stated reason for avoiding models
+
+| | sizes | limits |
+|---|---|---|
+| **OpenAI gpt-image-2** | 1024×1024, 1536×1024, 1024×1536, plus 2K and 4K variants | max edge **3840px**, dimensions in multiples of 16, aspect ratio **≤ 3:1**, total pixels between 655,360 and 8,294,400 |
+| **Gemini 3.1 Flash Image** | 0.5K / 1K / 2K / 4K | resolution is a **billed tier**: 1K $0.067 → 4K $0.151 |
+| **Gemini 3 Pro Image** | 1K / 2K / 4K | 4K is $0.24 |
+
+**4K is available from both viable providers**, at roughly 2.3× the 1K price on
+Gemini and ~4× on OpenAI's high tier. If zoom is the reason for wanting no
+model in frame, the resolution is there — the cost of it is the decision, not
+the availability.
+
+---
+
+## 5. Charges for a failed or refused generation
+
+| | |
+|---|---|
+| **Google Gemini** | documented: **no charges accrue** for blocked or filtered requests |
+| **OpenAI** | **not documented.** The image-generation guide does not say whether a moderation-blocked request is billed. Recorded as UNKNOWN rather than assumed to be free — this is exactly the shape of "unknown is never zero" |
+| **FLUX** | no clause on billing for failed or blocked requests in the API service terms |
+
+A refusal rate matters more here than in text: a costume brief describing
+period military dress or a bloodied costume is an ordinary screenplay request
+and an above-average moderation risk.
+
+---
+
+## 6. Storage and commercial licensing
+
+| | ownership | training on our data | storage |
+|---|---|---|---|
+| **OpenAI** | assigns all right, title and interest in Output to the customer; will not claim copyright | **not trained on by default.** Abuse-monitoring logs kept ≤30 days | we download and store; nothing requires hotlinking |
+| **Google Gemini** | Google claims no ownership; commercial use permitted | **paid tier: not used to improve products.** **Unpaid tier and AI Studio: IS used.** The tier is the control | ours to store |
+| **FLUX** | not explicitly granted | **explicitly reserved** — trains on inputs and outputs | outputs behind time-limited retrieval URLs; download or lose them |
+
+**Both viable providers watermark.** Gemini images carry **SynthID**, an
+invisible watermark; OpenAI images carry **C2PA** content credentials, and
+OpenAI has added SynthID alongside it. Neither is removable as a supported
+option and neither affects visible quality — but a production circulating a
+costume board should be told the images are detectable as AI-generated, because
+somebody will eventually run one through a checker and it should not be a
+surprise.
+
+---
+
+## 7. Recommendation
+
+1. **Gemini 3.1 Flash Lite Image, $0.0336/image, paid tier**, for the spike and
+   probably for the feature. Cheapest credible option, no charge for blocked
+   requests, no training on paid-tier data, 4K available.
+2. **gpt-image-2 as the fallback**, at medium quality. Comparable price,
+   ownership terms are the clearest of the three, and API data is not trained
+   on by default — but confirm the moderation-billing question before relying
+   on it.
+3. **FLUX is out** on NDA grounds regardless of price or negative-prompt
+   support, and that is worth restating whenever somebody points out that it is
+   the only one with `negative_prompt`.
+
+**Do the $2 spike before choosing.** The provider comparison is settled enough;
+the garment-without-a-wearer question is not, and it is the one that decides
+whether this feature is worth building at all.
+
+---
+
+## Sources
+
+- [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
+- [OpenAI image generation guide](https://developers.openai.com/api/docs/guides/image-generation)
+- [OpenAI — your data](https://developers.openai.com/api/docs/guides/your-data)
+- [OpenAI content provenance](https://developers.openai.com/api/docs/guides/content-provenance)
+- [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
+- [Gemini API additional terms](https://ai.google.dev/gemini-api/terms)
+- [Nano Banana image generation](https://ai.google.dev/gemini-api/docs/interactions/image-generation)
+- [Google Cloud — Nano Banana prompting guide](https://cloud.google.com/blog/products/ai-machine-learning/ultimate-prompting-guide-for-nano-banana)
+- [SynthID — Google DeepMind](https://deepmind.google/models/synthid/)
+- [Black Forest Labs pricing](https://bfl.ai/pricing)
+- [FLUX API service terms](https://bfl.ai/legal/flux-api-service-terms)
+- [fal.ai model pricing](https://fal.ai/docs/platform-apis/v1/models/pricing)
