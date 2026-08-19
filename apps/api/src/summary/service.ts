@@ -14,6 +14,7 @@ import { loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { standings, tierOf } from '../budget/tiers.js';
 import { currentRateCard, userBoundaries } from '../budget/service.js';
+import { countTagged, tagsByScene } from '../breakdown/tags.js';
 import { summarise, type ProductionSummary } from './summary.js';
 
 export async function summaryFor(
@@ -33,6 +34,12 @@ export async function summaryFor(
     operations: log.length,
     conflicts: conflicts.length,
     currentParserVersion: PARSER_VERSION,
+    /*
+     * TAGGED, NOT DETECTED. Replayed from the same append-only log every other
+     * edit lives in, so a tag survives a re-parse and undoes like a merge.
+     * Nothing enters this count without a person behind it.
+     */
+    taggedMusicScenes: countTagged(tagsByScene(log, scenes), 'music'),
   });
 
   /*

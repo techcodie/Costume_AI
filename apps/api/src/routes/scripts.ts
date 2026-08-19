@@ -808,6 +808,70 @@ export function registerScripts(
           slug: c.slug,
         })),
       };
+    } else if (input.kind === 'tag' || input.kind === 'untag') {
+      /*
+       * A BREAKDOWN ELEMENT, TAGGED BY A PERSON.
+       *
+       * Not detected, and there is nothing to detect: no standard convention
+       * exists for marking a musical number, and every scheduling tool in the
+       * industry treats these categories as manual. The software propagates and
+       * records; it never decides what an element is. See §7.
+       *
+       * The category is validated against `element_categories` rather than a
+       * list in this file, because the vocabulary is DATA — a fourteenth
+       * category is a row, and a hard-coded check here would quietly make it a
+       * deploy.
+       */
+      const { category, sceneId, text, propagated } = input as {
+        category?: unknown; sceneId?: unknown; text?: unknown; propagated?: unknown;
+      };
+      if (typeof category !== 'string' || category.trim() === '') {
+        return reply.code(400).send({ error: 'category is required' });
+      }
+      const [known] = await tx<{ key: string; enabled: boolean }[]>`
+        select key, enabled from element_categories where key = ${category}`;
+      if (known === undefined) {
+        return reply.code(400).send({ error: 'unknown element category', detail: category });
+      }
+      if (!known.enabled) {
+        // Visible and unselectable, the same rule the sidebar follows for
+        // unbuilt pages. Nothing pretends to work.
+        return reply.code(409).send({
+          error: 'category not enabled',
+          detail: `${category} is in the vocabulary but not built yet.`,
+        });
+      }
+      if (typeof text !== 'string' || text.trim() === '') {
+        // The span is the EVIDENCE. A tag with no text is a count with nothing
+        // behind it, which is the thing this whole mechanism exists to avoid.
+        return reply.code(400).send({
+          error: 'text is required',
+          detail: 'A tag records what was highlighted. Without it the count has no evidence.',
+        });
+      }
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required' });
+      }
+      const scene = current.scenes.find((s) => s.id === sceneId);
+      if (scene === undefined) {
+        return reply.code(400).send({ error: 'scene not in this breakdown', detail: sceneId });
+      }
+      const parts = scene.isMerged && scene.mergedFrom !== null ? scene.mergedFrom : [scene];
+      const first = parts[0];
+      if (first === undefined) {
+        return reply.code(400).send({ error: 'scene has no parsed identity' });
+      }
+      body = {
+        kind: input.kind,
+        category,
+        text: text.trim(),
+        ...(input.kind === 'tag' && propagated === true ? { propagated: true } : {}),
+        at: {
+          fingerprint: first.fingerprint, slugFingerprint: first.slugFingerprint,
+          slugOccurrence: first.slugOccurrence, index: first.index,
+          displayNumber: first.displayNumber, slug: first.slug,
+        },
+      } as OperationBody;
     } else if (input.kind === 'costume_split' || input.kind === 'costume_join') {
       /*
        * A DIRECTOR'S CORRECTION TO A DERIVED BOUNDARY.

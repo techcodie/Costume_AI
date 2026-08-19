@@ -795,6 +795,67 @@ the reasoning is fresh:
 5. an expectation JSON stating the song count and which scenes carry the label —
    and stating the SCENE COUNT, so a rule that quietly split one fails loudly
 
+### THERE IS NO CONVENTION TO DETECT. SO BUILD TAGGING, NOT DETECTION.
+
+The survey above found zero song markers across 54 sources and read as a gap in
+the corpus. It is not. **The marker is not in the corpus because it is not in
+the craft.**
+
+**No standard exists.** Final Draft's own guidance lists three alternatives for
+a musical number — italic action, capitalised lyrics, italic lyrics — and films
+use all three plus `(singing)` parentheticals and plain prose. A convention with
+three sanctioned spellings and no required one is not something a deterministic
+rule can key on, and the reason our survey found nothing is that there was
+nothing to find.
+
+**And the industry does not detect it either.** Every scheduling tool treats
+Music as one of about thirteen MANUALLY TAGGED element categories — Cast,
+Extras, Props, Set Dressing, Costumes, Makeup, Vehicles, Stunts, VFX,
+Livestock, Sound, Music, Special Equipment. A person highlights a span and picks
+a category. The software propagates a tag to repeats of the same text and
+records who tagged it. **It never decides what an element is.**
+
+### THREE PARKED PROBLEMS WERE ONE PROBLEM
+
+This is the consequence worth more than the songs feature, and it reframes work
+already done:
+
+| what we called it | what it is |
+|---|---|
+| song detection | **Music** tagging |
+| non-speaking cast detection | **Cast** tagging |
+| location alias resolution | **Set** tagging, or a location-join operation |
+
+All three are the same thing: a tagged breakdown element. And all three are
+things no tool in the industry automates, because the tagging is the
+judgement — it is the assistant director's read of the script, not a fact
+printed on the page.
+
+**The silent-character work was parked after four attempts** (see the entry
+below). It was parked for good reasons measured at the time, and the reason
+underneath all of them is this one: **we were trying to automate the half that
+is meant to be judgement.** Four attempts at a detector, when what the craft
+does is offer a person a way to say so.
+
+> When a survey finds no marker, ask whether the marker exists before
+> concluding the corpus is thin. And when several separate automation problems
+> all resist in the same way, check whether they are one problem wearing three
+> names.
+
+**What this licenses.** Build the tagging MECHANISM — an operation in the
+append-only log, naming a scene, a category and the span that triggered it,
+with propagation the user confirms. The category list is DATA, so a fourteenth
+category is a row rather than a migration. Songs then stop being a detection
+problem and become a count of what somebody tagged, with "tagged by you" as
+its provenance.
+
+**The accelerator, designed and deliberately not built:** the model PROPOSES
+candidate tags and a person confirms or rejects. Parser and model propose,
+person disposes — the only shape that has worked here every time, and the exact
+inverse of the one that failed four times. **A proposal that is never confirmed
+must never reach a count.** Nothing enters a number without a human behind it,
+which is the same rule as a costume with no look and a model with no price.
+
 ### Non-speaking presence: PARKED, and it ships as a manual affordance
 
 **This is a decision with reasons, not a gap awaiting a retry.** Four
@@ -1596,6 +1657,50 @@ costumes the script barely describes. "Named in 5 of 5" is real information
 about what a script specifies, and it is worth showing precisely because it no
 longer moves a number.
 
+### AN EXACT COUNT IS A PARSER TEST — and it found a live defect
+
+The production summary counts locations exactly. On its first run against a
+real script the alias check flagged a pair that were obviously not aliases, and
+the reason turned out to be in the parser rather than in the summary.
+
+**The defect.** A scene heading separates its segments with `' - '`, spaces on
+BOTH sides. That rule is right and its reasoning is recorded where it lives:
+splitting on a bare hyphen shreds hyphenated proper nouns — `NIZAMUDDIN-BASTI
+CLINIC` becomes two locations that do not exist.
+
+What it does not handle is a writer who omits a space:
+
+```
+  ... - LATER     9 scenes    timeOfDayRaw = LATER, location clean
+  ... -LATER      2 scenes    LATER stays INSIDE the location
+```
+
+**The same marker, written two ways, produces two different parses — and the
+nine spaced cases prove which one is right.** No guessing was needed about the
+convention; the parser's own behaviour on the majority is the specification.
+
+**What it costs.** The location string carries a continuation marker, so the
+premises count is inflated; and `timeOfDayRaw` is absent on those scenes, so
+the "states no time of day" figure is wrong by the same number. Both are small
+here. Neither would have been noticed.
+
+**THE REUSABLE PART.** Nothing was looking for this. There is no parser test for
+"a dash with a missing space", and there would not have been one, because
+nobody writes a test for an input shape they have not seen. What surfaced it was
+a feature that COUNTED SOMETHING EXACTLY and then showed its working — the
+alias check exists to prompt a human, and the prompt it produced was about the
+parser.
+
+> An exact count over parser output is a parser test that nobody had to write.
+> A feature that reports a number AND the evidence behind it will find defects
+> that no unit test was aimed at — which is an argument for showing the working
+> on every derived figure, not only where a user asked for it.
+
+**Not fixed here.** The change belongs in `packages/screenplay-parser` and the
+plausible rule — split on a dash with whitespace on AT LEAST ONE side — needs
+checking against the hyphenated-proper-noun case that motivated the current
+rule. Proposed, not merged.
+
 ### A score that answers a different question than its name suggests
 
 More evidence made an answer worse, and the obvious reading of that is wrong.
@@ -1819,6 +1924,39 @@ Contested twice. Settled here so it is not re-argued.
 Without geometry the numerator is reconstructed from `blankBefore` rather than
 measured, and `eighthsSource` says so. The denominator does not change. An
 estimate presented as a measurement is a day of shooting nobody costed.
+
+### EIGHTHS MEASURE PAGE, NOT TIME — AND A SONG BREAKS THE ASSUMPTION
+
+Recorded now because it bears on any shoot-time feature, and because the
+scenes it breaks on are the ones a production most needs to schedule.
+
+Eighths measure how much PAGE a scene occupies. The whole industry practice of
+reading them as time rests on a rough constant — a page is about a minute — and
+that constant holds for dialogue and action because both are written at roughly
+the rate they are played.
+
+**A musical number is not.** A song occupies about one line of script and two to
+three minutes of screen time. So eighths do not merely mis-measure it, they
+mis-measure it by an order of magnitude and **in one direction**: every song is
+understated.
+
+The consequence for a future eighths-to-minutes rate is specific and bad. The
+rate would be fitted on ordinary scenes, applied uniformly, and be wrong on
+exactly the scenes a production schedules and budgets separately — song
+sequences are a first-class unit for the productions this is aimed at, not a
+footnote. A schedule that is right for 95% of a script and an order of magnitude
+short on the musical numbers is worse than no schedule, because the error sits
+where the money is.
+
+**What follows.** Any eighths-to-time conversion must exclude, or separately
+rate, scenes tagged Music — which is another reason the tagging mechanism comes
+before any timing feature. Same shape as the estimated/measured split directly
+above: one number covering two populations that behave differently is a number
+that hides the thing worth knowing.
+
+The same caution applies more weakly elsewhere — a long silent action sequence
+plays longer than its page count too — but the song case is the one with a
+measured order of magnitude behind it, so it is the one written down.
 
 ### The two things it got wrong, and why each was invisible
 

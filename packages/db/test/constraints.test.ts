@@ -536,6 +536,64 @@ describe('costume_looks: one outfit per span', () => {
   });
 });
 
+/**
+ * THE ELEMENT VOCABULARY IS DATA, and the constraints protect the shape rather
+ * than the membership.
+ *
+ * Thirteen categories exist in the industry and one is enabled. A CHECK on the
+ * LIST would make the fourteenth a migration, which is the wrong unit of change
+ * for something whose membership is somebody else's decision.
+ */
+describe('element_categories: a vocabulary, not an enum', () => {
+  let n = 0;
+  const category = (over: Record<string, unknown>) => () => {
+    n += 1;
+    return sql`insert into element_categories ${sql({
+      key: `test_${n}`, label: 'Test', description: 'A test row.', sort: 900 + n, ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed category', async () => {
+    await expect(category({})()).resolves.toBeDefined();
+  });
+
+  /*
+   * The key is a stable identifier an operation body stores. Allowing spaces or
+   * capitals would make `Set Dressing` and `set_dressing` two categories that
+   * render identically, and a tag written against one would not count under the
+   * other.
+   */
+  it('rejects a key that is not a lower_snake identifier', async () => {
+    await expectCheckViolation('element_categories_key_shape', category({ key: 'Set Dressing' }));
+  });
+
+  // Digits are allowed: `vfx_2d` is a category somebody will want.
+  it('accepts a digit in a key', async () => {
+    await expect(category({ key: `test_vfx_2d_${n}` })()).resolves.toBeDefined();
+  });
+
+  it('rejects a non-positive sort', async () => {
+    await expectCheckViolation('element_categories_sort_positive', category({ sort: 0 }));
+  });
+
+  // Unbuilt categories are VISIBLE AND UNSELECTABLE, the same rule the sidebar
+  // follows for unbuilt pages. Nothing pretends to work.
+  it('ships thirteen categories with exactly one enabled', async () => {
+    const [row] = await sql<{ total: string; on: string }[]>`
+      select count(*)::text as total,
+             count(*) filter (where enabled)::text as on
+      from element_categories where key !~ '^test_'`;
+    expect(row?.total).toBe('13');
+    expect(row?.on).toBe('1');
+  });
+
+  it('the enabled one is music', async () => {
+    const [row] = await sql<{ key: string }[]>`
+      select key from element_categories where enabled and key !~ '^test_'`;
+    expect(row?.key).toBe('music');
+  });
+});
+
 describe('org scoping is not a CHECK, and that is why it has no hole', () => {
   it('orgs.org_id must equal the id it points at', async () => {
     await expectCheckViolation('orgs_org_id_is_self', () => sql`
@@ -645,6 +703,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_looks_accepted_draws_in_range',
       'costume_looks_agreement_range',
       'costume_looks_draw_items_is_array',
+      'element_categories_key_shape',
+      'element_categories_sort_positive',
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',

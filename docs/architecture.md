@@ -375,6 +375,53 @@ At 3,000 active users × 2 scripts/month = 6,000 scripts → **~$900/month** in 
 
 **Use the Batch API (50% discount) for re-analysis of an entire script**, which is a background operation nobody is watching. Keep interactive single-scene re-analysis on the streaming API.
 
+### 4.4b Element tagging, and the only shape the accelerator may take
+
+**BUILT: the mechanism, on one category.** A tag is an operation in the
+append-only log naming a scene, a category and the text span that triggered it.
+It replays across a re-parse by fingerprint, undoes like a merge, and carries
+who made it. The category vocabulary is a TABLE — thirteen rows, one enabled —
+so a fourteenth category is a row rather than a migration.
+
+**NOT BUILT, and specified here so it is built in this shape or not at all:**
+the model proposes candidate tags and a person confirms or rejects.
+
+```
+   parser and model PROPOSE          a person DISPOSES
+   ─────────────────────────         ─────────────────
+   candidate spans, ranked           confirm  -> a `tag` operation is appended
+   with the evidence that            reject   -> nothing is written
+   raised them                       ignore   -> nothing is written
+```
+
+**Why this shape and no other.** It is the only one that has worked on this
+project, every time it has been tried: the parser proposes costume spans and a
+director splits or joins them; the validator proposes a refusal and a person
+reads the reason; the alias check proposes a pair and a person decides. The
+inverse — the model deciding and the person auditing afterwards — is the shape
+that failed four times on non-speaking presence, and it failed because the
+decision is judgement rather than fact.
+
+**THE RULE THAT MAKES IT SAFE, and it is not negotiable:**
+
+> A proposal that has never been confirmed must never reach a count.
+
+Not the songs figure, not the summary, not a schedule, not an export. A
+candidate is a suggestion sitting beside a button; it becomes an element when a
+`tag` operation exists, and only then. This is the same rule as a costume with
+no look, a model with no price on file, and a rate card nobody entered —
+**nothing enters a number without a human behind it** — and it is the rule that
+lets the count be described as "tagged by you" without that being a lie.
+
+Two consequences worth stating because they are easy to get wrong later:
+
+- **Storing a proposal is fine; counting it is not.** Proposals may be persisted
+  so the offer survives a reload. They live outside the operation log precisely
+  so no replay can mistake one for an edit.
+- **`propagated` is recorded on the tag.** "A person tagged 7 scenes" and "a
+  person tagged 1 and accepted 6" are different facts about how much judgement
+  was applied, and only the second is auditable later if the flag is kept.
+
 ### 4.5 Guardrails that matter at scale
 
 - **Global token bucket in Redis** mirroring your Anthropic org rate limits (ITPM/OTPM). Workers acquire before calling. Waiting on your own limiter is dramatically better than eating 429s and burning retry budget.

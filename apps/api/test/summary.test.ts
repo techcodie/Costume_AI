@@ -41,6 +41,7 @@ function scene(over: Partial<{
 const base = {
   scriptId: 'x', filename: 'f.pdf', pageCount: 10,
   operations: 0, conflicts: 0, currentParserVersion: '0.3.0',
+  taggedMusicScenes: 0,
 };
 
 describe('the summary counts the current breakdown', () => {
@@ -167,10 +168,20 @@ describe('the summary counts the current breakdown', () => {
    * exists and no script here contains a song. The reason ships with the field
    * so the page cannot render the number without it.
    */
-  it('reports songs as UNKNOWN with a reason, never 0', () => {
+  it('reports songs as UNKNOWN with a reason when nobody has tagged one', () => {
     const s = summarise({ ...base, scenes: [scene({})] });
     expect(s.songs.count).toBeNull();
-    expect(s.songs.reason).toMatch(/no detection rule/i);
+    expect(s.songs.reason).toMatch(/tagged, not detected/i);
+  });
+
+  /*
+   * ONCE A PERSON TAGS ONE it stops being UNKNOWN and becomes a fact with
+   * somebody behind it. Nothing detected it; the provenance says so.
+   */
+  it('becomes a count once a person has tagged a scene', () => {
+    const s = summarise({ ...base, taggedMusicScenes: 3, scenes: [scene({})] });
+    expect(s.songs.count).toBe(3);
+    expect(s.songs.reason).toMatch(/tagged by you/i);
   });
 
   /* ── the model is kept apart ──────────────────────────────────────────── */

@@ -134,14 +134,17 @@ export interface ProductionSummary {
   costumes: { total: number; principal: number; supporting: number; incidental: number };
 
   /**
-   * SONGS: UNKNOWN, with the reason on the page.
+   * SONGS: a count of what a PERSON TAGGED, or UNKNOWN if nobody has.
    *
-   * Not 0. Zero would claim somebody looked and found none. What is true is
-   * that no detection rule exists and no script in this corpus contains one —
-   * surveyed 2026-08-19, 13 constructs, 52 fixtures and both real scripts, zero
-   * structural matches. See docs/parser-design.md §7.
+   * Never detected. No standard convention exists for marking a musical number
+   * and every scheduling tool in the industry treats Music as a manual tag — a
+   * person highlights a span and picks a category. See §7.
+   *
+   * `count: null` means nobody has tagged this script yet, and that is UNKNOWN
+   * rather than 0: zero would claim somebody looked. Once one scene is tagged
+   * the count becomes a fact with a person behind it, and `taggedBy` says so.
    */
-  songs: { count: null; reason: string };
+  songs: { count: number | null; taggedScenes: number; reason: string };
 
   /**
    * THE ONLY MODEL-DERIVED FIGURES ON THE PAGE, in their own field so a
@@ -174,6 +177,8 @@ export function summarise(input: {
   operations: number;
   conflicts: number;
   currentParserVersion: string;
+  /** Scenes a PERSON has tagged as Music. Never a detector's opinion. */
+  taggedMusicScenes: number;
 }): ProductionSummary {
   const { scenes } = input;
 
@@ -280,11 +285,14 @@ export function summarise(input: {
     timeOfDay,
     costumes: { total: 0, principal: 0, supporting: 0, incidental: 0 },
     songs: {
-      count: null,
-      reason:
-        'No detection rule exists, and no script in this corpus contains a song '
-        + 'sequence — surveyed across 52 fixtures and both real scripts, 13 '
-        + 'constructs, zero structural matches. 0 would claim somebody looked.',
+      // Filled by the service from the tag log. Null until somebody tags one.
+      count: input.taggedMusicScenes === 0 ? null : input.taggedMusicScenes,
+      taggedScenes: input.taggedMusicScenes,
+      reason: input.taggedMusicScenes === 0
+        ? 'Nothing tagged yet. Songs are TAGGED, not detected — no standard '
+          + 'convention exists for marking a musical number, and every breakdown '
+          + 'tool treats Music as a manual category. 0 would claim somebody looked.'
+        : 'Tagged by you. Nothing here was detected.',
     },
     analysis: {
       scenesAnalysed: 0, scenesTotal: live.length,

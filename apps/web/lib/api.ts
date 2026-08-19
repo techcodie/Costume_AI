@@ -506,8 +506,14 @@ export interface ProductionSummary {
   intExt: { int: number; ext: number; other: number };
   timeOfDay: { day: number; night: number; other: number; none: number };
   costumes: { total: number; principal: number; supporting: number; incidental: number };
-  /** UNKNOWN, never 0. The reason is on the page. */
-  songs: { count: null; reason: string };
+  /**
+   * A count of what a PERSON TAGGED, or null for UNKNOWN.
+   *
+   * Never detected — no convention exists to detect, and every breakdown tool
+   * treats Music as a manual category. Null means nobody has tagged one yet,
+   * which is UNKNOWN rather than 0.
+   */
+  songs: { count: number | null; taggedScenes: number; reason: string };
   /** The ONLY model-derived figures. Kept apart so a renderer cannot mix them in. */
   analysis: {
     scenesAnalysed: number; scenesTotal: number;

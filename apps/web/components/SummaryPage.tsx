@@ -183,11 +183,20 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
           )}
         />
         {/*
-          SONGS: UNKNOWN, NOT 0. Zero would claim somebody looked and found
-          none. No detection rule exists and no script in this corpus contains
-          one, so the reason ships with the absence.
+          SONGS ARE TAGGED, NOT DETECTED.
+
+          No standard convention exists for marking a musical number, and every
+          breakdown tool in the industry treats Music as one of ~13 manual
+          categories — a person highlights a span and picks one. So this is a
+          count of what somebody tagged, and UNKNOWN until somebody has. Zero
+          would claim a search happened.
         */}
-        <Figure label="Songs" value={s.songs.count} why={s.songs.reason} />
+        <Figure
+          label="Songs"
+          value={s.songs.count}
+          why={s.songs.reason}
+          note={s.songs.count === null ? undefined : <>tagged by you · nothing detected</>}
+        />
       </dl>
 
       {s.locations.suspectedAliases.length > 0 ? (

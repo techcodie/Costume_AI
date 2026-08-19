@@ -154,7 +154,62 @@ export interface CostumeJoinOperation {
   at: SceneRef;
 }
 
+/**
+ * A BREAKDOWN ELEMENT, TAGGED BY A PERSON.
+ *
+ * Not detected. No standard convention exists for marking a musical number —
+ * Final Draft's guidance lists three alternatives and films use all of them —
+ * and every scheduling tool in the industry treats these thirteen categories as
+ * MANUAL tags. The software propagates and records; it never decides what an
+ * element is.
+ *
+ * ── WHY THE TRIGGERING TEXT IS STORED ──
+ *
+ * `text` is what the person highlighted. It is kept for three reasons and each
+ * one matters:
+ *
+ *   EVIDENCE       a count of tagged scenes is worth nothing without the spans
+ *                  behind it. Same rule as the costume support counts.
+ *   PROPAGATION    "this text recurs in 6 other scenes — tag those too?" is the
+ *                  offer, and it needs the string to make it.
+ *   SURVIVAL       after a re-parse the scene is matched by fingerprint like
+ *                  every other operation, and the text says whether what was
+ *                  tagged is still there.
+ *
+ * Offsets are deliberately NOT stored. A character range into a body that a
+ * re-parse may rewrite is a reference that breaks silently; the text itself
+ * either still occurs or visibly does not.
+ */
+export interface TagOperation {
+  kind: 'tag';
+  /** A key from `element_categories`. Data, so a new one is a row. */
+  category: string;
+  /** The scene being tagged. */
+  at: SceneRef;
+  /** What the person highlighted. Never an offset. */
+  text: string;
+  /**
+   * True when this tag came from confirming a propagation offer rather than
+   * from a fresh highlight.
+   *
+   * Recorded because "a person tagged 7 scenes" and "a person tagged 1 and
+   * accepted 6" are different facts about how much judgement was applied, and
+   * the second is the one worth being able to audit later.
+   */
+  propagated?: boolean;
+}
+
+/** Remove a tag. The log is append-only, so removal is its own entry. */
+export interface UntagOperation {
+  kind: 'untag';
+  category: string;
+  at: SceneRef;
+  text: string;
+}
+
 export type OperationBody =
+  | TagOperation
+  | UntagOperation
   | MergeOperation
   | UndoOperation
   | AddOperation
