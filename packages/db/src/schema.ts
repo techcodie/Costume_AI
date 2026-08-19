@@ -349,6 +349,18 @@ export const scenes = pgTable('scenes', {
 
   /** Scene.body — raw scene text excluding the slugline. What `fingerprint` hashes. */
   body: text('body').notNull(),
+  /**
+   * The scene's text WITH the parser's own line classification, in document
+   * order: `[{ "type": "character", "text": "VESNA" }, …]`, ElementType from
+   * @costume/screenplay-parser verbatim. See migration 0006.
+   *
+   * `body` above is raw text — fine for hashing a fingerprint, useless for
+   * reading, because a screenplay's meaning is carried by typography. The only
+   * alternative was guessing cue-from-dialogue-from-action in the UI by line
+   * width and capitalisation, which "mostly works on a screenplay" and is the
+   * instinct this codebase exists to refuse. The parser already knows.
+   */
+  bodyElements: jsonb('body_elements').notNull().default(sql`'[]'::jsonb`),
   /** Scene.charStart / charEnd — offsets into scripts.normalized_text. */
   charStart: integer('char_start'),
   charEnd: integer('char_end'),
@@ -516,16 +528,26 @@ export const sceneAnalyses = pgTable('scene_analyses', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   /**
-   * The parsed row this describes, or NULL when the breakdown scene is merged
-   * or added and therefore has no row. See migration 0011.
+   * A CONVENIENCE JOIN to the scene's text, and nothing load-bearing.
+   *
+   * NULL when the breakdown scene is merged or added and has no row (0011) —
+   * and also, since 0021, whenever a re-parse has replaced the row it pointed
+   * at. **ON DELETE SET NULL, not cascade.** Deleting the text an analysis was
+   * made from is not a reason to delete the analysis; the cascade cost ~500
+   * rows of paid model output in a single re-parse. Identity lives in
+   * `breakdownKey`, which is re-attached on the next read.
    */
-  sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'cascade' }),
+  sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
   /** Not denormalisation: `a:5` is the fifth entry OF ONE SCRIPT's log. */
   scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
   /**
-   * Identity of the scene in the APPLIED BREAKDOWN — a scenes.id for a parsed
-   * scene, `m:<hash>` for a merged one, `a:<seq>` for an added one. All three
-   * are derived and survive a re-parse.
+   * Identity of the scene in the APPLIED BREAKDOWN — `p:<fingerprint>` for a
+   * parsed scene, `m:<hash>` for a merged one, `a:<seq>` for an added one. All
+   * three are derived and survive a re-parse.
+   *
+   * The parsed form used to be the `scenes` row uuid, which does NOT survive
+   * one, while this comment claimed all three did. The commonest case was the
+   * unstable one and the comment is why nobody looked again. See 0021.
    */
   breakdownKey: text('breakdown_key').notNull(),
 
@@ -655,10 +677,30 @@ export const sceneAnalyses = pgTable('scene_analyses', {
   // jsonb_typeof first: a CHECK passes on NULL, so a scalar body would slip a
   // bare type comparison. Same lesson as breakdown_operations — see §3.
   check('scene_analyses_garments_is_array', sql`jsonb_typeof(${t.garments}) = 'array'`),
+  /**
+   * THE KEY'S SHAPE IS A FACT ABOUT THE KEY — see migration 0022.
+   *
+   * The previous version of this CHECK required a parsed analysis's key to be
+   * the `scenes` row uuid, which is the exact property that made analyses die
+   * on a re-parse. The rule and the defect were the same sentence.
+   *
+   * It deliberately says nothing about `scene_id`, which is now nullable: a
+   * CHECK over a nullable column is satisfied by UNKNOWN, and this schema has
+   * been bitten by that twice.
+   *
+   * THIS MUST MATCH 0022 BY HAND. The migrations here are hand-written and
+   * drizzle's snapshot journal stopped at 0000, so `drizzle-kit generate` is
+   * not a drift detector — pointed at this file it emits a full CREATE for
+   * every table, including columns the budget restructure removed. Nothing
+   * mechanical is checking that this declaration and the database agree, and
+   * this one had drifted: it required a parsed key to be the row uuid, months
+   * after 0022 stopped requiring that.
+   */
   check(
     'scene_analyses_key_shape',
-    sql`(${t.sceneId} is not null and ${t.breakdownKey} = ${t.sceneId}::text)
-        or (${t.sceneId} is null and (${t.breakdownKey} like 'm:%' or ${t.breakdownKey} like 'a:%'))`,
+    sql`${t.breakdownKey} ~ '^p:[0-9a-f]{16,64}$'
+        or ${t.breakdownKey} ~ '^m:[0-9a-f]{8,64}$'
+        or ${t.breakdownKey} ~ '^a:[0-9]+$'`,
   ),
   check(
     'scene_analyses_mood_tag_valid',
@@ -770,13 +812,27 @@ export const rateCards = pgTable('rate_cards', {
   version: integer('version').notNull(),
   /** ISO 4217, deliberately NOT defaulted — a guessed currency reads as fact. */
   currency: text('currency').notNull(),
-  designSimple: bigint('design_simple', { mode: 'number' }).notNull(),
-  designStandard: bigint('design_standard', { mode: 'number' }).notNull(),
-  designComplex: bigint('design_complex', { mode: 'number' }).notNull(),
-  designSpecialist: bigint('design_specialist', { mode: 'number' }).notNull(),
-  fabricPerGarment: bigint('fabric_per_garment', { mode: 'number' }).notNull(),
-  tailoringPerGarment: bigint('tailoring_per_garment', { mode: 'number' }).notNull(),
-  rentalPerGarment: bigint('rental_per_garment', { mode: 'number' }).notNull(),
+  /*
+   * PER COSTUME, BY TIER — not per garment.
+   *
+   * The garment rates these replaced priced the MODEL'S ITEMISATION, which
+   * covers about half an outfit, and so understated the wardrobe by that much
+   * on every run. The money now comes from the parser's cast structure times
+   * these figures, which is why the tier names are structural and not
+   * descriptive of difficulty.
+   *
+   * Minor units, always. Paise or cents, never a float.
+   */
+  costumePrincipal: bigint('costume_principal', { mode: 'number' }).notNull().default(0),
+  costumeSupporting: bigint('costume_supporting', { mode: 'number' }).notNull().default(0),
+  costumeIncidental: bigint('costume_incidental', { mode: 'number' }).notNull().default(0),
+  /**
+   * How many characters this production counts as principals. ENTERED, because
+   * the script cannot say: the measured distribution of scenes per character
+   * has one gap at the lead and a smooth tail below it, so any boundary under
+   * that is a number somebody chose. 0 is legitimate and means none named.
+   */
+  principalCount: integer('principal_count').notNull().default(0),
   /** Basis points. 1500 = 15%. */
   bufferBps: integer('buffer_bps').notNull(),
   totalBudget: bigint('total_budget', { mode: 'number' }),
@@ -797,9 +853,9 @@ export const rateCards = pgTable('rate_cards', {
   check('rate_cards_version_positive', sql`${t.version} >= 1`),
   check('rate_cards_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
   check('rate_cards_rates_non_negative', sql`
-    ${t.designSimple} >= 0 and ${t.designStandard} >= 0 and ${t.designComplex} >= 0
-    and ${t.designSpecialist} >= 0 and ${t.fabricPerGarment} >= 0
-    and ${t.tailoringPerGarment} >= 0 and ${t.rentalPerGarment} >= 0`),
+    ${t.costumePrincipal} >= 0 and ${t.costumeSupporting} >= 0
+    and ${t.costumeIncidental} >= 0`),
+  check('rate_cards_principal_count_non_negative', sql`${t.principalCount} >= 0`),
   check('rate_cards_buffer_range', sql`${t.bufferBps} >= 0 and ${t.bufferBps} <= 10000`),
   check('rate_cards_source_valid', sql`${t.source} in ('user', 'seed')`),
   check('rate_cards_total_budget_non_negative',
