@@ -914,3 +914,71 @@ test.describe('the hydration race, pinned', () => {
     await expectBreakdown(page);
   });
 });
+
+test.describe('the failure instrument, pinned', () => {
+  /**
+   * THE HELPER'S MESSAGE IS ITSELF A DELIVERABLE, so it gets a test.
+   *
+   * `expectBreakdown` exists to turn "element(s) not found" into a cause. On
+   * its first real CI sighting it half-worked: it proved the failure was NOT
+   * the hydration race — `data-hydrated true`, `data-phase error` — and then
+   * named none of the SIX paths that set `error`, because the reason lived in
+   * a panel it was not reading.
+   *
+   * An instrument nobody exercises decays exactly like a guard nobody calls,
+   * and it decays silently, because the only run that reads it is a failing
+   * one. So this forces a refusal with a fixture that refuses every time, and
+   * asserts the message that comes back carries the code, the status and the
+   * server's own words.
+   */
+  test('names the CAUSE, not just the state, when the page refuses', async ({ page, context }) => {
+    const org = await seedOrg('instrument');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await upload(page, 'pdf-no-tounicode.pdf');
+
+    // Reach the error state first, so the short timeout below is measuring the
+    // instrument and not the parse.
+    await expect(page.getByTestId('parse-error')).toBeVisible({ timeout: 60_000 });
+
+    const message = await expectBreakdown(page, 2_000).then(
+      () => { throw new Error('expectBreakdown resolved on a page that refused the file'); },
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+
+    // The state, which it already reported.
+    expect(message).toContain('data-phase     error');
+    expect(message).toContain('data-hydrated  true');
+    // The cause, which is the point of this test.
+    expect(message).toContain('SCANNED_PDF_NO_TEXT_LAYER');
+    expect(message).toMatch(/http status {4}[0-9]{3}\n/);
+    // The API's verbatim wording, which sits inside a COLLAPSED <details> —
+    // read with textContent for that reason. innerText would return '' here and
+    // an empty field reads as "the server said nothing".
+    expect(message).toMatch(/server said {4}\S/);
+    expect(message).not.toMatch(/server said {4}\(no parse-error panel/);
+  });
+
+  /**
+   * And the other half: the five error paths with no panel must not be
+   * described as if somebody looked at one and found it empty.
+   */
+  test('says so plainly when there is no panel to read', async ({ page, context }) => {
+    const org = await seedOrg('instrument-empty');
+    await useSession(context, org);
+    await page.goto('/scene');
+    // No upload at all. The page sits in EMPTY, which is the shape every
+    // hydration-race failure had.
+    await expect(page.getByTestId('empty')).toBeVisible();
+
+    const message = await expectBreakdown(page, 2_000).then(
+      () => { throw new Error('expectBreakdown resolved on a page with no breakdown') },
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+
+    expect(message).toContain('data-phase     empty');
+    expect(message).toContain('(no parse-error panel — this failure is not a refusal)');
+    // Never a bare blank, which is indistinguishable from a code that is ''.
+    expect(message).not.toMatch(/error code {5}\n/);
+  });
+});

@@ -55,12 +55,66 @@ declare module 'fastify' {
   }
 }
 
+/**
+ * EVERYTHING A HANDLER MAY DO TO THE RESPONSE — recorded, not sent.
+ *
+ * ── WHY A HANDLER DOES NOT GET THE REAL REPLY ──
+ *
+ * `reply.send()` dispatches IMMEDIATELY. It does not wait for the handler's
+ * promise, and every handler here runs inside `sql.begin`, so a plain
+ * `return reply.code(202).send({ scriptId })` puts an id on the wire while the
+ * transaction that created the row is still open. The client then reads the id
+ * back on a different connection and the row is not there yet.
+ *
+ * Measured, not reasoned about: a probe handler that sent at 32ms and resolved
+ * at 1530ms delivered its response at 32ms. And it reached users — a script
+ * that parsed perfectly, committed, and is in the table now was answered with
+ * `404 script not found` on the very next request, which the page rendered as
+ * "The script could not be processed". Retrying cleared it, which is exactly
+ * why it survived: the second attempt always worked.
+ *
+ * So the status, headers and body are RECORDED here and replayed onto the real
+ * reply after the transaction commits. Handlers keep writing
+ * `return reply.code(400).send({ error })` unchanged — the point is that no
+ * handler has to know this, in the same way none of them has to remember to set
+ * an org context. A rule that every route must remember is a rule that a route
+ * added next year will not.
+ *
+ * Routes that simply `return` a value were never affected: Fastify serialises a
+ * returned value when the handler's promise resolves, which is after the
+ * commit. It is the explicit `.send()` that runs early, and that is the one
+ * every write route uses.
+ */
+export interface DeferredReply {
+  code(statusCode: number): DeferredReply;
+  header(key: string, value: string): DeferredReply;
+  send(payload: unknown): DeferredReply;
+}
+
+interface Dispatch {
+  statusCode: number;
+  headers: [string, string][];
+  payload: unknown;
+  /** Whether `.send()` was called at all. `undefined` is a legal payload. */
+  sent: boolean;
+}
+
+function deferredReply(): { reply: DeferredReply; dispatch: Dispatch } {
+  const dispatch: Dispatch = { statusCode: 200, headers: [], payload: undefined, sent: false };
+  const reply: DeferredReply = {
+    code(statusCode) { dispatch.statusCode = statusCode; return reply; },
+    header(key, value) { dispatch.headers.push([key, value]); return reply; },
+    send(payload) { dispatch.payload = payload; dispatch.sent = true; return reply; },
+  };
+  return { reply, dispatch };
+}
+
 /** Handler shape for anything that touches data. `tx` is the only query handle. */
 export type OrgHandler = (args: {
   tx: OrgTx;
   membership: Membership;
   request: FastifyRequest;
-  reply: FastifyReply;
+  reply: DeferredReply;
 }) => Promise<unknown>;
 
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
@@ -132,8 +186,15 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       }
 
       try {
-        return await withOrgContext(sql, userId, orgId, (tx, membership) =>
-          handler({ tx, membership, request, reply }));
+        const { reply: deferred, dispatch } = deferredReply();
+        const returned = await withOrgContext(sql, userId, orgId, (tx, membership) =>
+          handler({ tx, membership, request, reply: deferred }));
+
+        // COMMITTED. Only now may the client learn anything, because only now
+        // is what it learns readable by its next request.
+        if (!dispatch.sent) return returned;
+        for (const [key, value] of dispatch.headers) reply.header(key, value);
+        return reply.code(dispatch.statusCode).send(dispatch.payload);
       } catch (error) {
         if (error instanceof NoMembershipError) {
           // 403 — identity established, no membership in the claimed org. The

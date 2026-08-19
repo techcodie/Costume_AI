@@ -203,6 +203,23 @@ export async function seedWarnedScript(
  * exactly this — and puts it in the message. The next failure, local or in CI,
  * arrives as a sentence instead of a locator.
  *
+ * ── A STATE NAME IS NOT YET A CAUSE ──
+ *
+ * `data-phase error` narrowed a whole class away on its first real sighting: it
+ * proved a CI failure was NOT the hydration race, because `data-hydrated` was
+ * true and the page had rendered its own refusal. That is the fix working.
+ *
+ * It then stopped one step short. SIX distinct paths in SceneStudio set
+ * `error` — no upload URL, a failed PUT, a refused POST, a failed load, a
+ * network throw, and a parse the API rejected — and the message named none of
+ * them. The reason WAS on the page the whole time: `ParseErrorPanel` publishes
+ * `data-code`, a headline and a primary line, and the 600-character body slice
+ * spent every one of its characters on the sidebar before reaching any of it.
+ *
+ * So the panel's own fields are read directly rather than scraped out of the
+ * page text, and they lead. A generic slice is the fallback for the states that
+ * have no panel, not the primary evidence.
+ *
  * ── AND IT IS NOT A RETRY ──
  *
  * It waits once, for the same timeout, and fails. Retrying would convert the
@@ -214,16 +231,44 @@ export async function expectBreakdown(page: Page, timeout = 60_000): Promise<voi
     await expect(page.getByTestId('scene-count')).toBeVisible({ timeout });
   } catch {
     const studio = page.locator('.studio');
-    const [phase, hydrated] = await Promise.all([
-      studio.getAttribute('data-phase').catch(() => null),
-      studio.getAttribute('data-hydrated').catch(() => null),
+    const panel = page.getByTestId('parse-error');
+    /*
+     * EVERY PROBE IS BOUNDED, and that is not a detail.
+     *
+     * Reading a locator that does not exist AUTO-WAITS for it. Five of the six
+     * error paths never render this panel, so unbounded reads would add four
+     * full timeouts to exactly the failures this helper exists to explain — a
+     * diagnostic that makes diagnosis slower. Caught in the first full run
+     * after it was written, as a 90s timeout on a page sitting in `empty`.
+     *
+     * One second, because each of these is either already on the page or is
+     * never coming. Nothing here is waiting for work to finish.
+     */
+    const probe = { timeout: 1_000 };
+    const [phase, hydrated, code, status, headline, server] = await Promise.all([
+      studio.getAttribute('data-phase', probe).catch(() => null),
+      studio.getAttribute('data-hydrated', probe).catch(() => null),
+      panel.getAttribute('data-code', probe).catch(() => null),
+      panel.getAttribute('data-status', probe).catch(() => null),
+      page.getByTestId('error-headline').innerText(probe).catch(() => null),
+      // textContent, NOT innerText: the server's wording sits inside a closed
+      // <details>, and innerText returns '' for anything not rendered. An empty
+      // string here would read as "the server said nothing", which is a lie.
+      page.getByTestId('error-server-message').textContent(probe).catch(() => null),
     ]);
     const headings = await page.locator('h1, h2').allInnerTexts().catch(() => []);
     const text = (await page.locator('body').innerText().catch(() => '')).trim();
+    // The panel's fields only exist in the `error` phase. Saying so beats an
+    // empty line, which reads as "looked and found nothing" for the other five.
+    const absent = '(no parse-error panel — this failure is not a refusal)';
     throw new Error(
       'scene-count never appeared, and the page was not merely slow.\n'
       + `  data-phase     ${phase ?? '(no .studio element — the page did not render)'}\n`
       + `  data-hydrated  ${hydrated ?? '(absent)'}\n`
+      + `  error code     ${code ?? absent}\n`
+      + `  http status    ${status ?? absent}\n`
+      + `  error headline ${headline ?? absent}\n`
+      + `  server said    ${server?.trim() || absent}\n`
       + `  headings       ${headings.join(' | ') || '(none)'}\n`
       + `  page text      ${text.slice(0, 600).replace(/\n+/g, ' ⏎ ')}`,
     );

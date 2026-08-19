@@ -325,12 +325,19 @@ inflates a run's delta, which aborts early rather than late — the safe directi
 
 ### THE INTERMITTENT, CLOSED — and the sequence is the lesson
 
+> **"Closed" was wrong, and the instrument is what proved it.** A fifth sighting
+> followed on CI run 40 and is a different bug again — the API answered a client
+> before its own transaction committed. See the entry below this one. The table
+> here is right about 1–4; the word "closed" was a claim about a population from
+> a sample of it.
+
 Four sightings across several weeks, and they were not one bug.
 
 | # | what it was | how it was found |
 |---|---|---|
 | 1–3 | a hydration race: the file input is server-rendered, so a file set before React attaches fires `change` into nothing | reasoning, after three "did not reproduce" re-runs |
 | 4 | `phase=ready` with no script — **introduced BY the fix for #3** | the instrument, one commit after the defect landed |
+| 5 | a write's response dispatched before its COMMIT — see below | the instrument, on its first CI failure |
 
 **The fourth is the interesting one.** The fix for #3 gave `loadScript` an early
 return on a failed fetch. That early return RESOLVES rather than throwing, so
@@ -358,6 +365,58 @@ argument for instrumenting on the way past rather than only when stuck.
 
 `loadScript` now returns `Promise<boolean>` and both callers check. The
 signature carries the possibility, so a new caller cannot fail to notice it.
+
+### SIGHTING 5: THE RESPONSE LEFT BEFORE THE COMMIT DID
+
+**The user-visible bug.** Upload a script. It parses, it commits, the row is in
+`scripts` with `status = 'ready'` and a scene count — and the page says *"The
+script could not be processed"*. Upload it again and it works. Roughly one time
+in twelve.
+
+**The mechanism.** Every handler runs inside `sql.begin`. `reply.send()`
+dispatches **immediately** — it does not wait for the handler's promise. So
+
+```ts
+return reply.code(202).send({ scriptId });   // inside the transaction
+```
+
+put the id on the wire while the transaction that created the row was still
+open. The client read it back on a different pooled connection, where an
+uncommitted row does not exist, and got `404 script not found`.
+
+Measured rather than argued: a probe handler that called `send()` and then took
+1500ms to resolve delivered its response at **32ms**.
+
+**What each layer contributed, because no single one of them would have done
+it.**
+
+| | |
+|---|---|
+| the instrument | `data-phase error` + `data-hydrated true` — killed the hydration hypothesis in one line, on the first sighting |
+| the trace | `POST 202` returning an id, then `GET 404` on that exact id |
+| the database | the row is there **now**, `ready`, 15 scenes — so nothing failed, it was early |
+| the probe | 32ms vs 1530ms — the framework fact, isolated from the app |
+
+**THE RULE:**
+
+> A response that names a row is a promise the row is readable. Send it after
+> the commit, never inside the transaction.
+
+**And two things this says about the test suite.**
+
+`app.inject()` awaits the whole handler before resolving, so it cannot observe
+when bytes leave. The entire API suite is written on `inject` — correctly, for
+routing, auth and RLS — and was structurally blind to this. The regression test
+(`apps/api/test/commit-precedes-response.test.ts`) uses a real socket for that
+reason, and it was **run against the unfixed handler first**: 19/20, then 20/20.
+A race test never seen red is decoration.
+
+The second: the fix belongs in `orgRoute`, not in 107 call sites. Handlers still
+write `return reply.code(400).send({ error })`; they are handed an object that
+records status, headers and body, and `orgRoute` replays it onto the real reply
+after the commit. Same argument org-context.ts already makes for the transaction
+itself — **a rule every route must remember is a rule the route added next year
+will not.**
 
 ### THE E2E INTERMITTENT, EXPLAINED: A FAILED FETCH BECAME STATE
 

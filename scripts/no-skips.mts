@@ -48,7 +48,7 @@ const SUITES: { dir: string; expected: number }[] = [
   { dir: 'packages/screenplay-parser', expected: 189 },
   { dir: 'packages/llm', expected: 153 },
   { dir: 'packages/db', expected: 140 },
-  { dir: 'apps/api', expected: 196 },
+  { dir: 'apps/api', expected: 198 },
 ];
 
 const ESC = String.fromCharCode(27);
