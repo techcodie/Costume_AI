@@ -45,9 +45,6 @@
       ],
       "outputs": []
     },
-    "lint": {
-      "outputs": []
-    },
     "corpus": {
       "dependsOn": [
         "build"

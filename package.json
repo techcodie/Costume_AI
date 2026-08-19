@@ -9,7 +9,7 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "lint": "turbo run lint",
+    "lint": "tsx scripts/lint.mts",
     "corpus": "pnpm --filter @costume/screenplay-parser run corpus",
     "corpus:lint": "pnpm --filter @costume/screenplay-parser run corpus:lint",
     "corpus:mutate": "pnpm --filter @costume/screenplay-parser run corpus:mutate",
@@ -17,7 +17,8 @@
     "seed": "tsx -e \"import('./scripts/seed.mts').then(m=>m.seed(process.env.DATABASE_URL??'postgres://costume:costume@localhost:'+(process.env.POSTGRES_PORT??'5432')+'/costume')).then(r=>console.log(r))\"",
     "moods": "tsx scripts/moods.mts",
     "label-moods": "tsx scripts/label-moods.mts",
-    "test:no-skips": "tsx scripts/no-skips.mts"
+    "test:no-skips": "tsx scripts/no-skips.mts",
+    "test:no-empty-tasks": "tsx scripts/no-empty-tasks.mts"
   },
   "devDependencies": {
     "@types/node": "^22",

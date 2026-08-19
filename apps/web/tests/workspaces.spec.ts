@@ -79,6 +79,56 @@ test.describe('scene studio and the costume workspace are separate', () => {
     await expect(page.getByTestId('costume-no-script')).toContainText(/Upload a script/i);
   });
 
+  /**
+   * THE SEAM. `analyse` belongs to neither workspace: it is a per-scene
+   * operation in what it touches and a spend decision in what it costs, and the
+   * boundary is the one place both are true.
+   *
+   * So it sits LAST on Scene Studio — parse, separate and correct the scenes,
+   * THEN ask for the costume design — with the cost on screen before the button
+   * can be pressed, and on success it hands the user to the costume workspace,
+   * which is where the metadata it just produced is read.
+   */
+  test('the analyse gate is the last thing on Scene Studio', async ({ page, context }) => {
+    const org = await seedOrg('split-seam');
+    await useSession(context, org);
+
+    await page.goto('/scene');
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expectBreakdown(page);
+
+    const gate = page.getByTestId('analyze-bar');
+    await expect(gate).toBeVisible();
+
+    // LAST: nothing from the breakdown review comes after it in the document.
+    const afterGate = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="analyze-bar"]');
+      if (bar === null) return ['no gate'];
+      const rest: string[] = [];
+      let node: Element | null = bar;
+      while (node !== null) {
+        let sibling = node.nextElementSibling;
+        while (sibling !== null) {
+          rest.push(...[...sibling.querySelectorAll('[data-testid]')]
+            .map((e) => e.getAttribute('data-testid') ?? ''));
+          sibling = sibling.nextElementSibling;
+        }
+        node = node.parentElement;
+        if (node?.classList.contains('studio')) break;
+      }
+      return rest;
+    });
+    // The strip and the panel are the review surfaces; the gate comes after
+    // both, because the flow is "finish separating, THEN generate".
+    expect(afterGate).not.toContain('scene-strip');
+    expect(afterGate).not.toContain('scene-card');
+
+    // THE COST IS ON SCREEN BEFORE THE BUTTON CAN BE PRESSED. Unchanged by the
+    // split, and the reason the gate exists at all.
+    await expect(page.getByTestId('analyze-cost')).toBeVisible();
+  });
+
   test('the nav reaches both, and both are built', async ({ page, context }) => {
     const org = await seedOrg('split-nav');
     await useSession(context, org);

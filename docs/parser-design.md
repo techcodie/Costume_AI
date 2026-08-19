@@ -419,6 +419,53 @@ this, `runOperation` reported into `addError`, which renders only inside the
 add-scene form, so a failed approve had nowhere to appear. Failures now land on
 a page-level surface that exists independently of any form.
 
+### A COMMAND THAT REPORTS SUCCESS WITHOUT DOING ANYTHING
+
+`pnpm lint` was `turbo run lint`. **No package in the workspace implemented a
+`lint` script.** Turbo's answer to that is
+
+```
+WARNING  No tasks were executed as part of this run.
+Tasks:    0 successful, 0 total
+```
+
+and **exit code 0**. It had been in that state since the monorepo was
+scaffolded — a command named after a check, running nothing, passing every
+time anyone typed it.
+
+**The blast radius was smaller than it first looked, and checking that mattered.**
+The claim it arrived with was that this had been in the verification line of
+every report. It has not: `pnpm lint` is not in CI, and of the three commit
+messages that mention lint, two mean `corpus:lint` — which is real and
+implemented — and one is the commit that found this. So it never produced a
+false line. **That is luck, not design.** Nothing stopped the next person
+adding it to a workflow, where it would have been a green step forever.
+
+**THE RULE:**
+
+> A command that reports success without doing anything is indistinguishable
+> from one that succeeded. The failure mode is not that it fails — it is that
+> it never can.
+
+**Fixed as an honest red rather than a fake green.** There is no linter here at
+all — no eslint, no config, no dependency — and wiring one properly is
+per-package config plus a pass over five packages fixing what it flags. So
+`pnpm lint` now **exits 1** and says it is unimplemented, why, and what does
+run instead. The word cannot appear in a report meaning nothing, because the
+command producing it does not succeed.
+
+**And the family is closed rather than this instance.** Adding a task to
+turbo.json is one line; implementing it in a package is a separate edit in a
+separate file, and forgetting the second produces a passing command. So
+`scripts/no-empty-tasks.mts` asserts every declared turbo task has at least one
+implementer, and CI runs it. Audited at the time: **`lint` was the only one** —
+`build`, `test` and `typecheck` have five implementers each, `corpus` and
+`corpus:lint` one each.
+
+What it does NOT check: that a task does anything USEFUL. `lint` implemented as
+`echo ok` would pass it and deserve to fail. Written down because a guard read
+as covering more than it does is how several of these got through.
+
 ### MOVING WORK EARLIER MOVES ITS ERRORS EARLIER
 
 Hoisting `storage.get` out of the transaction put the fetch before the

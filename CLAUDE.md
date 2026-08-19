@@ -213,4 +213,5 @@ scripts/
 | **Dual dialogue** | Two characters speaking simultaneously, printed side by side in two columns |
 | **Shooting script** | Has locked scene numbers in both margins, revision marks, colored pages |
 | **Spec script** | No scene numbers. Most of what we'll get early on. |
+| **Scene key** | A scene's identity across the whole product: `p:<fingerprint>` parsed, `m:<hash>` merged, `a:<seq>` added. All three DERIVED, all three survive a re-parse. **Never mint one.** Tags, analyses, costume spans and the log all key on these — a page that invents its own makes them attach to the wrong scenes, silently. See `apps/web/README.md`. |
 | **Declined mood** | The model looked and said none of the seven apply. Stored as `mood_declined`, deliberately distinct from "not analysed". ~25% of real scenes. |

@@ -160,6 +160,10 @@ jobs:
       # It runs AFTER `pnpm test` rather than replacing it: the turbo run is
       # what produces the readable output, and this is the assertion about it.
       - run: pnpm test:no-skips
+      # A turbo task nothing implements exits 0 having run nothing, which is
+      # indistinguishable from success. `lint` was in that state from the day
+      # the monorepo was scaffolded.
+      - run: pnpm test:no-empty-tasks
 
       - run: pnpm corpus
       - run: pnpm corpus:lint

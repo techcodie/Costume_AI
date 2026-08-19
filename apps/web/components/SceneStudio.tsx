@@ -20,6 +20,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { COPY } from '../lib/tokens';
 import {
@@ -64,6 +65,7 @@ export function SceneStudio({
   initialScenes: Scene[];
   initialDrafts: Draft[];
 }): React.ReactElement {
+  const router = useRouter();
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
@@ -556,8 +558,13 @@ export function SceneStudio({
    * asked is the thing the analyse gate exists to prevent, and a split is
    * exactly when somebody is experimenting.
    */
-  const analyse = useCallback(async (scope: 'missing' | 'all' | 'scene', sceneKey?: string) => {
-    if (script === null) return;
+  const analyse = useCallback(async (
+    scope: 'missing' | 'all' | 'scene', sceneKey?: string,
+  ): Promise<boolean> => {
+    // Returns whether it landed, because the SEAM caller navigates on success
+    // and must not navigate on a refusal. Read at that one call site; a
+    // per-scene re-analysis has nowhere to go and ignores it deliberately.
+    if (script === null) return false;
     setAnalysing(true);
     setAnalyseError(null);
     try {
@@ -571,11 +578,13 @@ export function SceneStudio({
             : typeof out.error === 'string' ? out.error
               : `analysis refused (${response.status})`,
         );
-        return;
+        return false;
       }
       await loadScript(script.id);
+      return true;
     } catch (error) {
       setAnalyseError(error instanceof Error ? error.message : String(error));
+      return false;
     } finally {
       setAnalysing(false);
     }
@@ -1037,20 +1046,6 @@ export function SceneStudio({
             </form>
           ) : null}
 
-          {/* THE ANALYZE GATE. Parse, then review and edit, THEN ask for the
-              model. What it will cover and what it will cost are on screen
-              before the button can be pressed. */}
-          <AnalyzeBar
-            estimate={estimate}
-            scope={analyseScope}
-            onScope={setAnalyseScope}
-            busy={analysing}
-            error={analyseError}
-            approved={approvedCount}
-            total={scenes.length}
-            onRun={() => { void analyse(analyseScope); }}
-          />
-
           <MetadataStrip scenes={scenes} />
 
           <WarningStrip warnings={script.warnings} />
@@ -1130,6 +1125,39 @@ export function SceneStudio({
               />
             ) : null}
           </div>
+
+          {/*
+            THE ANALYZE GATE — AND IT IS THE SEAM BETWEEN THE TWO WORKSPACES.
+            
+            It sits LAST on this page on purpose. The flow is: parse, separate
+            and correct the scenes, and only then ask for the costume design.
+            What it will cover and what it will cost are on screen before the
+            button can be pressed.
+            
+            It belongs to neither workspace and to the boundary between them.
+            It is a per-scene operation in what it TOUCHES, which argued for
+            Scene Studio, and a spend decision in what it COSTS, which argued
+            for the costume page. The seam is the one place both are true, and
+            putting it there resolves the tension instead of splitting it.
+            
+            So on success it does not stay here: the metadata it just produced
+            is what the costume workspace reads, and that is where the user now
+            has something to do.
+          */}
+          <AnalyzeBar
+            estimate={estimate}
+            scope={analyseScope}
+            onScope={setAnalyseScope}
+            busy={analysing}
+            error={analyseError}
+            approved={approvedCount}
+            total={scenes.length}
+            onRun={() => {
+              void analyse(analyseScope).then((ok) => {
+                if (ok) router.push('/costume');
+              });
+            }}
+          />
         </>
       ) : null}
     </div>

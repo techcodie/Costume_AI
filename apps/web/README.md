@@ -176,6 +176,36 @@ that consumer is `SceneStudio.tsx`.** `components/` is a flat directory that
 looks like a shared inventory and is, in fact, one page's internals sitting
 beside two genuinely shared shell pieces.
 
+#### SCENE IDENTITY MUST NEVER FORK — read this before you name a scene
+
+**A scene has ONE identity across the whole product, and it is not a row id.**
+
+```
+p:<fingerprint>   a parsed scene      hash of its content
+m:<hash>          a merged scene      hash of its constituents' fingerprints
+a:<seq>           an added scene      the log entry that created it
+```
+
+All three are DERIVED, and all three survive a re-parse. That is the property
+they exist for. Tags, scene analyses, costume spans and the operation log all
+key on them, which is what makes an edit made this morning still apply to the
+right scene after the parser is upgraded this afternoon.
+
+**If any page mints its own notion of which scene is which — a row uuid, an
+array index, a slug, a scene number — tags, analyses and costume spans stop
+lining up, and NOTHING ON SCREEN WILL SAY SO.** They will simply attach to the
+wrong scenes, or to none, and look exactly like a scene nobody has tagged.
+
+This is not hypothetical. The parsed key WAS the `scenes` row uuid until
+migration 0021, and a row uuid does not survive a re-parse: one re-parse
+deleted ~500 scene analyses — 196 scenes of paid model output — and the
+operation that did it reported `conflicts: 0`, correctly, because conflicts
+are about operations and nothing was about the analyses.
+
+So: **take the key you were given and pass it back unchanged.** If you find
+yourself constructing one, stop — the thing you want already exists on the
+scene you are holding.
+
 #### Genuinely shared — these must not fork
 
 | | why |
