@@ -55,6 +55,36 @@ already does this — model-written text carries a provenance line naming the
 provider, model and date, and parser output does not, because it does not need
 one.
 
+### The same claim, twice more
+
+The rule above is the first of three, and they are the same rule. Each was
+learned separately, at cost, and each one licences an architecture — so each is
+written down before the screen that would give it away.
+
+**2. THE AI DOES NOT COST THE WARDROBE.** The budget is the parser's cast
+structure times the production's own rates: how many costumes, for which
+characters, worn in how many scenes, and which characters are principal. The
+model's itemisation was measured and covers about **half an outfit** — 4.2
+garments of the ~8 in one — so costing from it understated the wardrobe by
+roughly half, always, in one direction. A systematic error does not average out
+across a production and nothing on screen announces it. The total is now
+identical to the rupee across three consecutive derivations; the model's garment
+list is shown as DESCRIPTION beside it, with how many draws agreed on each item.
+See `docs/parser-design.md` §9.
+
+**3. THE AI DOES NOT COUNT THE SCRIPT.** Scenes, characters, locations, pages,
+eighths, INT/EXT, DAY/NIGHT — every one of these is counting, and the parser
+counts them exactly. There is no version of these numbers that a model produces
+better, and a summary page that says "the AI generated this" hands away the one
+property that makes it worth reading: **every line is checkable.**
+
+This is the same trap as the first, one step further out. A production summary
+looks like the natural place for a model — it is a page of prose-shaped facts —
+and the moment it is labelled AI-generated, the next feature needing a count
+gets pointed at the model too. It is arithmetic over a parse. Nothing on that
+page comes from a model unless it is asked for by name and rendered as visibly
+model-written.
+
 The other six departures below are the ordinary kind.
 
 ---
