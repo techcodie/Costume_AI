@@ -382,6 +382,39 @@ At 3,000 active users × 2 scripts/month = 6,000 scripts → **~$900/month** in 
 - **Cost ceiling per script.** Hard-stop at, say, 3× expected token spend, mark the script `budget_exceeded`, alert. This is your defence against a pathological input (a 900-page "script" that's actually a novel) quietly costing $400.
 - **Idempotency by content.** Analysis job key = `hash(sceneText + promptVersion + model)`. Re-analyze on unchanged input with an unchanged prompt is a cache hit, not a bill.
 
+> **BUILD STATUS — THE COST CEILING IS NOT ENFORCED ON THE SERVER PATH.** Open
+> defect, found 2026-08-19 by reading the call graph rather than by a failure.
+>
+> `assertUnderCeiling()` in `packages/llm/src/spend.ts` has **exactly one
+> caller**, and it is `packages/llm/test/eval/run.ts` — the eval CLI. Nothing
+> the API runs consults it:
+>
+> - `apps/api/src/analyse.ts` calls `provider.extract()` with no
+>   `onBatchComplete`, so no cumulative-spend check happens between batches.
+>   The hook exists on `ExtractOptions` for exactly this and is unused here.
+> - `MAX_COST_PER_SCRIPT_USD` is read **after** the run has finished and only
+>   assigns `job.error`. It stops nothing; the money is already spent.
+> - `apps/api/src/budget/looks.ts` loops `LOOK_DRAWS` draws per costume through
+>   `completeJson` with no ceiling of any kind.
+>
+> So a UI button — pressed more often than a command is typed — can spend
+> without anything objecting, which is the case `--max-cost` was written for and
+> the one it does not cover. **This is the shape the parser docs already have a
+> name for: a guard still in the code, still reading as protection in review,
+> applying to nothing that ships.** `parser-design.md` §3 records three
+> instances inside the parser and §7 of this file records a fourth in config;
+> this is the same failure in the spend path.
+>
+> The fix is small and belongs in the API rather than in `@costume/llm`:
+> `resetUsage()` before a run, `onBatchComplete: () => assertUnderCeiling(…)` on
+> the extract call, the same pair around the draw loop in `runLooks`, and a
+> `CostCeilingExceeded` catch in both routes returning 409 with the spend so
+> far.
+>
+> Deliberately recorded here rather than in `parser-design.md`: that file is
+> about what the parser build learned and says so at the top, and this is a
+> providers-and-deployment concern, which is this document's half of the split.
+
 ---
 
 ## 5. Data model, jobs, and API
