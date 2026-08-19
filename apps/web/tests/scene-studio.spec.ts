@@ -447,13 +447,20 @@ test.describe('navigation', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    // Twelve visible. Hiding them would make the product look like a one-trick
-    // parser; a dead link would cost trust in the part that works.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(13);
+    // All of them visible. Hiding them would make the product look like a
+    // one-trick parser; a dead link would cost trust in the part that works.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(14);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
     await expect(scene).toHaveAttribute('href', '/scene');
+
+    // Enabled in the SAME commit that made the route real, never before. The
+    // count above is what makes flipping one early fail here rather than
+    // shipping a link to a 404.
+    const history = page.getByTestId('nav-history');
+    await expect(history).toHaveAttribute('data-built', 'true');
+    await expect(history).toHaveAttribute('href', '/history');
 
     const moodboard = page.getByTestId('nav-moodboard');
     await expect(moodboard).toHaveAttribute('aria-disabled', 'true');

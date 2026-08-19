@@ -166,6 +166,87 @@ describe('breakdown_operations: the body must agree with the column', () => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * script_parse_events — the OTHER history, and its kind/nullability pact
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('script_parse_events: a first parse and a re-parse are different rows', () => {
+  const event = (
+    kind: string,
+    before: { version: string | null; scenes: number | null },
+    after: { version: string; scenes: number },
+    outcome: unknown = {},
+  ) => () => sql`
+    insert into script_parse_events (
+      org_id, project_id, script_id, kind,
+      parser_version_before, parser_version_after,
+      scene_count_before, scene_count_after, outcome
+    ) values (
+      ${ORG}, ${projectId}, ${scriptId}, ${kind},
+      ${before.version}, ${after.version},
+      ${before.scenes}, ${after.scenes}, ${sql.json(outcome as never)})`;
+
+  it('accepts a first parse, which has nothing before it', async () => {
+    await expect(
+      event('parse', { version: null, scenes: null }, { version: '0.4.0', scenes: 15 })(),
+    ).resolves.toBeDefined();
+  });
+
+  it('accepts a re-parse carrying both sides', async () => {
+    await expect(
+      event('reparse', { version: '0.3.0', scenes: 14 }, { version: '0.4.0', scenes: 15 })(),
+    ).resolves.toBeDefined();
+  });
+
+  it('rejects an unknown kind', async () => {
+    await expectCheckViolation('script_parse_events_kind_valid', event(
+      'rewrite', { version: null, scenes: null }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  /**
+   * THE PACT THE CHECK EXISTS FOR. A `parse` that claims a previous version is
+   * describing a re-parse while calling itself a first parse, and the page
+   * would render "0.3.0 → 0.4.0" under a heading saying nothing came before.
+   */
+  it('rejects a first parse that claims a version before it', async () => {
+    await expectCheckViolation('script_parse_events_before_matches_kind', event(
+      'parse', { version: '0.3.0', scenes: 14 }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  it('rejects a re-parse with no version before it', async () => {
+    await expectCheckViolation('script_parse_events_before_matches_kind', event(
+      'reparse', { version: null, scenes: null }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  /**
+   * HALF A PAIR IS THE INTERESTING CASE. Version present, count absent — the
+   * naive spelling of this constraint compares `parser_version_before` alone
+   * and lets this through, and the page then shows a scene delta computed from
+   * a NULL.
+   */
+  it('rejects a re-parse carrying a version but no scene count', async () => {
+    await expectCheckViolation('script_parse_events_before_matches_kind', event(
+      'reparse', { version: '0.3.0', scenes: null }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  it('rejects a JSON null outcome, which is present but not an object', async () => {
+    await expectCheckViolation('script_parse_events_outcome_is_object', () => sql`
+      insert into script_parse_events (
+        org_id, project_id, script_id, kind, parser_version_after, scene_count_after, outcome
+      ) values (${ORG}, ${projectId}, ${scriptId}, 'parse', '0.4.0', 15, 'null'::jsonb)`);
+  });
+
+  it('rejects a negative scene count', async () => {
+    await expectCheckViolation('script_parse_events_counts_non_negative', event(
+      'parse', { version: null, scenes: null }, { version: '0.4.0', scenes: -1 },
+    ));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
  * The mood invariant — three states, and no incoherent fourth
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -695,6 +776,11 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['breakdown_operations', 'kind', 'breakdown_operations_kind_valid'],
     ['breakdown_operations', 'body', 'breakdown_operations_body_is_object'],
     ['breakdown_operations', 'seq', 'breakdown_operations_seq_positive'],
+    ['script_parse_events', 'kind', 'script_parse_events_kind_valid'],
+    ['script_parse_events', 'kind', 'script_parse_events_before_matches_kind'],
+    ['script_parse_events', 'parser_version_after', 'script_parse_events_before_matches_kind'],
+    ['script_parse_events', 'scene_count_after', 'script_parse_events_counts_non_negative'],
+    ['script_parse_events', 'outcome', 'script_parse_events_outcome_is_object'],
     ['costume_looks', 'violations', 'costume_looks_violations_is_array'],
     ['costume_looks', 'draws', 'costume_looks_draws_positive'],
     ['costume_looks', 'refused_draws', 'costume_looks_refused_draws_in_range'],
@@ -723,6 +809,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
       'breakdown_operations_body_is_object',
+      'script_parse_events_kind_valid',
+      'script_parse_events_before_matches_kind',
+      'script_parse_events_outcome_is_object',
+      'script_parse_events_counts_non_negative',
       'costume_looks_confidence_range',
       'costume_looks_items_is_array',
       'costume_looks_status_valid',

@@ -60,6 +60,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: 'moodboard', icon: '⌘', name: 'Moodboards' },
       { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
+      { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
       { key: 'settings', icon: '⚙', name: 'Settings' },
     ],
   },

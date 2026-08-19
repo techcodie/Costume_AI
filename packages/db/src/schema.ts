@@ -753,6 +753,55 @@ export const usageEvents = pgTable('usage_events', {
 ]);
 
 /**
+ * Every parse and re-parse of a script, with the parser version either side.
+ * Append-only. See migration 0023.
+ *
+ * The SECOND history, deliberately not in `breakdown_operations`. That log is
+ * edits REPLAYED ONTO a parse and every entry must mean something to
+ * `apply()`; a re-parse is the thing they are replayed onto, not an edit. The
+ * revision page interleaves the two by time — they are presented together and
+ * stored apart.
+ *
+ * NOT BACKFILLED. A re-parsed script no longer knows which version first
+ * parsed it, so a synthesised row would confidently name the wrong one. An
+ * empty list means NOT RECORDED, never "nothing happened", and the page says
+ * so rather than rendering a blank panel.
+ */
+export const scriptParseEvents = pgTable('script_parse_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  /** NULL on a first parse — no previous version, as distinct from unrecorded. */
+  parserVersionBefore: text('parser_version_before'),
+  parserVersionAfter: text('parser_version_after').notNull(),
+  sceneCountBefore: integer('scene_count_before'),
+  sceneCountAfter: integer('scene_count_after').notNull(),
+  /** The ReparseOutcome verbatim. A report to render, never a fact to filter on. */
+  outcome: jsonb('outcome').notNull().default(sql`'{}'::jsonb`),
+  /** Null under the dev login shim, which has no real user behind it. */
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('script_parse_events_script_time_idx').on(t.scriptId, t.createdAt),
+  check('script_parse_events_kind_valid', sql`${t.kind} in ('parse', 'reparse')`),
+  // Implications, not a disjunction of equalities: the latter also rejects an
+  // unknown KIND, which `kind_valid` is for, and two constraints that can
+  // refuse the same row make the reported constraint name a coin toss. `kind`
+  // is NOT NULL so `<>` is never UNKNOWN. See 0023.
+  check('script_parse_events_before_matches_kind', sql`
+    (${t.kind} <> 'parse'
+      or (${t.parserVersionBefore} is null and ${t.sceneCountBefore} is null))
+    and (${t.kind} <> 'reparse'
+      or (${t.parserVersionBefore} is not null and ${t.sceneCountBefore} is not null))`),
+  check('script_parse_events_outcome_is_object', sql`jsonb_typeof(${t.outcome}) = 'object'`),
+  check('script_parse_events_counts_non_negative', sql`
+    ${t.sceneCountAfter} >= 0
+    and (${t.sceneCountBefore} is null or ${t.sceneCountBefore} >= 0)`),
+]);
+
+/**
  * Append-only log of user edits, applied over the parse when a breakdown is
  * read. The parse itself is never modified — see migration 0009 for why, and
  * apps/api/src/breakdown/ for the apply path.
@@ -865,5 +914,5 @@ export const rateCards = pgTable('rate_cards', {
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, sceneAnalyses,
-  jobsAudit, usageEvents, breakdownOperations, rateCards,
+  jobsAudit, usageEvents, breakdownOperations, rateCards, scriptParseEvents,
 ] as const;

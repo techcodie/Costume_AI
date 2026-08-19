@@ -17,6 +17,7 @@ import {
 } from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
+import { recordParseEvent } from './history/events.js';
 
 /**
  * Initial spacing between scenes. WIDE.
@@ -80,6 +81,8 @@ export async function parseAndPersist(
      */
     sha256: string;
     password?: string | undefined;
+    /** Who uploaded it. Null under the dev login shim, which has no real user. */
+    createdBy?: string | null | undefined;
   },
 ): Promise<{ result: ParseResult; persisted: PersistedScript }> {
   // Outside the transaction's control flow but inside its lifetime: a ParseError
@@ -124,6 +127,24 @@ export async function parseAndPersist(
     result,
     lines: result.lines,
     carry: new Map(),
+  });
+
+  /*
+   * THE FIRST ENTRY IN THIS SCRIPT'S HISTORY, written here so a re-parse is
+   * not the only parse anybody can see. `null` on both `before` fields is the
+   * fact that nothing came before — the CHECK ties that to kind 'parse', so
+   * the two cannot drift.
+   */
+  await recordParseEvent(tx, {
+    orgId: input.orgId,
+    projectId: input.projectId,
+    scriptId,
+    parserVersionBefore: null,
+    parserVersionAfter: result.parserVersion,
+    sceneCountBefore: null,
+    sceneCountAfter: result.scenes.length,
+    outcome: {},
+    createdBy: input.createdBy ?? null,
   });
 
   return {

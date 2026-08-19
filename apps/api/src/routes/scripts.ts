@@ -15,6 +15,7 @@ import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { isParseError, mapParseError } from '../parse-errors.js';
 import { insertScenes, parseAndPersist } from '../persist.js';
+import { historyFor } from '../history/history.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
@@ -226,6 +227,7 @@ export function registerScripts(
         mime: body.mime ?? null,
         bytes,
         password: body.password,
+        createdBy: membership.userId,
       });
 
       const payload = {
@@ -298,6 +300,7 @@ export function registerScripts(
         storageKey: script.storage_key,
         bytes,
         password: body.password,
+        createdBy: membership.userId,
         insertScenes,
       });
       /*
@@ -410,6 +413,27 @@ export function registerScripts(
         stale: isStale(r.parser_version),
       })),
     };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/history — what has been done to this breakdown.
+   *
+   * TWO HISTORIES, and this is the one for EDITS. The other is
+   * `GET /v1/projects/:id/scripts` — the drafts in a project, where a revision
+   * of the screenplay is a new script row rather than a change to this one.
+   * They are deliberately separate endpoints: "somebody merged two scenes" and
+   * "somebody sent a new draft" are different events with different
+   * consequences, and a single merged feed would invite reverting the first
+   * kind and the second kind with the same button.
+   *
+   * A re-parse appears HERE, because it happens to this breakdown.
+   */
+  app.get('/v1/scripts/:id/history', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const history = await historyFor(tx, scriptId);
+    if (history === null) return reply.code(404).send({ error: 'script not found' });
+    return history;
   }));
 
   /**
