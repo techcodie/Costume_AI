@@ -882,6 +882,15 @@ export const rateCards = pgTable('rate_cards', {
    * that is a number somebody chose. 0 is legitimate and means none named.
    */
   principalCount: integer('principal_count').notNull().default(0),
+  /**
+   * SHOOTING PACE, in EIGHTHS per day. The UI asks for pages per day, which is
+   * what a 1st AD says, and multiplies by eight.
+   *
+   * NULLABLE ON PURPOSE, unlike every other rate here. 0 pages a day is not a
+   * slow shoot, it is a division by zero — so a default would make "nobody has
+   * said" indistinguishable from an answer. NULL renders as CANNOT ESTIMATE.
+   */
+  shootEighthsPerDay: integer('shoot_eighths_per_day'),
   /** Basis points. 1500 = 15%. */
   bufferBps: integer('buffer_bps').notNull(),
   totalBudget: bigint('total_budget', { mode: 'number' }),
@@ -905,6 +914,8 @@ export const rateCards = pgTable('rate_cards', {
     ${t.costumePrincipal} >= 0 and ${t.costumeSupporting} >= 0
     and ${t.costumeIncidental} >= 0`),
   check('rate_cards_principal_count_non_negative', sql`${t.principalCount} >= 0`),
+  check('rate_cards_shoot_rate_positive',
+    sql`${t.shootEighthsPerDay} is null or ${t.shootEighthsPerDay} > 0`),
   check('rate_cards_buffer_range', sql`${t.bufferBps} >= 0 and ${t.bufferBps} <= 10000`),
   check('rate_cards_source_valid', sql`${t.source} in ('user', 'seed')`),
   check('rate_cards_total_budget_non_negative',

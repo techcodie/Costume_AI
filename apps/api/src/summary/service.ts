@@ -15,6 +15,7 @@ import { deriveCostumes } from '../budget/costumes.js';
 import { standings, tierOf } from '../budget/tiers.js';
 import { currentRateCard, userBoundaries } from '../budget/service.js';
 import { countTagged, tagsByScene } from '../breakdown/tags.js';
+import { shootTimeFor } from '../budget/shoot-time.js';
 import { summarise, type ProductionSummary } from './summary.js';
 
 export async function summaryFor(
@@ -55,6 +56,18 @@ export async function summaryFor(
    * end, so nothing is a principal and the page is not inventing a lead.
    */
   const rateCard = await currentRateCard(tx, input.projectId);
+
+  /*
+   * SHOOT TIME, from the same breakdown and the same rate card. Its own field,
+   * beside the counts rather than inside them: a duration is not a count, and
+   * unlike everything above it it depends on a number the PRODUCTION supplied.
+   */
+  summary.shootTime = shootTimeFor({
+    scenes,
+    eighthsPerDay: rateCard?.shootEighthsPerDay ?? null,
+    tagsByScene: tagsByScene(log, scenes),
+  });
+
   const boundaries = await userBoundaries(tx, input.scriptId, scenes, log);
   const costumes = deriveCostumes(scenes, boundaries);
   const cast = standings(scenes, rateCard?.principalCount ?? 0);

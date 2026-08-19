@@ -72,6 +72,16 @@ export function RateCardForm({
   const [totalBudget, setTotalBudget] = useState(
     current?.totalBudget == null ? '' : String(current.totalBudget / 100),
   );
+  /**
+   * SHOOTING PACE, in PAGES PER DAY — a 1st AD's own unit, not minutes.
+   *
+   * OPTIONAL, and the only optional rate here. Left blank, shoot time reads
+   * CANNOT ESTIMATE, which is correct: nobody has said. Zero is not accepted at
+   * all — it is a division, not a slow shoot.
+   */
+  const [pagesPerDay, setPagesPerDay] = useState(
+    current?.shootEighthsPerDay == null ? '' : String(current.shootEighthsPerDay / 8),
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -109,6 +119,20 @@ export function RateCardForm({
     }
     payload['bufferBps'] = Math.round(buffer * 100);
     payload['totalBudget'] = totalBudget.trim() === '' ? null : minor(totalBudget);
+
+    if (pagesPerDay.trim() === '') {
+      // Explicit null CLEARS it. Omitting the key would silently keep whatever
+      // the previous version held, and a rate card is versioned precisely so
+      // that each version states everything.
+      payload['pagesPerDay'] = null;
+    } else {
+      const pace = Number(pagesPerDay);
+      if (!Number.isFinite(pace) || pace <= 0) {
+        setError('Pages per day must be a positive number, or blank for no estimate.');
+        return;
+      }
+      payload['pagesPerDay'] = pace;
+    }
 
     setBusy(true);
     try {
@@ -218,6 +242,23 @@ export function RateCardForm({
           placeholder="optional"
         />
         <em>Leave blank if there is no figure yet — blank is not zero.</em>
+      </label>
+
+      <label className="rates__field">
+        <span>Pages per day</span>
+        <input
+          data-testid="rates-pace"
+          inputMode="decimal"
+          value={pagesPerDay}
+          onChange={(e) => setPagesPerDay(e.target.value)}
+          placeholder="optional"
+        />
+        {/* Pages, not minutes: minutes is screen time and differs from shooting
+            time by more than an order of magnitude. See migration 0024. */}
+        <em>
+          Shooting pace, for scene durations. Blank means shoot time reads CANNOT ESTIMATE —
+          nothing is assumed.
+        </em>
       </label>
 
       <div className="rates__actions">

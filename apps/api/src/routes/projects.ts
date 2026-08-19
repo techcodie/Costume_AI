@@ -189,6 +189,35 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       || bufferBps < 0 || bufferBps > 10000) {
       return reply.code(400).send({ error: 'bufferBps must be an integer 0..10000 (1500 = 15%)' });
     }
+    /*
+     * SHOOTING PACE, in PAGES per day — what a 1st AD says — stored as eighths.
+     *
+     * Optional and NULLABLE, unlike every other rate here: no pace means the
+     * page renders CANNOT ESTIMATE, and 0 pages a day is a division rather than
+     * a slow shoot. Explicit null clears it; omitted leaves it unset.
+     */
+    const pagesPerDay = body['pagesPerDay'];
+    let shootEighthsPerDay: number | null = null;
+    if (pagesPerDay !== null && pagesPerDay !== undefined) {
+      if (typeof pagesPerDay !== 'number' || !Number.isFinite(pagesPerDay) || pagesPerDay <= 0) {
+        return reply.code(400).send({
+          error: 'pagesPerDay must be a positive number, or null',
+          detail:
+            'How many script pages this production expects to shoot in a day — a 1st AD\'s '
+            + 'own unit. Stored in eighths, so 4 becomes 32. Zero is not a slow shoot, it is '
+            + 'a division by zero, and nothing is defaulted.',
+        });
+      }
+      const eighths = Math.round(pagesPerDay * 8);
+      if (eighths < 1) {
+        return reply.code(400).send({
+          error: 'pagesPerDay is below the smallest measurable amount',
+          detail: 'An eighth of a page is the finest unit a breakdown carries.',
+        });
+      }
+      shootEighthsPerDay = eighths;
+    }
+
     const totalBudget = body['totalBudget'];
     if (totalBudget !== null && totalBudget !== undefined
       && (typeof totalBudget !== 'number' || !Number.isInteger(totalBudget) || totalBudget < 0)) {
@@ -201,14 +230,14 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       insert into rate_cards (
         org_id, project_id, version, currency,
         costume_principal, costume_supporting, costume_incidental, principal_count,
-        buffer_bps, total_budget, created_by
+        buffer_bps, total_budget, shoot_eighths_per_day, created_by
       )
       select ${membership.orgId}::uuid, ${projectId}::uuid,
              coalesce(max(version), 0) + 1, ${currency},
              ${amounts['costumePrincipal'] ?? 0}, ${amounts['costumeSupporting'] ?? 0},
              ${amounts['costumeIncidental'] ?? 0}, ${principalCount},
              ${bufferBps}, ${(totalBudget as number | null | undefined) ?? null},
-             ${membership.userId}::uuid
+             ${shootEighthsPerDay}, ${membership.userId}::uuid
       from rate_cards where project_id = ${projectId}::uuid
       returning version`;
     if (row === undefined) throw new Error('rate card insert returned no row');

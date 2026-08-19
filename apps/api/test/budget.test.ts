@@ -143,6 +143,9 @@ const RATES: RateCard = {
   costume: { principal: 1000, supporting: 400, incidental: 100 },
   principalCount: 1,
   bufferBps: 1000, totalBudget: 100000, source: 'user',
+  // No shooting pace: these tests are about money, and a rate they do not use
+  // should be absent rather than plausible.
+  shootEighthsPerDay: null,
 };
 
 /** Every costume is a principal's unless a test says otherwise. */

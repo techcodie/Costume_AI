@@ -1263,3 +1263,28 @@ html, body {
   border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
   padding: var(--space-md) var(--space-lg);
 }
+
+/* ── shoot time on the summary ──────────────────────────────────────────────
+   Additive. No existing token redefined. */
+.summary__shoot { margin-top: var(--space-xl); }
+.summary__shoot h3 {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary); margin: 0 0 var(--space-md);
+}
+.summary__cannot, .summary__flagged {
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+  padding: var(--space-md) var(--space-lg); margin: var(--space-md) 0;
+}
+.summary__places { width: 100%; border-collapse: collapse; margin-top: var(--space-lg); }
+.summary__places th {
+  text-align: left; font-family: var(--font-mono); font-size: var(--size-meta);
+  letter-spacing: .7px; text-transform: uppercase; color: var(--ink-tertiary);
+  border-bottom: 1px solid var(--rule-soft); padding: var(--space-sm) var(--space-md);
+}
+.summary__places td {
+  padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--rule-soft);
+}
+/* A column waiting for a person, styled so it does not read as a value. */
+.summary__unset { color: var(--ink-tertiary); font-style: italic; }
+.summary__note { font-size: var(--size-meta); color: var(--ink-tertiary); margin-top: var(--space-md); }

@@ -290,6 +290,12 @@ export interface RateCard {
   /** How many characters this production counts as principals. Entered. */
   principalCount: number;
   bufferBps: number; totalBudget: number | null;
+  /**
+   * Shooting pace in EIGHTHS per day. Null means nobody set one, which reads as
+   * CANNOT ESTIMATE. The form shows and accepts PAGES — divide by eight — because
+   * pages per day is the unit a 1st AD works in.
+   */
+  shootEighthsPerDay: number | null;
   /** `seed` = an example, not this production's figures. */
   source: 'user' | 'seed';
 }
@@ -485,6 +491,23 @@ export interface SuspectedAlias {
   rarity: number;
 }
 
+export interface ShootTimeReport {
+  eighthsPerDay: number | null;
+  pagesPerDay: number | null;
+  totals: {
+    days: number | null; flaggedDays: number | null;
+    unestimated: number; flagged: number;
+  };
+  byPremises: {
+    premises: string; scenes: number; days: number | null; flagged: number;
+    /** ALWAYS null. A production decision, absent from the screenplay. */
+    shootingLocation: string | null;
+    shootingLocationReason: string;
+  }[];
+  /** Non-null means no pace was set, and the page must say so. */
+  cannotEstimate: string | null;
+}
+
 export interface ProductionSummary {
   scriptId: string;
   filename: string | null;
@@ -506,6 +529,8 @@ export interface ProductionSummary {
   intExt: { int: number; ext: number; other: number };
   timeOfDay: { day: number; night: number; other: number; none: number };
   costumes: { total: number; principal: number; supporting: number; incidental: number };
+  /** Eighths x the production's pace. Its own object: it needs an outside input. */
+  shootTime: ShootTimeReport;
   /**
    * A count of what a PERSON TAGGED, or null for UNKNOWN.
    *

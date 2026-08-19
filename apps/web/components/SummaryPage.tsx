@@ -199,6 +199,78 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
         />
       </dl>
 
+      {/*
+        SHOOT TIME — the only figure here that needs a number from OUTSIDE the
+        script, which is why it is its own block rather than a Figure in the
+        list. Everything in that list is counting; this is counting times a rate
+        somebody entered, and a reader is entitled to see which is which.
+      */}
+      <div className="summary__shoot" data-testid="summary-shoot">
+        <h3>Shooting days</h3>
+        {s.shootTime.cannotEstimate !== null ? (
+          <p className="summary__cannot" data-testid="shoot-cannot-estimate">
+            <b>CANNOT ESTIMATE.</b> {s.shootTime.cannotEstimate}
+          </p>
+        ) : (
+          <>
+            <p data-testid="shoot-total">
+              <b>{s.shootTime.totals.days} days</b> at {s.shootTime.pagesPerDay} pages a day,
+              across {s.scenes.total - s.shootTime.totals.unestimated
+                - s.shootTime.totals.flagged} scenes.
+            </p>
+            {/*
+              FLAGGED DAYS ARE NOT IN THE TOTAL ABOVE. Eighths measure page, not
+              time, and a song is the case where those come apart hardest — one
+              line of script, minutes of screen time, and a shoot day nothing on
+              the page predicts.
+            */}
+            {s.shootTime.totals.flagged > 0 ? (
+              <p className="summary__flagged" data-testid="shoot-flagged">
+                <b>Plus {s.shootTime.totals.flaggedDays} days across{' '}
+                  {s.shootTime.totals.flagged} scenes tagged as musical numbers</b>, counted
+                separately and almost certainly TOO LOW. Eighths measure page, not time: a song
+                is often one line of script and two to three minutes of screen time, with
+                playback and choreography no page count predicts.
+              </p>
+            ) : null}
+            {s.shootTime.totals.unestimated > 0 ? (
+              <p data-testid="shoot-unestimated">
+                {s.shootTime.totals.unestimated} scene
+                {s.shootTime.totals.unestimated === 1 ? ' has' : 's have'} no estimate at all —
+                added to the breakdown rather than parsed, so there is no length to multiply.
+                Not zero.
+              </p>
+            ) : null}
+
+            <table className="summary__places">
+              <thead>
+                <tr><th>Set</th><th>Scenes</th><th>Days</th><th>Shooting location</th></tr>
+              </thead>
+              <tbody>
+                {s.shootTime.byPremises.map((place) => (
+                  <tr key={place.premises} data-testid="shoot-place">
+                    <td>{place.premises}</td>
+                    <td>{place.scenes}</td>
+                    <td>{place.days ?? '—'}</td>
+                    {/*
+                      NEVER DERIVED. A slugline names a SET; which real place it
+                      is shot at is a production decision that appears nowhere in
+                      the screenplay. The column exists so somebody can fill it,
+                      and says so rather than sitting blank.
+                    */}
+                    <td className="summary__unset" data-testid="shoot-location">not set</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="summary__note">
+              The set is from the slugline. The shooting location is a production decision and
+              is not in the script — nothing here guesses one.
+            </p>
+          </>
+        )}
+      </div>
+
       {s.locations.suspectedAliases.length > 0 ? (
         <div className="summary__aliases" data-testid="summary-aliases">
           <h3>Locations that may be the same place</h3>

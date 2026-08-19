@@ -15,6 +15,8 @@ import { readLog } from '../breakdown/store.js';
 import type { Operation } from '../breakdown/types.js';
 import { deriveCostumes, type Costume, type UserBoundaries } from './costumes.js';
 import { estimateBudget, type BudgetResult, type NotCosted, type RateCard } from './estimate.js';
+import { shootTimeFor, type ShootTimeReport } from './shoot-time.js';
+import { tagsByScene } from '../breakdown/tags.js';
 
 export interface StoredLook {
   costumeKey: string;
@@ -153,10 +155,10 @@ export async function currentRateCard(
     version: number; currency: string;
     costume_principal: string; costume_supporting: string; costume_incidental: string;
     principal_count: number; buffer_bps: number; total_budget: string | null;
-    source: 'user' | 'seed';
+    source: 'user' | 'seed'; shoot_eighths_per_day: number | null;
   }[]>`
     select version, currency, costume_principal, costume_supporting, costume_incidental,
-           principal_count, buffer_bps, total_budget, source
+           principal_count, buffer_bps, total_budget, source, shoot_eighths_per_day
     from rate_cards where project_id = ${projectId}::uuid
     order by version desc limit 1`;
   if (row === undefined) return null;
@@ -171,6 +173,7 @@ export async function currentRateCard(
     principalCount: row.principal_count,
     bufferBps: row.buffer_bps,
     totalBudget: row.total_budget === null ? null : Number(row.total_budget),
+    shootEighthsPerDay: row.shoot_eighths_per_day,
     source: row.source,
   };
 }
@@ -258,6 +261,8 @@ export async function budgetFor(
   scenes: Awaited<ReturnType<typeof loadBreakdown>>['scenes'];
   /** The cast standing that set every tier, so a reader can check the tiering. */
   cast: Map<string, CharacterStanding>;
+  /** Eighths x the production's pace. Its own field: this is time, not money. */
+  shootTime: ShootTimeReport;
 }> {
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const spans = deriveCostumes(scenes, await userBoundaries(tx, input.scriptId, scenes, log));
@@ -358,5 +363,17 @@ export async function budgetFor(
     rateCard,
     scenes,
     cast,
+    /*
+     * TIME, IN ITS OWN FIELD, beside the money and never inside it.
+     *
+     * A shooting day and a costume cost are different currencies with different
+     * rates behind them, and a renderer that had to pick them apart from one
+     * object would eventually add one to the other.
+     */
+    shootTime: shootTimeFor({
+      scenes,
+      eighthsPerDay: rateCard?.shootEighthsPerDay ?? null,
+      tagsByScene: tagsByScene(log, scenes),
+    }),
   };
 }

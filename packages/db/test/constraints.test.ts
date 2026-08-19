@@ -809,6 +809,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
       'breakdown_operations_body_is_object',
+      'rate_cards_shoot_rate_positive',
       'script_parse_events_kind_valid',
       'script_parse_events_before_matches_kind',
       'script_parse_events_outcome_is_object',

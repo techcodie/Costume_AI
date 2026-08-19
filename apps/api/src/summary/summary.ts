@@ -36,6 +36,7 @@
 import { suspectedAliases, type SuspectedAlias } from './aliases.js';
 import type { BreakdownScene } from '../breakdown/types.js';
 import type { SceneDto } from '../scene-dto.js';
+import type { ShootTimeReport } from '../budget/shoot-time.js';
 
 export type Counted<T> = T | null;
 
@@ -132,6 +133,15 @@ export interface ProductionSummary {
 
   /** Derived costumes and their tiers. Structural; no model, no rate card. */
   costumes: { total: number; principal: number; supporting: number; incidental: number };
+
+  /**
+   * SHOOT TIME — eighths times a pace the production set.
+   *
+   * The only figure on this page that needs an input from outside the script,
+   * which is why it is a whole object with its own `cannotEstimate` rather than
+   * a number in the list above. Filled by the service; null-shaped until then.
+   */
+  shootTime: ShootTimeReport;
 
   /**
    * SONGS: a count of what a PERSON TAGGED, or UNKNOWN if nobody has.
@@ -284,6 +294,15 @@ export function summarise(input: {
     intExt,
     timeOfDay,
     costumes: { total: 0, principal: 0, supporting: 0, incidental: 0 },
+    // Replaced wholesale by the service. Shaped as "no rate set" so a caller
+    // that somehow renders this object un-filled shows CANNOT ESTIMATE rather
+    // than a zero-day schedule.
+    shootTime: {
+      eighthsPerDay: null, pagesPerDay: null, scenes: [],
+      totals: { days: null, flaggedDays: null, unestimated: 0, flagged: 0 },
+      byPremises: [],
+      cannotEstimate: 'No shooting pace has been set for this production.',
+    },
     songs: {
       // Filled by the service from the tag log. Null until somebody tags one.
       count: input.taggedMusicScenes === 0 ? null : input.taggedMusicScenes,

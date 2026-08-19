@@ -40,6 +40,12 @@ export interface RateCard {
   bufferBps: number;
   totalBudget: number | null;
   /**
+   * Shooting pace in EIGHTHS per day. NULL means nobody has set one, which
+   * renders as CANNOT ESTIMATE — never a default and never zero, because zero
+   * pages a day is a division rather than a slow shoot. See shoot-time.ts.
+   */
+  shootEighthsPerDay: number | null;
+  /**
    * `seed` = example figures, not the production's. Carried into the estimate
    * so a panel cannot show money without saying whose numbers made it.
    */
