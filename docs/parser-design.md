@@ -386,6 +386,74 @@ argument for instrumenting on the way past rather than only when stuck.
 `loadScript` now returns `Promise<boolean>` and both callers check. The
 signature carries the possibility, so a new caller cannot fail to notice it.
 
+### THE SIBLING AUDIT: A RETURN TYPE IS NOT A READ RECEIPT
+
+The fix above changed `loadScript` to `Promise<boolean>` so a caller "cannot
+fail to notice". **Four of its six call sites discard the boolean.** The
+signature was changed and the callers were not, which is the same defect one
+level up — and it means the entry above overstated what the fix achieved.
+
+| | checks it |
+|---|---|
+| `send` — upload | **yes**, and this is the one the fix was written for |
+| `pickDraft` | **yes** |
+| `confirmMerge` | no |
+| `runOperation` | no |
+| `analyse` | no |
+| `StaleBanner.onReparsed` | no |
+
+Everything below was found by asking the same question of every function that
+can fail without throwing. **Reported, not fixed** — each needs a decision
+about what the UI should say, and guessing that is how a silent failure becomes
+a wrong message instead.
+
+**1. `runOperation` reports into a channel that is usually not rendered.**
+It sets `addError` on failure and returns `false`. `addError` is rendered
+**only inside the add-scene form**. So a failed *approve* — a different button,
+in a different place — populates an error state that has nowhere to appear, and
+its two callers (`onApprove`, `acceptPropagation`) discard the `false`. The
+failure is fully detected, fully recorded, and completely invisible.
+
+**2. `loadBudget` turns a network failure into a product state.**
+
+```ts
+const body = await fetch(...).then((r) => r.json()).catch(() => null);
+setBudget(body !== null && typeof body?.budget === 'object' ? body : null);
+```
+
+`budget === null` is what the page renders as **CANNOT ESTIMATE**, which means
+something specific and true: no rate card has been entered. A dropped request
+now produces the same screen. This is the worst of the six, because the wrong
+state is not blank — it is a confident, meaningful, and false answer, and it is
+the exact failure mode the "UNKNOWN is never zero" rule exists to prevent.
+
+**3. `loadTags` returns void on `!response.ok`.** Stale or empty tags render as
+"nothing is tagged". A user who cannot see their own tag re-applies it, which
+appends a second operation to a log that never forgets.
+
+**4. `acceptPropagation` ignores every result in a loop.** It awaits
+`runOperation` once per scene, discards all of them, then clears the offer as
+though all had landed. Seven scenes offered, three written, offer gone.
+
+**5. `runLooksFor` refetches the budget with no `ok` check** —
+`setBudget(await fetch(...).then((r) => r.json()))` — so a failed refetch stores
+an error body where a budget goes.
+
+**Checked and NOT siblings**, recorded so the next audit does not re-derive
+them: `decodeCursor` returns `null` and every caller answers 400;
+`readLedger` skips a corrupt line and PRINTS that it did; the OpenAI provider
+paths carry failure in the return type as `json: null` plus `providerError`.
+
+**THE RULE:**
+
+> Changing a signature to expose failure is half the fix. The other half is the
+> call sites, and nothing in the language requires them — a discarded
+> `Promise<boolean>` compiles exactly like a checked one.
+
+Where the language will not enforce it, the audit has to be repeated, which is
+why the list of what was checked is written down rather than the conclusion
+alone.
+
 ### SIGHTING 5: THE RESPONSE LEFT BEFORE THE COMMIT DID
 
 **The user-visible bug.** Upload a script. It parses, it commits, the row is in
@@ -801,11 +869,44 @@ before anyone queues, not 6.
 
 **Today or scale?** Scale — at 200–300 ms and a pool of 10 nothing queues at
 current volume. The thing to watch is not the number but the shape: the
-transaction's length is now bounded by a third party's latency rather than by
-our own work, and that is the property that changes character under load rather
+transaction's length is bounded by a third party's latency rather than by our
+own work, and that is the property that changes character under load rather
 than degrading smoothly.
 
+**HOISTED, and here is the measurement.** `storage.get` now runs between two
+transactions rather than inside one: a short transaction finds the key, commits,
+the fetch happens holding nothing, and the main transaction opens after it.
+
+Against local MinIO the change is invisible — 18 ms median hold before and
+after — because a 6 KB object on the same machine answers in 2–5 ms. **That
+comparison proves nothing, and reporting it as a result would have been the
+same mistake as the 1,530 ms.** With 200 ms injected into storage, which is
+what a real object store costs:
+
+```
+                    connection held (a concurrent request's wait)
+before              680, 243, 245, 248, 259 ms      median 248
+after                 5,   3,   3,   2,   2 ms      median   3
+```
+
+**And moving work earlier moves its ERRORS earlier.** The first version
+answered 409 from the preload when the object was unreadable, which turned a
+request missing its `Idempotency-Key` from 400 into 409 — the validation order
+changed although no validation did. An existing test caught it. The unreadable
+object is now *reported* to the handler, which answers at exactly the point the
+old `storage.get` sat.
+
 ## 4. Corpus discipline
+
+- **A GENERATOR THAT NO LONGER GENERATES LOOKS IDENTICAL TO ONE WITH NOTHING TO
+  DO.** `src/schema.ts` had drifted from the database in twelve places,
+  including two fixes it still described as the bug they replaced. The tool
+  meant to notice — `drizzle-kit generate` — had silently stopped noticing: its
+  snapshot journal stopped at `0000` while the migrations ran to `0022`, so
+  pointed at the schema it emits a full CREATE for every table rather than a
+  diff. It cannot report drift because it no longer knows what has been applied,
+  and nothing about running it says so. The comparison now goes against the
+  DATABASE, which is the only artefact that is definitionally current.
 
 - **Expectations are hand-written, never generated.** The moment a tool can
   produce the expected output, the corpus stops being an independent statement

@@ -19,7 +19,9 @@ import {
 } from './org-context.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
-import { createS3Storage, type Storage, type StorageConfig } from './storage.js';
+import {
+  createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
+} from './storage.js';
 
 export interface ServerOptions {
   databaseUrl: string;
@@ -115,7 +117,77 @@ export type OrgHandler = (args: {
   membership: Membership;
   request: FastifyRequest;
   reply: DeferredReply;
+  /**
+   * The stored file, fetched BEFORE this transaction opened. Present only on
+   * routes declaring `preloadBytes`; `undefined` means either that the route
+   * does not use it, or that no key was found — which is the handler's own
+   * error to report. See OrgRouteOptions.
+   */
+  bytes?: Uint8Array | undefined;
+  /**
+   * The object was named but could not be read. REPORTED, NOT ANSWERED — the
+   * handler decides when, so this cannot pre-empt a validation error that
+   * should come first.
+   */
+  bytesUnreadable?: boolean | undefined;
 }) => Promise<unknown>;
+
+/**
+ * FETCHING A FILE OUTSIDE THE TRANSACTION THAT WILL USE IT.
+ *
+ * ── THE PROBLEM ──
+ *
+ * `storage.get` is an S3 request, and it ran between `BEGIN` and `COMMIT` on
+ * both parse routes. A pooled Postgres connection sat idle for the whole round
+ * trip. The parse is CPU we have to spend somewhere; this is a third party's
+ * latency, and it is unbounded in a way the parse is not — retries, timeouts
+ * and tail behaviour belong to them. That is the part that stops degrading
+ * smoothly under load rather than merely getting slower.
+ *
+ * ── THE SHAPE ──
+ *
+ * `key` runs in a SHORT transaction of its own and answers one question: which
+ * object. It commits, the fetch happens holding nothing, and only then does the
+ * main transaction open. For an upload the key is in the request body and that
+ * first transaction does no query at all.
+ *
+ * ── WHAT IS NOT TRUSTED ACROSS THE GAP ──
+ *
+ * Nothing. The handler re-reads whatever it needs inside its own transaction
+ * and re-checks it, exactly as before; `key` only decides what to fetch. And
+ * the bytes are still verified against the client's claimed digest inside the
+ * transaction, so a substituted or truncated object is caught by the same check
+ * in the same place. If the script is deleted in the gap, the handler answers
+ * 404 as it always would and the fetched bytes are discarded.
+ *
+ * ── AND IT NEVER ANSWERS ON THE HANDLER'S BEHALF ──
+ *
+ * A first version of this returned 409 from here when the object was
+ * unreadable. That MOVED THE ORDER OF VALIDATION: a request missing its
+ * Idempotency-Key, which the route answers 400, started getting 409 from a
+ * fetch that should never have been attempted. Caught by an existing test that
+ * asserts the 400 — the check was about the header and it noticed a reordering
+ * nobody was thinking about.
+ *
+ * So an unreadable object arrives as `bytesUnreadable`, and the handler reports
+ * it at exactly the point the old `storage.get` sat. Same order, same wording,
+ * same status.
+ *
+ * ── WHY THIS LIVES IN orgRoute ──
+ *
+ * Because the point is "this must happen outside the transaction orgRoute
+ * owns", and orgRoute is the only thing that knows where that boundary is. The
+ * alternative was a preHandler, which would need the connection pool — and the
+ * pool is deliberately unreachable from route code, which is layer 2 of
+ * org-context.ts. Solving a latency problem by dismantling the mechanism that
+ * makes RLS unforgettable is a bad trade.
+ */
+export interface OrgRouteOptions {
+  preloadBytes?: {
+    /** Which object to fetch. Runs in its own short transaction. */
+    key: (args: { tx: OrgTx; request: FastifyRequest }) => Promise<string | null>;
+  };
+}
 
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
@@ -172,7 +244,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
    * unscoped connection lying around — a handler that "forgets" has nothing
    * to call. See org-context.ts for the layers behind this one.
    */
-  const orgRoute = (handler: OrgHandler) =>
+  const orgRoute = (handler: OrgHandler, options: OrgRouteOptions = {}) =>
     async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
       const userId = request.userId;
       if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
@@ -186,9 +258,40 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       }
 
       try {
+        /*
+         * THE FILE IS FETCHED HERE, BEFORE THE MAIN TRANSACTION OPENS.
+         *
+         * See OrgRouteOptions. The short transaction below exists only to find
+         * out WHICH object to fetch; it commits before the S3 request starts,
+         * so no pooled connection is held across it.
+         */
+        let preloaded: Uint8Array | undefined;
+        let unreadable = false;
+        if (options.preloadBytes !== undefined) {
+          const { key: locate } = options.preloadBytes;
+          const storageKey = await withOrgContext(sql, userId, orgId, (tx) =>
+            locate({ tx, request }));
+          if (storageKey !== null && storageKey !== '') {
+            try {
+              preloaded = await storage.get(storageKey);
+            } catch (error) {
+              if (!(error instanceof StorageObjectMissingError)) throw error;
+              // RECORDED, NOT ANSWERED. See OrgRouteOptions — answering here
+              // reorders validation and produced a 409 where a 400 belonged.
+              unreadable = true;
+            }
+          }
+          // No key is not an error either. A malformed request, a script in
+          // another org, a row with no stored file — all of those are the
+          // HANDLER's to report, with the status and message it already has.
+        }
+
         const { reply: deferred, dispatch } = deferredReply();
         const returned = await withOrgContext(sql, userId, orgId, (tx, membership) =>
-          handler({ tx, membership, request, reply: deferred }));
+          handler({
+            tx, membership, request, reply: deferred,
+            bytes: preloaded, bytesUnreadable: unreadable,
+          }));
 
         // COMMITTED. Only now may the client learn anything, because only now
         // is what it learns readable by its next request.
@@ -230,5 +333,5 @@ export function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-export type OrgRouteWrapper = (handler: OrgHandler) =>
+export type OrgRouteWrapper = (handler: OrgHandler, options?: OrgRouteOptions) =>
   (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;

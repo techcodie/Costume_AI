@@ -17,7 +17,7 @@ import { isParseError, mapParseError } from '../parse-errors.js';
 import { insertScenes, parseAndPersist } from '../persist.js';
 import { historyFor } from '../history/history.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
-import { StorageObjectMissingError, type Storage } from '../storage.js';
+import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
 import {
   AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, ScriptCostCeiling,
@@ -125,7 +125,9 @@ export function registerScripts(
    * Idempotency-Key required. Two clicks 40ms apart on hotel wifi must not
    * produce two breakdowns and two bills.
    */
-  app.post('/v1/projects/:id/scripts', orgRoute(async ({ tx, membership, request, reply }) => {
+  app.post('/v1/projects/:id/scripts', orgRoute(async ({
+    tx, membership, request, reply, bytes, bytesUnreadable,
+  }) => {
     const projectId = (request.params as { id: string }).id;
     if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
 
@@ -190,20 +192,26 @@ export function registerScripts(
       return reply.code(200).send(payload);
     }
 
-    let bytes: Uint8Array;
-    try {
-      bytes = await storage.get(body.storageKey);
-    } catch (error) {
-      if (error instanceof StorageObjectMissingError) {
-        return reply.code(409).send({
-          error: 'the uploaded object is not readable',
-          detail:
-            'The upload may not have completed, or the presigned URL expired before it ' +
-            'finished. Request a new upload URL and send the file again.',
-        });
-      }
-      throw error;
+    /*
+     * FETCHED BEFORE THIS TRANSACTION OPENED. See OrgRouteOptions in app.ts.
+     *
+     * Reported HERE, at exactly the point the old `storage.get` sat, so every
+     * check above still answers first. The preload deliberately does not send
+     * this itself — doing so turned a missing Idempotency-Key from 400 into
+     * 409.
+     */
+    if (bytesUnreadable === true) {
+      return reply.code(409).send({
+        error: 'the uploaded object is not readable',
+        detail:
+          'The upload may not have completed, or the presigned URL expired before it ' +
+          'finished. Request a new upload URL and send the file again.',
+      });
     }
+    // Undefined after all of the above means the preload found no key, which
+    // the validation has already excluded. Loud rather than a quiet re-fetch:
+    // re-fetching would put the S3 call back inside the transaction silently.
+    if (bytes === undefined) throw new Error('bytes were not preloaded for a validated upload');
 
     // The client TELLS us a hash; storage does not. Verifying here is what
     // makes de-duplication by sha256 safe — otherwise a client could claim any
@@ -251,6 +259,19 @@ export function registerScripts(
       }
       throw error;
     }
+  }, {
+    /*
+     * THE FILE IS FETCHED BEFORE THE TRANSACTION OPENS. The key is in the
+     * request body, so this costs no query — the short transaction runs and
+     * commits without touching a table.
+     */
+    preloadBytes: {
+      key: async ({ request }) => {
+        const body = (request.body ?? {}) as CreateScriptBody;
+        return typeof body.storageKey === 'string' && body.storageKey !== ''
+          ? body.storageKey : null;
+      },
+    },
   }));
 
   /**
@@ -261,7 +282,9 @@ export function registerScripts(
    * a second script row — and what changes is that the same script can be parsed
    * again, which is what makes a parser fix reach a breakdown that predates it.
    */
-  app.patch('/v1/scripts/:id/reparse', orgRoute(async ({ tx, membership, request, reply }) => {
+  app.patch('/v1/scripts/:id/reparse', orgRoute(async ({
+    tx, membership, request, reply, bytes, bytesUnreadable,
+  }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
 
@@ -278,18 +301,18 @@ export function registerScripts(
       });
     }
 
-    let bytes: Uint8Array;
-    try {
-      bytes = await storage.get(script.storage_key);
-    } catch (error) {
-      if (error instanceof StorageObjectMissingError) {
-        return reply.code(409).send({
-          error: 'the stored file is not readable',
-          detail: 'The object is missing from storage. Upload the script again.',
-        });
-      }
-      throw error;
+    /*
+     * FETCHED BEFORE THIS TRANSACTION OPENED, from a key read in a short one
+     * of its own. Every check above still runs here, inside the transaction
+     * that will do the replacing — the preload decided only WHICH object.
+     */
+    if (bytesUnreadable === true) {
+      return reply.code(409).send({
+        error: 'the stored file is not readable',
+        detail: 'The object is missing from storage. Upload the script again.',
+      });
     }
+    if (bytes === undefined) throw new Error('bytes were not preloaded for a re-parse');
 
     const body = (request.body ?? {}) as { password?: string };
     try {
@@ -342,6 +365,27 @@ export function registerScripts(
       if (isParseError(error)) throw new ParseFailure(error);
       throw error;
     }
+  }, {
+    /*
+     * The key lives in the DATABASE here, so this preload does query — in a
+     * short transaction that commits before the S3 request begins. That is the
+     * trade: two brief transactions instead of one long one holding a
+     * connection across a network call.
+     *
+     * Nothing is trusted across the gap. The handler re-reads this same row
+     * inside its own transaction and re-checks that it exists and has a stored
+     * file; a script deleted in between gets the handler's 404 and these bytes
+     * are discarded.
+     */
+    preloadBytes: {
+      key: async ({ tx, request }) => {
+        const scriptId = (request.params as { id: string }).id;
+        if (!UUID.test(scriptId)) return null;
+        const rows = await tx<{ storage_key: string | null }[]>`
+          select storage_key from scripts where id = ${scriptId}::uuid`;
+        return rows[0]?.storage_key ?? null;
+      },
+    },
   }));
 
   /** GET /v1/scripts/:id — status, counts, parse_profile, warnings. */
