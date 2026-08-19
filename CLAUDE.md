@@ -119,6 +119,17 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
   Carrying a number forward is legitimate and often sensible. Doing it silently is not. Say "unchanged since <sha>" or "not re-run this turn".
 - **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
+- **A SECOND CONCURRENT SESSION GETS ITS OWN GIT WORKTREE, created before it starts.** Two sessions sharing one checkout will commit to whichever branch the other one left checked out, and neither of them will notice at the time.
+
+  **The first symptom is `Everything up-to-date` on a push that should have moved something.** That is not a no-op — it means the commits went somewhere else. It happened here: two commits meant for `main` landed on the other session's feature branch, on top of that session's work, and were only found because the push reported nothing to do.
+
+  Recovery is not hard but it is not free either: a worktree on the intended branch, `git cherry-pick`, a diff to prove the transplanted tree is identical, and then a decision about the duplicated commits on the branch they were wrongly added to — which cannot be resolved by rewriting that branch if the other session might have it checked out.
+
+  ```
+  git worktree add ../costume-ai-<purpose> <branch>
+  ```
+
+  The cost of the worktree is one command and a `pnpm install`. **Never switch the shared checkout to unblock yourself** — the other session's dev server is serving from those files, and changing the branch under it recompiles the app they are looking at.
 - **When the human in your session asserts something about the state of the disk — a file edited, a key present, a service running, a commit pushed — VERIFY IT before relying on it.** Check by name, not by trust, and say what you found.
 
   Nobody is in a position to observe your disk from a chat window. A stated fact about it is a reported *intention*, and an intention that did not land looks identical to one that did. It has already happened twice in one session here: a key was said to be added when the `.env` was untouched, and a push was said to have landed when `origin/main` was four commits behind. Neither was a lie and neither had an exotic cause. **Treat claims about the environment as hypotheses with a high prior, not as observations.** Claims about intent, priorities and what someone wants are different — those they *are* in a position to know, and they are not what this rule is about.

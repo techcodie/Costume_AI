@@ -521,3 +521,34 @@ export interface ProductionSummary {
     fake: boolean; currentParserVersion: string; staleParser: boolean; mixedPrompts: boolean;
   };
 }
+
+/**
+ * The tagging vocabulary. DATA, not code — a fourteenth category is a row.
+ *
+ * Disabled categories are returned and rendered greyed out, the same rule the
+ * sidebar follows for unbuilt pages: the shape of the product reads, and
+ * nothing pretends to work.
+ */
+export interface ElementCategory {
+  key: string;
+  label: string;
+  description: string;
+  sort: number;
+  enabled: boolean;
+}
+
+/**
+ * One breakdown element, TAGGED BY A PERSON.
+ *
+ * `text` is what they highlighted. It is the evidence behind the count and the
+ * thing propagation matches on — a count with no evidence is worth nothing,
+ * the same rule as the costume support counts.
+ */
+export interface SceneTag {
+  category: string;
+  text: string;
+  /** True when it came from confirming a propagation offer, not a fresh tag. */
+  propagated: boolean;
+  /** The log entry that applied it. */
+  seq: number;
+}

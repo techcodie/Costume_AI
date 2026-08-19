@@ -41,12 +41,23 @@ const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
 };
 
 export function ScenePanel({
-  scene, previous, hasSceneNumbers,
+  scene, previous, hasSceneNumbers, onSelectText, tagBar,
 }: {
   scene: Scene;
   /** The scene before this one in document order — what an inherited time came FROM. */
   previous: Scene | null;
   hasSceneNumbers: boolean;
+  /**
+   * What the user highlighted in the script, or null when they cleared it.
+   *
+   * The panel reports the selection and does nothing with it. Tagging is an
+   * operation on the breakdown and belongs where the other operations are
+   * issued; a panel that wrote to the log would be a second place edits come
+   * from.
+   */
+  onSelectText?: (text: string | null) => void;
+  /** Rendered under the script. Supplied by the studio, which owns the log. */
+  tagBar?: React.ReactNode;
 }): React.ReactElement {
   const eighths = formatEighths(scene.eighths);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
@@ -110,7 +121,15 @@ export function ScenePanel({
 
       <div className="panel-scene__grid">
         {/* ── the script itself. The primary content. ── */}
-        <div className="panel-scene__script" data-testid="panel-script">
+        <div
+          className="panel-scene__script"
+          data-testid="panel-script"
+          onMouseUp={() => {
+            if (onSelectText === undefined) return;
+            const text = globalThis.getSelection?.()?.toString().trim() ?? '';
+            onSelectText(text === '' ? null : text);
+          }}
+        >
           {scene.bodyElements.length === 0 ? (
             <p className="panel-scene__nobody">
               {scene.omitted
@@ -128,6 +147,7 @@ export function ScenePanel({
               </p>
             ))
           )}
+          {tagBar}
         </div>
 
         <aside className="panel-scene__facts">

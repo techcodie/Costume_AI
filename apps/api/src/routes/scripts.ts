@@ -27,6 +27,7 @@ import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
+import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
 import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
@@ -1039,6 +1040,60 @@ export function registerScripts(
       }
       throw error;
     }
+  }));
+
+  /**
+   * GET /v1/element-categories — the tagging vocabulary.
+   *
+   * DATA, not code. Thirteen rows with one enabled; the disabled ones are
+   * returned too, because the UI shows them greyed out so a user can see where
+   * the product is going. Filtering them server-side would make that a lie by
+   * omission.
+   */
+  app.get('/v1/element-categories', orgRoute(async ({ tx }) => {
+    const rows = await tx<{
+      key: string; label: string; description: string; sort: number; enabled: boolean;
+    }[]>`
+      select key, label, description, sort, enabled
+      from element_categories order by sort`;
+    return { categories: rows };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/tags — every element a PERSON has tagged.
+   *
+   * Replayed from the operation log, so it survives a re-parse and reflects
+   * undos. Nothing here was detected.
+   */
+  app.get('/v1/scripts/:id/tags', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const { scenes, log } = await loadBreakdown(tx, scriptId);
+    const byScene = tagsByScene(log, scenes);
+    return {
+      scriptId,
+      tags: [...byScene].map(([sceneId, list]) => ({ sceneId, tags: list })),
+    };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/tags/propagate?category=&text= — WHERE ELSE this text
+   * occurs. An OFFER. It writes nothing.
+   *
+   * A GET on purpose: a route that proposes must not be able to change
+   * anything, and the method says so before the handler does.
+   */
+  app.get('/v1/scripts/:id/tags/propagate', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const q = request.query as { category?: string; text?: string };
+    if (typeof q.category !== 'string' || typeof q.text !== 'string' || q.text.trim() === '') {
+      return reply.code(400).send({ error: 'category and text are required' });
+    }
+    const { scenes, log } = await loadBreakdown(tx, scriptId);
+    const byScene = tagsByScene(log, scenes);
+    const sceneIds = propagationCandidates(q.text, q.category, scenes, byScene);
+    return { scriptId, category: q.category, text: q.text, sceneIds };
   }));
 
   /**

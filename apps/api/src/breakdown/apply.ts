@@ -303,6 +303,23 @@ export function applyOperations<S extends MergeableScene>(
              */
             : op.body.kind === 'costume_split' || op.body.kind === 'costume_join'
               ? { entries }
+            /*
+             * TAGS LABEL A SCENE; THEY DO NOT CHANGE ONE.
+             *
+             * Same log for the same reasons — one place a correction is
+             * recorded, one replay on re-parse — but a tag adds no scene,
+             * removes none and moves no edge. That invariant is stated in §7
+             * BEFORE any of it was built, so nobody later improves song
+             * detection into a boundary rule and gives scene boundaries a
+             * second authority.
+             *
+             * `tagsByScene()` reads them. This function passes over them, as it
+             * does the costume operations, rather than reporting them as
+             * unimplemented — which would fill the breakdown with conflicts for
+             * operations that applied perfectly well elsewhere.
+             */
+            : op.body.kind === 'tag' || op.body.kind === 'untag'
+              ? { entries }
             : {
               conflict: {
                 seq: op.seq,

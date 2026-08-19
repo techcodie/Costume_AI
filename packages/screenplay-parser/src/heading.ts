@@ -115,9 +115,44 @@ const INT_EXT_PATTERNS: [RegExp, ParsedHeading['intExt']][] = [
 /**
  * Split a scene heading into its parts.
  *
- * Segments are separated by ' - ' WITH surrounding spaces. Splitting on a bare
- * hyphen shreds hyphenated proper nouns: `NIZAMUDDIN-BASTI CLINIC` becomes two
- * locations that do not exist.
+ * ── THE SEPARATOR IS A DASH WITH WHITESPACE ON AT LEAST ONE SIDE ──
+ *
+ * It required whitespace on BOTH sides, and the reason was sound: splitting on
+ * a bare hyphen shreds hyphenated proper nouns, and `NIZAMUDDIN-BASTI CLINIC`
+ * becomes two locations that do not exist.
+ *
+ * What both-sides did not handle is a writer who omits one space. On a real
+ * script:
+ *
+ *     ... - LATER     9 scenes    time marker lifted out, location clean
+ *     ... -LATER      2 scenes    the marker stayed INSIDE the location
+ *
+ * **The same marker, written two ways, parsed two ways — and the nine spaced
+ * cases specify which is right.** No convention had to be guessed at; the
+ * parser's own behaviour on the majority is the specification. The cost was a
+ * location string carrying a continuity marker, an inflated premises count, and
+ * a missing `timeOfDayRaw`, none of which announced itself.
+ *
+ * ONE SIDE IS ENOUGH, AND THE HYPHENATED NOUN IS STILL SAFE, because the case
+ * that motivated the original rule has whitespace on NEITHER side:
+ *
+ *     NIZAMUDDIN-BASTI CLINIC     no space either side  -> not split
+ *     RESTAURANT -LATER           space before          -> split
+ *     RESTAURANT- LATER           space after           -> split
+ *     RESTAURANT - LATER          space both            -> split
+ *
+ * The remaining exposure is a hyphenated proper noun typed with a space on
+ * exactly one side. That is a typo rather than a convention, and it now
+ * produces a visible extra segment instead of a silently swallowed time marker
+ * — the failure moved from invisible to obvious, which is the direction to
+ * move it in.
+ *
+ * SCENE IDENTITY IS UNAFFECTED, and this was checked before the rule changed.
+ * `fingerprint` and `slugFingerprint` hash `normalizeName(slug)`, which
+ * replaces every non-alphanumeric character with a space — so the hyphen and
+ * its spacing are erased before hashing and both spellings already hash
+ * identically. Segmentation is downstream of identity. No merge, add, approve
+ * or tag anchor moves.
  */
 export function parseHeading(slug: string): ParsedHeading {
   const collapsed = collapseWhitespace(slug);
@@ -149,7 +184,8 @@ export function parseHeading(slug: string): ParsedHeading {
   }
 
   const segments = normalizeDashes(rest)
-    .split(' - ')
+    // A dash with whitespace on at least one side. `A-B` keeps its hyphen.
+    .split(/\s+-\s*|\s*-\s+/)
     .map((s) => s.trim())
     .filter((s) => s !== '');
 

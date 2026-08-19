@@ -25,12 +25,14 @@ import { COPY } from '../lib/tokens';
 import {
   newIdempotencyKey, sha256,
   type AnalysisEstimate, type ApiFailure, type BudgetResponse, type CostumeView,
-  type LookEstimate, type Scene, type Script,
+  type ElementCategory, type LookEstimate, type Scene, type SceneTag,
+  type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
 import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
+import { PropagationOffer, TagBar } from './TagBar';
 import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
 import { BudgetPanel } from './BudgetPanel';
@@ -75,6 +77,19 @@ export function SceneStudio({
   const [analyseScope, setAnalyseScope] = useState<'missing' | 'all'>('missing');
   const [analysing, setAnalysing] = useState(false);
   const [analyseError, setAnalyseError] = useState<string | null>(null);
+
+  /* ── breakdown element tagging ────────────────────────────────────────
+   *
+   * TAGGED, NOT DETECTED. No convention exists for marking a musical number and
+   * every scheduling tool treats these categories as manual, so the mechanism
+   * is a person highlighting a span and picking a category. See §7.
+   */
+  const [categories, setCategories] = useState<ElementCategory[]>([]);
+  const [tagsByScene, setTagsByScene] = useState<Record<string, SceneTag[]>>({});
+  const [selection, setSelection] = useState<string | null>(null);
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagOffer, setTagOffer] =
+    useState<{ category: string; text: string; sceneIds: string[] } | null>(null);
 
   /** The wardrobe budget, and whether the rate-card form is open. */
   const [budget, setBudget] = useState<BudgetResponse | null>(null);
@@ -273,7 +288,9 @@ export function SceneStudio({
       // drafts — 84 from the first upload plus 1 from the second, while the
       // header read "1 scenes" from the script row. There is no longer an
       // endpoint that can express that question.
-      await loadScript(body.scriptId);
+      // The load already put a failure on screen if it failed. Carrying on to
+      // `ready` would replace that with an empty page claiming success.
+      if (!await loadScript(body.scriptId)) return;
       setDrafts(await fetch('/api/drafts').then((r) => r.json()).then((d) => d.scripts ?? []));
       setPhase('ready');
     } catch (error) {
@@ -312,8 +329,21 @@ export function SceneStudio({
    * ready — and it will recur. What must not recur is a failed fetch becoming
    * state. A 404 is now a FAILURE with a remedy on screen, which is the same
    * treatment every other request in this file already gets.
+   *
+   * ── AND IT RETURNS WHETHER IT LOADED, WHICH THE FIRST VERSION DID NOT ──
+   *
+   * That fix introduced a second bug and the instrument caught it. Both callers
+   * did `await loadScript(...)` and then `setPhase('ready')`. The early return
+   * above RESOLVES rather than throwing, so on a failed fetch the caller
+   * carried on and overwrote the error phase with `ready` — while `script` had
+   * never been set.
+   *
+   * That is `phase=ready` with `NO SCRIPT LOADED`, the state the e2e diagnostic
+   * named and the one nothing in the state machine should be able to produce.
+   * A function that can fail without throwing has to say so in its return type,
+   * or every caller silently assumes it succeeded.
    */
-  const loadScript = useCallback(async (scriptId: string) => {
+  const loadScript = useCallback(async (scriptId: string): Promise<boolean> => {
     const [detailResponse, listResponse] = await Promise.all([
       fetch(`/api/scripts/${scriptId}`),
       fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
@@ -332,12 +362,13 @@ export function SceneStudio({
         retryable: true,
       });
       setPhase('error');
-      return;
+      return false;
     }
     const [detail, list] = await Promise.all([detailResponse.json(), listResponse.json()]);
     setScript(detail);
     setScenes(list.scenes ?? []);
     setSelectedId(list.scenes?.[0]?.id ?? null);
+    return true;
   }, []);
 
   /**
@@ -550,8 +581,86 @@ export function SceneStudio({
 
   /** Switching drafts. The old one is not touched — it is still there to return to. */
   const pickDraft = useCallback((scriptId: string) => {
-    void loadScript(scriptId).then(() => setPhase('ready'));
+    void loadScript(scriptId).then((loaded) => { if (loaded) setPhase('ready'); });
   }, [loadScript]);
+
+  /** The vocabulary. Fetched once — it is data and it does not change per script. */
+  useEffect(() => {
+    void fetch('/api/element-categories')
+      .then((r) => (r.ok ? r.json() : { categories: [] }))
+      .then((d) => setCategories(d.categories ?? []))
+      .catch(() => setCategories([]));
+  }, []);
+
+  const loadTags = useCallback(async (scriptId: string) => {
+    const response = await fetch(`/api/scripts/${scriptId}/tags`);
+    if (!response.ok) return;
+    const body = await response.json().catch(() => ({ tags: [] }));
+    const next: Record<string, SceneTag[]> = {};
+    for (const row of body.tags ?? []) next[row.sceneId] = row.tags;
+    setTagsByScene(next);
+  }, []);
+
+  useEffect(() => {
+    if (script === null) return;
+    void loadTags(script.id);
+  }, [script, loadTags]);
+
+  /**
+   * Tag the selection, then OFFER the other occurrences.
+   *
+   * The offer writes nothing. Automatic propagation would be a detector wearing
+   * a tag's clothes — it would put elements into a count nobody looked at,
+   * which is the one thing this mechanism exists to prevent.
+   */
+  const tagSelection = useCallback(async (category: string, text: string) => {
+    if (script === null || selected === null) return;
+    setTagBusy(true);
+    try {
+      const ok = await runOperation({ kind: 'tag', category, text, sceneId: selected.id });
+      if (!ok) return;
+      await loadTags(script.id);
+      setSelection(null);
+      const found = await fetch(
+        `/api/scripts/${script.id}/tags/propagate`
+        + `?category=${encodeURIComponent(category)}&text=${encodeURIComponent(text)}`,
+      ).then((r) => (r.ok ? r.json() : { sceneIds: [] })).catch(() => ({ sceneIds: [] }));
+      const sceneIds = (found.sceneIds ?? []) as string[];
+      if (sceneIds.length > 0) setTagOffer({ category, text, sceneIds });
+    } finally {
+      setTagBusy(false);
+    }
+  }, [script, selected, runOperation, loadTags]);
+
+  const untagSelection = useCallback(async (category: string, text: string) => {
+    if (script === null || selected === null) return;
+    setTagBusy(true);
+    try {
+      if (await runOperation({ kind: 'untag', category, text, sceneId: selected.id })) {
+        await loadTags(script.id);
+      }
+    } finally {
+      setTagBusy(false);
+    }
+  }, [script, selected, runOperation, loadTags]);
+
+  /** Accepting the offer writes ONE operation per scene, each marked propagated. */
+  const acceptPropagation = useCallback(async () => {
+    if (script === null || tagOffer === null) return;
+    setTagBusy(true);
+    try {
+      for (const sceneId of tagOffer.sceneIds) {
+        await runOperation({
+          kind: 'tag', category: tagOffer.category, text: tagOffer.text,
+          sceneId, propagated: true,
+        });
+      }
+      await loadTags(script.id);
+      setTagOffer(null);
+    } finally {
+      setTagBusy(false);
+    }
+  }, [script, tagOffer, runOperation, loadTags]);
 
   const onFile = useCallback((file: File) => {
     // One key per user action, minted HERE.
@@ -924,7 +1033,31 @@ export function SceneStudio({
 
           <div ref={panelRef}>
             {selected !== null ? (
-              <ScenePanel scene={selected} previous={previous} hasSceneNumbers={showNumbers} />
+              <ScenePanel
+                scene={selected}
+                previous={previous}
+                hasSceneNumbers={showNumbers}
+                onSelectText={setSelection}
+                tagBar={(
+                  <>
+                    <TagBar
+                      selection={selection}
+                      categories={categories}
+                      tags={tagsByScene[selected.id] ?? []}
+                      busy={tagBusy || opBusy}
+                      onTag={(c, t) => { void tagSelection(c, t); }}
+                      onUntag={(c, t) => { void untagSelection(c, t); }}
+                      onClearSelection={() => setSelection(null)}
+                    />
+                    <PropagationOffer
+                      offer={tagOffer}
+                      busy={tagBusy || opBusy}
+                      onAccept={() => { void acceptPropagation(); }}
+                      onDismiss={() => setTagOffer(null)}
+                    />
+                  </>
+                )}
+              />
             ) : null}
           </div>
         </>

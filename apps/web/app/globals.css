@@ -1161,3 +1161,51 @@ html, body {
 .summary__model p { font-size: var(--size-meta); margin: 0 0 var(--space-sm); max-width: 72ch; }
 .summary__model-figures { font-family: var(--font-mono) !important; }
 .summary__warn { color: var(--warn-ink) !important; font-weight: 700; }
+
+/* ── breakdown element tagging ──────────────────────────────────────────── */
+
+.tagbar {
+  margin-top: var(--space-xl); padding: var(--space-lg);
+  border-top: 1px solid var(--rule);
+}
+.tagbar__head { display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap; }
+.tagbar__label {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .7px; color: var(--ink-tertiary);
+}
+.tagbar__hint { font-size: var(--size-micro); color: var(--ink-tertiary); }
+.tagbar__tags { list-style: none; margin: var(--space-md) 0; padding: 0; display: grid; gap: 3px; }
+.tagbar__tags li { display: flex; gap: var(--space-md); align-items: baseline; flex-wrap: wrap; }
+.tagbar__tag-cat {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  background: var(--accent); color: var(--on-accent);
+  padding: 1px 6px; border-radius: var(--radius-sharp);
+}
+.tagbar__tag-text { font-size: var(--size-micro); color: var(--ink-body); }
+.tagbar__tag-prop {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.tagbar__cats { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-top: var(--space-md); }
+.tagbar__cat {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  padding: 3px 7px; border: 1px solid var(--rule); background: var(--surface);
+  border-radius: var(--radius-sharp); cursor: pointer; color: var(--ink-body);
+  display: inline-flex; gap: var(--space-sm); align-items: center;
+}
+.tagbar__cat.is-chosen { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* Visible and unselectable — the same rule the sidebar follows for unbuilt
+   pages. A user seeing only Music learns nothing; seeing Props greyed out
+   learns where this is going. */
+.tagbar__cat:disabled { opacity: .38; cursor: not-allowed; }
+.tagbar__soon {
+  font-size: 9px; letter-spacing: .5px; border: 1px solid var(--rule);
+  padding: 0 3px; border-radius: var(--radius-sharp);
+}
+.tagbar__confirm { display: flex; gap: var(--space-md); margin-top: var(--space-md); }
+/* The offer. It writes nothing until somebody says yes. */
+.tagbar__offer {
+  display: flex; gap: var(--space-lg); align-items: center; flex-wrap: wrap;
+  margin: var(--space-md) var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp); font-size: var(--size-meta);
+}
