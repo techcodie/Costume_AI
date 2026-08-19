@@ -15,21 +15,32 @@
  * file nothing was wrong with. Retrying always worked, which is precisely why
  * it survived: the second attempt is the one anybody looks at.
  *
- * ── WHY THIS TEST USES REAL HTTP ──
+ * ── WHY THIS TEST USES REAL HTTP AND A SECOND CONNECTION ──
  *
- * `app.inject()` awaits the whole handler before resolving, so the early
- * dispatch is invisible to it. The entire existing suite is written on
- * `inject`, and that is not an oversight to fix — injection is the right tool
- * for routing, auth and RLS. It is simply blind to WHEN bytes leave, so this
- * one property needs a socket.
+ * NOT because `app.inject()` waits for the handler. It does not — measured at
+ * 16ms against 1200ms of post-`send()` work, so inject ends when the response
+ * ends, exactly like a socket. That explanation was written down first and was
+ * wrong; see docs/parser-design.md §3.
+ *
+ * What hid this from 198 inject-based tests is that every one of their
+ * read-backs goes BACK THROUGH THE API. A full request round-trip takes longer
+ * than the commit it would be racing, so the window shuts before the reader
+ * arrives — PUT-then-GET through the API is 0 stale in 25, at poolSize 1 and at
+ * poolSize 10 alike. The second connection here is the point: it asks the
+ * database directly, at the instant the response lands, which is the position a
+ * browser is in and no existing test occupies.
  *
  * ── AND WHY IT LOOPS ──
  *
- * The window is the gap between `send()` and `COMMIT`, which is sub-millisecond.
- * A browser lost that race once in twelve runs. One iteration here would pass
- * on broken code most of the time, so the assertion is over many, and the count
- * is printed rather than assumed. Verified to FAIL on the unfixed handler
- * before being kept — a race test that has never been seen red is decoration.
+ * The window is the gap between `send()` and `COMMIT`, and it scales with what
+ * the transaction wrote — microseconds for this one row. A browser lost the
+ * same race 1-in-12 on an upload, which writes a whole breakdown. One iteration
+ * here would pass on broken code most of the time, so the assertion is over
+ * many and the count is printed rather than assumed.
+ *
+ * Verified to FAIL on the unfixed handler before being kept: 19/20 at poolSize
+ * 4, 17/20 at poolSize 1, 20/20 once fixed. A race test never seen red is
+ * decoration.
  */
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
@@ -77,11 +88,15 @@ beforeAll(async () => {
   projectId = project?.id ?? '';
 
   /*
-   * poolSize 4, NOT 1. With a single connection the read-back would simply
-   * queue behind the open transaction and could never observe the gap — the
-   * test would pass on broken code for the wrong reason. Separate connections
-   * are what makes an uncommitted row invisible, and they are also what
-   * production has.
+   * poolSize 4, NOT the 1 every other suite here pins.
+   *
+   * 1 exists elsewhere to force connection REUSE, which is the condition under
+   * which tenant context could leak — a good reason. It also serialises every
+   * request by construction, so no test on it can ever exhibit contention. The
+   * gap is still visible at 1 (17/20 unfixed) because the reader below is a
+   * separate client rather than another API call, but 4 is what production
+   * looks like and there is no reason to measure this under a setting chosen
+   * for a different property.
    */
   app = await buildServer({
     databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 4, storage: STORAGE,

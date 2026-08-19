@@ -278,6 +278,26 @@ mechanism, and it is now fixed. The API intermittent in the table remains
 UNEXPLAINED, and must not be quietly closed on the strength of the other two
 having causes. That is the exact merge this entry exists to prevent.
 
+**A FOURTH cause was found later — the response-before-commit race — and it was
+tested against this one deliberately. IT DOES NOT FIT.** The candidacy was
+strong on the face of it: intermittent, in `@costume/api`, and a class of bug
+nobody had looked for. Two measurements rule it out.
+
+- A write-then-read-back **through the API** is 0 stale in 25, at `poolSize 1`
+  and at `poolSize 10`. Every read-back in that suite is another API call, and a
+  round-trip is slower than the commit it would race.
+- Every API suite pins `poolSize: 1`, which serialises requests outright.
+
+And the neighbouring explanation does not fit either: the sighting was "under
+concurrent turbo", which points at the shared-database hazard — but
+`apps/api/test/db-url.ts` gave that suite its own database in the FIRST api
+commit, twenty-two commits before the sighting.
+
+**So it stays open, and it is now open with two candidates eliminated rather
+than none.** That is worth more than the entry it would have become. Resemblance
+is not a cause: this one was intermittent, in the right suite, in a class nobody
+had audited, and it is still not the answer.
+
 ### COUNT THE CALLERS OF EVERY GUARD
 
 Fourth instance of the guard-that-applies-to-nothing, and the first one attached
@@ -402,21 +422,75 @@ it.**
 > A response that names a row is a promise the row is readable. Send it after
 > the commit, never inside the transaction.
 
-**And two things this says about the test suite.**
-
-`app.inject()` awaits the whole handler before resolving, so it cannot observe
-when bytes leave. The entire API suite is written on `inject` — correctly, for
-routing, auth and RLS — and was structurally blind to this. The regression test
-(`apps/api/test/commit-precedes-response.test.ts`) uses a real socket for that
-reason, and it was **run against the unfixed handler first**: 19/20, then 20/20.
-A race test never seen red is decoration.
-
-The second: the fix belongs in `orgRoute`, not in 107 call sites. Handlers still
-write `return reply.code(400).send({ error })`; they are handed an object that
-records status, headers and body, and `orgRoute` replays it onto the real reply
-after the commit. Same argument org-context.ts already makes for the transaction
+**The fix belongs in `orgRoute`, not in 107 call sites.** Handlers still write
+`return reply.code(400).send({ error })`; they are handed an object that records
+status, headers and body, and `orgRoute` replays it onto the real reply after
+the commit. Same argument org-context.ts already makes for the transaction
 itself — **a rule every route must remember is a rule the route added next year
 will not.**
+
+### WHY 198 API TESTS COULD NOT SEE IT — and the first answer was wrong
+
+The obvious explanation was written down before it was measured, and it was
+false. **Recorded here in the order it happened, because the wrong version is
+the more useful one.**
+
+**The claim:** *`app.inject()` awaits the whole handler, so the moment a
+response leaves is invisible to it, and no inject-based test could ever have
+found this.* Clean, plausible, and it went into a commit message.
+
+**The measurement.** A handler that calls `send()` and then works for 1200 ms:
+
+```
+socket  25 ms
+inject  16 ms
+```
+
+`inject` resolves at 16 ms. **It does not wait for the handler.** It ends when
+the response ends, exactly like a socket. The suite was never blind to the
+timing.
+
+**What actually hid it — two independent things, both measured.**
+
+| | |
+|---|---|
+| the read-back goes back through the API | PUT a rate card, then GET it through the API, 25 times: **0 stale at poolSize 1, 0 stale at poolSize 10**. A full HTTP round-trip takes longer than the commit it is racing, so the window closes before the reader arrives. The browser lost the same race 1-in-12 because it re-reads a much heavier write. |
+| the window scales with what the transaction wrote | a rate card is ONE row and commits in microseconds. An upload writes a script, its scenes and its characters — the only sighting was on that path, and the direct-connection probe loses it 3-in-20 there. |
+
+So the honest statement is not "the harness could not observe it". It is: **no
+test ever asked the question, and the suite's writes were too small and its
+read-backs too slow for the question to answer itself by accident.**
+
+**THE RULE, and it survives the correction intact:**
+
+> A passing suite says nothing about the properties nobody asked it about. When
+> a defect survives a large suite, ask what the harness structurally cannot see
+> — and then **check that answer**, because the satisfying version of it is the
+> one you will stop at.
+
+The regression test uses a real socket and a direct second connection, and it
+was run against the unfixed handler first: **19/20 at poolSize 4, 17/20 at
+poolSize 1, 20/20 fixed.** A race test never seen red is decoration.
+
+### WHAT `app.inject()` IS ACTUALLY BLIND TO
+
+Asked deliberately after the above, rather than assumed. Not built — listed, so
+the next defect in one of these is recognised rather than re-derived.
+
+| property | why inject cannot see it | exposure here |
+|---|---|---|
+| **backpressure and streaming** | the response is buffered whole into `payload`; there is no socket to fill, so a slow consumer, a partially-written body or a stream that never ends all look like success | low today — nothing streams |
+| **client disconnect mid-request** | there is no connection to drop, so `request.raw.aborted` never fires and work that should stop, doesn't | **real** — an upload holds a connection while parsing; a user who navigates away is invisible |
+| **HTTP-level timeouts** | `connectionTimeout` / `requestTimeout` / `keepAliveTimeout` are socket settings and are simply not in play | **real** — a slow S3 read inside a transaction is exactly what these exist to bound |
+| **concurrency and pool exhaustion** | tests await each call in turn, so N simultaneous requests contending for the pool never happens | **real** — every suite pins `poolSize: 1`, which serialises by construction |
+| **connection reuse / keep-alive** | no sockets, so header leakage between requests on one connection cannot occur | low |
+| **real header and body encoding** | payloads are objects, not bytes: content-length, chunked encoding, malformed multipart never appear | medium — uploads go browser→storage, not through here |
+| **ordering against out-of-band observers** | the bug above. Anything that checks "is the effect visible elsewhere yet" needs a second observer, which no inject test has | **this was it** |
+
+The pattern in the right-hand column: inject is blind to everything that
+involves a **second party** — a socket, a pool rival, another connection, a user
+who leaves. It models one request in isolation perfectly, and isolation is the
+assumption that fails.
 
 ### THE E2E INTERMITTENT, EXPLAINED: A FAILED FETCH BECAME STATE
 
@@ -451,6 +525,33 @@ catch `undefined`, dereferenced it, and React replaced the whole page. No
 dev-login shim is ready; that will recur and is a harness problem. What made it
 a catastrophe rather than a retry was application code treating a failed
 request as data.
+
+> **THE TRIGGER ABOVE IS WRONG, and the evidence for that arrived later.**
+>
+> `404 /api/dev-login` also appears in a captured trace where authentication
+> worked perfectly — same run, `/api/element-categories` 200 and the upload
+> `POST /api/scripts` 202 immediately after. A 404 that co-occurs with a fully
+> authenticated session cannot be what broke the session. It is the shim being
+> probed and declining, which is its normal behaviour, and it was read as a
+> cause because it was the first red line in the list.
+>
+> The second 404 is the one that mattered: `/api/scripts/<id>/scenes`. That is
+> the exact signature of the response-before-commit race — a read-back of an id
+> the server had just issued from a transaction that had not committed.
+>
+> **This is not proof.** That trace is gone and cannot be re-examined, so the
+> old occurrence cannot be attributed with certainty. What is certain is that
+> the recorded trigger does not survive contact with a later trace, and that a
+> better-fitting mechanism now exists and is fixed.
+>
+> **The lesson is the ordering, not the mechanism.** The chain was read
+> backwards from the crash and every step was forced — correctly. The FIRST
+> line was then adopted as the cause without checking whether it also appears
+> in runs that pass. A line in a failure log is not evidence until you have
+> looked for it in a success.
+>
+> The crash diagnosis is untouched and its fix stands: treating a failed
+> request as data is what turned a retryable 404 into a blank page.
 
 **Two things worth keeping, and then the one that actually closed it:**
 
@@ -641,6 +742,68 @@ supposed to refuse and asserts the refusal came from *that constraint by name*
 passes when a different constraint fires. It also fails when a new CHECK
 appears that nobody has classified, which is the prompt to decide whether the
 new expression can go unknown.
+
+### WHAT AN UPLOAD HOLDS A CONNECTION FOR — measured, not changed
+
+Raised by the commit-ordering fix: holding the response until commit is right,
+but it makes the length of the transaction the client's problem, so the length
+is now worth knowing. **Nothing here has been restructured. This is the shape.**
+
+Everything between `sql.begin` and `COMMIT` on `POST /v1/projects/:id/scripts`:
+
+| step | kind |
+|---|---|
+| `set_config('app.current_org')` + membership lookup | 2 round-trips, unavoidable — this is the RLS mechanism |
+| idempotency replay check | 1 query |
+| project exists | 1 query |
+| dedup by `sha256` within the project | 1 query |
+| **`storage.get(storageKey)`** | **an S3 request. Network, not Postgres.** |
+| sha256 of the bytes, verified against the claim | CPU |
+| **`parseScreenplay(bytes)`** | **CPU, and the dominant cost** |
+| `insert into scripts` | 1 query |
+| `insertScenes` — scenes and characters | many |
+| `remember(...)` the idempotency result | 1 query |
+
+**Measured this turn**, warm unless stated:
+
+```
+parse, corpus fixtures     pdf-standard  10.6 / 10.2 / 8.8 ms   (15 scenes)
+                           pdf-shooting   4.8 /  4.5 / 4.2 ms   (14 scenes)
+parse, a real script       222 / 148 / 181 ms   (124 pages, 84 scenes)
+cold first parse in a process                529.9 ms
+storage.get, local MinIO   28.9, 4.8, 4.2, 2.0, 1.9, 3.7 ms     (6 KB object)
+```
+
+**So the earlier "1,530 ms transaction" was never a measurement** — it was a
+`setTimeout` in a probe written to isolate framework dispatch timing, and it
+described nothing about this code. A realistic upload holds a connection for
+roughly **200–300 ms**, not 1.5 s. At a pool of 10 that is ~30–50 uploads/second
+before anyone queues, not 6.
+
+**Two things are nonetheless true and worth separating.**
+
+1. **The 202 means what it always meant.** It is not "accepted, poll later" —
+   the body already carries `status: 'ready'`, the scene count, the page count
+   and the warnings, the client reads it and calls `loadScript` immediately, and
+   there is no polling anywhere. Deferring the send did not turn an async
+   contract into a synchronous wait; it made a synchronous contract honest. (The
+   code is arguably a 201 wearing a 202, and the duplicate path already returns
+   200. Not changed — a status code is a published shape.)
+
+2. **A network call inside a database transaction is the part that does not
+   scale, and it is not the parse.** `storage.get` is 2–5 ms against MinIO on
+   the same machine. Against real S3 it is tens of milliseconds, with retries,
+   timeouts and tail latency — and every millisecond of it holds a pooled
+   Postgres connection that is doing nothing. The parse is CPU we have to spend
+   somewhere; the S3 read is latency we are choosing to spend while holding a
+   scarce resource, and it can be hoisted out of the transaction without
+   changing any guarantee, because the bytes are verified by digest afterwards.
+
+**Today or scale?** Scale — at 200–300 ms and a pool of 10 nothing queues at
+current volume. The thing to watch is not the number but the shape: the
+transaction's length is now bounded by a third party's latency rather than by
+our own work, and that is the property that changes character under load rather
+than degrading smoothly.
 
 ## 4. Corpus discipline
 
