@@ -12,8 +12,9 @@
  * after the number reaches a panel is not a guard.
  */
 import {
-  checkLook, completeJson, costOf, estimateTokens, isOpenAiModel, LOOK_PROMPT_VERSION,
-  LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS, MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLook,
+  checkLook, completeJson, costOf, currentUsage, estimateTokens, isOpenAiModel,
+  LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS,
+  MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLook,
 } from '@costume/llm';
 
 import type { OrgTx } from '../org-context.js';
@@ -136,6 +137,63 @@ const LOOK_JSON_SCHEMA: Record<string, unknown> = {
  */
 export const LOOK_DRAWS = 5;
 
+/**
+ * WHAT A LOOK CALL COSTS, MEASURED, AND WHAT A RUN IS ALLOWED TO SPEND.
+ *
+ * Three full five-draw runs over the 112-scene script cost $0.0225, $0.0224 and
+ * $0.0226 — 175 calls each, so $0.000129 a call. Rounded up.
+ *
+ * The ceiling SCALES WITH THE WORK rather than being a flat figure. A flat one
+ * would either block a legitimately larger script or sit so far above a normal
+ * run that it stops being a guard — the same mistake `DEFAULT_MAX_COST_USD` was
+ * briefly making at $0.25. Three times the measured rate means a run costing
+ * three times what this exact work has been measured to cost is not the run we
+ * sized for, whatever the script's length.
+ */
+const MEASURED_USD_PER_LOOK_CALL = 0.00013;
+const LOOK_CEILING_MULTIPLE = 3;
+
+/** What this run may spend, from the work it is about to do. */
+export function lookRunCeiling(costumes: number): number {
+  return costumes * LOOK_DRAWS * MEASURED_USD_PER_LOOK_CALL * LOOK_CEILING_MULTIPLE;
+}
+
+/**
+ * Throw if this run has spent past its ceiling.
+ *
+ * A named export rather than an inline closure so it can be TESTED. A ceiling
+ * nobody has watched stop anything is untested, and the reason this one went
+ * unwired for so long is that the only thing which could reach the original
+ * guard was the eval CLI — it was unreachable from here and therefore
+ * unprovable from here.
+ *
+ * Takes the run's starting figure rather than reading an absolute: the
+ * accumulator is process-wide and shared with anything else in flight, so only
+ * the DELTA belongs to this run. Concurrency inflates that delta, which aborts
+ * early rather than late.
+ */
+export function assertLookRunUnderCeiling(startUsd: number, ceilingUsd: number): void {
+  const spent = currentUsage().usd - startUsd;
+  if (spent > ceilingUsd) throw new LookCostCeiling(spent, ceilingUsd);
+}
+
+/**
+ * Thrown when a look run crosses its ceiling, with what it had spent.
+ *
+ * A distinct type rather than a string so the route can answer 409 with the
+ * figure. "It stopped" without "it had spent $x" is a message somebody has to
+ * go and investigate.
+ */
+export class LookCostCeiling extends Error {
+  constructor(readonly spentUsd: number, readonly ceilingUsd: number) {
+    super(
+      `look run spend $${spentUsd.toFixed(4)} exceeds this run's ceiling `
+      + `$${ceilingUsd.toFixed(4)}`,
+    );
+    this.name = 'LookCostCeiling';
+  }
+}
+
 export interface LookRun {
   costumes: number;
   called: number;
@@ -177,6 +235,8 @@ export async function runLooks(
     orgId: string; scriptId: string; model: string;
     /** Restrict to these costume keys. Undefined means every costume. */
     only?: readonly string[];
+    /** Override the derived ceiling. For tests, and for a caller with a budget. */
+    maxCostUsd?: number;
   },
 ): Promise<LookRun> {
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
@@ -188,6 +248,15 @@ export async function runLooks(
   // spend — the same rule as the analyse gate's default scope.
   const wanted = input.only === undefined ? null : new Set(input.only);
   const costumes = wanted === null ? all : all.filter((c) => wanted.has(c.id));
+
+  /*
+   * `currentUsage()` is a process-wide accumulator shared with any other run in
+   * flight, so a concurrent analysis inflates this delta. That aborts EARLY
+   * rather than late, which is the safe direction for a spend guard, and it is
+   * stated here rather than discovered.
+   */
+  const ceiling = input.maxCostUsd ?? lookRunCeiling(costumes.length);
+  const startUsd = currentUsage().usd;
 
   const run: LookRun = {
     costumes: costumes.length, called: 0, ok: 0, invalid: 0, failed: 0,
@@ -205,8 +274,21 @@ export async function runLooks(
     const { text, truncatedChars } = renderLook({ character: costume.character, scenes: spanScenes });
     run.truncatedChars += truncatedChars;
 
+    /*
+     * THE CEILING IS CHECKED BETWEEN DRAWS.
+     *
+     * This loop is the largest unguarded spend in the system: five calls per
+     * costume, 175 on a feature, with nothing between them and the bill. The
+     * check goes INSIDE the draw loop rather than around the costume loop
+     * because a run is crossed by at most one call that way — the tightest a
+     * client-side guard can honestly be, since a call already in flight is
+     * already billed.
+     */
     const draws: Draw[] = [];
-    for (let i = 0; i < LOOK_DRAWS; i += 1) draws.push(await drawLook(input.model, text));
+    for (let i = 0; i < LOOK_DRAWS; i += 1) {
+      draws.push(await drawLook(input.model, text));
+      assertLookRunUnderCeiling(startUsd, ceiling);
+    }
 
     for (const draw of draws) {
       run.called += 1;

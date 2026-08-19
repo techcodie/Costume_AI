@@ -876,3 +876,65 @@ describe('costume boundaries are correctable through the API', () => {
     expect((scenes.json().scenes as unknown[]).length).toBe(script.json().sceneCount);
   });
 });
+
+/**
+ * THE SPEND CEILING, OVER HTTP, PROVING THE WHOLE CHAIN.
+ *
+ * `assertUnderCeiling` shipped with one caller — the eval CLI — so the server
+ * spent unguarded: `analyse.ts` read the per-script ceiling AFTER the run and
+ * only set `job.error`, which is a receipt, not a guard.
+ *
+ * This is the cheapest half of the fix to prove and the most valuable: a script
+ * already over its allowance is refused BEFORE any call, so the guard runs for
+ * free and no provider is involved in the test at all.
+ */
+describe('a script that has spent its allowance is refused before it spends more', () => {
+  it('answers 409 with the spend so far, and calls no provider', async () => {
+    // A fixture no other test uploads: the sha256 dedupe returns 200 for a
+    // file this project already has, and the setup would then be asserting
+    // against somebody else's script.
+    const bytes = await fixture('pdf-long-locations.pdf');
+    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const created = await createScript(
+      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'ceiling-1');
+    expect(created.statusCode, 'fixture already uploaded to this project').toBe(202);
+    const scriptId = created.json().scriptId as string;
+
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [scene] = await owner<{ id: string }[]>`
+        select id from scenes where script_id = ${scriptId}::uuid order by order_key limit 1`;
+      expect(scene, 'the fixture produced no scenes').toBeDefined();
+
+      /*
+       * ONE ROW, PRICED ABSURDLY HIGH. Not a low ceiling but a high spend —
+       * same test, and it exercises the constant that actually ships rather
+       * than a value only this test ever sees.
+       */
+      await owner`
+        insert into scene_analyses (
+          org_id, scene_id, script_id, breakdown_key, provider, model,
+          prompt_version, input_hash, cost_usd, is_current
+        ) values (
+          ${ORG_A}::uuid, ${scene?.id ?? ''}::uuid, ${scriptId}::uuid,
+          ${scene?.id ?? ''}, 'openai', 'gpt-5-nano', 'v6', 'deadbeef', 99.0, false
+        )`;
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/v1/scripts/${scriptId}/analyse?scope=all`,
+        headers: auth(ids.alice, ORG_A),
+        payload: {},
+      });
+      expect(response.statusCode, response.body).toBe(409);
+      const body = response.json() as { error: string; spentUsd: number; ceilingUsd: number };
+      expect(body.error).toMatch(/ceiling/i);
+      // The FIGURE, not just the refusal. "It stopped" without "it had spent
+      // $x" sends somebody to the logs for a number the response already had.
+      expect(body.spentUsd).toBeCloseTo(99.0, 4);
+      expect(body.ceilingUsd).toBeGreaterThan(0);
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  }, 60_000);
+});

@@ -25,8 +25,8 @@
 import { createHash } from 'node:crypto';
 
 import {
-  costOf, estimateTokens, getProvider, isOpenAiModel, MEASURED_OUTPUT_TOKENS_PER_SCENE,
-  PROMPT_VERSION, renderScene, systemPrompt,
+  costOf, currentUsage, estimateTokens, getProvider, isOpenAiModel,
+  MEASURED_OUTPUT_TOKENS_PER_SCENE, PROMPT_VERSION, renderScene, systemPrompt,
   type ExtractionOutcome, type ProviderName,
 } from '@costume/llm';
 import { PARSER_VERSION } from '@costume/screenplay-parser';
@@ -73,6 +73,26 @@ export class AlreadyAnalysed extends Error {
   constructor(readonly scriptId: string, readonly costUsd: number | null) {
     super(`script ${scriptId} already has metadata`);
     this.name = 'AlreadyAnalysed';
+  }
+}
+
+/**
+ * Throw if this run has taken the script past its allowance.
+ *
+ * A named export so it can be TESTED. A ceiling nobody has watched stop
+ * anything is untested — and this one went unwired precisely because the only
+ * caller of the original guard was the eval CLI, which made it unreachable and
+ * therefore unprovable from the server.
+ *
+ * `startUsd` is the run's own baseline: the accumulator is process-wide, so
+ * only the delta belongs to this run.
+ */
+export function assertScriptUnderCeiling(
+  startUsd: number, alreadySpent: number, ceilingUsd: number,
+): void {
+  const spentThisRun = currentUsage().usd - startUsd;
+  if (alreadySpent + spentThisRun > ceilingUsd) {
+    throw new ScriptCostCeiling(alreadySpent + spentThisRun, ceilingUsd);
   }
 }
 
@@ -216,6 +236,8 @@ export async function analyseScript(
     orgId: string; scriptId: string; providerName: ProviderName;
     /** `missing` = ungenerated and invalidated only. The UI's default. */
     scope: AnalysisScope;
+    /** Override the per-script ceiling. For tests, and for a caller with a budget. */
+    maxCostUsd?: number;
     /** Required when scope is 'scene'. The breakdown key to regenerate. */
     sceneKey?: string;
   },
@@ -265,6 +287,23 @@ export async function analyseScript(
   };
   jobs.set(input.scriptId, job);
 
+  /*
+   * WHAT THIS SCRIPT HAS ALREADY COST, read BEFORE the run rather than after.
+   *
+   * Read after, it was a receipt. Read before, it sets the allowance this run
+   * gets — and a script already over the ceiling is refused without spending
+   * anything at all, which is the only place a spend guard can be free.
+   */
+  const [prior] = await tx<{ cost: string | null }[]>`
+    select sum(cost_usd) as cost from scene_analyses
+    where script_id = ${input.scriptId}::uuid`;
+  const alreadySpent = prior?.cost == null ? 0 : Number(prior.cost);
+  const ceiling = input.maxCostUsd ?? MAX_COST_PER_SCRIPT_USD;
+  if (alreadySpent >= ceiling) {
+    jobs.delete(input.scriptId);
+    throw new ScriptCostCeiling(alreadySpent, ceiling);
+  }
+
   /**
    * BATCH SIZE 1, AND IT IS A CORRECTNESS PARAMETER RATHER THAN A COST KNOB.
    *
@@ -278,9 +317,31 @@ export async function analyseScript(
    * the repeated system prompt. Wall clock is a CONCURRENCY question — batch 1
    * is embarrassingly parallel — not a property of this choice.
    */
+  /*
+   * THE CEILING IS CHECKED BETWEEN BATCHES, WHICH IS THE POINT OF HAVING ONE.
+   *
+   * `assertUnderCeiling` existed with exactly one caller — the eval CLI — so on
+   * the server path nothing checked spend while a run was going. The per-script
+   * ceiling was read AFTER the run and only set `job.error`, which is a receipt
+   * rather than a guard: the money is already gone by the time it fires.
+   *
+   * A guard whose only caller is a test harness is a guard that does not exist,
+   * and this one is attached to money.
+   *
+   * THE CEILING FOR THIS RUN IS WHAT IS LEFT of the per-script allowance, so
+   * the second run on an already-expensive script is bounded by the same number
+   * as the first — which is the case a UI creates and a CLI does not.
+   *
+   * WHAT THE DELTA MEASURES, honestly: `currentUsage()` is a process-wide
+   * accumulator shared with any other run in flight, so a concurrent analysis
+   * inflates this delta. That aborts EARLY rather than late, which is the safe
+   * direction for a spend guard, and it is stated here rather than discovered.
+   */
+  const startUsd = currentUsage().usd;
   const result = await provider.extract(inputs, {
     promptVersion: PROMPT_VERSION,
     batchSize: 1,
+    onBatchComplete: () => assertScriptUnderCeiling(startUsd, alreadySpent, ceiling),
   });
   const extended = result as typeof result & { providerErrors?: Map<number, string> };
 
@@ -351,22 +412,6 @@ export async function analyseScript(
   job.costUsd = result.costUsd;
   job.status = 'done';
   job.finishedAt = new Date().toISOString();
-
-  /**
-   * THE PER-SCRIPT CEILING IS CHECKED AFTER, AND THAT IS ADMITTED RATHER THAN
-   * HIDDEN. The run is one provider.extract() call internally batched, so
-   * there is no seam to abort at that the per-run ceiling does not already
-   * cover. This catches the SECOND run on a script that is already expensive,
-   * which is the case a UI creates and a CLI does not.
-   */
-  const [total] = await tx<{ cost: string | null }[]>`
-    select sum(cost_usd) as cost from scene_analyses
-    where script_id = ${input.scriptId}::uuid`;
-  const spent = total?.cost === null || total?.cost === undefined ? 0 : Number(total.cost);
-  if (spent > MAX_COST_PER_SCRIPT_USD) {
-    job.error = new ScriptCostCeiling(spent, MAX_COST_PER_SCRIPT_USD).message;
-  }
-
   return job;
 }
 

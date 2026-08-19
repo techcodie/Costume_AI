@@ -382,34 +382,48 @@ At 3,000 active users × 2 scripts/month = 6,000 scripts → **~$900/month** in 
 - **Cost ceiling per script.** Hard-stop at, say, 3× expected token spend, mark the script `budget_exceeded`, alert. This is your defence against a pathological input (a 900-page "script" that's actually a novel) quietly costing $400.
 - **Idempotency by content.** Analysis job key = `hash(sceneText + promptVersion + model)`. Re-analyze on unchanged input with an unchanged prompt is a cache hit, not a bill.
 
-> **BUILD STATUS — THE COST CEILING IS NOT ENFORCED ON THE SERVER PATH.** Open
-> defect, found 2026-08-19 by reading the call graph rather than by a failure.
+> **BUILD STATUS — FIXED 2026-08-19.** Recorded here rather than deleted: the
+> defect was found by reading the call graph, not by a failure, and the shape is
+> worth keeping in front of whoever adds the next guard.
 >
-> `assertUnderCeiling()` in `packages/llm/src/spend.ts` has **exactly one
-> caller**, and it is `packages/llm/test/eval/run.ts` — the eval CLI. Nothing
-> the API runs consults it:
+> **What it was.** `assertUnderCeiling()` had exactly one caller and it was the
+> eval CLI. `analyse.ts` passed no `onBatchComplete`, so nothing checked spend
+> between batches; `MAX_COST_PER_SCRIPT_USD` was read *after* the run and only
+> assigned `job.error`, which is a receipt rather than a guard; `runLooks`
+> drew five times per costume — 175 calls on a feature — with no ceiling at all.
+> A UI button, pressed more often than a command is typed, could spend without
+> anything objecting.
 >
-> - `apps/api/src/analyse.ts` calls `provider.extract()` with no
->   `onBatchComplete`, so no cumulative-spend check happens between batches.
->   The hook exists on `ExtractOptions` for exactly this and is unused here.
-> - `MAX_COST_PER_SCRIPT_USD` is read **after** the run has finished and only
->   assigns `job.error`. It stops nothing; the money is already spent.
-> - `apps/api/src/budget/looks.ts` loops `LOOK_DRAWS` draws per costume through
->   `completeJson` with no ceiling of any kind.
+> **What it is now.**
 >
-> So a UI button — pressed more often than a command is typed — can spend
-> without anything objecting, which is the case `--max-cost` was written for and
-> the one it does not cover. **This is the shape the parser docs already have a
-> name for: a guard still in the code, still reading as protection in review,
-> applying to nothing that ships.** `parser-design.md` §3 records three
-> instances inside the parser and §7 of this file records a fourth in config;
-> this is the same failure in the spend path.
+> - `analyse.ts` reads what the script has already cost **before** the run, and
+>   a script already over its allowance is refused without spending anything.
+>   During the run `onBatchComplete` checks between scenes.
+> - `runLooks` checks between DRAWS, not between costumes, so a run is crossed
+>   by at most one call.
+> - Both routes answer **409 with `spentUsd` and `ceilingUsd`**. "It stopped"
+>   without "it had spent $x" sends somebody to the logs for a figure the
+>   response already had.
+> - The looks ceiling **scales with the work**: `costumes x draws x $0.00013 x 3`,
+>   where $0.00013 is measured — three five-draw runs over the 112-scene script
+>   cost $0.0225 for 175 calls. A flat figure would either block a legitimately
+>   larger script or sit so far above a normal run that it stops being a guard,
+>   which `DEFAULT_MAX_COST_USD` was briefly doing at $0.25.
 >
-> The fix is small and belongs in the API rather than in `@costume/llm`:
-> `resetUsage()` before a run, `onBatchComplete: () => assertUnderCeiling(…)` on
-> the extract call, the same pair around the draw loop in `runLooks`, and a
-> `CostCeilingExceeded` catch in both routes returning 409 with the spend so
-> far.
+> **ONE DELIBERATE DEPARTURE FROM THE FIX SKETCHED ABOVE.** That sketch said
+> `resetUsage()` before a run. It must not: the accumulator is process-wide, and
+> resetting it would wipe the accounting of any run already in flight — on a
+> server that is a guard which disables another guard. The runs snapshot
+> `currentUsage().usd` and check the DELTA instead. Concurrency then inflates a
+> run's delta, which aborts EARLY rather than late; that is the safe direction
+> for a spend guard and it is written where the check is.
+>
+> **And it is tested, which is the part that was missing before.** A ceiling
+> nobody has watched stop anything is untested — that is exactly how this one
+> survived. `apps/api/test/budget.test.ts` drives the accumulator and asserts
+> both guards fire with the right figures, and `apps/api/test/scripts.test.ts`
+> proves the whole chain over HTTP: a script already past its allowance gets a
+> 409 carrying the spend, before any provider is called.
 >
 > Deliberately recorded here rather than in `parser-design.md`: that file is
 > about what the parser build learned and says so at the top, and this is a

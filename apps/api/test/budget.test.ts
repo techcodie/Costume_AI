@@ -5,11 +5,15 @@
  * costume per scene has not modelled reuse at all, and the failure is silent —
  * it produces a bigger, entirely plausible budget.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { deriveCostumes, type Garment } from '../src/budget/costumes.js';
 import { estimateBudget, type RateCard } from '../src/budget/estimate.js';
 import { aggregateDraws, isCommitted } from '../src/budget/aggregate.js';
+import { currentUsage, recordUsage, resetUsage } from '@costume/llm';
+
+import { assertScriptUnderCeiling, ScriptCostCeiling } from '../src/analyse.js';
+import { assertLookRunUnderCeiling, lookRunCeiling, LookCostCeiling } from '../src/budget/looks.js';
 import { refusalDetail } from '../src/budget/service.js';
 import { standings, tierOf } from '../src/budget/tiers.js';
 import type { BreakdownScene } from '../src/breakdown/types.js';
@@ -681,5 +685,89 @@ describe('majority support is what makes a garment committed', () => {
    */
   it('an explicit conditional stays a maybe however many draws name it', () => {
     expect(isCommitted(g5('hat (if specified in any scene)', 5))).toBe(false);
+  });
+});
+
+/**
+ * A CEILING NOBODY HAS WATCHED STOP ANYTHING IS UNTESTED.
+ *
+ * `assertUnderCeiling` shipped with exactly one caller — the eval CLI — so on
+ * the server path nothing checked spend while a run was going. `analyse.ts`
+ * read the per-script ceiling AFTER the run and only set `job.error`, which is
+ * a receipt rather than a guard; `runLooks` drew five times per costume, 175
+ * calls on a feature, with nothing between them and the bill.
+ *
+ * A guard whose only caller is a test harness is a guard that does not exist.
+ * These prove both fire.
+ */
+describe('the spend ceiling actually stops a run', () => {
+  beforeEach(() => { resetUsage(); });
+  afterEach(() => { resetUsage(); });
+
+  it('a look run passes under its ceiling and throws over it', () => {
+    const start = currentUsage().usd;
+    expect(() => assertLookRunUnderCeiling(start, 0.01)).not.toThrow();
+
+    // Absurdly low ceiling, and one call's worth of real spend.
+    recordUsage({ inputTokens: 1000, outputTokens: 100, usd: 0.02 });
+    expect(() => assertLookRunUnderCeiling(start, 0.01)).toThrow(LookCostCeiling);
+  });
+
+  /*
+   * THE MESSAGE CARRIES THE FIGURE. "It stopped" without "it had spent $x"
+   * sends somebody to the logs for a number the error already had, and the
+   * route answers 409 with exactly these two fields.
+   */
+  it('the refusal says what was spent and what the ceiling was', () => {
+    const start = currentUsage().usd;
+    recordUsage({ inputTokens: 0, outputTokens: 0, usd: 0.5 });
+    try {
+      assertLookRunUnderCeiling(start, 0.01);
+      throw new Error('the ceiling did not fire');
+    } catch (error) {
+      if (!(error instanceof LookCostCeiling)) throw error;
+      expect(error.spentUsd).toBeCloseTo(0.5, 6);
+      expect(error.ceilingUsd).toBe(0.01);
+    }
+  });
+
+  /*
+   * ONLY THIS RUN'S SPEND COUNTS. The accumulator is process-wide, so a guard
+   * reading it absolutely would abort a fresh run because an EARLIER one had
+   * already spent — the ceiling would fire once and then permanently.
+   */
+  it('measures the delta, so an earlier run does not condemn a later one', () => {
+    recordUsage({ inputTokens: 0, outputTokens: 0, usd: 5 });
+    const start = currentUsage().usd;
+    expect(() => assertLookRunUnderCeiling(start, 0.01)).not.toThrow();
+  });
+
+  /*
+   * THE PER-SCRIPT CEILING SPANS RUNS. What a script has already spent is
+   * charged against this run's allowance, so the second run on an expensive
+   * script is bounded by the same number as the first — the case a UI creates
+   * and a CLI does not.
+   */
+  it('the script ceiling counts what earlier runs already spent', () => {
+    const start = currentUsage().usd;
+    expect(() => assertScriptUnderCeiling(start, 0.09, 0.10)).not.toThrow();
+    recordUsage({ inputTokens: 0, outputTokens: 0, usd: 0.02 });
+    expect(() => assertScriptUnderCeiling(start, 0.09, 0.10)).toThrow(ScriptCostCeiling);
+  });
+
+  /*
+   * THE CEILING SCALES WITH THE WORK. A flat figure either blocks a legitimately
+   * larger script or sits so far above a normal run that it stops being a guard
+   * — which DEFAULT_MAX_COST_USD was briefly doing at $0.25, about thirty runs.
+   */
+  it('the derived ceiling grows with the number of costumes', () => {
+    expect(lookRunCeiling(70)).toBeCloseTo(lookRunCeiling(35) * 2, 10);
+  });
+
+  // Measured: 175 calls cost $0.0225, so a 35-costume run sits well under.
+  it('a measured run passes its own derived ceiling with room, but not much', () => {
+    const ceiling = lookRunCeiling(35);
+    expect(ceiling).toBeGreaterThan(0.0225);
+    expect(ceiling).toBeLessThan(0.0225 * 4);
   });
 });

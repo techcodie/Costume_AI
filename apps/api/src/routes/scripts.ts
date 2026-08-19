@@ -19,14 +19,14 @@ import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import { StorageObjectMissingError, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
 import {
-  AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, targetsFrom,
-  type AnalysisScope,
+  AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, ScriptCostCeiling,
+  targetsFrom, type AnalysisScope,
 } from '../analyse.js';
 import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { budgetFor } from '../budget/service.js';
-import { projectLooks, runLooks } from '../budget/looks.js';
+import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
 
@@ -954,6 +954,21 @@ export function registerScripts(
       });
       return reply.code(202).send({ run });
     } catch (error) {
+      /*
+       * 409 WITH THE SPEND, not a 500. The run stopped on purpose and the
+       * caller needs the figure to decide what to do — "it failed" would send
+       * somebody to the logs for a number the response already had.
+       */
+      if (error instanceof LookCostCeiling) {
+        return reply.code(409).send({
+          error: 'look run stopped at its cost ceiling',
+          spentUsd: error.spentUsd,
+          ceilingUsd: error.ceilingUsd,
+          detail:
+            'The run was drawing far more than this work has been measured to cost, so it '
+            + 'was stopped between draws. Nothing further was spent.',
+        });
+      }
       if (error instanceof ProviderUnavailableError) {
         return reply.code(503).send({ error: 'provider unavailable', detail: error.message });
       }
@@ -1146,6 +1161,21 @@ export function registerScripts(
           error: 'analysis already running',
           costUsd: error.costUsd,
           detail: 'A run is already in flight for this script. Wait for it to finish.',
+        });
+      }
+      /*
+       * 409 WITH THE SPEND. Fires two ways: before the run, when the script is
+       * already over its allowance and nothing is spent at all; and between
+       * batches, when this run crossed what was left of it.
+       */
+      if (error instanceof ScriptCostCeiling) {
+        return reply.code(409).send({
+          error: 'analysis stopped at the per-script cost ceiling',
+          spentUsd: error.spentUsd,
+          ceilingUsd: error.ceilingUsd,
+          detail:
+            'This script has spent its allowance. The run was stopped between scenes; '
+            + 'whatever had been written is kept.',
         });
       }
       if (error instanceof ProviderUnavailableError) {

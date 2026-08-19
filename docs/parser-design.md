@@ -278,6 +278,51 @@ mechanism, and it is now fixed. The API intermittent in the table remains
 UNEXPLAINED, and must not be quietly closed on the strength of the other two
 having causes. That is the exact merge this entry exists to prevent.
 
+### COUNT THE CALLERS OF EVERY GUARD
+
+Fourth instance of the guard-that-applies-to-nothing, and the first one attached
+to money. `assertUnderCeiling()` in `packages/llm/src/spend.ts` had **exactly one
+caller** and it was the eval CLI. Every server path spent unguarded:
+
+- `analyse.ts` passed no `onBatchComplete`, so nothing checked between batches
+- `MAX_COST_PER_SCRIPT_USD` was read AFTER the run and only set `job.error` — a
+  receipt, not a guard; the money is gone by the time it fires
+- `runLooks` drew five times per costume, 175 calls on a feature, with no
+  ceiling at all
+
+**A UI button is pressed more often than a command is typed.** The guard was
+written for the CLI, the risk moved to the server, and nothing announced that
+the two had come apart.
+
+**THE DETECTION IS ONE COMMAND, AND IT SHOULD BE RUN ON EVERY GUARD:**
+
+```
+grep -rn "assertUnderCeiling" apps packages scripts | grep -v node_modules
+```
+
+One production caller means it protects one path. **Zero production callers
+means it protects nothing** — and it will still read as protection in review,
+because the function is right there and its name says what it does. Reading the
+guard tells you nothing; reading its call sites tells you everything.
+
+It was worse than unused here. The guard lived in `@costume/llm` but was not
+exported from that package's barrel, so `apps/api` could not have called it even
+if somebody had thought to. **A guard that is unreachable from the code that
+needs it is a guard that was never going to be called**, and no amount of review
+of the guard itself would surface that — only counting callers does.
+
+**AND A GUARD NOBODY HAS WATCHED STOP ANYTHING IS UNTESTED.** That is why this
+one survived: it had no test that fired it, so nothing ever demonstrated the
+absence. The fix ships with a test that sets the ceiling absurdly low and
+asserts the abort, and one that proves the whole chain over HTTP — a script past
+its allowance gets a 409 carrying the spend, before any provider is called.
+
+**One design note worth keeping.** The obvious wiring is `resetUsage()` before a
+run, and on a server it is wrong: the accumulator is process-wide, so resetting
+it wipes the accounting of any run already in flight. That is a guard which
+disables another guard. Snapshot and check the DELTA instead; concurrency then
+inflates a run's delta, which aborts early rather than late — the safe direction.
+
 ### THE E2E INTERMITTENT, EXPLAINED: A FAILED FETCH BECAME STATE
 
 Roughly one run in seven, for weeks. The only symptom the suite could report was
