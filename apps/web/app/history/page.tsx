@@ -10,39 +10,62 @@ import { DevBanner, DevSignIn } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
 import { HistoryView } from '../../components/HistoryView';
 import type { DraftRow, ScriptHistory } from '../../components/HistoryPage';
+import { DraftNav } from '../../components/DraftNav';
+import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
-async function load(): Promise<{
-  history: ScriptHistory | null; drafts: DraftRow[]; unreachable: boolean;
+interface Loaded {
+  history: ScriptHistory | null;
+  drafts: DraftRow[];
   filename: string | null;
-}> {
+  /** Null when it loaded. Otherwise WHICH gap — a failure is not an absence. */
+  gap: BreakdownGap | null;
+  detail: string | null;
+}
+
+async function load(wanted: string | undefined): Promise<Loaded> {
+  const empty: Loaded = {
+    history: null, drafts: [], filename: null, gap: 'no-scripts', detail: null,
+  };
   const session = await readSession();
-  if (session === null) {
-    return { history: null, drafts: [], unreachable: false, filename: null };
-  }
+  if (session === null) return empty;
   try {
     const listed = await apiFetch<{ scripts: DraftRow[] }>(
       session, `/v1/projects/${session.projectId}/scripts`,
     );
-    if (!listed.ok) return { history: null, drafts: [], unreachable: false, filename: null };
+    if (!listed.ok) return { ...empty, gap: 'failed', detail: 'The draft list could not be read.' };
     const drafts = listed.body.scripts ?? [];
-    const newest = drafts[0];
-    if (newest === undefined) {
-      return { history: null, drafts, unreachable: false, filename: null };
+    if (drafts.length === 0) return { ...empty, drafts };
+    // `?script=` first, newest as the fallback. Five pages picked newest
+    // independently, so a choice made on one silently reverted on the next.
+    const current = drafts.find((d) => d.id === wanted) ?? drafts[0];
+    if (current === undefined) return { ...empty, drafts };
+    const got = await apiFetch<ScriptHistory>(session, `/v1/scripts/${current.id}/history`);
+    if (!got.ok) {
+      return {
+        history: null, drafts, filename: current.filename,
+        gap: got.status === 404 ? 'draft-not-analysed' : 'failed',
+        detail: got.status === 404 ? null : `The history request returned ${got.status}.`,
+      };
     }
-    const got = await apiFetch<ScriptHistory>(session, `/v1/scripts/${newest.id}/history`);
-    if (!got.ok) return { history: null, drafts, unreachable: false, filename: newest.filename };
-    return { history: got.body, drafts, unreachable: false, filename: newest.filename };
-  } catch {
-    return { history: null, drafts: [], unreachable: true, filename: null };
+    return { history: got.body, drafts, filename: current.filename, gap: null, detail: null };
+  } catch (error) {
+    return {
+      ...empty, gap: 'failed',
+      detail: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
-export default async function History(): Promise<React.ReactElement> {
+export default async function History(
+  { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
+): Promise<React.ReactElement> {
   const session = await readSession();
-  const { history, drafts, unreachable, filename } = await load();
+  const params = await searchParams;
+  const wanted = typeof params['script'] === 'string' ? params['script'] : undefined;
+  const { history, drafts, filename, gap, detail } = await load(wanted);
 
   return (
     <div className="shell">
@@ -60,24 +83,12 @@ export default async function History(): Promise<React.ReactElement> {
 
         {session === null ? <DevSignIn /> : null}
 
-        {unreachable ? (
-          <section className="panel panel--empty">
-            <div className="panel__eyebrow">API UNREACHABLE</div>
-            <h2 className="panel__headline">The history could not be loaded</h2>
-            <p>Nothing here is cached or invented. Start the API and reload.</p>
-          </section>
-        ) : null}
 
-        {history === null && session !== null && !unreachable ? (
-          <section className="panel panel--empty">
-            <div className="panel__eyebrow">NO SCRIPT YET</div>
-            <h2 className="panel__headline">Upload a script to start a history</h2>
-            <p>
-              {drafts.length === 0
-                ? 'This project has no scripts.'
-                : 'The newest draft has no breakdown yet.'}
-            </p>
-          </section>
+
+        {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={history?.scriptId ?? null} /> : null}
+
+        {gap !== null && session !== null ? (
+          <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
         ) : null}
 
         {history !== null ? (

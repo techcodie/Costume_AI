@@ -7,29 +7,36 @@
 import { DevBanner, DevSignIn } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
 import { CastPage, MoodPage, type CastMember, type MoodSummary } from '../../components/CastPage';
+import { DraftNav } from '../../components/DraftNav';
+import type { Draft } from '../../components/DraftPicker';
 import { apiFetch, readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
 interface DraftRow { id: string; filename: string | null }
 
-async function load(): Promise<{
+async function load(wanted: string | undefined): Promise<{
   cast: CastMember[]; editable: boolean; moods: MoodSummary | null;
   filename: string | null; unreachable: boolean; hasScript: boolean;
+  drafts: Draft[]; currentId: string | null;
 }> {
   const empty = {
     cast: [], editable: false, moods: null, filename: null,
-    unreachable: false, hasScript: false,
+    unreachable: false, hasScript: false, drafts: [] as Draft[], currentId: null,
   };
   const session = await readSession();
   if (session === null) return empty;
   try {
-    const listed = await apiFetch<{ scripts: DraftRow[] }>(
+    const listed = await apiFetch<{ scripts: Draft[] }>(
       session, `/v1/projects/${session.projectId}/scripts`,
     );
     if (!listed.ok) return empty;
-    const newest = listed.body.scripts?.[0];
-    if (newest === undefined) return empty;
+    const drafts = listed.body.scripts ?? [];
+    // `?script=` first, newest as the fallback — five pages picked newest
+    // independently, so a choice on one silently reverted on the next.
+    const newest = listed.body.scripts?.find((d) => d.id === wanted)
+      ?? listed.body.scripts?.[0];
+    if (newest === undefined) return { ...empty, drafts };
 
     const [castResult, moodResult] = await Promise.all([
       apiFetch<{ cast: CastMember[]; editable: boolean }>(
@@ -43,15 +50,22 @@ async function load(): Promise<{
       filename: newest.filename,
       unreachable: false,
       hasScript: true,
+      drafts,
+      currentId: newest.id,
     };
   } catch {
     return { ...empty, unreachable: true };
   }
 }
 
-export default async function Cast(): Promise<React.ReactElement> {
+export default async function Cast(
+  { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
+): Promise<React.ReactElement> {
   const session = await readSession();
-  const { cast, editable, moods, filename, unreachable, hasScript } = await load();
+  const params = await searchParams;
+  const wanted = typeof params['script'] === 'string' ? params['script'] : undefined;
+  const { cast, editable, moods, filename, unreachable, hasScript, drafts, currentId } =
+    await load(wanted);
 
   return (
     <div className="shell">
@@ -82,6 +96,8 @@ export default async function Cast(): Promise<React.ReactElement> {
             <p>The roster comes from character cues in the screenplay.</p>
           </section>
         ) : null}
+
+        {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
         {hasScript ? <CastPage cast={cast} editable={editable} /> : null}
         {moods !== null ? <MoodPage moods={moods} /> : null}

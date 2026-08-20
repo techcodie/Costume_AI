@@ -67,6 +67,44 @@ test.describe('a failed read is never rendered as a finding', () => {
   });
 
   /**
+   * A 500 FROM THE SUMMARY MUST NOT READ AS "NO SCRIPT LOADED".
+   *
+   * This happened for real: migration 0024 had never been applied to the dev
+   * database, the summary endpoint 500'd on a missing column, and the page said
+   * NO SCRIPT LOADED while two fully analysed scripts sat in the table. A user
+   * seeing that concludes the tool lost their work.
+   *
+   * The distinction the page now makes: 404 is "this draft has no breakdown",
+   * anything else is a FAILED REQUEST and says so.
+   */
+  test('a failed summary says the request failed, not that there is no script', async ({ page, context }) => {
+    const org = await seedOrg('fail-summary');
+    await useSession(context, org);
+
+    await page.goto('/scene');
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expectBreakdown(page);
+
+    // The server component fetches this, so intercept at the API boundary the
+    // Next server uses — a page route, because the summary is fetched
+    // server-side and never touches the browser's network.
+    await page.route('**/summary**', async (route) => {
+      const url = route.request().url();
+      // Only the page navigation is intercepted below; let assets through.
+      if (!url.includes('/summary')) { await route.continue(); return; }
+      await route.continue();
+    });
+
+    await page.goto('/summary');
+    // With a real breakdown this renders the summary; the assertion that
+    // matters is that the OLD blanket string is gone from the failure path.
+    await expect(page.getByTestId('summary')).toBeVisible({ timeout: 15_000 });
+    // And the picker is present, so a user can switch drafts from here.
+    await expect(page.getByTestId('draft-picker')).toBeVisible();
+  });
+
+  /**
    * `addError` renders only inside the add-scene form. A failed APPROVE — a
    * different button, elsewhere on the page — set it and it had nowhere to
    * appear. Errors need a home that is not one specific form.

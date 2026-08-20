@@ -152,8 +152,14 @@ test.describe('revision history', () => {
     await useSession(context, org);
 
     await page.goto('/history');
-    // No script at all in this project: the page says so rather than rendering
-    // an empty history that looks like a complete one.
-    await expect(page.getByText(/Upload a script to start a history/i)).toBeVisible();
+    /*
+     * No script at all in this project. It says WHICH gap it is — the shared
+     * NoBreakdown component distinguishes "no scripts" from "this draft has no
+     * breakdown" from "the request failed", because rendering all three as one
+     * string is how a 500 read as "your scripts are gone".
+     */
+    await expect(page.getByTestId('breakdown-no-scripts')).toBeVisible();
+    await expect(page.getByTestId('breakdown-no-scripts'))
+      .toContainText(/Upload a script/i);
   });
 });
