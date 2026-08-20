@@ -2433,16 +2433,140 @@ failure is the same one as the prototype's `Projects 12` — a confident value
 where the truth is UNKNOWN — and it is materially harder to argue with, because
 it does not look like a claim. It looks like a photograph.
 
-**THE PROPOSED ANSWER, which is Ritik's and is not yet built:** the generated
-image is a **SILHOUETTE reference, not a colour reference**. Shape, cut, length,
-layering — the properties a script's wardrobe line actually constrains. Colour,
-fabric and finish come from the palette and swatch tools in the original spec,
-where a person picks them. Costume departments already keep those as two
-separate boards, so this is not a workaround invented for a model's limitation;
-it is the division the discipline already uses.
+### THE FIRST ANSWER TO IT WAS WRONG, AND THE WAY IT WAS WRONG IS THE LESSON
 
-**Whether it survives contact with the pipeline is a measurement, not an
-argument** — see the second spike below.
+**The proposal:** make the generated image a **silhouette reference, not a
+colour reference** — shape, cut, length, layering — with colour, fabric and
+finish moving to the palette and swatch tools where a person picks them.
+Costume departments already keep those as two boards, so it was not a workaround
+invented for a model's limitation; it was the division the discipline uses.
+
+**It was tested rather than argued about, and it does not hold.**
+
+> **It proposed DISCARDING SCRIPT-DERIVED INFORMATION in order to avoid
+> INVENTING information.** That is a bad trade, and this codebase already knew
+> better — it is the same trade as rendering `0` for a count nobody measured,
+> refused three separate times under "unspecified is never zero".
+
+**9 of 20 garment entries state a colour, material or pattern.** "Dark burgundy
+blazer." "Black leather belt." "Aloha shirt in a bold print." **That text came
+out of the screenplay.** A neutral render throws it away: across the six
+garments tested, four specified colour or material and the neutral treatment
+lost it in every one — the leather jacket lost its leather, the black belt lost
+black, the bold-print shirt came back plain.
+
+**THE RULE THAT REPLACES IT:**
+
+> The distinction is not **colour versus shape**. It is **SPECIFIED versus
+> UNSPECIFIED** — the same distinction this codebase draws everywhere else.
+>
+> Render every attribute the entry STATES. Render nothing it does not. Where an
+> attribute is unstated and the medium demands one anyway, the image must SAY
+> the renderer chose it.
+
+The third clause is the unsolved part, and it is a UI problem rather than a
+prompting one — see below.
+
+### AND THE INDUSTRY'S OWN ARTEFACT MADE IT WORSE
+
+The counterintuitive half, and the reason the second treatment was worth the
+money. The **technical flat** — the black-and-white CAD line drawing a wardrobe
+department already uses for construction — was the strongest candidate going in.
+It predates generative models. It asserts nothing about cloth *by construction*
+rather than by instruction. It should have been the answer.
+
+Measured, it has two faults and the second one is disqualifying:
+
+1. **It drifts to a category archetype.** A gathered midi skirt came back as a
+   denim A-line mini. Plain carpenter trousers came back as six-pocket cargos.
+   The flats are drawings of the CATEGORY, not of the item.
+2. **It moved invention from colour into CONSTRUCTION** — inventing pockets,
+   topstitching and seam lines the entry never mentioned. **That is where a
+   shape reference is supposed to be authoritative.** Reaching for the artefact
+   whose entire purpose is construction relocated the invention into the one
+   place it does most harm.
+
+**One thing it got right, and it is the behaviour the whole feature wants.**
+Asked for a garment whose entry SPECIFIED a bold print, the flat **kept the
+print as line art** — the stated attribute held, nothing unstated asserted. That
+is the only output across both spikes that did both, and it is the target.
+
+**Whether the spikes support any of this is a measurement, not an argument** —
+both are written up in `docs/image-providers.md` with the images.
+
+### ADDING A FIELD INVITES THE MODEL TO FILL IT
+
+The extraction was given two new fields so the garment list could serve as an
+image prompt: `worn` (layering the script states) and `alternatives` (a choice
+the script offers). Both are **empty for most garments** — that is the expected
+answer and the whole point.
+
+**The model filled them anyway.** First run, on the real scripts:
+
+| | rate |
+|---|---|
+| garments returning a `worn` value | **82%** |
+| garments returning `alternatives` | **36%** |
+
+And the content was not script material. `worn` came back as **anatomy** —
+"around the waist" for a belt, "on the feet" for boots, "on the torso" for a
+jacket — facts about what a garment IS, not about what the script said.
+`alternatives` came back as invented substitutes — work boots offering "dress
+shoes" and "sneakers" — and one returned the literal string **"none"** as an
+alternative garment.
+
+**This is the image finding arriving in a text field.** Strict-mode JSON schema
+has no "absent": every property is `required`, so the model must emit
+something, and a plausible value beats an empty one every time. The same
+pressure that makes an image commit to a colour makes a required string commit
+to a value.
+
+**THE COUNTER IS TO MAKE THE EMPTY ANSWER THE CHEAP ONE.** Say what does NOT
+count, by example, and say that empty is normal. After one revision — naming
+anatomy as wrong, naming "none" as not a garment, and stating "MOST GARMENTS
+HAVE NONE":
+
+| | before | after |
+|---|---|---|
+| `worn` populated | 82% | **8%** |
+| `alternatives` populated | 36% | **18%**, 13% after removing degenerates |
+
+**Context is fixed. Disjunctions are not.** `worn` at 8% is plausible and its
+content is mostly real layering. `alternatives` at 13% is still mostly the
+model offering substitutes it finds reasonable, and **no filter can tell an
+invented substitute from an offered one** — that needs the screenplay.
+
+**So the budget does NOT gate on it, which is a retreat from the design, taken
+on evidence.** Excluding every costume with an unresolved choice would put
+**76 of 90 — 84% of the wardrobe** — outside the total, and most of that would
+be model noise presented as a property of the screenplay. That is worse than
+the silent pick it was meant to replace. The slots are listed where a person
+can resolve them; the total stays computable; `choice_not_made` stays in the
+`NotCosted` union for the day extraction can tell the two apart.
+
+### THE SCHEMA THE MODEL SEES WAS NOT THE SCHEMA ANYBODY EDITED
+
+Found by spending $0.0574 on a run that returned none of the new fields.
+
+There were **TWO** look schemas. A Zod `lookSchema` in `packages/llm/src/look.ts`
+— exported, documented, **used by nothing** — and a hand-written JSON schema
+inside `apps/api/src/budget/looks.ts`, which is the one the provider actually
+enforces.
+
+The new fields were added to the Zod copy. The prompt beside it was updated to
+ask for them. The enforced schema still said
+`required: ['item','complexity','sourcing']` with `additionalProperties: false`,
+so **the model was structurally forbidden from obeying an instruction it had
+been given** — and there is no error for that. Valid output, correct shape,
+wrong shape, nothing raised.
+
+> **A schema and the prompt that describes it must be readable in one place.**
+> Two copies do not drift slowly; they drift the first time somebody edits one,
+> and the edit that finds out is the one that spends money.
+
+Same family as `schema.ts` drifting from the database, and as the two
+representations of scene identity. One copy now, in `look.ts`, beside the
+prompt; `looks.ts` imports it and the dead Zod schema is gone.
 
 ### A rule that looks like it detects change but detects DESCRIPTION VARIANCE
 

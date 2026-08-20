@@ -831,7 +831,8 @@ export const breakdownOperations = pgTable('breakdown_operations', {
   // migration. Reaching one in apply() is a reported conflict, not a skip.
   check(
     'breakdown_operations_kind_valid',
-    sql`${t.kind} in ('merge','undo','add','approve','override')`,
+    sql`${t.kind} in ('merge','undo','add','approve','override','costume_split',
+        'costume_join','tag','untag','choose_garment')`,
   ),
   // jsonb_typeof first: a CHECK passes on NULL, so comparing ->>'kind' alone
   // is no constraint at all when the body is a scalar. See migration 0009.

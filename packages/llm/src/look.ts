@@ -29,7 +29,6 @@
  * The model identifies and judges; code multiplies by the production's rates.
  * `currency_leak` rejects money in any field of this response too.
  */
-import { z } from 'zod';
 
 import { GARMENT_COMPLEXITY, GARMENT_SOURCING } from './schema.js';
 
@@ -48,47 +47,107 @@ import { GARMENT_COMPLEXITY, GARMENT_SOURCING } from './schema.js';
  */
 export const MAX_OUTFIT_ITEMS = 10;
 
-export const outfitItemSchema = z.object({
-  item: z
-    .string()
-    .describe(
-      'ONE garment, in as few words as possible: "wool overcoat", "state trooper '
-        + 'uniform". Never two joined by over/with/under/and — a shirt worn over a '
-        + 't-shirt is two entries, because they are made and costed separately.',
-    ),
-  complexity: z
-    .enum(GARMENT_COMPLEXITY)
-    .describe(
-      'simple: everyday clothing, off the shelf. standard: needs fitting or ageing. '
-        + 'complex: period, uniform, or built to a design. specialist: stunt, effects, '
-        + 'or a hero piece needing duplicates.',
-    ),
-  sourcing: z
-    .enum(GARMENT_SOURCING)
-    .describe('rent | make | either. Say "either" when the script does not settle it.'),
-});
+/**
+ * THE LOOK SCHEMA. ONE COPY, HERE, BESIDE THE PROMPT THAT DESCRIBES IT.
+ *
+ * ── WHY IT MOVED ──
+ *
+ * There were TWO. A Zod `lookSchema` lived here and was used by nothing; the
+ * schema the model actually saw was a hand-written JSON one inside
+ * `apps/api/src/budget/looks.ts`. They drifted the moment anybody edited the
+ * wrong one — which happened immediately: `item`/`worn`/`alternatives` was
+ * added to the Zod copy, the prompt was updated to ask for the new fields, and
+ * the run returned NONE of them, because the schema the provider enforced still
+ * had `required: ['item','complexity','sourcing']` and
+ * `additionalProperties: false`. The model was structurally forbidden from
+ * obeying an instruction it had been given, and $0.0574 bought nothing.
+ *
+ * A schema and the prompt that describes it must be readable in one place or
+ * they will disagree, and the disagreement is invisible: valid output, wrong
+ * shape, no error anywhere.
+ *
+ * ── AND WHY JSON RATHER THAN ZOD ──
+ *
+ * Same reason as `schema.ts`: this is what the providers enforce. OpenAI strict
+ * mode needs every property in `required` and `additionalProperties: false`,
+ * and a Zod schema would need converting to this anyway — a conversion is a
+ * second representation with extra steps.
+ */
+export const LOOK_JSON_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items', 'notes', 'confidence'],
+  properties: {
+    items: {
+      type: 'array',
+      description: `The pieces of this ONE outfit. At most ${MAX_OUTFIT_ITEMS}. Never a price.`,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        // STRICT MODE MEANS EVERY PROPERTY IS REQUIRED, including the two that
+        // are usually empty. `worn` and `alternatives` are "" and [] when the
+        // script says nothing — absent is not available to us here.
+        required: ['item', 'worn', 'alternatives', 'complexity', 'sourcing'],
+        properties: {
+          item: {
+            type: 'string',
+            description: 'ONE garment, few words. No position, no alternatives, '
+              + 'no parenthetical — those have their own fields.',
+          },
+          /*
+           * BOTH OF THESE ARE ALMOST ALWAYS EMPTY, AND THE FIRST ATTEMPT
+           * PROVED THE MODEL WILL NOT LEAVE THEM SO.
+           *
+           * Strict mode has no "absent": every property is required, so the
+           * model must emit SOMETHING, and a plausible value beats an empty
+           * one every time. Measured on the first run: 82% of garments came
+           * back with `worn` and 36% with `alternatives` — and the content was
+           * anatomy ("around the waist" for a belt, "on the feet" for boots)
+           * and invented substitutes ("dress shoes", "sneakers" for work
+           * boots). One returned the literal string "none" as an alternative.
+           *
+           * This is §9 arriving in a text field: adding a slot invites a
+           * commitment. The counter is to make the empty answer the CHEAP one —
+           * say what does not count, by example, and say it is normal to be
+           * empty.
+           */
+          worn: {
+            type: 'string',
+            description: 'LAYERING the script states, and nothing else: "beneath the '
+              + 'coverall", "over the shirt", "on the left breast pocket". '
+              + 'NOT anatomy — "on the feet", "around the waist", "on the torso" are '
+              + 'WRONG, they describe what a garment is, not what the script said. '
+              + 'MOST GARMENTS HAVE NONE. "" is the normal answer.',
+          },
+          alternatives: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'ONLY when the script itself offers a choice with the word '
+              + '"or": ["flats"] for "ankle boots or flats". NOT substitutes you '
+              + 'consider plausible, NOT the string "none", NOT a related garment. '
+              + 'MOST GARMENTS HAVE NONE. [] is the normal answer.',
+          },
+          complexity: { type: 'string', enum: ['simple', 'standard', 'complex', 'specialist'] },
+          sourcing: { type: 'string', enum: ['rent', 'make', 'either'] },
+        },
+      },
+    },
+    notes: { type: 'string', description: 'One sentence for a designer. "" when nothing to add.' },
+    confidence: { type: 'number', description: '0 to 1.' },
+  },
+};
 
-export const lookSchema = z.object({
-  items: z
-    .array(outfitItemSchema)
-    .describe(
-      `The pieces of this ONE outfit, head to foot. At most ${MAX_OUTFIT_ITEMS}. `
-        + 'Do not list the same garment twice under different words, and do not '
-        + 'list a second outfit — if the character changes, that is a different '
-        + 'costume and you are not being asked about it.',
-    ),
-  /** Free text for the designer. Not costed, not parsed. */
-  notes: z
-    .string()
-    .describe('One sentence a costume designer would want. "" when there is nothing to add.'),
-  confidence: z
-    .number()
-    .describe('0 to 1. How much the scenes actually say about what this person wears.'),
-});
+/** The shape a look comes back in. Mirrors LOOK_JSON_SCHEMA above. */
+export interface WireLook {
+  items: {
+    item: string; worn: string; alternatives: string[];
+    complexity: string; sourcing: string;
+  }[];
+  notes: string;
+  confidence: number;
+}
 
-export type WireLook = z.infer<typeof lookSchema>;
-
-export const LOOK_PROMPT_VERSION = 'look-v1';
+export const LOOK_PROMPT_VERSION = 'look-v3';
 
 /**
  * The system prompt for a look.
@@ -119,6 +178,28 @@ RULES
    garments and must be two lines: the shirt, and the t-shirt. Layered pieces
    are worn separately, made separately and costed separately. Never join two
    items with "over", "with", "under" or "and".
+
+3a. \`item\` IS THE GARMENT ALONE. Put where it sits in \`worn\` and put a
+   script-offered choice in \`alternatives\`. "T-shirt beneath the coverall"
+   is item "t-shirt", worn "beneath the coverall". "Ankle boots or flats" is
+   item "ankle boots", alternatives ["flats"]. "Name badge plate (on shirt
+   pocket)" is item "name badge plate", worn "on the shirt pocket".
+
+   BOTH EXTRA FIELDS ARE USUALLY EMPTY, and that is the correct answer.
+
+   \`worn\` is LAYERING the script states. It is not anatomy: a belt is worn
+   around the waist and a boot on the foot, and saying so adds nothing the
+   word "belt" did not. If the script does not place the garment relative to
+   ANOTHER garment, \`worn\` is "".
+
+   \`alternatives\` is only for a choice the script itself offers, usually with
+   the word "or". A substitute you think plausible is not an alternative. The
+   string "none" is not an alternative. If the script names one garment,
+   \`alternatives\` is [].
+
+3b. AN ALTERNATIVE IS THE SAME SLOT, NOT ANOTHER GARMENT. Boots or flats are
+   one pair of shoes the production will choose between. A shirt and a jacket
+   are two garments. If both would be worn at once, they are separate entries.
 
 4. GARMENTS ONLY. A cigar, a coffee cup, a briefcase and a newspaper are props,
    not costume. Do not list them.

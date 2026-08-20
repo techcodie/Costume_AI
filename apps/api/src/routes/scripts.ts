@@ -1042,6 +1042,47 @@ export function registerScripts(
           displayNumber: first.displayNumber, slug: first.slug,
         },
       } as OperationBody;
+    } else if (input.kind === 'choose_garment') {
+      /*
+       * WHICH GARMENT, when the script offers a choice for one slot.
+       *
+       * Validated against the stored look rather than accepted as free text:
+       * `chosen` must be the item itself or one of the alternatives the model
+       * actually returned. An unvalidated choice would let a client write a
+       * garment nobody extracted, which is the model-invents-a-character
+       * failure arriving through a different door.
+       */
+      const { costumeKey, item, chosen } = input as {
+        costumeKey?: unknown; item?: unknown; chosen?: unknown;
+      };
+      if (typeof costumeKey !== 'string' || costumeKey.trim() === '') {
+        return reply.code(400).send({ error: 'costumeKey is required' });
+      }
+      if (typeof item !== 'string' || item.trim() === '') {
+        return reply.code(400).send({ error: 'item is required' });
+      }
+      if (typeof chosen !== 'string' || chosen.trim() === '') {
+        return reply.code(400).send({ error: 'chosen is required' });
+      }
+      const [look] = await tx<{ items: { item: string; alternatives?: string[] }[] }[]>`
+        select items from costume_looks
+        where script_id = ${scriptId}::uuid and costume_key = ${costumeKey}
+        order by created_at desc limit 1`;
+      const slot = (look?.items ?? []).find((i) => i.item === item);
+      if (slot === undefined) {
+        return reply.code(400).send({
+          error: 'no such garment in this costume',
+          detail: `${costumeKey} has no entry "${item}"`,
+        });
+      }
+      const offered = [slot.item, ...(slot.alternatives ?? [])];
+      if (!offered.includes(chosen)) {
+        return reply.code(400).send({
+          error: 'that garment was not offered for this slot',
+          detail: `the script offers: ${offered.join(', ')}`,
+        });
+      }
+      body = { kind: 'choose_garment', costumeKey, item, chosen };
     } else if (input.kind === 'costume_split' || input.kind === 'costume_join') {
       /*
        * A DIRECTOR'S CORRECTION TO A DERIVED BOUNDARY.
@@ -1090,8 +1131,8 @@ export function registerScripts(
       return reply.code(400).send({
         error: 'unsupported operation kind',
         detail:
-          'merge, undo, add, approve, costume_split and costume_join are implemented; '
-          + 'override is declared but not built',
+          'merge, undo, add, approve, tag, untag, choose_garment, costume_split and '
+          + 'costume_join are implemented; override is declared but not built',
       });
     }
 

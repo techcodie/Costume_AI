@@ -121,11 +121,12 @@ export interface ApproveOperation {
  * `not_implemented` conflict, never a silent skip.
  */
 export type OperationKind =
-  | 'merge' | 'undo' | 'add' | 'approve' | 'override'
+  | 'merge' | 'undo' | 'add' | 'approve' | 'override' | 'choose_garment'
   | 'costume_split' | 'costume_join';
 
 export const OPERATION_KINDS: readonly OperationKind[] =
-  ['merge', 'undo', 'add', 'approve', 'override', 'costume_split', 'costume_join'] as const;
+  ['merge', 'undo', 'add', 'approve', 'override', 'costume_split', 'costume_join',
+    'choose_garment'] as const;
 
 /**
  * Move a costume boundary: a new costume for this character starts HERE.
@@ -216,6 +217,21 @@ export type OperationBody =
   | ApproveOperation
   | CostumeSplitOperation
   | CostumeJoinOperation
+  /**
+   * WHICH GARMENT, when the script offers a choice for one slot.
+   *
+   * "Ankle boots or flats" is one slot with two candidates, and until somebody
+   * picks, the costume has no definite contents and is not costed. See
+   * budget/choices.ts.
+   */
+  | {
+    kind: 'choose_garment';
+    costumeKey: string;
+    /** The `item` text of the slot being decided. */
+    item: string;
+    /** The garment picked — `item` itself, or one of its `alternatives`. */
+    chosen: string;
+  }
   | { kind: 'override'; [k: string]: unknown };
 
 /** One entry in the log, as stored. */

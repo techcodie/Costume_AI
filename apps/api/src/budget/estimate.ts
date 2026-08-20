@@ -148,7 +148,21 @@ export interface NotCosted {
      * answer came back. What came back is a list of maybes, which is a
      * different problem needing a different fix.
      */
-    | 'all_contingent';
+    | 'all_contingent'
+    /**
+     * The script offers a CHOICE this costume still contains, and nobody has
+     * made it.
+     *
+     * "Ankle boots or flats" is ONE slot with two candidates. Splitting it into
+     * two garments would double-count the wardrobe by exactly the tier rate —
+     * the phantom-character failure with a price attached — and silently
+     * picking one is a choice made invisibly, which is the thing this codebase
+     * refuses everywhere else.
+     *
+     * So it is not costed until a person chooses. CANNOT ESTIMATE, with the
+     * remedy named, is the honest answer and it is a worse-looking total.
+     */
+    | 'choice_not_made';
   /**
    * WHAT WAS WRONG, in the words of whatever refused it.
    *

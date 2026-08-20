@@ -320,6 +320,15 @@ export function applyOperations<S extends MergeableScene>(
              */
             : op.body.kind === 'tag' || op.body.kind === 'untag'
               ? { entries }
+            /*
+             * A GARMENT CHOICE DECIDES A COSTUME, NOT A SCENE.
+             *
+             * Same log, same replay, same undo — and no scene moves. Read by
+             * `garmentChoices()`; passed over here for the same reason the
+             * costume and tag operations are.
+             */
+            : op.body.kind === 'choose_garment'
+              ? { entries }
             : {
               conflict: {
                 seq: op.seq,

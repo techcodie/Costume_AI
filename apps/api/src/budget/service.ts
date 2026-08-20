@@ -16,6 +16,7 @@ import type { Operation } from '../breakdown/types.js';
 import { deriveCostumes, type Costume, type UserBoundaries } from './costumes.js';
 import { estimateBudget, type BudgetResult, type NotCosted, type RateCard } from './estimate.js';
 import { shootTimeFor, type ShootTimeReport } from './shoot-time.js';
+import { garmentChoices, undecidedSlots } from './choices.js';
 import { tagsByScene } from '../breakdown/tags.js';
 
 export interface StoredLook {
@@ -263,10 +264,20 @@ export async function budgetFor(
   cast: Map<string, CharacterStanding>;
   /** Eighths x the production's pace. Its own field: this is time, not money. */
   shootTime: ShootTimeReport;
+  /**
+   * Slots where the script offers a choice nobody has made. REPORTED, and the
+   * costume is still costed — see the note at the loop below for why.
+   */
+  undecidedChoices: {
+    costumeId: string; character: string;
+    slots: { item: string; alternatives: string[] }[];
+  }[];
 }> {
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const spans = deriveCostumes(scenes, await userBoundaries(tx, input.scriptId, scenes, log));
   const looks = new Map((await storedLooks(tx, input.scriptId)).map((l) => [l.costumeKey, l]));
+  // Garment choices come from the SAME log every other edit lives in.
+  const choices = garmentChoices(log);
   const rateCard = await currentRateCard(tx, input.projectId);
 
   const views: CostumeView[] = spans.map((c) => {
@@ -335,8 +346,43 @@ export async function budgetFor(
    * quietly worth zero is the failure this all exists to prevent.
    */
   const notCosted: NotCosted[] = [];
+  /** Slots the script offers a choice on that nobody has resolved. See below. */
+  const undecidedChoices: {
+    costumeId: string; character: string;
+    slots: { item: string; alternatives: string[] }[];
+  }[] = [];
   const costable: Costume[] = [];
   for (const v of views) {
+    /*
+     * UNRESOLVED CHOICES ARE REPORTED, NOT EXCLUDED — and that is a deliberate
+     * retreat from the design, on evidence.
+     *
+     * The intent was: "ankle boots or flats" is one slot with two candidates,
+     * and until somebody picks, the costume has no definite contents and is not
+     * costed. That is still the right rule. It is not shippable yet, because
+     * THE EXTRACTION IS NOT GOOD ENOUGH TO GATE MONEY ON.
+     *
+     * Measured after two prompt revisions: 13% of garments come back with a
+     * surviving alternative, which puts 76 of 90 costumes — 84% of the
+     * wardrobe — outside the total. The sample says most of those are the model
+     * offering substitutes it finds plausible ("jacket" → denim, leather)
+     * rather than a choice the script made. Excluding 84% of the wardrobe on
+     * that basis would present model noise as a property of the screenplay,
+     * which is worse than the silent pick it replaces.
+     *
+     * So the slots are listed where a person can see and resolve them, the
+     * total stays computable, and the moment extraction can tell an offered
+     * choice from an invented one this becomes `continue` again. `choice_not_made`
+     * stays in the NotCosted union for that day.
+     */
+    const undecided = undecidedSlots(v.look?.items ?? [], choices.get(v.id));
+    if (undecided.length > 0) {
+      undecidedChoices.push({
+        costumeId: v.id,
+        character: v.character,
+        slots: undecided,
+      });
+    }
     if (v.look === null || v.look.status === 'ok') { costable.push(v); continue; }
     notCosted.push({
       costumeId: v.id,
@@ -370,6 +416,7 @@ export async function budgetFor(
      * rates behind them, and a renderer that had to pick them apart from one
      * object would eventually add one to the other.
      */
+    undecidedChoices,
     shootTime: shootTimeFor({
       scenes,
       eighthsPerDay: rateCard?.shootEighthsPerDay ?? null,

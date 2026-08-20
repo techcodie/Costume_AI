@@ -13,7 +13,7 @@
  */
 import {
   checkLook, completeJson, costOf, currentUsage, estimateTokens, isOpenAiModel,
-  LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS,
+  LOOK_JSON_SCHEMA, LOOK_PROMPT_VERSION, LOOK_SYSTEM_PROMPT, MAX_OUTFIT_ITEMS,
   MEASURED_OUTPUT_TOKENS_PER_SCENE, renderLook,
 } from '@costume/llm';
 
@@ -75,31 +75,6 @@ export async function projectLooks(
       : null,
   };
 }
-
-/** OpenAI strict mode: every property required, no extras. */
-const LOOK_JSON_SCHEMA: Record<string, unknown> = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['items', 'notes', 'confidence'],
-  properties: {
-    items: {
-      type: 'array',
-      description: `The pieces of this ONE outfit. At most ${MAX_OUTFIT_ITEMS}. Never a price.`,
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['item', 'complexity', 'sourcing'],
-        properties: {
-          item: { type: 'string', description: 'One garment, few words.' },
-          complexity: { type: 'string', enum: ['simple', 'standard', 'complex', 'specialist'] },
-          sourcing: { type: 'string', enum: ['rent', 'make', 'either'] },
-        },
-      },
-    },
-    notes: { type: 'string', description: 'One sentence for a designer. "" when nothing to add.' },
-    confidence: { type: 'number', description: '0 to 1.' },
-  },
-};
 
 /**
  * HOW MANY TIMES EVERY COSTUME IS ASKED.
@@ -214,7 +189,10 @@ export interface LookRun {
 /** One draw: what came back, and whether we would accept it. */
 interface Draw {
   status: 'ok' | 'failed' | 'invalid';
-  look: { items?: { item: string; complexity: string; sourcing: string }[];
+  look: { items?: {
+    item: string; worn?: string; alternatives?: string[];
+    complexity: string; sourcing: string;
+  }[];
     notes?: string; confidence?: number; } | null;
   violations: { code: string; field: string; detail: string }[];
   inputTokens: number;
@@ -351,7 +329,8 @@ export async function runLooks(
     await writeLook(tx, input, costume, {
       ...shared,
       items: aggregate.garments.map((g) => ({
-        item: g.item, complexity: g.complexity, sourcing: g.sourcing, support: g.support,
+        item: g.item, worn: g.worn ?? '', alternatives: g.alternatives ?? [],
+        complexity: g.complexity, sourcing: g.sourcing, support: g.support,
       })),
       notes: accepted[0]?.look?.notes ?? null,
       confidence: accepted[0]?.look?.confidence ?? null,

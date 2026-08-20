@@ -65,11 +65,19 @@ import type { Garment } from './costumes.js';
 
 export interface DrawItem {
   item: string;
+  /** Where it sits, when the script says. Optional: look-v1 draws have none. */
+  worn?: string;
+  /** Same-slot candidates the script offers. Optional for the same reason. */
+  alternatives?: string[];
   complexity: string;
   sourcing: string;
 }
 
 export interface AggregatedGarment {
+  /** Where it sits. From the first draw that reported one — not a modal value. */
+  worn: string;
+  /** Same-slot candidates. From the first draw that reported any. */
+  alternatives: string[];
   /** The clearest text seen for this garment across the draws. */
   item: string;
   /** MODAL across draws, not whichever draw happened to be first. */
@@ -134,6 +142,22 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
     texts: string[];
     complexities: string[];
     sourcings: string[];
+    /**
+     * `worn` and `alternatives` are NOT voted on like complexity is.
+     *
+     * A modal value needs the candidates to be comparable, and these are free
+     * text and free lists — "beneath the coverall" and "under the coveralls"
+     * are the same fact and would split a vote three ways across five draws,
+     * producing a modal answer of "no context" for a garment every draw gave
+     * context to.
+     *
+     * So: the value from the draw that FIRST reported one, kept whole. It is a
+     * weaker claim than the modal complexity beside it, and saying which is
+     * which matters more than making them look uniform. `support` already
+     * records how many draws named the garment at all.
+     */
+    worn: string;
+    alternatives: string[];
   }
   const tallies = new Map<string, Tally>();
 
@@ -152,17 +176,25 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
       const key = aggregationKey(entry.item);
       if (key === '' || seen.has(key)) continue;
       seen.add(key);
-      const tally = tallies.get(key) ?? { support: 0, texts: [], complexities: [], sourcings: [] };
+      const tally = tallies.get(key)
+        ?? { support: 0, texts: [], complexities: [], sourcings: [], worn: '', alternatives: [] };
       tally.support += 1;
       tally.texts.push(entry.item.trim());
       tally.complexities.push(entry.complexity);
       tally.sourcings.push(entry.sourcing);
+      // First draw to report one wins. See the note on Tally.
+      if (tally.worn === '' && (entry.worn ?? '') !== '') tally.worn = entry.worn ?? '';
+      if (tally.alternatives.length === 0 && (entry.alternatives ?? []).length > 0) {
+        tally.alternatives = [...(entry.alternatives ?? [])];
+      }
       tallies.set(key, tally);
     }
   }
 
   const garments: AggregatedGarment[] = [...tallies.values()].map((t) => ({
     item: clearestText(t.texts),
+    worn: t.worn,
+    alternatives: t.alternatives,
     complexity: mode(t.complexities as Garment['complexity'][], TIERS),
     sourcing: mode(t.sourcings as Garment['sourcing'][], SOURCINGS),
     support: t.support,
