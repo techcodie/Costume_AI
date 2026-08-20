@@ -1163,6 +1163,13 @@ html, body {
   color: var(--ink-tertiary); max-width: 32ch; margin-top: 2px;
 }
 .summary__review { color: var(--warn-ink); }
+/* A range reads as one figure, not two. The en-dash must not break to a new
+   line and leave `36–` sitting alone above `40`. */
+.summary__range { white-space: nowrap; }
+/* Quieter than a review flag on purpose: the eighths-to-pages ratio is not a
+   warning, it is a relation between two figures that both stay. Styling it as
+   a caution would teach a reader to expect it to go away. */
+.summary__reconcile { color: var(--ink-tertiary); max-width: 34ch; }
 .summary__aliases {
   margin: var(--space-xl) 0; padding: var(--space-md) var(--space-lg);
   background: var(--warn-bg); border-left: 2px solid var(--warn-ink);

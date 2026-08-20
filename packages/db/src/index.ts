@@ -7,3 +7,8 @@ export {
   ensureDatabase, withDatabaseName, databaseNameOf,
 } from './preflight.js';
 export { migrate, resetSchema, MIGRATIONS_DIR } from './migrate.js';
+export {
+  migrationDrift, assertNoMigrationDrift, describeDrift,
+  MigrationDriftError, LedgerUnreadableError,
+  type MigrationDrift,
+} from './drift.js';

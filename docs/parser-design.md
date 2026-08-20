@@ -1024,6 +1024,59 @@ changed although no validation did. An existing test caught it. The unreadable
 object is now *reported* to the handler, which answers at exactly the point the
 old `storage.get` sat.
 
+### A 200 IS NOT EVIDENCE THE THING WORKS. THE ONLY EVIDENCE IS THE CONTENT.
+
+**"It's up" must mean a known value appeared on the page. Not that the page
+answered.**
+
+Every failure state in this frontend is a *rendered* state, and deliberately
+so: `NO SCRIPT LOADED`, `API UNREACHABLE`, and the three `NoBreakdown` gaps all
+exist because a blank screen tells a costume director nothing. That design is
+right and it is not changing. It has one consequence that had never been drawn
+out:
+
+**A page that renders its own failure returns 200. It has to — it rendered.**
+
+So `curl -o /dev/null -w '%{http_code}'` returns 200 whether the summary shows
+84 scenes or the words "no script loaded", and telling those two apart is the
+entire question. That is not hypothetical here. `/summary` was 500ing inside
+the API on a column a migration had never added; the page caught it, rendered
+an empty state, and answered **200**; and "it's up" was reported off the status
+line. The status line was accurate. It was also completely uninformative, and
+it was uninformative in the direction of *reassurance*, which is the only
+direction that costs anything.
+
+Note what makes this different from a bare liveness probe being coarse. A
+liveness probe that returns 200 on a broken service is a probe with a gap. This
+is a probe **reporting the success of the error path** — the more carefully the
+failure states are built, the more convincingly the status code lies. The
+quality of the error handling is what produces the false green.
+
+**So the check reads a value out of the API and requires that value to appear
+in the HTML the page served.** Two independent paths to one number — the API's
+own arithmetic, and whatever the page did with it — and agreement between them
+is evidence in a way that either one alone is not. `scripts/smoke.mts`, run as
+`pnpm smoke`, before saying it is up.
+
+Three properties it needs, none of which are decoration:
+
+- **The expected values are READ, never written into the check.** A hardcoded
+  `84` passes against a database that no longer holds that script — the fixture
+  problem one level up — and it needs editing whenever the corpus moves, which
+  is how a check becomes a thing somebody deletes.
+- **It names what it required, not just pass or fail.** `the scene count 84
+  appears` can be disagreed with by a reader. `ok` cannot.
+- **It says what it does not cover.** It reads server-rendered HTML and runs no
+  browser, so a client-only regression is invisible to it. That is a fine trade
+  for a check that runs in a second — but only if it is stated, because a green
+  check whose scope the reader has guessed at is back to being a status code.
+
+The same rule generalises past HTTP. A command that exits 0, a job that reports
+complete, a migration runner that prints nothing: **"did it succeed" and "did
+it do the thing" are different questions, and only the second one has ever been
+worth asking.** The lint command that had never linted was this same shape, and
+so was the test suite that passed while skipping.
+
 ## 4. Corpus discipline
 
 - **A GENERATOR THAT NO LONGER GENERATES LOOKS IDENTICAL TO ONE WITH NOTHING TO

@@ -11,6 +11,10 @@ import fastifyJwt from '@fastify/jwt';
 import postgres from 'postgres';
 
 import {
+  assertNoMigrationDrift, describeDrift, migrationDrift, LedgerUnreadableError,
+} from '@costume/db';
+
+import {
   NoMembershipError,
   isMissingOrgContext,
   withOrgContext,
@@ -217,6 +221,24 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     await sql.end({ timeout: 5 });
   });
 
+  /*
+   * REFUSE TO BUILD ON A SCHEMA THIS CODE WAS NOT WRITTEN AGAINST.
+   *
+   * Before the routes are registered, so a drifted process never gets far
+   * enough to answer a request. A server that starts and then 500s on the one
+   * route that needed the new column is a bug report about that route, and it
+   * is not about that route.
+   *
+   * There is no option to turn this off. A suite that could boot against a
+   * stale schema would be testing the schema it happened to find.
+   */
+  try {
+    await assertNoMigrationDrift(sql);
+  } catch (error) {
+    await sql.end({ timeout: 5 });
+    throw error;
+  }
+
   const storage: Storage =
     'presignUpload' in options.storage ? options.storage : createS3Storage(options.storage);
 
@@ -245,7 +267,59 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   });
 
-  app.get('/health', async () => ({ ok: true }));
+  /*
+   * /health ANSWERS THE QUESTION IT IS ASKED, which is not "is this process
+   * running". A process can be running and unable to serve a single route,
+   * and `{ok:true}` from one is a lie a load balancer will believe.
+   *
+   * Drift is re-checked on every call rather than cached from boot: the boot
+   * check proves the schema was right THEN. A migration applied by another
+   * branch against the same database moves it afterwards, and the whole point
+   * of asking a live service is to learn the current answer.
+   *
+   * 503, not 500. The condition is real, external, and fixable by applying
+   * migrations — exactly what "service unavailable" means. And it is not
+   * behind auth: whoever needs to see this is holding a terminal, not a token.
+   */
+  app.get('/health', async (_request, reply) => {
+    let drift;
+    try {
+      drift = await migrationDrift(sql);
+    } catch (error) {
+      /*
+       * UNKNOWN IS NOT OK. If the ledger cannot be read, this endpoint cannot
+       * answer the question it was asked, and the one thing it must not do is
+       * fall back to `{ok:true}` — that is the failure-wearing-success shape
+       * the whole check exists to remove, reappearing inside the check.
+       */
+      if (error instanceof LedgerUnreadableError) {
+        return reply.code(503).send({
+          ok: false,
+          error: 'migration_ledger_unreadable',
+          detail: error.message,
+        });
+      }
+      throw error;
+    }
+    if (drift.inSync) {
+      return {
+        ok: true,
+        migrations: { expected: drift.expected.length, applied: drift.applied.length },
+      };
+    }
+    return reply.code(503).send({
+      ok: false,
+      error: 'migration_drift',
+      /** Both versions, named. See describeDrift for why. */
+      migrations: {
+        codeExpects: drift.expected.at(-1) ?? null,
+        databaseHas: drift.applied.at(-1) ?? null,
+        notApplied: drift.missing,
+        appliedButNotShipped: drift.unknown,
+      },
+      detail: describeDrift(drift),
+    });
+  });
 
   /**
    * Wrap a handler so it runs inside an org-scoped transaction.

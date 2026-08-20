@@ -20,6 +20,7 @@
  *    heading that names it. Nothing above that block came from a provider.
  */
 import type { ProductionSummary } from '../lib/api';
+import { SpendMeter } from './SpendMeter';
 
 /** A figure with no evidence behind it. Never rendered as a number. */
 function Unknown({ why }: { why: string }): React.ReactElement {
@@ -52,6 +53,48 @@ function Figure({
       {note === undefined ? null : <dd className="summary__note">{note}</dd>}
     </div>
   );
+}
+
+/**
+ * HOW FAR THE PREMISES COUNT COULD FALL IF EVERY SUSPICION IS RIGHT.
+ *
+ * Not the number of suspected pairs. Suspicions are groups of names that may
+ * be one place, and they overlap: three groups naming five distinct premises
+ * that all turn out to be one place removes four, not three. Counting groups
+ * would overstate the doubt on some scripts and understate it on others, which
+ * is worse than not showing it — a wrong error bar is read as a real one.
+ *
+ * So: union-find over every premises name that appears in any group, and the
+ * answer is (names) - (components). Deterministic, and it collapses a chain
+ * A~B, B~C into one place rather than two merges.
+ */
+function collapsibleCount(groups: readonly { premises: string[] }[]): number {
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    const seen = new Set<string>();
+    let cursor = x;
+    while (parent.get(cursor) !== undefined && parent.get(cursor) !== cursor) {
+      if (seen.has(cursor)) break;
+      seen.add(cursor);
+      cursor = parent.get(cursor) ?? cursor;
+    }
+    return cursor;
+  };
+  const union = (a: string, b: string): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+
+  for (const group of groups) {
+    for (const name of group.premises) if (!parent.has(name)) parent.set(name, name);
+    const [first, ...rest] = group.premises;
+    if (first === undefined) continue;
+    for (const other of rest) union(first, other);
+  }
+
+  const roots = new Set([...parent.keys()].map(find));
+  return parent.size - roots.size;
 }
 
 /** `26` -> `3 2/8`. The industry unit, not a decimal. */
@@ -107,16 +150,57 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
           value={s.cast.speaking}
           note={<>from the parser roster · non-speaking presence is not detected</>}
         />
-        <Figure
-          label="Premises"
-          value={s.locations.premises}
-          note={s.locations.suspectedAliases.length > 0 ? (
-            <span className="summary__review">
-              {s.locations.suspectedAliases.length} may be the same place under different
-              names. Review below.
-            </span>
-          ) : undefined}
-        />
+        {/*
+          THE DOUBT TRAVELS WITH THE NUMBER, IN THE NUMBER'S OWN SLOT.
+
+          This was a flat `40` with the caveat underneath as a note. The caveat
+          was true, specific and easy to skip — and a figure in a grid is
+          exactly the thing people copy into a schedule without the line below
+          it. Five of forty premises in dispute is 12.5%, which is not a
+          footnote about a number, it is a property of the number.
+
+          So the headline is the RANGE. `36–40` cannot be quoted as a certainty
+          the way `40` can, and a reader who wants one number now has to decide
+          which end they mean, which is the decision the note was asking for
+          and not getting.
+
+          The low end is the count with every suspicion true; the high end is
+          the count with none true. Both ends are real possibilities and
+          neither is the estimate — nothing here guesses which.
+        */}
+        {(() => {
+          const collapsible = collapsibleCount(s.locations.suspectedAliases);
+          const floor = s.locations.premises - collapsible;
+          return (
+            <div className="summary__figure">
+              <dt>Premises</dt>
+              <dd>
+                {collapsible === 0
+                  ? s.locations.premises.toLocaleString('en-IN')
+                  : (
+                    <span className="summary__range">
+                      {floor.toLocaleString('en-IN')}–{s.locations.premises.toLocaleString('en-IN')}
+                    </span>
+                  )}
+              </dd>
+              {collapsible === 0 ? null : (
+                <dd className="summary__note summary__review">
+                  {/* One expression per word, because a `{cond ? '' : 'es'}` on its own
+                      line renders as `alias es` — JSX keeps the newline as a space. */}
+                  {`${s.locations.suspectedAliases.length} suspected `}
+                  {s.locations.suspectedAliases.length === 1 ? 'alias' : 'aliases'}
+                  {` could collapse ${collapsible} `}
+                  {collapsible === 1 ? 'premise' : 'premises'}
+                  {' — '}
+                  <b>
+                    {`${Math.round((collapsible / s.locations.premises) * 100)}% of the count is in dispute`}
+                  </b>
+                  {'. Nothing is merged; review below.'}
+                </dd>
+              )}
+            </div>
+          );
+        })()}
         <Figure
           label="Setups"
           value={s.locations.setups}
@@ -157,6 +241,38 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
               {s.eighths.unknown > 0 ? <>, {s.eighths.unknown} scenes with none</> : null}
             </dd>
           )}
+          {/*
+            TWO NUMBERS THAT BOTH CLAIM TO MEASURE LENGTH, SIDE BY SIDE, WITH
+            NOTHING RELATING THEM.
+
+            `Pages 124` and `Length 89 5/8 pages` sit in the same grid and
+            disagree by 28%, and a reader is left to work out — or not — that
+            they are not the same quantity. That is the two-representations
+            failure this project keeps finding, in the one place a producer
+            reads first.
+
+            They are not reconcilable and must not be reconciled. Length counts
+            what is WRITTEN, normalised against a nominal full page. Pages
+            counts PAPER. The gap between them is the white space a screenplay
+            is set with, and it is real: measured on the current script, the
+            fullest of its 124 pages carries 42 occupied lines against the
+            nominal 55, and the median page carries 42 as well.
+
+            So the page says so, next to the figure, rather than leaving a
+            reader to notice. It shows the RATIO rather than asserting a cause,
+            because the cause varies by document and this line must not become
+            a claim about typesetting that happens to be wrong on the next one.
+          */}
+          {s.eighths.total === null || s.pages.physical === null || s.pages.physical === 0
+            ? null
+            : (
+              <dd className="summary__note summary__reconcile">
+                {Math.round((s.eighths.total / 8 / s.pages.physical) * 100)}% of the{' '}
+                {s.pages.physical} physical pages. <b>These measure different things</b> —
+                length counts written content against a full page, pages count paper. The
+                difference is white space, and it is normal.
+              </dd>
+            )}
         </div>
         <Figure label="Interior" value={s.intExt.int} note={<>{s.intExt.ext} exterior{s.intExt.other > 0 ? `, ${s.intExt.other} neither` : ''}</>} />
         <Figure
@@ -362,6 +478,29 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
             running now. Boundaries may have moved.
           </p>
         ) : null}
+
+        {/*
+          WHAT IT COST, ON THE PAGE A PRODUCER READS.
+
+          The meter was on /scene and /costume — the two screens where money is
+          SPENT, which is the right place for it and was never the only right
+          place. The person who authorises the spend is not usually the person
+          pressing the button, and this is the page they open.
+
+          The SAME component, not a summary of it. A second implementation of
+          "what have we spent" is a second answer to a question that has one,
+          and this project has already paid for that mistake in a header that
+          said 1 scene beside a sheet showing 85.
+
+          Inside the model block on purpose. Every charge on that ledger is a
+          model call, so the figure belongs behind the same fence as the rest of
+          the provenance — putting it in the counting grid above would make
+          money look like something the parser measured.
+
+          Org-scoped, and it says so itself: spend is not per script, and the
+          meter's own copy carries that rather than this page restating it.
+        */}
+        <SpendMeter />
       </div>
     </section>
   );

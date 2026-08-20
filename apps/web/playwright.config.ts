@@ -104,7 +104,15 @@ export default defineConfig({
    */
   webServer: [
     {
-      command: 'pnpm --filter @costume/api exec tsx src/server.ts',
+      /*
+       * MIGRATE, THEN START. Playwright runs webServer BEFORE globalSetup, so
+       * without the first half the API boots on the previous run's schema —
+       * see tests/prepare-db.mts. The `&&` matters: a failed migration must
+       * stop the server starting, not be a line above one that started anyway.
+       */
+      command:
+        'pnpm --filter @costume/web exec tsx tests/prepare-db.mts'
+        + ' && pnpm --filter @costume/api exec tsx src/server.ts',
       port: API_PORT,
       reuseExistingServer: false,
       timeout: 60_000,
