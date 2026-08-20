@@ -203,6 +203,16 @@ export interface Storage {
   get(storageKey: string): Promise<Uint8Array>;
   /** Does the object exist, and how big is it? Used before committing to a parse. */
   head(storageKey: string): Promise<{ size: number } | null>;
+  /**
+   * Write bytes server-side.
+   *
+   * The upload path deliberately never does this — a screenplay goes
+   * browser-to-storage and no file byte reaches this process. GENERATED images
+   * are the opposite case: the bytes arrive here from the provider, and
+   * hotlinking a provider URL is not an option (one of them serves outputs from
+   * time-limited URLs, and an image somebody paid $0.05 for must not expire).
+   */
+  put(storageKey: string, bytes: Uint8Array, contentType: string): Promise<void>;
 }
 
 /**
@@ -245,6 +255,25 @@ export function createS3Storage(config: StorageConfig): Storage {
       if (!response.ok) return null;
       const length = response.headers.get('content-length');
       return { size: length === null ? 0 : Number(length) };
+    },
+
+    async put(storageKey, bytes, contentType) {
+      const url = presign(config, 'PUT', storageKey, UPLOAD_URL_TTL_SECONDS);
+      const response = await fetch(url, {
+        method: 'PUT',
+        // Copied into a fresh ArrayBuffer: a Uint8Array view over a larger buffer
+        // would send the whole buffer.
+        body: bytes.slice().buffer,
+        headers: { 'content-type': contentType },
+      });
+      if (!response.ok) {
+        // Loud. The money for this image has already been spent, and a silent
+        // storage failure would leave a paid-for generation with nowhere to be.
+        throw new Error(
+          `could not store ${storageKey}: HTTP ${response.status}. The image was `
+          + 'generated and paid for; it has not been saved.',
+        );
+      }
     },
   };
 }

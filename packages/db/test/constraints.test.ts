@@ -166,6 +166,64 @@ describe('breakdown_operations: the body must agree with the column', () => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * costume_images — the most expensive rows in the schema
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('costume_images: an image costs $0.05 and its row must be intact', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      costume_key: 'c:alpha', item: 'wool overcoat', storage_key: 'k/1',
+      width: 1024, height: 1024, prompt: 'a wool overcoat, flat', cost_usd: 0.0532,
+      ...over,
+    };
+    return sql`
+      insert into costume_images (org_id, project_id, script_id, costume_key, item,
+                                 storage_key, width, height, provider, model, prompt, cost_usd)
+      values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
+              ${row.item as string}, ${row.storage_key as string},
+              ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
+              ${row.prompt as string}, ${row.cost_usd as number | null})`;
+  };
+
+  it('accepts a well-formed image', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /**
+   * NULL cost is UNKNOWN — a model with no price on file — and must be allowed.
+   * Zero would be a claim that the image was free.
+   */
+  it('accepts a NULL cost, which is UNKNOWN and not zero', async () => {
+    await expect(insert({ cost_usd: null, storage_key: 'k/2' })()).resolves.toBeDefined();
+  });
+
+  it('rejects a negative cost', async () => {
+    await expectCheckViolation('costume_images_cost_non_negative',
+      insert({ cost_usd: -0.01, storage_key: 'k/3' }));
+  });
+
+  it('rejects zero dimensions — an image with no pixels is not an image', async () => {
+    await expectCheckViolation('costume_images_dimensions_positive',
+      insert({ width: 0, storage_key: 'k/4' }));
+  });
+
+  /**
+   * THE PROMPT IS THE BOUNDARY between what the script said and what the
+   * renderer chose. A row without it is an image nobody can account for, and
+   * §9 is the whole reason the column exists.
+   */
+  it('rejects a blank prompt, because the prompt is the provenance', async () => {
+    await expectCheckViolation('costume_images_keys_present',
+      insert({ prompt: '   ', storage_key: 'k/5' }));
+  });
+
+  it('rejects a blank storage key — bytes nobody can find were still paid for', async () => {
+    await expectCheckViolation('costume_images_keys_present',
+      insert({ storage_key: '' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
  * script_parse_events — the OTHER history, and its kind/nullability pact
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -776,6 +834,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['breakdown_operations', 'kind', 'breakdown_operations_kind_valid'],
     ['breakdown_operations', 'body', 'breakdown_operations_body_is_object'],
     ['breakdown_operations', 'seq', 'breakdown_operations_seq_positive'],
+    ['costume_images', 'prompt', 'costume_images_keys_present'],
+    ['costume_images', 'storage_key', 'costume_images_keys_present'],
+    ['costume_images', 'width', 'costume_images_dimensions_positive'],
     ['script_parse_events', 'kind', 'script_parse_events_kind_valid'],
     ['script_parse_events', 'kind', 'script_parse_events_before_matches_kind'],
     ['script_parse_events', 'parser_version_after', 'script_parse_events_before_matches_kind'],
@@ -810,6 +871,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     const AUDITED = new Set([
       'breakdown_operations_body_is_object',
       'rate_cards_shoot_rate_positive',
+      'costume_images_dimensions_positive',
+      'costume_images_cost_non_negative',
+      'costume_images_keys_present',
       'script_parse_events_kind_valid',
       'script_parse_events_before_matches_kind',
       'script_parse_events_outcome_is_object',

@@ -86,6 +86,7 @@ beforeAll(async () => {
   const slow: Storage = {
     presignUpload: real.presignUpload.bind(real),
     head: real.head.bind(real),
+    put: real.put.bind(real),
     get: async (key: string) => {
       getCalls += 1;
       await new Promise((resolve) => { setTimeout(resolve, STORAGE_DELAY_MS); });

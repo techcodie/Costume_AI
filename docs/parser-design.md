@@ -2577,6 +2577,32 @@ Same family as **STABILITY IS NOT ACCURACY** — a quantity can be indifferent t
 the thing being argued about, and that indifference is a fact about the
 quantity rather than a licence to argue louder.
 
+**AND THE NEAR-MISS HAS A GENERAL FORM. THIS IS ITS FOURTH APPEARANCE.**
+
+> **A restructure that empties a mechanism leaves the mechanism behind, and the
+> next feature refills it.**
+
+The not-costed branch existed when garments were the price. After the
+restructure it was **vestigial** — still compiling, still exported, still
+looking like the obvious home for "this costume cannot be costed" — and
+`choice_not_made` would have refilled it with exactly the failure it was
+emptied to remove.
+
+| the change | what it emptied | what refilled it, or nearly |
+|---|---|---|
+| the operation log (0009/0010) | `scenes.origin`, `merged_from`, `user_overrides` | dropped in 0010 *precisely because* a column named `merged_from` beside a working merge is "not inert — it is an invitation" |
+| per-costume asking | the per-scene garment union | **survived as a fallback** and produced the wrong unit in silence — §9 |
+| the budget restructure | the excluding branch of `NotCosted` | **`choice_not_made`, this week** |
+| hand-written migrations | `drizzle-kit generate` as a drift detector | `schema.ts` drifted twelve columns while the generator "still worked" |
+
+**When a change removes the REASON for something, the thing is now a trap** —
+for the next person, and for you in a week. The empty branch is more dangerous
+than a full one, because it costs nothing to look at and it fits.
+
+The remedy is not vigilance. It is to **delete what the change made pointless
+in the same commit that makes it pointless**, which is what 0010 did and what
+the other three did not.
+
 So: the slots are listed where a person can resolve them, the total stays
 computable, and `choice_not_made` stays in the `NotCosted` union for a caller
 that reports rather than one that excludes.

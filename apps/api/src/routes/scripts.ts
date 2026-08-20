@@ -18,6 +18,11 @@ import { insertScenes, parseAndPersist } from '../persist.js';
 import { historyFor } from '../history/history.js';
 import { spendFor } from '../spend/usage.js';
 import { previewReparse } from '../reparse-preview.js';
+import {
+  assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling, IMAGE_MODEL,
+  imageStorageKey, promptFor, SCRIPT_IMAGE_CEILING_USD,
+} from '../images/garment-image.js';
+import { generateGarmentImage } from '../images/provider.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
@@ -514,6 +519,174 @@ export function registerScripts(
         return rows[0]?.storage_key ?? null;
       },
     },
+  }));
+
+  /**
+   * POST /v1/scripts/:id/images — ONE GARMENT, ONE IMAGE.
+   *
+   * Per garment, never per costume: a costume holds 13.1 garments on average
+   * and a single "make the costume" button would spend ~$0.70 a press.
+   *
+   * The prompt is built from `item` ALONE — not the brief, not `worn`. The
+   * spike measured what positional context does to a render: asked for a badge
+   * described by where it sits, the model drew the shirt.
+   */
+  app.post('/v1/scripts/:id/images', orgRoute(async ({
+    tx, membership, request, reply, recordUsage,
+  }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const body = (request.body ?? {}) as { costumeKey?: unknown; item?: unknown };
+    if (typeof body.costumeKey !== 'string' || body.costumeKey.trim() === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+    if (typeof body.item !== 'string' || body.item.trim() === '') {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+
+    /*
+     * THE GARMENT MUST EXIST IN THE STORED LOOK.
+     *
+     * Free text would let a client spend $0.05 rendering a garment nobody
+     * extracted — the model-invents-an-entity failure arriving through a
+     * different door, this time with a card attached.
+     */
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey}
+      order by created_at desc limit 1`;
+    if (look === undefined || !(look.items ?? []).some((i) => i.item === body.item)) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'Images are generated only for garments the extraction returned.',
+      });
+    }
+
+    /*
+     * THE CEILINGS, CHECKED BEFORE SPENDING. §3 — a guard whose only caller is
+     * a test harness is a guard that does not exist, and this project has
+     * already shipped one of those on money.
+     */
+    const [spend] = await tx<{
+      costume_usd: string | null; costume_n: string;
+      script_usd: string | null; script_n: string;
+    }[]>`
+      select
+        (select sum(cost_usd) from costume_images
+          where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey})::text
+          as costume_usd,
+        (select count(*) from costume_images
+          where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey})::text
+          as costume_n,
+        (select sum(cost_usd) from costume_images
+          where script_id = ${scriptId}::uuid)::text as script_usd,
+        (select count(*) from costume_images
+          where script_id = ${scriptId}::uuid)::text as script_n`;
+    try {
+      assertUnderImageCeiling({
+        costumeSpentUsd: Number(spend?.costume_usd ?? 0),
+        scriptSpentUsd: Number(spend?.script_usd ?? 0),
+        costumeGenerated: Number(spend?.costume_n ?? 0),
+        scriptGenerated: Number(spend?.script_n ?? 0),
+      });
+    } catch (error) {
+      if (!(error instanceof ImageSpendCeiling)) throw error;
+      // 409 WITH THE FIGURES. "It failed" would send somebody to the logs for
+      // numbers the response already has.
+      return reply.code(409).send({
+        error: 'image_ceiling_reached',
+        scope: error.scope,
+        message: error.message,
+        spentUsd: error.spentUsd,
+        ceilingUsd: error.ceilingUsd,
+        generated: error.generated,
+      });
+    }
+
+    const prompt = promptFor(body.item);
+    const image = await generateGarmentImage(prompt);
+    if (image === null) {
+      return reply.code(502).send({
+        error: 'image_provider_failed',
+        detail: 'The provider returned no image. Nothing has been stored or charged here — '
+          + 'check the spend meter, which records what actually left.',
+      });
+    }
+
+    /*
+     * THE RECEIPT FIRST. §4 — the money left when the model answered, and a
+     * usage row inside this transaction would roll back with a failed store.
+     */
+    await recordUsage({
+      kind: 'image',
+      inputTokens: image.inputTokens,
+      outputTokens: image.outputTokens,
+      costUsd: image.costUsd,
+    });
+
+    const storageKey = imageStorageKey(membership.orgId, scriptId, prompt);
+    await storage.put(storageKey, image.bytes, 'image/png');
+
+    const [row] = await tx<{ id: string; created_at: string }[]>`
+      insert into costume_images (
+        org_id, project_id, script_id, costume_key, item, storage_key,
+        width, height, provider, model, prompt, input_tokens, output_tokens,
+        cost_usd, created_by
+      ) values (
+        ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
+        ${body.costumeKey}, ${body.item}, ${storageKey},
+        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt},
+        ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
+        ${membership.userId}::uuid
+      ) returning id, to_json(created_at)#>>'{}' as created_at`;
+
+    return reply.code(201).send({
+      id: row?.id,
+      costumeKey: body.costumeKey,
+      item: body.item,
+      /*
+       * THE PROMPT TRAVELS WITH THE IMAGE, ALWAYS.
+       *
+       * §9: an image cannot decline to assert. Everything in it beyond this
+       * text was chosen by the renderer and not by the script, and that
+       * sentence is only checkable if the request is shown beside the result.
+       */
+      prompt,
+      costUsd: image.costUsd,
+      createdAt: row?.created_at ?? null,
+    });
+  }));
+
+  /** GET /v1/scripts/:id/images — what has been generated, and what it cost. */
+  app.get('/v1/scripts/:id/images', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const rows = await tx<{
+      id: string; costume_key: string; item: string; prompt: string;
+      cost_usd: string | null; created_at: string;
+    }[]>`
+      select id, costume_key, item, prompt, cost_usd::text,
+             to_json(created_at)#>>'{}' as created_at
+      from costume_images where script_id = ${scriptId}::uuid
+      order by created_at desc`;
+    return {
+      images: rows.map((r) => ({
+        id: r.id,
+        costumeKey: r.costume_key,
+        item: r.item,
+        prompt: r.prompt,
+        costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
+        createdAt: r.created_at,
+      })),
+      ceilings: {
+        costumeUsd: COSTUME_IMAGE_CEILING_USD,
+        scriptUsd: SCRIPT_IMAGE_CEILING_USD,
+      },
+    };
   }));
 
   /**

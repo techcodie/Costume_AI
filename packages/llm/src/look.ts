@@ -127,8 +127,31 @@ export const LOOK_JSON_SCHEMA: Record<string, unknown> = {
               + 'consider plausible, NOT the string "none", NOT a related garment. '
               + 'MOST GARMENTS HAVE NONE. [] is the normal answer.',
           },
-          complexity: { type: 'string', enum: ['simple', 'standard', 'complex', 'specialist'] },
-          sourcing: { type: 'string', enum: ['rent', 'make', 'either'] },
+          complexity: {
+            type: 'string',
+            enum: ['simple', 'standard', 'complex', 'specialist'],
+            description: 'simple: everyday clothing, off the shelf. standard: needs '
+              + 'fitting, ageing or alteration. complex: period, uniform, or built to '
+              + 'a design. specialist: stunt, effects, or a hero piece needing duplicates.',
+          },
+          /*
+           * DESCRIBED HERE BECAUSE IT WAS DESCRIBED NOWHERE.
+           *
+           * The prompt-versus-schema guard found this on its first run: a
+           * REQUIRED enum the prompt never mentions and the schema never
+           * explained. The enum values constrain the answer, which is why it
+           * never produced obvious nonsense — and the model still had to pick
+           * between three with no statement of what they mean.
+           */
+          sourcing: {
+            type: 'string',
+            enum: ['rent', 'make', 'either'],
+            description: 'How this garment would be obtained IF THE SCRIPT SETTLES IT. '
+              + 'rent: a stock piece a costume house would hold. make: built for this '
+              + 'production, because the script asks for something specific. '
+              + 'either: THE NORMAL ANSWER — the script does not settle it, and a '
+              + 'supervisor decides on budget and availability.',
+          },
         },
       },
     },
@@ -147,7 +170,13 @@ export interface WireLook {
   confidence: number;
 }
 
-export const LOOK_PROMPT_VERSION = 'look-v3';
+/**
+   * BUMPED because `sourcing` gained a description, and the schema is sent to
+   * the model — a change to it changes what the model reads, exactly as a
+   * change to the prompt does. Stored look-v3 rows predate it; the next
+   * extraction picks it up.
+   */
+export const LOOK_PROMPT_VERSION = 'look-v4';
 
 /**
  * The system prompt for a look.
