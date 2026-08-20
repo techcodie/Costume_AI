@@ -362,13 +362,18 @@ export async function budgetFor(
      * costed. That is still the right rule. It is not shippable yet, because
      * THE EXTRACTION IS NOT GOOD ENOUGH TO GATE MONEY ON.
      *
-     * Measured after two prompt revisions: 13% of garments come back with a
-     * surviving alternative, which puts 76 of 90 costumes — 84% of the
-     * wardrobe — outside the total. The sample says most of those are the model
-     * offering substitutes it finds plausible ("jacket" → denim, leather)
-     * rather than a choice the script made. Excluding 84% of the wardrobe on
-     * that basis would present model noise as a property of the screenplay,
-     * which is worse than the silent pick it replaces.
+     * NOT because the extraction is noisy — that was the first reason given and
+     * it is not the load-bearing one. THE TOTAL DOES NOT DEPEND ON GARMENTS.
+     * Since the budget restructure a costume costs `tierFor(costume) × rate`,
+     * from the parser's cast structure, so an unresolved garment choice cannot
+     * move the total by one paisa. Gating on it is abstention on a question the
+     * total never asked.
+     *
+     * And it would UNDO the restructure: measured, excluding every costume with
+     * an unresolved choice removes 76 of 90 and drops the wardrobe budget to
+     * 16% of its true value — a costume reading as free because a model did not
+     * describe it well enough, which is the exact failure the excluding branch
+     * of NotCosted was emptied to remove.
      *
      * So the slots are listed where a person can see and resolve them, the
      * total stays computable, and the moment extraction can tell an offered

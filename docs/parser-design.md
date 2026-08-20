@@ -2536,13 +2536,50 @@ content is mostly real layering. `alternatives` at 13% is still mostly the
 model offering substitutes it finds reasonable, and **no filter can tell an
 invented substitute from an offered one** — that needs the screenplay.
 
-**So the budget does NOT gate on it, which is a retreat from the design, taken
-on evidence.** Excluding every costume with an unresolved choice would put
-**76 of 90 — 84% of the wardrobe** — outside the total, and most of that would
-be model noise presented as a property of the screenplay. That is worse than
-the silent pick it was meant to replace. The slots are listed where a person
-can resolve them; the total stays computable; `choice_not_made` stays in the
-`NotCosted` union for the day extraction can tell the two apart.
+**So the budget does NOT gate on it.** The first reason given for that was
+wrong, and the right one is much stronger.
+
+**The wrong reason: "84% of costumes would be excluded, and most of that is
+noise."** Both halves fail on inspection.
+
+- The 84% is **arithmetic, not noise**. A costume holds **13.1 garments** on
+  average and 13% of garments carry an alternative, so a costume carries **1.68**
+  of them on average. *Perfect* extraction at that garment rate still puts most
+  costumes over the threshold. 76 of 90 is what an all-or-nothing costume rule
+  does to a per-garment property, and the degenerate filter barely moved it —
+  **79 → 76 costumes**, 88% → 84%.
+- And the rate is beside the point anyway, because of the next paragraph.
+
+**THE RIGHT REASON: THE TOTAL DOES NOT DEPEND ON GARMENTS.**
+
+Since the budget restructure, a costume costs `tierFor(costume) × rate`. The
+tier comes from the parser's cast structure. `estimate.ts` says it in the code:
+
+> *"A costume used to leave the total when the model had not described it … because
+> the garments WERE the price. They are not any more … The whole family of 'not
+> costed' reasons therefore disappears from the money, which is the point."*
+
+**An unresolved garment choice cannot move the total by one paisa.** Gating on
+it is not a stricter answer or a more honest one — it is abstention on a
+question the total never asked.
+
+**And it would have undone the restructure.** Measured against the seeded rate
+card: excluding those 76 costumes drops the wardrobe budget to **16% of its
+true value.** A `choice_not_made` entry in the excluding branch of `NotCosted`
+reintroduces exactly the failure that branch was emptied to remove — a costume
+reading as free because a model did not describe it well enough.
+
+> **THE RULE:** before withholding a figure over disputed data, check whether
+> the figure depends on that data. Abstention looks like rigour and is only
+> rigour when the disputed input actually feeds the output.
+
+Same family as **STABILITY IS NOT ACCURACY** — a quantity can be indifferent to
+the thing being argued about, and that indifference is a fact about the
+quantity rather than a licence to argue louder.
+
+So: the slots are listed where a person can resolve them, the total stays
+computable, and `choice_not_made` stays in the `NotCosted` union for a caller
+that reports rather than one that excludes.
 
 ### THE SCHEMA THE MODEL SEES WAS NOT THE SCHEMA ANYBODY EDITED
 
