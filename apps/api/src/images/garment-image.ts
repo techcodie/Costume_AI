@@ -20,14 +20,29 @@ import { createHash } from 'node:crypto';
 export const IMAGE_MODEL = 'gpt-image-2';
 export const IMAGE_SIZE = '1024x1024';
 /**
- * MEDIUM, and the tier is a cost decision rather than a quality one.
+ * LOW, AND IT WAS MEASURED RATHER THAN ASSUMED.
  *
- * Measured on gpt-image-2 at 1024×1024: low 272 output tokens, medium 1756,
- * high 4160 — the same button at high quality costs ~2.4× medium. Medium was
- * what the spike ran at, so it is the tier the 20-of-20 result describes, and
- * changing it invalidates that measurement.
+ * Measured on gpt-image-2 at 1024×1024, same prompts, six garments each way:
+ *
+ *   low     196 output tokens   $0.0064
+ *   medium 1756 output tokens   $0.0532     8.3x
+ *
+ * Scored on the same two binaries as the first spike plus the judgement that
+ * matters: **0 of 12 with a person or mannequin in frame, 12 of 12 recognisable
+ * as the item named, and both tiers acceptable as a costume-department
+ * reference.** For a flat garment on a white background with no scene, there is
+ * nothing for the extra quality to buy — the detail medium adds is in shading
+ * and micro-texture that a shape-and-style reference does not use.
+ *
+ * The economics change with it: a 458-garment feature goes from **$24.42 to
+ * $2.93**, and the per-garment button stops being a rationing device and
+ * becomes an ordinary control.
+ *
+ * Resolution is UNCHANGED at 1024×1024 — `quality` is an internal effort
+ * setting, not a size. Zoom, which is the founder's stated reason for wanting
+ * no model in frame, is unaffected.
  */
-export const IMAGE_QUALITY = 'medium';
+export const IMAGE_QUALITY = 'low';
 
 /** $30 / 1M output, $5 / 1M text input — gpt-image-2 standard tier. */
 export const imageCostUsd = (inputTokens: number, outputTokens: number): number =>

@@ -39,10 +39,10 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     label: 'WORKSPACE',
     items: [
       { key: 'dashboard', icon: '▦', name: 'Dashboard' },
-      { key: 'projects', icon: '▣', name: 'Projects' },
+      { key: 'projects', icon: '▣', name: 'Productions', href: '/projects' },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
       { key: 'content-studio', icon: '✨', name: 'Content Studio' },
-      { key: 'characters', icon: '♙', name: 'Characters' },
+      { key: 'characters', icon: '♙', name: 'Cast & Mood', href: '/cast' },
       { key: 'sizes', icon: '📏', name: 'Sizes & Measurements' },
     ],
   },

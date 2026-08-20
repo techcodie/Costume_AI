@@ -661,6 +661,138 @@ export function registerScripts(
     });
   }));
 
+  /**
+   * GET /v1/scripts/:id/cast — THE ROSTER, WITH THE CUES BEHIND IT.
+   *
+   * `character_aliases` has been written on every parse since the beginning and
+   * read by NOTHING. The comment in persist.ts says the rows exist so "a human
+   * needs to audit a merge later" — and there was no surface on which to do it.
+   *
+   * Alias resolution is one of exactly two jobs the LLM is allowed, and its
+   * evidence was invisible. This is the evidence.
+   */
+  app.get('/v1/scripts/:id/cast', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const rows = await tx<{
+      id: string; canonical_name: string; normalized: string;
+      scene_count: number | null; speaking_scene_count: number | null;
+      is_from_cast_input: boolean; aliases: string[] | null; sources: string[] | null;
+    }[]>`
+      select c.id, c.canonical_name, c.normalized, c.scene_count, c.speaking_scene_count,
+             c.is_from_cast_input,
+             array_agg(a.alias order by a.alias) filter (where a.alias is not null) as aliases,
+             array_agg(distinct a.source) filter (where a.source is not null) as sources
+      from characters c
+      left join character_aliases a on a.character_id = c.id
+      where c.project_id = ${script.project_id}::uuid
+      group by c.id
+      order by c.speaking_scene_count desc nulls last, c.canonical_name`;
+
+    return {
+      cast: rows.map((r) => ({
+        id: r.id,
+        name: r.canonical_name,
+        normalized: r.normalized,
+        sceneCount: r.scene_count,
+        speakingSceneCount: r.speaking_scene_count,
+        fromCastInput: r.is_from_cast_input,
+        /*
+         * THE LITERAL CUES THE PARSER SAW. Not the model's opinion of who they
+         * are — these are what is printed above the dialogue, which is what a
+         * person needs to check a merge.
+         */
+        aliases: r.aliases ?? [],
+        sources: r.sources ?? [],
+      })),
+      /*
+       * NOTHING HERE IS EDITABLE YET, and saying so beats a page that looks
+       * like it accepts corrections and drops them.
+       */
+      editable: false,
+    };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/moods — WHAT THE MODEL ASSIGNED AND WHAT IT DECLINED.
+   *
+   * `pnpm moods` and `pnpm label-moods` were CLI-only, so nobody but a
+   * developer could assess mood quality — and mood is model output shown to
+   * users. Declined is its own state, deliberately distinct from "not
+   * analysed", and this is the only place the three are counted together.
+   */
+  app.get('/v1/scripts/:id/moods', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; scene_count: number | null }[]>`
+      select id, scene_count from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const rows = await tx<{ mood_tag: string | null; declined: boolean; n: string }[]>`
+      select mood_tag, mood_declined as declined, count(*)::text as n
+      from scene_analyses
+      where script_id = ${scriptId}::uuid and is_current
+      group by mood_tag, mood_declined
+      order by count(*) desc`;
+
+    const analysed = rows.reduce((n, r) => n + Number(r.n), 0);
+    const declined = rows.filter((r) => r.declined).reduce((n, r) => n + Number(r.n), 0);
+    const scenes = script.scene_count ?? 0;
+
+    return {
+      scenes,
+      analysed,
+      /*
+       * THREE STATES, NEVER TWO. Declined is the model looking and saying none
+       * of the seven apply — about a quarter of real scenes — and folding it
+       * into "no mood" would read as a failure rather than an answer.
+       */
+      declined,
+      assigned: analysed - declined,
+      notAnalysed: Math.max(scenes - analysed, 0),
+      byTag: rows
+        .filter((r) => !r.declined && r.mood_tag !== null)
+        .map((r) => ({ tag: r.mood_tag ?? '', scenes: Number(r.n) })),
+    };
+  }));
+
+  /**
+   * GET /v1/images/:id — THE BYTES.
+   *
+   * Served from OUR storage, not redirected to the provider: one of the two
+   * viable providers hands back time-limited URLs, and an image somebody paid
+   * $0.05 for must not expire. RLS scopes the row, so a caller cannot read
+   * another org's image by guessing a uuid.
+   */
+  app.get('/v1/images/:id', orgRoute(async ({ tx, request, reply }) => {
+    const imageId = (request.params as { id: string }).id;
+    if (!UUID.test(imageId)) return reply.code(400).send({ error: 'image id must be a uuid' });
+    const [row] = await tx<{ storage_key: string }[]>`
+      select storage_key from costume_images where id = ${imageId}::uuid`;
+    // 404 rather than 403 — another org's image does not exist to this caller.
+    if (row === undefined) return reply.code(404).send({ error: 'image not found' });
+
+    try {
+      const bytes = await storage.get(row.storage_key);
+      return reply
+        .header('content-type', 'image/png')
+        // Immutable: a generated image never changes. A re-generation is a new
+        // row with a new id, so nothing served here can go stale.
+        .header('cache-control', 'private, max-age=31536000, immutable')
+        .send(Buffer.from(bytes));
+    } catch {
+      return reply.code(409).send({
+        error: 'the image is not readable',
+        detail: 'The row exists and the bytes are missing from storage. This image was '
+          + 'paid for; the record of that spend is on the spend meter.',
+      });
+    }
+  }));
+
   /** GET /v1/scripts/:id/images — what has been generated, and what it cost. */
   app.get('/v1/scripts/:id/images', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;

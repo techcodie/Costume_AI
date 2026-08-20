@@ -55,6 +55,8 @@ interface Node {
   required?: string[];
   /** Sent to the model alongside the shape — checked as an explanation. */
   description?: string;
+  /** Enum values are legitimate backticked tokens in a prompt; not fields. */
+  enum?: string[];
 }
 
 /**
@@ -92,6 +94,14 @@ function mentioned(prompt: string): Set<string> {
   for (const m of prompt.matchAll(/`([a-zA-Z_][a-zA-Z0-9_]*)`/g)) out.add(m[1] ?? '');
   for (const m of prompt.matchAll(/\b([a-z][a-z0-9]*_[a-z0-9_]+)\b/g)) out.add(m[1] ?? '');
   // Bare single words are matched by presence, not by pattern — see below.
+  return out;
+}
+
+/** Every value of every enum in the schema, at any depth. */
+function enumsIn(node: Node, out = new Set<string>()): Set<string> {
+  for (const value of node.enum ?? []) out.add(value);
+  for (const child of Object.values(node.properties ?? {})) enumsIn(child, out);
+  if (node.items !== undefined) enumsIn(node.items, out);
   return out;
 }
 
@@ -163,7 +173,18 @@ describe('the prompt and the enforced schema agree', () => {
     expect(backticked.length, 'the look prompt names no fields — has it been rewritten?')
       .toBeGreaterThan(0);
 
-    const missing = [...new Set(backticked)].filter((f) => !fields.has(f));
+    /*
+     * ENUM VALUES ARE NOT FIELDS, and the prompt legitimately backticks them.
+     *
+     * The look prompt names `unspecified` and `mid` when explaining the layer
+     * vocabulary — that is exactly the description the OTHER direction of this
+     * test wants, and flagging it would push documentation out of the prompt to
+     * satisfy a check. Collected from the schema rather than listed here, so a
+     * new enum value needs no edit.
+     */
+    const enumValues = enumsIn(LOOK_JSON_SCHEMA as Node);
+    const missing = [...new Set(backticked)]
+      .filter((f) => !fields.has(f) && !enumValues.has(f));
     expect(
       missing,
       'named in the prompt and NOT a required field of the schema the provider '

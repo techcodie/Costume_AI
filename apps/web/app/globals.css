@@ -1353,3 +1353,27 @@ html, body {
 .stale-banner__preview li { margin: 2px 0; }
 .stale-banner__warn { color: var(--warn-ink); font-weight: 600; }
 .stale-banner__note { margin-top: var(--space-sm); color: var(--ink-tertiary); }
+
+/* ── garment references ─────────────────────────────────────────────────────
+   Additive; existing tokens only. */
+.garment__list { list-style: none; margin: var(--space-lg) 0 0; padding: 0; }
+.garment__row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-lg); align-items: start;
+  padding: var(--space-lg) 0; border-top: 1px solid var(--rule-soft);
+}
+.garment__name { font-weight: 600; color: var(--ink); }
+.garment__figure { margin: 0; }
+.garment__img {
+  max-width: 100%; width: 320px; border-radius: var(--radius);
+  border: 1px solid var(--rule-soft); display: block;
+}
+/* The caption is the provenance, not decoration — it reads at body size, not
+   as fine print, because it is the only statement of what the script did NOT
+   say. */
+.garment__caption {
+  margin-top: var(--space-md); font-size: var(--size-meta); line-height: 1.5;
+  max-width: 46ch;
+}
+.garment__from-script { color: var(--ink); }
+.garment__invented { color: var(--warn-ink); }

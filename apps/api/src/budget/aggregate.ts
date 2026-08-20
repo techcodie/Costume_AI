@@ -65,6 +65,8 @@ import type { Garment } from './costumes.js';
 
 export interface DrawItem {
   item: string;
+  /** Closed vocabulary. Optional: draws before look-v5 have none. */
+  layer?: string;
   /** Where it sits, when the script says. Optional: look-v1 draws have none. */
   worn?: string;
   /** Same-slot candidates the script offers. Optional for the same reason. */
@@ -74,6 +76,8 @@ export interface DrawItem {
 }
 
 export interface AggregatedGarment {
+  /** Modal layer across the draws. Closed vocabulary, so a mode is meaningful. */
+  layer: string;
   /** Where it sits. From the first draw that reported one — not a modal value. */
   worn: string;
   /** Same-slot candidates. From the first draw that reported any. */
@@ -113,6 +117,16 @@ const SOURCINGS: Garment['sourcing'][] = ['either', 'rent', 'make'];
  * direction the `either`-is-costed-as-rental assumption already takes, and for
  * the same reason: the estimate is a floor, and it says so.
  */
+/**
+ * The layer vocabulary, `unspecified` FIRST so ties and empties land there.
+ * See the use site — order is the tie-break, and the honest answer must win it.
+ */
+type LayerName =
+  'unspecified' | 'base' | 'mid' | 'outer' | 'accessory' | 'footwear' | 'headwear';
+const LAYER_TIE_BREAK: readonly LayerName[] = [
+  'unspecified', 'base', 'mid', 'outer', 'accessory', 'footwear', 'headwear',
+];
+
 function mode<T extends string>(values: readonly T[], cheapestFirst: readonly T[]): T {
   const counts = new Map<T, number>();
   for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
@@ -158,6 +172,12 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
      */
     worn: string;
     alternatives: string[];
+    /**
+     * VOTED ON, unlike `worn`. A closed vocabulary IS comparable across draws —
+     * that is the point of closing it — so the modal answer is meaningful here
+     * where it was not for free text.
+     */
+    layers: string[];
   }
   const tallies = new Map<string, Tally>();
 
@@ -177,11 +197,15 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
       if (key === '' || seen.has(key)) continue;
       seen.add(key);
       const tally = tallies.get(key)
-        ?? { support: 0, texts: [], complexities: [], sourcings: [], worn: '', alternatives: [] };
+        ?? {
+          support: 0, texts: [], complexities: [], sourcings: [],
+          worn: '', alternatives: [], layers: [],
+        };
       tally.support += 1;
       tally.texts.push(entry.item.trim());
       tally.complexities.push(entry.complexity);
       tally.sourcings.push(entry.sourcing);
+      if ((entry.layer ?? '') !== '') tally.layers.push(entry.layer ?? '');
       // First draw to report one wins. See the note on Tally.
       if (tally.worn === '' && (entry.worn ?? '') !== '') tally.worn = entry.worn ?? '';
       if (tally.alternatives.length === 0 && (entry.alternatives ?? []).length > 0) {
@@ -193,6 +217,16 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
 
   const garments: AggregatedGarment[] = [...tallies.values()].map((t) => ({
     item: clearestText(t.texts),
+    /*
+     * MODAL LAYER, with `unspecified` FIRST in the tie-break order.
+     *
+     * `mode` resolves a tie — and a total absence of votes — to the earliest
+     * candidate given. Passing the vocabulary in its natural order would make
+     * "no draw said anything" come back as `base`, a confident answer built
+     * from nothing. Leading with `unspecified` makes silence resolve to
+     * silence.
+     */
+    layer: mode(t.layers as LayerName[], LAYER_TIE_BREAK),
     worn: t.worn,
     alternatives: t.alternatives,
     complexity: mode(t.complexities as Garment['complexity'][], TIERS),

@@ -356,3 +356,51 @@ provenance line. It cannot be prompted away, because the medium requires the
 commitment.
 
 Images: `.local/garment-spike/silhouette/`, sheets `sil-1.png`, `sil-2.png`.
+
+
+---
+
+# Spike 3 — the tier. Run 2026-08-21
+
+**12 images, $0.3577.** The same six garments as spike 2, the same prompts, once
+at `low` and once at `medium`.
+
+```
+low     196 output tokens   $0.0064 each
+medium 1756 output tokens   $0.0532 each     8.3x
+```
+
+## Scored on the same two binaries, plus the one that matters
+
+| | low | medium |
+|---|---|---|
+| person, mannequin, torso in frame | **0 of 6** | **0 of 6** |
+| recognisable as the item named | **6 of 6** | **6 of 6** |
+| would a costume department accept it as a reference | **yes** | **yes** |
+
+**There is nothing for the extra quality to buy.** What medium adds is shading
+and micro-texture; a flat garment on white, used as a shape-and-style
+reference, does not use either. On two of the six the low render was arguably
+the better reference — a cleaner black leather jacket where medium produced
+brown, and more legible tiering on a skirt.
+
+**Resolution is unchanged.** Both are 1024×1024; `quality` is an internal effort
+setting, not a size. Zoom — the founder's stated reason for wanting no model in
+frame — is unaffected.
+
+## What it changes
+
+| 458 garments, a 35-costume feature | |
+|---|---|
+| medium | **$24.42** |
+| **low** | **$2.93** |
+
+**The per-garment button stops being a rationing device.** At $0.006 a press the
+ceilings ($1.50 a costume, $30 a script) stop being the thing that shapes the
+feature and go back to being what they should be — a backstop against a bug.
+
+Default switched to `low`, pinned by a test, because a change to the tier is a
+change to what the feature costs and should not happen by accident.
+
+**No second provider.** Same key, same integration, same NDA review already
+done — worth more than the tenths of a cent a fourth party might save.

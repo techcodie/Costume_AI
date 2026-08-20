@@ -308,6 +308,9 @@ export async function budgetFor(
         ? look.items.map((i) => ({
           character: c.character,
           item: i.item,
+          // Closed vocabulary, so the UI can order layers and the image
+          // pipeline can compose them. `unspecified` when nothing said.
+          layer: (i as { layer?: string }).layer ?? 'unspecified',
           complexity: i.complexity as Costume['garments'][number]['complexity'],
           sourcing: i.sourcing as Costume['garments'][number]['sourcing'],
           /*

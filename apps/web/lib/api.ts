@@ -261,6 +261,8 @@ export interface CostumeView {
   startedBy: string; source: 'derived' | 'user';
   garments: {
     character: string; item: string; complexity: string; sourcing: string;
+  /** Closed vocabulary: base|mid|outer|accessory|footwear|headwear|unspecified. */
+  layer?: string;
     /** Conditional: the model said so, or the draws did not agree. */
     contingent?: boolean;
     /** Named in `support` of `draws` accepted draws. Null when asked once. */

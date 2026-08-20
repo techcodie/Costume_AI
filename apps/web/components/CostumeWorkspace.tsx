@@ -51,6 +51,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BudgetPanel } from './BudgetPanel';
 import { RateCardForm } from './RateCardForm';
 import { SpendMeter } from './SpendMeter';
+import { GarmentImageGallery } from './GarmentImageGallery';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
@@ -252,6 +253,15 @@ export function CostumeWorkspace({ scriptId }: {
           onRunLooks={() => { if (lookQuote !== null) void runLooksFor(lookQuote.keys); }}
           onDismissQuote={() => setLookQuote(null)}
         />
+      ) : null}
+
+      {/*
+        GARMENT REFERENCES. Per garment, and the caption states the boundary —
+        an image cannot decline to assert, so what the script gave and what the
+        renderer chose are named separately. See GarmentImages.tsx.
+      */}
+      {budgetState === 'loaded' && budget !== null ? (
+        <GarmentImageGallery scriptId={scriptId} budget={budget} />
       ) : null}
 
       {ratesOpen ? (

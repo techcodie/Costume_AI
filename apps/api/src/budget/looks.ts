@@ -190,7 +190,7 @@ export interface LookRun {
 interface Draw {
   status: 'ok' | 'failed' | 'invalid';
   look: { items?: {
-    item: string; worn?: string; alternatives?: string[];
+    item: string; layer?: string; worn?: string; alternatives?: string[];
     complexity: string; sourcing: string;
   }[];
     notes?: string; confidence?: number; } | null;
@@ -329,7 +329,8 @@ export async function runLooks(
     await writeLook(tx, input, costume, {
       ...shared,
       items: aggregate.garments.map((g) => ({
-        item: g.item, worn: g.worn ?? '', alternatives: g.alternatives ?? [],
+        item: g.item, layer: g.layer ?? 'unspecified',
+        worn: g.worn ?? '', alternatives: g.alternatives ?? [],
         complexity: g.complexity, sourcing: g.sourcing, support: g.support,
       })),
       notes: accepted[0]?.look?.notes ?? null,

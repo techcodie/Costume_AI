@@ -33,6 +33,18 @@
 import { GARMENT_COMPLEXITY, GARMENT_SOURCING } from './schema.js';
 
 /**
+ * WHERE A GARMENT SITS IN AN OUTFIT. Closed, and `unspecified` is a member.
+ *
+ * A closed set cannot invent outside itself. `unspecified` is included so the
+ * model has somewhere honest to go — without it, a required enum forces a
+ * guess, which is what a required free-text field already did once.
+ */
+export const GARMENT_LAYERS = [
+  'base', 'mid', 'outer', 'accessory', 'footwear', 'headwear', 'unspecified',
+] as const;
+export type GarmentLayer = (typeof GARMENT_LAYERS)[number];
+
+/**
  * How many items one outfit can plausibly have.
  *
  * A costume is ONE LOOK. Head to foot with accessories, a heavily specified
@@ -87,12 +99,50 @@ export const LOOK_JSON_SCHEMA: Record<string, unknown> = {
         // STRICT MODE MEANS EVERY PROPERTY IS REQUIRED, including the two that
         // are usually empty. `worn` and `alternatives` are "" and [] when the
         // script says nothing — absent is not available to us here.
-        required: ['item', 'worn', 'alternatives', 'complexity', 'sourcing'],
+        required: ['item', 'layer', 'worn', 'alternatives', 'complexity', 'sourcing'],
         properties: {
           item: {
             type: 'string',
             description: 'ONE garment, few words. No position, no alternatives, '
               + 'no parenthetical — those have their own fields.',
+          },
+          /**
+           * WHERE IN THE OUTFIT — A CLOSED VOCABULARY, NOT FREE TEXT.
+           *
+           * This recovers the half of `worn` that was real. "Beneath the
+           * coverall" is layer information; "around the waist" for a belt is
+           * anatomy. Free text conflated the two, and tightening the prompt to
+           * suppress the anatomy suppressed the layering with it — 82% down to
+           * 8%, and the 8% still mixed.
+           *
+           * A CLOSED SET CANNOT INVENT OUTSIDE ITSELF, which is the shape that
+           * has worked every time here: mood tags, complexity tiers, sourcing.
+           * The model can be wrong about which layer; it cannot manufacture a
+           * new one, and it cannot smuggle anatomy in.
+           *
+           * `unspecified` IS IN THE SET on purpose. Without an honest way out,
+           * a required enum forces a guess — the same pressure that made a
+           * required string produce "around the waist". Same reason
+           * `mood_declined` exists.
+           *
+           * Three jobs: the editor gets a unit, image composition gets an
+           * order, and layered-outfit handling becomes structure rather than a
+           * validator rule.
+           */
+          layer: {
+            type: 'string',
+            enum: GARMENT_LAYERS as unknown as string[],
+            description: 'Where this sits in the outfit. '
+              + 'base: next to the skin — vest, t-shirt worn under something. '
+              + 'mid: over a base and under an outer — shirt, sweater, cardigan. '
+              + 'outer: the outermost body garment — coat, jacket, coveralls. '
+              + 'accessory: worn with the outfit but not a body layer — belt, watch, '
+              + 'tie, bag, gloves, jewellery. '
+              + 'footwear: anything on the feet. '
+              + 'headwear: anything on the head. '
+              + 'unspecified: THE HONEST ANSWER when the scenes do not place it. '
+              + 'A lone shirt with nothing over it is `mid` only if the script layers '
+              + 'it; otherwise `unspecified`. Never guess to fill this in.',
           },
           /*
            * BOTH OF THESE ARE ALMOST ALWAYS EMPTY, AND THE FIRST ATTEMPT
@@ -163,7 +213,7 @@ export const LOOK_JSON_SCHEMA: Record<string, unknown> = {
 /** The shape a look comes back in. Mirrors LOOK_JSON_SCHEMA above. */
 export interface WireLook {
   items: {
-    item: string; worn: string; alternatives: string[];
+    item: string; layer: string; worn: string; alternatives: string[];
     complexity: string; sourcing: string;
   }[];
   notes: string;
@@ -176,7 +226,7 @@ export interface WireLook {
    * change to the prompt does. Stored look-v3 rows predate it; the next
    * extraction picks it up.
    */
-export const LOOK_PROMPT_VERSION = 'look-v4';
+export const LOOK_PROMPT_VERSION = 'look-v5';
 
 /**
  * The system prompt for a look.
@@ -208,7 +258,12 @@ RULES
    are worn separately, made separately and costed separately. Never join two
    items with "over", "with", "under" or "and".
 
-3a. \`item\` IS THE GARMENT ALONE. Put where it sits in \`worn\` and put a
+3a. EVERY GARMENT GETS A \`layer\`, from a fixed list: base, mid, outer,
+   accessory, footwear, headwear, unspecified. \`unspecified\` is the honest
+   answer when the scenes do not place the garment — use it rather than
+   guessing. A shirt is \`mid\` only if the script puts something over it.
+
+3b. \`item\` IS THE GARMENT ALONE. Put where it sits in \`worn\` and put a
    script-offered choice in \`alternatives\`. "T-shirt beneath the coverall"
    is item "t-shirt", worn "beneath the coverall". "Ankle boots or flats" is
    item "ankle boots", alternatives ["flats"]. "Name badge plate (on shirt
@@ -226,7 +281,7 @@ RULES
    string "none" is not an alternative. If the script names one garment,
    \`alternatives\` is [].
 
-3b. AN ALTERNATIVE IS THE SAME SLOT, NOT ANOTHER GARMENT. Boots or flats are
+3c. AN ALTERNATIVE IS THE SAME SLOT, NOT ANOTHER GARMENT. Boots or flats are
    one pair of shoes the production will choose between. A shirt and a jacket
    are two garments. If both would be worn at once, they are separate entries.
 

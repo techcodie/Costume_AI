@@ -25,7 +25,7 @@ import { migrate, resetSchema } from '@costume/db';
 import { buildServer } from '../src/app.js';
 import {
   assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling,
-  imageCostUsd, promptFor, SCRIPT_IMAGE_CEILING_USD,
+  imageCostUsd, IMAGE_QUALITY, promptFor, SCRIPT_IMAGE_CEILING_USD,
 } from '../src/images/garment-image.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
@@ -141,6 +141,19 @@ describe('the ceiling arithmetic', () => {
     // 1056 the published table implies.
     expect(imageCostUsd(108, 1756)).toBeCloseTo(0.0532, 4);
     expect(imageCostUsd(108, 1056)).toBeCloseTo(0.0322, 4);
+  });
+
+  /**
+   * THE TIER IS THE ECONOMICS. Measured: low scored identically to medium on
+   * both binaries and on whether a department would accept it, at 1/8.3 the
+   * price. A change here is a change to what the feature costs and must be
+   * deliberate.
+   */
+  it('defaults to low, which is what the tier spike measured', () => {
+    expect(IMAGE_QUALITY).toBe('low');
+    expect(imageCostUsd(108, 196)).toBeCloseTo(0.0064, 4);
+    // 458 garments on a 35-costume feature.
+    expect(imageCostUsd(108, 196) * 458).toBeCloseTo(2.93, 1);
   });
 });
 
