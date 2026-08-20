@@ -473,6 +473,59 @@ test.describe('navigation', () => {
     await expect(page.getByTestId('nav-projects')).not.toContainText('12');
     await expect(page.getByTestId('nav-vendors')).not.toContainText('24');
   });
+
+  /**
+   * THE SIDEBAR STAYS PUT WHILE THE PAGE SCROLLS.
+   *
+   * It scrolled away with the content, which on a long page left no way to
+   * navigate without scrolling back to the top.
+   *
+   * The fix needs TWO rules and only one is obvious: `position: sticky` plus
+   * `align-self: flex-start`. `.shell` is a flex row, so its children stretch
+   * to the full content height by default — an element already as tall as the
+   * page has nowhere to stick to, and the sticky silently does nothing. This
+   * asserts the OBSERVABLE behaviour rather than the CSS, so a future layout
+   * change that breaks it fails here whatever the declarations say.
+   */
+  test('the sidebar does not scroll away with the page', async ({ page, context }) => {
+    // A REAL BREAKDOWN, because an empty page is not tall enough to scroll and
+    // the assertion would pass by doing nothing. The vacuity check below caught
+    // exactly that on the first run.
+    const org = await seedOrg('sticky-nav');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
+    await expect(page.getByTestId('nav-scene')).toBeVisible();
+
+    const top = async (): Promise<number> => page.evaluate(() => {
+      const nav = document.querySelector('.nav');
+      return nav === null ? Number.NaN : Math.round(nav.getBoundingClientRect().top);
+    });
+
+    const before = await top();
+    await page.evaluate(() => {
+      window.scrollTo(0, Math.max(document.body.scrollHeight - window.innerHeight, 400));
+    });
+    const scrolled = await page.evaluate(() => Math.round(window.scrollY));
+    // The page must actually have scrolled, or this proves nothing.
+    expect(scrolled, 'the page did not scroll — the assertion below is vacuous')
+      .toBeGreaterThan(0);
+
+    /*
+     * A TOLERANCE, and not because the assertion is soft. Sub-pixel layout
+     * makes the value -0.4 here, and `Math.round` turns that into `-0`, which
+     * `Object.is(-0, 0)` reports as unequal — the first run failed on that and
+     * not on the behaviour. One pixel is well inside "did not move" and well
+     * outside "scrolled away with 400+ pixels of content".
+     */
+    expect(
+      Math.abs(await top() - before),
+      'the sidebar moved with the page',
+    ).toBeLessThanOrEqual(1);
+    // And every item is still reachable without scrolling back up.
+    await expect(page.getByTestId('nav-settings')).toBeInViewport();
+  });
 });
 
 test.describe('without a session', () => {

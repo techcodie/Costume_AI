@@ -93,10 +93,36 @@ html, body {
 
 /* ── navigation ─────────────────────────────────────────────────────────── */
 
+/*
+ * THE SIDEBAR STAYS PUT WHILE THE PAGE SCROLLS.
+ *
+ * It used to scroll away with the content. Two things were needed and only one
+ * is obvious:
+ *
+ *   `position: sticky; top: 0` is the obvious half.
+ *
+ *   `align-self: flex-start` is the half that makes it work. `.shell` is a flex
+ *   row, so its children STRETCH to the full content height by default — the
+ *   nav was already as tall as the page, and an element that tall has nowhere
+ *   to stick to. Without this line the sticky does nothing at all and looks
+ *   like a browser quirk.
+ *
+ * `height: 100vh` then bounds it to the viewport, and `.nav__groups` already
+ * carries `overflow-y: auto`, so a nav longer than the screen scrolls inside
+ * itself rather than pushing the page.
+ *
+ * `sticky` also establishes a containing block, so the `::after` edge below
+ * still positions against the nav.
+ */
 .nav {
   width: var(--nav-width); flex: 0 0 var(--nav-width);
   background: var(--nav-ground); color: var(--nav-text);
-  display: flex; flex-direction: column; position: relative;
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; align-self: flex-start;
+  height: 100vh;
+  /* dvh where supported: mobile browser chrome makes 100vh overshoot, which
+     would hide the bottom nav items behind the address bar. */
+  height: 100dvh;
   box-shadow: 14px 0 40px -26px rgba(60, 44, 24, .55);
 }
 .nav::after {
