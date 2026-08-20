@@ -14,12 +14,23 @@
 'use client';
 
 export interface CastMember {
-  id: string;
+  /** Null when this draft names somebody the project roster does not. */
+  id: string | null;
   name: string;
   normalized: string;
   sceneCount: number | null;
   speakingSceneCount: number | null;
   fromCastInput: boolean;
+  /**
+   * THE CUES PRINTED IN THIS DRAFT, and the reason this page exists.
+   *
+   * Separate from `aliases` below, which is what the PROJECT asserts about a
+   * character across every draft — parser, model or person. One is a fact
+   * about the page in front of you; the other is a claim about the project.
+   * Rendering them as one list is how a model's guess starts looking like
+   * something the parser read.
+   */
+  cues: string[];
   aliases: string[];
   sources: string[];
 }
@@ -36,6 +47,18 @@ export function CastPage({ cast, editable }: {
         Every name here comes from a character cue printed above dialogue — not from a model.
         The cues are shown so a merge can be checked: two spellings of one person should share
         a row, and two people should never.
+      </p>
+      {/*
+        WHICH DOCUMENT THIS IS, said out loud.
+
+        This page listed every character in the PROJECT under a header naming
+        one file — 55 rows for a script with 27 speaking parts, because a
+        second screenplay shared the project. Saying the scope is now the
+        surest way a reader catches it if it ever slips again.
+      */}
+      <p className="panel__detail" data-testid="cast-scope">
+        This draft only. A character from another script in this project is not on this
+        list, and the counts are scenes in <b>this</b> draft.
       </p>
 
       {!editable ? (
@@ -54,12 +77,16 @@ export function CastPage({ cast, editable }: {
         <table className="summary__places" data-testid="cast-table">
           <thead>
             <tr>
-              <th>Name</th><th>Speaking scenes</th><th>Scenes</th><th>Cues the parser saw</th>
+              <th>Name</th><th>Speaking scenes</th><th>Scenes</th>
+              <th>Cues in this draft</th><th>Project aliases</th>
             </tr>
           </thead>
           <tbody>
             {cast.map((member) => (
-              <tr key={member.id} data-testid="cast-row">
+              /* Key on the normalized cue, not the row id: a character this
+                 draft names but the project roster does not has no id, and two
+                 of them would collide on `null`. */
+              <tr key={member.normalized} data-testid="cast-row">
                 <td>
                   {member.name}
                   {/* A name the PRODUCTION typed in is a different fact from one
@@ -70,6 +97,11 @@ export function CastPage({ cast, editable }: {
                 </td>
                 <td>{member.speakingSceneCount ?? '—'}</td>
                 <td>{member.sceneCount ?? '—'}</td>
+                <td data-testid="cast-cues">
+                  {member.cues.length === 0 ? (
+                    <span className="summary__unset">none</span>
+                  ) : member.cues.join(' · ')}
+                </td>
                 <td data-testid="cast-aliases">
                   {member.aliases.length === 0 ? (
                     <span className="summary__unset">none recorded</span>

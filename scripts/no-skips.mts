@@ -45,11 +45,12 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
  * nothing while its summary still says "passed".
  */
 const SUITES: { dir: string; expected: number }[] = [
-  { dir: 'packages/screenplay-parser', expected: 189 },
+  // +5: test/lines-per-page.test.ts
+  { dir: 'packages/screenplay-parser', expected: 194 },
   { dir: 'packages/llm', expected: 157 },
   { dir: 'packages/db', expected: 165 },
-  // +7: test/migration-drift.test.ts
-  { dir: 'apps/api', expected: 237 },
+  // +7: test/migration-drift.test.ts   +6: test/cast-scope.test.ts
+  { dir: 'apps/api', expected: 243 },
 ];
 
 const ESC = String.fromCharCode(27);

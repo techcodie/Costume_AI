@@ -33,6 +33,7 @@ import {
 import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
+import { rosterFrom } from '../cast/roster.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -662,7 +663,7 @@ export function registerScripts(
   }));
 
   /**
-   * GET /v1/scripts/:id/cast — THE ROSTER, WITH THE CUES BEHIND IT.
+   * GET /v1/scripts/:id/cast — THE ROSTER FOR THIS SCRIPT, WITH THE CUES.
    *
    * `character_aliases` has been written on every parse since the beginning and
    * read by NOTHING. The comment in persist.ts says the rows exist so "a human
@@ -670,6 +671,23 @@ export function registerScripts(
    *
    * Alias resolution is one of exactly two jobs the LLM is allowed, and its
    * evidence was invisible. This is the evidence.
+   *
+   * ── SCRIPT SCOPE MEANS SCRIPT SCOPE ──
+   *
+   * This selected `where c.project_id = ...` and returned every character in
+   * the project, under a route named for a script and a page header naming a
+   * file. The summary said 27 speaking cast; this said 55; both were honest
+   * about different questions. Two unrelated screenplays in one project made
+   * it visible — one script with three drafts would have hidden it forever,
+   * because project scope and script scope would have agreed by coincidence.
+   *
+   * The roster now comes from the BREAKDOWN, via the derivation `summarise`
+   * uses, so the two numbers cannot differ. `characters` stays project-level:
+   * a character surviving across drafts is what that table is for, and the
+   * alias rows it carries are the whole reason this endpoint exists. It is
+   * consulted for EVIDENCE and never for counts — `speaking_scene_count` is
+   * written by whichever parse ran last and held a mixture of both scripts'
+   * figures on this very project.
    */
   app.get('/v1/scripts/:id/cast', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
@@ -678,37 +696,70 @@ export function registerScripts(
       select project_id from scripts where id = ${scriptId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
-    const rows = await tx<{
-      id: string; canonical_name: string; normalized: string;
-      scene_count: number | null; speaking_scene_count: number | null;
+    const { scenes } = await loadBreakdown(tx, scriptId);
+    const roster = rosterFrom(scenes);
+
+    /*
+     * Alias evidence, keyed by normalized name. A LEFT JOIN in spirit: a cue in
+     * this draft with no `characters` row still appears on the page, carrying
+     * no aliases. Dropping it would make the roster shorter than the breakdown
+     * it describes, which is the failure this endpoint just had, inverted.
+     */
+    const evidence = await tx<{
+      id: string; normalized: string; canonical_name: string;
       is_from_cast_input: boolean; aliases: string[] | null; sources: string[] | null;
     }[]>`
-      select c.id, c.canonical_name, c.normalized, c.scene_count, c.speaking_scene_count,
-             c.is_from_cast_input,
+      select c.id, c.normalized, c.canonical_name, c.is_from_cast_input,
              array_agg(a.alias order by a.alias) filter (where a.alias is not null) as aliases,
              array_agg(distinct a.source) filter (where a.source is not null) as sources
       from characters c
       left join character_aliases a on a.character_id = c.id
       where c.project_id = ${script.project_id}::uuid
-      group by c.id
-      order by c.speaking_scene_count desc nulls last, c.canonical_name`;
+      group by c.id`;
+    const byNormalized = new Map(evidence.map((r) => [r.normalized.trim().toUpperCase(), r]));
+
+    /*
+     * Most-seen first, ties by first appearance, then by name. Every key is an
+     * exact integer from the parse, so the order is total and identical on
+     * every run — a sort leaving ties to the engine would reorder the page
+     * between requests for no reason anybody could point at.
+     */
+    const ordered = [...roster.values()].sort(
+      (a, b) => b.speakingScenes - a.speakingScenes
+        || b.scenes - a.scenes
+        || a.firstAt - b.firstAt
+        || a.normalized.localeCompare(b.normalized),
+    );
 
     return {
-      cast: rows.map((r) => ({
-        id: r.id,
-        name: r.canonical_name,
-        normalized: r.normalized,
-        sceneCount: r.scene_count,
-        speakingSceneCount: r.speaking_scene_count,
-        fromCastInput: r.is_from_cast_input,
-        /*
-         * THE LITERAL CUES THE PARSER SAW. Not the model's opinion of who they
-         * are — these are what is printed above the dialogue, which is what a
-         * person needs to check a merge.
-         */
-        aliases: r.aliases ?? [],
-        sources: r.sources ?? [],
-      })),
+      scriptId,
+      cast: ordered.map((entry) => {
+        const row = byNormalized.get(entry.normalized);
+        return {
+          /** Null when this draft names somebody the project roster does not. */
+          id: row?.id ?? null,
+          name: row?.canonical_name ?? entry.normalized,
+          normalized: entry.normalized,
+          /** Counted over THIS SCRIPT'S breakdown, never read off a column. */
+          sceneCount: entry.scenes,
+          speakingSceneCount: entry.speakingScenes,
+          fromCastInput: row?.is_from_cast_input ?? false,
+          /*
+           * THE LITERAL CUES THE PARSER SAW IN THIS DRAFT. Not the model's
+           * opinion of who they are — these are what is printed above the
+           * dialogue, which is what a person needs to check a merge.
+           */
+          cues: entry.cues,
+          /*
+           * PROJECT-LEVEL alias rows, kept separate from `cues` above. One is
+           * what this draft prints; the other is what something asserted about
+           * the project. Conflating them makes a model's guess look like a
+           * parse.
+           */
+          aliases: row?.aliases ?? [],
+          sources: row?.sources ?? [],
+        };
+      }),
       /*
        * NOTHING HERE IS EDITABLE YET, and saying so beats a page that looks
        * like it accepts corrections and drops them.

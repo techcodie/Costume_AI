@@ -34,6 +34,7 @@
  * "112 scenes" is entitled to know whether a person moved any of them.
  */
 import { suspectedAliases, type SuspectedAlias } from './aliases.js';
+import { speakingCount } from '../cast/roster.js';
 import type { BreakdownScene } from '../breakdown/types.js';
 import type { SceneDto } from '../scene-dto.js';
 import type { ShootTimeReport } from '../budget/shoot-time.js';
@@ -199,12 +200,14 @@ export function summarise(input: {
   const live = scenes.filter((s) => !s.omitted);
   const omitted = scenes.length - live.length;
 
-  const speaking = new Set<string>();
-  for (const scene of live) {
-    for (const c of scene.characters) {
-      if (c.speaking) speaking.add(c.cue.trim().toUpperCase());
-    }
-  }
+  /*
+   * ONE DERIVATION, SHARED WITH /cast — see cast/roster.ts.
+   *
+   * This was its own loop here and another query there, and the two answered
+   * 27 and 55 for the same file. A test that the numbers match would have
+   * caught it; one loop means they cannot differ at all.
+   */
+  const speaking = speakingCount(live);
 
   const premises = new Set<string>();
   const setups = new Set<string>();
@@ -271,7 +274,7 @@ export function summarise(input: {
       conflicts: input.conflicts,
     },
     scenes: { total: live.length, omitted },
-    cast: { speaking: speaking.size },
+    cast: { speaking },
     locations: {
       premises: premises.size,
       setups: setups.size,

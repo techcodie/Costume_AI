@@ -1024,6 +1024,45 @@ changed although no validation did. An existing test caught it. The unreadable
 object is now *reported* to the handler, which answers at exactly the point the
 old `storage.get` sat.
 
+### A HARNESS WHOSE SETUP RUNS AFTER THE THING IT SETS UP HAS BEEN LYING BY COINCIDENCE
+
+Playwright starts `webServer` **before** `globalSetup`. So for as long as this
+suite has existed, the API has booted against whatever schema the *previous*
+run left behind, and `globalSetup` reset and migrated underneath it a moment
+later.
+
+Every test still passed, and they passed honestly: each one runs after
+`globalSetup` finishes, so by the time anything is asserted the schema is
+correct. The window is only the boot itself, and nothing looked at the boot.
+
+**The migration-drift guard looks at exactly that window, and failed the entire
+suite on its first run:**
+
+```
+PostgresError: permission denied for schema costume_meta
+```
+
+— the API refusing to start on a database that predated the migration granting
+it the read. Correct behaviour, first time out, against a defect that had been
+sitting there since the suite was written.
+
+Two things worth keeping from it:
+
+- **The guard did not create the problem. It made the problem observable**, and
+  that is the whole argument for building it. A latent defect with no symptom is
+  indistinguishable from no defect, right up until something changes that
+  depends on it.
+- **"The tests pass" was never evidence the ordering was right.** It was
+  evidence that nothing had yet needed the schema at boot. That is a much weaker
+  statement, and it is the statement a green suite actually makes: not *this is
+  correct*, but *nothing I check has noticed*.
+
+The fix is one explicit step — `tests/prepare-db.mts` migrates before the server
+is allowed to start — and the ordering is now stated rather than inherited.
+Generalising: **when a harness starts a dependent process and a setup hook in
+the same config, find out which runs first, because one of the two orderings is
+almost certainly wrong and neither will announce itself.**
+
 ### A 200 IS NOT EVIDENCE THE THING WORKS. THE ONLY EVIDENCE IS THE CONTENT.
 
 **"It's up" must mean a known value appeared on the page. Not that the page
@@ -1051,6 +1090,17 @@ liveness probe that returns 200 on a broken service is a probe with a gap. This
 is a probe **reporting the success of the error path** — the more carefully the
 failure states are built, the more convincingly the status code lies. The
 quality of the error handling is what produces the false green.
+
+**And that is not a one-off. This project has spent weeks building careful
+failure states**, on purpose, because a blank page tells a costume director
+nothing: `NO SCRIPT LOADED`, `API UNREACHABLE`, `CANNOT ESTIMATE`, the three
+`NoBreakdown` gaps, the reason travelling beside every `UNKNOWN`. Every one of
+those is right, every one of them stays, and **every one of them is a
+well-tested path that answers 200 while the thing you asked for did not
+happen.** The discipline is what makes the false green persuasive, and it will
+keep being true for as long as the discipline holds — which is to say
+permanently. So the check has to read content. There is no version of this
+codebase where a status code becomes sufficient.
 
 **So the check reads a value out of the API and requires that value to appear
 in the HTML the page served.** Two independent paths to one number — the API's
@@ -1613,6 +1663,70 @@ boundary precision from 1.000 to 0.965. Nothing had been profiled. That is the
 same error as editing `expected/` to make a test pass, one level up — and it is
 why **never change a global tuning constant to accommodate a fixture; fix the
 fixture** is a standing rule.
+
+### A CONVENTION IS A THRESHOLD SOMEBODY ELSE CHOSE, AND IT STILL NEEDS DERIVING
+
+`LINES_PER_PAGE = 55` — the US Letter / Courier 12 convention, and a real one.
+Its own comment named the limit exactly and prescribed the fix:
+
+> KNOWN LIMIT: 55 is the US Letter / Courier 12 convention. A document set to a
+> different page or type size is measured against the wrong page here. Fix that
+> by deriving it from page height and leading when the format supplies both,
+> NOT by going back to measuring the content.
+
+**The comment was right, the fix was correct, and it sat unbuilt because
+nothing could see the difference.** Of eighteen PDF fixtures, sixteen are 792pt
+at 12pt leading and derive to *exactly 55*. The corpus could not distinguish the
+convention from the derivation because the corpus is entirely the case where
+they agree.
+
+The first real script was A4 — **843pt at 17.2pt leading, forty-two lines to a
+page.** Every scene was measured against a page a third larger than the one it
+was printed on:
+
+| | before | after | physical |
+|---|---:|---:|---:|
+| eighths | 717 | **939** | |
+| pages of length | 89 5/8 | **117 3/8** | 124 |
+| share of the paper | 72.3% | **94.7%** | |
+
+The second script, US Letter at 12pt, moved by **zero** — 621 eighths either
+side. That is the control, and it is what makes the first column a fix rather
+than a different arbitrary answer.
+
+**Three things this is really about.**
+
+1. **A convention is a derived threshold with the derivation thrown away.** 55
+   is not a magic number; it is `(792 − 144) / 12 + 1`, computed once for one
+   paper size and then frozen as a constant. §9's rule says thresholds are
+   derived, never chosen — and a borrowed threshold reads as neither. It looks
+   like received wisdom, so nobody re-derives it, and it stops being true the
+   moment the paper changes.
+
+2. **The error was systematic and one-directional — always short.** Eighths
+   drive the shooting schedule, so every schedule built on this script would
+   have been 23.6% short. Nothing shipped wrong here only because no pace was
+   set and shoot time correctly answered CANNOT ESTIMATE. That is luck, not
+   design.
+
+3. **Corpus green through this change is not evidence the change is right.**
+   THREE of fifty-five expectation files assert a per-scene eighths figure; the
+   other fifty-two record `null` for every scene. All three are 792pt/12pt, all
+   three derive to 55, and none of them could have moved. **Eighths — the one
+   number a schedule is built from — have three fixtures behind them.** That is
+   the `corpus:mutate` finding arriving from the other direction: a mechanism
+   whose change breaks nothing is a mechanism nothing is checking, and
+   `test/lines-per-page.test.ts` exists because the corpus cannot do this job
+   yet.
+
+**What the derivation refuses to do.** Both inputs are properties of the paper
+and the type, never of how much was written — the line the old comment drew,
+which still holds, because measuring content is what produced the original
+eighths bug. The one assumption is the one-inch margin, checked against the
+script that exposed this: implied margins of 0.95in and 1.01in, and the
+derivation lands on 42, the same number as the observed fullest page, arrived at
+without looking at a single line of content. Missing inputs or an absurd result
+fall back to 55 rather than guessing.
 
 ### When an estimator is wrong, compute the IMPLIED PHYSICAL QUANTITY first
 

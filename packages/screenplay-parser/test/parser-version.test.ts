@@ -45,7 +45,7 @@ const SCRIPTS = path.join(HERE, 'corpus', 'scripts');
  * the same commit, and then this constant must be updated to the new hash. Two
  * deliberate edits, which is the point: neither can be done by accident.
  */
-const EXPECTED_VERSION = '0.4.0';
+const EXPECTED_VERSION = '0.5.0';
 
 interface Shape {
   file: string;
@@ -106,7 +106,7 @@ describe('parser behaviour is pinned to its version', () => {
      * file, so updating it is an edit somebody makes on purpose in a diff a
      * reviewer sees — not a file a test runner rewrites when it feels like it.
      */
-    const RECORDED = '0874b49710039c689c248db4f91ae33fdac08a407a78af52345a447ae35e3bb2';
+    const RECORDED = 'f0dcd05a9a4339581de00773a3c7d0c9bfd31cb554ce1bb73d48c284e8126ec3';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`
