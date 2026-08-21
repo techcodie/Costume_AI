@@ -192,12 +192,33 @@ function PlacesCell(
     <td
       data-testid="costume-places"
       data-disputed={disputed ? 'true' : 'false'}
-      title={premises.names.join('\n')}
     >
-      <span className="budget__places">
-        {disputed ? `${floor}\u2013${count}` : count}
-        {' '}
-        {count === 1 ? 'place' : 'places'}
+      {/*
+        A REAL HOVER PANEL, NOT `title`.
+
+        This was the native tooltip attribute, whose delay is the browser's —
+        roughly a second and a half, and not settable. The list of places is
+        the reason the column is worth having, so a delay that long is the
+        same as not having it.
+
+        120ms instead. Not zero: a panel that fires on pass-through opens
+        every time the pointer crosses the table on its way somewhere else,
+        which is worse than slow because it is noise rather than latency. The
+        delay is on SHOW only — hiding is immediate, so leaving does not feel
+        sticky.
+
+        `tabIndex` and `:focus-within` keep it keyboard-reachable; a hover-only
+        affordance is one a keyboard user cannot reach at all.
+      */}
+      <span className="places" tabIndex={0} data-testid="places-trigger">
+        <span className="budget__places">
+          {disputed ? `${floor}\u2013${count}` : count}
+          {' '}
+          {count === 1 ? 'place' : 'places'}
+        </span>
+        <span className="places__grid" role="tooltip" data-testid="places-grid">
+          {premises.names.map((n) => <span key={n} className="places__name">{n}</span>)}
+        </span>
       </span>
       {disputed ? (
         /* The summary shows premises as a range for the same reason. A flat
@@ -615,8 +636,26 @@ export function BudgetPanel({
             <th title="Distinct premises across this costume's scenes. A premises is what a production secures — not INT/EXT setups.">
               Places
             </th>
-            <th>Items</th>
-            <th className="is-num">Estimate</th><th />
+            {/* Named in the header's tooltip for the same reason the Places
+                header names its unit: a count is only actionable if you know
+                what it counted. This one is what the SCRIPT specified, not
+                everything extracted. */}
+            <th title="Garments the script specified. A costume's full extracted list, including what the script left unspecified, is inside.">
+              Items
+            </th>
+            <th className="is-num">Estimate</th>
+            {/*
+              ITS OWN COLUMN, HEADER DELIBERATELY BLANK.
+
+              `why`, `split` and `Generate` are three different kinds of act —
+              explain, edit, go — and side by side they read as a row of
+              equals. The primary one gets its own column so the eye finds it
+              in the same place on every row; the header stays blank because
+              naming it would be labelling a button that already says what it
+              does.
+            */}
+            <th />
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -674,16 +713,31 @@ export function BudgetPanel({
                   <PlacesCell view={view} sceneCount={c.sceneCount} />
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{approx(c.total, currency)}</td>
-                  <td className="budget__controls">
-                    {/* Per row, not a picker elsewhere on the page. */}
+                  {/*
+                    GENERATE OPENS THE WORKSPACE. IT DOES NOT SPEND.
+
+                    The action that costs money lives inside, with its price on
+                    it, and it stays there. A button whose label promises what
+                    it does not do is the thing this codebase spends its time
+                    removing — and a primary-coloured one that silently bills
+                    is the worst version of it.
+
+                    `title` says so out loud rather than relying on the reader
+                    to discover it, which costs nothing and removes the only
+                    reasonable misreading of the word.
+                  */}
+                  <td className="budget__primary">
                     <button
                       type="button"
-                      className="scene-card__action"
+                      className="button button--sm"
                       data-testid="budget-open"
+                      title="Open this costume. Nothing is generated or charged until you ask for it inside."
                       onClick={() => onOpen(c.costumeId)}
                     >
-                      open
+                      Generate
                     </button>
+                  </td>
+                  <td className="budget__controls">
                     {/* The answer to "why that number" is one click, always. */}
                     <button
                       type="button"

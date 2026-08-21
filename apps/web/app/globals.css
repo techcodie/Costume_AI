@@ -1185,6 +1185,47 @@ html, body {
 .summary__range { white-space: nowrap; }
 /* The places cell: the count reads as one token, its caveat sits under it. */
 .budget__places { white-space: nowrap; }
+
+/*
+  THE PLACES GRID — a real hover panel, replacing the native `title`.
+
+  `title` is uncontrollable: the browser decides when it appears, and that is
+  around a second and a half. The list of places is the reason the column
+  exists, so a delay that long is the same as not showing it.
+
+  120ms. Not 0: a panel that opens on pass-through fires every time a pointer
+  crosses the table on its way elsewhere, and noise is worse than latency.
+  The delay is on SHOW only — the hide transition has none, so leaving is
+  immediate and the panel never feels sticky.
+
+  visibility rather than display, because `display` cannot be transitioned and
+  therefore cannot be delayed. It is stepped at the end of the fade so the
+  panel stops taking pointer events the moment it is invisible.
+*/
+.places { position: relative; display: inline-block; cursor: default; }
+.places:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.places__grid {
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 40;
+  display: grid; grid-template-columns: repeat(2, minmax(9rem, 1fr));
+  gap: 2px var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--surface); border: 1px solid var(--rule-strong);
+  border-radius: var(--radius); box-shadow: 0 14px 32px -16px rgba(60, 44, 24, .55);
+  font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-body);
+  text-align: left; white-space: nowrap;
+  visibility: hidden; opacity: 0;
+  transition: opacity 90ms ease, visibility 0s linear 90ms;
+}
+.places:hover .places__grid,
+.places:focus .places__grid,
+.places:focus-within .places__grid {
+  visibility: visible; opacity: 1;
+  transition: opacity 90ms ease 120ms, visibility 0s linear 120ms;
+}
+.places__name { display: block; }
+
+/* The primary action, in its own column. `.button--sm` is the theme's, above. */
+.budget__primary { width: 1%; white-space: nowrap; }
 .budget__places-note {
   display: block; font-size: var(--size-micro); color: var(--ink-tertiary);
   max-width: 18ch;

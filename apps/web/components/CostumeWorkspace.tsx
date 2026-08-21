@@ -47,6 +47,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { BudgetPanel } from './BudgetPanel';
 import { RateCardForm } from './RateCardForm';
@@ -79,6 +80,7 @@ export function CostumeWorkspace({ scriptId }: {
    * it is what this gets for free.
    */
   const [openCostume, setOpenCostume] = useState<string | null>(null);
+  const router = useRouter();
 
   /**
    * A FAILED FETCH IS NOT A FINDING ABOUT THE RATE CARD.
@@ -258,7 +260,19 @@ export function CostumeWorkspace({ scriptId }: {
             budget={budget}
             scriptId={scriptId}
             busy={busy}
-            onBack={() => setOpenCostume(null)}
+            onBack={() => {
+              /*
+               * Clear the selection AND put the URL back on the costume page.
+               * A deep link that carried `?costume=` would otherwise reopen
+               * the detail on the next render, and the button would appear to
+               * do nothing — the failure mode of a back control that only
+               * touches state.
+               */
+              setOpenCostume(null);
+              const url = new URL(window.location.href);
+              url.searchParams.delete('costume');
+              router.replace(`${url.pathname}${url.search}`);
+            }}
             onSplit={(costume, sceneKey) => {
               void costumeBoundary('costume_split', costume.character, sceneKey);
             }}

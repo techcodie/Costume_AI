@@ -94,6 +94,14 @@ export function CostumeDetail({
   const [scenes, setScenes] = useState<Scene[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [images, setImages] = useState<GarmentImage[] | null>(null);
+  /**
+   * WHICH SCENE IS OPEN — null means the one the span starts at.
+   *
+   * Reading scene 25 of WADE's span must not mean leaving WADE. The costume is
+   * the subject of this page; the scene is the evidence you are examining, so
+   * opening one swaps the evidence and keeps the subject.
+   */
+  const [openScene, setOpenScene] = useState<string | null>(null);
 
   /*
    * The scene BODIES, which the budget response does not carry — it holds
@@ -145,12 +153,25 @@ export function CostumeDetail({
   const started = STARTED_BY[costume.startedBy] ?? {
     label: costume.startedBy, evidence: 'unknown',
   };
-  const first = span?.[0] ?? null;
-  const rest = span?.slice(1) ?? [];
+  /*
+   * The scene being READ, and the scenes not being read. `openScene` falls
+   * back to the start of the span, so the default is unchanged and choosing
+   * one is a swap rather than an extra panel.
+   */
+  const shown = span?.find((s) => s.id === openScene) ?? span?.[0] ?? null;
+  const others = (span ?? []).filter((s) => s.id !== shown?.id);
+  const isStart = shown !== null && shown.id === span?.[0]?.id;
 
   return (
     <section className="panel" data-testid="costume-detail">
-      <button type="button" className="button button--sm" data-testid="costume-back" onClick={onBack}>
+      {/*
+        REAL NAVIGATION, NOT `history.back()`.
+        A user who arrived by a deep link, or who opened this in a new tab, has
+        no history to go back to — and `back()` would take them out of the app
+        entirely or do nothing at all. Naming the destination always lands
+        somewhere sensible, whatever route they took to get here.
+      */}
+      <button type="button" className="button button--ghost button--sm" data-testid="costume-back" onClick={onBack}>
         ← every costume
       </button>
 
@@ -189,13 +210,33 @@ export function CostumeDetail({
           </dd>
           <dd className="summary__note">{costume.premises.names.join(' · ') || 'none recorded'}</dd>
         </div>
+        {/*
+          THE SAME NUMBER THE TABLE SHOWS, AND THE ONE IT DOES NOT.
+
+          The row's `Items` column is `garmentCount` — garments the SCRIPT
+          SPECIFIED — while this panel listed `garments.length`, everything
+          extracted. On the current script that is 267 against 644, so the two
+          screens showed 2 and 16 for the same costume and neither was wrong.
+
+          That is the two-representations failure this project keeps finding,
+          and it arrived here by surfacing a second true number under a label
+          the other screen already used. Both are shown, both are named, and
+          the total is the one that carries the word "extracted" — because
+          UNSPECIFIED IS NEVER ZERO, and a costume whose script says nothing
+          about twelve of its sixteen garments is the case the wardrobe
+          department most needs to see.
+        */}
         <div className="summary__figure">
           <dt>Garments</dt>
           <dd data-testid="detail-garments">{costume.garments.length}</dd>
           <dd className="summary__note">
             {costume.garments.length === 0
               ? 'No look has been extracted for this costume.'
-              : 'From the script, by the model. Layers below.'}
+              : estimate === null
+                ? 'Extracted from the script. Layers below.'
+                : `${estimate.garmentCount} the script specified, `
+                  + `${estimate.unspecifiedGarments} it did not. `
+                  + 'The table\u2019s Items column counts the first of those.'}
           </dd>
         </div>
         {estimate === null ? null : (
@@ -233,6 +274,104 @@ export function CostumeDetail({
             ))}
           </tbody>
         </table>
+      )}
+
+      {/*
+        ── THE SCRIPT, ABOVE THE GENERATION ──
+
+        The scene is the EVIDENCE; everything below is what you do about it.
+        Reading them in that order is how a costume director works — and a page
+        that opens with a generate button and buries the text underneath is
+        asking for a decision before showing what it rests on.
+      */}
+      {failed ? (
+        <p className="panel__detail panel__detail--warn" data-testid="detail-scenes-failed">
+          The scene text could not be loaded. Nothing here is cached or invented.
+        </p>
+      ) : span === null ? (
+        <p className="panel__detail">Loading the scenes…</p>
+      ) : (
+        <>
+          {shown === null ? null : (
+            <div className="ql-inline" data-testid="detail-first-scene">
+              <h3 data-testid="detail-scene-heading">
+                {isStart ? 'Where the span starts' : 'Reading'}
+                {isStart ? null : (
+                  <>
+                    {' '}
+                    <button
+                      type="button" className="scene-card__action"
+                      data-testid="detail-scene-reset"
+                      onClick={() => setOpenScene(null)}
+                    >
+                      back to the start of the span
+                    </button>
+                  </>
+                )}
+              </h3>
+              {/* The quick-look renderer, reused rather than reimplemented:
+                  two renderings of one scene is two views that can disagree
+                  about what the script says. `.ql-inline` un-tooltips it. */}
+              <SceneQuickLook scene={shown} />
+            </div>
+          )}
+          {others.length === 0 ? null : (
+            <>
+              <h3>
+                The other {others.length} scene{others.length === 1 ? '' : 's'}
+              </h3>
+              <table className="budget__table" data-testid="detail-scene-list">
+                <thead>
+                  <tr>
+                    <th>Scene</th><th>Where</th><th className="is-num">Length</th>
+                    <th /><th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {others.map((sc) => (
+                    <tr key={sc.id} data-testid="detail-scene-row">
+                      <td>{sc.displayNumber ?? `#${sc.index + 1}`} {sc.slug}</td>
+                      <td>{sc.locationParts?.[0] ?? '—'}</td>
+                      {/* The outlier stands out because the number is here,
+                          not because anything flagged it. */}
+                      <td className="is-num" data-testid="detail-scene-eighths">
+                        {eighths(sc.eighths)}
+                      </td>
+                      <td>
+                        {/*
+                          READ IT WITHOUT LEAVING THIS COSTUME.
+
+                          The costume is the subject of the page; the scene is
+                          the evidence being examined. So this swaps the
+                          evidence and keeps the subject — you are looking at
+                          this character, and you want scene 25.
+                        */}
+                        <button
+                          type="button" className="scene-card__action"
+                          data-testid="detail-scene-open"
+                          onClick={() => setOpenScene(sc.id)}
+                          title="Read this scene here, without leaving this costume."
+                        >
+                          read
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          type="button" className="scene-card__action"
+                          data-testid="detail-split-at" disabled={busy}
+                          onClick={() => onSplit(costume, sc.id)}
+                          title="Start a new costume at this scene."
+                        >
+                          split here
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </>
       )}
 
       <div className="costume-detail__controls">
@@ -285,61 +424,6 @@ export function CostumeDetail({
         />
       ) : null}
 
-      {/* ── THE SCENES ── */}
-      {failed ? (
-        <p className="panel__detail panel__detail--warn" data-testid="detail-scenes-failed">
-          The scene text could not be loaded. Nothing here is cached or invented.
-        </p>
-      ) : span === null ? (
-        <p className="panel__detail">Loading the scenes…</p>
-      ) : (
-        <>
-          {first === null ? null : (
-            <div className="ql-inline" data-testid="detail-first-scene">
-              <h3>Where the span starts</h3>
-              {/* The quick-look renderer, reused rather than reimplemented:
-                  two renderings of one scene is two views that can disagree
-                  about what the script says. `.ql-inline` un-tooltips it. */}
-              <SceneQuickLook scene={first} />
-            </div>
-          )}
-          {rest.length === 0 ? null : (
-            <>
-              <h3>
-                The other {rest.length} scene{rest.length === 1 ? '' : 's'}
-              </h3>
-              <table className="budget__table" data-testid="detail-scene-list">
-                <thead>
-                  <tr><th>Scene</th><th>Where</th><th className="is-num">Length</th><th /></tr>
-                </thead>
-                <tbody>
-                  {rest.map((s) => (
-                    <tr key={s.id} data-testid="detail-scene-row">
-                      <td>{s.displayNumber ?? `#${s.index + 1}`} {s.slug}</td>
-                      <td>{s.locationParts?.[0] ?? '—'}</td>
-                      {/* The outlier stands out because the number is here,
-                          not because anything flagged it. */}
-                      <td className="is-num" data-testid="detail-scene-eighths">
-                        {eighths(s.eighths)}
-                      </td>
-                      <td>
-                        <button
-                          type="button" className="scene-card__action"
-                          data-testid="detail-split-at" disabled={busy}
-                          onClick={() => onSplit(costume, s.id)}
-                          title="Start a new costume at this scene."
-                        >
-                          split here
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-        </>
-      )}
     </section>
   );
 }

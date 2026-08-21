@@ -152,6 +152,192 @@ test.describe('the per-costume workspace', () => {
     ).not.toBeEmpty();
   });
 
+  test('the places grid opens on hover and by keyboard, without a native title', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('places-grid');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+    await workspace(page);
+
+    const trigger = page.getByTestId('places-trigger').first();
+    const grid = page.getByTestId('places-grid').first();
+
+    // The native tooltip is GONE — its delay is the browser's and is what made
+    // this unusable. A leftover `title` would also double the panel.
+    await expect(
+      page.getByTestId('costume-places').first(),
+      'a native title attribute would still fire, slowly, alongside this',
+    ).not.toHaveAttribute('title', /./);
+
+    await expect(grid).toBeHidden();
+    await trigger.hover();
+    await expect(grid, 'the grid must open on hover').toBeVisible({ timeout: 2_000 });
+
+    // KEYBOARD, because a hover-only affordance is one a keyboard user cannot
+    // reach at all.
+    await page.mouse.move(0, 0);
+    await expect(grid).toBeHidden();
+    await trigger.focus();
+    await expect(grid, 'focus must open it too').toBeVisible({ timeout: 2_000 });
+  });
+
+  test('Generate opens the workspace and does NOT spend', async ({ page, context }) => {
+    const org = await seedOrg('generate-no-spend');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+    await workspace(page);
+
+    const generate = page.getByTestId('budget-open').first();
+    await expect(generate, 'the primary action is labelled Generate').toHaveText(/Generate/);
+
+    /*
+     * THE CONSTRAINT, ASSERTED RATHER THAN TRUSTED.
+     *
+     * A primary-coloured button labelled Generate that silently billed would
+     * be the exact failure this codebase spends its time removing. So the
+     * network is watched across the click: nothing that costs money may be
+     * requested by opening a workspace.
+     */
+    const spending: string[] = [];
+    page.on('request', (r) => {
+      const url = r.url();
+      if (r.method() === 'POST' && (/\/looks/.test(url) || /\/images/.test(url))) {
+        spending.push(`${r.method()} ${url}`);
+      }
+    });
+
+    await generate.click();
+    await expect(page.getByTestId('costume-detail')).toBeVisible();
+    await page.waitForTimeout(500);
+
+    expect(spending, 'opening a costume must not request a paid generation').toEqual([]);
+  });
+
+  test('the script is ABOVE the generation, and a scene opens in place', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('script-above');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+    await workspace(page);
+
+    const rows = page.getByTestId('budget-row');
+    let opened = false;
+    for (let i = 0; i < await rows.count(); i += 1) {
+      const scenes = Number((await rows.nth(i).locator('td').nth(1).innerText()).trim());
+      if (scenes > 1) { await page.getByTestId('budget-open').nth(i).click(); opened = true; break; }
+    }
+    expect(opened, 'need a multi-scene costume to have a scene list at all').toBe(true);
+    await expect(page.getByTestId('detail-first-scene')).toBeVisible({ timeout: 15_000 });
+
+    /*
+     * ORDER ON THE PAGE, not merely presence. The scene is the evidence and
+     * the generation is what you do about it, so the evidence comes first.
+     * Compared by document position, which is what a reader actually
+     * experiences — a DOM order assertion would pass on a page CSS had
+     * reordered.
+     */
+    const order = await page.evaluate(() => {
+      const script = document.querySelector('[data-testid="detail-first-scene"]');
+      const gen = document.querySelector('[data-testid="detail-garment-list"]')
+        ?? document.querySelector('.costume-detail__controls');
+      if (script === null || gen === null) return null;
+      return {
+        script: script.getBoundingClientRect().top,
+        generation: gen.getBoundingClientRect().top,
+      };
+    });
+    expect(order, 'both halves must be on the page to have an order').not.toBeNull();
+    expect(
+      order?.script ?? 0,
+      'the script must sit above the generation — the evidence before the act',
+    ).toBeLessThan(order?.generation ?? 0);
+
+    /*
+     * ── A SCENE OPENS WITHOUT LEAVING THE COSTUME ──
+     *
+     * Compared on the rendered SLUG rather than the panel's whole text: the
+     * heading legitimately changes too ("Where the span starts" becomes
+     * "Reading"), so whole-text equality would fail for a reason that is not
+     * the thing under test. The slug is the scene's identity, which is exactly
+     * what must change and change back.
+     */
+    const slug = page.getByTestId('detail-first-scene').locator('.ql__slug');
+    const startSlug = (await slug.innerText()).trim();
+    const character = await page.getByTestId('costume-detail').locator('h2').innerText();
+
+    await page.getByTestId('detail-scene-open').first().click();
+
+    await expect(
+      page.getByTestId('costume-detail').locator('h2'),
+      'reading another scene must not change which costume you are on',
+    ).toHaveText(character);
+    await expect(slug, 'a different scene must actually be rendered').not.toHaveText(startSlug);
+    await expect(page.getByTestId('detail-scene-reset')).toBeVisible();
+
+    await page.getByTestId('detail-scene-reset').click();
+    await expect(slug, 'and it returns to where the span starts').toHaveText(startSlug);
+  });
+
+  test('Back returns to the costume page whatever route got you here', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('costume-back-nav');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+
+    /*
+     * ARRIVED WITHOUT HISTORY. `history.back()` from a fresh tab either leaves
+     * the app or does nothing, which is why Back names its destination.
+     */
+    await workspace(page);
+    await page.getByTestId('budget-open').first().click();
+    await expect(page.getByTestId('costume-detail')).toBeVisible();
+
+    await page.getByTestId('costume-back').click();
+    await expect(page.getByTestId('budget-table')).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/costume');
+  });
+
+  test('the row and the detail agree about garments', async ({ page, context }) => {
+    /*
+     * TWO NUMBERS FOR ONE THING, ON TWO SCREENS — the failure this project
+     * keeps finding, and one this page introduced by surfacing a second true
+     * number under a label the table already used.
+     *
+     * The row's `Items` counts what the SCRIPT SPECIFIED; the panel lists
+     * everything EXTRACTED. On the current script that is 267 against 644.
+     * Neither is wrong, and a reader seeing 2 in one place and 16 in the other
+     * has no way to know that. So the panel states both and names which is
+     * which, and this holds it to that.
+     */
+    const org = await seedOrg('garment-counts');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+    await workspace(page);
+
+    const row = page.getByTestId('budget-row').first();
+    const items = Number((await row.locator('td').nth(3).innerText()).trim());
+    await page.getByTestId('budget-open').first().click();
+    await expect(page.getByTestId('costume-detail')).toBeVisible();
+
+    const listed = Number((await page.getByTestId('detail-garments').innerText()).trim());
+    expect(
+      listed,
+      'the panel lists everything extracted, so it can never be SMALLER than '
+      + 'the specified subset the row counts',
+    ).toBeGreaterThanOrEqual(items);
+
+    if (listed !== items) {
+      // Where they differ, the page must say why rather than leave a reader to
+      // notice two numbers and pick one.
+      await expect(
+        page.getByTestId('detail-garments').locator('xpath=following-sibling::dd[1]'),
+      ).toContainText(/the script specified/);
+    }
+  });
+
   test('orders the table by evidence, weakest first', async ({ page, context }) => {
     const org = await seedOrg('costume-order');
     await useSession(context, org);
