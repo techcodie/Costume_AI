@@ -472,10 +472,36 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
         {a.mixedPrompts ? (
           <p className="summary__warn">⚠ Mixed prompt versions across scenes.</p>
         ) : null}
-        {a.staleParser ? (
-          <p className="summary__warn">
-            ⚠ Generated against parser {a.parserVersions.join(', ')}; {a.currentParserVersion} is
-            running now. Boundaries may have moved.
+        {/*
+          THE BANNER SPEAKS TO CONTENT. PROVENANCE SITS BELOW IT AND DOES NOT
+          ALARM.
+
+          This was one warning driven by `staleParser` — a parser version
+          differing from the one running — and it said "boundaries may have
+          moved". "May" was carrying the whole sentence. The 0.4.0 -> 0.5.0
+          bump changed the eighths denominator and moved no boundary at all,
+          and this fired on 196 analysed scenes across two scripts. Acting on
+          it would have meant re-paying to receive identical text.
+
+          A warning that fires on every parser release is one nobody reads by
+          the third one, and by then it is also firing on the release where
+          boundaries really did move. So the alarm is now the fact that
+          actually means re-analyse: the scene text these describe has changed,
+          compared exactly rather than inferred.
+        */}
+        {a.describingChangedScenes > 0 ? (
+          <p className="summary__warn" data-testid="analysis-content-changed">
+            ⚠ {a.describingChangedScenes} of {a.scenesAnalysed} analyses describe a scene whose
+            text has since changed. Those scenes need re-analysing; the rest do not.
+          </p>
+        ) : null}
+        {a.olderParser ? (
+          <p className="summary__note" data-testid="analysis-older-parser">
+            Generated against parser {a.parserVersions.join(', ')}; {a.currentParserVersion} is
+            running now.
+            {a.describingChangedScenes === 0
+              ? ' No analysed scene\'s text changed, so nothing here needs re-running.'
+              : ''}
           </p>
         ) : null}
 

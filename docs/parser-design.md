@@ -1024,6 +1024,41 @@ changed although no validation did. An existing test caught it. The unreadable
 object is now *reported* to the handler, which answers at exactly the point the
 old `storage.get` sat.
 
+### CAN THIS FIXTURE CONTAIN THE ANSWER? ASK BEFORE THE ASSERTIONS, NOT AFTER
+
+The window-can-contain-the-answer check, applied to a fixture rather than to a
+batch size — and it caught its own author on the first run.
+
+The cast endpoint's bug was `where c.project_id`. Testing the fix means seeding
+a project and asserting the roster is the script's. **With one script in the
+project, "every character in the project" and "every character in this script"
+are the same set**, so every assertion passes against the broken code, for
+ever, while reporting that scope was covered.
+
+So the suites seed **two** scripts, and assert first that the two fixtures'
+rosters are disjoint:
+
+```ts
+expect(shared, 'these fixtures were chosen because their rosters are disjoint; '
+  + 'if that changed, this file is no longer testing scope').toEqual([]);
+```
+
+The first pair I reached for — `pdf-standard` and `pdf-shooting-script` — failed
+that guard immediately. The corpus reuses one anonymised cast across most
+fixtures, so those two share a roster entirely and would have made the whole
+file vacuous. Two others, measured rather than eyeballed, share no cue at all.
+
+**The generalisation: a fixture is an instrument, and an instrument that cannot
+distinguish the two hypotheses is not evidence about either.** The question is
+not "does this test pass" but "is there a version of the code under test where
+it fails". Ask it while choosing the fixture, because afterwards the suite is
+green and nothing prompts the question.
+
+Worth noting what made it cheap: the guard is one assertion at the top of the
+file, and it fails loudly with the reason rather than silently weakening. Same
+shape as the scroll test's `expect(scrolled).toBeGreaterThan(0)` — a line whose
+only job is to refuse to let the rest of the file mean nothing.
+
 ### A HARNESS WHOSE SETUP RUNS AFTER THE THING IT SETS UP HAS BEEN LYING BY COINCIDENCE
 
 Playwright starts `webServer` **before** `globalSetup`. So for as long as this
@@ -1177,6 +1212,105 @@ so was the test suite that passed while skipping.
   The genuine exception is a property of the rendered artifact rather than of
   the parse — a physical page count, for instance. Those get authored, and the
   fixture's notes have to say which kind of change is being made.
+
+### GREEN IS SCOPED TO WHAT THE SUITE ASSERTS, AND NOTHING SAID WHAT THAT SCOPE WAS
+
+`CORPUS GREEN` printed while the eighths denominator was wrong for the one real
+script in the building. The obvious question is why `corpus:mutate` — the tool
+built to find exactly this — did not report it. Three answers were possible and
+it is the first:
+
+**`LINES_PER_PAGE` was never in the mutation set. Not allowlisted, not passing —
+absent.** And not by oversight about one constant. Every mutation switch in the
+parser lives in `layout/`, `rules/`, `profile/` or `extract/`: sixteen declared
+ids plus one per boundary rule. **`scenes.ts` calls `isDisabled` zero times.**
+The harness covers *which lines are what, and where a scene starts*. Everything
+about *what a scene measures once found* — eighths, page ranges, offsets, scene
+kind, intercut ends — has no switch at all.
+
+**And the completeness check cannot see that, by construction.**
+`mutation-registry.test.ts` asserts the table and the switches in `src/` name
+the same set, in both directions, and it is a good check — it has already caught
+both kinds of drift. But it compares two lists that are each derived from the
+mutable mechanisms. **A file with no switches is in neither list, so the check
+passes with it missing.** A consistency check over the covered set cannot report
+the uncovered set; it will agree, forever, that the covered set is consistent.
+
+**What the missing mutation would have said, measured rather than assumed.** I
+ran it by hand — forced the derivation back to the constant and re-ran the
+corpus:
+
+```
+CORPUS GREEN
+```
+
+So it would have reported **UNGUARDED**, correctly, and gone on the allowlist as
+a debt with a reason. That is the tool working. It was simply never pointed
+here.
+
+**Then a second thing fell out of running it, and it is bigger.** Forcing a
+denominator that is wrong for every document produced:
+
+```
+pdf-realistic-density   pdf   10/10   1.000  1.000  1.000  1.000  -   FAIL
+...
+CORPUS GREEN
+```
+
+Exit code **0**, and `vitest` reported **59 passed**.
+
+A per-scene field mismatch prints `FAIL` in the row and **gates nothing**. The
+runner's exit reasons are threshold rows, `exactFailures` (fdx/fountain boundary
+F1) and `hardFailures`. `corpus.test.ts` asserts `parseError`, `hardFailures`,
+`boundary.f1` and `character.f1`. **`report.mismatches` is asserted nowhere** —
+and that is where every per-scene field comparison lands: `eighths`, `intExt`,
+`timeOfDay`, `location`, `displayNumber`, `printedPageStart`, `intercutWith`.
+
+So `CORPUS GREEN` is a true statement about **boundary F1, character F1 and hard
+assertions**, printed one line below a row saying FAIL, and read as a statement
+about the corpus. Nothing on the page says which it is.
+
+**This is the harness-cannot-observe-a-property family, turned on the corpus
+itself.** `app.inject()` could not see a response-before-commit race; a status
+code could not see a rendered failure; and here a suite reports green over a
+scope it never states. In each case the instrument was sound and the *claim
+made from it* was wider than the instrument.
+
+**The rule: a suite must say what its green covers.** If a check computes
+something it does not assert, that is worse than not computing it — the output
+appears in the report, gets read as coverage, and is not.
+
+#### What it would take to cover eighths properly — sized, not built
+
+1. **Make the mechanism mutable.** One `isDisabled('eighths:derived-page')` in
+   `scenes.ts`, one registry entry. ~10 lines, and `mutation-registry.test.ts`
+   then enforces both directions. It reports UNGUARDED on day one (measured
+   above), so it lands as an allowlist entry naming the fixture that closes it —
+   which is what the register is for.
+2. **Make field mismatches gate.** One assertion in `corpus.test.ts`, one exit
+   reason in the runner. ~6 lines. Safe to add now: with the real code the
+   corpus has no mismatches today. This is the item with the widest reach — it
+   covers seven fields, not just eighths.
+3. **Populate eighths on the two non-standard fixtures.** `pdf-orphaned-wraps`
+   (A4, 842.88pt at 17.25pt leading) and `pdf-shooting-script` (24pt leading)
+   are the only corpus documents where the derivation differs from 55, and
+   neither asserts eighths. Both are produced by our own renderer at geometry we
+   choose — `render-pdf-adversarial.ts` already emits the A4 case deliberately —
+   so the figures are determinable by construction rather than guessed, which is
+   the bar the runner's own comment sets. This is an `expected/` edit: owner
+   approval and a CHANGELOG entry.
+4. **Give the assertions resolution.** The eighths check has a ±1 tolerance, and
+   on scenes of 1–2 eighths that absorbs a 31% denominator error entirely. When
+   I forced 42 everywhere, only `pdf-realistic-density` failed — its scenes run
+   9, 5, 6, 3, 2, 6, 5, 6. `pdf-standard`'s run 2, 1, 1, 2. **A fixture with
+   short scenes cannot test this however carefully its expectation is written.**
+   So the A4 case needs scenes of four eighths or more, which the current
+   four-scene fixture does not have.
+
+Items 1 and 2 are an hour. Item 3 is an approval. **Item 4 is the actual work**
+— one new multi-page A4 fixture with scenes long enough to have power, its
+expectation, and the CHANGELOG line. Call it half a day, and note that item 2
+is worth doing on its own merits whatever happens to the rest.
 
 ### Persist the whole artefact, not the summary
 
@@ -1664,6 +1798,50 @@ same error as editing `expected/` to make a test pass, one level up — and it i
 why **never change a global tuning constant to accommodate a fixture; fix the
 fixture** is a standing rule.
 
+### STALENESS WAS TWO FACTS IN ONE FLAG, AND THE WRONG ONE WAS ALARMING
+
+`staleParser = parserVersions.some(v => v !== PARSER_VERSION)`, and it drove a
+banner reading *"Boundaries may have moved."* Two unrelated facts, folded:
+
+| | what it is | what it means |
+|---|---|---|
+| the scene's TEXT changed | content, from `input_hash` | re-analyse, and it costs money to ignore |
+| an older PARSER made it | provenance, from the version | nothing, on its own |
+
+**Only the second was being measured, and only the second was alarming.**
+
+The 0.4.0 → 0.5.0 bump changed the eighths denominator and moved no boundary at
+all — the re-parse preview matched 84/84 and 112/112 **by fingerprint**, which
+is `sha256(slug + body)`. Every analysis on both scripts flagged stale anyway.
+Acting on that banner would have meant re-paying for **196 scenes** to receive
+identical text.
+
+And the compounding cost is worse than the false alarm: **a warning that fires
+on every parser release is one nobody reads by the third one** — including the
+release where boundaries genuinely did move, which is the only time it was ever
+worth printing.
+
+This is MOOD_NONE in a new place. Two states worth telling apart, stored as one
+value, and the fold invisible because the single value is *true* in both.
+
+**The fix needed no schema change**, which is the part worth remembering: the
+content fact was already on the row. `scene_analyses.input_hash` is
+`sha256(scene body)`, written at analysis time, so comparing it against the
+current breakdown's body is an exact answer rather than a proxy for one. The
+flag was version-based because the version was the thing in front of whoever
+wrote it, not because the better fact was unavailable.
+
+Now: `describingChangedScenes` is a COUNT and drives the banner —
+*"3 of 84 analyses describe a scene whose text has since changed"* is a sentence
+somebody can act on and price. `olderParser` stays, quietly, answering "what
+made this" without claiming anything follows from it.
+
+**A third state is deliberately not folded in either.** An analysis whose key
+names no scene in the breakdown is ORPHANED, not outdated — re-analysing cannot
+fix it, and counting it here would inflate a number whose whole purpose is to
+say what re-analysis would cost. It is reported where it belongs, in the
+re-parse preview's `analysesLosingTheirScene`.
+
 ### A CONVENTION IS A THRESHOLD SOMEBODY ELSE CHOSE, AND IT STILL NEEDS DERIVING
 
 `LINES_PER_PAGE = 55` — the US Letter / Courier 12 convention, and a real one.
@@ -1717,7 +1895,40 @@ than a different arbitrary answer.
    the `corpus:mutate` finding arriving from the other direction: a mechanism
    whose change breaks nothing is a mechanism nothing is checking, and
    `test/lines-per-page.test.ts` exists because the corpus cannot do this job
-   yet.
+   yet. **Correction to an earlier draft of this entry:** those fifty-two files
+   do not record `null`, they OMIT the field, which is the runner's documented
+   policy — "populate ONLY where pagination is genuinely determinable from the
+   fixture; a hand-guessed eighths value is worse than no coverage". Omission
+   is a deliberate refusal to certify arithmetic nobody checked. The coverage
+   gap is real either way; the mechanism is a policy working as intended, not
+   sloppiness, and those need different fixes.
+
+### RECONSTRUCTING AN INPUT FROM A ROUNDED OUTPUT MEASURES THE ROUNDING
+
+The pre-change corpus probe predicted **two** fixtures would move. **Four** did.
+
+It recovered each scene's occupied line count by inverting the stored figure —
+`occupied = eighths / 8 * 55` — and re-divided by the derived page. But
+`eighths` is already `Math.round(occupied / 55 * 8)`, so the inversion returns a
+value quantised to 6.875-line steps, not the original. Re-rounding that through
+a different denominator lands on a different answer from re-rounding the true
+input, and the error is largest exactly where the numbers are small — which is
+most of the corpus.
+
+**An inverted output is not the input. It is the output with a story attached.**
+The probe was measuring its own rounding and reporting it as the parser's
+behaviour.
+
+It did not matter here: the gate the probe fed was "does any `expected/` file
+need editing", the answer was no by a different route — three files assert
+eighths and all three are 792pt/12pt — and running the real thing afterwards
+gave the true four. But the number in the report was wrong, and the reason it
+was wrong is structural rather than a slip.
+
+**So: when the real computation is available, run it. A reconstruction is for
+when it is not**, and it needs saying which one produced the figure. That is
+the same rule as every-number-comes-from-a-command, one level down — the
+command ran, and it computed the wrong quantity.
 
 **What the derivation refuses to do.** Both inputs are properties of the paper
 and the type, never of how much was written — the line the old comment drew,

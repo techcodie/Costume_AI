@@ -169,9 +169,50 @@ export interface ProductionSummary {
     parserVersions: string[];
     /** True when ANY analysis came from the fake provider. */
     fake: boolean;
-    /** The parser running now, against which the above are stale or not. */
+    /** The parser running now. */
     currentParserVersion: string;
-    staleParser: boolean;
+
+    /*
+     * ── STALENESS IS TWO FACTS, AND THEY WERE ONE FLAG ──
+     *
+     * `staleParser` was `parserVersions.some(v => v !== PARSER_VERSION)`, and
+     * it drove the banner. That collapses two unrelated things:
+     *
+     *   the scene this analysis describes has CHANGED   content
+     *   an older PARSER produced it                     provenance
+     *
+     * Only the first means re-analyse. The second means nothing on its own,
+     * and it was the one alarming.
+     *
+     * Measured: the 0.4.0 -> 0.5.0 bump changed the eighths denominator and
+     * moved no boundary at all — the re-parse preview matched 84/84 and
+     * 112/112 BY FINGERPRINT, which is `sha256(slug + body)`. Every analysis
+     * on both scripts flagged stale anyway, and acting on that flag would have
+     * meant re-paying for 196 scenes to receive identical text.
+     *
+     * A warning that fires on every parser release is a warning nobody reads
+     * by the third one — and by then it is also firing on the release where
+     * boundaries really did move. Same failure as MOOD_NONE: two states worth
+     * telling apart, folded into one value, and the fold is invisible.
+     */
+
+    /**
+     * CONTENT. Analyses whose scene text no longer matches what was analysed.
+     *
+     * `input_hash` is `sha256(scene body)`, recorded at analysis time, so this
+     * is an exact comparison rather than a proxy for one. THIS is what the
+     * banner speaks to: it means re-analyse, and it costs money to ignore.
+     */
+    describingChangedScenes: number;
+
+    /**
+     * PROVENANCE. An older parser produced some of these.
+     *
+     * Available, never alarming. It answers "what made this" — a real question
+     * three months later — and it is not on its own a reason to do anything.
+     */
+    olderParser: boolean;
+
     mixedPrompts: boolean;
   };
 }
@@ -321,7 +362,8 @@ export function summarise(input: {
       providers: [], promptVersions: [], parserVersions: [],
       fake: false,
       currentParserVersion: input.currentParserVersion,
-      staleParser: false,
+      describingChangedScenes: 0,
+      olderParser: false,
       mixedPrompts: false,
     },
   };

@@ -400,7 +400,8 @@ export interface MetadataSummary {
   currentPromptVersion: string;
   currentParserVersion: string | null;
   stalePrompt: boolean;
-  staleParser: boolean;
+  /** PROVENANCE: an older parser produced these. Not a reason to re-analyse. */
+  olderParser: boolean;
   /** A fake run must never be mistaken for a real one. */
   anyFake: boolean;
 }
@@ -557,7 +558,11 @@ export interface ProductionSummary {
   analysis: {
     scenesAnalysed: number; scenesTotal: number;
     providers: string[]; promptVersions: string[]; parserVersions: string[];
-    fake: boolean; currentParserVersion: string; staleParser: boolean; mixedPrompts: boolean;
+    fake: boolean; currentParserVersion: string; mixedPrompts: boolean;
+    /** CONTENT: analyses whose scene text has changed since. This is the alarm. */
+    describingChangedScenes: number;
+    /** PROVENANCE: an older parser produced some of these. Informational. */
+    olderParser: boolean;
   };
 }
 

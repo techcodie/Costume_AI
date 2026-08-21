@@ -8,9 +8,11 @@
  * page would drift, and the drift would show up as a summary and a contact
  * sheet disagreeing about a scene count.
  */
+import { createHash } from 'node:crypto';
+
 import { PARSER_VERSION } from '../reparse.js';
 import type { OrgTx } from '../org-context.js';
-import { loadBreakdown } from '../scene-dto.js';
+import { breakdownKeyOf, loadBreakdown } from '../scene-dto.js';
 import { deriveCostumes } from '../budget/costumes.js';
 import { standings, tierOf } from '../budget/tiers.js';
 import { currentRateCard, userBoundaries } from '../budget/service.js';
@@ -100,8 +102,41 @@ export async function summaryFor(
   ].sort();
   summary.analysis.fake = summary.analysis.providers.includes('fake');
   summary.analysis.mixedPrompts = summary.analysis.promptVersions.length > 1;
-  summary.analysis.staleParser = summary.analysis.parserVersions
+  /*
+   * PROVENANCE — informational. See the field comments in summary.ts for why
+   * this no longer drives a banner.
+   */
+  summary.analysis.olderParser = summary.analysis.parserVersions
     .some((v) => v !== PARSER_VERSION);
+
+  /*
+   * CONTENT — the fact that actually means re-analyse.
+   *
+   * `input_hash` is sha256 of the scene body as it was when analysed. Compare
+   * it against the body in the CURRENT breakdown, matched on the derived
+   * breakdown key, and a mismatch means the model described text that is no
+   * longer there.
+   *
+   * Read as its own query rather than joined into the group-by above: that one
+   * aggregates by (provider, prompt, parser) and this needs one row per
+   * analysis. Merging them would produce a count per group that nothing wants.
+   *
+   * An analysis whose key names no scene in the breakdown is NOT counted here.
+   * It has not been outdated, it has been ORPHANED — a different state, with a
+   * different remedy, and the re-parse preview is where it is reported.
+   */
+  const perAnalysis = await tx<{ breakdown_key: string; input_hash: string }[]>`
+    select breakdown_key, input_hash
+    from scene_analyses
+    where script_id = ${input.scriptId}::uuid and is_current`;
+  const bodyByKey = new Map(scenes.map((s) => [breakdownKeyOf(s), s.body]));
+  let changed = 0;
+  for (const row of perAnalysis) {
+    const body = bodyByKey.get(row.breakdown_key);
+    if (body === undefined) continue;
+    if (createHash('sha256').update(body).digest('hex') !== row.input_hash) changed += 1;
+  }
+  summary.analysis.describingChangedScenes = changed;
 
   return summary;
 }
