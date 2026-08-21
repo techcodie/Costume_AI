@@ -1098,6 +1098,52 @@ Generalising: **when a harness starts a dependent process and a setup hook in
 the same config, find out which runs first, because one of the two orderings is
 almost certainly wrong and neither will announce itself.**
 
+### AN ASSERTED SAFETY PROPERTY IS WORSE THAN NO GUARD AT ALL
+
+The re-parse response listed, under `notChecked`:
+
+> costume looks — keyed on the script, not on scene rows, so a re-parse does not
+> touch them
+
+**The property was never true.** A look keys on `costume_key`, a hash of scene
+row UUIDs, and the re-parse orphaned all 180 of them.
+
+This is the strongest form of the family in this document, and it is worth
+separating from its neighbours. A missing guard leaves a reader **cautious**. A
+stated one makes them **confident** — and this one was stated in the exact place
+a user goes to find out what is at risk, in a list whose entire purpose is to
+enumerate what the operation might damage. The sentence did not merely fail to
+protect the looks; it actively redirected attention away from them, and it did
+so in the response of the operation that destroyed them.
+
+Note the direction of the failure. Everything else here — `conflicts: 0`, a 200
+over a rendered error, `CORPUS GREEN` — was **true and narrow**, and the harm
+was in what a reader inferred. This was **false**, stated flatly, by us. It
+needs no interpretation to mislead.
+
+**So: every safety claim in a response needs a test that fails when the claim
+stops holding.** Not a comment, not a code review — a test, because the claim
+is a promise to a user and the only thing that keeps a promise is something
+that breaks when it is broken. Where no such test exists, the response must
+describe a LIMITATION ("nothing here compares X to Y") rather than assert a
+property, because a limitation is falsifiable by reading it and a property is
+not.
+
+**The audit that follows from this, run on the same response.** Two claims
+remained:
+
+- `checked.operations` — "every entry in the log was replayed; conflicts lists
+  any that could not be." Covered at unit level by `breakdown.test.ts`, which
+  exercises `applyOperations` directly, but **not held end to end** across an
+  HTTP re-parse.
+- `breakdownKeyOf`'s comment — "all three are derived and survive a re-parse."
+  True since 0021 for `p:`, and `m:` / `a:` had no end-to-end assertion either.
+
+Neither was false. Both were unheld at the level the claim is made, which is
+how the false one got there: the file had a habit of asserting properties it
+tested somewhere else, or not at all, and the difference between those two is
+invisible in the sentence.
+
 ### A 200 IS NOT EVIDENCE THE THING WORKS. THE ONLY EVIDENCE IS THE CONTENT.
 
 **"It's up" must mean a known value appeared on the page. Not that the page
@@ -1279,6 +1325,58 @@ made from it* was wider than the instrument.
 **The rule: a suite must say what its green covers.** If a check computes
 something it does not assert, that is worse than not computing it — the output
 appears in the report, gets read as coverage, and is not.
+
+#### WHEN A FIX NAMES A CLASS OF DEFECT, SWEEP FOR THE CLASS IN THE SAME COMMIT
+
+Migration 0021 corrected a key that was a row id in disguise, and **named the
+shape precisely in its own comment** — "THE KEY WAS A ROW ID WEARING A DERIVED
+KEY'S NAME". It fixed `scene_analyses`. It did not look at the table beside it.
+
+`costume_looks.costume_key` was `c:CHARACTER:<hash of the scenes covered>`,
+where the scenes covered were row UUIDs. The next re-parse orphaned every look
+on both scripts — 110 and 70, intersection zero — taking **8,979 extracted
+garment items and $0.4408 of provider spend** with it, unrecoverably.
+
+**Naming a class and fixing one member of it is the most expensive way to be
+right.** The comment made the shape searchable and nobody searched, and the
+next reader is entitled to assume a documented defect was hunted rather than
+merely described.
+
+So: **the sweep is part of the fix, not follow-up work.** A commit that says
+"this kind of thing is wrong" and repairs one instance has shipped a document,
+not a repair.
+
+##### The sweep, run
+
+Every derived key, cache key, fingerprint and identity string, and whether a
+row id reaches it:
+
+| identity | derived from | verdict |
+|---|---|---|
+| `scenes.fingerprint` | `sha256(slug + body)` | content |
+| `scenes.slug_fingerprint` | `sha256(slug)` | content |
+| `scene_analyses.breakdown_key` | `p:<fingerprint>` | content — fixed by 0021 |
+| `scene_analyses.input_hash` | `sha256(scene body)` | content |
+| `breakdown_operations.body.at` | fingerprint + slugFingerprint + occurrence | content — why the log survives |
+| `mergedId` → `m:<hash>` | hash of constituent **fingerprints** | content |
+| **`costume_looks.costume_key`** | hash of scene **ROW UUIDS** | **CONTAMINATED — fixed** |
+| **`costume_images.costume_key`** | the same function | **CONTAMINATED — same fix, 2 rows orphaned** |
+| `costume_looks.scene_keys` | scene row uuids, stored | stale by design; **read by nothing** |
+| `scripts.storage_key`, `costume_images.storage_key` | object paths | not identity |
+| `idempotency_keys.key` / `request_hash` | per-request | correctly request-scoped |
+| `element_categories.key` | static vocabulary | fine |
+| `scenes.order_key`, `boundary_rule_id` | ordering, rule name | not identity |
+
+Two findings beyond the one already fixed:
+
+- **`costume_images` was the second member of the class**, and it is fixed by
+  the same change because it calls the same function — which is luck, not
+  design. Its two existing rows are orphaned exactly as the looks were.
+- **`costume_looks.scene_keys` persists row uuids as data.** It is written on
+  every run, mapped into `StoredLook.sceneKeys`, and **read by nothing** — the
+  same shape `character_aliases` had before the Cast page existed. Harmless
+  today, and it is a loaded gun for whoever reads it first: after any re-parse
+  those uuids resolve to nothing.
 
 #### A CONSISTENCY CHECK OVER THE COVERED SET CANNOT DESCRIBE THE UNCOVERED SET
 
@@ -1927,6 +2025,37 @@ Give each fact its own signal:
 than an observation — `stale`, `invalid`, `unstable`, `dirty` — is a candidate,
 because a conclusion is what you get by collapsing an observation with a reason
 for caring about it. `unstable` on a costume is the next one to check.
+
+#### THE PREDICTION, TESTED — AND MOSTLY WRONG
+
+That paragraph was written as a prediction with a named target, so it got
+checked rather than filed. **Both named candidates were already in the right
+shape**, which is the more useful result:
+
+- **`unstable` is not a boolean.** It is `{ draws, refusedDraws } | null` —
+  "refused 1 of 3", the observation, with the conclusion left to the reader.
+- **`contingent` is a boolean, and its evidence sits beside it**: `support` and
+  `draws`, documented as *"'named in 2 of 5' is something a director can act on,
+  where a bare 'conditional' flag is a verdict they have to take on trust."*
+  It is also derived from the item text rather than asked of the model, so it
+  means the same thing on every row.
+
+The heuristic — *look at conclusion-named booleans* — found one real hit, and
+not by its name:
+
+- **`stalePrompt`**, the direct sibling of `staleParser`, in the same object,
+  fixed one commit earlier and **left behind**. Renamed `olderPrompt`.
+
+Two things worth keeping. First, **the codebase had already internalised the
+rule in the costume path** — evidence beside conclusion, twice, before anyone
+wrote it down here. A prediction that a codebase is wrong is worth testing
+precisely because it is often wrong.
+
+Second, and less comfortable: the one real hit was **an instance of the class
+in the very commit that named the class**. The §4 rule about sweeping for a
+class in the same commit was written and then not applied to the change it was
+written about. That is not an argument against the rule. It is the strongest
+available argument for it.
 
 ### STALENESS WAS TWO FACTS IN ONE FLAG, AND THE WRONG ONE WAS ALARMING
 

@@ -406,7 +406,8 @@ export interface MetadataSummary {
   parserVersions: string[];
   currentPromptVersion: string;
   currentParserVersion: string | null;
-  stalePrompt: boolean;
+  /** PROVENANCE: an older prompt produced these. Not a verdict. */
+  olderPrompt: boolean;
   /** PROVENANCE: an older parser produced these. Not a reason to re-analyse. */
   olderParser: boolean;
   /** A fake run must never be mistaken for a real one. */

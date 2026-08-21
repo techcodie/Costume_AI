@@ -862,6 +862,23 @@ html, body {
   box-shadow: 0 18px 40px -18px rgba(60, 44, 24, .55);
   cursor: default; text-align: left;
 }
+/*
+  THE SAME RENDERER, SHOWN INLINE RATHER THAN ON HOVER.
+
+  `.ql` is a tooltip: absolutely positioned, `display: none` until its parent
+  is hovered. The costume workspace needs the identical scene rendering as a
+  block on the page, and writing a second renderer for it is how two views of
+  one scene start disagreeing about what a scene says.
+
+  So the container un-tooltips it. Only positioning and visibility are
+  overridden — every rule about how a slugline, a cue or an action line looks
+  is inherited, which is the entire point of reusing it.
+*/
+.ql-inline .ql {
+  position: static; transform: none; display: flex;
+  width: auto; max-width: 46rem; max-height: none;
+  box-shadow: none; z-index: auto;
+}
 .scene-card:hover > .ql,
 .scene-card:focus-within > .ql,
 .scene-card:focus > .ql { display: flex; }

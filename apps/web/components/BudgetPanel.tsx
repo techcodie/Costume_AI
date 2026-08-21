@@ -216,9 +216,20 @@ function PlacesCell(
   );
 }
 
+/** Weakest evidence first: nothing asserted the change, so trust it least. */
+const EVIDENCE_RANK: Record<string, number> = {
+  'costume.continuity.v1': 0,
+  'costume.split.time_break.v1': 1,
+  'costume.split.wardrobe_line.v1': 2,
+  'costume.split.user.v1': 3,
+};
+
 export function BudgetPanel({
+  onOpen,
   data, onEnterRates, onSplit, onJoin, busy, quote, onRunLooks, onDismissQuote,
 }: {
+  /** Open one costume's workspace. Its id, which changes if the span changes. */
+  onOpen: (costumeId: string) => void;
   data: BudgetResponse;
   onEnterRates: () => void;
   /** Emits costume_split at a chosen scene. */
@@ -304,6 +315,25 @@ export function BudgetPanel({
   }
 
   const budget = data.budget;
+
+  /*
+   * See the note above the table. Sorted on a COPY: `budget.costumes` is the
+   * derivation's order and other panels read it.
+   */
+  const orderedByEvidence = useMemo(() => {
+    const startedBy = new Map(data.costumes.map((v) => [v.id, v.startedBy]));
+    const placesOf = new Map(data.costumes.map((v) => [v.id, v.premises?.names.length ?? 0]));
+    return [...budget.costumes].sort((a, b) => {
+      const ra = EVIDENCE_RANK[startedBy.get(a.costumeId) ?? ''] ?? 9;
+      const rb = EVIDENCE_RANK[startedBy.get(b.costumeId) ?? ''] ?? 9;
+      if (ra !== rb) return ra - rb;
+      const pa = placesOf.get(a.costumeId) ?? 0;
+      const pb = placesOf.get(b.costumeId) ?? 0;
+      if (pa !== pb) return pb - pa;
+      return b.sceneCount - a.sceneCount;
+    });
+  }, [budget.costumes, data.costumes]);
+
   const currency = budget.currency;
   const slices = byCategory(budget);
   /*
@@ -554,6 +584,23 @@ export function BudgetPanel({
         character changes; join two that are really one look. Both are recorded
         in the edit log and survive a re-parse.
       </p>
+      {/*
+        ORDERED BY EVIDENCE, NOT BY SIZE, AND ORDERING IS NOT A THRESHOLD.
+
+        A span is derived and the dominant error is over-merging. The spans
+        least likely to be right are the ones nothing asserted — started by
+        continuity, meaning the character simply appeared and nothing said they
+        changed — and among those, the ones covering the most places.
+
+        Sorting puts "no wardrobe evidence, eleven places" where an eye lands
+        first, without the tool claiming a verdict it cannot derive. A badge
+        would need a cutoff and §9 says thresholds are derived, never chosen;
+        the measured distribution has no break to derive one from. An order has
+        no cutoff in it at all.
+
+        Ties fall back to the derivation's own order, so the sort is total and
+        the table does not reshuffle between renders.
+      */}
       <table className="budget__table" data-testid="budget-table">
         <thead>
           <tr>
@@ -573,7 +620,7 @@ export function BudgetPanel({
           </tr>
         </thead>
         <tbody>
-          {budget.costumes.map((c) => {
+          {orderedByEvidence.map((c) => {
             const isOpen = open === c.costumeId;
             const view = data.costumes.find((v) => v.id === c.costumeId);
             return (
@@ -628,6 +675,15 @@ export function BudgetPanel({
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{approx(c.total, currency)}</td>
                   <td className="budget__controls">
+                    {/* Per row, not a picker elsewhere on the page. */}
+                    <button
+                      type="button"
+                      className="scene-card__action"
+                      data-testid="budget-open"
+                      onClick={() => onOpen(c.costumeId)}
+                    >
+                      open
+                    </button>
                     {/* The answer to "why that number" is one click, always. */}
                     <button
                       type="button"

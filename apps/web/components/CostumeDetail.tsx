@@ -1,0 +1,345 @@
+/**
+ * ONE COSTUME, WITH EVERYTHING THAT BEARS ON IT.
+ *
+ * Replaces a global picker at the bottom of the page that was disconnected
+ * from the table above it: you chose a costume in one control to see images
+ * for a costume you had been reading about in another. A button per row is
+ * plainly better, and both would have been worse than either.
+ *
+ * ── WHAT IS SHOWN BY DEFAULT, AND WHY NOT ALL OF IT ──
+ *
+ * The largest span on the current script is seventeen scenes and **24,127
+ * characters — about 4,825 words, roughly twenty printed pages.** Rendering
+ * that is a wall nobody reads, and a wall is how a screen full of real
+ * information becomes a screen people scroll past.
+ *
+ * So: the FIRST scene in full, the rest as a list. The obvious framing for
+ * that is "the scene where the costume is established" — and the data says
+ * that framing is only true for four costumes in fifty-six. Measured
+ * `startedBy` across the script:
+ *
+ *     costume.continuity.v1        27   the character simply appears here
+ *     costume.split.time_break.v1  23   a day broke; a change is ASSUMED
+ *     costume.split.wardrobe_line.v1 4  the script SAYS they change
+ *     costume.split.user.v1         2   somebody split it here
+ *
+ * For fifty-two of fifty-six, the first scene establishes nothing about
+ * wardrobe. So the first scene is shown WITH THE REASON THE SPAN STARTS
+ * THERE, which is the fact a costume director actually needs: it tells them
+ * whether to trust the boundary, and it is the same question the split
+ * control exists to answer.
+ *
+ * ── AND THE LIST CARRIES EIGHTHS ──
+ *
+ * Not decoration. In that seventeen-scene span the longest scene is 46/8 —
+ * nearly three times any other — and it is scene sixteen of seventeen, not the
+ * first. Length is the cheapest available proxy for "there is probably
+ * wardrobe description in here", so the number goes in the list and the
+ * outlier stands out on its own. No flag, no badge: §9, and a highlight
+ * threshold would be a number somebody picked.
+ */
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+
+import { SceneQuickLook } from './SceneQuickLook';
+import { GarmentImagePanel, type GarmentImage } from './GarmentImages';
+import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
+
+/**
+ * WHY THIS SPAN STARTS HERE — the rule that made it, in words.
+ *
+ * The strength ordering is the parser's, not a judgement added here:
+ * a wardrobe line is the writer saying so, a time break is an inference from
+ * a DAY/NIGHT flip, and continuity is the absence of any evidence at all.
+ */
+const STARTED_BY: Record<string, { label: string; evidence: string }> = {
+  'costume.split.wardrobe_line.v1': {
+    label: 'The script says the costume changes here',
+    evidence: 'strong',
+  },
+  'costume.split.time_break.v1': {
+    label: 'A new day starts here, so a change is assumed',
+    evidence: 'inferred',
+  },
+  'costume.continuity.v1': {
+    label: 'The first scene this character appears in',
+    evidence: 'none',
+  },
+  'costume.split.user.v1': {
+    label: 'You split the span here',
+    evidence: 'yours',
+  },
+};
+
+function eighths(total: number | null): string {
+  if (total === null) return '—';
+  const pages = Math.floor(total / 8);
+  const rest = total % 8;
+  if (pages === 0) return `${rest}/8`;
+  return rest === 0 ? `${pages}` : `${pages} ${rest}/8`;
+}
+
+export function CostumeDetail({
+  costume, budget, scriptId, onBack, onSplit, onJoin, busy,
+}: {
+  costume: CostumeView;
+  budget: BudgetResponse;
+  scriptId: string;
+  onBack: () => void;
+  onSplit: (costume: CostumeView, sceneKey: string) => void;
+  onJoin: (costume: CostumeView) => void;
+  busy: boolean;
+}): React.ReactElement {
+  const [scenes, setScenes] = useState<Scene[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [images, setImages] = useState<GarmentImage[] | null>(null);
+
+  /*
+   * The scene BODIES, which the budget response does not carry — it holds
+   * slugs, enough to label a split control, and a costume workspace needs the
+   * text. One fetch for the script, filtered here: the span is a handful of
+   * scenes and a per-scene request would be a dozen round trips for a page.
+   */
+  useEffect(() => {
+    let live = true;
+    void fetch(`/api/scripts/${scriptId}/scenes?limit=500`)
+      .then((r) => (r.ok ? r.json() as Promise<{ scenes: Scene[] }> : Promise.reject(new Error())))
+      .then((body) => { if (live) { setScenes(body.scenes ?? []); setFailed(false); } })
+      // A failed read is not an empty span. Same rule as everywhere else here.
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [scriptId]);
+
+  /*
+   * EXISTING references, so the panel does not offer to generate one that has
+   * already been paid for. Null means the read FAILED and is reported as such
+   * by the panel — an empty list would invite a duplicate charge.
+   */
+  useEffect(() => {
+    let live = true;
+    void fetch(`/api/scripts/${scriptId}/images`)
+      .then((r) => (r.ok ? r.json() as Promise<{ images: GarmentImage[] }> : Promise.reject(new Error())))
+      .then((body) => { if (live) setImages(body.images ?? []); })
+      .catch(() => { if (live) setImages(null); });
+    return () => { live = false; };
+  }, [scriptId]);
+
+  const span = useMemo(() => {
+    if (scenes === null) return null;
+    const byKey = new Map(scenes.map((s) => [s.id, s]));
+    return costume.sceneKeys.map((k) => byKey.get(k)).filter((s): s is Scene => s !== undefined);
+  }, [scenes, costume.sceneKeys]);
+
+  /*
+   * CANNOT ESTIMATE is its own shape, not a zero. Narrowed on `status`
+   * because `kind: 'estimate'` covers both — the union carries the refusal
+   * under the same kind, which is what stops a caller reading a missing rate
+   * card as a wardrobe that costs nothing.
+   */
+  const priced = budget.budget.kind === 'estimate' && budget.budget.status === 'ok'
+    ? budget.budget
+    : null;
+  const estimate = priced?.costumes.find((c) => c.costumeId === costume.id) ?? null;
+  const currency = priced?.currency ?? 'INR';
+  const started = STARTED_BY[costume.startedBy] ?? {
+    label: costume.startedBy, evidence: 'unknown',
+  };
+  const first = span?.[0] ?? null;
+  const rest = span?.slice(1) ?? [];
+
+  return (
+    <section className="panel" data-testid="costume-detail">
+      <button type="button" className="button button--sm" data-testid="costume-back" onClick={onBack}>
+        ← every costume
+      </button>
+
+      <div className="panel__eyebrow">COSTUME</div>
+      <h2 className="panel__headline">
+        {costume.character}
+        <em> · {costume.sceneCount} scene{costume.sceneCount === 1 ? '' : 's'}</em>
+      </h2>
+
+      {/*
+        THE BOUNDARY'S EVIDENCE, FIRST AND IN WORDS.
+
+        A span is derived and the dominant error is over-merging, so the most
+        useful thing this page can say is how it was decided. `evidence: none`
+        beside eleven places is the shape the split control exists for — and it
+        says that without the tool claiming a verdict it cannot derive.
+      */}
+      <p className="panel__detail" data-testid="costume-started-by" data-evidence={started.evidence}>
+        <b>{started.label}.</b>{' '}
+        {started.evidence === 'none'
+          ? 'Nothing in the script says the costume changes here — this is where continuity '
+            + 'started, not where a change was described.'
+          : started.evidence === 'inferred'
+            ? 'A costume survives a location change; it does not survive a night’s sleep. '
+              + 'That is an inference, not a description.'
+            : ''}
+      </p>
+
+      <dl className="summary__grid">
+        <div className="summary__figure">
+          <dt>Places</dt>
+          <dd data-testid="detail-places">
+            {costume.premises.couldCollapseTo < costume.premises.names.length
+              ? `${costume.premises.couldCollapseTo}–${costume.premises.names.length}`
+              : costume.premises.names.length}
+          </dd>
+          <dd className="summary__note">{costume.premises.names.join(' · ') || 'none recorded'}</dd>
+        </div>
+        <div className="summary__figure">
+          <dt>Garments</dt>
+          <dd data-testid="detail-garments">{costume.garments.length}</dd>
+          <dd className="summary__note">
+            {costume.garments.length === 0
+              ? 'No look has been extracted for this costume.'
+              : 'From the script, by the model. Layers below.'}
+          </dd>
+        </div>
+        {estimate === null ? null : (
+          <div className="summary__figure">
+            <dt>Estimate</dt>
+            <dd data-testid="detail-total">
+              {new Intl.NumberFormat('en-IN', {
+                style: 'currency', currency, maximumFractionDigits: 0,
+              }).format(estimate.total / 100)}
+            </dd>
+            <dd className="summary__note">{estimate.tier} tier</dd>
+          </div>
+        )}
+      </dl>
+
+      {/* THE ARITHMETIC, not just the number. Same rule as the budget table. */}
+      {estimate === null ? null : (
+        <table className="budget__table" data-testid="detail-lines">
+          <tbody>
+            {estimate.lines.map((line) => (
+              <tr key={line.label}>
+                <td>{line.label}</td>
+                <td>{line.units} ×</td>
+                <td className="is-num">
+                  {new Intl.NumberFormat('en-IN', {
+                    style: 'currency', currency, maximumFractionDigits: 0,
+                  }).format(line.rate / 100)}
+                </td>
+                <td className="is-num">
+                  {new Intl.NumberFormat('en-IN', {
+                    style: 'currency', currency, maximumFractionDigits: 0,
+                  }).format(line.amount / 100)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <div className="costume-detail__controls">
+        <button
+          type="button" className="button button--sm" data-testid="detail-join"
+          disabled={busy || costume.joinableWith === null}
+          onClick={() => onJoin(costume)}
+          title={costume.joinableWith === null
+            ? 'Nothing adjacent to join to — a join is only meaningful between neighbouring spans.'
+            : 'Join this to the previous costume for the same character.'}
+        >
+          Join to previous
+        </button>
+      </div>
+
+      {/* ── GARMENTS, WITH LAYERS AND THE SUPPORT BEHIND EACH ── */}
+      {costume.garments.length > 0 ? (
+        <ul className="budget__garments" data-testid="detail-garment-list">
+          {costume.garments.map((g) => (
+            <li key={`${g.item}-${g.layer ?? ''}`} data-testid="detail-garment">
+              <b>{g.item}</b>
+              {g.layer !== undefined && g.layer !== 'unspecified' ? (
+                <span className="history__ref"> · {g.layer}</span>
+              ) : null}
+              {g.contingent === true ? (
+                <span className="summary__review"> · conditional</span>
+              ) : null}
+              {/* The evidence beside the conclusion — "named in 2 of 5" is
+                  actionable where a bare flag is a verdict taken on trust. */}
+              {g.support != null && g.draws != null ? (
+                <span className="history__ref" data-testid="detail-support">
+                  {' '}· named in {g.support} of {g.draws} draws
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {/* Per-garment reference images, with the provenance caption. */}
+      {costume.garments.length > 0 ? (
+        <GarmentImagePanel
+          scriptId={scriptId}
+          costumeKey={costume.id}
+          items={costume.garments.map((g) => ({
+            item: g.item,
+            ...(g.layer === undefined ? {} : { layer: g.layer }),
+          }))}
+          initial={(images ?? []).filter((i) => i.costumeKey === costume.id)}
+        />
+      ) : null}
+
+      {/* ── THE SCENES ── */}
+      {failed ? (
+        <p className="panel__detail panel__detail--warn" data-testid="detail-scenes-failed">
+          The scene text could not be loaded. Nothing here is cached or invented.
+        </p>
+      ) : span === null ? (
+        <p className="panel__detail">Loading the scenes…</p>
+      ) : (
+        <>
+          {first === null ? null : (
+            <div className="ql-inline" data-testid="detail-first-scene">
+              <h3>Where the span starts</h3>
+              {/* The quick-look renderer, reused rather than reimplemented:
+                  two renderings of one scene is two views that can disagree
+                  about what the script says. `.ql-inline` un-tooltips it. */}
+              <SceneQuickLook scene={first} />
+            </div>
+          )}
+          {rest.length === 0 ? null : (
+            <>
+              <h3>
+                The other {rest.length} scene{rest.length === 1 ? '' : 's'}
+              </h3>
+              <table className="budget__table" data-testid="detail-scene-list">
+                <thead>
+                  <tr><th>Scene</th><th>Where</th><th className="is-num">Length</th><th /></tr>
+                </thead>
+                <tbody>
+                  {rest.map((s) => (
+                    <tr key={s.id} data-testid="detail-scene-row">
+                      <td>{s.displayNumber ?? `#${s.index + 1}`} {s.slug}</td>
+                      <td>{s.locationParts?.[0] ?? '—'}</td>
+                      {/* The outlier stands out because the number is here,
+                          not because anything flagged it. */}
+                      <td className="is-num" data-testid="detail-scene-eighths">
+                        {eighths(s.eighths)}
+                      </td>
+                      <td>
+                        <button
+                          type="button" className="scene-card__action"
+                          data-testid="detail-split-at" disabled={busy}
+                          onClick={() => onSplit(costume, s.id)}
+                          title="Start a new costume at this scene."
+                        >
+                          split here
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

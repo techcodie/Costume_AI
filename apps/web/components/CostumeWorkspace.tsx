@@ -51,7 +51,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BudgetPanel } from './BudgetPanel';
 import { RateCardForm } from './RateCardForm';
 import { SpendMeter } from './SpendMeter';
-import { GarmentImageGallery } from './GarmentImageGallery';
+import { CostumeDetail } from './CostumeDetail';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
@@ -69,6 +69,16 @@ export function CostumeWorkspace({ scriptId }: {
   const [lookQuote, setLookQuote] = useState<
     { keys: string[]; estimate: LookEstimate } | null
   >(null);
+  /**
+   * WHICH COSTUME IS OPEN, or null for the table.
+   *
+   * State rather than a route. A costume's id is a hash of the scenes it
+   * covers, so splitting a span CHANGES it — a URL naming one is a link that
+   * breaks the moment somebody does the thing this page is for. Falling back
+   * to the table when the id no longer resolves is the honest behaviour, and
+   * it is what this gets for free.
+   */
+  const [openCostume, setOpenCostume] = useState<string | null>(null);
 
   /**
    * A FAILED FETCH IS NOT A FINDING ABOUT THE RATE CARD.
@@ -233,8 +243,37 @@ export function CostumeWorkspace({ scriptId }: {
         </section>
       ) : null}
 
-      {budgetState === 'loaded' && budget !== null ? (
+      {/*
+        ONE COSTUME AT A TIME, REACHED FROM ITS OWN ROW.
+        The global picker that used to sit at the bottom of this page is gone
+        rather than kept alongside: two controls choosing the same thing is how
+        a reader ends up looking at images for a costume they were not reading
+        about.
+      */}
+      {budgetState === 'loaded' && budget !== null && openCostume !== null
+        && scriptId !== null
+        && budget.costumes.some((c) => c.id === openCostume) ? (
+          <CostumeDetail
+            costume={budget.costumes.find((c) => c.id === openCostume) as never}
+            budget={budget}
+            scriptId={scriptId}
+            busy={busy}
+            onBack={() => setOpenCostume(null)}
+            onSplit={(costume, sceneKey) => {
+              void costumeBoundary('costume_split', costume.character, sceneKey);
+            }}
+            onJoin={(costume) => {
+              const first = costume.sceneKeys[0];
+              if (first !== undefined) {
+                void costumeBoundary('costume_join', costume.character, first);
+              }
+            }}
+          />
+        ) : null}
+
+      {budgetState === 'loaded' && budget !== null && openCostume === null ? (
         <BudgetPanel
+          onOpen={(id) => setOpenCostume(id)}
           data={budget}
           busy={busy}
           onEnterRates={() => setRatesOpen(true)}
@@ -255,14 +294,7 @@ export function CostumeWorkspace({ scriptId }: {
         />
       ) : null}
 
-      {/*
-        GARMENT REFERENCES. Per garment, and the caption states the boundary —
-        an image cannot decline to assert, so what the script gave and what the
-        renderer chose are named separately. See GarmentImages.tsx.
-      */}
-      {budgetState === 'loaded' && budget !== null ? (
-        <GarmentImageGallery scriptId={scriptId} budget={budget} />
-      ) : null}
+
 
       {ratesOpen ? (
         <RateCardForm
