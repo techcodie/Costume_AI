@@ -62,7 +62,7 @@
 import { createHash } from 'node:crypto';
 
 import type { BreakdownScene } from '../breakdown/types.js';
-import type { SceneDto } from '../scene-dto.js';
+import { breakdownKeyOf, type SceneDto } from '../scene-dto.js';
 
 export const COSTUME_RULES = [
   'costume.split.wardrobe_line.v1',
@@ -313,11 +313,46 @@ export function deriveCostumes(
    * covers six. Doing it here is what makes the key a function of the whole
    * extent rather than of the moment the span happened to start.
    */
-  for (const costume of out) costume.id = costumeKey(costume.character, costume.sceneKeys);
+  /*
+   * HASHED OVER THE DERIVED KEYS, NOT OVER `sceneKeys`.
+   *
+   * `sceneKeys` holds scene ROW UUIDS, because that is what the UI needs to
+   * look a scene up. A row uuid does not survive a re-parse — the rows are
+   * replaced — so hashing them made every costume's identity change whenever
+   * the script was re-parsed, and every stored look stopped matching anything.
+   *
+   * This is migration 0021's bug in the table 0021 did not touch. Its own
+   * comment names the failure exactly: "THE KEY WAS A ROW ID WEARING A DERIVED
+   * KEY'S NAME." 0021 moved `scene_analyses` off row uuids onto
+   * `p:<fingerprint>` and `costume_looks` kept hashing the uuids, one level
+   * down where nothing looked.
+   *
+   * Measured on the dev database after one re-parse: 110 current looks for one
+   * script, 56 derived costumes, and an intersection of ZERO. 8,979 extracted
+   * garment items across two scripts, $0.4408 of provider spend, unreachable —
+   * and not recoverable, because the old scene rows are gone and nothing
+   * persisted the old-uuid-to-new mapping.
+   */
+  const derivedKey = new Map(scenes.map((s) => [s.id, breakdownKeyOf(s)]));
+  for (const costume of out) {
+    costume.id = costumeKey(
+      costume.character,
+      costume.sceneKeys.map((k) => derivedKey.get(k) ?? k),
+    );
+  }
   return out;
 }
 
-/** `c:CHARACTER:<hash of the scenes covered>`. Stable, and extent-sensitive. */
+/**
+ * `c:CHARACTER:<hash of the scenes covered>`. Stable, and extent-sensitive.
+ *
+ * THE ARGUMENT MUST BE DERIVED KEYS — `p:<fingerprint>`, `m:<hash>`, `a:<seq>`
+ * — never scene row uuids. Extent-sensitive is the point: a span that grows
+ * from three scenes to six is a different costume and gets a different key, so
+ * a look describing the shorter one correctly stops matching. A span whose
+ * scenes are unchanged must keep its key through a re-parse, and hashing row
+ * ids broke exactly that.
+ */
 export function costumeKey(character: string, sceneKeys: readonly string[]): string {
   const digest = createHash('sha256').update(sceneKeys.join('|')).digest('hex').slice(0, 12);
   return `c:${character}:${digest}`;

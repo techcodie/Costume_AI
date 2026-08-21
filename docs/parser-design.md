@@ -1887,6 +1887,47 @@ same error as editing `expected/` to make a test pass, one level up — and it i
 why **never change a global tuning constant to accommodate a fixture; fix the
 fixture** is a standing rule.
 
+### ONE SIGNAL, TWO FACTS — THE THIRD IN A WEEK, SO IT IS A PATTERN NOW
+
+Three separate mechanisms, found in seven days, all the same shape:
+
+| signal | fact A | fact B | which one was driving |
+|---|---|---|---|
+| `mood_tag` null | the model DECLINED a mood | nothing has been analysed | the wrong one, until 0008 split them |
+| `staleParser` | the scene's TEXT changed | an older PARSER made it | provenance, alarming as if content |
+| the parser-version hash | the parser BEHAVES differently | the corpus GAINED a fixture | behaviour, and the remedy was version-bump |
+
+The third one nearly did real damage. The hash was taken over
+`readdirSync(SCRIPTS)`, so adding `pdf-a4-long-scenes` moved it — and the
+failure message, correctly written for the only cause it knew about, said to
+bump `PARSER_VERSION`. That version drives every stored analysis's staleness
+check. Following the instruction would have marked **196 analysed scenes stale
+for a corpus addition** — one commit after fixing exactly that class of false
+staleness in `staleParser`.
+
+**What makes this family hard to see: both facts are TRUE.** The hash really
+did change. The parser version really was older. `mood_tag` really was null.
+Nothing is wrong at the point of measurement, so nothing looks wrong — the
+error is entirely in what the reader is entitled to conclude, and the reader is
+usually a `if (flag)` a hundred lines away.
+
+**And the fix is always the same, and it is never a better message.** Twice now
+the first instinct was to describe the ambiguity more carefully — a comment
+naming the third case, a warning that says "may have". That leaves one value
+doing two jobs and adds a sentence somebody has to read at the right moment.
+Give each fact its own signal:
+
+- `mood_declined` beside `mood_tag`, in 0008.
+- `describingChangedScenes` beside `olderParser`.
+- `parser-baseline.json` holding the set, asserted separately from the hash
+  over it — so adding a fixture fails a check that says *edit the baseline*,
+  and can no longer reach the one that says *bump the version*.
+
+**Where to look for the fourth.** Any boolean whose name is a conclusion rather
+than an observation — `stale`, `invalid`, `unstable`, `dirty` — is a candidate,
+because a conclusion is what you get by collapsing an observation with a reason
+for caring about it. `unstable` on a costume is the next one to check.
+
 ### STALENESS WAS TWO FACTS IN ONE FLAG, AND THE WRONG ONE WAS ALARMING
 
 `staleParser = parserVersions.some(v => v !== PARSER_VERSION)`, and it drove a

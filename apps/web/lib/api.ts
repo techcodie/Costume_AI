@@ -256,6 +256,13 @@ export interface CostumeView {
   id: string; character: string; sceneKeys: string[]; sceneCount: number;
   /** Enough to label a split control without a second request. */
   scenes: { key: string; displayNumber: string | null; slug: string }[];
+  /**
+   * WHERE it is worn. Premises — what a production secures — not setups.
+   *
+   * `couldCollapseTo` is the floor if every suspected alias inside the span is
+   * one place; equal to `names.length` when nothing here is in dispute.
+   */
+  premises: { names: string[]; couldCollapseTo: number };
   /** The previous costume for the same character, when there is one. */
   joinableWith: string | null;
   startedBy: string; source: 'derived' | 'user';

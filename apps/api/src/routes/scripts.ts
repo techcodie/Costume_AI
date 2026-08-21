@@ -34,6 +34,7 @@ import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { rosterFrom } from '../cast/roster.js';
+import { premisesByCostume } from '../budget/premises.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -362,7 +363,25 @@ export function registerScripts(
           analyses: `${after?.analyses ?? '0'} current after the re-parse`,
         },
         notChecked: [
-          'costume looks — keyed on the script, not on scene rows, so a re-parse does not touch them',
+          /*
+           * THIS LINE USED TO SAY costume looks were "keyed on the script, not
+           * on scene rows, so a re-parse does not touch them". That was FALSE,
+           * and it was false in the most expensive way: an asserted safety
+           * property, printed in the API's own response, over a mechanism that
+           * did not have it.
+           *
+           * A look keys on `costume_key`, which was a hash of scene ROW UUIDS.
+           * One re-parse replaced the rows and orphaned every look on both
+           * scripts — 110 and 70 current looks, intersection zero.
+           *
+           * Same failure as 0021, one level of indirection down, and for the
+           * same reason: a comment claiming the key was derived is why nobody
+           * checked whether it was. The key is now hashed over the derived
+           * breakdown keys, so this line reports what it can still miss rather
+           * than promising what it cannot.
+           */
+          'whether a look still DESCRIBES its costume — a costume whose extent is unchanged '
+          + 'keeps its key and its look, and nothing here compares the garments to the scenes',
           'whether an analysis still DESCRIBES its scene — a scene whose body changed keeps its '
           + 'analysis and nothing here compares the two',
         ],
@@ -1731,6 +1750,8 @@ export function registerScripts(
       scriptId, projectId: script.project_id,
     });
     const sceneByKey = new Map(scenes.map((s) => [s.id, s]));
+    // Set operation over the parse. No model, no cost — see premises.ts.
+    const premises = premisesByCostume(costumes, scenes);
     return {
       scriptId,
       /** Null means CANNOT ESTIMATE. The client must not substitute defaults. */
@@ -1740,6 +1761,14 @@ export function registerScripts(
         id: c.id,
         character: c.character,
         sceneKeys: c.sceneKeys,
+        /**
+         * WHERE this costume is worn, and how firm that count is.
+         *
+         * Premises — what a production secures — not setups. A long span
+         * covering many places is the visible symptom of an over-merged
+         * costume, which is the error this derivation makes most often.
+         */
+        premises: premises.get(c.id) ?? { names: [], couldCollapseTo: 0 },
         /** Enough to label a split control without a second request. */
         scenes: c.sceneKeys.map((k) => {
           const scene = sceneByKey.get(k);

@@ -1166,6 +1166,14 @@ html, body {
 /* A range reads as one figure, not two. The en-dash must not break to a new
    line and leave `36–` sitting alone above `40`. */
 .summary__range { white-space: nowrap; }
+/* The places cell: the count reads as one token, its caveat sits under it. */
+.budget__places { white-space: nowrap; }
+.budget__places-note {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary);
+  max-width: 18ch;
+}
+/* A disputed count must not look as settled as a firm one. */
+.budget__table td[data-disputed='true'] .budget__places { color: var(--warn-ink); }
 /* Quieter than a review flag on purpose: the eighths-to-pages ratio is not a
    warning, it is a relation between two figures that both stay. Styling it as
    a caution would teach a reader to expect it to go away. */

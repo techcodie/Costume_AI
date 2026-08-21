@@ -151,6 +151,71 @@ function Donut({ slices }: { slices: { label: string; amount: number; pct: numbe
   );
 }
 
+/**
+ * The places a costume covers, with its doubt and without a fabricated flag.
+ *
+ * ── NO THRESHOLD, DELIBERATELY ──
+ *
+ * There is no "needs review" badge here. §9: thresholds are derived, never
+ * chosen, and the measured distribution has no break to derive one from — 38
+ * costumes at one place, then 7, 2, 3, 2, 1, 2, 1, trailing to eleven. A cutoff
+ * anywhere in that tail is a number somebody picked, rendered as a judgement
+ * the tool made.
+ *
+ * What the number is FOR is still real: a costume is one outfit worn
+ * continuously, the span is derived, and the dominant error is over-merging.
+ * Eleven places against one outfit is the shape the split control exists for.
+ * A costume director reading that does not need a badge to tell them to look —
+ * they need the number to be visible, correctly labelled, and honest about how
+ * firm it is.
+ */
+function PlacesCell(
+  { view, sceneCount }: { view: CostumeView | undefined; sceneCount: number },
+): React.ReactElement {
+  const premises = view?.premises;
+  if (premises === undefined || premises.names.length === 0) {
+    // Not zero. Nothing here counted, which is a different claim.
+    return <td className="summary__unset" data-testid="costume-places">—</td>;
+  }
+
+  const count = premises.names.length;
+  const floor = premises.couldCollapseTo;
+  const disputed = floor < count;
+  /*
+   * Every scene somewhere different tells you nothing this row does not
+   * already say. Marked rather than hidden: a blank cell reads as missing
+   * data, and this is present data that happens to be redundant.
+   */
+  const tracksScenes = count === sceneCount && sceneCount > 1;
+
+  return (
+    <td
+      data-testid="costume-places"
+      data-disputed={disputed ? 'true' : 'false'}
+      title={premises.names.join('\n')}
+    >
+      <span className="budget__places">
+        {disputed ? `${floor}\u2013${count}` : count}
+        {' '}
+        {count === 1 ? 'place' : 'places'}
+      </span>
+      {disputed ? (
+        /* The summary shows premises as a range for the same reason. A flat
+           number here would be the one screen where that doubt is dropped —
+           and it is the screen where somebody decides if the span is wrong. */
+        <span className="budget__places-note" data-testid="costume-places-disputed">
+          {count - floor} may be the same place
+        </span>
+      ) : null}
+      {tracksScenes && !disputed ? (
+        <span className="budget__places-note" data-testid="costume-places-redundant">
+          one per scene
+        </span>
+      ) : null}
+    </td>
+  );
+}
+
 export function BudgetPanel({
   data, onEnterRates, onSplit, onJoin, busy, quote, onRunLooks, onDismissQuote,
 }: {
@@ -492,7 +557,18 @@ export function BudgetPanel({
       <table className="budget__table" data-testid="budget-table">
         <thead>
           <tr>
-            <th>Costume</th><th>Scenes</th><th>Items</th>
+            <th>Costume</th><th>Scenes</th>
+            {/*
+              PLACES, AND THE HEADER SAYS WHICH UNIT.
+              Premises is what a production secures; a setup is INT/EXT x
+              location, so one house shot inside and out is one premises and
+              two setups. Naming the unit in the header is the difference
+              between a number and a number somebody can act on.
+            */}
+            <th title="Distinct premises across this costume's scenes. A premises is what a production secures — not INT/EXT setups.">
+              Places
+            </th>
+            <th>Items</th>
             <th className="is-num">Estimate</th><th />
           </tr>
         </thead>
@@ -531,6 +607,24 @@ export function BudgetPanel({
                     ) : null}
                   </td>
                   <td>{c.sceneCount}</td>
+                  {/*
+                    A ONE-LOCATION COSTUME AND A ONE-SCENE COSTUME ARE
+                    DIFFERENT FACTS.
+
+                    Measured on the current script, 36 of 56 costumes have as
+                    many places as scenes — so for most rows this column would
+                    read as the scene count with extra steps, and a reader would
+                    learn to skip it. Nine costumes are multi-scene in ONE place,
+                    and those are the rows where it says something: a character
+                    who stays put is a different wardrobe problem from one who
+                    moves.
+
+                    So the two are distinguished in the cell itself. `1 place`
+                    against `3 scenes` reads as a fact; `3` against `3` is
+                    marked as carrying no extra information rather than left to
+                    look like it does.
+                  */}
+                  <PlacesCell view={view} sceneCount={c.sceneCount} />
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{approx(c.total, currency)}</td>
                   <td className="budget__controls">
