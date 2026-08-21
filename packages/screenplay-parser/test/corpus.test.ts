@@ -59,6 +59,29 @@ describe('corpus fixtures', () => {
       ).toEqual([]);
       expect(report.boundary.f1).toBe(1);
       expect(report.character.f1).toBe(1);
+
+      /*
+       * PER-SCENE FIELD MISMATCHES, WHICH GATED NOTHING UNTIL NOW.
+       *
+       * Every expectation compares eighths, intExt, timeOfDay, location,
+       * locationParts, displayNumber, printedPageStart/End, omitted,
+       * revisionMarked and intercutWith. Every one of those landed in
+       * `report.mismatches`, was printed as a FAIL row, and was asserted
+       * NOWHERE — not here, and not in the runner's exit code.
+       *
+       * Found by forcing a wrong eighths denominator for every document:
+       * `pdf-realistic-density ... FAIL` followed by `CORPUS GREEN`, exit 0,
+       * and 59 tests passing. Seven fields' worth of expectation, computed on
+       * every run, read as coverage, covering nothing.
+       *
+       * Asserted as the FULL LIST rather than a count, so a failure names the
+       * scene and the field. `expected 3 to be 0` sends you to the runner;
+       * `eighths: expected 9 +/- 1, got 12` sends you to the bug.
+       */
+      expect(
+        report.mismatches.map((m) => `${m.kind} ${m.key}: ${m.detail}`),
+        'per-scene fields disagree with the expectation',
+      ).toEqual([]);
     });
   }
 });

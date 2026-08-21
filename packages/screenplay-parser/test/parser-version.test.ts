@@ -105,8 +105,27 @@ describe('parser behaviour is pinned to its version', () => {
      * The hash is asserted against a recorded value rather than a snapshot
      * file, so updating it is an edit somebody makes on purpose in a diff a
      * reviewer sees — not a file a test runner rewrites when it feels like it.
+     *
+     * ── THIS HASH COVERS THE CORPUS, NOT ONLY THE PARSER ──
+     *
+     * It is taken over `readdirSync(SCRIPTS)`, so ADDING A FIXTURE changes it
+     * while the parser behaves identically. The failure message below tells
+     * you to bump PARSER_VERSION, and in that case doing so would be WRONG:
+     * the version drives every stored analysis's staleness check, and moving
+     * it for a corpus addition marks real work stale for a reason that has
+     * nothing to do with the work.
+     *
+     * That happened when `pdf-a4-long-scenes` was added. Excluding the new
+     * file reproduced the previous hash exactly — f0dcd05a… — which is the
+     * check to run before concluding anything: if the old hash comes back with
+     * the new fixture excluded, the corpus grew and the parser did not.
+     *
+     * Two facts in one value, and the fix here is a fact rather than a
+     * mechanism: the message now names the third case. Splitting the hash per
+     * file would remove the ambiguity properly, and is not worth it until this
+     * costs somebody a second time.
      */
-    const RECORDED = 'f0dcd05a9a4339581de00773a3c7d0c9bfd31cb554ce1bb73d48c284e8126ec3';
+    const RECORDED = '5cb368570118b1ffbd8255607f4e980fdd16fcc7cde68d800ba27694caec8d92';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`
@@ -121,6 +140,12 @@ describe('parser behaviour is pinned to its version', () => {
       + `  2. set EXPECTED_VERSION and RECORDED in this file to match\n`
       + `  3. say in the commit message what changed about the OUTPUT\n\n`
       + `If it is not intended, you have found a regression.\n\n`
+      + `THIRD CASE, AND CHECK IT FIRST: did you ADD A FIXTURE? This hash is\n`
+      + `taken over the whole scripts directory, so a new file moves it while\n`
+      + `the parser behaves identically. Re-hash with the new fixture EXCLUDED;\n`
+      + `if the previous value comes back, update RECORDED and LEAVE\n`
+      + `PARSER_VERSION ALONE — bumping it would mark every stored analysis\n`
+      + `stale for a corpus addition.\n\n`
       + `got: ${hash}`,
     ).toBe(RECORDED);
   }, 120_000);

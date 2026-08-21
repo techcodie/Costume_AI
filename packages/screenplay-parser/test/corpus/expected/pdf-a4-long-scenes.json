@@ -1,0 +1,56 @@
+{
+  "notes": "A4 AT 17.25pt LEADING, WITH SCENES LONG ENOUGH TO MEASURE. Anonymised; every character and location is invented and the GEOMETRY is the point. A4 at 595.92 x 842.88pt, 9.75pt type on 17.25pt leading, first baseline 68.2, body margin 189.3, dialogue 249, character 318. That paper and that leading hold 42 lines, not the 55 of the US Letter / Courier 12 convention the rest of this corpus is built on.\n\nWHY IT EXISTS WHEN pdf-orphaned-wraps ALREADY HAS THIS PAPER. Because that fixture cannot test what this one tests. Eighths are compared with a tolerance of +/- 1, and on a scene of one or two eighths a 31% error in the denominator rounds away completely. Measured: forcing a wrong lines-per-page across the whole corpus failed exactly ONE of eighteen PDF fixtures, the only one whose scenes run to 9, 5 and 6 eighths. pdf-standard's run 2, 1, 1, 2 and it passed while being measured against a page it was never printed on. A short-scene fixture cannot catch a denominator error however carefully its expectation is written.\n\nSo the scenes here are authored long. Forty-five printed lines is roughly the floor at which the correct and the incorrect denominator differ by more than the tolerance; these occupy 50, 43, 45 and 35 rows and every one of the four eighths figures below differs from its 55-line counterpart by 2 or more. Any one of them failing fails the fixture.\n\nWHERE THESE EIGHTHS COME FROM, WHICH MATTERS MORE THAN THE VALUES. They are derived from what was RENDERED — the page height, the leading, and the rows each scene was authored to occupy — and NOT from what the parser reads back. The generator prints them (see test/tools/make-pdf-fixtures.ts) and the numbers here were copied from that output. An expectation taken from the code under test asserts only that the code agrees with itself, which is the one move the corpus rules forbid. pageCount is likewise the renderer's own page counter, which the corpus rules name as the legitimate exception: a physical page count is a property of the artefact rather than of the parse.\n\nThe arithmetic, so it can be checked without running anything: lines-per-page = round((842.88 - 144) / 17.25) + 1 = 42, and eighths = round(occupied / 42 * 8). 50 rows -> 10/8, 43 -> 8/8, 45 -> 9/8, 35 -> 7/8. Against a 55-line page the same rows give 7, 6, 7 and 5.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 5,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. TELEGRAPH OFFICE - NIGHT",
+      "intExt": "INT",
+      "location": "TELEGRAPH OFFICE",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "eighths": 10,
+      "characters": ["VESNA", "DRAGUTIN MILOSAVLJEVIC"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. RAIL YARD - DAWN",
+      "intExt": "EXT",
+      "location": "RAIL YARD",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "eighths": 8,
+      "characters": ["DRAGUTIN MILOSAVLJEVIC", "VESNA"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. TELEGRAPH OFFICE - MORNING",
+      "intExt": "INT",
+      "location": "TELEGRAPH OFFICE",
+      "subLocation": null,
+      "timeOfDay": "MORNING",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "eighths": 9,
+      "characters": ["VESNA", "DRAGUTIN MILOSAVLJEVIC"]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. RIVER ROAD - DAY",
+      "intExt": "EXT",
+      "location": "RIVER ROAD",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "timeOfDayInherited": false,
+      "omitted": false,
+      "eighths": 7,
+      "characters": ["VESNA"]
+    }
+  ]
+}

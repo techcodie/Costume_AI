@@ -1280,7 +1280,68 @@ made from it* was wider than the instrument.
 something it does not assert, that is worse than not computing it — the output
 appears in the report, gets read as coverage, and is not.
 
-#### What it would take to cover eighths properly — sized, not built
+#### A CONSISTENCY CHECK OVER THE COVERED SET CANNOT DESCRIBE THE UNCOVERED SET
+
+The second-order form of a disease this document already records five times, and
+the one that will recur, so it is worth stating on its own.
+
+Every mutation switch in the parser lives in `layout/`, `profile/` or
+`rules/registry.ts`. **`scenes.ts` had none**, so everything about what a scene
+MEASURES once found — eighths, page offsets, scene kind, intercut ends, time-of-
+day inheritance — was never mutable, and `corpus:mutate` could not have reported
+it uncovered however many times it ran.
+
+`mutation-registry.test.ts` is exactly the check that ought to catch that, and
+it cannot. It asserts the table and the switches in `src/` name the same set, in
+both directions, and it is a good check — it has already found both kinds of
+drift. But **both lists derive from what is already mutable.** A file with no
+switches is absent from both, so the check passes with it missing, and will keep
+passing, and its greenness is a statement about the covered set being
+self-consistent.
+
+**A completeness check whose inputs are both drawn from the covered set measures
+consistency, not completeness.** The only thing that finds the gap is asking a
+question from outside: not "do these two lists agree" but "what in this codebase
+does work that neither list mentions".
+
+#### So what else measures rather than finds, and has no switch — audited, not built
+
+Ranked by whether a downstream decision depends on it:
+
+| file | what it measures once a scene is found | covered by |
+|---|---|---|
+| **`characters.ts`** | `speaking`, `physicallyPresent`, `extensions`, `lineCount` | character F1 scores the ROSTER, not the attributes |
+| **rest of `scenes.ts`** | page offsets, `sceneKind`, `intercutWith`, inherited time of day, `slugOccurrence` | per-scene fields — now asserted, still unmutated |
+| **`heading.ts`** | `intExt`, location segmentation, time-of-day class, `omitted` | per-scene fields — now asserted, still unmutated |
+| **`rules/nonSplitters.ts`** | that a heading is NOT a boundary | boundary F1 in aggregate; no switch says which fixtures need it |
+| **`extract/fdx.ts` · `fountain.ts` · `text.ts`** | everything, for three of four formats | expectations only |
+
+`characters.ts` is the one to do next. `physicallyPresent` distinguishes `(V.O.)`
+from `(O.S.)` — heard but absent, versus off-frame but present — and its own
+comment says getting it backwards "costumes people who are not there and misses
+people who are". That is a costume decision made from a measurement with no
+switch over it and no per-attribute assertion behind it.
+
+#### THE OMISSION HAZARD: A DELIBERATE REFUSAL AND A GAP LOOK IDENTICAL IN A COUNT
+
+Fifty of fifty-three scene-bearing expectations do not assert eighths. I first
+wrote that they "record `null`". They do not — **they omit the field**, and the
+runner documents why: *"populate ONLY where pagination is genuinely determinable
+from the fixture. A hand-guessed eighths value is worse than no coverage: it
+certifies arithmetic nobody actually verified."*
+
+So the same count — "3 of 53 assert this" — is produced by a policy working
+exactly as designed and by nobody having got round to it, and **the two need
+opposite fixes.** Sloppiness is closed by filling the field in. A deliberate
+refusal is closed by building a fixture where the value is determinable, and
+filling the field in *without* that is the failure the policy exists to prevent.
+
+Reading the count alone gets it backwards half the time. **When a coverage
+number looks bad, find out whether it is an absence or a refusal before acting
+on it** — and the answer is usually written down next to the mechanism, as it
+was here.
+
+#### What it took to cover eighths properly — sized first, then built
 
 1. **Make the mechanism mutable.** One `isDisabled('eighths:derived-page')` in
    `scenes.ts`, one registry entry. ~10 lines, and `mutation-registry.test.ts`
@@ -1311,6 +1372,34 @@ Items 1 and 2 are an hour. Item 3 is an approval. **Item 4 is the actual work**
 — one new multi-page A4 fixture with scenes long enough to have power, its
 expectation, and the CHANGELOG line. Call it half a day, and note that item 2
 is worth doing on its own merits whatever happens to the rest.
+
+**All four were then done, and two of them did not end where the sizing said.**
+
+- **Item 2 needed no allowlist entry.** The switch reported UNGUARDED and
+  UNEXPECTED on its first run, exactly as predicted — and then item 4's fixture
+  guarded it in the same commit. `GUARDED: 19 of 23, 4 allowlisted, 0
+  unexpected`. Paying a debt beats registering it when the payment is already
+  in hand.
+- **Item 3 was DECLINED after measuring it**, with the approval in hand, and
+  the measurement is the reason:
+
+  | fixture | eighths | `±1` accepts | under the wrong denominator | discriminates |
+  |---|---|---|---|---|
+  | `pdf-shooting-script` | thirteen scenes of `1` | 0–2 | `1` | **no** |
+  | `pdf-orphaned-wraps` | 2, 3, 2, 2 | 1–3 | 1, 2, 1, 1 | **no** |
+  | `pdf-a4-long-scenes` | 10, 8, 9, 7 | 9–11 | 7, 6, 7, 5 | **yes**, by 2–3 |
+
+  Populating the first two would have added assertions that **cannot fail on the
+  error class they appear to cover** — a one-eighth scene under a 31% denominator
+  error is still one eighth. That is the omission hazard above, arriving from the
+  other side: not a refusal misread as a gap, but a gap that would have been
+  filled with something indistinguishable from coverage.
+
+  They stay unpopulated for the same reason the runner's policy says to leave
+  them: **an assertion with no power is worse than none, because it is counted.**
+  Giving them power means lengthening their scenes, which changes what they are
+  fixtures FOR — margin recovery and heading flattening — and is a different
+  piece of work.
 
 ### Persist the whole artefact, not the summary
 

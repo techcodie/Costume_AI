@@ -7,6 +7,7 @@ import { matchNonSplitter } from './rules/nonSplitters.js';
 import { parseHeading } from './heading.js';
 import { extractCharacters } from './characters.js';
 import { collapseWhitespace, normalizeName } from './text-utils.js';
+import { isDisabled } from './mutation.js';
 
 /**
  * Lines to a printed page when nothing better is known. A page is 8/8.
@@ -73,6 +74,19 @@ const MARGIN_PT = 72;
  * lines a page HAS, not how many it HOLDS.
  */
 function derivedLinesPerPage(pageHeight: number | undefined, leading: number): number {
+  /*
+   * THE FIRST MUTATION SWITCH IN THIS FILE, and the file is the point.
+   *
+   * Every other switch in the parser is in layout/, rules/, profile/ or
+   * extract/ — all of them about WHICH LINES ARE WHAT and WHERE A SCENE
+   * STARTS. Nothing about what a scene MEASURES once found was ever mutable,
+   * so `corpus:mutate` could not have reported this mechanism uncovered
+   * however many times it ran. See §4.
+   *
+   * Disabling it restores the constant 55, which is exactly the state this
+   * derivation replaced.
+   */
+  if (isDisabled('eighths:derived-page')) return NOMINAL_LINES_PER_PAGE;
   if (pageHeight === undefined || pageHeight <= 0 || leading <= 0) {
     return NOMINAL_LINES_PER_PAGE;
   }

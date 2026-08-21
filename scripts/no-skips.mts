@@ -45,8 +45,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
  * nothing while its summary still says "passed".
  */
 const SUITES: { dir: string; expected: number }[] = [
-  // +5: test/lines-per-page.test.ts
-  { dir: 'packages/screenplay-parser', expected: 194 },
+  // +5: lines-per-page  +1: pdf-a4-long-scenes corpus fixture
+  { dir: 'packages/screenplay-parser', expected: 195 },
   { dir: 'packages/llm', expected: 157 },
   { dir: 'packages/db', expected: 165 },
   // +7: migration-drift  +6: cast-scope  +4: staleness-is-two-facts
