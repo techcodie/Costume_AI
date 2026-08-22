@@ -48,9 +48,10 @@ const SUITES: { dir: string; expected: number }[] = [
   // +5: lines-per-page  +1: a4 fixture  +1: parser-baseline set assertion
   { dir: 'packages/screenplay-parser', expected: 196 },
   { dir: 'packages/llm', expected: 157 },
-  { dir: 'packages/db', expected: 165 },
-  // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +7: prompt-invents-nothing
-  { dir: 'apps/api', expected: 266 },
+  // +8: costume_images scope, provenance and prompt-length constraints
+  { dir: 'packages/db', expected: 173 },
+  // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +7: prompt-invents-nothing  +3: edited prompt
+  { dir: 'apps/api', expected: 269 },
 ];
 
 const ESC = String.fromCharCode(27);

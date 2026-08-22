@@ -552,6 +552,48 @@ export function registerScripts(
    * spike measured what positional context does to a render: asked for a badge
    * described by where it sits, the model drew the shirt.
    */
+  /**
+   * GET /v1/scripts/:id/images/prompt — WHAT WE WOULD ASK FOR.
+   *
+   * Its own endpoint rather than a field on the budget response, and the
+   * reason is size: the costume page already ships 151KB, and attaching a
+   * prompt to every garment would add roughly 283KB for 644 garments — text
+   * nobody reads unless they open an editor. Fetched when that editor opens.
+   *
+   * It is the SERVER'S template, so the box a user edits starts from exactly
+   * what would otherwise be sent. Rebuilding the template in the browser would
+   * be a second copy of the one thing this feature must not have two of.
+   *
+   * Costs nothing and generates nothing.
+   */
+  app.get('/v1/scripts/:id/images/prompt', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const query = request.query as { costumeKey?: string; item?: string };
+    if (typeof query.item !== 'string' || query.item.trim() === '') {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+    if (typeof query.costumeKey !== 'string' || query.costumeKey.trim() === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+
+    /*
+     * SAME GATE AS GENERATION. Not because this spends — it does not — but
+     * because a prompt for a garment nobody extracted is a prompt for a
+     * garment that does not exist, and handing one out invites a POST that
+     * would be refused a moment later.
+     */
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${query.costumeKey}
+      order by created_at desc limit 1`;
+    if (look === undefined || !(look.items ?? []).some((i) => i.item === query.item)) {
+      return reply.code(400).send({ error: 'no such garment in this costume' });
+    }
+
+    return { item: query.item, prompt: promptFor(query.item), maxLength: 4000 };
+  }));
+
   app.post('/v1/scripts/:id/images', orgRoute(async ({
     tx, membership, request, reply, recordUsage,
   }) => {
@@ -561,12 +603,45 @@ export function registerScripts(
       select project_id from scripts where id = ${scriptId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
-    const body = (request.body ?? {}) as { costumeKey?: unknown; item?: unknown };
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; prompt?: unknown;
+    };
     if (typeof body.costumeKey !== 'string' || body.costumeKey.trim() === '') {
       return reply.code(400).send({ error: 'costumeKey is required' });
     }
     if (typeof body.item !== 'string' || body.item.trim() === '') {
       return reply.code(400).send({ error: 'item is required' });
+    }
+
+    /*
+     * AN EDITED PROMPT — free text on its way to a paid endpoint.
+     *
+     * Validated here and constrained again by the database, because a limit
+     * enforced only in a route is a limit the next caller does not have. 4000
+     * characters: roughly three times the longest text we generate, enough for
+     * a costume director to add real direction, and about 1000 input tokens —
+     * half a cent — so what an edit can add to one request is bounded.
+     *
+     * It changes NOTHING about the money path below. The ceiling check runs
+     * before this is read and does not consult it; an edited prompt is billed,
+     * counted and refused exactly like a generated one. There is deliberately
+     * no branch that skips a check for a user-supplied prompt, because that is
+     * the branch somebody would find.
+     */
+    const PROMPT_MAX = 4000;
+    const edited = typeof body.prompt === 'string' ? body.prompt.trim() : null;
+    if (edited !== null && edited === '') {
+      return reply.code(400).send({
+        error: 'prompt is empty',
+        detail: 'Send no prompt to use the generated one. An empty string is not an edit.',
+      });
+    }
+    if (edited !== null && edited.length > PROMPT_MAX) {
+      return reply.code(400).send({
+        error: 'prompt too long',
+        detail: `A prompt may be at most ${PROMPT_MAX} characters; this one is `
+          + `${edited.length}. The generated prompt is about 440.`,
+      });
     }
 
     /*
@@ -628,7 +703,18 @@ export function registerScripts(
       });
     }
 
-    const prompt = promptFor(body.item);
+    /*
+     * WHAT WAS SENT IS WHAT IS STORED.
+     *
+     * The same string goes to the provider and into `costume_images.prompt`,
+     * so the stored prompt stays true to the image it produced. An image
+     * cannot decline to assert; the only checkable claim about what the
+     * renderer chose is the text it was actually given, and storing the
+     * GENERATED text beside an image made from an EDITED one would make that
+     * claim false in the one place it is recorded.
+     */
+    const prompt = edited ?? promptFor(body.item);
+    const promptSource = edited === null ? 'generated' : 'user_edited';
     const image = await generateGarmentImage(prompt);
     if (image === null) {
       return reply.code(502).send({
@@ -655,12 +741,12 @@ export function registerScripts(
     const [row] = await tx<{ id: string; created_at: string }[]>`
       insert into costume_images (
         org_id, project_id, script_id, costume_key, item, storage_key,
-        width, height, provider, model, prompt, input_tokens, output_tokens,
-        cost_usd, created_by
+        width, height, provider, model, prompt, prompt_source, scope,
+        input_tokens, output_tokens, cost_usd, created_by
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
         ${body.costumeKey}, ${body.item}, ${storageKey},
-        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt},
+        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, 'garment',
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
         ${membership.userId}::uuid
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
@@ -869,10 +955,11 @@ export function registerScripts(
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
     const rows = await tx<{
-      id: string; costume_key: string; item: string; prompt: string;
+      id: string; costume_key: string; item: string | null; prompt: string;
+      prompt_source: string; scope: string;
       cost_usd: string | null; created_at: string;
     }[]>`
-      select id, costume_key, item, prompt, cost_usd::text,
+      select id, costume_key, item, prompt, prompt_source, scope, cost_usd::text,
              to_json(created_at)#>>'{}' as created_at
       from costume_images where script_id = ${scriptId}::uuid
       order by created_at desc`;
@@ -880,8 +967,16 @@ export function registerScripts(
       images: rows.map((r) => ({
         id: r.id,
         costumeKey: r.costume_key,
+        /** Null on a costume-scope image, which is not of an item. */
         item: r.item,
         prompt: r.prompt,
+        /**
+         * WHO WROTE THE PROMPT. `user_edited` means the costume record no
+         * longer describes this image, and the screen says so rather than
+         * leaving a user to infer it from a picture that does not match.
+         */
+        promptSource: r.prompt_source,
+        scope: r.scope,
         costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
         createdAt: r.created_at,
       })),

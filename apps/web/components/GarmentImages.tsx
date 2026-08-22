@@ -31,11 +31,24 @@ import { useCallback, useState } from 'react';
 export interface GarmentImage {
   id: string;
   costumeKey: string;
-  item: string;
+  /** Null on a costume-scope image, which is not of an item. */
+  item: string | null;
   prompt: string;
+  /**
+   * WHO WROTE THE PROMPT.
+   *
+   * `user_edited` means the costume record no longer describes this image. The
+   * screen says so rather than leaving a user to infer it from a picture that
+   * does not match what they read.
+   */
+  promptSource?: 'generated' | 'user_edited';
+  scope?: 'garment' | 'costume';
   costUsd: number | null;
   createdAt: string;
 }
+
+/** The database's cap, restated so the field can stop you before the request. */
+export const PROMPT_MAX = 4000;
 
 /**
  * WHAT THE SCRIPT GAVE, AND WHAT THE RENDERER CHOSE.
@@ -49,31 +62,87 @@ export interface GarmentImage {
 const RENDERER_CHOSE = 'Colour, fabric, fit, styling and every detail beyond that';
 
 export function GarmentImageCard({
-  image, onGenerate, busy,
+  image, item, onGenerate, busy, generatedPrompt, onOpenEditor,
 }: {
   image: GarmentImage | null;
   item: string;
-  onGenerate: () => void;
+  /** The prompt to send, or undefined to use the generated one. */
+  onGenerate: (prompt?: string) => void;
   busy: boolean;
+  /** What the record would produce, shown so an edit starts from it. */
+  /** What the record would produce. Empty until fetched — see the panel. */
+  generatedPrompt: string;
+  /** Fired when the editor is opened, so the prompt can be fetched then. */
+  onOpenEditor: () => void;
 }): React.ReactElement {
+  /*
+   * `null` means "not editing" and is NOT the same as an empty string.
+   * Collapsing the two would make an emptied box indistinguishable from an
+   * untouched one, and the request that follows would silently fall back to
+   * the generated text while the user believed they had cleared it.
+   */
+  const [draft, setDraft] = useState<string | null>(null);
+  const edited = draft !== null && draft.trim() !== generatedPrompt.trim();
+  const tooLong = draft !== null && draft.length > PROMPT_MAX;
+
   return (
     <div className="garment" data-testid="garment-image">
       {image === null ? (
-        <button
-          type="button"
-          className="button button--ghost"
-          data-testid="garment-generate"
-          disabled={busy}
-          onClick={onGenerate}
-        >
-          {busy ? 'Generating…' : 'Generate reference · ~$0.006'}
-        </button>
+        <>
+          <details
+            className="panel__raw" data-testid="prompt-editor"
+            onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) onOpenEditor(); }}
+          >
+            <summary>What we will ask for — edit it</summary>
+            {/*
+              THE TEXT THAT WILL BE SENT, AND STORED.
+              Not a preview of something else: whatever is in this box goes to
+              the provider and into the row, so the stored prompt stays true to
+              the image it produced.
+            */}
+            <textarea
+              className="prompt-editor__field"
+              data-testid="prompt-field"
+              rows={6}
+              value={draft ?? generatedPrompt}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label={`Prompt for ${item}`}
+            />
+            <p className="generator__hint" data-testid="prompt-count">
+              {(draft ?? generatedPrompt).length} / {PROMPT_MAX} characters
+              {edited ? ' · edited' : ' · generated from the record'}
+            </p>
+            {tooLong ? (
+              <p className="sheet-bar__merge-error" role="alert" data-testid="prompt-too-long">
+                Too long by {(draft ?? '').length - PROMPT_MAX} characters. The cap is the
+                database&apos;s as well as this box&apos;s.
+              </p>
+            ) : null}
+            {edited ? (
+              <button
+                type="button" className="scene-card__action" data-testid="prompt-reset"
+                onClick={() => setDraft(null)}
+              >
+                back to the generated prompt
+              </button>
+            ) : null}
+          </details>
+          <button
+            type="button"
+            className="button button--ghost"
+            data-testid="garment-generate"
+            disabled={busy || tooLong}
+            onClick={() => onGenerate(edited ? (draft ?? undefined) : undefined)}
+          >
+            {busy ? 'Generating…' : 'Generate reference · ~$0.006'}
+          </button>
+        </>
       ) : (
         <figure className="garment__figure">
           <img
             className="garment__img"
             src={`/api/images/${image.id}`}
-            alt={`Reference image for ${image.item}`}
+            alt={`Reference image for ${image.item ?? 'this costume'}`}
             data-testid="garment-img"
           />
           {/*
@@ -82,13 +151,27 @@ export function GarmentImageCard({
           */}
           <figcaption className="garment__caption" data-testid="garment-caption">
             <span className="garment__from-script">
-              From the script: <b>{image.item}</b>.
+              From the script: <b>{image.item ?? 'the whole costume'}</b>.
             </span>
             {' '}
             <span className="garment__invented">
               {RENDERER_CHOSE} were chosen by the renderer, not by the script.
             </span>
           </figcaption>
+          {/*
+            WHEN A PROMPT WAS EDITED, THE RECORD NO LONGER DESCRIBES THE IMAGE.
+
+            Said outright, beside the picture, rather than left to be inferred
+            from an image that does not match the record above it. This is the
+            one thing a summary of the record cannot tell you, which is why the
+            record is labelled as the record and this sits here.
+          */}
+          {image.promptSource === 'user_edited' ? (
+            <p className="garment__edited" data-testid="prompt-was-edited">
+              This prompt was <b>edited by hand</b>. The costume record above does not describe
+              this image — the text below does.
+            </p>
+          ) : null}
           <details className="panel__raw">
             <summary>What we asked for, exactly</summary>
             <p data-testid="garment-prompt">{image.prompt}</p>
@@ -110,15 +193,50 @@ export function GarmentImagePanel({
   const [images, setImages] = useState<GarmentImage[]>(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /**
+   * The server's generated prompt per item, fetched when an editor opens.
+   *
+   * Lazily, because it is text nobody reads unless they intend to edit it —
+   * attaching it to every garment on the costume response would add roughly
+   * 283KB to a page that currently ships 151KB. And from the SERVER, because
+   * rebuilding the template here would be a second copy of the one thing this
+   * feature must not have two of.
+   */
+  const [prompts, setPrompts] = useState<Record<string, string>>({});
 
-  const generate = useCallback(async (item: string) => {
+  const loadPrompt = useCallback(async (item: string) => {
+    if (prompts[item] !== undefined) return;
+    const url = `/api/scripts/${scriptId}/images/prompt`
+      + `?costumeKey=${encodeURIComponent(costumeKey)}&item=${encodeURIComponent(item)}`;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return;
+      const body = await response.json() as { prompt?: unknown };
+      if (typeof body.prompt === 'string') {
+        setPrompts((p) => ({ ...p, [item]: body.prompt as string }));
+      }
+    } catch {
+      // A failed read leaves the editor showing nothing to edit, which is
+      // honest — it must not fall back to a locally rebuilt template.
+    }
+  }, [scriptId, costumeKey, prompts]);
+
+  const generate = useCallback(async (item: string, prompt?: string) => {
     setBusy(item);
     setNotice(null);
     try {
       const response = await fetch(`/api/scripts/${scriptId}/images`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ costumeKey, item }),
+        /*
+         * `prompt` is omitted entirely when it has not been edited, rather
+         * than sent as the generated text. Sending it back would record every
+         * image as user_edited and destroy the distinction the column exists
+         * for — the server decides provenance from whether a prompt arrived.
+         */
+        body: JSON.stringify(prompt === undefined ? { costumeKey, item } : {
+          costumeKey, item, prompt,
+        }),
       });
       const body = await response.json().catch(() => ({})) as
         { message?: unknown; error?: unknown } & Partial<GarmentImage>;
@@ -168,7 +286,9 @@ export function GarmentImagePanel({
                 image={existing}
                 item={entry.item}
                 busy={busy === entry.item}
-                onGenerate={() => { void generate(entry.item); }}
+                generatedPrompt={prompts[entry.item] ?? ''}
+                onOpenEditor={() => { void loadPrompt(entry.item); }}
+                onGenerate={(prompt) => { void generate(entry.item, prompt); }}
               />
             </li>
           );

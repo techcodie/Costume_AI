@@ -87,6 +87,18 @@ beforeAll(async () => {
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([{ item: 'canvas work jacket' }] as never)}, 'ok')`;
 
+  // A THIRD costume, for the edited-prompt ceiling test. It drives its own
+  // costume past $1.50, which is exactly the state `c:beta` must NOT be in —
+  // the script-ceiling test above needs a costume that is under its own
+  // ceiling while the script total is over. Sharing one would make whichever
+  // test ran second prove something other than what it says.
+  await owner`
+    insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
+                               provider, model, prompt_version, items, status)
+    values (${ORG}, ${scriptId}, 'c:gamma', 'VESNA', ${owner.array(['s3'])},
+            'openai', 'gpt-5-nano', 'look-v4',
+            ${owner.json([{ item: 'linen shirt' }] as never)}, 'ok')`;
+
   app = await buildServer({
     databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 4, storage: STORAGE,
   });
@@ -107,6 +119,57 @@ async function seedImages(costumeKey: string, count: number, usd: number): Promi
               ${'p'}, ${usd})`;
   }
 }
+
+describe('an edited prompt', () => {
+  /*
+   * The edited text is what goes to the provider AND what is stored, so the
+   * stored prompt stays true to the image it produced. These assert the
+   * VALIDATION and the PROVENANCE — the generation half needs a provider and
+   * is covered by the spend path, not here.
+   */
+  const post = (body: Record<string, unknown>) => app.inject({
+    method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(), payload: body,
+  });
+
+  it('refuses an empty prompt rather than treating it as "use the generated one"',
+    async () => {
+      const r = await post({ costumeKey: 'c:alpha', item: 'wool overcoat', prompt: '   ' });
+      expect(r.statusCode, r.body).toBe(400);
+      expect(r.json().error).toBe('prompt is empty');
+      // The remedy is named: send NO prompt, which is a different request.
+      expect(r.json().detail).toMatch(/Send no prompt/);
+    });
+
+  it('refuses a prompt past the cap, and says what the cap is', async () => {
+    const r = await post({
+      costumeKey: 'c:alpha', item: 'wool overcoat', prompt: 'x'.repeat(4001),
+    });
+    expect(r.statusCode, r.body).toBe(400);
+    expect(r.json().error).toBe('prompt too long');
+    expect(r.json().detail, 'both figures, so the remedy is arithmetic not guesswork')
+      .toMatch(/4000 characters; this one is 4001/);
+  });
+
+  /*
+   * THE CEILING IS NOT BYPASSED BY EDITING.
+   *
+   * The check runs before the prompt is read and does not consult it — there
+   * is deliberately no branch that treats a user-supplied prompt differently,
+   * because that is the branch somebody would find. Asserted by driving the
+   * costume past its ceiling and then sending an EDITED prompt: it must be
+   * refused by the ceiling, not accepted because a human wrote the text.
+   */
+  it('goes through the ceiling exactly like a generated one', async () => {
+    await seedImages('c:gamma', 30, 0.06);
+    const r = await post({
+      costumeKey: 'c:gamma', item: 'linen shirt',
+      prompt: 'a deliberately hand-written prompt',
+    });
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json().error).toBe('image_ceiling_reached');
+    expect(r.json().scope).toBe('costume');
+  });
+});
 
 describe('the ceiling arithmetic', () => {
   it('passes below, and THROWS at the boundary rather than past it', () => {

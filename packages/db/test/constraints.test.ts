@@ -174,15 +174,18 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
     const row = {
       costume_key: 'c:alpha', item: 'wool overcoat', storage_key: 'k/1',
       width: 1024, height: 1024, prompt: 'a wool overcoat, flat', cost_usd: 0.0532,
+      scope: 'garment', prompt_source: 'generated',
       ...over,
     };
     return sql`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
-                                 storage_key, width, height, provider, model, prompt, cost_usd)
+                                 storage_key, width, height, provider, model, prompt,
+                                 cost_usd, scope, prompt_source)
       values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
-              ${row.item as string}, ${row.storage_key as string},
+              ${row.item as string | null}, ${row.storage_key as string},
               ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
-              ${row.prompt as string}, ${row.cost_usd as number | null})`;
+              ${row.prompt as string}, ${row.cost_usd as number | null},
+              ${row.scope as string}, ${row.prompt_source as string})`;
   };
 
   it('accepts a well-formed image', async () => {
@@ -195,6 +198,68 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
    */
   it('accepts a NULL cost, which is UNKNOWN and not zero', async () => {
     await expect(insert({ cost_usd: null, storage_key: 'k/2' })()).resolves.toBeDefined();
+  });
+
+  /*
+   * ── SCOPE AND ITEM MUST AGREE, IN BOTH DIRECTIONS ──
+   *
+   * `item` had to become nullable so a whole-costume image could exist, and a
+   * nullable column beside a scope column is the classic shape that permits an
+   * impossible row. Both halves are asserted because a one-directional check
+   * would pass while still admitting one of them.
+   *
+   * These assert that the INSERT FAILS. A test that the constraint EXISTS —
+   * querying pg_constraint, or reading the migration — proves the DDL ran, not
+   * that the database refuses the row, and those are different claims. This
+   * schema already has a finding about a CHECK satisfied by UNKNOWN that
+   * existed, looked right, and rejected nothing.
+   */
+  it('accepts a costume-scope image with no item', async () => {
+    await expect(
+      insert({ scope: 'costume', item: null, storage_key: 'k/scope-ok' })(),
+    ).resolves.toBeDefined();
+  });
+
+  it('REJECTS a garment-scope image with no item', async () => {
+    await expectCheckViolation('costume_images_item_matches_scope',
+      insert({ scope: 'garment', item: null, storage_key: 'k/scope-a' }));
+  });
+
+  it('REJECTS a costume-scope image that names an item', async () => {
+    await expectCheckViolation('costume_images_item_matches_scope',
+      insert({ scope: 'costume', item: 'wool overcoat', storage_key: 'k/scope-b' }));
+  });
+
+  it('rejects a scope outside the vocabulary', async () => {
+    await expectCheckViolation('costume_images_scope_valid',
+      insert({ scope: 'outfit', item: null, storage_key: 'k/scope-c' }));
+  });
+
+  it('rejects a prompt_source outside the vocabulary', async () => {
+    await expectCheckViolation('costume_images_prompt_source_valid',
+      insert({ prompt_source: 'invented', storage_key: 'k/src-a' }));
+  });
+
+  it('accepts both prompt sources', async () => {
+    await expect(insert({ prompt_source: 'generated', storage_key: 'k/src-b' })())
+      .resolves.toBeDefined();
+    await expect(insert({ prompt_source: 'user_edited', storage_key: 'k/src-c' })())
+      .resolves.toBeDefined();
+  });
+
+  /*
+   * THE CAP IS THE DATABASE'S, not only the API's. An edited prompt is free
+   * text bound for a paid endpoint, and a limit enforced solely in a route is
+   * a limit that a second caller does not have.
+   */
+  it('rejects a prompt past the 4000-character cap', async () => {
+    await expectCheckViolation('costume_images_prompt_length',
+      insert({ prompt: 'x'.repeat(4001), storage_key: 'k/len-a' }));
+  });
+
+  it('accepts a prompt exactly at the cap', async () => {
+    await expect(insert({ prompt: 'x'.repeat(4000), storage_key: 'k/len-b' })())
+      .resolves.toBeDefined();
   });
 
   it('rejects a negative cost', async () => {
@@ -874,6 +939,27 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_images_dimensions_positive',
       'costume_images_cost_non_negative',
       'costume_images_keys_present',
+      /*
+       * 0028, all four audited for the NULL hole:
+       *
+       * `costume_images_scope_valid` and `..._prompt_source_valid` — both
+       *   columns are NOT NULL with a default, so `IN (...)` is never UNKNOWN.
+       * `costume_images_item_matches_scope` — an equality between two total
+       *   booleans. `scope` is NOT NULL so the left side is TRUE or FALSE, and
+       *   `IS NOT NULL` never yields UNKNOWN. This is the one that would have
+       *   been a hole written the obvious way: `scope <> 'garment' OR item IS
+       *   NOT NULL` is fine, but `item = item` or any comparison against a
+       *   nullable `item` would have gone UNKNOWN and admitted the row.
+       * `costume_images_prompt_length` — `prompt` is NOT NULL, so `length()`
+       *   cannot return NULL.
+       *
+       * Each has a test above that watches it REJECT a row, which is the part
+       * that proves the reasoning rather than restating it.
+       */
+      'costume_images_scope_valid',
+      'costume_images_prompt_source_valid',
+      'costume_images_item_matches_scope',
+      'costume_images_prompt_length',
       'script_parse_events_kind_valid',
       'script_parse_events_before_matches_kind',
       'script_parse_events_outcome_is_object',

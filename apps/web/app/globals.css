@@ -1285,6 +1285,23 @@ html, body {
   .places__name:last-child::after { content: ''; }
 }
 
+/* The prompt editor: the theme's inset field, sized for a paragraph. */
+.prompt-editor__field {
+  width: 100%; min-height: 8rem; resize: vertical;
+  background: var(--inset); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink); line-height: 1.5;
+}
+.prompt-editor__field:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* An edited prompt means the record no longer describes the image. Warn ink,
+   because it changes what the picture above it is evidence of. */
+.garment__edited {
+  font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  padding: var(--space-sm) var(--space-md); margin: var(--space-sm) 0;
+}
+
 /* The costume record: existing table styling, its own attribute chips. */
 .record { margin: var(--space-xl) 0; }
 .record__attr {

@@ -196,6 +196,59 @@ test.describe('the costume record summary', () => {
       .toContainText(/colour/i);
   });
 
+  test('the prompt is editable, starts from the server\u2019s text, and is capped',
+    async ({ page, context }) => {
+      /*
+       * The box a user edits is the text that will be SENT and STORED. It is
+       * fetched from the server rather than rebuilt here, because a second
+       * copy of the template is the one thing this feature must not have.
+       */
+      const org = await seedOrg('prompt-editor');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      await seedLooks(page, org.orgId, [
+        { item: 'Black leather belt', layer: 'accessory', worn: true },
+      ]);
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('budget-open').first().click();
+
+      const editor = page.getByTestId('prompt-editor');
+      await expect(editor).toBeVisible();
+      await editor.locator('summary').click();
+
+      const field = page.getByTestId('prompt-field');
+      await expect(field).toBeVisible();
+      // The SERVER's template, so an edit starts from what would be sent.
+      await expect(field, 'the box must be filled from the server, not left blank')
+        .toHaveValue(/Black leather belt/);
+      await expect(page.getByTestId('prompt-count')).toContainText(/generated from the record/);
+
+      await field.fill('a hand written prompt for this belt');
+      await expect(
+        page.getByTestId('prompt-count'),
+        'once changed it must say so — the record no longer describes it',
+      ).toContainText(/edited/);
+
+      // Back to the generated text, so an edit is reversible without a reload.
+      await page.getByTestId('prompt-reset').click();
+      await expect(field).toHaveValue(/Black leather belt/);
+
+      /*
+       * THE CAP STOPS THE REQUEST BEFORE IT IS MADE. The database enforces it
+       * too — a limit that lives only in a route is one the next caller does
+       * not have — but a user should not spend a round trip to learn it.
+       */
+      await field.fill('x'.repeat(4001));
+      await expect(page.getByTestId('prompt-too-long')).toBeVisible();
+      await expect(
+        page.getByTestId('garment-generate'),
+        'generation must be refused while the prompt is over the cap',
+      ).toBeDisabled();
+    });
+
   test('labels itself the RECORD, not the prompt', async ({ page, context }) => {
     /*
      * The label that stops mattering the day it is wrong. Once a prompt can be
