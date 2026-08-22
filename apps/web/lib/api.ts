@@ -275,6 +275,17 @@ export interface CostumeView {
     /** Named in `support` of `draws` accepted draws. Null when asked once. */
     support?: number | null;
     draws?: number;
+    /**
+     * WHAT THE SCRIPT SPECIFIED about this garment, from the SERVER's lexicon.
+     *
+     * Attached by the API rather than derived here so one vocabulary answers
+     * everywhere — the summary a user reads, the prompt built from it, and the
+     * test that enforces the prompt invents nothing.
+     *
+     * Empty is the common case and is a FACT, not a gap: eleven of the twenty
+     * spike garments specify no attribute at all.
+     */
+    specified?: { kind: string; word: string }[];
   }[];
   /**
    * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not

@@ -35,6 +35,7 @@ import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { rosterFrom } from '../cast/roster.js';
 import { premisesByCostume } from '../budget/premises.js';
+import { specifiedAttributes } from '../images/attributes.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -1806,7 +1807,25 @@ export function registerScripts(
         sceneCount: c.sceneKeys.length,
         startedBy: c.startedBy,
         source: c.source,
-        garments: c.garments,
+        /*
+         * THE RECORD, WITH WHAT THE SCRIPT SPECIFIED MADE EXPLICIT.
+         *
+         * `specified` is attached here rather than computed in the browser so
+         * ONE lexicon answers everywhere — the summary a user reads, the
+         * prompt built from it, and the test that enforces the prompt invents
+         * nothing all consult the same list. Two copies of that vocabulary
+         * would let a word be absent from the summary, present in the prompt,
+         * and invisible to the check.
+         *
+         * It carries the words, not a sentence. A rendered summary cannot
+         * drift from data it is rendered FROM; a summary stored as prose
+         * beside the data can, and would be the thing that eventually
+         * disagreed with the garment it describes.
+         */
+        garments: c.garments.map((g) => ({
+          ...g,
+          specified: specifiedAttributes(g.item),
+        })),
         /** The model's own number. Kept for provenance; ranks nothing. */
         confidence: c.confidence,
         /**

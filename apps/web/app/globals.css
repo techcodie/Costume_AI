@@ -1285,6 +1285,14 @@ html, body {
   .places__name:last-child::after { content: ''; }
 }
 
+/* The costume record: existing table styling, its own attribute chips. */
+.record { margin: var(--space-xl) 0; }
+.record__attr {
+  display: inline-block; margin-right: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink);
+}
+.record__kind { color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .5px; }
+
 /* The primary action, in its own column. `.button--sm` is the theme's, above. */
 .budget__primary { width: 1%; white-space: nowrap; }
 

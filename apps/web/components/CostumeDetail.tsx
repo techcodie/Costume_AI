@@ -44,6 +44,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { SceneQuickLook } from './SceneQuickLook';
 import { GarmentImagePanel, type GarmentImage } from './GarmentImages';
+import { CostumeRecord } from './CostumeRecord';
 import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
 
 /**
@@ -327,6 +328,16 @@ export function CostumeDetail({
             here — so the two halves of one decision sat at opposite ends of a
             scroll.
           */}
+          {/*
+            THE RECORD FIRST, THEN WHAT IS GENERATED FROM IT.
+
+            Same order as scene-then-generation one level up: the thing that
+            is known, then the act taken on it. It also puts the record
+            directly above the prompt, which is where a user will compare them
+            once the prompt can be edited.
+          */}
+          <CostumeRecord costume={costume} />
+
           <div className="costume-detail__controls">
                 <button
               type="button" className="button button--sm" data-testid="detail-join"
