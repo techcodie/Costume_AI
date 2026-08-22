@@ -17,6 +17,8 @@
  */
 import { createHash } from 'node:crypto';
 
+import { specifiedAttributes } from './attributes.js';
+
 export const IMAGE_MODEL = 'gpt-image-2';
 export const IMAGE_SIZE = '1024x1024';
 /**
@@ -58,6 +60,21 @@ export const imageCostUsd = (inputTokens: number, outputTokens: number): number 
  * The exclusion clause at the end is the only lever available — neither viable
  * provider supports a negative prompt — and it held on 20 of 20.
  */
+/**
+ * THE MEASURED TEMPLATE — still the default, deliberately.
+ *
+ * This is the text the spike scored: 0 of 20 with a person or mannequin in
+ * frame, 18 of 20 recognisable. `craftPromptFor` below is longer and better on
+ * the one guarantee that can be checked without spending anything, and it has
+ * NOT been measured on either binary. A prompt does not become the default
+ * because it reads better — that is the exact reasoning this repo removes.
+ *
+ * KNOWN VIOLATION, and it is why the candidate exists: `plain white seamless
+ * background`. White is a colour. It describes the BACKDROP rather than the
+ * garment, which is precisely the reasoning that makes an exception feel safe,
+ * and the candidate closes it. Changing it here would alter the one text whose
+ * numbers are known, so it stays until the swap is measured as a whole.
+ */
 export function promptFor(item: string): string {
   return `A single ${item.trim()}, photographed alone as a product shot for a costume `
     + 'department reference sheet. The garment lies completely flat on a plain '
@@ -66,6 +83,79 @@ export function promptFor(item: string): string {
     + 'unworn, holding only its own natural folds. The frame contains the garment '
     + 'and nothing else: no person, no model, no mannequin, no dress form, no '
     + 'hanger, no props, no text, no background scene.';
+}
+
+/**
+ * THE CANDIDATE — longer, more craft, and not yet the default.
+ *
+ * Promote it by pointing `promptFor` here, and only after the two binaries have
+ * been re-run on the same sample. See docs/image-providers.md.
+ */
+export function craftPromptFor(item: string): string {
+  const specified = specifiedAttributes(item);
+  /*
+   * THE ITEM VERBATIM, and nothing added about it.
+   *
+   * Whatever the script said — "Dark burgundy blazer", or just "underwear" —
+   * goes in exactly as written. That is what makes the guarantee below
+   * mechanical rather than careful: the only attribute words that can reach
+   * the prompt are the ones already in the item text.
+   */
+  const named = item.trim();
+
+  /*
+   * A LINE THAT CLOSES THE SLOT RATHER THAN FILLING IT.
+   *
+   * A longer template is precisely the thing that invents attributes to fill
+   * its own slots, and the instruction that stops it has to be IN the prompt,
+   * not only in the code that builds it.
+   *
+   * `specified` decides WHICH sentence is used and is never interpolated as
+   * words. Interpolating it would put lexicon vocabulary into the template's
+   * own text, and the enforcement test could no longer tell the template's
+   * words from the item's.
+   */
+  const closeTheSlot = specified.length === 0
+    ? 'The description above is the whole of what is known about this garment. '
+      + 'Do not add any characteristic it does not state. '
+    : 'Render only the characteristics stated above. Do not add any other. ';
+
+  return (
+    // WHAT IT IS — the item, and the kind of document this is.
+    `A single ${named}, photographed alone for a costume department reference `
+    + 'plate. '
+    + closeTheSlot
+
+    // CRAFT: framing.
+    + 'The garment lies completely flat, arranged as a professional flat-lay, '
+    + 'seen from directly overhead with the camera square to the surface, '
+    + 'filling the frame with a small even margin on every side. '
+
+    // CRAFT: construction vocabulary — how a garment is READ, not what it is.
+    + 'Its construction is clearly legible: seams, topstitching, hems, plackets, '
+    + 'closures, fastenings, pockets, cuffs, collar and facings all visible and '
+    + 'in focus. Sleeves and legs are laid straight and symmetrical, openings '
+    + 'squared, the garment holding only its own natural folds. '
+
+    // CRAFT: lighting and surface.
+    + 'Even diffuse studio lighting from above with soft shadow beneath the '
+    + 'edges, no glare and no hotspots, texture and weave resolved across the '
+    + 'whole surface. '
+
+    // CRAFT: the plate itself. NO COLOUR WORD — "plain white background" is
+    // what the previous template said, and `white` is a colour. The rule is
+    // absolute rather than carved out, so the backdrop is described by its
+    // properties instead.
+    + 'A plain seamless studio backdrop, one continuous tone, no gradient, no '
+    + 'vignette, no surface detail. Sharp focus edge to edge, high resolution, '
+    + 'square format. '
+
+    // CRAFT: exclusions. The only lever available — neither viable provider
+    // supports a negative prompt — and it held on 20 of 20 in the spike.
+    + 'The frame contains the garment and nothing else: no person, no body, no '
+    + 'model, no mannequin, no dress form, no hanger, no rail, no props, no '
+    + 'hands, no text, no labels, no watermark, no scene or setting.'
+  );
 }
 
 /**
