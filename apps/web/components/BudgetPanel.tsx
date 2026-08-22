@@ -622,6 +622,8 @@ export function BudgetPanel({
         Ties fall back to the derivation's own order, so the sort is total and
         the table does not reshuffle between renders.
       */}
+      {/* The table scrolls itself rather than the page — see .budget__scroll. */}
+      <div className="budget__scroll" data-testid="budget-scroll">
       <table className="budget__table" data-testid="budget-table">
         <thead>
           <tr>
@@ -644,17 +646,19 @@ export function BudgetPanel({
               Items
             </th>
             <th className="is-num">Estimate</th>
+            {/* why / split — the secondary acts. */}
+            <th />
             {/*
-              ITS OWN COLUMN, HEADER DELIBERATELY BLANK.
+              GENERATE, RIGHTMOST AND IN ITS OWN COLUMN, HEADER BLANK.
 
               `why`, `split` and `Generate` are three different kinds of act —
               explain, edit, go — and side by side they read as a row of
               equals. The primary one gets its own column so the eye finds it
-              in the same place on every row; the header stays blank because
-              naming it would be labelling a button that already says what it
-              does.
+              in the same place on every row, and it sits LAST because that is
+              where a row resolves: read across, then act. The header stays
+              blank; naming it would be labelling a button that already says
+              what it does.
             */}
-            <th />
             <th />
           </tr>
         </thead>
@@ -713,30 +717,6 @@ export function BudgetPanel({
                   <PlacesCell view={view} sceneCount={c.sceneCount} />
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{approx(c.total, currency)}</td>
-                  {/*
-                    GENERATE OPENS THE WORKSPACE. IT DOES NOT SPEND.
-
-                    The action that costs money lives inside, with its price on
-                    it, and it stays there. A button whose label promises what
-                    it does not do is the thing this codebase spends its time
-                    removing — and a primary-coloured one that silently bills
-                    is the worst version of it.
-
-                    `title` says so out loud rather than relying on the reader
-                    to discover it, which costs nothing and removes the only
-                    reasonable misreading of the word.
-                  */}
-                  <td className="budget__primary">
-                    <button
-                      type="button"
-                      className="button button--sm"
-                      data-testid="budget-open"
-                      title="Open this costume. Nothing is generated or charged until you ask for it inside."
-                      onClick={() => onOpen(c.costumeId)}
-                    >
-                      Generate
-                    </button>
-                  </td>
                   <td className="budget__controls">
                     {/* The answer to "why that number" is one click, always. */}
                     <button
@@ -771,6 +751,30 @@ export function BudgetPanel({
                         join ↑
                       </button>
                     ) : null}
+                  </td>
+                  {/*
+                    GENERATE OPENS THE WORKSPACE. IT DOES NOT SPEND.
+
+                    The action that costs money lives inside, with its price on
+                    it, and it stays there. A button whose label promises what
+                    it does not do is the thing this codebase spends its time
+                    removing — and a primary-coloured one that silently bills
+                    is the worst version of it.
+
+                    `title` says so out loud rather than relying on the reader
+                    to discover it, which costs nothing and removes the only
+                    reasonable misreading of the word.
+                  */}
+                  <td className="budget__primary">
+                    <button
+                      type="button"
+                      className="button button--sm"
+                      data-testid="budget-open"
+                      title="Open this costume. Nothing is generated or charged until you ask for it inside."
+                      onClick={() => onOpen(c.costumeId)}
+                    >
+                      Generate
+                    </button>
                   </td>
                 </tr>
                 {/*
@@ -912,6 +916,7 @@ export function BudgetPanel({
           })}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

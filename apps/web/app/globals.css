@@ -1206,13 +1206,39 @@ html, body {
 .places:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .places__grid {
   position: absolute; left: 0; top: calc(100% + 4px); z-index: 40;
-  display: grid; grid-template-columns: repeat(2, minmax(9rem, 1fr));
-  gap: 2px var(--space-md);
+  /*
+    MEASURED, NOT GUESSED. With the grid force-shown, 26 of 36 rows had text
+    whose scrollWidth exceeded its own box while ZERO boxes overlapped by
+    bounding rect. The names were not colliding — each one was painting
+    outside its cell, over its neighbour. Static, with no hover involved, so
+    the cause is layout rather than the panel reading a rect too early.
+
+    Three things caused it together:
+
+      grid-template-columns: repeat(2, minmax(9rem, 1fr))
+        `minmax` supplies an explicit minimum, which OVERRIDES the automatic
+        min-width: auto. The tracks could therefore neither grow to fit a long
+        name nor shrink, and every grid came out at exactly 268px whatever it
+        held.
+      white-space: nowrap
+        so the text could not wrap out of the overflow either.
+      no width on an absolutely positioned box
+        which left shrink-to-fit resolving `1fr` against a container that has
+        no width of its own.
+
+    So: tracks size to content with a floor of zero, the box sizes to its
+    content with a ceiling, and names wrap rather than paint over anything.
+    The longest real location in this database is 27 characters and the
+    largest single row holds 14 of them.
+  */
+  display: grid; grid-template-columns: repeat(2, minmax(0, max-content));
+  width: max-content; max-width: min(34rem, 88vw);
+  gap: 2px var(--space-xl);
   padding: var(--space-md) var(--space-lg);
   background: var(--surface); border: 1px solid var(--rule-strong);
   border-radius: var(--radius); box-shadow: 0 14px 32px -16px rgba(60, 44, 24, .55);
   font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-body);
-  text-align: left; white-space: nowrap;
+  text-align: left;
   visibility: hidden; opacity: 0;
   transition: opacity 90ms ease, visibility 0s linear 90ms;
 }
@@ -1222,10 +1248,56 @@ html, body {
   visibility: visible; opacity: 1;
   transition: opacity 90ms ease 120ms, visibility 0s linear 120ms;
 }
-.places__name { display: block; }
+/* min-width: 0 so a long name can shrink inside its track rather than
+   overflowing it; overflow-wrap so it breaks instead of clipping. */
+.places__name { display: block; min-width: 0; overflow-wrap: anywhere; }
+
+/* Near the right edge, open leftwards rather than off-screen. Measured: no row
+   overflows right at a normal width, but the panel is content-sized now and a
+   narrow viewport is exactly where that stops being true. */
+/*
+  WHERE THE TABLE SCROLLS, THE POPOVER STOPS BEING A POPOVER.
+
+  An absolutely positioned panel inside an `overflow-x: auto` container is
+  clipped by it — that is the standard conflict, and the usual escape is to
+  position it with JavaScript from a bounding rect read on hover. That is
+  precisely the failure mode where a panel lands wrong for reasons no
+  stylesheet explains, so it is not the route taken.
+
+  Instead the names render INLINE below the count at these widths. A hover
+  panel is a poor affordance on a narrow or touch screen anyway; showing the
+  data outright is better there, and it cannot be clipped by anything.
+
+  1250px because that is where the measured 1150px table stops fitting beside
+  the nav and the page padding — derived from the layout, not picked.
+*/
+@media (max-width: 1250px) {
+  .places { display: block; }
+  .places:focus { outline: none; }
+  .places__grid {
+    position: static; visibility: visible; opacity: 1; transition: none;
+    display: block; width: auto; max-width: none;
+    padding: 2px 0 0; background: none; border: none; box-shadow: none;
+    color: var(--ink-tertiary);
+  }
+  .places__name { display: inline; }
+  .places__name::after { content: ' \00B7 '; }
+  .places__name:last-child::after { content: ''; }
+}
 
 /* The primary action, in its own column. `.button--sm` is the theme's, above. */
 .budget__primary { width: 1%; white-space: nowrap; }
+
+/*
+  THE TABLE SCROLLS ITSELF; THE PAGE NEVER SCROLLS SIDEWAYS.
+
+  Measured: the table needs 1150px (Costume 335, controls 249, Places 214,
+  the rest small) and NO ancestor had overflow-x. So below about 1250px it
+  simply ran off the page — and now that Generate is the rightmost column,
+  the primary action was the first thing to go. `toBeInViewport()` failed at
+  900px, which is how this was found rather than assumed.
+*/
+.budget__scroll { overflow-x: auto; max-width: 100%; }
 .budget__places-note {
   display: block; font-size: var(--size-micro); color: var(--ink-tertiary);
   max-width: 18ch;

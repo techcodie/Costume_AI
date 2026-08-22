@@ -192,6 +192,64 @@ test.describe('the per-costume workspace', () => {
     await expect(generate, 'the primary action is labelled Generate').toHaveText(/Generate/);
 
     /*
+     * RIGHTMOST, and asserted as a CELL INDEX rather than by pixel position —
+     * a row resolves left to right and the primary act sits where it ends.
+     */
+    const lastCell = await page.evaluate(() => {
+      const row = document.querySelector('[data-testid="budget-row"]');
+      if (row === null) return null;
+      const cells = [...row.children];
+      const holder = row.querySelector('[data-testid="budget-open"]')?.closest('td');
+      return { index: holder === null || holder === undefined ? -1 : cells.indexOf(holder),
+               last: cells.length - 1 };
+    });
+    expect(lastCell?.index, 'Generate must be the last cell in the row')
+      .toBe(lastCell?.last);
+
+    /*
+     * AND NOT CLIPPED AT A NARROW VIEWPORT. Being last is exactly what puts a
+     * control at risk of falling off the end of a table, and a primary action
+     * a user cannot reach is worse than one in an awkward place.
+     */
+    await page.setViewportSize({ width: 900, height: 800 });
+
+    /*
+     * Found here rather than assumed: `toBeInViewport()` failed at 900px, and
+     * the reason was that NO ancestor of the table had overflow-x at all. The
+     * measured table needs 1150px, so it simply ran off the page — and now
+     * that Generate is rightmost, the primary action was the first casualty.
+     *
+     * Asserted as REACHABLE-BY-SCROLLING rather than in-viewport: a table
+     * wider than the screen is legitimate, a control that cannot be brought
+     * into view is not. The page itself must still not scroll sideways.
+     */
+    const narrow = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-testid="budget-scroll"]');
+      const btn = document.querySelector('[data-testid="budget-open"]');
+      if (scroller === null || btn === null) return null;
+      scroller.scrollLeft = scroller.scrollWidth;
+      const r = btn.getBoundingClientRect();
+      const s = scroller.getBoundingClientRect();
+      return {
+        scrollable: scroller.scrollWidth > scroller.clientWidth,
+        buttonRight: Math.round(r.right),
+        scrollerRight: Math.round(s.right),
+        pageScrollsSideways:
+          document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    });
+    expect(narrow, 'the scroll container must exist').not.toBeNull();
+    expect(
+      narrow?.buttonRight ?? 0,
+      `Generate is not reachable even scrolled to the end: ${JSON.stringify(narrow)}`,
+    ).toBeLessThanOrEqual((narrow?.scrollerRight ?? 0) + 1);
+    expect(
+      narrow?.pageScrollsSideways,
+      'the TABLE scrolls, the page never does',
+    ).toBe(false);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    /*
      * THE CONSTRAINT, ASSERTED RATHER THAN TRUSTED.
      *
      * A primary-coloured button labelled Generate that silently billed would
@@ -253,6 +311,28 @@ test.describe('the per-costume workspace', () => {
       order?.script ?? 0,
       'the script must sit above the generation — the evidence before the act',
     ).toBeLessThan(order?.generation ?? 0);
+
+    /*
+     * AND THE GENERATION ABOVE THE REST OF THE SPAN. Reading order follows the
+     * work: look at the text, act on it, then see what else it covers. With
+     * the list in between, the two halves of one decision sat at opposite ends
+     * of a scroll — seventeen rows apart on the largest span here.
+     */
+    const genThenList = await page.evaluate(() => {
+      const gen = document.querySelector('[data-testid="detail-garment-list"]')
+        ?? document.querySelector('.costume-detail__controls');
+      const list = document.querySelector('[data-testid="detail-scene-list"]');
+      if (gen === null || list === null) return null;
+      return {
+        generation: gen.getBoundingClientRect().top,
+        list: list.getBoundingClientRect().top,
+      };
+    });
+    expect(genThenList, 'both must be present to have an order').not.toBeNull();
+    expect(
+      genThenList?.generation ?? 0,
+      'the generation must sit above the other-scenes list',
+    ).toBeLessThan(genThenList?.list ?? 0);
 
     /*
      * ── A SCENE OPENS WITHOUT LEAVING THE COSTUME ──

@@ -315,6 +315,69 @@ export function CostumeDetail({
               <SceneQuickLook scene={shown} />
             </div>
           )}
+          {/*
+            ── THE GENERATION, BETWEEN THE SCENE AND THE REST OF THE SPAN ──
+
+            The scene above is the evidence; this is what you do about it; the
+            list below is the rest of the span to check. Reading order follows
+            the work: look at the text, act on it, then see what else it covers.
+
+            Putting the list between them separated the evidence from the act
+            by however long the span is — seventeen rows, on the largest one
+            here — so the two halves of one decision sat at opposite ends of a
+            scroll.
+          */}
+          <div className="costume-detail__controls">
+                <button
+              type="button" className="button button--sm" data-testid="detail-join"
+              disabled={busy || costume.joinableWith === null}
+              onClick={() => onJoin(costume)}
+              title={costume.joinableWith === null
+                ? 'Nothing adjacent to join to — a join is only meaningful between neighbouring spans.'
+                : 'Join this to the previous costume for the same character.'}
+            >
+              Join to previous
+                </button>
+              </div>
+
+          {/* ── GARMENTS, WITH LAYERS AND THE SUPPORT BEHIND EACH ── */}
+          {costume.garments.length > 0 ? (
+                <ul className="budget__garments" data-testid="detail-garment-list">
+              {costume.garments.map((g) => (
+                    <li key={`${g.item}-${g.layer ?? ''}`} data-testid="detail-garment">
+                      <b>{g.item}</b>
+                  {g.layer !== undefined && g.layer !== 'unspecified' ? (
+                        <span className="history__ref"> · {g.layer}</span>
+                  ) : null}
+                  {g.contingent === true ? (
+                        <span className="summary__review"> · conditional</span>
+                  ) : null}
+                  {/* The evidence beside the conclusion — "named in 2 of 5" is
+                      actionable where a bare flag is a verdict taken on trust. */}
+                  {g.support != null && g.draws != null ? (
+                        <span className="history__ref" data-testid="detail-support">
+                      {' '}· named in {g.support} of {g.draws} draws
+                        </span>
+                  ) : null}
+                    </li>
+              ))}
+                </ul>
+          ) : null}
+
+          {/* Per-garment reference images, with the provenance caption. */}
+          {costume.garments.length > 0 ? (
+                <GarmentImagePanel
+              scriptId={scriptId}
+              costumeKey={costume.id}
+              items={costume.garments.map((g) => ({
+                item: g.item,
+                ...(g.layer === undefined ? {} : { layer: g.layer }),
+              }))}
+              initial={(images ?? []).filter((i) => i.costumeKey === costume.id)}
+            />
+          ) : null}
+
+
           {others.length === 0 ? null : (
             <>
               <h3>
@@ -373,56 +436,6 @@ export function CostumeDetail({
           )}
         </>
       )}
-
-      <div className="costume-detail__controls">
-        <button
-          type="button" className="button button--sm" data-testid="detail-join"
-          disabled={busy || costume.joinableWith === null}
-          onClick={() => onJoin(costume)}
-          title={costume.joinableWith === null
-            ? 'Nothing adjacent to join to — a join is only meaningful between neighbouring spans.'
-            : 'Join this to the previous costume for the same character.'}
-        >
-          Join to previous
-        </button>
-      </div>
-
-      {/* ── GARMENTS, WITH LAYERS AND THE SUPPORT BEHIND EACH ── */}
-      {costume.garments.length > 0 ? (
-        <ul className="budget__garments" data-testid="detail-garment-list">
-          {costume.garments.map((g) => (
-            <li key={`${g.item}-${g.layer ?? ''}`} data-testid="detail-garment">
-              <b>{g.item}</b>
-              {g.layer !== undefined && g.layer !== 'unspecified' ? (
-                <span className="history__ref"> · {g.layer}</span>
-              ) : null}
-              {g.contingent === true ? (
-                <span className="summary__review"> · conditional</span>
-              ) : null}
-              {/* The evidence beside the conclusion — "named in 2 of 5" is
-                  actionable where a bare flag is a verdict taken on trust. */}
-              {g.support != null && g.draws != null ? (
-                <span className="history__ref" data-testid="detail-support">
-                  {' '}· named in {g.support} of {g.draws} draws
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {/* Per-garment reference images, with the provenance caption. */}
-      {costume.garments.length > 0 ? (
-        <GarmentImagePanel
-          scriptId={scriptId}
-          costumeKey={costume.id}
-          items={costume.garments.map((g) => ({
-            item: g.item,
-            ...(g.layer === undefined ? {} : { layer: g.layer }),
-          }))}
-          initial={(images ?? []).filter((i) => i.costumeKey === costume.id)}
-        />
-      ) : null}
 
     </section>
   );
