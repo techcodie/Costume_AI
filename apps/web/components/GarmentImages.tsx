@@ -337,7 +337,17 @@ export function GarmentImagePanel({
           >
             {busy === WHOLE
               ? 'Generating…'
-              : `Generate the whole costume · all ${items.length} garments · ~$0.006`}
+              /*
+                NOT A FLAT FIGURE, because it is not flat.
+                Measured over 8 plates spanning 2 to 21 garments: $0.0670 for
+                93 garments, $0.0083 a plate against the $0.0064 a per-garment
+                image costs — the prompt enumerates every garment, so input
+                tokens rise with the count. Quoting the per-garment number here
+                would under-report by about 30% on exactly the costumes where
+                it matters most, and an estimate that reads low is worse than
+                no estimate.
+              */
+              : `Generate the whole costume · all ${items.length} garments · ~$0.008\u2013$0.009`}
           </button>
         ) : (
           <figure className="garment__figure">

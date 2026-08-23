@@ -509,6 +509,98 @@ const SYNONYM: Record<string, string> = {
  * it just gets counted strictly, which is the old behaviour and not a
  * regression.
  */
+/**
+ * WHAT AN ENTRY ACTUALLY SAYS, once the metadata is taken out of its name.
+ *
+ * ── WHY THIS EXISTS, AND WHY UPSTREAM ──
+ *
+ * The whole-costume plate is the first surface that renders the extraction
+ * LITERALLY — one object per entry — and it made two things visible that four
+ * tables had shown without anyone noticing:
+ *
+ *   22 of 1059 entries are the extraction saying NOTHING, stored as if it said
+ *      something: `none`, `unspecified`, `n/a`, `scarf (none)`. The renderer
+ *      drew "N/A" as text and an empty-set glyph, faithfully.
+ *   80 of 1059 carry a parenthetical: `(optional)`, `(on head or face)`,
+ *      `(prop, not worn)`. That is metadata inside a name.
+ *
+ * Fixed here rather than in a display filter. A filter leaves the bad rows in
+ * the store, and the next surface renders them again — which is precisely why
+ * a plate found this and the tables did not.
+ *
+ * ── WHERE THE PARENTHETICAL GOES ──
+ *
+ * `(optional)` is DROPPED, because `isContingent` already reads it and sets
+ * the flag. Keeping the text as well would store one fact in two places, and
+ * the two would eventually disagree.
+ *
+ * Everything else becomes a `note`. The comment above CONTINGENT already says
+ * what these are — "a garment with a note attached" — and a note has never had
+ * a field to live in, so it lived in the name.
+ *
+ * NOTHING IS CLASSIFIED AND NOTHING IS DROPPED FOR BEING A PROP. `cigarette
+ * (prop)` keeps its note and stays a garment entry; whether a prop belongs in
+ * wardrobe at all is a breakdown-convention question with production-specific
+ * boundary cases, and guessing at one of those is expensive and invisible.
+ */
+const EMPTY_ENTRY = /^(n\/?a|none|null|nil|unspecified|unknown|-+|—|\.)$/i;
+
+export interface NormalisedItem {
+  /** The garment name with metadata removed. Empty when the entry says nothing. */
+  item: string;
+  /** What was in the parentheses, minus anything a field already carries. */
+  note: string | null;
+  /** True when the entry is the extraction declining, not a garment. */
+  empty: boolean;
+}
+
+export function normaliseItem(raw: string): NormalisedItem {
+  const notes: string[] = [];
+  /*
+   * A PARENTHETICAL THAT IS ITSELF A DENIAL NEGATES THE WHOLE ENTRY.
+   *
+   * `scarf (none)` means there is no scarf. Stripping the parenthetical and
+   * keeping the head noun turns it into `scarf` — asserting the garment the
+   * extraction just said was absent. Inverting a meaning is worse than leaving
+   * the entry untouched, and this is the only case here where the fix could
+   * have made the data wrong rather than merely untidy.
+   *
+   * Found by checking the normaliser against the strings it would rewrite,
+   * rather than against the ones it would drop.
+   */
+  let negated = false;
+  const stripped = raw
+    .replace(/\(([^)]*)\)/g, (_m, inner: string) => {
+      const text = inner.trim();
+      if (text === '') return ' ';
+      /*
+       * A parenthetical that is ONLY a contingency marker is dropped: the flag
+       * already carries it. One that merely CONTAINS the word is kept, because
+       * "(optional, if the scene runs cold)" says more than the flag does.
+       */
+      if (/^(optional|if worn|as needed|if needed)$/i.test(text)) return ' ';
+      // A parenthetical that is itself empty carries no note either.
+      if (EMPTY_ENTRY.test(text)) { negated = true; return ' '; }
+      notes.push(text);
+      return ' ';
+    })
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, '')
+    .trim();
+
+  /*
+   * EMPTY IS DECIDED AFTER STRIPPING, which is the case a naive check misses:
+   * `scarf (none)` is not the literal string `none`, and it is exactly as
+   * empty. So is `(none)` on its own.
+   */
+  const empty = negated || stripped === '' || EMPTY_ENTRY.test(stripped);
+  return {
+    item: empty ? '' : stripped,
+    note: notes.length === 0 ? null : notes.join('; '),
+    empty,
+  };
+}
+
 export function aggregationKey(item: string): string {
   const bare = item.trim().toLowerCase()
     .replace(/\([^)]*\)/g, ' ')

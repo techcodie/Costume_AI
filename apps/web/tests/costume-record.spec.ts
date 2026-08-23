@@ -282,6 +282,18 @@ test.describe('the costume record summary', () => {
       ).toHaveText(new RegExp(`all ${ITEMS.length} garments`));
 
       /*
+       * AND THE PRICE IS THE MEASURED ONE. A whole-costume plate enumerates
+       * every garment, so its input tokens rise with the count: $0.0083 a
+       * plate measured against $0.0064 for a per-garment image. Quoting the
+       * per-garment figure would read about 30% low on exactly the costumes
+       * where it matters most.
+       */
+      await expect(
+        action,
+        'the quoted price must not be the per-garment one',
+      ).not.toHaveText(/\$0\.006\b/);
+
+      /*
        * The per-garment list is unchanged beside it: the whole-costume action
        * is a different request, not a replacement for them.
        */

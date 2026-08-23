@@ -15,6 +15,7 @@
     "corpus:mutate": "pnpm --filter @costume/screenplay-parser run corpus:mutate",
     "dev": "tsx scripts/dev.mts",
     "smoke": "tsx scripts/smoke.mts",
+    "normalise-items": "tsx scripts/normalise-items.mts",
     "seed": "tsx -e \"import('./scripts/seed.mts').then(m=>m.seed(process.env.DATABASE_URL??'postgres://costume:costume@localhost:'+(process.env.POSTGRES_PORT??'5432')+'/costume')).then(r=>console.log(r))\"",
     "moods": "tsx scripts/moods.mts",
     "label-moods": "tsx scripts/label-moods.mts",

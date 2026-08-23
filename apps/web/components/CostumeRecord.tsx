@@ -72,7 +72,11 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
       <table className="budget__table" data-testid="record-table">
         <thead>
           <tr>
-            <th>Garment</th><th>Layer</th><th>The script specified</th><th>Support</th>
+            <th>Garment</th><th>Layer</th><th>The script specified</th>
+            <th title="How many of the draws the validator accepted named this garment. The number ASKED is on the budget row and is always five.">
+              Support
+            </th>
+            <th>Note</th>
           </tr>
         </thead>
         <tbody>
@@ -106,11 +110,36 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
                 )}
               </td>
               <td data-testid="record-support">
-                {/* The evidence, not a verdict: "named in 2 of 5" is something
-                    a director can act on. Null means asked once. */}
+                {/*
+                  ACCEPTED DRAWS, AND THE WORD IS ON THE NUMBER.
+
+                  There are two figures called `draws` on one costume and they
+                  mean different things: this one is how many draws the
+                  validator ACCEPTED, and the badge on the budget row is how
+                  many were ASKED. Measured: every look asks 5; accepted runs
+                  1 to 5. So "1 of 4 draws" sat beside "refused 1 of 5" on the
+                  same screen, both correct, describing different denominators.
+
+                  Naming the denominator costs one word and removes the only
+                  reading under which they contradict each other.
+                */}
                 {g.support == null || g.draws == null ? (
                   <span className="summary__unset">asked once</span>
-                ) : `${g.support} of ${g.draws} draws`}
+                ) : `${g.support} of ${g.draws} accepted draws`}
+              </td>
+              {/*
+                THE NOTE, out of the name and in its own column.
+
+                `cigarette (prop)` used to be a garment called "cigarette
+                (prop)". The parenthetical was metadata inside a name, and the
+                whole-costume plate rendered it literally. Nothing here
+                classifies it — whether a prop belongs in wardrobe is a
+                breakdown convention with production-specific boundaries.
+              */}
+              <td data-testid="record-note">
+                {g.note === undefined || g.note === null || g.note === '' ? (
+                  <span className="summary__unset">—</span>
+                ) : g.note}
               </td>
             </tr>
           ))}

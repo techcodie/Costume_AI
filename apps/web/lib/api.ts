@@ -272,9 +272,21 @@ export interface CostumeView {
   layer?: string;
     /** Conditional: the model said so, or the draws did not agree. */
     contingent?: boolean;
-    /** Named in `support` of `draws` accepted draws. Null when asked once. */
+    /** Named in `support` of `draws` ACCEPTED draws. Null when asked once. */
     support?: number | null;
+    /**
+     * How many draws the validator ACCEPTED — not how many were asked.
+     *
+     * The asked count lives on the costume's `unstable` badge and is always
+     * five. Two fields called `draws`, meaning different things, on one
+     * costume: the surfaces now name which they mean.
+     */
     draws?: number;
+    /**
+     * What was in the parentheses of the item name, once it was cleaned out.
+     * `cigarette (prop)` becomes `cigarette` with a note of `prop`.
+     */
+    note?: string;
     /**
      * WHAT THE SCRIPT SPECIFIED about this garment, from the SERVER's lexicon.
      *

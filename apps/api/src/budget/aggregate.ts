@@ -59,12 +59,21 @@
  * about what the script specifies and is worth showing precisely because it no
  * longer moves a number.
  */
-import { aggregationKey, isContingent } from '@costume/llm';
+import { aggregationKey, isContingent, normaliseItem } from '@costume/llm';
 
 import type { Garment } from './costumes.js';
 
 export interface DrawItem {
   item: string;
+  /**
+   * What was in the parentheses, once the name was cleaned.
+   *
+   * `cigarette (prop)` keeps `prop` here rather than in its name. Nothing is
+   * classified from it — whether a prop belongs in wardrobe is a breakdown
+   * convention with production-specific boundaries, and guessing at one of
+   * those is expensive and invisible.
+   */
+  note?: string;
   /** Closed vocabulary. Optional: draws before look-v5 have none. */
   layer?: string;
   /** Where it sits, when the script says. Optional: look-v1 draws have none. */
@@ -89,8 +98,17 @@ export interface AggregatedGarment {
   sourcing: Garment['sourcing'];
   /** How many accepted draws named this garment. */
   support: number;
-  /** Out of how many. Stored beside support: "3" alone is not a claim. */
+  /**
+   * Out of how many ACCEPTED draws. Stored beside support: "3" alone is not a
+   * claim, and the number of draws ASKED is a different figure that lives on
+   * the look. Both were once called `draws` and they meant different things.
+   */
   draws: number;
+  /**
+   * What was in the parentheses of the item name, from the first draw that
+   * carried one. Free text, so not voted on — the same reasoning as `worn`.
+   */
+  note?: string;
 }
 
 export interface Aggregate {
@@ -148,6 +166,29 @@ function mode<T extends string>(values: readonly T[], cheapestFirst: readonly T[
  * would put that defect into the tally with a straight face.
  */
 export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggregate {
+  /*
+   * NORMALISED AT THE DOOR, before anything is tallied.
+   *
+   * An entry that says nothing — `none`, `n/a`, `scarf (none)` — is the
+   * extraction declining, and storing it as a garment is storing a refusal as
+   * an answer. It reached the whole-costume plate and was rendered as literal
+   * "N/A" text, which is what a garment list containing non-answers looks like
+   * once something draws it.
+   *
+   * Done HERE and not in a display filter: a filter leaves the rows in the
+   * store and the next surface renders them again. It is also done before the
+   * tally so a dropped entry does not consume support that belongs to a real
+   * garment.
+   */
+  const cleaned = accepted.map((draw) => draw.flatMap((d) => {
+    const n = normaliseItem(d.item);
+    if (n.empty) return [];
+    return [{ ...d, item: n.item, ...(n.note === null ? {} : { note: n.note }) }];
+  }));
+  return aggregateCleaned(cleaned);
+}
+
+function aggregateCleaned(accepted: readonly (readonly DrawItem[])[]): Aggregate {
   const acceptedDraws = accepted.length;
   if (acceptedDraws === 0) return { garments: [], acceptedDraws: 0, agreement: 0 };
 
@@ -172,6 +213,8 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
      */
     worn: string;
     alternatives: string[];
+    /** First draw to carry one, like `worn`. Free text is not votable. */
+    note: string;
     /**
      * VOTED ON, unlike `worn`. A closed vocabulary IS comparable across draws —
      * that is the point of closing it — so the modal answer is meaningful here
@@ -199,7 +242,7 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
       const tally = tallies.get(key)
         ?? {
           support: 0, texts: [], complexities: [], sourcings: [],
-          worn: '', alternatives: [], layers: [],
+          worn: '', alternatives: [], layers: [], note: '',
         };
       tally.support += 1;
       tally.texts.push(entry.item.trim());
@@ -208,6 +251,8 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
       if ((entry.layer ?? '') !== '') tally.layers.push(entry.layer ?? '');
       // First draw to report one wins. See the note on Tally.
       if (tally.worn === '' && (entry.worn ?? '') !== '') tally.worn = entry.worn ?? '';
+      // Same rule as `worn`: first draw to carry one. Free text is not votable.
+      if (tally.note === '' && (entry.note ?? '') !== '') tally.note = entry.note ?? '';
       if (tally.alternatives.length === 0 && (entry.alternatives ?? []).length > 0) {
         tally.alternatives = [...(entry.alternatives ?? [])];
       }
@@ -217,6 +262,7 @@ export function aggregateDraws(accepted: readonly (readonly DrawItem[])[]): Aggr
 
   const garments: AggregatedGarment[] = [...tallies.values()].map((t) => ({
     item: clearestText(t.texts),
+    ...(t.note === '' ? {} : { note: t.note }),
     /*
      * MODAL LAYER, with `unspecified` FIRST in the tie-break order.
      *
