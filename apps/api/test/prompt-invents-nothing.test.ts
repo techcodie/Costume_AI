@@ -36,6 +36,9 @@ import { describe, expect, it } from 'vitest';
 
 import { craftPromptFor, promptFor } from '../src/images/garment-image.js';
 import {
+  allowedAttributeWords, inLayerOrder, wholeCostumePromptFor,
+} from '../src/images/costume-image.js';
+import {
   ATTRIBUTE_KINDS, ATTRIBUTE_WORDS, inventedAttributes, specifiedAttributes,
 } from '../src/images/attributes.js';
 
@@ -79,6 +82,159 @@ const ALL = [
   ...ITEMS_WITH_ATTRIBUTES.map((x) => x.item),
   ...NEAR_MISSES,
 ];
+
+/**
+ * Anonymised costumes at the shape the corpus actually has.
+ *
+ * Measured across 91 current looks: min 2, median 12, p90 17, max 21 garments.
+ * The set below spans that range, including one at the maximum, because a
+ * multi-garment template invents differently at two garments and at twenty-one
+ * — the long one has more slots to fill.
+ */
+const COSTUMES: { label: string; garments: { item: string; layer: string }[] }[] = [
+  {
+    label: 'two garments, nothing specified',
+    garments: [
+      { item: 'plain shirt', layer: 'mid' },
+      { item: 'work trousers', layer: 'base' },
+    ],
+  },
+  {
+    label: 'median, mixed specification',
+    garments: [
+      { item: 'undershirt', layer: 'base' },
+      { item: 'Button-down shirt', layer: 'mid' },
+      { item: 'Dark burgundy blazer', layer: 'outer' },
+      { item: 'Black leather belt', layer: 'accessory' },
+      { item: 'work trousers', layer: 'base' },
+      { item: 'Leather dress shoes', layer: 'footwear' },
+      { item: 'a hat', layer: 'headwear' },
+      { item: 'wristwatch', layer: 'accessory' },
+      { item: 'socks', layer: 'base' },
+      { item: 'scarf', layer: 'accessory' },
+      { item: 'overcoat', layer: 'outer' },
+      { item: 'gloves', layer: 'accessory' },
+    ],
+  },
+  {
+    label: 'at the measured maximum, 21 garments',
+    garments: Array.from({ length: 21 }, (_, i) => ({
+      item: `garment number ${i + 1}`,
+      layer: ['base', 'mid', 'outer', 'accessory', 'footwear', 'headwear'][i % 6] ?? 'base',
+    })),
+  },
+  {
+    label: 'every layer unplaced',
+    garments: [
+      { item: 'a coat', layer: 'unspecified' },
+      { item: 'a shirt', layer: 'unspecified' },
+    ],
+  },
+];
+
+describe('the WHOLE-COSTUME prompt invents no attribute either', () => {
+  it('the bare template carries no attribute vocabulary at all', () => {
+    /*
+     * The strong form, and the one that makes this mechanical: with NO
+     * garments, the template must contain no attribute word. If it does not,
+     * then every attribute word in any prompt came from a garment's own text —
+     * whatever costume it is given, including ones nobody has thought of.
+     */
+    const bare = wholeCostumePromptFor([]);
+    const found = ATTRIBUTE_WORDS.filter((w) =>
+      bare.toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9-]+/).includes(w));
+    expect(found, `the bare template contains: ${found.join(', ')}`).toEqual([]);
+  });
+
+  it('adds nothing beyond what its own garments specify', () => {
+    for (const { label, garments } of COSTUMES) {
+      const prompt = wholeCostumePromptFor(garments);
+      const allowed = allowedAttributeWords(garments);
+      const present = prompt.toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9-]+/);
+      const invented = ATTRIBUTE_WORDS.filter(
+        (w) => present.includes(w) && !allowed.includes(w),
+      );
+      expect(invented, `${label}: invented ${invented.join(', ')}`).toEqual([]);
+    }
+  });
+
+  it('says NOTHING about how the pieces relate to one another', () => {
+    /*
+     * The failure a multi-garment template invites and a single-garment one
+     * cannot: "coordinated palette", "cohesive look", "colours that work
+     * together". These are claims about the ENSEMBLE that no script line
+     * supports, and they are harder to spot than an invented colour because
+     * they read as art direction rather than as data.
+     */
+    const RELATIONAL = [
+      'coordinated', 'coordinating', 'cohesive', 'harmonious', 'harmony',
+      'complementary', 'complement', 'palette', 'styled', 'styling',
+      'matching', 'matched', 'tonal', 'balanced', 'curated', 'cohesion',
+      'together as', 'work well', 'suits the', 'pairs with',
+    ];
+    for (const { label, garments } of COSTUMES) {
+      const prompt = wholeCostumePromptFor(garments).toLowerCase();
+      const found = RELATIONAL.filter((w) => prompt.includes(w));
+      expect(found, `${label}: relational language — ${found.join(', ')}`).toEqual([]);
+    }
+  });
+
+  it('names EVERY garment and states the count, twice', () => {
+    /*
+     * Completeness is the rule this whole commit is governed by: the image
+     * contains every garment or it is not called whole. The prompt is where
+     * that starts, so every item appears and the number is stated rather than
+     * implied — enumeration is the failure mode of every image model.
+     */
+    for (const { label, garments } of COSTUMES) {
+      const prompt = wholeCostumePromptFor(garments);
+      for (const g of garments) {
+        expect(prompt, `${label}: omits ${g.item}`).toContain(g.item);
+      }
+      const n = garments.length;
+      expect(prompt, `${label}: does not state the count`).toContain(`exactly ${n}`);
+      expect(prompt, `${label}: does not repeat the count`).toContain(`All ${n}`);
+    }
+  });
+
+  it('orders by the layer enum, base outwards, and says the order is that', () => {
+    const { garments } = COSTUMES[1] ?? { garments: [] };
+    const ordered = inLayerOrder(garments);
+    const prompt = wholeCostumePromptFor(garments);
+    // The numbered list follows the layer order, so a reader scoring the plate
+    // and the prompt are counting the same sequence.
+    const positions = ordered.map((g) => prompt.indexOf(g.item));
+    for (let i = 1; i < positions.length; i += 1) {
+      expect(positions[i] ?? 0, 'the list is not in layer order')
+        .toBeGreaterThan(positions[i - 1] ?? 0);
+    }
+    expect(ordered[0]?.layer, 'base comes first').toBe('base');
+  });
+
+  it('writes the no-wearer constraint as if there were no track record', () => {
+    /*
+     * 0 of 20 on a single garment is not evidence about a COMPLETE OUTFIT — a
+     * full outfit is the thing a person wears, and it is the strongest cue for
+     * a body there is. These are the specific escapes a full-outfit render
+     * reaches for, and they are excluded by name rather than by inheritance.
+     */
+    const prompt = wholeCostumePromptFor(COSTUMES[1]?.garments ?? []).toLowerCase();
+    for (const phrase of [
+      'no person', 'no body', 'no model', 'no mannequin', 'dress form',
+      'no hanger', 'no torso', 'no limbs', 'no skin',
+      'stuffed', 'silhouette',
+    ]) {
+      expect(prompt, `the exclusions do not cover: ${phrase}`).toContain(phrase);
+    }
+  });
+
+  it('calls it the costume worn in this scene, not this scene\u2019s costume', () => {
+    // A costume is a continuity span across several scenes. A user reading
+    // this in scene 12 must not take it as specific to scene 12.
+    const prompt = wholeCostumePromptFor(COSTUMES[0]?.garments ?? []);
+    expect(prompt).toContain('the complete costume worn in this scene');
+  });
+});
 
 describe('the image prompt invents no attribute', () => {
   it('covers every attribute kind, or the guarantee is narrower than it reads', () => {

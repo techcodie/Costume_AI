@@ -36,6 +36,7 @@ import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dt
 import { rosterFrom } from '../cast/roster.js';
 import { premisesByCostume } from '../budget/premises.js';
 import { specifiedAttributes } from '../images/attributes.js';
+import { wholeCostumePromptFor } from '../images/costume-image.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -604,13 +605,28 @@ export function registerScripts(
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
     const body = (request.body ?? {}) as {
-      costumeKey?: unknown; item?: unknown; prompt?: unknown;
+      costumeKey?: unknown; item?: unknown; prompt?: unknown; scope?: unknown;
     };
     if (typeof body.costumeKey !== 'string' || body.costumeKey.trim() === '') {
       return reply.code(400).send({ error: 'costumeKey is required' });
     }
-    if (typeof body.item !== 'string' || body.item.trim() === '') {
+    /*
+     * SCOPE decides what `item` means, and the two are validated together
+     * because the database enforces the same equivalence. Rejecting here as
+     * well means a caller gets a sentence rather than a constraint name.
+     */
+    const scope = body.scope === undefined ? 'garment' : body.scope;
+    if (scope !== 'garment' && scope !== 'costume') {
+      return reply.code(400).send({ error: 'scope must be garment or costume' });
+    }
+    if (scope === 'garment' && (typeof body.item !== 'string' || body.item.trim() === '')) {
       return reply.code(400).send({ error: 'item is required' });
+    }
+    if (scope === 'costume' && body.item !== undefined) {
+      return reply.code(400).send({
+        error: 'a costume-scope image names no item',
+        detail: 'It is of the whole costume. Send scope garment to render one garment.',
+      });
     }
 
     /*
@@ -651,14 +667,33 @@ export function registerScripts(
      * extracted — the model-invents-an-entity failure arriving through a
      * different door, this time with a card attached.
      */
-    const [look] = await tx<{ items: { item: string }[] }[]>`
+    const [look] = await tx<{ items: { item: string; layer?: string }[] }[]>`
       select items from costume_looks
       where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey}
+        and is_current
       order by created_at desc limit 1`;
-    if (look === undefined || !(look.items ?? []).some((i) => i.item === body.item)) {
+    if (look === undefined) {
+      return reply.code(400).send({
+        error: 'no look for this costume',
+        detail: 'Images are generated only from an extraction that exists.',
+      });
+    }
+    const garments = look.items ?? [];
+    if (scope === 'garment' && !garments.some((i) => i.item === body.item)) {
       return reply.code(400).send({
         error: 'no such garment in this costume',
         detail: 'Images are generated only for garments the extraction returned.',
+      });
+    }
+    /*
+     * A COSTUME WITH NO GARMENTS HAS NO WHOLE TO RENDER. Refused rather than
+     * sent as an empty list, which would produce a plate of nothing and charge
+     * for it.
+     */
+    if (scope === 'costume' && garments.length === 0) {
+      return reply.code(400).send({
+        error: 'this costume has no garments',
+        detail: 'Run the look extraction first; there is nothing to render.',
       });
     }
 
@@ -713,7 +748,18 @@ export function registerScripts(
      * GENERATED text beside an image made from an EDITED one would make that
      * claim false in the one place it is recorded.
      */
-    const prompt = edited ?? promptFor(body.item);
+    /*
+     * THE COUNT TRAVELS WITH THE IMAGE.
+     *
+     * Recorded at generation time from the SAME ordered list the prompt was
+     * built from, so the number a screen shows and the number the plate was
+     * asked for cannot come apart. A count derived later from a look that has
+     * since been re-extracted would describe a different costume.
+     */
+    const garmentCount = scope === 'costume' ? garments.length : null;
+    const prompt = edited ?? (scope === 'costume'
+      ? wholeCostumePromptFor(garments.map((g) => ({ item: g.item, layer: g.layer })))
+      : promptFor(typeof body.item === 'string' ? body.item : ''));
     const promptSource = edited === null ? 'generated' : 'user_edited';
     const image = await generateGarmentImage(prompt);
     if (image === null) {
@@ -741,12 +787,13 @@ export function registerScripts(
     const [row] = await tx<{ id: string; created_at: string }[]>`
       insert into costume_images (
         org_id, project_id, script_id, costume_key, item, storage_key,
-        width, height, provider, model, prompt, prompt_source, scope,
+        width, height, provider, model, prompt, prompt_source, scope, garment_count,
         input_tokens, output_tokens, cost_usd, created_by
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
-        ${body.costumeKey}, ${body.item}, ${storageKey},
-        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, 'garment',
+        ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
+        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, ${scope},
+        ${garmentCount},
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
         ${membership.userId}::uuid
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
@@ -956,10 +1003,11 @@ export function registerScripts(
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
     const rows = await tx<{
       id: string; costume_key: string; item: string | null; prompt: string;
-      prompt_source: string; scope: string;
+      prompt_source: string; scope: string; garment_count: number | null;
       cost_usd: string | null; created_at: string;
     }[]>`
-      select id, costume_key, item, prompt, prompt_source, scope, cost_usd::text,
+      select id, costume_key, item, prompt, prompt_source, scope, garment_count,
+             cost_usd::text,
              to_json(created_at)#>>'{}' as created_at
       from costume_images where script_id = ${scriptId}::uuid
       order by created_at desc`;
@@ -977,6 +1025,13 @@ export function registerScripts(
          */
         promptSource: r.prompt_source,
         scope: r.scope,
+        /**
+         * HOW MANY GARMENTS THE PLATE WAS ASKED FOR. Null on a garment image.
+         *
+         * The screen shows it beside a costume plate so "whole" is checkable
+         * rather than asserted — a reader can count the frame against it.
+         */
+        garmentCount: r.garment_count,
         costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
         createdAt: r.created_at,
       })),

@@ -249,6 +249,45 @@ test.describe('the costume record summary', () => {
       ).toBeDisabled();
     });
 
+  test('the whole-costume action states the count, and counts are labelled by scope',
+    async ({ page, context }) => {
+      /*
+       * THE COMPLETENESS RULE, ON SCREEN.
+       *
+       * "Whole" is a claim. The count is what makes it checkable — a reader
+       * counts the plate against it. Rendering the first N and calling it the
+       * complete outfit is the 267/644 defect in the worst possible place: a
+       * costume director looks at that image and believes it is what the
+       * character wears.
+       *
+       * And the two scopes are never added together. Seven garment images plus
+       * one costume image is not "eight garments have images"; they count
+       * different things.
+       */
+      const org = await seedOrg('whole-costume-count');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      await seedLooks(page, org.orgId, ITEMS);
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('budget-open').first().click();
+
+      const action = page.getByTestId('whole-costume-generate');
+      await expect(action).toBeVisible();
+      await expect(
+        action,
+        'the count is on the button before generating, not only after',
+      ).toHaveText(new RegExp(`all ${ITEMS.length} garments`));
+
+      /*
+       * The per-garment list is unchanged beside it: the whole-costume action
+       * is a different request, not a replacement for them.
+       */
+      await expect(page.getByTestId('garment-row')).toHaveCount(ITEMS.length);
+    });
+
   test('labels itself the RECORD, not the prompt', async ({ page, context }) => {
     /*
      * The label that stops mattering the day it is wrong. Once a prompt can be

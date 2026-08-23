@@ -73,6 +73,31 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
   **And this is why it still matters now that the pressure is off.** The two scripts audited turned out to be publicly available, so nothing here was a contract breach. **The gap that let it happen is unchanged.** Real client screenplays under NDA are the actual product of this system — the first one arrives and every one of those seven habits is still there, still convenient, and still invisible to the decoys. The audit method is `docs/parser-design.md` §11: ground truth from the parse rather than from memory, six-word shingles rather than keyword search, and commit messages searched as content. Run it before a client script has been anywhere near this repo, not after.
 - **Never print, echo, `cat` or log a key value.** Check for a variable by NAME. When you must identify a key, redact to the last four characters.
+- **NEVER ADDRESS A ROW BY POSITION. ADDRESS IT BY IDENTITY.** A list you did
+  not sort is a list somebody else sorts, and the day they change the order
+  your code keeps working and starts being wrong.
+
+  This has now been found twice, on unrelated surfaces, and neither looked like
+  the other at the time:
+
+  | where | the positional assumption | what it cost |
+  |---|---|---|
+  | CI | "my run is the top row" | a wrong green: run 27 was read off a row belonging to another commit |
+  | the costume table | "the API's array index is the row index" | a test seeded one costume and clicked a different one |
+
+  The second was found by a test failing for a confusing reason, which is luck.
+  Nothing announces this class: the code is correct until an ordering somewhere
+  else changes, and then it is silently correct-looking and wrong.
+
+  So: **match on the thing itself.** A commit SHA, not a row number. A costume
+  key, not `nth(i)`. A scene fingerprint, not a scenes-table index. If the only
+  handle you have is a position, get an identity first — and if a surface makes
+  that impossible, that is the bug.
+
+  The tell is any of `[0]`, `.first()`, `nth(`, `top of the list`, `most
+  recent`, or an index carried from one query to another, where the thing being
+  indexed came from somewhere that is free to reorder.
+
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
   **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**

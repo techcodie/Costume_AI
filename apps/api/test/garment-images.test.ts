@@ -99,6 +99,18 @@ beforeAll(async () => {
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([{ item: 'linen shirt' }] as never)}, 'ok')`;
 
+  // A FOURTH costume, for the mixed-scope ceiling test, which drives its own
+  // total past $1.50 and must not disturb the two above.
+  await owner`
+    insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
+                               provider, model, prompt_version, items, status)
+    values (${ORG}, ${scriptId}, 'c:delta', 'VESNA', ${owner.array(['s4'])},
+            'openai', 'gpt-5-nano', 'look-v4',
+            ${owner.json([
+              { item: 'quilted jacket', layer: 'outer' },
+              { item: 'plain shirt', layer: 'mid' },
+            ] as never)}, 'ok')`;
+
   app = await buildServer({
     databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 4, storage: STORAGE,
   });
@@ -108,17 +120,63 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); await owner?.end({ timeout: 5 }); });
 
 /** Pretend N images have already been generated, at the measured price. */
-async function seedImages(costumeKey: string, count: number, usd: number): Promise<void> {
+async function seedImages(
+  costumeKey: string, count: number, usd: number, scope: 'garment' | 'costume' = 'garment',
+): Promise<void> {
   for (let i = 0; i < count; i += 1) {
     await owner`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
-                                 cost_usd)
-      values (${ORG}, ${projectId}, ${scriptId}, ${costumeKey}, ${`item ${i}`},
-              ${`k/${costumeKey}/${i}`}, 1024, 1024, 'openai', 'gpt-image-2',
-              ${'p'}, ${usd})`;
+                                 cost_usd, scope, garment_count)
+      values (${ORG}, ${projectId}, ${scriptId}, ${costumeKey},
+              ${scope === 'costume' ? null : `item ${i}`},
+              ${`k/${costumeKey}/${scope}/${i}`}, 1024, 1024, 'openai', 'gpt-image-2',
+              ${'p'}, ${usd}, ${scope}, ${scope === 'costume' ? 5 : null})`;
   }
 }
+
+describe('the ceiling is ONE sum across both scopes', () => {
+  /*
+   * TWO SCOPES ON ONE COSTUME IS A NEW WAY TO SPEND.
+   *
+   * If each scope summed against the per-costume $1.50 separately, a costume
+   * could reach $3.00 while both checks honestly reported "under $1.50" — a
+   * check faithfully reporting on its own scope, read as reporting on
+   * everything. That is the shape this repo keeps finding: conflicts:0, a 200
+   * over a rendered error, CORPUS GREEN above a FAIL row.
+   *
+   * THE MIX IS THE TEST. Either scope alone passes a per-scope check and
+   * proves nothing; only a total built from both can tell a single sum from
+   * two.
+   */
+  it('refuses when garment and costume images TOGETHER pass the ceiling', async () => {
+    // Neither half alone reaches $1.50; together they exceed it.
+    await seedImages('c:delta', 13, 0.06, 'garment');   // $0.78
+    await seedImages('c:delta', 13, 0.06, 'costume');   // $0.78  -> $1.56 total
+
+    const r = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      payload: { costumeKey: 'c:delta', scope: 'costume' },
+    });
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json().error).toBe('image_ceiling_reached');
+    expect(r.json().scope, 'the COSTUME ceiling, not the script one').toBe('costume');
+    expect(
+      Number(r.json().spentUsd),
+      'the figure must be the total across both scopes, not one of them',
+    ).toBeCloseTo(1.56, 2);
+  });
+
+  it('a garment request on the same costume is refused by the same total', async () => {
+    // Same costume, other scope. A per-scope sum would let this through.
+    const r = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      payload: { costumeKey: 'c:delta', item: 'quilted jacket' },
+    });
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json().error).toBe('image_ceiling_reached');
+  });
+});
 
 describe('an edited prompt', () => {
   /*

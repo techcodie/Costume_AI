@@ -174,18 +174,19 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
     const row = {
       costume_key: 'c:alpha', item: 'wool overcoat', storage_key: 'k/1',
       width: 1024, height: 1024, prompt: 'a wool overcoat, flat', cost_usd: 0.0532,
-      scope: 'garment', prompt_source: 'generated',
+      scope: 'garment', prompt_source: 'generated', garment_count: null,
       ...over,
     };
     return sql`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
-                                 cost_usd, scope, prompt_source)
+                                 cost_usd, scope, prompt_source, garment_count)
       values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
               ${row.item as string | null}, ${row.storage_key as string},
               ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
               ${row.prompt as string}, ${row.cost_usd as number | null},
-              ${row.scope as string}, ${row.prompt_source as string})`;
+              ${row.scope as string}, ${row.prompt_source as string},
+              ${row.garment_count as number | null})`;
   };
 
   it('accepts a well-formed image', async () => {
@@ -216,8 +217,29 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
    */
   it('accepts a costume-scope image with no item', async () => {
     await expect(
-      insert({ scope: 'costume', item: null, storage_key: 'k/scope-ok' })(),
+      insert({ scope: 'costume', item: null, garment_count: 12, storage_key: 'k/scope-ok' })(),
     ).resolves.toBeDefined();
+  });
+
+  /*
+   * THE COUNT IS A PROPERTY OF THE REQUEST, not of whatever the look says
+   * later. Both directions, because a one-way check would admit one of them:
+   * a costume plate with no count is unlabelled, and a garment image with one
+   * is counting something nobody asked for.
+   */
+  it('REJECTS a costume-scope image with no garment count', async () => {
+    await expectCheckViolation('costume_images_garment_count_matches_scope',
+      insert({ scope: 'costume', item: null, garment_count: null, storage_key: 'k/gc-a' }));
+  });
+
+  it('REJECTS a garment-scope image that carries a count', async () => {
+    await expectCheckViolation('costume_images_garment_count_matches_scope',
+      insert({ garment_count: 3, storage_key: 'k/gc-b' }));
+  });
+
+  it('rejects a costume plate of zero garments', async () => {
+    await expectCheckViolation('costume_images_garment_count_positive',
+      insert({ scope: 'costume', item: null, garment_count: 0, storage_key: 'k/gc-c' }));
   });
 
   it('REJECTS a garment-scope image with no item', async () => {
@@ -226,13 +248,27 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
   });
 
   it('REJECTS a costume-scope image that names an item', async () => {
+    // `garment_count` is valid here on purpose: without it the row trips the
+    // 0029 constraint first and this test would pass while proving nothing
+    // about the one it names. The harness reporting WHICH constraint refused
+    // is what caught that.
     await expectCheckViolation('costume_images_item_matches_scope',
-      insert({ scope: 'costume', item: 'wool overcoat', storage_key: 'k/scope-b' }));
+      insert({
+        scope: 'costume', item: 'wool overcoat', garment_count: 4,
+        storage_key: 'k/scope-b',
+      }));
   });
 
   it('rejects a scope outside the vocabulary', async () => {
+    /*
+     * ISOLATED. An unknown scope is neither 'garment' nor 'costume', so both
+     * iff-constraints demand NULL on their side — item AND garment_count.
+     * With either set, the row is refused by one of those instead and this
+     * test would report a pass for the wrong reason. Two rounds of exactly
+     * that is why the harness names the constraint that actually fired.
+     */
     await expectCheckViolation('costume_images_scope_valid',
-      insert({ scope: 'outfit', item: null, storage_key: 'k/scope-c' }));
+      insert({ scope: 'outfit', item: null, garment_count: null, storage_key: 'k/scope-c' }));
   });
 
   it('rejects a prompt_source outside the vocabulary', async () => {
@@ -960,6 +996,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_images_prompt_source_valid',
       'costume_images_item_matches_scope',
       'costume_images_prompt_length',
+      /*
+       * 0029, both audited. `..._garment_count_matches_scope` is an equality
+       * between two total booleans — `scope` is NOT NULL and IS NOT NULL never
+       * yields UNKNOWN. `..._garment_count_positive` tolerates the NULL
+       * EXPLICITLY rather than leaning on its neighbour to have excluded it:
+       * two constraints that only work as a pair are two constraints one of
+       * which can be dropped without anything failing.
+       */
+      'costume_images_garment_count_matches_scope',
+      'costume_images_garment_count_positive',
       'script_parse_events_kind_valid',
       'script_parse_events_before_matches_kind',
       'script_parse_events_outcome_is_object',

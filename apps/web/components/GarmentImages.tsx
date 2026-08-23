@@ -43,6 +43,14 @@ export interface GarmentImage {
    */
   promptSource?: 'generated' | 'user_edited';
   scope?: 'garment' | 'costume';
+  /**
+   * HOW MANY GARMENTS THE PLATE WAS ASKED FOR. Null on a garment image.
+   *
+   * Shown beside a costume plate so "whole" is checkable rather than asserted:
+   * a reader counts the frame against it. If it ever renders fewer, the word
+   * comes off the feature rather than the garments coming out of the count.
+   */
+  garmentCount?: number | null;
   costUsd: number | null;
   createdAt: string;
 }
@@ -204,6 +212,44 @@ export function GarmentImagePanel({
    */
   const [prompts, setPrompts] = useState<Record<string, string>>({});
 
+  /** Sentinel for the whole-costume request, which names no item. */
+  const WHOLE = '\u0000whole';
+
+  /*
+   * SPLIT BY SCOPE, and the two are never added together.
+   *
+   * Seven garment images plus one costume image is not "eight garments have
+   * images" — they count different things. Any surface showing a number here
+   * says which.
+   */
+  const wholeImage = images.find((i) => i.scope === 'costume') ?? null;
+  const garmentImages = images.filter((i) => i.scope !== 'costume');
+
+  const generateWhole = useCallback(async () => {
+    setBusy(WHOLE);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/images`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ costumeKey, scope: 'costume' }),
+      });
+      const body = await response.json().catch(() => ({})) as
+        { message?: unknown; error?: unknown } & Partial<GarmentImage>;
+      if (!response.ok) {
+        setNotice(typeof body.message === 'string' ? body.message
+          : typeof body.error === 'string' ? body.error : `refused (${response.status})`);
+        return;
+      }
+      setImages((prev) => [...prev, body as GarmentImage]);
+    } catch {
+      setNotice('The request did not complete. Nothing has been charged that the spend '
+        + 'meter does not show.');
+    } finally {
+      setBusy(null);
+    }
+  }, [scriptId, costumeKey, WHOLE]);
+
   const loadPrompt = useCallback(async (item: string) => {
     if (prompts[item] !== undefined) return;
     const url = `/api/scripts/${scriptId}/images/prompt`
@@ -271,9 +317,69 @@ export function GarmentImagePanel({
         <p className="sheet-bar__merge-error" role="alert" data-testid="garment-error">{notice}</p>
       ) : null}
 
+      {/*
+        THE WHOLE COSTUME — every garment in one plate.
+
+        Its own action, above the per-garment list, because it is a different
+        request rather than a variant of one of them. The count is on the
+        button before generating and on the image afterwards, so what was
+        asked for and what came back are both legible.
+      */}
+      <div className="garment__whole" data-testid="whole-costume">
+        {wholeImage === null ? (
+          <button
+            type="button"
+            className="button button--sm"
+            data-testid="whole-costume-generate"
+            disabled={busy !== null || items.length === 0}
+            onClick={() => { void generateWhole(); }}
+            title="One plate containing every garment in this costume."
+          >
+            {busy === WHOLE
+              ? 'Generating…'
+              : `Generate the whole costume · all ${items.length} garments · ~$0.006`}
+          </button>
+        ) : (
+          <figure className="garment__figure">
+            <img
+              className="garment__img"
+              src={`/api/images/${wholeImage.id}`}
+              alt={`Reference plate for the whole costume, ${wholeImage.garmentCount ?? '?'} garments`}
+              data-testid="whole-costume-img"
+            />
+            <figcaption className="garment__caption" data-testid="whole-costume-caption">
+              {/*
+                THE COUNT, STATED. `whole` is a claim, and this is the number
+                that makes it checkable — count the plate against it.
+              */}
+              <span className="garment__from-script">
+                The costume worn in this scene — <b>{wholeImage.garmentCount ?? items.length}
+                {' '}garments</b>, every one in the record.
+              </span>
+              {' '}
+              <span className="garment__invented">
+                {RENDERER_CHOSE} were chosen by the renderer, not by the script. Their
+                arrangement carries no meaning.
+              </span>
+            </figcaption>
+            {wholeImage.promptSource === 'user_edited' ? (
+              <p className="garment__edited" data-testid="whole-prompt-was-edited">
+                This prompt was <b>edited by hand</b>. The costume record above does not
+                describe this image — the text below does.
+              </p>
+            ) : null}
+            <details className="panel__raw">
+              <summary>What we asked for, exactly</summary>
+              <p data-testid="whole-costume-prompt">{wholeImage.prompt}</p>
+            </details>
+          </figure>
+        )}
+      </div>
+
       <ul className="garment__list">
         {items.map((entry) => {
-          const existing = images.find((i) => i.item === entry.item) ?? null;
+          // Garment-scope only: a costume plate is not an image OF this item.
+          const existing = garmentImages.find((i) => i.item === entry.item) ?? null;
           return (
             <li key={entry.item} className="garment__row" data-testid="garment-row">
               <div className="garment__name">
