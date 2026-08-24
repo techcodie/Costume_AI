@@ -974,7 +974,7 @@ function Worklist(
             </span>
             <b>{c.character}</b>
             <span className="budget__worklist-scenes">
-              {c.sceneKeys.length} scene{c.sceneKeys.length === 1 ? '' : 's'}
+              {c.sceneRowIds.length} scene{c.sceneRowIds.length === 1 ? '' : 's'}
             </span>
             <span className="budget__worklist-items">
               {uncostedReason !== null

@@ -232,7 +232,7 @@ function costCostume(
     costumeId: costume.id,
     character: costume.character,
     tier,
-    sceneCount: costume.sceneKeys.length,
+    sceneCount: costume.sceneRowIds.length,
     garmentCount: described,
     unspecifiedGarments: costume.garments.length - described,
     lines,
@@ -314,13 +314,13 @@ export function estimateBudget(
   let unallocated = 0;
   for (const [i, costume] of costumes.entries()) {
     const estimate = costed[i];
-    if (estimate === undefined || costume.sceneKeys.length === 0) {
+    if (estimate === undefined || costume.sceneRowIds.length === 0) {
       unallocated += estimate?.total ?? 0;
       continue;
     }
-    const share = Math.floor(estimate.total / costume.sceneKeys.length);
-    const remainder = estimate.total - share * costume.sceneKeys.length;
-    for (const [j, key] of costume.sceneKeys.entries()) {
+    const share = Math.floor(estimate.total / costume.sceneRowIds.length);
+    const remainder = estimate.total - share * costume.sceneRowIds.length;
+    for (const [j, key] of costume.sceneRowIds.entries()) {
       perScene.set(key, (perScene.get(key) ?? 0) + share + (j === 0 ? remainder : 0));
     }
   }

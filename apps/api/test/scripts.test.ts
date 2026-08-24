@@ -829,13 +829,13 @@ describe('costume boundaries are correctable through the API', () => {
     const after = await app.inject({
       method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
     });
-    const costumes = after.json().costumes as { startedBy: string; sceneKeys: string[] }[];
+    const costumes = after.json().costumes as { startedBy: string; sceneRowIds: string[] }[];
     expect(costumes).toHaveLength(countBefore + 1);
     // The rule id says a PERSON did this, not a derivation. A director looking
     // at the span is entitled to know which it was.
     const made = costumes.find((c) => c.startedBy === 'costume.split.user.v1');
     expect(made, 'the split is not attributed to the user').toBeDefined();
-    expect(made!.sceneKeys[0]).toBe(splitAtSceneId);
+    expect(made!.sceneRowIds[0]).toBe(splitAtSceneId);
   });
 
   it('the split is an operation in the same log as merge and add', async () => {

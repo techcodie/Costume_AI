@@ -47,7 +47,7 @@ export async function projectLooks(
   let inputTokens = 0;
   let skipped = 0;
   for (const costume of costumes) {
-    const spanScenes = costume.sceneKeys
+    const spanScenes = costume.sceneRowIds
       .map((k) => byKey.get(k))
       .filter((s): s is NonNullable<typeof s> => s !== undefined)
       .map((s) => ({ slug: s.slug, body: s.body }));
@@ -274,7 +274,7 @@ export async function runLooks(
   };
 
   for (const costume of costumes) {
-    const spanScenes = costume.sceneKeys
+    const spanScenes = costume.sceneRowIds
       .map((k) => byKey.get(k))
       .filter((s): s is NonNullable<typeof s> => s !== undefined)
       .map((s) => ({ slug: s.slug, body: s.body }));
@@ -333,7 +333,7 @@ export async function runLooks(
        * alternative to naming it is dropping the entry, and a dropped entry
        * makes a short span indistinguishable from a real one.
        */
-      sceneKeys: costume.sceneKeys.map((k) => {
+      sceneRowIds: costume.sceneRowIds.map((k) => {
         const scene = byKey.get(k);
         return scene === undefined ? `u:${k}` : breakdownKeyOf(scene);
       }),
@@ -487,12 +487,12 @@ async function writeLook(
     /**
      * The span's scenes as DERIVED keys, `p:`/`m:`/`a:` — never row uuids.
      *
-     * Passed in rather than read off `costume.sceneKeys` here, because that
+     * Passed in rather than read off `costume.sceneRowIds` here, because that
      * field is row uuids on purpose: it is what the UI looks a scene up by,
      * within the request that derived it. Converting at the point of the WRITE
      * is what stops the in-memory shape leaking into storage.
      */
-    sceneKeys: string[];
+    sceneRowIds: string[];
   },
 ): Promise<void> {
   // Supersede rather than delete. One current row per costume is a unique
@@ -509,7 +509,7 @@ async function writeLook(
       accepted_draws, agreement, draw_items, draw_violations
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
-      ${tx.array(row.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
+      ${tx.array(row.sceneRowIds)}, ${tx.json(row.items as never)}, ${row.notes},
       ${row.confidence}, 'openai', ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
       ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},

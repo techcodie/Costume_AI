@@ -253,7 +253,7 @@ export interface CostumeEstimate {
   lines: BudgetLine[]; subtotal: number; buffer: number; total: number;
 }
 export interface CostumeView {
-  id: string; character: string; sceneKeys: string[]; sceneCount: number;
+  id: string; character: string; sceneRowIds: string[]; sceneCount: number;
   /** Enough to label a split control without a second request. */
   scenes: { key: string; displayNumber: string | null; slug: string }[];
   /**

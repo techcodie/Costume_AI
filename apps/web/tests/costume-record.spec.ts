@@ -118,7 +118,7 @@ async function seedLooks(
   const costumes = await page.evaluate(async (id) => {
     const r = await fetch(`/api/scripts/${id}/budget`);
     const body = await r.json() as {
-      costumes: { id: string; character: string; sceneKeys: string[] }[];
+      costumes: { id: string; character: string; sceneRowIds: string[] }[];
     };
     return body.costumes;
   }, scriptId);
@@ -129,7 +129,7 @@ async function seedLooks(
     /*
      * DERIVED KEYS, because the column refuses row uuids.
      *
-     * `/budget` reports `sceneKeys` as row uuids — that is what the UI looks a
+     * `/budget` reports `sceneRowIds` as row uuids — that is what the UI looks a
      * scene up by, inside the request that derived them. Storing them is the
      * defect: a re-parse replaces every scene row, and 0 of 304 stored uuids
      * resolved after one. The fixture converts rather than the constraint
@@ -152,7 +152,7 @@ async function seedLooks(
           provider, model, prompt_version, status, is_current
         ) values (
           ${orgId}, ${scriptId}::uuid, ${c.id}, ${c.character},
-          ${derived(c.sceneKeys)}, ${sql.json(items)},
+          ${derived(c.sceneRowIds)}, ${sql.json(items)},
           'seeded', 'seeded-1', 'look-v5', 'ok', true
         )`;
     }

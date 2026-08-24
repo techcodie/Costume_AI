@@ -1976,7 +1976,7 @@ export function registerScripts(
       costumes: costumes.map((c, i, all) => ({
         id: c.id,
         character: c.character,
-        sceneKeys: c.sceneKeys,
+        sceneRowIds: c.sceneRowIds,
         /**
          * WHERE this costume is worn, and how firm that count is.
          *
@@ -1986,7 +1986,7 @@ export function registerScripts(
          */
         premises: premises.get(c.id) ?? { names: [], couldCollapseTo: 0 },
         /** Enough to label a split control without a second request. */
-        scenes: c.sceneKeys.map((k) => {
+        scenes: c.sceneRowIds.map((k) => {
           const scene = sceneByKey.get(k);
           return {
             key: k,
@@ -2005,7 +2005,7 @@ export function registerScripts(
             .find((other) => other.character === c.character);
           return previous === undefined ? null : previous.id;
         })(),
-        sceneCount: c.sceneKeys.length,
+        sceneCount: c.sceneRowIds.length,
         startedBy: c.startedBy,
         source: c.source,
         /*

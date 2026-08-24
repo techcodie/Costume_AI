@@ -105,7 +105,7 @@ async function storedItems(): Promise<{ looks: number; items: number }> {
 /**
  * Row uuids from the API, as the DERIVED keys the column now stores.
  *
- * `/budget` reports `sceneKeys` as row uuids because that is what the UI looks
+ * `/budget` reports `sceneRowIds` as row uuids because that is what the UI looks
  * a scene up by inside the request that derived them. The COLUMN refuses them:
  * a re-parse replaces every scene row, and this fixture used to write the very
  * identifier whose staleness the rest of the file is about.
@@ -113,11 +113,11 @@ async function storedItems(): Promise<{ looks: number; items: number }> {
  * Converted here rather than loosened there. A fixture that models the bug is
  * a fixture that stops the constraint from ever failing a real write.
  */
-async function derivedKeysFor(sceneKeys: readonly string[]): Promise<string[]> {
+async function derivedKeysFor(sceneRowIds: readonly string[]): Promise<string[]> {
   const rows = await owner<{ id: string; fingerprint: string }[]>`
     select id::text, fingerprint from scenes where script_id = ${scriptId}::uuid`;
   const byId = new Map(rows.map((r) => [r.id, r.fingerprint]));
-  return sceneKeys.map((k) => {
+  return sceneRowIds.map((k) => {
     const fingerprint = byId.get(k);
     // Loud, not lenient: a key that does not resolve means the fixture is
     // seeding work against scenes that are not there.
@@ -182,7 +182,7 @@ beforeAll(async () => {
   });
   expect(first.statusCode, first.body).toBe(200);
   const initial = (first.json() as {
-    costumes: { id: string; character: string; sceneKeys: string[] }[];
+    costumes: { id: string; character: string; sceneRowIds: string[] }[];
   }).costumes;
   expect(initial.length, 'no costumes derived — nothing to attach looks to')
     .toBeGreaterThan(0);
@@ -200,7 +200,7 @@ beforeAll(async () => {
         provider, model, prompt_version, status, is_current
       ) values (
         ${ORG}, ${scriptId}::uuid, ${costume.id}, ${costume.character},
-        ${owner.array(await derivedKeysFor(costume.sceneKeys))}, ${owner.json(items)},
+        ${owner.array(await derivedKeysFor(costume.sceneRowIds))}, ${owner.json(items)},
         'seeded', 'seeded-1', 'look-v5', 'ok', true
       )`;
   }

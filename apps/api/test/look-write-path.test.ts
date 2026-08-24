@@ -232,7 +232,7 @@ describe('a costume that is not asked about is COUNTED', () => {
    *
    * ── THE BRANCH IS CURRENTLY UNREACHABLE, AND THAT IS THE POINT ──
    *
-   * `byKey` and `costume.sceneKeys` are both built from the one `scenes` array
+   * `byKey` and `costume.sceneRowIds` are both built from the one `scenes` array
    * `loadBreakdown` returns, so every key resolves by construction. The known
    * cause — row uuids going stale across a re-parse — was removed by moving
    * the column to derived identity.

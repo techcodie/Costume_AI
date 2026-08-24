@@ -137,8 +137,8 @@ export function CostumeDetail({
   const span = useMemo(() => {
     if (scenes === null) return null;
     const byKey = new Map(scenes.map((s) => [s.id, s]));
-    return costume.sceneKeys.map((k) => byKey.get(k)).filter((s): s is Scene => s !== undefined);
-  }, [scenes, costume.sceneKeys]);
+    return costume.sceneRowIds.map((k) => byKey.get(k)).filter((s): s is Scene => s !== undefined);
+  }, [scenes, costume.sceneRowIds]);
 
   /*
    * CANNOT ESTIMATE is its own shape, not a zero. Narrowed on `status`

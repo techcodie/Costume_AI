@@ -112,7 +112,7 @@ export function premisesByCostume(
   const out = new Map<string, CostumePremises>();
   for (const costume of costumes) {
     const names: string[] = [];
-    for (const key of costume.sceneKeys) {
+    for (const key of costume.sceneRowIds) {
       const name = premisesOf.get(key);
       if (name === null || name === undefined || name === '') continue;
       if (!names.includes(name)) names.push(name);

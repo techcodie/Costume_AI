@@ -22,7 +22,17 @@ import { tagsByScene } from '../breakdown/tags.js';
 export interface StoredLook {
   costumeKey: string;
   character: string;
-  sceneKeys: string[];
+  /*
+   * NO SCENE KEYS HERE, DELIBERATELY.
+   *
+   * The stored column exists and is derived, but this interface used to carry
+   * it under the same name as `Costume.sceneRowIds` — which holds ROW UUIDS,
+   * correctly and on purpose. Two fields, one name, opposite rules: a reader
+   * seeing uuids in the first concludes the second may hold them too, and that
+   * is exactly the conclusion that put row uuids in the column.
+   *
+   * Nothing read it. Removing it is cheaper than disambiguating it.
+   */
   /** The AGGREGATE outfit: one entry per garment, with how many draws named it. */
   items: { item: string; complexity: string; sourcing: string; support?: number }[];
   /** Every draw's raw answer, kept so the range can be recosted at today's rates. */
@@ -181,21 +191,20 @@ export async function currentRateCard(
 
 export async function storedLooks(tx: OrgTx, scriptId: string): Promise<StoredLook[]> {
   const rows = await tx<{
-    costume_key: string; character: string; scene_keys: string[];
+    costume_key: string; character: string;
     items: StoredLook['items']; notes: string | null; confidence: string | null;
     status: StoredLook['status']; truncated_chars: number;
     violations: StoredLook['violations'] | null;
     draws: number; refused_draws: number; accepted_draws: number;
     agreement: string | null; draw_items: StoredLook['drawItems'] | null;
   }[]>`
-    select costume_key, "character", scene_keys, items, notes, confidence, status,
+    select costume_key, "character", items, notes, confidence, status,
            truncated_chars, violations, draws, refused_draws, accepted_draws,
            agreement, draw_items
     from costume_looks where script_id = ${scriptId}::uuid and is_current`;
   return rows.map((r) => ({
     costumeKey: r.costume_key,
     character: r.character,
-    sceneKeys: r.scene_keys,
     items: r.items ?? [],
     drawItems: r.draw_items ?? [],
     notes: r.notes,
@@ -395,7 +404,7 @@ export async function budgetFor(
     notCosted.push({
       costumeId: v.id,
       character: v.character,
-      sceneCount: v.sceneKeys.length,
+      sceneCount: v.sceneRowIds.length,
       reason: v.look.status === 'invalid' ? 'look_invalid' : 'look_failed',
       detail: refusalDetail(v.look),
     });

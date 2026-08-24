@@ -277,7 +277,7 @@ export function CostumeWorkspace({ scriptId }: {
               void costumeBoundary('costume_split', costume.character, sceneKey);
             }}
             onJoin={(costume) => {
-              const first = costume.sceneKeys[0];
+              const first = costume.sceneRowIds[0];
               if (first !== undefined) {
                 void costumeBoundary('costume_join', costume.character, first);
               }
@@ -297,7 +297,7 @@ export function CostumeWorkspace({ scriptId }: {
           onJoin={(costume) => {
             // Joining means "this scene no longer starts a costume", so the
             // boundary named is this costume's FIRST scene.
-            const first = costume.sceneKeys[0];
+            const first = costume.sceneRowIds[0];
             if (first !== undefined) {
               void costumeBoundary('costume_join', costume.character, first);
             }
