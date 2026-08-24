@@ -41,7 +41,7 @@ import { proposeChoices } from '../images/choose.js';
 import { choicesFor, storeEdited, storeProposed } from '../images/choices-store.js';
 import { ATTRIBUTE_KINDS, type SpecifiedAttribute } from '../images/attributes.js';
 import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
-import { IMAGE_COST_FIT } from '../images/estimate.js';
+import { IMAGE_COST_FIT, PROPOSAL_COST_FIT } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -1248,6 +1248,12 @@ export function registerScripts(
        * show a band instead of a point.
        */
       costFit: IMAGE_COST_FIT,
+      /*
+       * AND WHAT PROPOSING COSTS, because the generate button now spends on
+       * two things. A quote naming one of them is a figure a user budgets
+       * against and is wrong.
+       */
+      proposalFit: PROPOSAL_COST_FIT,
     };
   }));
 

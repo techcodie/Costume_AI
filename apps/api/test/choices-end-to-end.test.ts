@@ -27,7 +27,8 @@ import { choicesFor, storeEdited, storeProposed } from '../src/images/choices-st
 import { seedVocabulary, vocabularyWords, addTerm, VocabularyRejected } from '../src/images/vocabulary.js';
 import { promptFor } from '../src/images/garment-image.js';
 import { wholeCostumePromptFor } from '../src/images/costume-image.js';
-import { attributeBlockFor } from '../src/images/attribute-block.js';
+import { attributeBlock, attributeBlockFor } from '../src/images/attribute-block.js';
+import { ATTRIBUTE_WORDS, specifiedAttributes } from '../src/images/attributes.js';
 import { OWNER_URL } from './db-url.js';
 
 const ORG = 'e2e0e2e0-e2e0-4e20-8e20-e2e0e2e0e2e0';
@@ -184,6 +185,50 @@ describe('2 · one block, both scopes', () => {
   });
 });
 
+describe('2b · nothing UNDECLARED reaches a prompt', () => {
+  it('every attribute-shaped word in a prompt is in the item text or the vocabulary', async () => {
+    /*
+     * ── TEST B'S TEETH, AND WHY THEY ARE HERE AND NOT IN ITS OWN FILE ──
+     *
+     * `prompt-invents-nothing.test.ts` scans for lexicon words — the hardcoded
+     * 232. A review found that a chosen word OUTSIDE that list, like
+     * `oxblood`, is invisible to it: not in the scanned set, so not flagged,
+     * so its comment claimed a check it was not performing.
+     *
+     * The spec's Test B is "reads the vocabulary, so it keeps its teeth", and
+     * the vocabulary is a table — so the assertion needs a database and lives
+     * where one is. The scanned set is the hardcoded lexicon UNION the table.
+     */
+    const words = await inOrg((tx) => vocabularyWords(tx, ORG));
+    expect(words, 'the vocabulary is empty — the scan below is vacuous').toContain('oxblood');
+
+    const chosen = [{ kind: 'colour' as const, word: 'oxblood' }];
+    const scanned = new Set([...ATTRIBUTE_WORDS, ...words]);
+
+    for (const [label, prompt, garments] of [
+      ['per-garment', promptFor(PLAIN_A, chosen), [{ item: PLAIN_A, chosen }]],
+      [
+        'whole-costume',
+        wholeCostumePromptFor([{ item: PLAIN_A, layer: 'base', chosen }, { item: SPECIFIED, layer: 'outer' }]),
+        [{ item: PLAIN_A, chosen }, { item: SPECIFIED, chosen: [] }],
+      ],
+    ] as [string, string, { item: string; chosen: { kind: string; word: string }[] }[]][]) {
+      const allowed = new Set<string>();
+      for (const g of garments) {
+        for (const a of specifiedAttributes(g.item)) allowed.add(a.word);
+        for (const a of g.chosen) allowed.add(a.word);
+      }
+      const present = prompt.toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9-]+/);
+      const undeclared = [...scanned].filter((w) => present.includes(w) && !allowed.has(w));
+      expect(undeclared, `${label}: ${undeclared.join(', ')} reached the prompt undeclared`)
+        .toEqual([]);
+    }
+
+    // AND THE CHOSEN WORD REALLY IS THERE, or the scan proved nothing.
+    expect(promptFor(PLAIN_A, chosen)).toContain('oxblood');
+  });
+});
+
 describe('3 · an edit outranks a proposal', () => {
   it('survives a re-run, and keeps its source', async () => {
     const key = aggregationKey(PLAIN_A);
@@ -228,9 +273,39 @@ describe('5 · nothing regresses for a garment with no choice', () => {
       .not.toContain('we have chosen');
   });
 
-  it('produces the SAME prompt it produced before the field existed', () => {
-    // The default argument is the compatibility guarantee: no flag day, and no
-    // costume changes behaviour until somebody chooses something for it.
-    expect(promptFor(SPECIFIED)).toBe(promptFor(SPECIFIED, []));
+  it('differs from a chosen prompt by the BLOCK and by nothing else', () => {
+    /*
+     * A first version asserted `promptFor(X) === promptFor(X, [])`, which is
+     * the same call twice — `[]` is the declared default — and its title
+     * claimed compatibility with a prompt that no longer exists. A review
+     * caught both. It asserted nothing and said something false.
+     *
+     * What is actually worth holding: adding a choice adds the BLOCK and
+     * changes not one other character. If a chosen attribute ever leaked into
+     * the craft sentences, the difference would be somewhere other than the
+     * tail and this fails.
+     */
+    const chosen = [{ kind: 'colour' as const, word: 'cream' }];
+    const specified = specifiedAttributes(SPECIFIED);
+    const without = promptFor(SPECIFIED);
+    const withChoice = promptFor(SPECIFIED, chosen);
+
+    /*
+     * Strip each prompt's OWN block and compare what is left. This garment
+     * already has a block — it specifies a colour — so the choice adds a line
+     * inside it rather than at the tail; a `startsWith` check was wrong for
+     * that reason and is why this is done by subtraction.
+     */
+    const craft = (prompt: string, block: string) => prompt.replace(block, '').trim();
+    expect(
+      craft(withChoice, attributeBlock([{ item: SPECIFIED, specified, chosen }])),
+      'the choice changed the craft text, not just the block',
+    ).toBe(craft(without, attributeBlock([{ item: SPECIFIED, specified, chosen: [] }])));
+
+    expect(withChoice).toContain('we have chosen');
+    expect(withChoice).toContain('cream');
+    expect(without, 'the no-choice prompt already mentions a choice').not.toContain('cream');
+    expect(without, 'the no-choice prompt already claims a choice was made')
+      .not.toContain('we have chosen');
   });
 });

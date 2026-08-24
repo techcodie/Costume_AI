@@ -75,3 +75,39 @@ export function estimateImageUsd(garmentCount: number): ImageEstimate {
     highUsd: usd * (1 + IMAGE_COST_FIT.worstResidual),
   };
 }
+
+/**
+ * WHAT A PROPOSAL COSTS, when a garment has no chosen attributes yet.
+ *
+ * ── PROJECTED FROM TOKEN ARITHMETIC, AND SAYING SO ──
+ *
+ * No attribute proposal has been run against a real provider. The two anchors
+ * are real: `gpt-5-nano` at $0.05/1M input and $0.40/1M output, and the look
+ * extraction's measured output volume, which is what sizes the guess.
+ *
+ * One call covers a whole request, so the per-garment figure is the call
+ * divided across the garments it names. Input is a ~600-token instruction plus
+ * the garment list; output is roughly 35 tokens a garment.
+ *
+ * ── WHY IT IS ON THE BUTTON AT ALL ──
+ *
+ * Generating an image now proposes first when the garment has none, so the
+ * button spends on two things. A quote naming one of them is a figure a user
+ * budgets against and is wrong — which is the same defect the hardcoded
+ * `~$0.006` was, arriving through a different door.
+ */
+export const PROPOSAL_COST_FIT = {
+  /** The instruction, paid once per request however many garments it names. */
+  perCallUsd: 600 * 0.05 / 1e6,
+  /** Each garment adds a list line in and a small object out. */
+  perGarmentUsd: (10 * 0.05 + 35 * 0.40) / 1e6,
+  /** Arithmetic, not observation. The caller should say so on screen. */
+  measured: false,
+} as const;
+
+/** What proposing attributes for `garmentCount` garments will cost. */
+export function estimateProposalUsd(garmentCount: number): number {
+  if (garmentCount <= 0) return 0;
+  return PROPOSAL_COST_FIT.perCallUsd
+    + PROPOSAL_COST_FIT.perGarmentUsd * garmentCount;
+}

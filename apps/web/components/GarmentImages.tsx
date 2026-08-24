@@ -66,6 +66,20 @@ export interface GarmentImage {
   createdAt: string;
 }
 
+/**
+ * WHAT PROPOSING COSTS. Arithmetic, not observation — the server says so.
+ *
+ * The generate button spends on TWO things now: it proposes a garment's
+ * attributes when it has none, then renders. A quote naming only the image is
+ * a figure a user budgets against and is wrong, which is the same defect the
+ * hardcoded `~$0.006` was, arriving through a different door.
+ */
+export interface ProposalFit {
+  perCallUsd: number;
+  perGarmentUsd: number;
+  measured: boolean;
+}
+
 /** The database's cap, restated so the field can stop you before the request. */
 export const PROMPT_MAX = 4000;
 
@@ -82,10 +96,29 @@ export interface CostFit {
   baseUsd: number; perGarmentUsd: number; worstResidual: number; observations: number;
 }
 
-/** A band, not a point: a single number with no error is how the last one was believed. */
-export function quote(fit: CostFit | null, garments: number): string {
+/**
+ * A band, not a point: a single number with no error is how the last one was
+ * believed.
+ *
+ * `proposing` is how many garments in this request have NO chosen attributes
+ * yet. Generating proposes for those first, so the quote covers both steps —
+ * a figure naming one of two spends is a figure a user budgets against and is
+ * wrong.
+ */
+export function quote(
+  fit: CostFit | null,
+  garments: number,
+  proposal?: { fit: ProposalFit | null; proposing: number },
+): string {
   if (fit === null) return 'cost UNKNOWN';
-  const usd = fit.baseUsd + fit.perGarmentUsd * Math.max(1, garments);
+  let usd = fit.baseUsd + fit.perGarmentUsd * Math.max(1, garments);
+  const proposing = proposal?.proposing ?? 0;
+  if (proposing > 0) {
+    // UNKNOWN, not skipped: a proposal is about to be paid for, and quoting
+    // only the image half would be low by exactly the amount nobody was told.
+    if (proposal?.fit == null) return 'cost UNKNOWN';
+    usd += proposal.fit.perCallUsd + proposal.fit.perGarmentUsd * proposing;
+  }
   const lo = usd * (1 - fit.worstResidual);
   const hi = usd * (1 + fit.worstResidual);
   return `~$${lo.toFixed(4)}\u2013$${hi.toFixed(4)}`;
@@ -103,7 +136,7 @@ export function quote(fit: CostFit | null, garments: number): string {
 const RENDERER_CHOSE = 'Colour, fabric, fit, styling and every detail beyond that';
 
 export function GarmentImageCard({
-  image, item, onGenerate, busy, generatedPrompt, onOpenEditor, fit,
+  image, item, onGenerate, busy, generatedPrompt, onOpenEditor, fit, proposal,
 }: {
   image: GarmentImage | null;
   item: string;
@@ -117,6 +150,8 @@ export function GarmentImageCard({
   onOpenEditor: () => void;
   /** The server's cost fit. Null renders UNKNOWN rather than a literal. */
   fit: CostFit | null;
+  /** What proposing costs, and whether this request will propose. */
+  proposal: { fit: ProposalFit | null; proposing: number };
 }): React.ReactElement {
   /*
    * `null` means "not editing" and is NOT the same as an empty string.
@@ -177,7 +212,9 @@ export function GarmentImageCard({
             disabled={busy || tooLong}
             onClick={() => onGenerate(edited ? (draft ?? undefined) : undefined)}
           >
-            {busy ? 'Generating…' : `Generate reference · ${quote(fit, 1)}`}
+            {busy ? 'Generating…' : `Generate reference · ${quote(fit, 1, proposal)}${
+              proposal.proposing > 0 ? ' · proposes attributes first' : ''
+            }`}
           </button>
         </>
       ) : (
@@ -230,7 +267,13 @@ export function GarmentImagePanel({
 }: {
   scriptId: string;
   costumeKey: string;
-  items: { item: string; layer?: string }[];
+  /**
+   * `chosen` is here because the QUOTE depends on it: a garment with no chosen
+   * attributes is proposed for before it is rendered, and the button has to
+   * say so. `null` is "nobody has proposed"; `[]` is "a designer cleared it",
+   * and only the first costs anything.
+   */
+  items: { item: string; layer?: string; chosen?: { word: string }[] | null }[];
   initial: GarmentImage[];
 }): React.ReactElement {
   const [images, setImages] = useState<GarmentImage[]>(initial);
@@ -248,12 +291,19 @@ export function GarmentImagePanel({
   const [prompts, setPrompts] = useState<Record<string, string>>({});
   /** The server's cost fit. Null until read, and null renders UNKNOWN. */
   const [fit, setFit] = useState<CostFit | null>(null);
+  const [proposalFit, setProposalFit] = useState<ProposalFit | null>(null);
 
   useEffect(() => {
     let live = true;
     void fetch(`/api/scripts/${scriptId}/images`)
-      .then((r) => (r.ok ? r.json() as Promise<{ costFit?: CostFit }> : Promise.reject(new Error())))
-      .then((b) => { if (live && b.costFit !== undefined) setFit(b.costFit); })
+      .then((r) => (r.ok
+        ? r.json() as Promise<{ costFit?: CostFit; proposalFit?: ProposalFit }>
+        : Promise.reject(new Error())))
+      .then((b) => {
+        if (!live) return;
+        if (b.costFit !== undefined) setFit(b.costFit);
+        if (b.proposalFit !== undefined) setProposalFit(b.proposalFit);
+      })
       // A failed read leaves the quote UNKNOWN rather than falling back to a
       // literal, which is the thing being removed.
       .catch(() => { if (live) setFit(null); });
@@ -270,6 +320,12 @@ export function GarmentImagePanel({
    * images" — they count different things. Any surface showing a number here
    * says which.
    */
+  /*
+   * HOW MANY GARMENTS WILL BE PROPOSED FOR. `null` chosen is "nobody has been
+   * here"; `[]` is a designer having cleared it, which costs nothing to keep.
+   */
+  const needProposal = items.filter((i) => i.chosen === null || i.chosen === undefined).length;
+
   const wholeImage = images.find((i) => i.scope === 'costume') ?? null;
   const garmentImages = images.filter((i) => i.scope !== 'costume');
 
@@ -395,7 +451,9 @@ export function GarmentImagePanel({
                 it matters most, and an estimate that reads low is worse than
                 no estimate.
               */
-              : `Generate the whole costume · all ${items.length} garments · ${quote(fit, items.length)}`}
+              : `Generate the whole costume · all ${items.length} garments · ${
+                quote(fit, items.length, { fit: proposalFit, proposing: needProposal })
+              }`}
           </button>
         ) : (
           <figure className="garment__figure">
@@ -507,6 +565,11 @@ export function GarmentImagePanel({
               <GarmentImageCard
                 image={existing}
                 item={entry.item}
+                proposal={{
+                  fit: proposalFit,
+                  // Only THIS garment is proposed for on a per-garment request.
+                  proposing: entry.chosen === null || entry.chosen === undefined ? 1 : 0,
+                }}
                 busy={busy === entry.item}
                 generatedPrompt={prompts[entry.item] ?? ''}
                 fit={fit}

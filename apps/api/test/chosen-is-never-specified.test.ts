@@ -48,6 +48,7 @@ import { aggregationKey } from '@costume/llm';
 
 import { buildServer } from '../src/app.js';
 import { attributeBlock, attributeBlockFor } from '../src/images/attribute-block.js';
+import { specifiedAttributes } from '../src/images/attributes.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
 
@@ -225,8 +226,30 @@ describe('the API keeps the two sets apart', () => {
       .toBeGreaterThan(0);
 
     /*
-     * NO FIELD MAY HOLD BOTH. Checked over the serialised value of every key,
-     * so it catches a merged array, a merged string and a nested object alike.
+     * ── THE `specified` ARRAY IS CHECKED AGAINST ITS OWN DERIVATION ──
+     *
+     * A review mutation found this hole. The loop below SKIPS `specified` and
+     * `chosen`, so appending a chosen word to the `specified` array — "so the
+     * script's column is complete" — sailed past every one of 317 API tests.
+     * That is the realistic shape and the most damaging one: `specified` is the
+     * key everything downstream trusts as the writer's.
+     *
+     * `specifiedAttributes` is a pure function of the item text, so the API's
+     * `specified` must equal it EXACTLY. Anything appended, from any source,
+     * fails here — which restores the provenance claim rather than merely
+     * checking containment.
+     */
+    for (const garment of garments) {
+      expect(
+        garment.specified,
+        `"${garment.item}": the specified array is not what the item text derives — `
+        + 'something has been added to the column labelled as the script\'s',
+      ).toEqual(specifiedAttributes(garment.item));
+    }
+
+    /*
+     * NO OTHER FIELD MAY HOLD BOTH. Checked over the serialised value of every
+     * key, so it catches a merged array, a merged string and a nested object.
      */
     for (const garment of garments) {
       const chosenWords = (garment.chosen ?? []).map((c) => c.word);

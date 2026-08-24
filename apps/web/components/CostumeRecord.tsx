@@ -75,7 +75,16 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
               the per-value marker is what survives being photographed. */}
           <b>{withChoices}</b> garment{withChoices === 1 ? ' carries' : 's carry'} an
           attribute <b>we chose</b>, not one the script gave. Those are marked
-          in the last-but-one column and can be edited.
+          in the last-but-one column.
+          {/*
+            NO CLAIM THAT THEY CAN BE EDITED HERE.
+
+            A first draft said "and can be edited". The write path exists
+            (PUT /v1/scripts/:id/choices) and no control on this screen calls
+            it, so the sentence promised a capability the page does not offer —
+            which is the prototype's `Projects 12` in a different costume. The
+            claim comes back when the control does.
+          */}
         </p>
       ) : null}
 
