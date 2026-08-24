@@ -219,7 +219,27 @@ export async function insertScenes(
     );
     for (const character of scene.characters) {
       const characterId = characterIdByNormalized.get(character.normalized);
-      if (characterId === undefined) continue;
+      /*
+       * LOUD, NOT SKIPPED — and this one is an invariant, not a lookup.
+       *
+       * `characterIdByNormalized` is built from `result.characters`, the
+       * parser's own roster, a few lines above. A scene character absent from
+       * it means the parser emitted a cue it did not put in its own cast, and
+       * the previous `continue` dropped that link silently: the character
+       * simply would not appear in the scene, on a screen whose whole value is
+       * that the cast is complete.
+       *
+       * Counted rather than thrown would be the wrong remedy here. A counter
+       * is for a condition that legitimately happens; this one cannot happen
+       * unless the parser is inconsistent with itself, and a run that continues
+       * past that produces a breakdown nobody should act on.
+       */
+      if (characterId === undefined) {
+        throw new Error(
+          `scene character "${character.normalized}" is not in the parser's own roster `
+          + '— the breakdown would be missing a cast link, silently',
+        );
+      }
       await tx`
         insert into scene_characters (
           org_id, scene_id, character_id, cue, speaking, physically_present,

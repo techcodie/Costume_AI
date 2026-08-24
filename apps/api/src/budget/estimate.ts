@@ -102,6 +102,8 @@ export interface BudgetEstimate {
   notCosted: NotCosted[];
   /** How many costumes the total actually covers. Now: all of them. */
   costumesCosted: number;
+  /** Money in the subtotal that reached no scene allocation. Normally 0. */
+  unallocated: number;
   /**
    * Garments the script left unspecified, across every costume. A COUNT.
    *
@@ -297,9 +299,25 @@ export function estimateBudget(
    * first thing a producer notices and the last thing they forgive.
    */
   const perScene = new Map<string, number>();
+  /*
+   * A DROPPED COSTUME BREAKS THE PROMISE MADE DIRECTLY ABOVE.
+   *
+   * The comment above says the allocations sum to the total exactly, and this
+   * `continue` is what makes that false: a costume with no scenes to allocate
+   * to keeps its money out of every per-scene figure, so the column silently
+   * stops adding up to the header — which the comment itself calls the first
+   * thing a producer notices.
+   *
+   * The unallocated total is returned rather than logged. A figure a reader
+   * can subtract is the only version of this they can act on.
+   */
+  let unallocated = 0;
   for (const [i, costume] of costumes.entries()) {
     const estimate = costed[i];
-    if (estimate === undefined || costume.sceneKeys.length === 0) continue;
+    if (estimate === undefined || costume.sceneKeys.length === 0) {
+      unallocated += estimate?.total ?? 0;
+      continue;
+    }
     const share = Math.floor(estimate.total / costume.sceneKeys.length);
     const remainder = estimate.total - share * costume.sceneKeys.length;
     for (const [j, key] of costume.sceneKeys.entries()) {
@@ -330,5 +348,13 @@ export function estimateBudget(
     perScene: [...perScene].map(([sceneKey, amount]) => ({
       sceneKey, kind: 'allocation' as const, amount,
     })),
+    /**
+     * Money in the total that reached no scene. Normally 0.
+     *
+     * Stated rather than absorbed: `sum(perScene) + unallocated === subtotal`
+     * is the identity, and without this field a reader adding the column up
+     * would find it short with nothing to explain the difference.
+     */
+    unallocated,
   };
 }

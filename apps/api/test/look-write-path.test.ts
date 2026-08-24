@@ -36,7 +36,7 @@ import { setFakeJsonPlan } from '@costume/llm';
 
 import { buildServer } from '../src/app.js';
 import { withOrgContext } from '../src/org-context.js';
-import { runLooks, LOOK_DRAWS } from '../src/budget/looks.js';
+import { projectLooks, runLooks, LOOK_DRAWS } from '../src/budget/looks.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
 
@@ -111,6 +111,12 @@ afterAll(async () => {
   await app?.close();
   await owner?.end({ timeout: 5 });
 });
+
+/** Run the real write path against the fake, and return the run summary. */
+async function runOnly(): Promise<Awaited<ReturnType<typeof runLooks>>> {
+  return withOrgContext(owner, userId, ORG, async (tx) =>
+    runLooks(tx, { orgId: ORG, scriptId, model: 'fake-1' }));
+}
 
 /** Run the real write path against the fake, and return what it wrote. */
 async function runAndRead(): Promise<{
@@ -212,5 +218,59 @@ describe('what runLooks actually writes', () => {
       // And the old column is still empty, which is the whole point.
       expect(row.accepted_draws).toBe(row.draws - 1);
     }
+  });
+});
+
+describe('a costume that is not asked about is COUNTED', () => {
+  /*
+   * ── THE SILENT SKIP ──
+   *
+   * `if (spanScenes.length === 0) continue` made a dead span disappear:
+   * `runLooks` wrote no row and moved no counter, `projectLooks` priced
+   * nothing, and both still reported `costumes: N`. A run where every span was
+   * dead read as a successful run of N costumes.
+   *
+   * ── THE BRANCH IS CURRENTLY UNREACHABLE, AND THAT IS THE POINT ──
+   *
+   * `byKey` and `costume.sceneKeys` are both built from the one `scenes` array
+   * `loadBreakdown` returns, so every key resolves by construction. The known
+   * cause — row uuids going stale across a re-parse — was removed by moving
+   * the column to derived identity.
+   *
+   * That removed the TRIGGER, not the MECHANISM. Rather than assert on a
+   * branch nothing can enter, these assert the IDENTITY that the silent skip
+   * violated and that any future cause would violate again: every costume the
+   * run claims is accounted for by exactly one outcome.
+   */
+  it('every costume the run reports is accounted for by exactly one outcome', async () => {
+    setFakeJsonPlan({ draws: [{ items: ['linen shirt'] }] });
+    const run = await runOnly();
+    expect(run.costumes, 'no costumes — the identity below is vacuous').toBeGreaterThan(0);
+    expect(
+      run.ok + run.invalid + run.failed + run.skipped,
+      'costumes went missing between the count and the outcomes',
+    ).toBe(run.costumes);
+  });
+
+  it('reports the skip count on the summary rather than in a log', async () => {
+    // On the interface, because the caller decides what a run MEANT. A number
+    // only a log carries is a number the response silently rounds off.
+    setFakeJsonPlan({ draws: [{ items: ['linen shirt'] }] });
+    const run = await runOnly();
+    expect(run.skipped, 'nothing should be skipped on a healthy breakdown').toBe(0);
+    expect(Object.keys(run)).toContain('skipped');
+  });
+
+  it('the projection prices what it will ask, and says what it left out', async () => {
+    /*
+     * The same defect on the money side, and worse: a projection quoting
+     * `costumes: N` while pricing fewer reads LOW on a figure a user approves
+     * spend against.
+     */
+    const projected = await withOrgContext(owner, userId, ORG, async (tx) =>
+      projectLooks(tx, { scriptId, model: 'gpt-5-nano' }));
+    expect(projected.costumes).toBeGreaterThan(0);
+    expect(projected.skipped).toBe(0);
+    expect(projected.inputTokens, 'priced nothing at all').toBeGreaterThan(0);
   });
 });

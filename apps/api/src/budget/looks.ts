@@ -33,7 +33,8 @@ import { userBoundaries } from './service.js';
 export async function projectLooks(
   tx: OrgTx, input: { scriptId: string; model: string; only?: readonly string[] },
 ): Promise<{
-  costumes: number; draws: number; inputTokens: number; outputTokens: number;
+  costumes: number; skipped: number; draws: number;
+  inputTokens: number; outputTokens: number;
   costUsd: number | null;
 }> {
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
@@ -44,12 +45,26 @@ export async function projectLooks(
   const costumes = wanted === null ? all : all.filter((c) => wanted.has(c.id));
 
   let inputTokens = 0;
+  let skipped = 0;
   for (const costume of costumes) {
     const spanScenes = costume.sceneKeys
       .map((k) => byKey.get(k))
       .filter((s): s is NonNullable<typeof s> => s !== undefined)
       .map((s) => ({ slug: s.slug, body: s.body }));
-    if (spanScenes.length === 0) continue;
+    /*
+     * A SKIP IS COUNTED, NEVER SILENT.
+     *
+     * A span whose scenes do not resolve renders no text, so this costume
+     * contributes nothing to the projection — and the caller was about to be
+     * told `costumes: N`. Quoting a figure for N while pricing fewer is the
+     * shape that reads low on a number a user approves money against.
+     *
+     * The known cause of an unresolvable key is fixed (0032 moved this column
+     * to derived identity). Converting the keys removed the TRIGGER, not the
+     * MECHANISM: any future cause of an empty span vanishes identically, which
+     * is why the counter is here and not the conversion.
+     */
+    if (spanScenes.length === 0) { skipped += 1; continue; }
     const { text } = renderLook({ character: costume.character, scenes: spanScenes });
     inputTokens += estimateTokens(LOOK_SYSTEM_PROMPT) + estimateTokens(text);
   }
@@ -63,9 +78,17 @@ export async function projectLooks(
    * "5 draws each" rather than leaving a reader to wonder why it went up.
    */
   inputTokens *= LOOK_DRAWS;
-  const outputTokens = costumes.length * MEASURED_OUTPUT_TOKENS_PER_SCENE * LOOK_DRAWS;
+  /*
+   * PRICED OVER WHAT WILL ACTUALLY BE ASKED, not over the costume count. A
+   * skipped costume produces no call and therefore no output tokens; charging
+   * for it would make the projection high in the same breath the input half
+   * went low.
+   */
+  const outputTokens = (costumes.length - skipped) * MEASURED_OUTPUT_TOKENS_PER_SCENE * LOOK_DRAWS;
   return {
     costumes: costumes.length,
+    /** Of those, how many priced nothing because their span was empty. */
+    skipped,
     draws: LOOK_DRAWS,
     inputTokens,
     outputTokens,
@@ -171,6 +194,14 @@ export class LookCostCeiling extends Error {
 
 export interface LookRun {
   costumes: number;
+  /**
+   * Costumes NOT asked about, because their span resolved to no scenes.
+   *
+   * On the interface rather than in a log, because a run where every span was
+   * dead must not read as a successful run of N costumes. `ok + invalid +
+   * failed + skipped === costumes` is the identity a reader can check.
+   */
+  skipped: number;
   called: number;
   ok: number;
   invalid: number;
@@ -237,7 +268,7 @@ export async function runLooks(
   const startUsd = currentUsage().usd;
 
   const run: LookRun = {
-    costumes: costumes.length, called: 0, ok: 0, invalid: 0, failed: 0,
+    costumes: costumes.length, skipped: 0, called: 0, ok: 0, invalid: 0, failed: 0,
     inputTokens: 0, outputTokens: 0, costUsd: isOpenAiModel(input.model) ? 0 : null,
     truncatedChars: 0, violations: [], withRefusedDraw: 0, refusedEveryDraw: 0,
   };
@@ -247,7 +278,12 @@ export async function runLooks(
       .map((k) => byKey.get(k))
       .filter((s): s is NonNullable<typeof s> => s !== undefined)
       .map((s) => ({ slug: s.slug, body: s.body }));
-    if (spanScenes.length === 0) continue;
+    /*
+     * COUNTED, because otherwise this costume leaves no trace at all: no row
+     * written, no counter moved, and a summary still reporting `costumes: N`.
+     * A run where every span was dead reported success over nothing.
+     */
+    if (spanScenes.length === 0) { run.skipped += 1; continue; }
 
     const { text, truncatedChars } = renderLook({ character: costume.character, scenes: spanScenes });
     run.truncatedChars += truncatedChars;
