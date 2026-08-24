@@ -46,7 +46,8 @@
  * earlier and more specifically than the per-garment ones, and the measurement
  * treats this as an open question.
  */
-import { specifiedAttributes } from './attributes.js';
+import { specifiedAttributes, type SpecifiedAttribute } from './attributes.js';
+import { attributeBlock } from './attribute-block.js';
 
 /** The parser's own layer order, base outwards. Structural, not aesthetic. */
 export const LAYER_ORDER = [
@@ -56,6 +57,14 @@ export const LAYER_ORDER = [
 export interface CostumeGarment {
   item: string;
   layer?: string | undefined;
+  /**
+   * Our decision about this garment, when one has been made.
+   *
+   * Passed in rather than read here: this module stays pure so the enforcement
+   * test can render the template bare. Absent is the common case and produces
+   * exactly the prompt this function produced before the field existed.
+   */
+  chosen?: readonly SpecifiedAttribute[] | undefined;
 }
 
 function layerRank(layer: string | undefined): number {
@@ -127,6 +136,12 @@ export function wholeCostumePromptFor(
     .map((name, i) => `${i + 1}. ${name}`)
     .join('\n');
 
+  const block = attributeBlock(ordered.map((g) => ({
+    item: g.item.trim(),
+    specified: specifiedAttributes(g.item),
+    chosen: g.chosen ?? [],
+  })));
+
   /*
    * A garment whose layer the extraction could not place is grouped last and
    * SAID to be unplaced, rather than being silently assigned somewhere. The
@@ -149,9 +164,18 @@ export function wholeCostumePromptFor(
     + 'identifiable. Do not omit any. Do not merge two into one. Do not add any '
     + 'garment that is not on this list.\n\n'
 
-    // WHAT MAY BE SAID ABOUT THEM — nothing beyond the list.
+    // WHAT MAY BE SAID ABOUT THEM — nothing beyond the list and the block.
     + 'The list above is the whole of what is known. Render only what it '
     + 'states and add no characteristic it does not state.\n\n'
+
+    /*
+     * THE ATTRIBUTE BLOCK, IN THE SAME ORDER AS THE NUMBERED LIST.
+     *
+     * Built by the shared builder, from `ordered` rather than from the raw
+     * argument, so line 7 of the list and line 7 of the block describe the same
+     * garment. Empty when nothing is known, which is every costume today.
+     */
+    + (block === '' ? '' : `${block}\n\n`)
 
     // COMPOSITION — layer order only. Deliberately silent about relationship.
     + 'Arrange them in reading order from the top of the plate to the bottom, '
@@ -201,9 +225,20 @@ export function wholeCostumePromptFor(
   );
 }
 
-/** Attribute words a whole-costume prompt is permitted, i.e. its garments'. */
+/**
+ * Attribute words a whole-costume prompt is permitted: its garments' SPECIFIED
+ * words, plus whatever we CHOSE for them.
+ *
+ * The union is the containment set Test B checks against, and widening it to
+ * include `chosen` is what makes that test weaker — it can no longer tell the
+ * script's words from ours. The provenance guarantee moved to the output-surface
+ * test; see `chosen-is-never-specified.test.ts`.
+ */
 export function allowedAttributeWords(garments: readonly CostumeGarment[]): string[] {
   const out = new Set<string>();
-  for (const g of garments) for (const a of specifiedAttributes(g.item)) out.add(a.word);
+  for (const g of garments) {
+    for (const a of specifiedAttributes(g.item)) out.add(a.word);
+    for (const a of g.chosen ?? []) out.add(a.word);
+  }
   return [...out];
 }

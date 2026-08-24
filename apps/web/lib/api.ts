@@ -298,6 +298,19 @@ export interface CostumeView {
      * spike garments specify no attribute at all.
      */
     specified?: { kind: string; word: string }[];
+    /**
+     * WHAT WE CHOSE. A SEPARATE FIELD, ALWAYS.
+     *
+     * Never merged with `specified`, and there is deliberately no field holding
+     * both — see apps/api/test/chosen-is-never-specified.test.ts, which fails
+     * the moment one appears.
+     *
+     * `null` is nobody has proposed anything; `[]` is a designer cleared it.
+     */
+    chosen?: { kind: string; word: string }[] | null;
+    chosenSource?: 'proposed' | 'user_edited' | null;
+    choiceState?: 'chosen' | 'not_applicable';
+    choiceReason?: string | null;
   }[];
   /**
    * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not

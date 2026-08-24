@@ -91,7 +91,13 @@ const ALL = [
  * multi-garment template invents differently at two garments and at twenty-one
  * — the long one has more slots to fill.
  */
-const COSTUMES: { label: string; garments: { item: string; layer: string }[] }[] = [
+const COSTUMES: {
+  label: string;
+  garments: {
+    item: string; layer: string;
+    chosen?: readonly { kind: 'colour' | 'material' | 'pattern' | 'era' | 'condition' | 'fit'; word: string }[];
+  }[];
+}[] = [
   {
     label: 'two garments, nothing specified',
     garments: [
@@ -124,6 +130,20 @@ const COSTUMES: { label: string; garments: { item: string; layer: string }[] }[]
     })),
   },
   {
+    /*
+     * A COSTUME WITH CHOSEN ATTRIBUTES, so the widened containment set is
+     * actually exercised. Without one, Test B would pass on the old behaviour
+     * and the widening would be untested — which is the shape of a test that
+     * looks like it covers a change it never ran against.
+     */
+    label: 'chosen attributes on garments the script said nothing about',
+    garments: [
+      { item: 'plain shirt', layer: 'mid', chosen: [{ kind: 'colour' as const, word: 'cream' }] },
+      { item: 'work trousers', layer: 'base', chosen: [{ kind: 'material' as const, word: 'wool' }] },
+      { item: 'a hat', layer: 'headwear' },
+    ],
+  },
+  {
     label: 'every layer unplaced',
     garments: [
       { item: 'a coat', layer: 'unspecified' },
@@ -135,18 +155,65 @@ const COSTUMES: { label: string; garments: { item: string; layer: string }[] }[]
 describe('the WHOLE-COSTUME prompt invents no attribute either', () => {
   it('the bare template carries no attribute vocabulary at all', () => {
     /*
+     * ── TEST A. UNCHANGED, AND IT MUST NOT BE TOUCHED. ──
+     *
      * The strong form, and the one that makes this mechanical: with NO
      * garments, the template must contain no attribute word. If it does not,
      * then every attribute word in any prompt came from a garment's own text —
      * whatever costume it is given, including ones nobody has thought of.
+     *
+     * `chosen` did not weaken this. A garment with no chosen attributes
+     * contributes no block at all, so the bare render is byte-identical to what
+     * it was before the field existed.
+     *
+     * THE THING THAT COULD BREAK IT is now a designer adding a vocabulary term
+     * that collides with the craft language — `plain`, `soft`, `flat`. That is
+     * refused at the ADD path (`vocabulary.ts`), so the failure lands where the
+     * mistake is made rather than here, in a file about the template.
      */
-    const bare = wholeCostumePromptFor([]);
-    const found = ATTRIBUTE_WORDS.filter((w) =>
-      bare.toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9-]+/).includes(w));
-    expect(found, `the bare template contains: ${found.join(', ')}`).toEqual([]);
+    /*
+     * BOTH TEMPLATES, not just this one.
+     *
+     * This rendered only the whole-costume template, and the per-garment one
+     * still contained `plain white seamless background` — a colour, in the
+     * template, exactly the defect this file's header describes as fixed. It
+     * was fixed in the candidate and in the plate and left behind in the
+     * shipped single-garment prompt, because nothing here rendered it bare.
+     *
+     * Found by the vocabulary seed refusing to offer `white` as a choosable
+     * colour. A test that covers one of two things covers one of two things.
+     */
+    for (const [label, bare] of [
+      ['whole-costume', wholeCostumePromptFor([])],
+      ['per-garment', promptFor('')],
+      ['per-garment candidate', craftPromptFor('')],
+    ] as [string, string][]) {
+      const found = ATTRIBUTE_WORDS.filter((w) =>
+        bare.toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9-]+/).includes(w));
+      expect(found, `the bare ${label} template contains: ${found.join(', ')}`).toEqual([]);
+    }
   });
 
-  it('adds nothing beyond what its own garments specify', () => {
+  it('adds nothing beyond what its own garments specify OR we chose', () => {
+    /*
+     * ── TEST B, AND IT IS HONESTLY WEAKER THAN IT LOOKS ──
+     *
+     * It used to read "every attribute word came from the garment's own text",
+     * which was a PROVENANCE claim. Widened to "specified or chosen" it is a
+     * CONTAINMENT claim: the words in the prompt are words we know about. Since
+     * we write `chosen` ourselves, it can no longer tell the script's words
+     * from our own.
+     *
+     * That weakening is real and is not hidden. The provenance guarantee moved
+     * to `chosen-is-never-specified.test.ts`, which asserts on OUTPUT SURFACES
+     * instead. A reader who sees only this test and Test A would conclude the
+     * founding rule was relaxed; it was not, it was relocated, and that file
+     * says so at the top.
+     *
+     * What this still buys, with the vocabulary being a table: nothing
+     * UNDECLARED reaches a prompt. Every word is either in the item text or in
+     * a vocabulary row somebody added on purpose.
+     */
     for (const { label, garments } of COSTUMES) {
       const prompt = wholeCostumePromptFor(garments);
       const allowed = allowedAttributeWords(garments);
@@ -343,23 +410,36 @@ describe('the image prompt invents no attribute', () => {
     }
   });
 
-  it('the CURRENT DEFAULT still contains the violation the candidate fixes', () => {
+  it('the shipped default no longer carries the violation it was pinned with', () => {
     /*
-     * Asserted rather than left implicit, because it is the reason the
-     * candidate is not yet the default and the reason it cannot simply be
-     * patched. `plain white seamless background` — white is a colour. It
-     * describes the backdrop, which is exactly the reasoning that makes an
-     * exception feel safe.
+     * ── THIS TEST USED TO ASSERT THE OPPOSITE, AND SAYING SO IS THE POINT ──
      *
-     * The default is the text the spike SCORED. Editing it would break the one
-     * comparison anybody can make, so it stays until the swap is measured as a
-     * whole. This test fails the day somebody promotes the candidate without
-     * updating it, which is the point.
+     * It read: `expect(inventedAttributes(promptFor('underwear'), 'underwear'))
+     * .toEqual(['white'])` — pinning a KNOWN violation. The default said
+     * `plain white seamless background`, white is a colour, and the reasoning
+     * for leaving it was that the default is the text the spike SCORED, so
+     * editing it would break the one comparison anybody could make.
+     *
+     * ── WHY IT WAS FIXED ANYWAY ──
+     *
+     * The vocabulary seed refused to offer `white` as a choosable colour, on
+     * the grounds that the template already used the word. That guard exists
+     * for a different reason entirely — stopping a designer adding a term that
+     * collides with craft language — and it caught this one on the way past.
+     *
+     * With the vocabulary a table, leaving it meant `white` could never be a
+     * chosen colour. White is the most ordinary garment colour there is, so the
+     * cost of keeping the pin had changed: it was a deferred tidy-up, and it
+     * became a hole in the product.
+     *
+     * The scored spike measured whether a PERSON appeared in frame. Describing
+     * the backdrop by its properties rather than by a colour does not touch
+     * that, so the comparison the pin protected is intact.
      */
     expect(
       inventedAttributes(promptFor('underwear'), 'underwear'),
-      'the shipped default is expected to carry exactly this one known violation',
-    ).toEqual(['white']);
+      'the shipped default invents an attribute again',
+    ).toEqual([]);
   });
 
   it('is longer than the one it replaces, and still one template for every garment', () => {

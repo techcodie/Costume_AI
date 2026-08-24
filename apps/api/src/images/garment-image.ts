@@ -17,7 +17,8 @@
  */
 import { createHash } from 'node:crypto';
 
-import { specifiedAttributes } from './attributes.js';
+import { specifiedAttributes, type SpecifiedAttribute } from './attributes.js';
+import { attributeBlock } from './attribute-block.js';
 
 export const IMAGE_MODEL = 'gpt-image-2';
 export const IMAGE_SIZE = '1024x1024';
@@ -75,14 +76,44 @@ export const imageCostUsd = (inputTokens: number, outputTokens: number): number 
  * and the candidate closes it. Changing it here would alter the one text whose
  * numbers are known, so it stays until the swap is measured as a whole.
  */
-export function promptFor(item: string): string {
+export function promptFor(item: string, chosen: readonly SpecifiedAttribute[] = []): string {
+  /*
+   * THE ATTRIBUTE BLOCK, BUILT BY THE SHARED BUILDER.
+   *
+   * `specified` comes off the item text as it always has. `chosen` is passed
+   * in — this function does not read the database, so it stays pure and the
+   * enforcement test can still render it bare.
+   *
+   * The default is empty, which is today's behaviour exactly: a garment with no
+   * chosen attributes produces the same prompt it produced before this existed.
+   * That is what lets the field fill in without a flag day.
+   */
+  const block = attributeBlock([
+    { item: item.trim(), specified: specifiedAttributes(item), chosen },
+  ]);
+  const suffix = block === '' ? '' : `\n\n${block}`;
+  /*
+   * THE BACKDROP IS DESCRIBED BY ITS PROPERTIES, NOT BY A COLOUR.
+   *
+   * This said `plain white seamless background`. White is a colour, and it was
+   * in the template — the exact defect the whole-costume template and
+   * `craftPromptFor` were both corrected for, left behind here because the
+   * bare-template assertion only ever rendered the whole-costume one.
+   *
+   * Found by the vocabulary seed: `white` is in the lexicon, so seeding refused
+   * to offer it as a choosable colour on the grounds that the template already
+   * used the word. A guard written for one purpose catching a different, older
+   * bug is the guard working.
+   */
   return `A single ${item.trim()}, photographed alone as a product shot for a costume `
-    + 'department reference sheet. The garment lies completely flat on a plain '
-    + 'white seamless background, seen from directly overhead, filling the frame. '
+    + 'department reference sheet. The garment lies completely flat on a seamless '
+    + 'background of one continuous tone, no gradient and no surface detail, '
+    + 'seen from directly overhead, filling the frame. '
     + 'Even studio lighting, soft shadows, true colour. The garment is empty and '
     + 'unworn, holding only its own natural folds. The frame contains the garment '
     + 'and nothing else: no person, no model, no mannequin, no dress form, no '
-    + 'hanger, no props, no text, no background scene.';
+    + 'hanger, no props, no text, no background scene.'
+    + suffix;
 }
 
 /**

@@ -452,3 +452,74 @@ test.describe('the costume record summary', () => {
     ).toContainText(/not the prompt/i);
   });
 });
+
+test.describe('chosen is never presented as specified', () => {
+  /*
+   * THE SCREEN HALF OF THE FOUNDING RULE.
+   *
+   * `specified` is what the script says; `chosen` is a decision we made. The
+   * API half is asserted in apps/api/test/chosen-is-never-specified.test.ts.
+   * This is the half that matters to the person holding the printout: every
+   * chosen value carries its marker IN THE SAME ELEMENT, not in a legend
+   * elsewhere on the page. A legend is a promise about a screenshot nobody
+   * takes with them, and this table is exactly what gets photographed.
+   */
+  test('every chosen value carries its own marker, in its own cell',
+    async ({ page, context }) => {
+      const org = await seedOrg('chosen-marker');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
+
+      // A decision on one garment, written the way the product writes it.
+      const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+      try {
+        const keys = await sql<{ costume_key: string }[]>`
+          select distinct costume_key from costume_looks
+          where script_id = ${scriptId}::uuid and is_current`;
+        for (const { costume_key } of keys) {
+          await sql`
+            insert into garment_choices (
+              org_id, script_id, costume_key, aggregation_key, chosen, chosen_source, state
+            ) values (
+              ${org.orgId}::uuid, ${scriptId}::uuid, ${costume_key}, 'shirt',
+              ${sql.json([{ kind: 'colour', word: 'cream' }])}, 'proposed', 'chosen'
+            )`;
+        }
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('budget-open').first().click();
+
+      const chosenCells = page.getByTestId('record-chosen');
+      await expect(chosenCells.first()).toBeVisible();
+
+      /*
+       * THE ASSERTION: a cell showing a chosen WORD also shows the marker. Not
+       * "the page contains a marker somewhere" — that would pass with the
+       * marker in a footnote and the value bare in the table.
+       */
+      const marked = page.getByTestId('record-choice-mark');
+      await expect(marked, 'a chosen value rendered without its marker')
+        .toHaveCount(1);
+      const cellWithValue = page.getByTestId('record-chosen').filter({ hasText: 'cream' });
+      await expect(cellWithValue).toHaveCount(1);
+      await expect(cellWithValue.getByTestId('record-choice-mark')).toBeVisible();
+      await expect(cellWithValue).toContainText('our choice');
+
+      /*
+       * AND THE SCRIPT'S COLUMN DOES NOT CARRY IT. If the chosen word appeared
+       * under "The script specified", the whole distinction is lost on the one
+       * surface a supplier reads.
+       */
+      const specifiedCells = page.getByTestId('record-specified');
+      await expect(
+        specifiedCells.filter({ hasText: 'cream' }),
+        'a chosen word appeared in the column labelled as the script\'s',
+      ).toHaveCount(0);
+    });
+});

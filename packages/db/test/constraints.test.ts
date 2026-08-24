@@ -48,6 +48,7 @@ let sql: postgres.Sql;
 let projectId = '';
 let scriptId = '';
 let sceneId = '';
+let userId = '';
 
 /**
  * Assert the write was refused by ONE NAMED CONSTRAINT.
@@ -81,6 +82,9 @@ beforeAll(async () => {
   // NULL, which is the reason RLS does not have this file's problem.
   await sql`select set_config('app.current_org', ${ORG}, false)`;
   await sql`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Constraint Co')`;
+  const [u] = await sql<{ id: string }[]>`
+    insert into users (email) values ('constraints@test') returning id`;
+  userId = u?.id ?? '';
   const [p] = await sql<{ id: string }[]>`
     insert into projects (org_id, title) values (${ORG}, 'Checks') returning id`;
   projectId = p?.id ?? '';
@@ -1086,6 +1090,136 @@ describe('org scoping is not a CHECK, and that is why it has no hole', () => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * 0034 — specified is the script's, chosen is ours
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('attribute_vocabulary: a term never arrives by accident', () => {
+  let v = 0;
+  const term = (over: Record<string, unknown> = {}) => () => {
+    v += 1;
+    return sql`insert into attribute_vocabulary ${sql({
+      org_id: ORG, word: `word${v}`, kind: 'colour', added_by: userId, source: 'designer',
+      ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed term', async () => {
+    await expect(term()()).resolves.toBeDefined();
+  });
+
+  it('rejects a kind outside the six', async () => {
+    await expectCheckViolation('attribute_vocabulary_kind_valid', term({ kind: 'vibe' }));
+  });
+
+  it('rejects a source outside seed|designer', async () => {
+    // The two are different facts and neither is inferable from `added_by`
+    // happening to be a service account.
+    await expectCheckViolation('attribute_vocabulary_source_valid', term({ source: 'model' }));
+  });
+
+  it('rejects a term with a space, which could never be matched', async () => {
+    /*
+     * The matcher splits on anything that is not a letter, digit or intra-word
+     * hyphen. A multi-word term would sit in the vocabulary looking available
+     * and never match anything — offered, unusable, and silent about it.
+     */
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({ word: 'oxblood red' }));
+  });
+
+  it('rejects an uppercase term, because matching is lowercase', async () => {
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({ word: 'Oxblood' }));
+  });
+
+  it('accepts a hyphenated term — off-white and knee-length are single words', async () => {
+    await expect(term({ word: 'oxblood-dark' })()).resolves.toBeDefined();
+  });
+});
+
+describe('garment_choices: a decision, and who made it', () => {
+  let c = 0;
+  const choice = (over: Record<string, unknown> = {}) => () => {
+    c += 1;
+    return sql`insert into garment_choices ${sql({
+      org_id: ORG, script_id: scriptId, costume_key: `c:CH:${c}`, aggregation_key: 'shirt',
+      chosen: sql.json([{ kind: 'colour', word: 'cream' }] as never),
+      chosen_source: 'proposed', state: 'chosen',
+      ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed choice', async () => {
+    await expect(choice()()).resolves.toBeDefined();
+  });
+
+  it('accepts NOT YET PROPOSED — no value, no source', async () => {
+    // NULL is nobody has been here. Distinct from `[]`, below.
+    await expect(choice({ chosen: null, chosen_source: null })()).resolves.toBeDefined();
+  });
+
+  it('accepts CLEARED — an empty array with a source', async () => {
+    /*
+     * A designer looked and removed everything. Both render no attribute block
+     * and they are different facts about who has been here, which is why the
+     * schema holds both.
+     */
+    await expect(choice({ chosen: sql.json([] as never) })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a value with no source — a decision whose author is unknown', async () => {
+    await expectCheckViolation(
+      'garment_choices_source_matches_chosen', choice({ chosen_source: null }),
+    );
+  });
+
+  it('REJECTS a source with no value, which describes nothing', async () => {
+    await expectCheckViolation(
+      'garment_choices_source_matches_chosen', choice({ chosen: null }),
+    );
+  });
+
+  it('rejects a source outside proposed|user_edited', async () => {
+    await expectCheckViolation(
+      'garment_choices_source_valid', choice({ chosen_source: 'guessed' }),
+    );
+  });
+
+  it('rejects a chosen value that is not an array', async () => {
+    await expectCheckViolation(
+      'garment_choices_chosen_is_array',
+      choice({ chosen: sql.json({ kind: 'colour' } as never) }),
+    );
+  });
+
+  it('rejects an unknown state', async () => {
+    await expectCheckViolation('garment_choices_state_valid', choice({ state: 'maybe' }));
+  });
+
+  it('REJECTS not_applicable with no reason — the state without it is a shrug', async () => {
+    /*
+     * "This entry names more than one garment" is a finding a designer can act
+     * on. The bare state is not.
+     */
+    await expectCheckViolation('garment_choices_reason_matches_state', choice({
+      state: 'not_applicable', chosen: null, chosen_source: null, reason: null,
+    }));
+  });
+
+  it('REJECTS a reason on a normal choice', async () => {
+    await expectCheckViolation(
+      'garment_choices_reason_matches_state', choice({ reason: 'because' }),
+    );
+  });
+
+  it('REJECTS not_applicable that also carries a chosen value', async () => {
+    // A record claiming an attribute for a garment it has just said cannot
+    // hold one.
+    await expectCheckViolation('garment_choices_not_applicable_has_no_chosen', choice({
+      state: 'not_applicable', reason: 'more than one garment',
+    }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
  * The coupling that holds the rest up
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -1267,6 +1401,34 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * `array_position` are all total over a NOT NULL array.
        */
       'costume_looks_scene_keys_are_derived',
+      /*
+       * 0034, all nine audited.
+       *
+       * attribute_vocabulary — `kind` and `source` are NOT NULL with a default,
+       *   so `IN (...)` is never UNKNOWN. `word` is NOT NULL, so the regex is
+       *   never UNKNOWN either.
+       * garment_choices — `state` is NOT NULL, so both `IN (...)` and the two
+       *   equalities against it are total. `..._source_matches_chosen` and
+       *   `..._reason_matches_state` are equalities between two total booleans;
+       *   `IS NOT NULL` never yields UNKNOWN. `..._chosen_is_array` and
+       *   `..._source_valid` tolerate their NULL explicitly on the left of an
+       *   OR rather than relying on short-circuit, because `jsonb_typeof(NULL)`
+       *   is NULL and `NULL IN (...)` is UNKNOWN — both of which SATISFY a
+       *   CHECK. `..._not_applicable_has_no_chosen` is `state <> ... OR chosen
+       *   IS NULL`, and `state` being NOT NULL is what keeps the left side
+       *   total.
+       *
+       * Each has a test above watching it REJECT a row.
+       */
+      'attribute_vocabulary_kind_valid',
+      'attribute_vocabulary_source_valid',
+      'attribute_vocabulary_word_shape',
+      'garment_choices_state_valid',
+      'garment_choices_source_matches_chosen',
+      'garment_choices_source_valid',
+      'garment_choices_chosen_is_array',
+      'garment_choices_reason_matches_state',
+      'garment_choices_not_applicable_has_no_chosen',
       'element_categories_key_shape',
       'element_categories_sort_positive',
       'rate_cards_buffer_range',

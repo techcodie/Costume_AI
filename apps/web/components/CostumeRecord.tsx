@@ -54,6 +54,7 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
     .map((x) => x.g);
 
   const withAttributes = ordered.filter((g) => (g.specified ?? []).length > 0).length;
+  const withChoices = ordered.filter((g) => (g.chosen ?? []).length > 0).length;
 
   return (
     <section className="record" data-testid="costume-record">
@@ -68,11 +69,20 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
         from the script, {withAttributes} with an attribute the script actually specified. It is
         not the prompt.
       </p>
+      {withChoices > 0 ? (
+        <p className="panel__detail" data-testid="record-choice-note">
+          {/* Said once in prose AND marked on every value. The prose explains;
+              the per-value marker is what survives being photographed. */}
+          <b>{withChoices}</b> garment{withChoices === 1 ? ' carries' : 's carry'} an
+          attribute <b>we chose</b>, not one the script gave. Those are marked
+          in the last-but-one column and can be edited.
+        </p>
+      ) : null}
 
       <table className="budget__table" data-testid="record-table">
         <thead>
           <tr>
-            <th>Garment</th><th>Layer</th><th>The script specified</th>
+            <th>Garment</th><th>Layer</th><th>The script specified</th><th>We chose</th>
             <th title="How many of the draws the validator accepted named this garment. The number ASKED is on the budget row and is always five.">
               Support
             </th>
@@ -105,6 +115,50 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
                   (g.specified ?? []).map((a) => (
                     <span key={a.word} className="record__attr">
                       {a.word}<span className="record__kind"> {a.kind}</span>
+                    </span>
+                  ))
+                )}
+              </td>
+              {/*
+                WE CHOSE — ITS OWN COLUMN, AND EVERY VALUE IS LABELLED.
+                =====================================================
+
+                The founding rule of this path is that `specified` is what the
+                SCRIPT says and `chosen` is a decision WE made. It is asserted
+                mechanically in apps/api/test/chosen-is-never-specified.test.ts;
+                this column is the screen half of it.
+
+                A LABEL ON EVERY VALUE, in the same cell — not a legend
+                elsewhere on the page. A legend is a promise about a screenshot
+                nobody takes with them, and this table is exactly the thing
+                somebody photographs and sends to a supplier.
+
+                A garment has to be drawn in SOME colour whether or not the
+                writer named one. Before this, the renderer decided — silently,
+                differently in each scope, with nothing recorded. The decision
+                did not appear; it just was not visible.
+              */}
+              <td data-testid="record-chosen">
+                {g.choiceState === 'not_applicable' ? (
+                  <span className="summary__review" data-testid="record-choice-na">
+                    this entry names more than one garment — no attribute can apply
+                    until it is one
+                  </span>
+                ) : g.chosen === null || g.chosen === undefined ? (
+                  /* NOT an empty cell, and not the same as `specified`'s
+                     "nothing": that one is a fact about the script, this one is
+                     a fact about us. */
+                  <span className="summary__unset">nothing chosen yet</span>
+                ) : g.chosen.length === 0 ? (
+                  <span className="summary__unset">cleared by a designer</span>
+                ) : (
+                  g.chosen.map((a) => (
+                    <span key={a.word} className="record__attr record__chose">
+                      {a.word}<span className="record__kind"> {a.kind}</span>
+                      {/* THE MARKER, in the same element as the value. */}
+                      <span className="record__choice-mark" data-testid="record-choice-mark">
+                        {' '}· our choice{g.chosenSource === 'user_edited' ? ', edited' : ''}
+                      </span>
                     </span>
                   ))
                 )}

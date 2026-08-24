@@ -118,7 +118,21 @@ const FIT = [
 export const ATTRIBUTE_KINDS = ['colour', 'material', 'pattern', 'era', 'condition', 'fit'] as const;
 export type AttributeKind = (typeof ATTRIBUTE_KINDS)[number];
 
-const LEXICON: Record<AttributeKind, readonly string[]> = {
+/**
+ * THE SPECIFIED VOCABULARY. CLOSED, HARDCODED, AND IT STAYS THAT WAY.
+ *
+ * `chosen` draws on a TABLE that grows by an explicit authored act. This one
+ * does not, and the asymmetry is deliberate: these words are matched against
+ * the WRITER's text to decide what the script SAID. Adding one changes what
+ * every existing garment is read as saying, retroactively and silently, across
+ * every costume in the database — which is not a designer's decision and is
+ * not the same kind of act as choosing a colour.
+ *
+ * Exported so the vocabulary table can be SEEDED from it and the two agree on
+ * day one. Seeding is a copy, not a link: the table diverging upwards is the
+ * point of the table.
+ */
+export const LEXICON: Record<AttributeKind, readonly string[]> = {
   colour: COLOUR,
   material: MATERIAL,
   pattern: PATTERN,

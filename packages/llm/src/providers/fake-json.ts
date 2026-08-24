@@ -48,6 +48,15 @@ export interface FakeDraw {
   /** For `span_split` / `costume_changes`. */
   oneOutfit?: boolean;
   changes?: { atScene: number; reason: string }[];
+  /**
+   * For `garment_choices`: one entry per garment, in the order asked.
+   *
+   * A test states the exact words it expects back, because the point of a fake
+   * here is to drive the code that READS the answer — including the branch
+   * that drops a word outside the vocabulary. A fake that could only return
+   * valid words could not exercise that branch at all.
+   */
+  chosen?: Record<string, string>[];
 }
 
 export interface FakeJsonPlan {
@@ -117,6 +126,17 @@ function lookAnswer(draw: FakeDraw): Record<string, unknown> {
   };
 }
 
+/**
+ * A `garment_choices` answer.
+ *
+ * `count` comes from the plan entry rather than the request, because the code
+ * under test pairs the answer with the garments POSITIONALLY — a short answer
+ * must be reachable, or the pairing is never exercised against one.
+ */
+function chooseAnswer(draw: FakeDraw): Record<string, unknown> {
+  return { garments: draw.chosen ?? [] };
+}
+
 /** A `span_split` / `costume_changes` answer. */
 function splitAnswer(draw: FakeDraw): Record<string, unknown> {
   return {
@@ -160,6 +180,8 @@ export function fakeCompleteJson(input: { schemaName: string }): FakeJsonResult 
     case 'span_split':
     case 'costume_changes':
       return { json: splitAnswer(draw), ...shared };
+    case 'garment_choices':
+      return { json: chooseAnswer(draw), ...shared };
     default:
       throw new Error(
         `fakeCompleteJson has no answer for schema "${input.schemaName}". `

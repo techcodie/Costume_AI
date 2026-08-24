@@ -37,13 +37,19 @@ import { rosterFrom } from '../cast/roster.js';
 import { premisesByCostume } from '../budget/premises.js';
 import { specifiedAttributes } from '../images/attributes.js';
 import { numberedGarmentList, wholeCostumePromptFor } from '../images/costume-image.js';
+import { proposeChoices } from '../images/choose.js';
+import { choicesFor, storeEdited, storeProposed } from '../images/choices-store.js';
+import { ATTRIBUTE_KINDS, type SpecifiedAttribute } from '../images/attributes.js';
+import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
 import { IMAGE_COST_FIT } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
 import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
-import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
+import {
+  aggregationKey, defaultProviderName, getProvider, ProviderUnavailableError,
+} from '@costume/llm';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -768,9 +774,83 @@ export function registerScripts(
       ? numberedGarmentList(garments.map((g) => ({ item: g.item, layer: g.layer })))
       : null;
     const garmentCount = named === null ? null : named.length;
+
+    /*
+     * ── ONE BUTTON: GENERATING PROPOSES FIRST ──
+     *
+     * A garment the script says nothing about still has to be drawn in SOME
+     * colour, and today the renderer picks it — silently, differently in each
+     * scope, with no record that a choice was made. So the choice is made here
+     * and written down before the image is asked for.
+     *
+     * FOLDED INTO GENERATE RATHER THAN ITS OWN ACTION, and not fired on opening
+     * a workspace. A proposal on page load spends money on NAVIGATION, and
+     * nothing else in this product does: images are a button, the analyse gate
+     * is a button, the look run is a button with a projection in front of it.
+     * Twenty clicks looking for the right costume would buy twenty proposals.
+     *
+     * It runs BEFORE the image, so §2.1 holds: the choice exists as text, in
+     * the record, before any picture exists to read it off.
+     *
+     * The garments needing one are those with NO row at all. A row with
+     * `chosen: []` is a designer having removed everything, and re-proposing
+     * over that would be the same discarding this path exists to avoid.
+     */
+    const existingChoices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    const wantChoice = garments
+      .filter((g) => scope === 'costume' || g.item === body.item)
+      .map((g) => ({ key: aggregationKey(g.item), item: g.item }))
+      .filter((g) => !existingChoices.has(g.key));
+
+    let proposal: Awaited<ReturnType<typeof proposeChoices>> | null = null;
+    if (wantChoice.length > 0) {
+      // No-op once seeded. Here rather than at org creation so an org made
+      // before this existed gets a vocabulary the first time it needs one.
+      await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+      proposal = await proposeChoices(tx, {
+        orgId: membership.orgId,
+        model: getProvider(defaultProviderName()).modelFor({ promptVersion: PROMPT_VERSION }),
+        garments: wantChoice,
+      });
+      /*
+       * A FAILED PROPOSAL DOES NOT STOP THE IMAGE. The garment simply has no
+       * chosen attributes, which is exactly the state it was in a moment ago —
+       * the image path has always worked without them. Failing the request
+       * instead would take a working feature away over an optional one.
+       */
+      if (proposal.providerError === null && proposal.choices.length > 0) {
+        await storeProposed(tx, {
+          orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+          choices: proposal.choices,
+        });
+      }
+      if (proposal.costUsd !== null && proposal.costUsd > 0) {
+        await recordUsage({
+          kind: 'look',
+          inputTokens: proposal.inputTokens,
+          outputTokens: proposal.outputTokens,
+          costUsd: proposal.costUsd,
+        });
+      }
+    }
+
+    /*
+     * Re-read, so the prompt carries what was just written AND anything a
+     * designer edited earlier. Rebuilding from `proposal` alone would miss the
+     * edited rows, which are the ones that must never be overridden.
+     */
+    const choices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    const chosenFor = (item: string): SpecifiedAttribute[] =>
+      choices.get(aggregationKey(item))?.chosen ?? [];
+
     const prompt = edited ?? (scope === 'costume'
-      ? wholeCostumePromptFor(garments.map((g) => ({ item: g.item, layer: g.layer })))
-      : promptFor(typeof body.item === 'string' ? body.item : ''));
+      ? wholeCostumePromptFor(garments.map((g) => ({
+        item: g.item, layer: g.layer, chosen: chosenFor(g.item),
+      })))
+      : promptFor(
+        typeof body.item === 'string' ? body.item : '',
+        chosenFor(typeof body.item === 'string' ? body.item : ''),
+      ));
     const promptSource = edited === null ? 'generated' : 'user_edited';
     const image = await generateGarmentImage(prompt);
     if (image === null) {
@@ -1006,6 +1086,102 @@ export function registerScripts(
           + 'paid for; the record of that spend is on the spend meter.',
       });
     }
+  }));
+
+  /**
+   * PUT /v1/scripts/:id/choices — a designer's decision about one garment.
+   *
+   * ── WHY THERE IS NO EDITOR FOR `specified` ──
+   *
+   * If the script's attributes are wrong, the EXTRACTION is wrong and the fix
+   * is upstream. An editor here would let a correction to the record be
+   * recorded as something the writer wrote, which is the one confusion this
+   * whole design exists to prevent.
+   *
+   * ── AND WHY AN EDIT IS NEVER OVERWRITTEN BY A PROPOSAL ──
+   *
+   * `storeEdited` sets `user_edited`, and the proposal path refuses to write
+   * over that. A background re-proposal quietly replacing a designer's decision
+   * would be indistinguishable, afterwards, from the model having agreed with
+   * them.
+   */
+  app.put('/v1/scripts/:id/choices', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; chosen?: unknown;
+    };
+    if (typeof body.costumeKey !== 'string' || body.costumeKey === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+    if (typeof body.item !== 'string' || body.item.trim() === '') {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+    if (!Array.isArray(body.chosen)) {
+      return reply.code(400).send({
+        error: 'chosen must be an array',
+        detail: 'An empty array is a designer removing every attribute, which is a '
+          + 'decision. Omitting the field is not — send [] to clear.',
+      });
+    }
+
+    /*
+     * THE GARMENT MUST EXIST IN THE STORED LOOK, same rule as the image route.
+     * Free text would let a choice be recorded against a garment nobody
+     * extracted, and it would then reach a prompt.
+     */
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garments = look?.items ?? [];
+    if (!garments.some((g) => g.item === body.item)) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'A choice is recorded only for a garment the extraction returned.',
+      });
+    }
+
+    /*
+     * EVERY WORD MUST BE IN THE VOCABULARY.
+     *
+     * The same check the proposer's schema enforces, applied to a human. A
+     * designer adding a term does it through the vocabulary, as a recorded act
+     * with an author — never as a side effect of using it here, which would
+     * make the table a log of whatever was typed.
+     */
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    const vocabulary = await vocabularyFor(tx, membership.orgId);
+    const chosen: SpecifiedAttribute[] = [];
+    const seenKinds = new Set<string>();
+    for (const raw of body.chosen as unknown[]) {
+      const entry = raw as { kind?: unknown; word?: unknown };
+      const kind = typeof entry.kind === 'string' ? entry.kind : '';
+      const word = typeof entry.word === 'string' ? entry.word.trim().toLowerCase() : '';
+      if (!ATTRIBUTE_KINDS.includes(kind as never)) {
+        return reply.code(400).send({ error: `unknown attribute kind "${kind}"` });
+      }
+      if (!vocabulary[kind as (typeof ATTRIBUTE_KINDS)[number]].includes(word)) {
+        return reply.code(400).send({
+          error: `"${word}" is not in the vocabulary`,
+          detail: 'Add the term first. A term entering the vocabulary as a side effect '
+            + 'of being used is how a controlled vocabulary stops being one.',
+        });
+      }
+      // AT MOST ONE PER KIND. Two colours for one coat is two decisions in a
+      // field with room for one, and the prompt would state both.
+      if (seenKinds.has(kind)) {
+        return reply.code(400).send({ error: `two values for ${kind}` });
+      }
+      seenKinds.add(kind);
+      chosen.push({ kind: kind as (typeof ATTRIBUTE_KINDS)[number], word });
+    }
+
+    await storeEdited(tx, {
+      orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+      aggregationKey: aggregationKey(body.item), chosen,
+    });
+    return reply.code(200).send({ chosen, chosenSource: 'user_edited' });
   }));
 
   /** GET /v1/scripts/:id/images — what has been generated, and what it cost. */
@@ -1968,6 +2144,24 @@ export function registerScripts(
     const sceneByKey = new Map(scenes.map((s) => [s.id, s]));
     // Set operation over the parse. No model, no cost — see premises.ts.
     const premises = premisesByCostume(costumes, scenes);
+
+    /*
+     * DESIGN DECISIONS, read once for the whole script.
+     *
+     * Keyed by costume and then by aggregation key, because that is the
+     * identity a choice is stored against — the item string is what a
+     * re-extraction changes.
+     */
+    const choiceRows = await tx<{
+      costume_key: string; aggregation_key: string;
+      chosen: SpecifiedAttribute[] | null; chosen_source: string | null;
+      state: string; reason: string | null;
+    }[]>`
+      select costume_key, aggregation_key, chosen, chosen_source, state, reason
+      from garment_choices where script_id = ${scriptId}::uuid`;
+    const choiceFor = (costumeKey: string, item: string) => choiceRows.find(
+      (r) => r.costume_key === costumeKey && r.aggregation_key === aggregationKey(item),
+    );
     return {
       scriptId,
       /** Null means CANNOT ESTIMATE. The client must not substitute defaults. */
@@ -2023,10 +2217,35 @@ export function registerScripts(
          * beside the data can, and would be the thing that eventually
          * disagreed with the garment it describes.
          */
-        garments: c.garments.map((g) => ({
-          ...g,
-          specified: specifiedAttributes(g.item),
-        })),
+        garments: c.garments.map((g) => {
+          const choice = choiceFor(c.id, g.item);
+          return {
+            ...g,
+            /**
+             * WHAT THE SCRIPT SAYS. Derived, immutable, no write path.
+             */
+            specified: specifiedAttributes(g.item),
+            /**
+             * WHAT WE DECIDED. A SEPARATE KEY, ALWAYS.
+             *
+             * Never merged into `specified`, and there is deliberately no
+             * convenience field holding both. The merge is the failure this
+             * shape exists to prevent, and it does not arrive as a decision —
+             * it arrives six months on as "so the UI doesn't have to
+             * concatenate", in a commit that reads as tidying.
+             *
+             * `null` means nobody has proposed anything; `[]` means a designer
+             * looked and removed everything. Different facts about who has
+             * been here.
+             */
+            chosen: choice?.chosen ?? null,
+            /** `proposed` or `user_edited`. Null when nothing is chosen. */
+            chosenSource: choice?.chosen_source ?? null,
+            /** `not_applicable` when the entry does not denote one garment. */
+            choiceState: choice?.state ?? 'chosen',
+            choiceReason: choice?.reason ?? null,
+          };
+        }),
         /** The model's own number. Kept for provenance; ranks nothing. */
         confidence: c.confidence,
         /**

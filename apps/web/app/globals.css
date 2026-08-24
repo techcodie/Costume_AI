@@ -1571,6 +1571,14 @@ html, body {
   margin-top: var(--space-md); font-size: var(--size-meta); line-height: 1.5;
   max-width: 46ch;
 }
+/* A chosen attribute reads as OURS, visibly and in the same element as the
+   value. Warn ink rather than body ink for the same reason `garment__invented`
+   uses it: it is a claim nobody in the script made. */
+.record__chose { color: var(--ink); }
+.record__choice-mark {
+  color: var(--warn-ink); font-family: var(--font-mono);
+  font-size: var(--size-micro); letter-spacing: .5px;
+}
 .garment__from-script { color: var(--ink); }
 .garment__invented { color: var(--warn-ink); }
 
