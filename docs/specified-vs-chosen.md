@@ -2,13 +2,18 @@
 
 **Status: proposal. No code exists. Read this before any is written.**
 
-> **Revision, after an audit for self-containment.** The first draft argued the
-> design and never said where anything lived. Four gaps are filled below and
-> each is marked **[FILLED]**: §2.3 the value shape, §2.4 storage, §10 the
-> files and interfaces, §11 the end-to-end verification. §9's open question is
-> now **answered by measurement**. One point — §5's proposal trigger — is
-> **[DISPUTED]** rather than filled, because it spends money without asking and
-> that is not a gap I should close on my own.
+> **Revision, after an audit for self-containment, then two decisions.**
+>
+> The first draft argued the design and never said where anything lived. Gaps
+> filled below and marked: §2.4 storage, §10 files and interfaces, §11
+> end-to-end verification. §9's open question is **answered by measurement**.
+>
+> Two points were then decided by the owner and are marked **[DECIDED]**:
+> **§2.3** — `chosen` draws on a controlled vocabulary that grows by an
+> explicit authored act, NOT a closed hardcoded list, because a closed list
+> means a designer cannot say `oxblood`. **§5** — the proposal is folded into
+> the generate action rather than firing on page open, so navigation never
+> spends.
 
 ---
 
@@ -97,31 +102,71 @@ stored block produces the same description, so the second render is asked for
 the same thing as the first. Not identical output — no prompt guarantees that —
 but the same garment rather than a different one.
 
-### 2.3 · What a `chosen` value IS  **[FILLED]**
+### 2.3 · What a `chosen` value IS  **[DECIDED — a controlled vocabulary]**
 
-The first draft never said, and the answer decides whether §3's Test B means
-anything at all.
+An earlier fill made `chosen` a word from the same hardcoded 232-word lexicon
+`specified` uses. **That was wrong, and the objection is decisive: a closed
+list means a costume designer cannot say `oxblood` or `houndstooth`.** A test
+that constrains the product is a test that will be deleted, and rightly.
 
-**A `chosen` value is a `SpecifiedAttribute` — the same closed lexicon, the
-same shape.** `{ kind: AttributeKind; word: string }`, where `word` is one of
-the 232 words in `apps/api/src/images/attributes.ts` and `kind` is one of the
-six kinds.
+**Two vocabularies, and they are different on purpose.**
 
-Not free text, and this is not a convenience. If `chosen` were free text the
-prompt could contain any word at all and still pass a containment check, so
-Test B would degrade from weak to worthless and the closed lexicon — the
-mechanism the whole image path rests on — would have a hole in it shaped
-exactly like the new field. A closed vocabulary cannot invent outside itself;
-that property is only preserved if everything that reaches a prompt is drawn
-from it.
+| | `specified` | `chosen` |
+|---|---|---|
+| vocabulary | the hardcoded `LEXICON` — 232 words | the `attribute_vocabulary` TABLE |
+| grows by | nothing. It is closed | an explicit, authored act |
+| why | it reads the SCRIPT | it records OUR decision |
 
-**At most one word per kind per garment.** Two colours for one coat is not a
-decision, it is two decisions in a field with room for one, and the prompt
-would state both. The constraint is on the value, not on the UI.
+`specified`'s list must stay closed and hardcoded. It is matched against the
+writer's words to decide what the script *said*, so widening it changes what
+every existing garment is read as saying, retroactively and silently. That is
+not a designer's decision to make, and it is not the same kind of act at all.
 
-**The proposer picks from the lexicon and nothing else.** Its JSON schema uses
-an enum per kind, so an out-of-lexicon answer is a schema violation rather than
-something to filter afterwards — the same reason the look schema is strict.
+`chosen` is ours, so its vocabulary is ours to extend.
+
+**A `chosen` value is `{ kind, word }` where `word` exists in
+`attribute_vocabulary`.** At most one word per kind per garment: two colours
+for one coat is two decisions in a field with room for one, and the prompt
+would state both.
+
+**The vocabulary grows only by an explicit act.**
+
+- A row in `attribute_vocabulary` carries `word`, `kind`, `added_by` and
+  `created_at` — the same provenance shape as an edited prompt.
+- **A term NEVER enters as a side effect of a model proposing it.** The
+  proposer's schema is an enum built from the table as it stands, so an
+  unlisted word is a schema violation rather than a new row. A vocabulary that
+  grows when a model uses a word is not a controlled vocabulary; it is a log of
+  whatever the model said.
+- Seeded from the existing `LEXICON` so nothing starts empty and the two agree
+  on day one.
+
+**Test B reads the table**, so it keeps its teeth: nothing undeclared reaches a
+prompt. It is still a containment check rather than a provenance check, and its
+comment still says so.
+
+#### 2.3.1 · The one thing this needs, or it breaks Test A
+
+**Adding a term must be refused if that term already appears in the bare
+prompt template.**
+
+Test A asserts the template with no garments contains no attribute word. It
+passes today because the craft language and the lexicon happen not to overlap.
+The craft sentences contain `flat`, `natural`, `soft`, `plain`, `even`,
+`sharp` — none of which is in the 232 words. **The moment the vocabulary is a
+table, a designer can add `plain` as a colour and Test A starts failing**, in a
+file about the template, because of an edit made somewhere else entirely.
+
+Test A must not be loosened for that: it is the strong mechanical form and the
+reason the whole guarantee holds. Instead the ADD path validates the candidate
+against the bare template and refuses with a message naming the collision. The
+failure then lands where the mistake was made, at the moment it was made,
+instead of surfacing later as a mysterious break in an unrelated test.
+
+This is the only interaction I can find between the growing vocabulary and the
+existing guarantees, and with the guard in place Test B is strictly stronger
+than the hardcoded version — it constrains the same way while letting the
+product say `oxblood`.
 
 ### 2.4 · Where it is stored  **[FILLED]**
 
@@ -294,27 +339,29 @@ because both are honest statements rather than gaps. A garment with unset
 for it, which is exactly today's behaviour. Nothing regresses while the field
 fills in.
 
-**[DISPUTED — needs a decision before this is built.]** The first draft said:
+**[DECIDED — folded into the generate action.]** The first draft fired the
+proposal when a user opened a costume workspace. That spends money on
+navigation, and nothing else in this product does: image generation is a
+button, the analyse gate is a button, the look run is a button with a
+projection and a ceiling in front of it. Twenty clicks looking for the right
+costume would have bought twenty proposals.
 
-> The proposal fires when a user first opens the workspace for a costume, not
-> when they click generate — so the text is on screen and editable BEFORE any
-> money is spent on a picture of it.
+**The resolution is one button, not two.** Generating a garment's image
+proposes its attributes first when it has none, and the quoted cost covers both
+steps. So:
 
-The intent is right and the trigger is wrong. **Opening a page would spend
-money without anyone asking for it**, and nothing else in this product does
-that: image generation is a button, the analyse gate is a button, and the look
-run is a button with a projection and a ceiling in front of it. A page load
-that costs $0.0002 is still a page load that costs, and the first time somebody
-clicks through twenty costumes to find one they meant, they have bought twenty
-proposals.
+- Nothing fires on opening a workspace. Navigation is free.
+- There is no separate "propose" action to discover, ignore, or forget.
+- The quote on the generate button includes the proposal when one is needed and
+  does not when it is not, so the figure is true either way.
+- The proposal is still recorded as text before the image exists — §2.1 holds,
+  because the proposal step completes and is stored before the renderer is
+  called.
 
-The intent survives without the trigger: the proposal must be on screen and
-editable BEFORE the image is paid for. That is satisfied by **an explicit
-"Propose attributes" action on the costume workspace**, quoting its cost like
-every other spend in the product, and by the image buttons remaining available
-whether or not it has been used.
-
-Recommended: the explicit action. Not implemented either way until decided.
+What is given up: a designer cannot see the proposed attributes and edit them
+*before* the first image is paid for. They can edit and regenerate. That is a
+real cost and it is the right trade — the alternative charges everyone who
+browses, to spare the one who wanted to review first.
 
 ---
 
@@ -481,9 +528,15 @@ The first draft named one file. This is the surface the work touches.
 
 **New**
 
+- `packages/db/migrations/00NN_attribute_vocabulary.sql` — §2.3, the table the
+  vocabulary lives in, seeded from `LEXICON`, with the collision guard's
+  reasoning recorded beside it.
 - `packages/db/migrations/00NN_garment_choices.sql` — §2.4.
-- `apps/api/src/images/choose.ts` — the proposer: prompt, strict schema with a
-  per-kind enum, and the call. One per costume, one draw (§7).
+- `apps/api/src/images/choose.ts` — the proposer: prompt, strict schema whose
+  per-kind enum is built FROM THE VOCABULARY TABLE at call time, and the call.
+  One per costume, one draw (§7).
+- `apps/api/src/images/vocabulary.ts` — reads the table, and the add path with
+  the §2.3.1 template-collision guard.
 - `apps/api/src/images/attribute-block.ts` — builds the block both prompts use.
   **One function, two consumers**, for the reason `numberedGarmentList` is one
   function with two consumers: two builders would diverge silently and the

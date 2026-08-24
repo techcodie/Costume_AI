@@ -47,10 +47,7 @@ export async function projectLooks(
   let inputTokens = 0;
   let skipped = 0;
   for (const costume of costumes) {
-    const spanScenes = costume.sceneRowIds
-      .map((k) => byKey.get(k))
-      .filter((s): s is NonNullable<typeof s> => s !== undefined)
-      .map((s) => ({ slug: s.slug, body: s.body }));
+    const { scenes: spanScenes } = spanScenesFor(costume, byKey);
     /*
      * A SKIP IS COUNTED, NEVER SILENT.
      *
@@ -97,6 +94,45 @@ export async function projectLooks(
       ? costOf(input.model, { inputTokens, outputTokens })
       : null,
   };
+}
+
+/**
+ * The scenes of a costume's span, and which of its keys did not resolve.
+ *
+ * ── WHY THIS IS A FUNCTION AND NOT TWO INLINE `.filter()` CALLS ──
+ *
+ * Both callers used to do
+ *
+ *     costume.sceneRowIds.map((k) => byKey.get(k)).filter(defined)
+ *
+ * which turns "this key does not resolve" into "there is no scene", and those
+ * are different facts. The `missing` count is the difference, returned rather
+ * than discarded.
+ *
+ * ── AND WHY IT IS EXPORTED ──
+ *
+ * The empty-span branch is unreachable through the server: `byKey` and
+ * `sceneRowIds` are both built from the one array `loadBreakdown` returns, and
+ * `deriveCostumes` only ever puts a `scene.id` from that array into a span. So
+ * production cannot enter it today — which is exactly why it needs a test that
+ * a future change cannot quietly erase. A hand-built map reaches it; nothing
+ * else can.
+ *
+ * `deriveCostumes` lives in another file, so the invariant crosses a module
+ * boundary and can be broken without this file changing.
+ */
+export function spanScenesFor(
+  costume: Pick<Costume, 'sceneRowIds'>,
+  byKey: ReadonlyMap<string, { slug: string; body: string }>,
+): { scenes: { slug: string; body: string }[]; missing: number } {
+  const scenes: { slug: string; body: string }[] = [];
+  let missing = 0;
+  for (const key of costume.sceneRowIds) {
+    const scene = byKey.get(key);
+    if (scene === undefined) { missing += 1; continue; }
+    scenes.push({ slug: scene.slug, body: scene.body });
+  }
+  return { scenes, missing };
 }
 
 /**
@@ -274,10 +310,7 @@ export async function runLooks(
   };
 
   for (const costume of costumes) {
-    const spanScenes = costume.sceneRowIds
-      .map((k) => byKey.get(k))
-      .filter((s): s is NonNullable<typeof s> => s !== undefined)
-      .map((s) => ({ slug: s.slug, body: s.body }));
+    const { scenes: spanScenes } = spanScenesFor(costume, byKey);
     /*
      * COUNTED, because otherwise this costume leaves no trace at all: no row
      * written, no counter moved, and a summary still reporting `costumes: N`.
