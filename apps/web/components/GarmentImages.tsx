@@ -51,6 +51,17 @@ export interface GarmentImage {
    * comes off the feature rather than the garments coming out of the count.
    */
   garmentCount?: number | null;
+  /**
+   * WHICH GARMENTS, in the order the prompt numbered them. Null on a garment
+   * image, whose one item is already in `item`.
+   *
+   * The count alone does not make a plate checkable. Counting twelve shapes
+   * against a caption saying twelve establishes nothing about whether they are
+   * the twelve that were asked for — and the one invention found by scoring
+   * eight plates was twelve rendered against eleven listed, which is only
+   * findable by reading the list.
+   */
+  garments?: string[] | null;
   costUsd: number | null;
   createdAt: string;
 }
@@ -388,16 +399,74 @@ export function GarmentImagePanel({
           </button>
         ) : (
           <figure className="garment__figure">
-            <img
-              className="garment__img"
-              src={`/api/images/${wholeImage.id}`}
-              alt={`Reference plate for the whole costume, ${wholeImage.garmentCount ?? '?'} garments`}
-              data-testid="whole-costume-img"
-            />
+            {/*
+              THE LIST SITS BESIDE THE PLATE, ALWAYS, IN THE SAME VIEW.
+
+              A count is not a check. One of eight scored plates rendered
+              twelve garments against a list of eleven — a second tailored
+              jacket nobody asked for — and the caption "11 garments" would
+              have sat under it looking correct, because the reader had nothing
+              to count AGAINST. Counting twelve shapes tells you nothing; the
+              question is whether they are THESE things.
+
+              Numbered, with the numbering the prompt used, so object 7 in the
+              frame can be checked against line 7 in the list. Not behind a
+              `details`: a check nobody opens is a check nobody runs, and this
+              one exists because the alternative is re-running a scoring script.
+
+              NOT baked into the image. Asking the renderer for legible
+              numerals is another unmeasured lever, and it would put the
+              evidence inside the thing being checked.
+            */}
+            <div className="garment__plate">
+              <img
+                className="garment__img"
+                src={`/api/images/${wholeImage.id}`}
+                alt={`Reference plate for the whole costume, ${wholeImage.garmentCount ?? '?'} garments`}
+                data-testid="whole-costume-img"
+              />
+              <div className="garment__asked" data-testid="whole-costume-asked">
+                <div className="panel__eyebrow">WHAT WE ASKED FOR</div>
+                {wholeImage.garments === undefined || wholeImage.garments === null ? (
+                  /*
+                    NOT A FALLBACK TO THE CURRENT RECORD.
+
+                    Rendering today's `items` here would caption this plate
+                    with a list it may never have been asked for — a look can
+                    be re-extracted, and both the membership and the layer
+                    order can move. That substitution is precisely the failure
+                    the stored list exists to prevent, so an unrecorded list is
+                    SAID to be unrecorded.
+                  */
+                  <p className="summary__unset" data-testid="whole-costume-list-missing">
+                    This plate was generated before the list was recorded, so what it was
+                    asked for is not known. It cannot be checked; regenerate to make it
+                    checkable.
+                  </p>
+                ) : (
+                  <>
+                    <p className="panel__detail" data-testid="whole-costume-asked-count">
+                      <b>{wholeImage.garments.length} objects</b> requested. Count the plate
+                      against this list — a garment here that is not in the frame is a
+                      MISS, and an object in the frame that is not here was INVENTED.
+                    </p>
+                    <ol className="garment__asked-list" data-testid="whole-costume-asked-list">
+                      {wholeImage.garments.map((name, i) => (
+                        // The key is the name and its position because the
+                        // position IS the datum here: line 7 is what a reader
+                        // checks object 7 against, and two entries may legally
+                        // share a name.
+                        <li key={`${i}-${name}`} data-testid="whole-costume-asked-item">{name}</li>
+                      ))}
+                    </ol>
+                  </>
+                )}
+              </div>
+            </div>
             <figcaption className="garment__caption" data-testid="whole-costume-caption">
               {/*
                 THE COUNT, STATED. `whole` is a claim, and this is the number
-                that makes it checkable — count the plate against it.
+                that makes it checkable — count the plate against the list above.
               */}
               <span className="garment__from-script">
                 The costume worn in this scene — <b>{wholeImage.garmentCount ?? items.length}

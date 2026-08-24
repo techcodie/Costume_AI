@@ -36,7 +36,7 @@ import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dt
 import { rosterFrom } from '../cast/roster.js';
 import { premisesByCostume } from '../budget/premises.js';
 import { specifiedAttributes } from '../images/attributes.js';
-import { wholeCostumePromptFor } from '../images/costume-image.js';
+import { numberedGarmentList, wholeCostumePromptFor } from '../images/costume-image.js';
 import { IMAGE_COST_FIT } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
@@ -750,14 +750,24 @@ export function registerScripts(
      * claim false in the one place it is recorded.
      */
     /*
-     * THE COUNT TRAVELS WITH THE IMAGE.
+     * THE LIST TRAVELS WITH THE IMAGE, AND THE COUNT COMES OFF THE LIST.
      *
      * Recorded at generation time from the SAME ordered list the prompt was
-     * built from, so the number a screen shows and the number the plate was
-     * asked for cannot come apart. A count derived later from a look that has
-     * since been re-extracted would describe a different costume.
+     * built from, so the numbers a screen shows and the numbers the plate was
+     * asked for cannot come apart. A list derived later from a look that has
+     * since been re-extracted would name garments this plate never contained —
+     * and re-extraction can change the ORDER on its own, by moving a garment's
+     * layer, without changing membership at all.
+     *
+     * `garmentCount` is `named.length` rather than `garments.length` so the two
+     * stored columns come from one expression. They are equal by construction
+     * here and by CHECK constraint in the table; the constraint is what holds
+     * when a second writer appears.
      */
-    const garmentCount = scope === 'costume' ? garments.length : null;
+    const named = scope === 'costume'
+      ? numberedGarmentList(garments.map((g) => ({ item: g.item, layer: g.layer })))
+      : null;
+    const garmentCount = named === null ? null : named.length;
     const prompt = edited ?? (scope === 'costume'
       ? wholeCostumePromptFor(garments.map((g) => ({ item: g.item, layer: g.layer })))
       : promptFor(typeof body.item === 'string' ? body.item : ''));
@@ -788,13 +798,13 @@ export function registerScripts(
     const [row] = await tx<{ id: string; created_at: string }[]>`
       insert into costume_images (
         org_id, project_id, script_id, costume_key, item, storage_key,
-        width, height, provider, model, prompt, prompt_source, scope, garment_count,
+        width, height, provider, model, prompt, prompt_source, scope, garment_count, garments,
         input_tokens, output_tokens, cost_usd, created_by
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
         ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
         1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, ${scope},
-        ${garmentCount},
+        ${garmentCount}, ${named === null ? null : tx.json(named)},
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
         ${membership.userId}::uuid
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
@@ -1005,9 +1015,10 @@ export function registerScripts(
     const rows = await tx<{
       id: string; costume_key: string; item: string | null; prompt: string;
       prompt_source: string; scope: string; garment_count: number | null;
+      garments: string[] | null;
       cost_usd: string | null; created_at: string;
     }[]>`
-      select id, costume_key, item, prompt, prompt_source, scope, garment_count,
+      select id, costume_key, item, prompt, prompt_source, scope, garment_count, garments,
              cost_usd::text,
              to_json(created_at)#>>'{}' as created_at
       from costume_images where script_id = ${scriptId}::uuid
@@ -1033,6 +1044,18 @@ export function registerScripts(
          * rather than asserted — a reader can count the frame against it.
          */
         garmentCount: r.garment_count,
+        /**
+         * WHICH GARMENTS, in the order the prompt numbered them.
+         *
+         * The count on its own is not enough to check a plate. A reader who
+         * counts twelve shapes against a caption saying twelve has learned
+         * nothing about whether they are the twelve that were asked for, and
+         * the one invention found by scoring was a plate of twelve against a
+         * list of eleven — findable only by reading the list.
+         *
+         * Null on a garment image, whose one item is already in `item`.
+         */
+        garments: r.garments,
         costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
         createdAt: r.created_at,
       })),

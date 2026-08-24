@@ -51,6 +51,52 @@ const ITEMS = [
   { item: 'work trousers', layer: 'base', worn: true },
 ];
 
+/**
+ * What a seeded plate was ASKED for — deliberately NOT `ITEMS`.
+ *
+ * Five names, none of them in the record above, so the assertion cannot pass
+ * by accident against a list rebuilt from today's `costume_looks`. That
+ * rebuild is exactly the bug the stored list exists to prevent: a look can be
+ * re-extracted, and both its membership and its layer order can move, leaving
+ * a caption naming garments the plate never contained.
+ */
+const PLATE_ASKED_FOR = ['cotton vest', 'grey tunic', 'canvas coat', 'ankle boots', 'flat cap'];
+
+/**
+ * Seed a costume plate against EVERY costume key, all with the same list.
+ *
+ * Every key, for the reason `seedLooks` seeds every costume: the table is
+ * ordered by evidence, so whichever row `budget-open` opens must carry the
+ * fixture. Seeding one and opening another is how the ordering bug was found.
+ *
+ * `garment_count` comes from the list's length rather than a literal — the
+ * table CHECKs that the two agree, and a literal here would be a second place
+ * to keep them in step.
+ */
+async function seedPlates(orgId: string, projectId: string, scriptId: string): Promise<void> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const keys = await sql<{ costume_key: string }[]>`
+      select distinct costume_key from costume_looks
+      where script_id = ${scriptId}::uuid and is_current`;
+    for (const { costume_key } of keys) {
+      await sql`
+        insert into costume_images (
+          org_id, project_id, script_id, costume_key, item, storage_key,
+          width, height, provider, model, prompt, prompt_source, scope,
+          garment_count, garments, cost_usd
+        ) values (
+          ${orgId}::uuid, ${projectId}::uuid, ${scriptId}::uuid, ${costume_key},
+          null, ${`seed/${costume_key}/plate`}, 1024, 1024, 'seeded', 'seeded-1',
+          'a seeded plate', 'generated', 'costume',
+          ${PLATE_ASKED_FOR.length}, ${sql.json(PLATE_ASKED_FOR)}, 0.0083
+        )`;
+    }
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 
 /**
  * Seed a look for EVERY costume, and return them.
@@ -311,6 +357,56 @@ test.describe('the costume record summary', () => {
        * is a different request, not a replacement for them.
        */
       await expect(page.getByTestId('garment-row')).toHaveCount(ITEMS.length);
+    });
+
+  test('the plate renders the numbered list it was ASKED for, beside it',
+    async ({ page, context }) => {
+      /*
+       * A COUNT IS NOT A CHECK.
+       *
+       * A reader who counts twelve shapes under a caption saying twelve has
+       * learned nothing about whether they are the twelve that were asked for.
+       * Scoring eight plates by hand found one invention — twelve rendered
+       * against eleven listed, an extra tailored jacket — and it was findable
+       * only by reading the list. So the list renders beside the plate, always,
+       * numbered as the prompt numbered it.
+       *
+       * THE FIXTURE'S LIST IS NOT THE RECORD'S. `PLATE_ASKED_FOR` shares no
+       * name with `ITEMS`, so a screen that rebuilt the list from today's
+       * `costume_looks` — the failure the stored column exists to prevent —
+       * fails here rather than passing by coincidence.
+       */
+      const org = await seedOrg('plate-asked-for');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
+      await seedPlates(org.orgId, org.projectId, scriptId);
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('budget-open').first().click();
+
+      const list = page.getByTestId('whole-costume-asked-list');
+      await expect(list, 'the list is in the view, not behind a disclosure').toBeVisible();
+      await expect(page.getByTestId('whole-costume-asked-item'))
+        .toHaveText(PLATE_ASKED_FOR);
+
+      /*
+       * AND IT SAYS WHAT IT IS. The number of objects requested, next to the
+       * list, so the two claims a reader checks are on the same screen as the
+       * thing they check.
+       */
+      await expect(page.getByTestId('whole-costume-asked-count'))
+        .toHaveText(new RegExp(`${PLATE_ASKED_FOR.length} objects`));
+
+      /*
+       * The record is still on screen and still says what IT says. The two are
+       * different documents and the point of showing both is that they can
+       * disagree — a plate asked for garments the current record no longer
+       * contains is a real state, and it must be visible rather than resolved.
+       */
+      await expect(page.getByTestId('record-row')).toHaveCount(ITEMS.length);
     });
 
   test('labels itself the RECORD, not the prompt', async ({ page, context }) => {

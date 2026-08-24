@@ -78,6 +78,25 @@ export function inLayerOrder(garments: readonly CostumeGarment[]): CostumeGarmen
 }
 
 /**
+ * The garment names the prompt will number, in the order it will number them.
+ *
+ * ── ONE FUNCTION, TWO CONSUMERS, BECAUSE THE LIST IS THE CHECK ──
+ *
+ * The prompt numbers these lines and the screen renders the same numbers
+ * beside the plate, so a reader can count object 7 in the frame against line 7
+ * in the list. That only works if the two numberings are the same numbering.
+ *
+ * Rebuilding the list at the call site would be a second copy of an ordering
+ * rule — and a second copy would not fail loudly, it would caption "3. coat"
+ * over a plate whose third object is a shirt, which reads like the RENDERER
+ * got it wrong. The one bug this whole surface exists to expose would become
+ * the bug it hides.
+ */
+export function numberedGarmentList(garments: readonly CostumeGarment[]): string[] {
+  return inLayerOrder(garments).map((g) => g.item.trim());
+}
+
+/**
  * The prompt for one whole costume.
  *
  * `character` and `garments` are the only inputs, and every attribute word that
@@ -89,6 +108,7 @@ export function wholeCostumePromptFor(
   garments: readonly CostumeGarment[],
 ): string {
   const ordered = inLayerOrder(garments);
+  const names = numberedGarmentList(garments);
   const count = ordered.length;
 
   /*
@@ -99,9 +119,12 @@ export function wholeCostumePromptFor(
    * nine and looks pleased — so the number is repeated rather than implied,
    * and the list is numbered so a reader scoring the output has something to
    * count against.
+   *
+   * The numbering comes from `numberedGarmentList` rather than from `ordered`
+   * so that the stored list and this text cannot be numbered differently.
    */
-  const list = ordered
-    .map((g, i) => `${i + 1}. ${g.item.trim()}`)
+  const list = names
+    .map((name, i) => `${i + 1}. ${name}`)
     .join('\n');
 
   /*

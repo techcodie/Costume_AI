@@ -36,7 +36,7 @@ import { describe, expect, it } from 'vitest';
 
 import { craftPromptFor, promptFor } from '../src/images/garment-image.js';
 import {
-  allowedAttributeWords, inLayerOrder, wholeCostumePromptFor,
+  allowedAttributeWords, inLayerOrder, numberedGarmentList, wholeCostumePromptFor,
 } from '../src/images/costume-image.js';
 import {
   ATTRIBUTE_KINDS, ATTRIBUTE_WORDS, inventedAttributes, specifiedAttributes,
@@ -225,6 +225,31 @@ describe('the WHOLE-COSTUME prompt invents no attribute either', () => {
       'stuffed', 'silhouette',
     ]) {
       expect(prompt, `the exclusions do not cover: ${phrase}`).toContain(phrase);
+    }
+  });
+
+  it('numbers the prompt from the SAME list the screen renders', () => {
+    /*
+     * ONE NUMBERING, OR THE CHECK CHECKS NOTHING.
+     *
+     * The list beside the plate exists so a reader can hold object 7 in the
+     * frame against line 7 in the list. Two numberings would not fail loudly \u2014
+     * they would caption "3. coat" over a plate whose third object is a shirt,
+     * which reads as the RENDERER having got it wrong. The one bug this
+     * surface exists to expose would become the bug it manufactures.
+     *
+     * Asserted by reading the numbered lines back OUT of the prompt: a test
+     * that called `numberedGarmentList` twice would agree with itself no
+     * matter what the prompt said.
+     */
+    for (const { label, garments } of COSTUMES) {
+      if (garments.length === 0) continue;
+      const stored = numberedGarmentList(garments);
+      const inPrompt = [...wholeCostumePromptFor(garments).matchAll(/^(\d+)\. (.+)$/gm)];
+      expect(inPrompt.map((m) => m[2]), `${label}: the prompt lists something else`)
+        .toEqual(stored);
+      expect(inPrompt.map((m) => m[1]), `${label}: the prompt is not numbered 1..n`)
+        .toEqual(stored.map((_, i) => String(i + 1)));
     }
   });
 

@@ -1573,3 +1573,23 @@ html, body {
 }
 .garment__from-script { color: var(--ink); }
 .garment__invented { color: var(--warn-ink); }
+
+/* THE PLATE AND ITS LIST, SIDE BY SIDE.
+   Two columns because the list is read AGAINST the image, not after it —
+   scrolling between them is what makes a check nobody performs. Collapses to
+   one column under 720px, list second, so the order stays image-then-list. */
+.garment__plate {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xl); align-items: start;
+}
+@media (max-width: 720px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
+.garment__asked { min-width: 0; }
+/* Machine-generated, so monospace, per the token file's own rule: if the
+   parser or the extraction produced it, it is mono. */
+.garment__asked-list {
+  margin: var(--space-md) 0 0; padding-left: 2.4ch; list-style: decimal;
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .5px; line-height: 1.7; color: var(--ink-body);
+}
+.garment__asked-list li { padding-left: var(--space-xs); }
+.garment__asked-list li::marker { color: var(--ink-tertiary); }

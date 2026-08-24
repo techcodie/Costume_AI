@@ -175,19 +175,32 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
       costume_key: 'c:alpha', item: 'wool overcoat', storage_key: 'k/1',
       width: 1024, height: 1024, prompt: 'a wool overcoat, flat', cost_usd: 0.0532,
       scope: 'garment', prompt_source: 'generated', garment_count: null,
+      garments: null,
       ...over,
     };
     return sql`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
-                                 cost_usd, scope, prompt_source, garment_count)
+                                 cost_usd, scope, prompt_source, garment_count, garments)
       values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
               ${row.item as string | null}, ${row.storage_key as string},
               ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
               ${row.prompt as string}, ${row.cost_usd as number | null},
               ${row.scope as string}, ${row.prompt_source as string},
-              ${row.garment_count as number | null})`;
+              ${row.garment_count as number | null},
+              ${row.garments === null ? null : sql.json(row.garments as never)})`;
   };
+
+  /**
+   * A costume plate's stored list, and its count taken from that list.
+   *
+   * Spread into an insert so the row under test is valid on every OTHER
+   * constraint and the one being exercised is the one that fires. Two earlier
+   * sessions here were spent on a constraint test tripping a neighbour.
+   */
+  const plate = (garments: string[]) => ({
+    scope: 'costume', item: null, garments, garment_count: garments.length,
+  });
 
   it('accepts a well-formed image', async () => {
     await expect(insert()()).resolves.toBeDefined();
@@ -217,7 +230,7 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
    */
   it('accepts a costume-scope image with no item', async () => {
     await expect(
-      insert({ scope: 'costume', item: null, garment_count: 12, storage_key: 'k/scope-ok' })(),
+      insert({ ...plate(['shirt', 'coat', 'boots']), storage_key: 'k/scope-ok' })(),
     ).resolves.toBeDefined();
   });
 
@@ -228,8 +241,13 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
    * is counting something nobody asked for.
    */
   it('REJECTS a costume-scope image with no garment count', async () => {
+    // The LIST is supplied so the row is valid on the list constraints and
+    // this is the only thing wrong with it.
     await expectCheckViolation('costume_images_garment_count_matches_scope',
-      insert({ scope: 'costume', item: null, garment_count: null, storage_key: 'k/gc-a' }));
+      insert({
+        scope: 'costume', item: null, garments: ['shirt'], garment_count: null,
+        storage_key: 'k/gc-a',
+      }));
   });
 
   it('REJECTS a garment-scope image that carries a count', async () => {
@@ -239,7 +257,59 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
 
   it('rejects a costume plate of zero garments', async () => {
     await expectCheckViolation('costume_images_garment_count_positive',
-      insert({ scope: 'costume', item: null, garment_count: 0, storage_key: 'k/gc-c' }));
+      insert({ ...plate([]), storage_key: 'k/gc-c' }));
+  });
+
+  /*
+   * ── THE LIST, WHICH IS WHAT MAKES A PLATE CHECKABLE ──
+   *
+   * The count on its own is not a check. A reader counting twelve shapes under
+   * a caption saying twelve has learned nothing about whether they are the
+   * twelve that were asked for — and the one invention found by scoring eight
+   * plates was twelve rendered against eleven listed, visible only by reading
+   * the list. These assert that the list cannot go missing, cannot appear
+   * where it means nothing, and cannot disagree with the count beside it.
+   */
+  it('REJECTS a costume-scope image with no garment list', async () => {
+    // Count supplied, so `garment_count_matches_scope` is satisfied and the
+    // list constraint is the one under test.
+    await expectCheckViolation('costume_images_garments_matches_scope',
+      insert({
+        scope: 'costume', item: null, garments: null, garment_count: 3,
+        storage_key: 'k/gl-a',
+      }));
+  });
+
+  it('REJECTS a garment-scope image that carries a list', async () => {
+    // A garment image is OF the one item already in `item`. A one-element list
+    // there would be a second copy of it, and two copies of one fact are two
+    // facts that eventually disagree.
+    await expectCheckViolation('costume_images_garments_matches_scope',
+      insert({ garments: ['wool overcoat'], storage_key: 'k/gl-b' }));
+  });
+
+  it('REJECTS a count that disagrees with the list beside it', async () => {
+    /*
+     * THE FAILURE THIS EXISTS FOR, exactly. A caption reading "12 garments"
+     * over a list of eleven is the shape of the bug the list was added to
+     * expose — and it would be OUR bug wearing the renderer's clothes.
+     */
+    await expectCheckViolation('costume_images_garments_length_matches_count',
+      insert({
+        scope: 'costume', item: null, garments: ['shirt', 'coat'], garment_count: 3,
+        storage_key: 'k/gl-c',
+      }));
+  });
+
+  it('REJECTS a list that is not an array', async () => {
+    // `jsonb_array_length` raises on a non-array rather than returning NULL,
+    // so the type is asserted on its own instead of relying on the length
+    // constraint to error by accident.
+    await expectCheckViolation('costume_images_garments_is_array',
+      insert({
+        scope: 'costume', item: null, garments: { shirt: true }, garment_count: 1,
+        storage_key: 'k/gl-d',
+      }));
   });
 
   it('REJECTS a garment-scope image with no item', async () => {
@@ -248,14 +318,16 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
   });
 
   it('REJECTS a costume-scope image that names an item', async () => {
-    // `garment_count` is valid here on purpose: without it the row trips the
-    // 0029 constraint first and this test would pass while proving nothing
-    // about the one it names. The harness reporting WHICH constraint refused
-    // is what caught that.
+    // The count AND the list are valid here on purpose: without either, the
+    // row trips a neighbouring constraint first and this test passes while
+    // proving nothing about the one it names. That has now happened twice —
+    // once on 0029's count and again on 0030's list — and both times the only
+    // reason it was caught is that the harness reports WHICH constraint
+    // refused rather than only that something did.
     await expectCheckViolation('costume_images_item_matches_scope',
       insert({
-        scope: 'costume', item: 'wool overcoat', garment_count: 4,
-        storage_key: 'k/scope-b',
+        ...plate(['shirt', 'coat', 'boots', 'cap']),
+        item: 'wool overcoat', storage_key: 'k/scope-b',
       }));
   });
 
@@ -1006,6 +1078,28 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'costume_images_garment_count_matches_scope',
       'costume_images_garment_count_positive',
+      /*
+       * 0030, all three audited.
+       *
+       * `..._garments_matches_scope` — an equality between two total booleans,
+       *   the same shape as its two predecessors: `scope` is NOT NULL and
+       *   `IS NOT NULL` never yields UNKNOWN.
+       * `..._garments_is_array` — `jsonb_typeof` on a NULL input returns NULL,
+       *   so the NULL is tolerated EXPLICITLY on the left of the OR rather
+       *   than left to short-circuit. Written the obvious way
+       *   (`jsonb_typeof("garments") = 'array'`) this would have been a hole:
+       *   NULL = 'array' is UNKNOWN, and UNKNOWN satisfies a CHECK.
+       * `..._garments_length_matches_count` — both NULLs tolerated explicitly
+       *   for the same reason. It deliberately does NOT also assert that the
+       *   two are present together; the two scope constraints already do that
+       *   totally and in both directions, and a third voice would only make
+       *   which-constraint-fires a coin flip.
+       *
+       * Each has a test above watching it REJECT a row.
+       */
+      'costume_images_garments_matches_scope',
+      'costume_images_garments_is_array',
+      'costume_images_garments_length_matches_count',
       'script_parse_events_kind_valid',
       'script_parse_events_before_matches_kind',
       'script_parse_events_outcome_is_object',

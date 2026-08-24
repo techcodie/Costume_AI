@@ -119,6 +119,15 @@ beforeAll(async () => {
 
 afterAll(async () => { await app?.close(); await owner?.end({ timeout: 5 }); });
 
+/**
+ * The list a seeded costume plate was "asked for".
+ *
+ * `garment_count` is taken from its length rather than written as 5, because
+ * the table now CHECKS that the two agree and a literal here would be a second
+ * place to keep them in step.
+ */
+const SEEDED_LIST = ['shirt', 'trousers', 'coat', 'boots', 'cap'];
+
 /** Pretend N images have already been generated, at the measured price. */
 async function seedImages(
   costumeKey: string, count: number, usd: number, scope: 'garment' | 'costume' = 'garment',
@@ -127,11 +136,12 @@ async function seedImages(
     await owner`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
-                                 cost_usd, scope, garment_count)
+                                 cost_usd, scope, garment_count, garments)
       values (${ORG}, ${projectId}, ${scriptId}, ${costumeKey},
               ${scope === 'costume' ? null : `item ${i}`},
               ${`k/${costumeKey}/${scope}/${i}`}, 1024, 1024, 'openai', 'gpt-image-2',
-              ${'p'}, ${usd}, ${scope}, ${scope === 'costume' ? 5 : null})`;
+              ${'p'}, ${usd}, ${scope}, ${scope === 'costume' ? SEEDED_LIST.length : null},
+              ${scope === 'costume' ? owner.json(SEEDED_LIST as never) : null})`;
   }
 }
 
