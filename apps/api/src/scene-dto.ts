@@ -264,7 +264,20 @@ export async function loadBreakdown(tx: OrgTx, scriptId: string): Promise<{
         'status', status, 'generatedAt', to_json(created_at)#>>'{}'
       ) as metadata
       from scene_analyses
-      where script_id = ${scriptId}::uuid and is_current and scene_id is null`;
+      /*
+       * SYNTHETIC IS A PROPERTY OF THE KEY, not of a nullable column.
+       *
+       * This read scene_id is null, which meant "belongs to a merged or added
+       * scene" only while scene_id was populated for parsed ones. It is
+       * ON DELETE SET NULL, so after a re-parse EVERY row matched — the set was
+       * silently over-broad, and it happened to stay harmless only because the
+       * p: keys it dragged in never match a synthetic scene's id on lookup.
+       *
+       * A filter that is wrong and survives on a downstream coincidence is a
+       * filter waiting for the coincidence to end.
+       */
+      where script_id = ${scriptId}::uuid and is_current
+        and breakdown_key not like 'p:%'`;
     const byKey = new Map(analyses.map((a) => [a.breakdown_key, a.metadata]));
     for (const scene of synthetic) {
       const found = byKey.get(scene.id);

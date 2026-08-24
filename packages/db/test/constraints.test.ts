@@ -493,7 +493,6 @@ describe('scene_analyses: the three mood states stay three', () => {
     return sql`
       insert into scene_analyses ${sql({
       org_id: ORG,
-      scene_id: sceneId,
       /*
        * KEYED ON THE BREAKDOWN SCENE, NOT THE ROW.
        *
@@ -584,21 +583,26 @@ describe('scene_analyses: the three mood states stay three', () => {
   });
 
   /*
-   * A parsed analysis may keep its scene_id OR have lost it to a re-parse. Both
-   * are valid: scene_id is a convenience join, not the identity.
+   * THE KEY IS THE ONLY IDENTITY, and since 0033 it is the only one stored.
+   *
+   * `scene_id` used to sit beside it as a "convenience join". It was ON DELETE
+   * SET NULL, so a re-parse emptied every one — and the endpoint that joined
+   * through it then reported no analyses and no cost over 196 that existed and
+   * had been paid for. The column is gone; these rows are what an analysis
+   * looks like with nothing but its derived key.
    */
   it('accepts a parsed key whose scene row is gone', async () => {
     await expect(
-      analysis({ scene_id: null, breakdown_key: `p:${'f0e1d2c3'.repeat(4)}` })(),
+      analysis({ breakdown_key: `p:${'f0e1d2c3'.repeat(4)}` })(),
     ).resolves.toBeDefined();
   });
 
-  it('accepts a merged scene: no row, an m: key', async () => {
-    await expect(analysis({ scene_id: null, breakdown_key: 'm:deadbeef' })()).resolves.toBeDefined();
+  it('accepts a merged scene: an m: key', async () => {
+    await expect(analysis({ breakdown_key: 'm:deadbeef' })()).resolves.toBeDefined();
   });
 
-  it('accepts an added scene: no row, an a: key', async () => {
-    await expect(analysis({ scene_id: null, breakdown_key: 'a:7' })()).resolves.toBeDefined();
+  it('accepts an added scene: an a: key', async () => {
+    await expect(analysis({ breakdown_key: 'a:7' })()).resolves.toBeDefined();
   });
 
   /* jsonb_typeof first, for the same reason as breakdown_operations.body. */

@@ -1,0 +1,61 @@
+-- TWO COLUMNS POINTING AT ROWS A RE-PARSE REBUILDS. BOTH GO.
+--
+-- An empty uuid column that nothing reads is not harmless. It is an invitation
+-- to populate it, and populating it reintroduces the class documented in 0032:
+-- a reference with a shelf life, whose expiry nothing announces.
+--
+-- ══ scene_analyses.scene_id ══
+--
+-- NOT vestigial. It had two live consumers and one of them was wrong.
+--
+-- 0021 moved the analysis JOIN off this column onto p:<fingerprint>, and left
+-- the column in place saying it "stays as the convenience join to a scene's
+-- text ... and simply stops pointing at a row until the next read re-attaches
+-- it by key". Nothing was ever written to re-attach it. It is ON DELETE SET
+-- NULL, so one re-parse empties every row and they stay empty: 202 analyses,
+-- 0 populated.
+--
+--   THE DEFECT. `/v1/scripts/:id/analysis` computed `generated`, `cost` and the
+--   provider/prompt/parser version arrays through
+--
+--       left join scene_analyses a on a.scene_id = s.id
+--
+--   so after a re-parse it matched nothing. Measured on the dev database:
+--   generated 0 and cost NULL, against 196 analyses that exist and cost
+--   $0.0298. A zero meaning "no work done" over work that WAS done and billed,
+--   on a screen whose job is to offer re-running it.
+--
+--   THE SECOND ONE, harmless by luck. `loadBreakdown` selected synthetic-scene
+--   metadata with `scene_id is null`, which meant "merged or added" only while
+--   parsed rows had a value. After a re-parse every row matched. It stayed
+--   harmless only because the p: keys it dragged in never match a synthetic
+--   scene's id on lookup — a wrong filter surviving on a downstream
+--   coincidence.
+--
+-- Both now key on `breakdown_key`, which is what 0021 established and what the
+-- operation log has always used. With no readers and no writer left, the column
+-- is dead weight with a trap attached.
+--
+-- ══ characters.first_scene_id ══
+--
+-- Vestigial, and it always was. Declared in 0000_initial by the schema
+-- generator, ON DELETE SET NULL, and never written by anything: 55 characters,
+-- 0 populated. No code reads it — the only match in the repository is its own
+-- declaration.
+--
+-- "Where does this character first appear" is derivable from `scene_characters`
+-- and the scene ordering, which is where it belongs: a stored answer to a
+-- derivable question is a second copy that goes stale, and this one would go
+-- stale on every re-parse for the reason above.
+--
+-- ══ RECOVERY, IF EITHER IS EVER WANTED ══
+--
+-- Neither carries information that is lost by dropping it. Both are empty in
+-- every database this migration will run against, because SET NULL has already
+-- fired; and both answer questions that `breakdown_key` and `scene_characters`
+-- answer without a stale reference. Reintroducing either means storing a
+-- derived key, never a row id.
+
+ALTER TABLE "scene_analyses" DROP COLUMN "scene_id";--> statement-breakpoint
+
+ALTER TABLE "characters" DROP COLUMN "first_scene_id";--> statement-breakpoint

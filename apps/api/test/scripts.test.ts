@@ -913,10 +913,10 @@ describe('a script that has spent its allowance is refused before it spends more
        */
       await owner`
         insert into scene_analyses (
-          org_id, scene_id, script_id, breakdown_key, provider, model,
+          org_id, script_id, breakdown_key, provider, model,
           prompt_version, input_hash, cost_usd, is_current
         ) values (
-          ${ORG_A}::uuid, ${scene?.id ?? ''}::uuid, ${scriptId}::uuid,
+          ${ORG_A}::uuid, ${scriptId}::uuid,
           -- The DERIVED key. A row uuid here is rejected by
           -- scene_analyses_key_shape: it is the form that did not survive a
           -- re-parse, and it took ~500 analyses with it once.

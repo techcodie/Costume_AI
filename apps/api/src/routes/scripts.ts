@@ -1202,7 +1202,25 @@ export function registerScripts(
         coalesce(array_agg(distinct a.prompt_version) filter (where a.prompt_version is not null), '{}') as prompt_versions,
         coalesce(array_agg(distinct a.parser_version), '{}') as parser_versions
       from scenes s
-      left join scene_analyses a on a.scene_id = s.id and a.is_current
+      /*
+       * JOINED ON THE FINGERPRINT, NOT ON scene_id.
+       *
+       * scene_analyses.scene_id is ON DELETE SET NULL, so a re-parse empties
+       * every one of them. This join then matched nothing and the endpoint
+       * reported generated 0 and cost null — measured on the dev database,
+       * 0 against 196 analyses that exist and cost $0.0298.
+       *
+       * A zero that means "no work done" over work that WAS done and billed is
+       * the worst direction for this figure to fail in: a screen reading it
+       * offers to re-run analysis somebody has already paid for.
+       *
+       * The p: fingerprint form is the identity the operation log already
+       * trusts and the one loadBreakdown joins on. Same key, one place.
+       */
+      left join scene_analyses a
+        on a.breakdown_key = 'p:' || s.fingerprint
+       and a.script_id = s.script_id
+       and a.is_current
       where s.script_id = ${scriptId}::uuid`;
 
     const scriptRow = await tx<{ parser_version: string }[]>`
