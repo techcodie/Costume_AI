@@ -766,7 +766,10 @@ describe('costume_looks: one outfit per span', () => {
     n += 1;
     return sql`insert into costume_looks ${sql({
       org_id: ORG, script_id: scriptId, costume_key: `c:WYN:${n}`, character: 'WYN',
-      scene_keys: sql.array(['s1']), items: sql.json([] as never), provider: 'openai',
+      // A DERIVED key, because the column now refuses anything else. `s1` was
+      // a row-id-shaped placeholder, which is the shape the constraint exists
+      // to reject — the fixture was modelling the bug.
+      scene_keys: sql.array(['p:fp-0']), items: sql.json([] as never), provider: 'openai',
       model: 'gpt-5-nano', prompt_version: 'look-v1', ...over,
     } as never)}`;
   };
@@ -857,6 +860,63 @@ describe('costume_looks: one outfit per span', () => {
     await expect(look({ agreement: null })()).resolves.toBeDefined();
   });
 
+  /*
+   * ── SCENE KEYS ARE DERIVED, AND A ROW UUID CAN NEVER BE WRITTEN AGAIN ──
+   *
+   * This column held `scene.id`. A re-parse replaces every scene row, so after
+   * one, 0 of 304 stored keys resolved to a scene — while `scene_analyses`,
+   * keyed on `p:<fingerprint>`, came through the same re-parse at 194 of 194.
+   *
+   * It never errored. Every consumer does `.map(get).filter(defined)`, so an
+   * unresolvable key is simply absent and a four-scene span silently becomes a
+   * one-scene span. That is the reason the constraint is here rather than a
+   * comment: the failure mode is a shorter prompt, not an exception.
+   */
+  it('accepts every derived prefix, and a marked unresolvable entry', async () => {
+    await expect(look({
+      scene_keys: sql.array(['p:abc123', 'm:def456', 'a:7', 'u:some-old-value']),
+    })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a scene row uuid — the defect, refused at the table', async () => {
+    await expectCheckViolation(
+      'costume_looks_scene_keys_are_derived',
+      look({ scene_keys: sql.array(['3f2504e0-4f89-41d3-9a0c-0305e82c3301']) }),
+    );
+  });
+
+  it('REJECTS one bad entry among good ones', async () => {
+    /*
+     * The case a POSITIVE regex would pass. `~` means "matches somewhere", so
+     * `'^[pmau]:'` over the joined array is satisfied by a single good element
+     * in an array of bad ones. The constraint is written negatively for this
+     * row specifically.
+     */
+    await expectCheckViolation(
+      'costume_looks_scene_keys_are_derived',
+      look({ scene_keys: sql.array(['p:abc123', '3f2504e0-4f89-41d3-9a0c-0305e82c3301']) }),
+    );
+  });
+
+  it('REJECTS a NULL element, which array_to_string would have skipped', async () => {
+    /*
+     * `array_to_string` DROPS NULLs, so `{p:abc, NULL}` joins to `p:abc` and
+     * passes the regex. `scene_keys` being NOT NULL says nothing about its
+     * elements. The second conjunct is the only thing that refuses this row.
+     */
+    await expectCheckViolation(
+      'costume_looks_scene_keys_are_derived',
+      look({ scene_keys: sql.array(['p:abc123', null]) }),
+    );
+  });
+
+  it('accepts an empty array, which a bare regex would have rejected', async () => {
+    // The joined empty array is the empty string, where the negative lookahead
+    // matches at position 0. A costume with no scenes is refused elsewhere and
+    // this constraint does not relitigate it.
+    await expect(look({ scene_keys: sql.array([]) })()).resolves.toBeDefined();
+  });
+
   it('rejects draw_items that are not an array', async () => {
     await expectCheckViolation(
       'costume_looks_draw_items_is_array',
@@ -917,7 +977,10 @@ describe('costume_looks: one outfit per span', () => {
     const key = `c:WYN:default:${n}`;
     await sql`insert into costume_looks ${sql({
       org_id: ORG, script_id: scriptId, costume_key: key, character: 'WYN',
-      scene_keys: sql.array(['s1']), items: sql.json([] as never), provider: 'openai',
+      // A DERIVED key, because the column now refuses anything else. `s1` was
+      // a row-id-shaped placeholder, which is the shape the constraint exists
+      // to reject — the fixture was modelling the bug.
+      scene_keys: sql.array(['p:fp-0']), items: sql.json([] as never), provider: 'openai',
       model: 'gpt-5-nano', prompt_version: 'look-v1',
     } as never)}`;
     const [row] = await sql<{ violations: unknown[] }[]>`
@@ -1072,6 +1135,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // means "not recorded". Its constraints tolerate that explicitly rather
     // than depending on a NOT NULL that does not exist.
     ['costume_looks', 'draws', 'costume_looks_draw_violations_one_per_draw'],
+    ['costume_looks', 'scene_keys', 'costume_looks_scene_keys_are_derived'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -1183,6 +1247,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'costume_looks_draw_violations_is_array',
       'costume_looks_draw_violations_one_per_draw',
+      /*
+       * 0032, audited. `..._scene_keys_are_derived` is a regex over the joined
+       * array plus an `array_position(..., NULL) IS NULL` guard, and BOTH
+       * halves exist because of a NULL hole:
+       *
+       *   - `array_to_string` SKIPS NULL elements, so `{p:abc, NULL}` joins to
+       *     `p:abc` and satisfies the regex. `scene_keys` is NOT NULL, which
+       *     says nothing about its elements. The guard is the only refusal.
+       *   - The empty array joins to the empty string, where the negative
+       *     lookahead matches — so `cardinality = 0` is allowed explicitly
+       *     rather than by accident.
+       *
+       * Neither branch can yield UNKNOWN: `cardinality`, `array_to_string` and
+       * `array_position` are all total over a NOT NULL array.
+       */
+      'costume_looks_scene_keys_are_derived',
       'element_categories_key_shape',
       'element_categories_sort_positive',
       'rate_cards_buffer_range',

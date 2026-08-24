@@ -98,6 +98,57 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   recent`, or an index carried from one query to another, where the thing being
   indexed came from somewhere that is free to reorder.
 
+- **NEVER STORE A REFERENCE TO A ROW THAT CAN BE REGENERATED. STORE AN IDENTITY
+  THAT SURVIVES REGENERATION.**
+
+  The sibling of the rule above, and the same mistake along the time axis
+  rather than the ordering one. A position breaks when somebody re-sorts; a row
+  id breaks when somebody re-parses. `scenes` rows are deleted and re-inserted
+  on every re-parse, so a stored `scenes.id` is a reference with a shelf life
+  and nothing marks its expiry.
+
+  This has now been found twice, in adjacent columns of the same table:
+
+  | where | what was stored | what it cost |
+  |---|---|---|
+  | `costume_looks.costume_key` | a hash **over** scene row uuids | every costume's identity changed on re-parse. 110 stored looks, 56 derived costumes, intersection **zero**. 8,979 garment items and $0.4408 of spend unreachable, and unrecoverable — the old rows were gone |
+  | `costume_looks.scene_keys` | the scene row uuids themselves | **0 of 304** resolved after one re-parse. Nothing failed |
+
+  The second survived the first's repair. That fix read the uuids, converted
+  them to derived keys, hashed those — and wrote the *unconverted* ones back
+  into the column beside it. **A fix that converts on the way out does not fix
+  what is written on the way in.**
+
+  **The tell:** a uuid column, or a `text[]` of uuid-shaped strings, pointing at
+  anything a re-parse rebuilds. Check the FK too — `ON DELETE CASCADE` deletes
+  your rows, `ON DELETE SET NULL` empties the column, and both are silent.
+
+  **The symptom is the dangerous part, and it is why this needs a rule rather
+  than care.** It does not error. Every consumer is written as
+
+  ```
+  keys.map((k) => byKey.get(k)).filter((s) => s !== undefined)
+  ```
+
+  so an unresolvable key is not a failure, it is an **absence**. A four-scene
+  span becomes a one-scene span, or an empty one. Downstream that is a shorter
+  prompt, a lower cost projection, or a model answering about less script than
+  it was meant to see — and **empty is indistinguishable from a real short
+  answer**. Nothing anywhere says a reference went stale.
+
+  **The fix that works is already in the codebase**: the `p:` / `m:` / `a:`
+  scheme. Same database, same re-parse, same twelve-minute window —
+  `scene_analyses.breakdown_key` on `p:<fingerprint>` resolved **194 of 194**
+  while the row uuids resolved 0 of 304. The operation log came through for the
+  same reason: it anchors on fingerprints, not ids.
+
+  So: derive, and **make the column refuse anything else** — a CHECK on the key
+  vocabulary, so the next writer cannot reintroduce it without reading this.
+  Where a value genuinely cannot be resolved, mark it (`u:<old value>`) rather
+  than dropping it. "This span had a scene we can no longer name" and "this
+  span had fewer scenes" are different facts, and only one of them is the model
+  being terse.
+
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
   **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**

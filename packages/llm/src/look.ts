@@ -51,11 +51,49 @@ export type GarmentLayer = (typeof GARMENT_LAYERS)[number];
  * military dress runs to about eight named pieces — tunic, trousers, boots,
  * belt, cap, gloves, insignia, greatcoat. Ten is generous.
  *
- * Above that the model is not itemising an outfit, it is either listing several
- * outfits or naming the same garment repeatedly, and both produce a cost
- * inflated by exactly the amount of the duplication. The 18-item span that
- * produced this constant would have been ~18x the true figure for that
- * character on a panel nobody could audit.
+ * ── WHAT IT ACTUALLY DOES, MEASURED ──
+ *
+ * It is not a validator gate. `outfit_too_many_items` has fired ZERO times in
+ * 455 stored draws. The number appears in the PROMPT and in the schema
+ * description, and the model complies — so the cap works by instruction and
+ * never by refusal.
+ *
+ * It does bind. Raising it to 40 — two tokens changed, `10` and `ten`, nothing
+ * else — put 8 of 100 draws above ten, one of them at eighteen. So roughly 8%
+ * of draws want past it and stop because they were told to.
+ *
+ * ── THE STATED RATIONALE IS SUPERSEDED ──
+ *
+ * The reasoning below was about DUPLICATION: past ten the model is listing
+ * several outfits or naming one garment twice. That failure now has its own
+ * detector, `outfit_duplicate_item`, which fires on the string rather than on
+ * the count. Lifting the cap barely moved it — 6 duplicate violations against
+ * 7 across the same 20 costumes.
+ *
+ * ── REMOVAL WAS TESTED AND REJECTED ON THE EVIDENCE ──
+ *
+ * 20 costumes spanning every aggregate-size band, 100 draws per arm, the same
+ * span text in both (verified by the provider's own tokeniser: input drift
+ * 1.000x on all 20, so the arms differ by the number and by nothing else).
+ *
+ *                            capped    uncapped(40)
+ *     support 1               45.3%          48.1%
+ *     mean draw size           6.14           6.63
+ *     max draw size              10             18
+ *     duplicate violations        6              7
+ *     distinct garments         256            235
+ *
+ * Support did not concentrate, which was the reason for running it: the flat
+ * support distribution is not an artifact of the cap. Duplication did not rise.
+ * And the union across draws got SMALLER — longer answers naming fewer distinct
+ * garments, because the extra entries are re-listings rather than new pieces.
+ *
+ * That last number is the case for keeping it. The cap was never suppressing
+ * garments; the thing it suppresses is re-listing, which is what it should do.
+ *
+ * DO NOT RE-RUN THIS ARGUMENT FROM THE COMMENT ALONE. The measurement is
+ * cheap — about $0.014 for the uncapped arm at `low` — and it is the only
+ * thing here that is evidence.
  */
 export const MAX_OUTFIT_ITEMS = 10;
 

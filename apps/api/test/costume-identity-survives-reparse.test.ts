@@ -102,6 +102,30 @@ async function storedItems(): Promise<{ looks: number; items: number }> {
   return { looks: Number(row?.looks ?? 0), items: Number(row?.items ?? 0) };
 }
 
+/**
+ * Row uuids from the API, as the DERIVED keys the column now stores.
+ *
+ * `/budget` reports `sceneKeys` as row uuids because that is what the UI looks
+ * a scene up by inside the request that derived them. The COLUMN refuses them:
+ * a re-parse replaces every scene row, and this fixture used to write the very
+ * identifier whose staleness the rest of the file is about.
+ *
+ * Converted here rather than loosened there. A fixture that models the bug is
+ * a fixture that stops the constraint from ever failing a real write.
+ */
+async function derivedKeysFor(sceneKeys: readonly string[]): Promise<string[]> {
+  const rows = await owner<{ id: string; fingerprint: string }[]>`
+    select id::text, fingerprint from scenes where script_id = ${scriptId}::uuid`;
+  const byId = new Map(rows.map((r) => [r.id, r.fingerprint]));
+  return sceneKeys.map((k) => {
+    const fingerprint = byId.get(k);
+    // Loud, not lenient: a key that does not resolve means the fixture is
+    // seeding work against scenes that are not there.
+    if (fingerprint === undefined) throw new Error(`scene ${k} not found for the fixture`);
+    return `p:${fingerprint}`;
+  });
+}
+
 beforeAll(async () => {
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
@@ -176,7 +200,7 @@ beforeAll(async () => {
         provider, model, prompt_version, status, is_current
       ) values (
         ${ORG}, ${scriptId}::uuid, ${costume.id}, ${costume.character},
-        ${owner.array(costume.sceneKeys)}, ${owner.json(items)},
+        ${owner.array(await derivedKeysFor(costume.sceneKeys))}, ${owner.json(items)},
         'seeded', 'seeded-1', 'look-v5', 'ok', true
       )`;
   }

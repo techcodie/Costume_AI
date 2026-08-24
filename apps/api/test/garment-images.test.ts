@@ -73,7 +73,7 @@ beforeAll(async () => {
   await owner`
     insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
                                provider, model, prompt_version, items, status)
-    values (${ORG}, ${scriptId}, 'c:alpha', 'VESNA', ${owner.array(['s1'])},
+    values (${ORG}, ${scriptId}, 'c:alpha', 'VESNA', ${owner.array(['p:s1'])},
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([{ item: 'wool overcoat' }] as never)}, 'ok')`;
   // A SECOND costume, with no images of its own. The script-ceiling test needs
@@ -83,7 +83,7 @@ beforeAll(async () => {
   await owner`
     insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
                                provider, model, prompt_version, items, status)
-    values (${ORG}, ${scriptId}, 'c:beta', 'DRAGUTIN MILOSAVLJEVIC', ${owner.array(['s2'])},
+    values (${ORG}, ${scriptId}, 'c:beta', 'DRAGUTIN MILOSAVLJEVIC', ${owner.array(['p:s2'])},
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([{ item: 'canvas work jacket' }] as never)}, 'ok')`;
 
@@ -95,7 +95,7 @@ beforeAll(async () => {
   await owner`
     insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
                                provider, model, prompt_version, items, status)
-    values (${ORG}, ${scriptId}, 'c:gamma', 'VESNA', ${owner.array(['s3'])},
+    values (${ORG}, ${scriptId}, 'c:gamma', 'VESNA', ${owner.array(['p:s3'])},
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([{ item: 'linen shirt' }] as never)}, 'ok')`;
 
@@ -104,7 +104,7 @@ beforeAll(async () => {
   await owner`
     insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
                                provider, model, prompt_version, items, status)
-    values (${ORG}, ${scriptId}, 'c:delta', 'VESNA', ${owner.array(['s4'])},
+    values (${ORG}, ${scriptId}, 'c:delta', 'VESNA', ${owner.array(['p:s4'])},
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([
               { item: 'quilted jacket', layer: 'outer' },

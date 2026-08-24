@@ -126,6 +126,25 @@ async function seedLooks(
 
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
   try {
+    /*
+     * DERIVED KEYS, because the column refuses row uuids.
+     *
+     * `/budget` reports `sceneKeys` as row uuids — that is what the UI looks a
+     * scene up by, inside the request that derived them. Storing them is the
+     * defect: a re-parse replaces every scene row, and 0 of 304 stored uuids
+     * resolved after one. The fixture converts rather than the constraint
+     * bending.
+     */
+    const sceneRows = await sql<{ id: string; fingerprint: string }[]>`
+      select id::text, fingerprint from scenes where script_id = ${scriptId}::uuid`;
+    const fingerprintById = new Map(sceneRows.map((r) => [r.id, r.fingerprint]));
+    const derived = (keys: string[]): string[] => keys.map((k) => {
+      const fp = fingerprintById.get(k);
+      // Loud: a key that does not resolve means the fixture is seeding work
+      // against scenes that are not there.
+      if (fp === undefined) throw new Error(`scene ${k} not found for the fixture`);
+      return `p:${fp}`;
+    });
     for (const c of costumes) {
       await sql`
         insert into costume_looks (
@@ -133,7 +152,7 @@ async function seedLooks(
           provider, model, prompt_version, status, is_current
         ) values (
           ${orgId}, ${scriptId}::uuid, ${c.id}, ${c.character},
-          ${c.sceneKeys}, ${sql.json(items)},
+          ${derived(c.sceneKeys)}, ${sql.json(items)},
           'seeded', 'seeded-1', 'look-v5', 'ok', true
         )`;
     }

@@ -18,7 +18,7 @@ import {
 } from '@costume/llm';
 
 import type { OrgTx } from '../org-context.js';
-import { loadBreakdown } from '../scene-dto.js';
+import { breakdownKeyOf, loadBreakdown } from '../scene-dto.js';
 import { aggregateDraws } from './aggregate.js';
 import { deriveCostumes, type Costume } from './costumes.js';
 import { userBoundaries } from './service.js';
@@ -280,6 +280,27 @@ export async function runLooks(
     const refusedDraws = draws.length - accepted.length;
     if (refusedDraws > 0) run.withRefusedDraw += 1;
     const shared = {
+      /*
+       * DERIVED KEYS, BECAUSE THE ROW UUIDS DO NOT SURVIVE A RE-PARSE.
+       *
+       * This column stored `scene.id` — a row uuid — and a re-parse replaces
+       * every scene row. Measured on the dev database after one re-parse: 0 of
+       * 304 stored keys resolve to a scene, while `scene_analyses` keyed on
+       * `p:<fingerprint>` came through it at 194 of 194.
+       *
+       * It is the same defect as the one `costumeKey` was fixed for, one
+       * column over, and it survived that fix because the fix hashed the
+       * derived keys without changing what was written beside them.
+       *
+       * `u:` for a key that does not resolve. It cannot happen on this path —
+       * these keys came from the same derive that produced `byKey` — but the
+       * alternative to naming it is dropping the entry, and a dropped entry
+       * makes a short span indistinguishable from a real one.
+       */
+      sceneKeys: costume.sceneKeys.map((k) => {
+        const scene = byKey.get(k);
+        return scene === undefined ? `u:${k}` : breakdownKeyOf(scene);
+      }),
       drawItems: draws.map((d) => d.look?.items ?? []),
       /*
        * WHY EACH DRAW WAS REFUSED, POSITIONAL AGAINST `drawItems`.
@@ -427,6 +448,15 @@ async function writeLook(
     truncatedChars: number; status: 'ok' | 'failed' | 'invalid';
     violations: { code: string; field: string; detail: string }[];
     draws: number; acceptedDraws: number; refusedDraws: number;
+    /**
+     * The span's scenes as DERIVED keys, `p:`/`m:`/`a:` — never row uuids.
+     *
+     * Passed in rather than read off `costume.sceneKeys` here, because that
+     * field is row uuids on purpose: it is what the UI looks a scene up by,
+     * within the request that derived it. Converting at the point of the WRITE
+     * is what stops the in-memory shape leaking into storage.
+     */
+    sceneKeys: string[];
   },
 ): Promise<void> {
   // Supersede rather than delete. One current row per costume is a unique
@@ -443,7 +473,7 @@ async function writeLook(
       accepted_draws, agreement, draw_items, draw_violations
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
-      ${tx.array(costume.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
+      ${tx.array(row.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
       ${row.confidence}, 'openai', ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
       ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},
