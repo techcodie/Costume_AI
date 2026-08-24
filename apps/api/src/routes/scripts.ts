@@ -37,6 +37,7 @@ import { rosterFrom } from '../cast/roster.js';
 import { premisesByCostume } from '../budget/premises.js';
 import { specifiedAttributes } from '../images/attributes.js';
 import { wholeCostumePromptFor } from '../images/costume-image.js';
+import { IMAGE_COST_FIT } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -1039,6 +1040,15 @@ export function registerScripts(
         costumeUsd: COSTUME_IMAGE_CEILING_USD,
         scriptUsd: SCRIPT_IMAGE_CEILING_USD,
       },
+      /*
+       * THE COST FIT, so a screen can quote a figure it did not invent.
+       *
+       * Coefficients rather than a computed number: the garment count is known
+       * to the client and a round trip per hover would be absurd. One source
+       * for the numbers, and the residual travels with them so a screen can
+       * show a band instead of a point.
+       */
+      costFit: IMAGE_COST_FIT,
     };
   }));
 

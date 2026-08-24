@@ -288,10 +288,23 @@ test.describe('the costume record summary', () => {
        * per-garment figure would read about 30% low on exactly the costumes
        * where it matters most.
        */
+      /*
+       * THE PRICE COMES FROM THE SERVER'S FIT, not from a literal.
+       *
+       * Three hardcoded strings quoted `~$0.006`; a whole-costume plate costs
+       * $0.0083, so all three read 26-30% low on the requests where a user
+       * budgets against them. The figure is now fitted from eight generated
+       * plates and quoted as a BAND, because a single number with no error
+       * attached is how the last one came to be believed.
+       */
       await expect(
         action,
-        'the quoted price must not be the per-garment one',
+        'the quoted price must not be the per-garment literal',
       ).not.toHaveText(/\$0\.006\b/);
+      await expect(
+        action,
+        'a band, not a point — and not UNKNOWN, since the fit loaded',
+      ).toHaveText(/~\$0\.\d+–\$0\.\d+/);
 
       /*
        * The per-garment list is unchanged beside it: the whole-costume action

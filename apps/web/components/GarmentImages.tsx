@@ -26,7 +26,7 @@
  */
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export interface GarmentImage {
   id: string;
@@ -59,6 +59,28 @@ export interface GarmentImage {
 export const PROMPT_MAX = 4000;
 
 /**
+ * The server's cost fit. See apps/api/src/images/estimate.ts.
+ *
+ * Nothing here invents a price. Three hardcoded strings used to — `~$0.006` on
+ * two buttons and in one sentence — and the whole-costume plate costs $0.0083,
+ * so all three read 26% to 30% low on the requests where it matters. Scene
+ * analysis already took its figure from the server; images were the last place
+ * quoting a literal.
+ */
+export interface CostFit {
+  baseUsd: number; perGarmentUsd: number; worstResidual: number; observations: number;
+}
+
+/** A band, not a point: a single number with no error is how the last one was believed. */
+export function quote(fit: CostFit | null, garments: number): string {
+  if (fit === null) return 'cost UNKNOWN';
+  const usd = fit.baseUsd + fit.perGarmentUsd * Math.max(1, garments);
+  const lo = usd * (1 - fit.worstResidual);
+  const hi = usd * (1 + fit.worstResidual);
+  return `~$${lo.toFixed(4)}\u2013$${hi.toFixed(4)}`;
+}
+
+/**
  * WHAT THE SCRIPT GAVE, AND WHAT THE RENDERER CHOSE.
  *
  * The garment entry is the whole of the former. Everything else in the frame is
@@ -70,7 +92,7 @@ export const PROMPT_MAX = 4000;
 const RENDERER_CHOSE = 'Colour, fabric, fit, styling and every detail beyond that';
 
 export function GarmentImageCard({
-  image, item, onGenerate, busy, generatedPrompt, onOpenEditor,
+  image, item, onGenerate, busy, generatedPrompt, onOpenEditor, fit,
 }: {
   image: GarmentImage | null;
   item: string;
@@ -82,6 +104,8 @@ export function GarmentImageCard({
   generatedPrompt: string;
   /** Fired when the editor is opened, so the prompt can be fetched then. */
   onOpenEditor: () => void;
+  /** The server's cost fit. Null renders UNKNOWN rather than a literal. */
+  fit: CostFit | null;
 }): React.ReactElement {
   /*
    * `null` means "not editing" and is NOT the same as an empty string.
@@ -142,7 +166,7 @@ export function GarmentImageCard({
             disabled={busy || tooLong}
             onClick={() => onGenerate(edited ? (draft ?? undefined) : undefined)}
           >
-            {busy ? 'Generating…' : 'Generate reference · ~$0.006'}
+            {busy ? 'Generating…' : `Generate reference · ${quote(fit, 1)}`}
           </button>
         </>
       ) : (
@@ -211,6 +235,19 @@ export function GarmentImagePanel({
    * feature must not have two of.
    */
   const [prompts, setPrompts] = useState<Record<string, string>>({});
+  /** The server's cost fit. Null until read, and null renders UNKNOWN. */
+  const [fit, setFit] = useState<CostFit | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void fetch(`/api/scripts/${scriptId}/images`)
+      .then((r) => (r.ok ? r.json() as Promise<{ costFit?: CostFit }> : Promise.reject(new Error())))
+      .then((b) => { if (live && b.costFit !== undefined) setFit(b.costFit); })
+      // A failed read leaves the quote UNKNOWN rather than falling back to a
+      // literal, which is the thing being removed.
+      .catch(() => { if (live) setFit(null); });
+    return () => { live = false; };
+  }, [scriptId]);
 
   /** Sentinel for the whole-costume request, which names no item. */
   const WHOLE = '\u0000whole';
@@ -307,7 +344,7 @@ export function GarmentImagePanel({
       <div className="panel__eyebrow">GARMENT REFERENCES · GENERATED</div>
       <h2 className="panel__headline">One image per garment</h2>
       <p className="panel__detail">
-        Per garment rather than per costume. Each is about <b>$0.006</b> at the tier we
+        Per garment rather than per costume. Each is about <b>{quote(fit, 1)}</b> at the tier we
         measured — low scored identically to medium on a flat garment and costs an eighth,
         so a whole feature is about $3 rather than $24. Ceilings stop a runaway at $1.50 a
         costume and $30 a script.
@@ -347,7 +384,7 @@ export function GarmentImagePanel({
                 it matters most, and an estimate that reads low is worse than
                 no estimate.
               */
-              : `Generate the whole costume · all ${items.length} garments · ~$0.008\u2013$0.009`}
+              : `Generate the whole costume · all ${items.length} garments · ${quote(fit, items.length)}`}
           </button>
         ) : (
           <figure className="garment__figure">
@@ -403,6 +440,7 @@ export function GarmentImagePanel({
                 item={entry.item}
                 busy={busy === entry.item}
                 generatedPrompt={prompts[entry.item] ?? ''}
+                fit={fit}
                 onOpenEditor={() => { void loadPrompt(entry.item); }}
                 onGenerate={(prompt) => { void generate(entry.item, prompt); }}
               />
