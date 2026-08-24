@@ -2,6 +2,14 @@
 
 **Status: proposal. No code exists. Read this before any is written.**
 
+> **Revision, after an audit for self-containment.** The first draft argued the
+> design and never said where anything lived. Four gaps are filled below and
+> each is marked **[FILLED]**: §2.3 the value shape, §2.4 storage, §10 the
+> files and interfaces, §11 the end-to-end verification. §9's open question is
+> now **answered by measurement**. One point — §5's proposal trigger — is
+> **[DISPUTED]** rather than filled, because it spends money without asking and
+> that is not a gap I should close on my own.
+
 ---
 
 ## 1 · The problem, stated exactly
@@ -89,6 +97,70 @@ stored block produces the same description, so the second render is asked for
 the same thing as the first. Not identical output — no prompt guarantees that —
 but the same garment rather than a different one.
 
+### 2.3 · What a `chosen` value IS  **[FILLED]**
+
+The first draft never said, and the answer decides whether §3's Test B means
+anything at all.
+
+**A `chosen` value is a `SpecifiedAttribute` — the same closed lexicon, the
+same shape.** `{ kind: AttributeKind; word: string }`, where `word` is one of
+the 232 words in `apps/api/src/images/attributes.ts` and `kind` is one of the
+six kinds.
+
+Not free text, and this is not a convenience. If `chosen` were free text the
+prompt could contain any word at all and still pass a containment check, so
+Test B would degrade from weak to worthless and the closed lexicon — the
+mechanism the whole image path rests on — would have a hole in it shaped
+exactly like the new field. A closed vocabulary cannot invent outside itself;
+that property is only preserved if everything that reaches a prompt is drawn
+from it.
+
+**At most one word per kind per garment.** Two colours for one coat is not a
+decision, it is two decisions in a field with room for one, and the prompt
+would state both. The constraint is on the value, not on the UI.
+
+**The proposer picks from the lexicon and nothing else.** Its JSON schema uses
+an enum per kind, so an out-of-lexicon answer is a schema violation rather than
+something to filter afterwards — the same reason the look schema is strict.
+
+### 2.4 · Where it is stored  **[FILLED]**
+
+The first draft said `chosen` and `chosen_source` are fields and never said of
+what. Garments are not rows: they live in `costume_looks.items`, a jsonb array
+on a row that is **superseded and replaced** every time the look is
+re-extracted.
+
+**`chosen` must not live in `items`.** Putting it there means a re-extraction
+silently discards every design decision on that costume, which is the same
+class of loss as the one 0032 and 0033 just closed — work destroyed by a
+regeneration, with nothing saying so.
+
+**A separate table, `garment_choices`, keyed by derived identity:**
+
+| column | | |
+|---|---|---|
+| `org_id`, `script_id` | | scoping and RLS, as everywhere |
+| `costume_key` | text | the DERIVED costume key, never a row id |
+| `aggregation_key` | text | which garment, by the same key the aggregation uses |
+| `chosen` | jsonb | `SpecifiedAttribute[]`, or `[]`. NULL means unset |
+| `chosen_source` | text | `proposed` \| `user_edited`, iff `chosen` is not NULL |
+| `state` | text | `chosen` \| `not_applicable` — §4's fourth state |
+| `reason` | text | why, when `state` is `not_applicable`. NULL otherwise |
+
+Unique on `(script_id, costume_key, aggregation_key)`.
+
+**Why `aggregation_key` and not the item string.** The item string is what a
+re-extraction changes; the aggregation key is what the support counting already
+treats as garment identity, so a choice follows the garment through a re-run
+that renames it. It also inherits `aggregationKey`'s known fallback defect
+(§8) — which is an argument for fixing that defect before this table has rows
+in it, and is recorded here rather than discovered later.
+
+**Consequence, stated because it is the point:** re-extracting a look does not
+touch `garment_choices`. A design decision outlives the extraction it was made
+against, and a choice whose garment no longer exists is visible as an orphan
+rather than deleted — the same reasoning as `u:` in 0032.
+
 ---
 
 ## 3 · What the lexicon test becomes
@@ -164,8 +236,15 @@ model preferred while the record claims both.
 This is not a reason to fix the entries first. It is a reason for `chosen` to
 have a fourth state.
 
-**A garment whose entry is not one object gets `chosen = not applicable`, with
-the reason recorded.** Not null — null means "not yet proposed", and the two
+**A garment whose entry is not one object gets `state = not_applicable`, with
+the reason recorded.**
+
+**[FILLED] Nothing assigns this state in this unit of work.** The classifier is
+out of scope (below), so the state is storable, renderable and reachable only
+by a human or a later classifier. An implementer must not build an automatic
+assignment for it, and must not omit the state because nothing writes it — a
+state that exists before its writer is how the writer stays honest when it
+arrives. Not null — null means "not yet proposed", and the two
 must not be confused, for the same reason `mood_declined` is deliberately
 distinct from "not analysed". A garment in this state:
 
@@ -215,10 +294,27 @@ because both are honest statements rather than gaps. A garment with unset
 for it, which is exactly today's behaviour. Nothing regresses while the field
 fills in.
 
-The proposal fires when a user first opens the workspace for a costume, not
-when they click generate — so the text is on screen and editable BEFORE any
-money is spent on a picture of it. A choice a designer sees only after paying
-for the image is a choice they were not offered.
+**[DISPUTED — needs a decision before this is built.]** The first draft said:
+
+> The proposal fires when a user first opens the workspace for a costume, not
+> when they click generate — so the text is on screen and editable BEFORE any
+> money is spent on a picture of it.
+
+The intent is right and the trigger is wrong. **Opening a page would spend
+money without anyone asking for it**, and nothing else in this product does
+that: image generation is a button, the analyse gate is a button, and the look
+run is a button with a projection and a ceiling in front of it. A page load
+that costs $0.0002 is still a page load that costs, and the first time somebody
+clicks through twenty costumes to find one they meant, they have bought twenty
+proposals.
+
+The intent survives without the trigger: the proposal must be on screen and
+editable BEFORE the image is paid for. That is satisfied by **an explicit
+"Propose attributes" action on the costume workspace**, quoting its cost like
+every other spend in the product, and by the image buttons remaining available
+whether or not it has been used.
+
+Recommended: the explicit action. Not implemented either way until decided.
 
 ---
 
@@ -313,9 +409,39 @@ every costume were opened.
 
 ---
 
-## 9 · Open question I cannot resolve from here
+## 9 · The open question — ANSWERED BY MEASUREMENT
 
 **Does a locked attribute block actually make the two scopes agree?**
+
+**Yes, categorically. Measured, two images, $0.014985.**
+
+One garment — `mustard yellow corduroy coat`, three lexicon attributes and a
+colour no renderer defaults to — rendered alone, and again inside the largest
+costume in the database at nineteen garments. Same string verbatim in both
+prompts, built by the shipped builders. The crowded plate's coat came back
+unmistakably mustard corduroy, and every garment in that frame carrying NO
+stated attribute came back neutral.
+
+Two findings that change how the result should be read, and neither is a bug:
+
+**It buys CATEGORICAL consistency, not pixel consistency.** "Mustard" held
+across both frames; the exact shade did not — deeper alone, more golden in the
+plate. A locked block fixes the attribute that was named, not the rendition of
+it. **A shade shift between two frames is the mechanism working, not failing**,
+and anyone reading it as a defect will "fix" it by adding precision the script
+never gave.
+
+**Unspecified garments already render in a narrow neutral band** — charcoal,
+brown, navy, cream, black — not a wild scatter. So `chosen` is not rescuing us
+from chaos. It exists to make a decision that is currently being made silently
+by the renderer into one that is explicit, recorded and editable by the person
+whose job it is. That changes the pitch, not the design: the value is
+accountability, not variance reduction.
+
+### The original wording, kept for the record
+
+*Written before the measurement. The estimate below said $0.0164; it actually
+cost $0.014985, and the answer was yes.*
 
 The whole design rests on it and it is unmeasured. The block makes the two
 prompts DESCRIBE the same garment; whether the renderer then DRAWS the same
@@ -329,3 +455,71 @@ attributes match across the two. $0.0164 at the fitted price — $0.00806 for
 the single garment and $0.00836 for an eleven-garment plate. If they
 do not match, the block is not the remedy and the design needs rethinking
 before a migration exists to unpick.
+
+---
+
+## 10 · Files and interfaces  **[FILLED]**
+
+The first draft named one file. This is the surface the work touches.
+
+**Exists, and is read but not changed**
+
+- `apps/api/src/images/attributes.ts` — `LEXICON`, `ATTRIBUTE_KINDS`,
+  `ATTRIBUTE_WORDS`, `SpecifiedAttribute`, `specifiedAttributes()`. The closed
+  vocabulary `chosen` draws from. **No new words are added for this.**
+
+**Changed**
+
+- `apps/api/src/images/garment-image.ts` — `promptFor(item)` gains the block.
+- `apps/api/src/images/costume-image.ts` — `wholeCostumePromptFor(garments)`
+  gains the same block, byte-identical per garment.
+- `apps/api/src/routes/scripts.ts` — the budget response carries `chosen`
+  alongside `specified`, as a separate key (§3, Test C).
+- `apps/web/components/CostumeRecord.tsx` — a `chosen` column beside
+  `The script specified`, labelled as a choice on every rendered value.
+- `apps/api/test/prompt-invents-nothing.test.ts` — Tests A and B.
+
+**New**
+
+- `packages/db/migrations/00NN_garment_choices.sql` — §2.4.
+- `apps/api/src/images/choose.ts` — the proposer: prompt, strict schema with a
+  per-kind enum, and the call. One per costume, one draw (§7).
+- `apps/api/src/images/attribute-block.ts` — builds the block both prompts use.
+  **One function, two consumers**, for the reason `numberedGarmentList` is one
+  function with two consumers: two builders would diverge silently and the
+  divergence would look like the renderer's fault.
+- `apps/api/test/chosen-is-never-specified.test.ts` — Test C.
+- `packages/llm/src/providers/fake-json.ts` — a `garment_choices` responder, so
+  the proposal path is testable without a key.
+
+**Out of scope, restated so it is not rediscovered:** the §4 classifier, the
+`aggregationKey` fix, seed locking, any props decision, and any change to
+`specifiedAttributes` or the lexicon.
+
+---
+
+## 11 · End-to-end verification  **[FILLED]**
+
+The first draft ended with a pre-build measurement and never said how anyone
+would know the built thing worked. This is that step, and it runs against the
+fake provider so it costs nothing and is part of the suite.
+
+1. **Propose.** Seed a costume whose garments carry no specified attribute.
+   Run the proposer against the fake. Assert every garment now has `chosen`
+   with `chosen_source = 'proposed'`, and that every word is in the lexicon.
+2. **One block, both scopes.** Build the per-garment prompt for one of those
+   garments and the whole-costume prompt for its costume. Assert the attribute
+   block for that garment is **byte-identical** in the two strings. This is
+   §2.2, and it is the only assertion that proves it.
+3. **Edit outranks.** Write a `user_edited` choice. Re-run the proposer.
+   Assert the edited value is unchanged and its source is still `user_edited`.
+4. **Test C fires.** Assert the API response has `specified` and `chosen` as
+   separate keys and no key containing both; assert the rendered row shows a
+   choice marker on every `chosen` value. **Then break it deliberately** —
+   merge the two in the response — and assert the test FAILS. A compensating
+   test nobody has watched fail is not carrying anything.
+5. **Nothing regresses unset.** A garment with no `chosen` still images, and
+   its prompt carries no attribute block — today's behaviour exactly.
+
+Step 4's deliberate break is the one that must not be skipped. It is the whole
+reason Test C exists.
