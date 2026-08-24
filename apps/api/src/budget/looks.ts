@@ -281,6 +281,24 @@ export async function runLooks(
     if (refusedDraws > 0) run.withRefusedDraw += 1;
     const shared = {
       drawItems: draws.map((d) => d.look?.items ?? []),
+      /*
+       * WHY EACH DRAW WAS REFUSED, POSITIONAL AGAINST `drawItems`.
+       *
+       * `violations` below carries the FIRST draw's, and only when zero were
+       * accepted — so on 91 stored looks it is `[]` while `refused_draws` sums
+       * to 47. The count was recorded and the cause was thrown away.
+       *
+       * Replaying `checkLook` over `drawItems` recovers most of it and cannot
+       * recover all of it: a draw's `notes` are not stored per draw, and the
+       * currency guard reads them. A `currency_leak` in a draw's notes was
+       * seen, counted, and is permanently unrecoverable. Written here, from
+       * the object the validator actually examined, there is no such gap.
+       *
+       * An accepted draw contributes an empty array rather than being omitted,
+       * because the array is positional — a compacted list would make entry i
+       * describe some other draw.
+       */
+      drawViolations: draws.map((d) => d.violations),
       inputTokens: draws.reduce((n, d) => n + d.inputTokens, 0),
       outputTokens: draws.reduce((n, d) => n + d.outputTokens, 0),
       costUsd: draws.reduce<number | null>(
@@ -401,7 +419,9 @@ async function writeLook(
   input: { orgId: string; scriptId: string; model: string },
   costume: Costume,
   row: {
-    items: unknown[]; drawItems: unknown[][]; notes: string | null;
+    items: unknown[]; drawItems: unknown[][];
+    drawViolations: { code: string; field: string; detail: string }[][];
+    notes: string | null;
     confidence: number | null; agreement: number | null;
     inputTokens: number; outputTokens: number; costUsd: number | null;
     truncatedChars: number; status: 'ok' | 'failed' | 'invalid';
@@ -420,7 +440,7 @@ async function writeLook(
       org_id, script_id, costume_key, "character", scene_keys, items, notes, confidence,
       provider, model, prompt_version, input_tokens, output_tokens, cost_usd,
       truncated_chars, status, violations, draws, refused_draws,
-      accepted_draws, agreement, draw_items
+      accepted_draws, agreement, draw_items, draw_violations
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
       ${tx.array(costume.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
@@ -428,6 +448,7 @@ async function writeLook(
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
       ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},
       ${row.draws}, ${row.refusedDraws},
-      ${row.acceptedDraws}, ${row.agreement}, ${tx.json(row.drawItems as never)}
+      ${row.acceptedDraws}, ${row.agreement}, ${tx.json(row.drawItems as never)},
+      ${tx.json(row.drawViolations as never)}
     )`;
 }

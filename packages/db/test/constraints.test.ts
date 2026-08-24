@@ -864,6 +864,54 @@ describe('costume_looks: one outfit per span', () => {
     );
   });
 
+  /*
+   * ── WHY EACH DRAW WAS REFUSED ──
+   *
+   * `violations` holds the first draw's, and only when zero were accepted, so
+   * on 91 stored looks it is `[]` while `refused_draws` sums to 47. The count
+   * was kept and the cause was discarded. `draw_violations` is positional
+   * against `draw_items`, which is the only reason entry i means anything.
+   */
+  it('rejects draw_violations that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_draw_violations_is_array',
+      look({ draws: 1, draw_violations: sql.json({ code: 'x' } as never) }),
+    );
+  });
+
+  it('rejects a violations array that does not have one entry per draw', async () => {
+    /*
+     * THE ARRAY IS POSITIONAL AND THAT IS THE WHOLE OF ITS MEANING. A length
+     * that disagrees with `draws` means entry i no longer describes draw i,
+     * and nothing downstream would notice — it would simply attribute one
+     * draw's refusal to another.
+     */
+    await expectCheckViolation(
+      'costume_looks_draw_violations_one_per_draw',
+      look({ draws: 5, draw_violations: sql.json([[], []] as never) }),
+    );
+  });
+
+  it('accepts one entry per draw, empty for the draws that passed', async () => {
+    // An accepted draw contributes `[]` rather than being omitted. Compacting
+    // the list is exactly how the positions would come apart.
+    await expect(look({
+      draws: 3,
+      draw_violations: sql.json([[], [{ code: 'outfit_duplicate_item', field: 'items[1]', detail: 'x' }], []] as never),
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts NULL, which means the row predates the column', async () => {
+    /*
+     * NOT BACKFILLED FROM A REPLAY. Replaying `checkLook` over `draw_items`
+     * recovers the items-based violations and can never recover a
+     * `currency_leak` in a draw's notes, because per-draw notes are not
+     * stored. Storing that reconstruction here would make an items-only
+     * figure indistinguishable from a real recording.
+     */
+    await expect(look({ draw_violations: null })()).resolves.toBeDefined();
+  });
+
   it('defaults to an empty array, so a reader never meets NULL', async () => {
     n += 1;
     const key = `c:WYN:default:${n}`;
@@ -1020,6 +1068,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['costume_looks', 'refused_draws', 'costume_looks_refused_draws_in_range'],
     ['costume_looks', 'accepted_draws', 'costume_looks_accepted_draws_in_range'],
     ['costume_looks', 'draw_items', 'costume_looks_draw_items_is_array'],
+    // `draw_violations` is deliberately absent: it is NULLABLE, because NULL
+    // means "not recorded". Its constraints tolerate that explicitly rather
+    // than depending on a NOT NULL that does not exist.
+    ['costume_looks', 'draws', 'costume_looks_draw_violations_one_per_draw'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -1114,6 +1166,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_looks_accepted_draws_in_range',
       'costume_looks_agreement_range',
       'costume_looks_draw_items_is_array',
+      /*
+       * 0031, both audited.
+       *
+       * `..._draw_violations_is_array` — `jsonb_typeof(NULL)` is NULL and
+       *   `NULL = 'array'` is UNKNOWN, which SATISFIES a CHECK. The NULL is
+       *   tolerated explicitly on the left of the OR rather than left to
+       *   short-circuit, so the column's nullability is not load-bearing on
+       *   an accident.
+       * `..._draw_violations_one_per_draw` — same NULL tolerance, and `draws`
+       *   is NOT NULL so the comparison itself cannot go UNKNOWN.
+       *
+       * Unlike its neighbours this column IS nullable, deliberately: NULL
+       * means the row predates the column, and a replay backfill would be
+       * items-only while looking like a real recording.
+       */
+      'costume_looks_draw_violations_is_array',
+      'costume_looks_draw_violations_one_per_draw',
       'element_categories_key_shape',
       'element_categories_sort_positive',
       'rate_cards_buffer_range',
