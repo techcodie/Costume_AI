@@ -276,7 +276,7 @@ export function CostumeDetail({
 
       {/* THE ARITHMETIC, not just the number. Same rule as the budget table. */}
       {estimate === null ? null : (
-        <table className="budget__table" data-testid="detail-lines">
+        <div className="table-scroll"><table className="budget__table" data-testid="detail-lines">
           <tbody>
             {estimate.lines.map((line) => (
               <tr key={line.label}>
@@ -296,6 +296,7 @@ export function CostumeDetail({
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       {/*
@@ -425,7 +426,7 @@ export function CostumeDetail({
               <h3>
                 The other {others.length} scene{others.length === 1 ? '' : 's'}
               </h3>
-              <table className="budget__table" data-testid="detail-scene-list">
+              <div className="table-scroll"><table className="budget__table" data-testid="detail-scene-list">
                 <thead>
                   <tr>
                     <th>Scene</th><th>Where</th><th className="is-num">Length</th>
@@ -474,6 +475,7 @@ export function CostumeDetail({
                   ))}
                 </tbody>
               </table>
+              </div>
             </>
           )}
         </>

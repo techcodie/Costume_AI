@@ -1339,7 +1339,21 @@ html, body {
   the primary action was the first thing to go. `toBeInViewport()` failed at
   900px, which is how this was found rather than assumed.
 */
-.budget__scroll { overflow-x: auto; max-width: 100%; }
+/*
+  ANY TABLE SCROLLS ITSELF; THE PAGE NEVER SCROLLS SIDEWAYS.
+  =========================================================
+
+  `.budget__scroll` was the only one, so seven other tables had no scrolling
+  ancestor at all — measured: /cast's three sat at 1126px inside a 1182px
+  parent, 56px of headroom, and would push the whole page sideways below about
+  1450px. The costume record's and the costume detail's had none either.
+
+  Renamed general and applied to every table, because "the budget table
+  scrolls" was never the rule — the rule is that a wide table is the table's
+  problem and not the page's. `no-page-scrolls-sideways.spec.ts` fails if a
+  table appears without one.
+*/
+.table-scroll, .budget__scroll { overflow-x: auto; max-width: 100%; }
 .budget__places-note {
   display: block; font-size: var(--size-micro); color: var(--ink-tertiary);
   max-width: 18ch;

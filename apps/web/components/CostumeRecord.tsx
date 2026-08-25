@@ -240,7 +240,7 @@ export function CostumeRecord({
         </p>
       ) : null}
 
-      <table className="budget__table" data-testid="record-table">
+      <div className="table-scroll"><table className="budget__table" data-testid="record-table">
         <thead>
           <tr>
             <th>Garment</th><th>Layer</th><th>The script specified</th><th>We chose</th>
@@ -425,6 +425,7 @@ export function CostumeRecord({
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

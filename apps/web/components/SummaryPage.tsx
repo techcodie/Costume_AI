@@ -358,7 +358,7 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
               </p>
             ) : null}
 
-            <table className="summary__places">
+            <div className="table-scroll"><table className="summary__places">
               <thead>
                 <tr><th>Set</th><th>Scenes</th><th>Days</th><th>Shooting location</th></tr>
               </thead>
@@ -379,6 +379,7 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
                 ))}
               </tbody>
             </table>
+            </div>
             <p className="summary__note">
               The set is from the slugline. The shooting location is a production decision and
               is not in the script — nothing here guesses one.
@@ -391,7 +392,7 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
             */}
             <details className="summary__scenes" data-testid="shoot-per-scene">
               <summary>Every scene, longest first</summary>
-              <table className="summary__places">
+              <div className="table-scroll"><table className="summary__places">
                 <thead>
                   <tr><th>Scene</th><th>Eighths</th><th>Days</th><th></th></tr>
                 </thead>
@@ -417,6 +418,7 @@ export function SummaryPage({ summary: s }: { summary: ProductionSummary }): Rea
                     ))}
                 </tbody>
               </table>
+              </div>
             </details>
           </>
         )}
