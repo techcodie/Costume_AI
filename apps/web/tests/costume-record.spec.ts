@@ -523,3 +523,159 @@ test.describe('chosen is never presented as specified', () => {
       ).toHaveCount(0);
     });
 });
+
+test.describe('the palette, and the choice it makes editable', () => {
+  /*
+   * TWO CONTROLS THAT DID NOT EXIST.
+   *
+   * GET/PUT /palette and PUT /choices both worked and nothing called either.
+   * A labelled choice a designer cannot change is a decision imposed rather
+   * than offered, and that was the largest gap in the feature.
+   */
+  test('a palette can be set from the script, and it names its own source',
+    async ({ page, context }) => {
+      const org = await seedOrg('palette-chooser');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('palette-panel')).toBeVisible({ timeout: 15_000 });
+
+      /*
+       * THE DEFAULT IS THE FILM'S OWN. `ITEMS` specifies burgundy and black,
+       * so the suggestion is a COUNT of what the writer wrote — which is why
+       * it cannot be wrong, and why the reason says where it came from.
+       */
+      const suggestions = page.getByTestId('palette-suggestion');
+      await expect(suggestions.first()).toBeVisible();
+      await expect(
+        suggestions.first(),
+        'a swatch must carry its reason, not hide it behind a hover',
+      ).toContainText('the script specifies this colour on');
+
+      await page.getByTestId('palette-use-suggested').click();
+      await expect(page.getByTestId('palette-row').first()).toBeVisible();
+      await page.getByTestId('palette-save').click();
+
+      /*
+       * THE REFUSAL, IF THERE IS ONE, SAID OUT LOUD.
+       *
+       * The server names the word it refused. Asserting the notice is ABSENT
+       * before asserting the rows are present means a failure reports the
+       * reason rather than "element not found", which is the difference
+       * between a debuggable failure and a puzzle.
+       */
+      await expect(page.getByTestId('palette-notice')).toHaveCount(0);
+
+      // Saved and read back, so the assertion is about the database rather
+      // than about local state that never left the browser.
+      await expect(page.getByTestId('palette-conflicts')).toBeVisible();
+      /*
+       * PERSISTENCE ASSERTED BY IDENTITY, NOT BY RELOADING.
+       *
+       * A first version reloaded and looked for rows. It passed alone and
+       * failed in the full run, because the page resolves "the current draft"
+       * and the fixture reads `scripts[0]` — top-of-the-list, which is only
+       * this test's script when no other test has uploaded one.
+       *
+       * The claim is that the palette SAVED and reads back. So it is read back
+       * against the script this test uploaded, by id.
+       */
+      const stored = await page.evaluate(async (id) => {
+        const r = await fetch(`/api/scripts/${id}/palette`);
+        return await r.json() as {
+          palette: { name: string; colours: { word: string; reason: string }[] } | null;
+        };
+      }, scriptId);
+      expect(stored.palette, 'the palette did not persist').not.toBeNull();
+      expect(stored.palette?.colours.length ?? 0).toBeGreaterThan(0);
+      for (const c of stored.palette?.colours ?? []) {
+        expect(c.reason, `"${c.word}" saved without a reason`).not.toBe('');
+      }
+    });
+
+  test('a designer can change a chosen colour, and the marker says they did',
+    async ({ page, context }) => {
+      const org = await seedOrg('choice-editor');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
+
+      const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+      try {
+        /*
+         * A palette, and a PROPOSED choice to edit over. The proposed source is
+         * the thing the edit must replace — and once edited, no proposal may
+         * ever overwrite it again.
+         */
+        const [user] = await sql<{ id: string }[]>`
+          select user_id::text as id from memberships where org_id = ${org.orgId}::uuid limit 1`;
+        const [pal] = await sql<{ id: string }[]>`
+          insert into palettes (org_id, project_id, name, created_by)
+          values (${org.orgId}::uuid, ${org.projectId}::uuid, 'Test',
+                  ${user?.id ?? ''}::uuid) returning id::text`;
+        for (const word of ['black', 'blue']) {
+          await sql`
+            insert into attribute_vocabulary (org_id, word, kind, added_by, source)
+            values (${org.orgId}::uuid, ${word}, 'colour', ${user?.id ?? ''}::uuid, 'seed')
+            on conflict do nothing`;
+          await sql`
+            insert into palette_colours (org_id, palette_id, word, role, reason)
+            values (${org.orgId}::uuid, ${pal?.id ?? ''}::uuid, ${word}, 'key',
+                    'because the precinct is dark')`;
+        }
+        const keys = await sql<{ costume_key: string }[]>`
+          select distinct costume_key from costume_looks
+          where script_id = ${scriptId}::uuid and is_current`;
+        for (const { costume_key } of keys) {
+          await sql`
+            insert into garment_choices (
+              org_id, script_id, costume_key, aggregation_key, chosen, chosen_source, state
+            ) values (
+              ${org.orgId}::uuid, ${scriptId}::uuid, ${costume_key}, 'shirt',
+              ${sql.json([{ kind: 'colour', word: 'black' }])}, 'proposed', 'chosen'
+            )`;
+        }
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('budget-open').first().click();
+
+      const marker = page.getByTestId('record-choice-mark');
+      await expect(marker.first()).toBeVisible();
+      await expect(
+        marker.first(),
+        'a proposed choice must not claim to have been edited',
+      ).not.toContainText('edited');
+
+      await page.getByTestId('choice-edit').first().click();
+      await expect(page.getByTestId('choice-editor')).toBeVisible();
+      /*
+       * THE SWATCH CARRIES THE PALETTE'S REASON. A designer picking a colour
+       * should see why it is in the palette at the moment of picking it.
+       */
+      await expect(page.getByTestId('choice-swatch').first())
+        .toHaveAttribute('title', /because the precinct/);
+
+      await page.getByTestId('choice-swatch').filter({ hasText: 'blue' }).first().click();
+
+      /*
+       * THE PROVENANCE MARKER, WHICH IS THE POINT.
+       *
+       * `user_edited` is what makes a designer's decision outrank the model's
+       * permanently — the proposal path refuses to write over it in the INSERT
+       * itself. Before this control existed the banner had been seen once, by
+       * hand, on one garment.
+       */
+      await expect(
+        page.getByTestId('record-choice-mark').filter({ hasText: 'edited' }).first(),
+        'the edit did not set the user-edited provenance',
+      ).toBeVisible({ timeout: 15_000 });
+    });
+});

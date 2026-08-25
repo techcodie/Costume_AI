@@ -53,6 +53,7 @@ import { BudgetPanel } from './BudgetPanel';
 import { RateCardForm } from './RateCardForm';
 import { SpendMeter } from './SpendMeter';
 import { CostumeDetail } from './CostumeDetail';
+import { PalettePanel } from './PalettePanel';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
@@ -260,6 +261,10 @@ export function CostumeWorkspace({ scriptId }: {
             budget={budget}
             scriptId={scriptId}
             busy={busy}
+            // An edited choice changes the record, so the budget is re-read
+            // rather than patched locally — one source of truth, and the
+            // provenance marker comes from the server that stored it.
+            onChoiceSaved={() => { void loadBudget(scriptId); }}
             onBack={() => {
               /*
                * Clear the selection AND put the URL back on the costume page.
@@ -284,6 +289,17 @@ export function CostumeWorkspace({ scriptId }: {
             }}
           />
         ) : null}
+
+      {/*
+        THE PALETTE, ABOVE THE BUDGET.
+
+        It governs what gets chosen for every garment below it, so it reads
+        before them rather than after — a production decides its colours and
+        then costs its costumes, not the other way round.
+      */}
+      {scriptId !== null && openCostume === null ? (
+        <PalettePanel scriptId={scriptId} />
+      ) : null}
 
       {budgetState === 'loaded' && budget !== null && openCostume === null ? (
         <BudgetPanel

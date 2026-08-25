@@ -178,10 +178,22 @@ export async function seedVocabulary(
       rows.push({ word, kind });
     }
   }
-  for (const row of rows) {
+  /*
+   * ONE STATEMENT, NOT 236.
+   *
+   * It was a loop, and a loop is 236 round trips inside the request that
+   * triggers the first seed — slow enough to time out a browser fetch, which
+   * is how it was found: a palette save that worked against a warm org and
+   * failed against a fresh one.
+   */
+  if (rows.length > 0) {
     await tx`
-      insert into attribute_vocabulary (org_id, word, kind, added_by, source)
-      values (${input.orgId}::uuid, ${row.word}, ${row.kind}, ${input.addedBy}::uuid, 'seed')
+      insert into attribute_vocabulary ${tx(
+        rows.map((r) => ({
+          org_id: input.orgId, word: r.word, kind: r.kind,
+          added_by: input.addedBy, source: 'seed',
+        })) as never,
+      )}
       on conflict (org_id, word) do nothing`;
   }
   return { inserted: rows.length, skippedForCollision };

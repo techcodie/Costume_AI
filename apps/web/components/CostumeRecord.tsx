@@ -30,6 +30,8 @@
  */
 'use client';
 
+import { useState } from 'react';
+
 import type { CostumeView } from '../lib/api';
 
 /** The parser's own layer order, base outwards. Not a judgement. */
@@ -40,7 +42,136 @@ function layerRank(layer: string | undefined): number {
   return i === -1 ? LAYER_ORDER.length : i;
 }
 
-export function CostumeRecord({ costume }: { costume: CostumeView }): React.ReactElement | null {
+/** The words a designer may choose from. Empty until the palette loads. */
+interface Choosable { word: string; reason: string }
+
+/**
+ * ONE GARMENT'S COLOUR, CHOSEN BY A PERSON.
+ *
+ * ── WHY IT SETS `user_edited` AND WHY THAT MATTERS ──
+ *
+ * A proposal will never overwrite an edited choice — the refusal is enforced in
+ * the INSERT, not by a read-then-write. So this control is not just a
+ * convenience: it is how a designer's decision becomes the thing that outranks
+ * the model's, permanently.
+ *
+ * Only `colour` is editable here. Material, pattern, era, condition and fit are
+ * real fields and a control for them is a different design question; offering a
+ * half-built one would be worse than offering none.
+ */
+function ChoiceEditor({
+  scriptId, costumeKey, item, chosen, palette, onSaved,
+}: {
+  scriptId: string;
+  costumeKey: string;
+  item: string;
+  chosen: { kind: string; word: string }[];
+  palette: Choosable[] | null;
+  onSaved: () => void;
+}): React.ReactElement | null {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (palette === null || palette.length === 0) return null;
+
+  const current = chosen.find((c) => c.kind === 'colour')?.word ?? null;
+  const others = chosen.filter((c) => c.kind !== 'colour');
+
+  const save = async (word: string | null): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/choices`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          costumeKey,
+          item,
+          // The other kinds are preserved. Editing the colour is not a
+          // decision about the material, and dropping it would be one.
+          chosen: word === null ? others : [...others, { kind: 'colour', word }],
+        }),
+      });
+      if (!response.ok) {
+        const body = await response.json() as { error?: string };
+        setError(body.error ?? 'the choice was refused');
+        return;
+      }
+      setOpen(false);
+      onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button" className="scene-card__action record__edit"
+        data-testid="choice-edit"
+        onClick={() => setOpen(true)}
+      >
+        {current === null ? 'choose a colour' : 'change'}
+      </button>
+    );
+  }
+
+  return (
+    <div className="record__editor" data-testid="choice-editor">
+      {error !== null ? (
+        <p className="sheet-bar__merge-error" role="alert" data-testid="choice-error">{error}</p>
+      ) : null}
+      <div className="record__swatches">
+        {palette.map((c) => (
+          <button
+            key={c.word}
+            type="button"
+            className={`record__swatch${current === c.word ? ' record__swatch--on' : ''}`}
+            data-testid="choice-swatch"
+            disabled={busy}
+            // The REASON on the control. A designer picking a colour should see
+            // why it is in the palette at the moment of picking it.
+            title={c.reason}
+            onClick={() => { void save(c.word); }}
+          >
+            <span
+              className="palette__chip"
+              style={{ background: CSS.supports('color', c.word) ? c.word : 'var(--inset)' }}
+              aria-hidden="true"
+            />
+            {c.word}
+          </button>
+        ))}
+      </div>
+      <div className="record__editor-actions">
+        <button
+          type="button" className="scene-card__action" data-testid="choice-clear"
+          disabled={busy} onClick={() => { void save(null); }}
+        >
+          {/* Clearing is a DECISION, stored as `[]` — distinct from the null
+              that means nobody has been here. */}
+          clear
+        </button>
+        <button
+          type="button" className="scene-card__action"
+          onClick={() => setOpen(false)}
+        >
+          cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function CostumeRecord({
+  costume, scriptId, palette, onChoiceSaved,
+}: {
+  costume: CostumeView;
+  scriptId: string;
+  /** The production's colours. Null renders the editor as unavailable. */
+  palette: Choosable[] | null;
+  onChoiceSaved: () => void;
+}): React.ReactElement | null {
   if (costume.garments.length === 0) return null;
 
   /*
@@ -55,6 +186,7 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
 
   const withAttributes = ordered.filter((g) => (g.specified ?? []).length > 0).length;
   const withChoices = ordered.filter((g) => (g.chosen ?? []).length > 0).length;
+  const declined = ordered.filter((g) => g.choiceState === 'proposal_empty').length;
 
   return (
     <section className="record" data-testid="costume-record">
@@ -69,6 +201,26 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
         from the script, {withAttributes} with an attribute the script actually specified. It is
         not the prompt.
       </p>
+      {/*
+        ── THE DECLINE, SAID OUT LOUD ──
+
+        Measured: the proposal returns nothing on 70–90% of calls, across every
+        configuration tested — six levers, none of which moved it. So a blank
+        `chosen` column is ambiguous between "nobody has asked" and "we asked,
+        it cost money, and the model declined".
+
+        Those are different facts and the second is the product telling the
+        truth about itself. A screen that showed both as blank would be hiding
+        its own failure rate behind an empty cell.
+      */}
+      {declined > 0 ? (
+        <p className="panel__detail" data-testid="record-declined-note">
+          <b>{declined}</b> garment{declined === 1 ? '' : 's'} here{declined === 1 ? ' was' : ' were'} asked
+          about and the model <b>chose nothing</b>. That is not the same as nobody
+          having asked, and it is marked as such below. It happens on most calls;
+          choose by hand rather than waiting for it.
+        </p>
+      ) : null}
       {withChoices > 0 ? (
         <p className="panel__detail" data-testid="record-choice-note">
           {/* Said once in prose AND marked on every value. The prose explains;
@@ -213,6 +365,28 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
                       </span>
                     </span>
                   ))
+                )}
+                {/*
+                  ── THE EDITOR ──
+
+                  A labelled choice a designer cannot change is a decision
+                  imposed rather than offered, and that was the largest gap in
+                  the feature: the write path existed and nothing called it.
+
+                  SWATCHES, NOT A COMBOBOX. Without a palette this would be a
+                  search over 236 words; with one it is six colours a designer
+                  already decided on, each carrying the reason it is there.
+                  That is the control the palette made possible.
+                */}
+                {g.choiceState === 'not_applicable' ? null : (
+                  <ChoiceEditor
+                    scriptId={scriptId}
+                    costumeKey={costume.id}
+                    item={g.item}
+                    chosen={g.chosen ?? []}
+                    palette={palette}
+                    onSaved={onChoiceSaved}
+                  />
                 )}
               </td>
               <td data-testid="record-support">

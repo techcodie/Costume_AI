@@ -82,11 +82,13 @@ function eighths(total: number | null): string {
 }
 
 export function CostumeDetail({
-  costume, budget, scriptId, onBack, onSplit, onJoin, busy,
+  costume, budget, scriptId, onBack, onSplit, onJoin, busy, onChoiceSaved,
 }: {
   costume: CostumeView;
   budget: BudgetResponse;
   scriptId: string;
+  /** Refetch the budget, so an edited choice appears without a reload. */
+  onChoiceSaved: () => void;
   onBack: () => void;
   onSplit: (costume: CostumeView, sceneKey: string) => void;
   onJoin: (costume: CostumeView) => void;
@@ -95,6 +97,25 @@ export function CostumeDetail({
   const [scenes, setScenes] = useState<Scene[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [images, setImages] = useState<GarmentImage[] | null>(null);
+  /**
+   * The production's colours, for the choice editor's swatches.
+   *
+   * Fetched here rather than passed down, because the editor is the only thing
+   * that needs it and a costume detail is where a designer changes a choice.
+   * Null renders no editor at all — a control offering nothing to choose from
+   * would be worse than no control.
+   */
+  const [palette, setPalette] = useState<{ word: string; reason: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/scripts/${scriptId}/palette`)
+      .then((r) => (r.ok ? r.json() as Promise<{
+        palette: { colours: { word: string; reason: string }[] } | null;
+      }> : Promise.reject(new Error())))
+      .then((b) => { if (live) setPalette(b.palette?.colours ?? null); })
+      .catch(() => { if (live) setPalette(null); });
+    return () => { live = false; };
+  }, [scriptId]);
   /**
    * WHICH SCENE IS OPEN — null means the one the span starts at.
    *
@@ -336,7 +357,12 @@ export function CostumeDetail({
             directly above the prompt, which is where a user will compare them
             once the prompt can be edited.
           */}
-          <CostumeRecord costume={costume} />
+          <CostumeRecord
+          costume={costume}
+          scriptId={scriptId}
+          palette={palette}
+          onChoiceSaved={onChoiceSaved}
+        />
 
           <div className="costume-detail__controls">
                 <button

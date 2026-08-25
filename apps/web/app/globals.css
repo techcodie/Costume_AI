@@ -1579,6 +1579,71 @@ html, body {
   color: var(--warn-ink); font-family: var(--font-mono);
   font-size: var(--size-micro); letter-spacing: .5px;
 }
+/* ── THE PALETTE ──
+   A swatch carries its reason at readable size, in the layout. The craft holds
+   that WHY a colour was chosen matters more than which, so the reason is not a
+   tooltip — a tooltip is a promise about a screenshot nobody takes with them. */
+.palette__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-lg); margin: var(--space-lg) 0;
+}
+.palette__swatch { display: flex; flex-direction: column; gap: var(--space-xs); }
+.palette__chip {
+  display: inline-block; width: 100%; height: 34px; border-radius: var(--radius);
+  border: 1px solid var(--rule-soft);
+}
+.palette__chip--lg { width: 54px; height: 54px; flex: 0 0 54px; }
+.palette__word {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  letter-spacing: .5px; color: var(--ink);
+}
+.palette__reason {
+  font-size: var(--size-micro); line-height: 1.5; color: var(--ink-tertiary);
+}
+.palette__suggested, .palette__upload, .palette__editor, .palette__conflicts {
+  margin-top: var(--space-xl); padding-top: var(--space-lg);
+  border-top: 1px solid var(--rule-soft);
+}
+.palette__upload { display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap; }
+.palette__name { display: block; margin-bottom: var(--space-lg); max-width: 34ch; }
+.palette__list { list-style: none; margin: 0; padding: 0; }
+.palette__row {
+  display: grid; grid-template-columns: 54px minmax(0, 1fr) auto;
+  gap: var(--space-lg); align-items: start;
+  padding: var(--space-lg) 0; border-top: 1px solid var(--rule-faint);
+}
+.palette__fields { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.palette__input {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  padding: var(--space-sm) var(--space-md); width: 100%;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink);
+}
+.palette__reason-field { resize: vertical; line-height: 1.5; }
+.palette__controls { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; }
+.palette__actions { display: flex; gap: var(--space-lg); margin-top: var(--space-lg); }
+.palette__conflict-list {
+  margin: var(--space-md) 0 0; padding-left: 1.4em;
+  font-size: var(--size-meta); line-height: 1.7; color: var(--ink-body);
+}
+
+/* ── THE CHOICE EDITOR ──
+   Swatches, not a combobox. Without a palette this would be a search over 236
+   words; with one it is the handful a designer already decided on. */
+.record__edit { margin-left: var(--space-md); }
+.record__editor { margin-top: var(--space-md); }
+.record__swatches { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.record__swatch {
+  display: inline-flex; align-items: center; gap: var(--space-sm);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.record__swatch--on { border-color: var(--accent); color: var(--accent); }
+.record__swatch .palette__chip { width: 16px; height: 16px; }
+.record__editor-actions { display: flex; gap: var(--space-md); margin-top: var(--space-md); }
+
 .garment__from-script { color: var(--ink); }
 .garment__invented { color: var(--warn-ink); }
 

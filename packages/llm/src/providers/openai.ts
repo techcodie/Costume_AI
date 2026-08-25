@@ -387,6 +387,14 @@ export async function completeJson(input: {
   schemaName: string;
   schema: Record<string, unknown>;
   maxOutputTokens: number;
+  /**
+   * How hard the model may think. Defaults to `minimal`, which is a COST
+   * decision and not a judgement about the task.
+   *
+   * Exposed so a caller whose task is judgement rather than extraction can ask
+   * for more, and so the difference can be MEASURED rather than assumed.
+   */
+  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
   signal?: AbortSignal;
 }): Promise<{
   json: unknown | null;
@@ -428,7 +436,9 @@ export async function completeJson(input: {
       json_schema: { name: input.schemaName, strict: true, schema: input.schema },
     },
   };
-  if (isReasoningModel(input.model)) body['reasoning_effort'] = 'minimal';
+  if (isReasoningModel(input.model)) {
+    body['reasoning_effort'] = input.reasoningEffort ?? 'minimal';
+  }
   else body['temperature'] = 0;
 
   for (let throttled = 0; throttled <= 4; throttled += 1) {
