@@ -1208,7 +1208,7 @@ export function registerScripts(
    * tension between them is information for a person — and only we can compute
    * it, because only we kept script-stated and designer-chosen apart.
    */
-  app.get('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply }) => {
+  app.get('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
     const [script] = await tx<{ project_id: string }[]>`
@@ -1218,6 +1218,23 @@ export function registerScripts(
     const looks = await tx<{ items: { item: string }[] }[]>`
       select items from costume_looks where script_id = ${scriptId}::uuid and is_current`;
     const garments = looks.flatMap((l) => l.items ?? []);
+
+    /*
+     * A WRITE ON A READ, AND THE REASON IT IS ACCEPTABLE HERE.
+     *
+     * The vocabulary was seeded only on write paths, so an org that had never
+     * saved a palette or generated an image had an EMPTY one — and the picker
+     * showed a designer nothing to choose from on the screen whose whole job is
+     * choosing. Found by the picker's own test: 0 swatches.
+     *
+     * `seedVocabulary` is idempotent and is a one-time copy of a hardcoded
+     * constant into a per-org table. It is not a decision, it does not depend
+     * on the request, and skipping it leaves a control that offers nothing. The
+     * alternative — falling back to the lexicon on read — would mean the picker
+     * offering words the table does not hold, which is the distinction the
+     * table exists to draw.
+     */
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
 
     const palette = await paletteFor(tx, { projectId: script.project_id });
     return {
@@ -1232,6 +1249,14 @@ export function registerScripts(
       /** Empty array when there is no palette — nothing to fall outside of. */
       conflicts: palette === null ? [] : conflictsWithPalette(garments, palette),
       garmentsConsidered: garments.length,
+      /*
+       * EVERY COLOUR TERM THIS PRODUCTION MAY USE.
+       *
+       * Served so the picker's grid IS the vocabulary rather than a hardcoded
+       * list beside it — a designer who adds `oxblood` gets a swatch for it,
+       * and no screen can offer a word the rest of the system would refuse.
+       */
+      vocabulary: (await vocabularyFor(tx, membership.orgId)).colour,
     };
   }));
 

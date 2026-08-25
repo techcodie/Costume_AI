@@ -31,6 +31,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import {
+  hexForWord, nearestWord, RESOLUTION_IS_LOOSE, type Resolution,
+} from '../lib/colour-names';
+
 export interface PaletteColour {
   word: string;
   hex: string | null;
@@ -74,6 +78,109 @@ interface PaletteResponse {
   suggested: { word: string; count: number; reason: string }[];
   conflicts: { item: string; word: string }[];
   garmentsConsidered: number;
+  /** Every colour term this production may use. The picker's whole grid. */
+  vocabulary: string[];
+}
+
+/**
+ * PICK A WORD, NOT A COLOUR.
+ *
+ * ── THE GRID FIRST, THE PICKER SECOND ──
+ *
+ * Picking from what exists is faster than typing and it cannot produce an
+ * invalid value — the grid IS the vocabulary, so every swatch is a word the
+ * proposer and the prompt already accept.
+ *
+ * The picker is the escape hatch, and it resolves to the nearest term rather
+ * than storing a hex, because the prompt takes words. **The resolution is
+ * shown.** If somebody picks a precise colour and it lands on `chocolate`,
+ * they see that happen and can reject it — silently renaming a designer's
+ * choice is the thing this whole feature exists to avoid.
+ */
+function WordPicker({
+  vocabulary, value, onPick,
+}: {
+  vocabulary: string[];
+  value: string;
+  onPick: (word: string) => void;
+}): React.ReactElement {
+  const [resolved, setResolved] = useState<Resolution | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+
+  return (
+    <div className="picker" data-testid="word-picker">
+      <div className="picker__grid">
+        {vocabulary.map((word) => {
+          const hex = hexForWord(word);
+          return (
+            <button
+              key={word}
+              type="button"
+              className={`picker__swatch${value === word ? ' picker__swatch--on' : ''}`}
+              data-testid="picker-swatch"
+              title={word}
+              onClick={() => { setResolved(null); onPick(word); }}
+            >
+              <span
+                className="picker__chip"
+                // A word with no representative hex renders as ITSELF rather
+                // than as a fallback grey. A swatch showing grey for a colour
+                // it does not know is a swatch that lies.
+                style={hex === null ? undefined : { background: hex }}
+                aria-hidden="true"
+              >{hex === null ? '?' : ''}</span>
+              <span className="picker__label">{word}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <label className="picker__escape">
+        <span className="generator__hint">Something else?</span>
+        <input
+          type="color" data-testid="picker-input"
+          onChange={(e) => {
+            setPicked(e.target.value);
+            setResolved(nearestWord(e.target.value, vocabulary));
+          }}
+        />
+      </label>
+
+      {/*
+        ── THE RESOLUTION, VISIBLE ──
+
+        Both swatches side by side, the word named, and the distance said in
+        words when it is not close. A designer can accept it, pick again, or
+        add a new term — but never have their choice renamed behind their back.
+      */}
+      {resolved !== null && picked !== null ? (
+        <div className="picker__resolved" data-testid="picker-resolved">
+          <span className="picker__chip" style={{ background: picked }} aria-hidden="true" />
+          <span aria-hidden="true">→</span>
+          <span
+            className="picker__chip"
+            style={resolved.wordHex === null ? undefined : { background: resolved.wordHex }}
+            aria-hidden="true"
+          />
+          <span className="picker__resolution-text">
+            resolves to <b data-testid="picker-resolved-word">{resolved.word}</b>
+            {resolved.distance > RESOLUTION_IS_LOOSE ? (
+              <span className="summary__review" data-testid="picker-loose">
+                {' '}— not a close match. The prompt will say <b>{resolved.word}</b>, not the
+                colour you picked. Add the term you want instead if this is wrong.
+              </span>
+            ) : null}
+          </span>
+          <button
+            type="button" className="scene-card__action" data-testid="picker-accept"
+            onClick={() => { onPick(resolved.word); setResolved(null); }}
+          >
+            use “{resolved.word}”
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -234,13 +341,39 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
      * The row is created empty so the designer types the word, which also
      * means the vocabulary check happens against a word a person chose.
      */
-    setDraft(swatches.map((hex) => withId({
-      word: '', hex, role: 'key' as const,
-      reason: 'from the reference image — name it and say why it is here',
-    })));
+    /*
+     * NAMED BY THE SAME MATCHER THE PICKER USES.
+     *
+     * One implementation, two callers. Two would drift in the direction that
+     * matters most: a designer landing on the same colour by two routes and
+     * being given two different words.
+     *
+     * A loose match is left UNNAMED rather than named badly. An extracted
+     * swatch that resolves 20 ΔE away is not that colour, and writing the word
+     * in anyway would be the renaming this feature exists to avoid — done
+     * silently, at upload time, before anybody looked.
+     */
+    const vocab = data?.vocabulary ?? [];
+    let loose = 0;
+    setDraft(swatches.map((hex) => {
+      const match = nearestWord(hex, vocab);
+      const close = match !== null && match.distance <= RESOLUTION_IS_LOOSE;
+      if (!close) loose += 1;
+      return withId({
+        word: close ? match.word : '',
+        hex,
+        role: 'key' as const,
+        reason: close
+          ? `from the reference image, nearest term to ${hex}`
+          : 'from the reference image — no close term, name it yourself',
+      });
+    }));
     setNotice(
       `${swatches.length} colours extracted in the browser. The image was not `
-      + 'uploaded anywhere. Name each one — a prompt takes a word, not a hex.',
+      + 'uploaded anywhere. '
+      + (loose === 0
+        ? 'Each was matched to its nearest term — check them and say why each is here.'
+        : `${loose} had no close term and are left unnamed rather than named badly.`),
     );
   }, []);
 
@@ -361,6 +494,16 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
                     className="palette__input" data-testid="palette-word"
                     placeholder="colour word — e.g. mustard"
                     value={c.word} onChange={(e) => set(i, { word: e.target.value })}
+                  />
+                  {/*
+                    PICK, RATHER THAN TYPE. The field stays — a designer who
+                    knows the word should not have to hunt for its swatch — but
+                    the grid is faster and cannot produce an invalid value.
+                  */}
+                  <WordPicker
+                    vocabulary={data.vocabulary}
+                    value={c.word}
+                    onPick={(word) => set(i, { word, hex: hexForWord(word) })}
                   />
                   {/*
                     THE REASON, AT FULL WIDTH AND FULL SIZE.

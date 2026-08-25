@@ -1639,6 +1639,36 @@ html, body {
 .palette__reason-field { resize: vertical; line-height: 1.5; }
 .palette__controls { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; }
 .palette__actions { display: flex; gap: var(--space-lg); margin-top: var(--space-lg); }
+/* ── THE WORD PICKER ──
+   The grid IS the vocabulary, so every swatch is a word the prompt accepts.
+   The picker below it is the escape hatch and it resolves to a word, visibly. */
+.picker { margin-top: var(--space-sm); }
+.picker__grid {
+  display: flex; flex-wrap: wrap; gap: var(--space-xs);
+  max-height: 132px; overflow-y: auto; padding: var(--space-xs) 0;
+}
+.picker__swatch {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  padding: 1px var(--space-sm); border: 1px solid var(--rule-faint);
+  border-radius: var(--radius); background: var(--surface);
+  color: var(--ink-body); cursor: pointer;
+}
+.picker__swatch--on { border-color: var(--accent); color: var(--accent); }
+.picker__chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 2px;
+  border: 1px solid var(--rule-soft); background: var(--inset);
+  font-size: 9px; color: var(--ink-tertiary);
+}
+.picker__escape { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.picker__resolved {
+  display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+  margin-top: var(--space-sm); font-size: var(--size-micro);
+  color: var(--ink-body); line-height: 1.6;
+}
+.picker__resolution-text { max-width: 46ch; }
+
 .palette__conflict-list {
   margin: var(--space-md) 0 0; padding-left: 1.4em;
   font-size: var(--size-meta); line-height: 1.7; color: var(--ink-body);

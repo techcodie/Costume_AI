@@ -640,6 +640,59 @@ test.describe('the palette, and the choice it makes editable', () => {
       await expect(reason).toBeFocused();
     });
 
+  test('picking a colour resolves to a WORD, and the resolution is visible',
+    async ({ page, context }) => {
+      /*
+       * THE RULE THAT DOES NOT BEND: the word is what gets stored and sent.
+       * A prompt takes words, not hex.
+       *
+       * So the grid IS the vocabulary — every swatch is a term the proposer
+       * already accepts — and the picker is an escape hatch that RESOLVES to a
+       * term rather than storing a colour. The resolution is shown, because
+       * silently renaming a designer's choice is the thing this whole feature
+       * exists to avoid.
+       */
+      const org = await seedOrg('colour-picker');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      await seedLooks(page, org.orgId, ITEMS);
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('palette-panel')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('palette-add').click();
+
+      // THE GRID IS THE VOCABULARY, not a hardcoded list beside it.
+      const swatches = page.getByTestId('picker-swatch');
+      expect(await swatches.count(), 'the picker offers no words at all')
+        .toBeGreaterThan(20);
+
+      // Picking a swatch writes the WORD into the field.
+      const chosen = await swatches.first().getAttribute('title');
+      await swatches.first().click();
+      await expect(page.getByTestId('palette-word').last()).toHaveValue(chosen ?? '');
+
+      /*
+       * THE ESCAPE HATCH. A precise colour resolves to a term, and the term is
+       * NAMED on screen before anything is stored.
+       */
+      // `fill` rather than setting `.value` and dispatching: React tracks the
+      // value on the node, so a hand-dispatched event is ignored and the test
+      // would fail against working code.
+      await page.getByTestId('picker-input').last().fill('#7b3f00');
+      const resolved = page.getByTestId('picker-resolved');
+      await expect(resolved, 'the resolution was not shown').toBeVisible();
+      const word = await page.getByTestId('picker-resolved-word').innerText();
+      expect(word.length, 'it resolved to nothing').toBeGreaterThan(0);
+
+      // Accepting it writes the WORD, never the hex.
+      await page.getByTestId('picker-accept').click();
+      const field = page.getByTestId('palette-word').last();
+      await expect(field).toHaveValue(word);
+      await expect(field, 'a hex reached the field the prompt reads')
+        .not.toHaveValue(/^#/);
+    });
+
   test('a designer can change a chosen colour, and the marker says they did',
     async ({ page, context }) => {
       const org = await seedOrg('choice-editor');
