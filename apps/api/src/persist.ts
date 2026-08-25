@@ -282,7 +282,20 @@ async function insertScene(
   const bodyElements = lines
     .slice(scene.lineStart, scene.lineEnd + 1)
     .filter((l) => l.type !== 'slugline' && l.type !== 'page_furniture' && l.text.trim() !== '')
-    .map((l) => ({ type: l.type, text: l.text }));
+    /*
+     * THE PAGE TRAVELS WITH THE LINE.
+     *
+     * `PositionedLine.page` is the parser's own 1-based page number, and this
+     * mapping used to discard it. Nothing downstream could then say where
+     * inside a scene a page ends — a scene carries `pageStart`/`pageEnd`, which
+     * is the range, not the break.
+     *
+     * That mattered the moment anything wanted to render the script paginated:
+     * the only alternatives were CSS overflow or recomputing lines-per-page in
+     * a second place, and a second page model disagrees with the eighths the
+     * first one produced. One field, carried, removes the choice.
+     */
+    .map((l) => ({ type: l.type, text: l.text, page: l.page }));
 
   const [row] = await tx<{ id: string }[]>`
     insert into scenes (

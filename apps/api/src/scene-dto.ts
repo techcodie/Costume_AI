@@ -148,7 +148,7 @@ export interface SceneRow {
   boundary_rule_id: string;
   location_parts: string[] | null;
   body: string;
-  body_elements: { type: string; text: string }[] | null;
+  body_elements: { type: string; text: string; page?: number }[] | null;
   /** The whole generated row, or null where nothing has been generated. */
   metadata: Record<string, unknown> | null;
   characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];

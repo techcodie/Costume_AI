@@ -87,6 +87,20 @@ export interface BodyElement {
     | 'action' | 'character' | 'super' | 'dialogue' | 'parenthetical'
     | 'transition' | 'shot' | 'unknown';
   text: string;
+  /**
+   * THE PARSER'S OWN 1-BASED PAGE NUMBER.
+   *
+   * The only page model in this product. A screen that paginates must break
+   * where this changes and nowhere else — CSS overflow or a lines-per-page sum
+   * in the browser would be a SECOND model, and it would disagree with the
+   * eighths the first one produced. The book's page 3 has to be the script's
+   * page 3.
+   *
+   * Optional because rows written before it was carried do not have it. A
+   * consumer that finds it missing must say the script needs re-parsing rather
+   * than invent a break.
+   */
+  page?: number;
 }
 
 export interface Scene {
