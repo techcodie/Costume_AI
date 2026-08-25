@@ -62,10 +62,15 @@ CREATE TABLE "palette_colours" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   "org_id" uuid NOT NULL REFERENCES "orgs"("id") ON DELETE CASCADE,
   "palette_id" uuid NOT NULL REFERENCES "palettes"("id") ON DELETE CASCADE,
-  -- MUST exist in attribute_vocabulary. Enforced in the write path rather than
+  -- MUST exist in attribute_vocabulary. Enforced by `writePalette` rather than
   -- by a foreign key, because the vocabulary is keyed on (org, word) and this
-  -- would need a composite the table does not carry. The write path is the only
-  -- door in, and it is tested.
+  -- table carries no org-scoped composite to point at.
+  --
+  -- `writePalette` is the ONLY insert in the tree and it is tested. That
+  -- sentence was written here before it was true — a review found no write path
+  -- existed and no test asserted the rule, so this comment was claiming an
+  -- enforcement that was not there. A comment asserting a guard nobody built is
+  -- worse than no comment: it is the reason nobody goes looking.
   "word" text NOT NULL,
   -- DISPLAY ONLY. Never sent to a renderer: a prompt takes words, not hex.
   -- Nullable, because a palette proposed from the script's own colours has

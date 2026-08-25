@@ -41,6 +41,9 @@ import { proposeChoices } from '../images/choose.js';
 import { choicesFor, storeEdited, storeProposed } from '../images/choices-store.js';
 import { ATTRIBUTE_KINDS, type SpecifiedAttribute } from '../images/attributes.js';
 import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
+import {
+  conflictsWithPalette, defaultPaletteFrom, paletteFor, PaletteRejected, writePalette,
+} from '../images/palette.js';
 import { IMAGE_PRICE, PROPOSAL_COST_FIT, TOKEN_MODEL } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
@@ -1187,6 +1190,102 @@ export function registerScripts(
       aggregationKey: aggregationKey(body.item), chosen,
     });
     return reply.code(200).send({ chosen, chosenSource: 'user_edited' });
+  }));
+
+  /**
+   * GET /v1/scripts/:id/palette — the production's colours, the default this
+   * script would propose, and the garments that fall outside.
+   *
+   * ── ALL THREE ON ONE RESPONSE, DELIBERATELY ──
+   *
+   * They are one question — "what are this film's colours, and does the script
+   * agree" — and a screen answering it from three requests would be three
+   * views of one thing, which is how the header once said 1 scene while the
+   * contact sheet showed 84.
+   *
+   * `conflicts` is a NOTE, never an action. Nothing recolours, nothing warns,
+   * nothing gates. The script says what it says; the palette is ours; the
+   * tension between them is information for a person — and only we can compute
+   * it, because only we kept script-stated and designer-chosen apart.
+   */
+  app.get('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id::text from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const looks = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks where script_id = ${scriptId}::uuid and is_current`;
+    const garments = looks.flatMap((l) => l.items ?? []);
+
+    const palette = await paletteFor(tx, { projectId: script.project_id });
+    return {
+      palette,
+      /**
+       * WHAT THIS SCRIPT WOULD PROPOSE, whether or not a palette exists.
+       *
+       * Offered even when one does, because a designer comparing their palette
+       * against the script's own counts is exactly the comparison this is for.
+       */
+      suggested: defaultPaletteFrom(garments),
+      /** Empty array when there is no palette — nothing to fall outside of. */
+      conflicts: palette === null ? [] : conflictsWithPalette(garments, palette),
+      garmentsConsidered: garments.length,
+    };
+  }));
+
+  /**
+   * PUT /v1/scripts/:id/palette — set the production's colours.
+   *
+   * On the SCRIPT for routing convenience and stored against the PROJECT,
+   * because draft 4 of the same film is the same production. A palette that
+   * reset on re-upload is a palette nobody maintains.
+   */
+  app.put('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id::text from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const body = (request.body ?? {}) as { name?: unknown; colours?: unknown };
+    if (typeof body.name !== 'string' || body.name.trim() === '') {
+      return reply.code(400).send({ error: 'a palette needs a name' });
+    }
+    if (!Array.isArray(body.colours) || body.colours.length === 0) {
+      return reply.code(400).send({
+        error: 'a palette needs at least one colour',
+        detail: 'An empty palette would leave the proposer nothing to choose from, '
+          + 'which is worse than no palette at all — that falls back to the full '
+          + 'vocabulary.',
+      });
+    }
+
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    try {
+      const palette = await writePalette(tx, {
+        orgId: membership.orgId,
+        projectId: script.project_id,
+        createdBy: membership.userId,
+        name: body.name.trim(),
+        colours: (body.colours as unknown[]).map((raw) => {
+          const c = raw as { word?: unknown; hex?: unknown; role?: unknown; reason?: unknown };
+          return {
+            word: typeof c.word === 'string' ? c.word : '',
+            hex: typeof c.hex === 'string' ? c.hex : null,
+            role: c.role === 'neutral' ? 'neutral' as const : 'key' as const,
+            reason: typeof c.reason === 'string' ? c.reason : '',
+          };
+        }),
+      });
+      return reply.code(200).send({ palette });
+    } catch (error) {
+      if (error instanceof PaletteRejected) {
+        return reply.code(400).send({ error: error.message, word: error.word });
+      }
+      throw error;
+    }
   }));
 
   /** GET /v1/scripts/:id/images — what has been generated, and what it cost. */

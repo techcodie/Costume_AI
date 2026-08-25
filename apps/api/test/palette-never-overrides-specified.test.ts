@@ -126,6 +126,14 @@ describe('the conflict list', () => {
     ];
     const conflicts = conflictsWithPalette(garments, BLUE_ONLY);
     expect(conflicts.map((c) => c.word).sort()).toEqual(['burgundy', 'red']);
+    /*
+     * AND IT NAMES THE GARMENT. §11.3 says "names the coat", and a first
+     * version asserted only which words conflicted plus which items did NOT —
+     * so a function returning the right words attached to the wrong items
+     * passed it.
+     */
+    expect(conflicts.find((c) => c.word === 'red')?.item).toBe(RED_COAT);
+    expect(conflicts.find((c) => c.word === 'burgundy')?.item).toBe('burgundy scarf');
     expect(
       conflicts.map((c) => c.item),
       'a garment inside the palette was reported as a conflict',

@@ -41,10 +41,23 @@ const OBSERVED: { inputTokens: number; usd: number }[] = [
   { inputTokens: 882, usd: 0.010290 },
   { inputTokens: 104, usd: 0.006400 },
   { inputTokens: 105, usd: 0.006405 },
+  // TWO images at 105 tokens, not one. A review found this table held 13 rows
+  // while the comment, the module header and the commit message all said
+  // fourteen — a count claiming more than it listed, in a file about a figure
+  // that read low with nothing saying so.
+  { inputTokens: 105, usd: 0.006405 },
   { inputTokens: 176, usd: 0.006760 },
 ];
 
 describe('the price model', () => {
+  it('holds every observation the header claims — fourteen, counted', () => {
+    // The count is asserted rather than trusted. `EVERY observation` below is
+    // only a strong claim if the table is complete, and it was not.
+    expect(OBSERVED).toHaveLength(14);
+    expect(TOKEN_MODEL.garment.observations, 'three garment images, and three are listed')
+      .toBe(OBSERVED.filter((o) => o.inputTokens < 200 && o.inputTokens !== 176).length);
+  });
+
   it('reproduces EVERY observation exactly, both scopes and both block states', () => {
     /*
      * Not "within a residual" — exactly. This is the price table, so a

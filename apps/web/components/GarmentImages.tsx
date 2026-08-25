@@ -308,7 +308,12 @@ export function GarmentImagePanel({
    * say so. `null` is "nobody has proposed"; `[]` is "a designer cleared it",
    * and only the first costs anything.
    */
-  items: { item: string; layer?: string; chosen?: { word: string }[] | null }[];
+  items: {
+    item: string; layer?: string; chosen?: { word: string }[] | null;
+    /** From the script. A garment with these gets a block whether or not it
+        has a chosen value — see `hasBlock` below. */
+    specified?: { word: string }[];
+  }[];
   initial: GarmentImage[];
 }): React.ReactElement {
   const [images, setImages] = useState<GarmentImage[]>(initial);
@@ -367,7 +372,9 @@ export function GarmentImagePanel({
 
   /* Whether the prompt will carry an attribute block, which changes the token
      count and therefore the quote. Any garment with a chosen value puts one in. */
-  const anyChosen = items.some((i) => (i.chosen ?? []).length > 0) || needProposal > 0;
+  const anyChosen = items.some((i) => (i.chosen ?? []).length > 0)
+    || items.some((i) => (i.specified ?? []).length > 0)
+    || needProposal > 0;
 
   const wholeImage = images.find((i) => i.scope === 'costume') ?? null;
   const garmentImages = images.filter((i) => i.scope !== 'costume');
@@ -615,7 +622,18 @@ export function GarmentImagePanel({
                   fit: proposalFit,
                   // Only THIS garment is proposed for on a per-garment request.
                   proposing: entry.chosen === null || entry.chosen === undefined ? 1 : 0,
+                  /*
+                   * A BLOCK APPEARS IF EITHER SET IS NON-EMPTY.
+                   *
+                   * A first version read `chosen` alone, and missed the garment
+                   * whose SCRIPT specifies a colour while its chosen value is
+                   * `[]` — the state written when the model declines that one
+                   * garment inside a productive batch. That prompt carries a
+                   * block and was quoted at the no-block figure: the same
+                   * 21%-low shape this whole rewrite exists to end, smaller.
+                   */
                   hasBlock: (entry.chosen ?? []).length > 0
+                    || (entry.specified ?? []).length > 0
                     || entry.chosen === null || entry.chosen === undefined,
                 }}
                 busy={busy === entry.item}

@@ -25,6 +25,7 @@ import { withOrgContext } from '../src/org-context.js';
 import { proposeChoices } from '../src/images/choose.js';
 import { choicesFor, storeEdited, storeProposed } from '../src/images/choices-store.js';
 import { seedVocabulary, vocabularyWords, addTerm, VocabularyRejected } from '../src/images/vocabulary.js';
+import { PaletteRejected, writePalette } from '../src/images/palette.js';
 import { promptFor } from '../src/images/garment-image.js';
 import { wholeCostumePromptFor } from '../src/images/costume-image.js';
 import { attributeBlock, attributeBlockFor } from '../src/images/attribute-block.js';
@@ -328,6 +329,163 @@ describe('2b · nothing UNDECLARED reaches a prompt', () => {
 
     // AND THE CHOSEN WORD REALLY IS THERE, or the scan proved nothing.
     expect(promptFor(PLAIN_A, chosen)).toContain('oxblood');
+  });
+});
+
+describe('4 · the proposal is constrained to the palette', () => {
+  /*
+   * ── §11 STEP 4, WHICH HAD NO TEST AT ALL ──
+   *
+   * A review found the entire palette branch of `proposeChoices` uncovered:
+   * no test passed `projectId`, so nothing asserted the enum narrows and
+   * nothing asserted an off-palette colour cannot be stored. The code was
+   * written, reviewed and shipped without ever running.
+   */
+  const PROJECT_PALETTE = ['blue', 'navy'];
+
+  it('narrows the colour enum to the palette, and refuses everything else', async () => {
+    const [proj] = await owner<{ id: string }[]>`
+      select id::text from projects where org_id = ${ORG} limit 1`;
+    const projectId = proj?.id ?? '';
+
+    await inOrg((tx) => writePalette(tx, {
+      orgId: ORG, projectId, createdBy: userId, name: 'Blues',
+      colours: PROJECT_PALETTE.map((word) => ({ word, reason: 'the precinct' })),
+    }));
+
+    /*
+     * The fake asks for `cream` — in the full vocabulary, NOT in the palette.
+     * Under the palette it must be rejected exactly as an invented word is,
+     * because the palette IS the vocabulary for colour while one exists.
+     */
+    const offPalette = {
+      colour: 'cream', material: 'wool', pattern: '', era: '', condition: '', fit: '',
+    };
+    setFakeJsonPlan({ draws: [{ chosen: [offPalette] }, { chosen: [offPalette] }, { chosen: [offPalette] }] });
+    const run = await inOrg((tx) => proposeChoices(tx, {
+      orgId: ORG, projectId, model: 'fake-1',
+      garments: [{ key: 'pal-a', item: 'a coat' }],
+    }));
+    expect(
+      run.outcomes[0]?.rejected,
+      'a colour outside the palette was accepted — the enum did not narrow',
+    ).toEqual(['colour:cream']);
+    expect(run.outcomes[0]?.chosen.map((c) => c.word), 'the material was in the vocabulary')
+      .toEqual(['wool']);
+
+    /* AND IT ACCEPTS A PALETTE COLOUR, or the test above passes on a broken enum. */
+    const onPalette = {
+      colour: 'navy', material: '', pattern: '', era: '', condition: '', fit: '',
+    };
+    setFakeJsonPlan({ draws: [{ chosen: [onPalette] }] });
+    const ok = await inOrg((tx) => proposeChoices(tx, {
+      orgId: ORG, projectId, model: 'fake-1',
+      garments: [{ key: 'pal-b', item: 'a hat' }],
+    }));
+    expect(ok.outcomes[0]?.chosen.map((c) => c.word)).toEqual(['navy']);
+    expect(ok.outcomes[0]?.rejected).toEqual([]);
+  });
+
+  it('refuses a palette colour the vocabulary does not hold', async () => {
+    /*
+     * The migration says `word` must exist in `attribute_vocabulary` and that
+     * the write path enforces it. There WAS no write path — the only insert in
+     * the tree was in a test — so the comment asserted a guard nobody had
+     * built. This is that guard, watched refusing.
+     */
+    const [proj] = await owner<{ id: string }[]>`
+      select id::text from projects where org_id = ${ORG} limit 1`;
+    await expect(inOrg((tx) => writePalette(tx, {
+      orgId: ORG, projectId: proj?.id ?? '', createdBy: userId, name: 'Bad',
+      colours: [{ word: 'chartreuse', reason: 'because' }],
+    }))).rejects.toBeInstanceOf(PaletteRejected);
+  });
+
+  it('refuses a palette colour with a blank reason', async () => {
+    const [proj] = await owner<{ id: string }[]>`
+      select id::text from projects where org_id = ${ORG} limit 1`;
+    await expect(inOrg((tx) => writePalette(tx, {
+      orgId: ORG, projectId: proj?.id ?? '', createdBy: userId, name: 'Bad',
+      colours: [{ word: 'blue', reason: '   ' }],
+    }))).rejects.toBeInstanceOf(PaletteRejected);
+  });
+
+  it('falls back to the FULL vocabulary when the project has no palette', async () => {
+    /*
+     * §11 step 6. The previous coverage omitted `projectId` entirely, which
+     * exercises a different branch — the production route ALWAYS passes it, so
+     * the branch that actually runs for a palette-less project (`paletteFor`
+     * returning null) was executed by no test.
+     */
+    const [other] = await owner<{ id: string }[]>`
+      insert into projects (org_id, title) values (${ORG}, 'No palette') returning id::text`;
+    const cream = {
+      colour: 'cream', material: '', pattern: '', era: '', condition: '', fit: '',
+    };
+    setFakeJsonPlan({ draws: [{ chosen: [cream] }] });
+    const run = await inOrg((tx) => proposeChoices(tx, {
+      orgId: ORG, projectId: other?.id ?? '', model: 'fake-1',
+      garments: [{ key: 'nopal', item: 'a coat' }],
+    }));
+    expect(
+      run.outcomes[0]?.chosen.map((c) => c.word),
+      'a project with no palette must propose from the full vocabulary, not an empty enum',
+    ).toEqual(['cream']);
+  });
+});
+
+describe('5 · a labelled non-garment is never asked about', () => {
+  /*
+   * ── THE CATEGORY FILTER, WHICH HAD NO TEST ──
+   *
+   * A whole-costume plate recorded a cigarette as `gray twill` — the tool
+   * asserting a fabricated material fact about an object that is not cloth,
+   * with the renderer's good judgement hiding it. The fix reads the label the
+   * extraction already wrote, and a review found it entirely unverified.
+   */
+  it('costs nothing, records a row, and stores no attribute', async () => {
+    setFakeJsonPlan({
+      draws: [{ chosen: [{ colour: 'cream', material: '', pattern: '', era: '', condition: '', fit: '' }] }],
+    });
+    const run = await inOrg((tx) => proposeChoices(tx, {
+      orgId: ORG, model: 'fake-1',
+      garments: [
+        { key: 'lab-a', item: 'cigarette', note: 'prop' },
+        { key: 'lab-b', item: 'a coat', note: null },
+      ],
+    }));
+    const labelled = run.outcomes.find((o) => o.key === 'lab-a');
+    expect(labelled?.categoryLabelled, 'the label the extraction wrote was ignored').toBe(true);
+    expect(labelled?.chosen, 'a prop was given an attribute').toEqual([]);
+    // Only the real garment was asked about, so the prop cost nothing.
+    expect(run.outcomes.find((o) => o.key === 'lab-b')?.chosen.map((c) => c.word)).toEqual(['cream']);
+
+    const stored = await inOrg((tx) => storeProposed(tx, {
+      orgId: ORG, scriptId: SCRIPT, costumeKey: 'c:e2e:labelled', outcomes: run.outcomes,
+    }));
+    expect(stored.labelled).toBe(1);
+    const back = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: 'c:e2e:labelled' }));
+    expect(back.get('lab-a')?.state).toBe('not_applicable');
+    expect(back.get('lab-a')?.chosen, 'a labelled entry stored a value').toBeNull();
+    expect(back.get('lab-a')?.reason).toContain('not clothing');
+  });
+
+  it('does NOT skip an entry whose note is not a category', async () => {
+    /*
+     * The list is matched against the WHOLE note and is deliberately short, so
+     * it under-catches. A glove noted `fingerless or full` is still a glove and
+     * still needs a colour — over-catching would put it back in the hands of
+     * the renderer, which is the problem being solved.
+     */
+    setFakeJsonPlan({
+      draws: [{ chosen: [{ colour: 'cream', material: '', pattern: '', era: '', condition: '', fit: '' }] }],
+    });
+    const run = await inOrg((tx) => proposeChoices(tx, {
+      orgId: ORG, model: 'fake-1',
+      garments: [{ key: 'glove', item: 'gloves', note: 'fingerless or full' }],
+    }));
+    expect(run.outcomes[0]?.categoryLabelled).toBeFalsy();
+    expect(run.outcomes[0]?.chosen.map((c) => c.word)).toEqual(['cream']);
   });
 });
 

@@ -394,6 +394,19 @@ same failure as a count that reads as complete.
 - §7 the proposer narrows its colour enum to the palette when one exists, and
   falls back to the full vocabulary when none does.
 
+**Known and NOT closed — the one the review named that this unit did not fix**
+
+`estimateImageUsd` has no caller. The quote a user actually sees is
+re-implemented in the browser (`GarmentImages.tsx`), so the ten tests on the
+server function test a function the product does not call. The two copies agree
+today and can drift silently, which is the shape this codebase forbids
+everywhere else.
+
+The fix is to serve the quote rather than the coefficients, or to move the
+arithmetic into a shared package. Neither is large; both change a response
+shape, and doing it inside a palette commit would bury it. **Named here so the
+next unit starts with it.**
+
 **Not built, and each is self-contained enough to land on its own**
 
 - **§6 upload → extract → name.** k-means, CIELAB matching and the XKCD
