@@ -1271,6 +1271,65 @@ describe('garment_choices: a decision, and who made it', () => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * 0037 — the production's colours, and why each one is there
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('palette_colours: a colour, and the reason it is in the palette', () => {
+  let paletteId = '';
+  let p = 0;
+
+  const colour = (over: Record<string, unknown> = {}) => () => {
+    p += 1;
+    return sql`insert into palette_colours ${sql({
+      org_id: ORG, palette_id: paletteId, word: `word${p}`, hex: '#112233',
+      role: 'key', reason: 'because the precinct is blue', sort: p,
+      ...over,
+    } as never)}`;
+  };
+
+  beforeAll(async () => {
+    const [row] = await sql<{ id: string }[]>`
+      insert into palettes (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Test palette', ${userId}::uuid)
+      returning id::text`;
+    paletteId = row?.id ?? '';
+  });
+
+  it('accepts a well-formed colour', async () => {
+    await expect(colour()()).resolves.toBeDefined();
+  });
+
+  it('accepts a colour with no hex — a script-derived palette has no swatches', async () => {
+    // The hex is display only. A palette proposed from the script's own
+    // colours has words with nothing behind them, and that is complete.
+    await expect(colour({ hex: null })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a blank reason, which NOT NULL alone would have allowed', async () => {
+    /*
+     * The load-bearing constraint. The craft holds that WHY a colour was chosen
+     * carries more than which, and `''` is how a required field becomes
+     * optional in practice — the same shape as a CHECK satisfied by UNKNOWN,
+     * arriving through a different door.
+     */
+    await expectCheckViolation('palette_colours_reason_not_blank', colour({ reason: '   ' }));
+  });
+
+  it('rejects a role outside key|neutral', async () => {
+    await expectCheckViolation('palette_colours_role_valid', colour({ role: 'accent' }));
+  });
+
+  it('rejects a word that could never be matched', async () => {
+    // A palette colour IS a vocabulary word, so it must be matchable as one.
+    await expectCheckViolation('palette_colours_word_shape', colour({ word: 'Oxblood Red' }));
+  });
+
+  it('rejects a malformed hex', async () => {
+    await expectCheckViolation('palette_colours_hex_shape', colour({ hex: 'blue' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
  * The coupling that holds the rest up
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -1480,6 +1539,23 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'garment_choices_chosen_is_array',
       'garment_choices_reason_matches_state',
       'garment_choices_valueless_states_have_no_value',
+      /*
+       * 0037, all four audited.
+       *
+       * `..._role_valid` and `..._word_shape` — both columns are NOT NULL, so
+       *   `IN (...)` and the regex are never UNKNOWN.
+       * `..._reason_not_blank` — `reason` is NOT NULL, so `length(btrim(...))`
+       *   is never NULL. This one exists BECAUSE NOT NULL is not enough: it is
+       *   satisfied by `''`, which is how a required field silently becomes
+       *   optional.
+       * `..._hex_shape` — `hex` IS nullable, and a regex against NULL yields
+       *   UNKNOWN, which SATISFIES a CHECK. The NULL is tolerated explicitly on
+       *   the left of the OR rather than left to short-circuit.
+       */
+      'palette_colours_role_valid',
+      'palette_colours_word_shape',
+      'palette_colours_reason_not_blank',
+      'palette_colours_hex_shape',
       'garment_choices_repairs_in_range',
       'element_categories_key_shape',
       'element_categories_sort_positive',

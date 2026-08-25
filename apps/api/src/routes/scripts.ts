@@ -811,6 +811,9 @@ export function registerScripts(
       await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
       proposal = await proposeChoices(tx, {
         orgId: membership.orgId,
+        // The project, so the proposer can narrow its colour enum to the
+        // palette when one exists. Undefined would silently mean "no palette".
+        projectId: script.project_id,
         model: getProvider(defaultProviderName()).modelFor({ promptVersion: PROMPT_VERSION }),
         garments: wantChoice,
       });

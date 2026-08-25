@@ -50,9 +50,9 @@ const SUITES: { dir: string; expected: number }[] = [
   // +9: test/normalise-item.test.ts
   { dir: 'packages/llm', expected: 166 },
   // +8: scope/provenance/length constraints  +3: garment_count constraints
-  { dir: 'packages/db', expected: 213 },
+  { dir: 'packages/db', expected: 219 },
   // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +14: prompt-invents-nothing  +3: edited prompt  +2: mixed-scope ceiling  +6: image-estimate
-  { dir: 'apps/api', expected: 324 },
+  { dir: 'apps/api', expected: 332 },
 ];
 
 const ESC = String.fromCharCode(27);

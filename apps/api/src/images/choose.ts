@@ -36,8 +36,9 @@ import { completeJson } from '@costume/llm';
 import type { OrgTx } from '../org-context.js';
 import { specifiedAttributes, ATTRIBUTE_KINDS, type AttributeKind, type SpecifiedAttribute } from './attributes.js';
 import { vocabularyFor } from './vocabulary.js';
+import { paletteFor } from './palette.js';
 
-export const CHOOSE_PROMPT_VERSION = 'choose-v1';
+export const CHOOSE_PROMPT_VERSION = 'choose-v2';
 
 /** What the proposer is asked about. */
 export interface ChoosableGarment {
@@ -340,7 +341,11 @@ async function askOnce(
  */
 export async function proposeChoices(
   tx: OrgTx,
-  input: { orgId: string; model: string; garments: readonly ChoosableGarment[] },
+  input: {
+    orgId: string; model: string; garments: readonly ChoosableGarment[];
+    /** When given, the palette's colours replace the vocabulary's for `colour`. */
+    projectId?: string | undefined;
+  },
 ): Promise<ChoiceRun> {
   const empty: ChoiceRun = {
     outcomes: [], inputTokens: 0, outputTokens: 0, costUsd: 0,
@@ -365,7 +370,29 @@ export async function proposeChoices(
     return { ...empty, outcomes: skipped };
   }
 
-  const vocabulary = await vocabularyFor(tx, input.orgId);
+  const fullVocabulary = await vocabularyFor(tx, input.orgId);
+
+  /*
+   * ── THE PALETTE NARROWS THE COLOUR ENUM, AND NOTHING ELSE ──
+   *
+   * Six words instead of sixty-one. That is small enough for an invalid colour
+   * to be a token the decoder cannot emit rather than something we validate and
+   * repair — the repair path stops being the mechanism and becomes the fallback
+   * for a provider that does not constrain decoding.
+   *
+   * THE REPAIR PATH STAYS ANYWAY. It is measured and tested, and the provider
+   * is not ours. Deleting a guard because today's provider makes it unnecessary
+   * is how a guard comes to be missing on the day the provider changes.
+   *
+   * NO PALETTE MEANS THE FULL VOCABULARY, not an empty enum. A project without
+   * a palette proposes exactly as it did before this existed.
+   */
+  const palette = input.projectId === undefined
+    ? null
+    : await paletteFor(tx, { projectId: input.projectId });
+  const vocabulary = palette === null || palette.colours.length === 0
+    ? fullVocabulary
+    : { ...fullVocabulary, colour: palette.colours.map((c) => c.word) };
   const permitted = permittedSets(vocabulary);
 
   let inputTokens = 0;

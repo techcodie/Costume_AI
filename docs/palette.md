@@ -1,6 +1,11 @@
 # The palette — a spec, not an implementation
 
-**Status: proposal. No code exists. Read this before any is written.**
+**Status: PARTLY BUILT. §2, §3, §4, §5 and §7 are implemented. §6 (upload and
+extraction) and §8 (the editor) are NOT — see §12.**
+
+§7.1 has been measured and the hypothesis it carried is dead. Read it before
+anything else in here: it invalidates two figures previously reported as
+findings, and it names a behaviour that matters more than the palette does.
 
 ---
 
@@ -211,28 +216,67 @@ constrained decoding.
 is not ours. Deleting a guard because the current provider makes it unnecessary
 is how a guard is missing on the day the provider changes.
 
-### 7.1 · Whether this helps the whole-batch declines — a HYPOTHESIS, not a claim
+### 7.1 · Whether this helps the whole-batch declines — MEASURED. It does not.
 
-One run in ten came back empty for all twelve of its garments. The other nine
-were productive. I do not know why, and I want to be explicit that the
-following is a hypothesis to test rather than a reason to build:
+**Run before crediting the palette with anything, as this section required.
+The answer is that the hypothesis was not merely wrong — the question was
+badly posed, because the baseline is not what one sample suggested.**
 
-**It might help.** "Choose a colour for this shirt" against 61 options is a
-harder question than against six, and a harder question is one a model is more
-likely to decline wholesale. A palette also gives the answer a justification —
-*this production's colours are these* — which the current prompt cannot offer.
+Ten costumes, same hash-ranked sample as the without-palette run, palette of
+six script-derived colours plus a neutral. $0.001379:
 
-**It might not.** The decline may be a property of the batch (twelve garments
-at once), of the particular garment names in it, or of sampling variance we
-have one observation of. Nothing in the current data distinguishes those.
+```
+EMPTY BATCHES: 5 of 10        (without a palette, one earlier sample: 1 of 10)
+garments asked 100, got a colour 50 (50%)
+```
 
-**The test is cheap and should run before the palette is credited with it:**
-re-run the same ten costumes against a palette-constrained enum and compare
-the decline count. Ten calls, roughly $0.0015. If the empty-batch count does
-not move, the palette is still worth building for coherence and this paragraph
-comes out.
+Read alone that looks like the palette making things worse. It is not, and the
+acceptance costume shows why. Five trials with the palette and five without, on
+one sixteen-garment costume, $0.001351:
 
----
+```
+trial 1 PALETTE  empty=true   coloured= 0/15
+trial 2 PALETTE  empty=true   coloured= 0/15
+trial 3 PALETTE  empty=true   coloured= 0/15
+trial 4 PALETTE  empty=true   coloured= 0/15
+trial 5 PALETTE  empty=true   coloured= 0/15
+trial 6 NO-PAL   empty=false  coloured=15/15   black:8 blue:2 gold:2 navy:1 white:1 brown:1
+trial 7 NO-PAL   empty=true   coloured= 0/15
+trial 8 NO-PAL   empty=true   coloured= 0/15
+trial 9 NO-PAL   empty=true   coloured= 0/15
+trial 10 NO-PAL  empty=true   coloured= 0/15
+```
+
+**Without any palette, the same costume declined four times out of five.** The
+whole-batch decline is far more common than the first sample showed, it is
+**bimodal** — a call produces everything or nothing, never a partial — and its
+rate varies enough between costumes that a ten-costume sample cannot pin it.
+
+So: **inconclusive at this n, and the palette is not credited with anything.**
+1-of-10 against 5-of-10 is not distinguishable when the underlying process
+swings 0-of-5 to 1-of-5 on one costume with no change at all.
+
+**Two things this invalidates that were previously reported as findings:**
+
+- The "50% colour coverage" figure is an average over a bimodal process. It is
+  not "half the garments got a colour"; it is "about half the CALLS produced
+  everything". Those need different fixes.
+- The eight-blacks-of-sixteen observation was one draw of a mostly-empty
+  process. It is still a real observation of what a productive call produces —
+  and it is a much weaker basis for the coherence argument than one sample
+  made it look.
+
+**The coherence argument for the palette stands on its own** and does not need
+this: a coat decided alone can be `burgundy` while the scarf that should match
+it is `crimson`, and no amount of per-garment consistency fixes that.
+
+**What should be measured next, and it is not the palette.** The whole-batch
+decline is now the largest unexplained behaviour in the feature, and it is
+worth more than any palette tuning. Candidate causes, none tested: batch size
+(twelve to sixteen garments in one call), the garment names themselves, and
+sampling variance at `reasoning_effort: minimal`. A cheap first cut is one
+garment per call on the same costume — if the decline vanishes, it is the
+batch.
 
 ## 8 · The chosen-value editor
 
@@ -329,3 +373,38 @@ the plate needs a different treatment — not the palette loosened.
    no network, and the assertion is byte equality on the extracted set.
 6. **Nothing regresses without a palette.** A project with no palette proposes
    exactly as it does today, from the full vocabulary.
+
+---
+
+## 12 · What is built, and what is not
+
+Written down because a spec that reads as done when half of it is not is the
+same failure as a count that reads as complete.
+
+**Built**
+
+- §2 the object — `palettes` and `palette_colours`, migration 0037, with
+  `reason` NOT NULL and not blank, RLS on both.
+- §2.1 `paletteFor(projectId, character?)` accepts and ignores the character
+  argument, so assignments are additive.
+- §3 the rule, and its deliberate break, in
+  `apps/api/test/palette-never-overrides-specified.test.ts`.
+- §4 `conflictsWithPalette`.
+- §5 `defaultPaletteFrom`, with an alphabetical tiebreak so two reads agree.
+- §7 the proposer narrows its colour enum to the palette when one exists, and
+  falls back to the full vocabulary when none does.
+
+**Not built, and each is self-contained enough to land on its own**
+
+- **§6 upload → extract → name.** k-means, CIELAB matching and the XKCD
+  intermediate list are a substantial piece of work with no dependency on
+  anything above; a palette can be created from §5's default without it.
+- **§8 the chosen-value editor.** Still the largest gap in the whole feature —
+  the route exists and no control calls it. The palette makes it a
+  six-swatch control rather than a 236-word combobox, which is why it waited,
+  and it is now unblocked.
+- **§11 steps 5 (extraction determinism) and the upload half of 1**, because
+  they test §6.
+
+**Not built on purpose:** per-character palettes (§2.1), style conditioning
+(§9).
