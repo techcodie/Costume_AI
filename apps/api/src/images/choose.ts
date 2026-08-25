@@ -44,6 +44,52 @@ export interface ChoosableGarment {
   /** The aggregation key — the identity a choice is stored against. */
   key: string;
   item: string;
+  /** The extraction's own parenthetical, moved out of the name. May be absent. */
+  note?: string | null | undefined;
+}
+
+/**
+ * NOTES THE EXTRACTION USES TO SAY "THIS IS NOT CLOTHING".
+ *
+ * ── WHY A WORD LIST AND NOT A CLASSIFIER ──
+ *
+ * A whole-costume plate recorded a cigarette as `gray twill` and a gun as
+ * `black polyester` — the tool asserting a fabricated material fact about an
+ * object that is not cloth. The renderer's good judgement hid it: it drew a
+ * white cigarette and a black gun, so the picture looked right while the
+ * record was wrong.
+ *
+ * Deciding what counts as wardrobe is a breakdown convention with
+ * production-specific boundaries — a mask worn versus carried, a watch,
+ * jewellery — and this codebase does not guess at those. So nothing here
+ * classifies. It READS A LABEL THE EXTRACTION ALREADY WROTE: `cigarette
+ * (prop)` became item `cigarette` with note `prop`, and the note is the whole
+ * signal.
+ *
+ * ── IT UNDER-CATCHES ON PURPOSE ──
+ *
+ * The list is matched against the WHOLE note, not searched within it, and it
+ * is deliberately short. An unlabelled prop still gets proposed for, which is
+ * exactly where the product is today — so the change can only remove wrong
+ * records, never add one.
+ *
+ * Measured on 1045 stored entries: 64 carry a note, 11 match this list. In the
+ * scored plate, `cigarette` was labelled and `gun`, `radio`, `police badge`
+ * and `holster` were not — so this catches one of that costume's four
+ * non-garments. The other three are the extraction's silence, not this list's.
+ */
+const CATEGORY_NOTES = new Set([
+  'prop', 'props', 'prop, not worn', 'not a garment', 'not clothing',
+  'gun', 'weapon', 'makeup', 'jewellery', 'jewelry', 'food', 'drink',
+]);
+
+/**
+ * True when the extraction labelled this entry as something other than
+ * clothing. Such an entry is proposed nothing.
+ */
+export function isCategoryLabelled(note: string | null | undefined): boolean {
+  if (note === null || note === undefined) return false;
+  return CATEGORY_NOTES.has(note.trim().toLowerCase());
 }
 
 export const CHOOSE_SYSTEM_PROMPT = `
@@ -180,6 +226,8 @@ export interface GarmentChoiceOutcome {
    * completely wrong prompt behind a perfect-looking hit rate.
    */
   emptyBatch?: boolean;
+  /** The extraction labelled this as not clothing, so it was never asked. */
+  categoryLabelled?: boolean;
 }
 
 export interface ChoiceRun {
@@ -300,6 +348,23 @@ export async function proposeChoices(
   };
   if (input.garments.length === 0) return empty;
 
+  /*
+   * A LABELLED NON-GARMENT IS NOT ASKED ABOUT AT ALL.
+   *
+   * Filtered before the call rather than dropped after it, so the entry costs
+   * nothing and cannot come back with a material. It is returned in the
+   * outcomes with an empty choice, so the caller still writes a row and the
+   * garment does not silently look un-proposed.
+   */
+  const askable = input.garments.filter((g) => !isCategoryLabelled(g.note));
+  const skipped = input.garments.filter((g) => isCategoryLabelled(g.note)).map((g) => ({
+    key: g.key, item: g.item, chosen: [] as SpecifiedAttribute[],
+    rejected: [] as string[], repairs: 0, categoryLabelled: true,
+  }));
+  if (askable.length === 0) {
+    return { ...empty, outcomes: skipped };
+  }
+
   const vocabulary = await vocabularyFor(tx, input.orgId);
   const permitted = permittedSets(vocabulary);
 
@@ -317,7 +382,7 @@ export async function proposeChoices(
    * whichever one failed beside it.
    */
   const outcomes = new Map<string, GarmentChoiceOutcome>();
-  let pending: ChoosableGarment[] = [...input.garments];
+  let pending: ChoosableGarment[] = [...askable];
   let note = '';
 
   for (let round = 0; round <= MAX_REPAIRS && pending.length > 0; round += 1) {
@@ -374,7 +439,7 @@ export async function proposeChoices(
     }
   }
 
-  const final = [...input.garments].map((g) => outcomes.get(g.key) ?? {
+  const final = [...askable].map((g) => outcomes.get(g.key) ?? {
     key: g.key, item: g.item, chosen: [], rejected: [], repairs: 0,
   });
 
@@ -392,7 +457,13 @@ export async function proposeChoices(
    */
   const emptyBatch = final.every((o) => o.chosen.length === 0 && o.rejected.length === 0);
   return {
-    outcomes: final.map((o) => (emptyBatch ? { ...o, emptyBatch: true } : o)),
+    // The skipped entries are NOT part of the empty-batch judgement: they were
+    // never asked, so counting them would make every all-prop call look like a
+    // model that declined.
+    outcomes: [
+      ...final.map((o) => (emptyBatch ? { ...o, emptyBatch: true } : o)),
+      ...skipped,
+    ],
     inputTokens, outputTokens, costUsd, calls, providerError: null,
     emptyBatch,
   };

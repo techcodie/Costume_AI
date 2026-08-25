@@ -65,13 +65,18 @@ export async function storeProposed(
     outcomes: readonly {
       key: string; item: string; chosen: SpecifiedAttribute[];
       rejected: string[]; repairs: number; emptyBatch?: boolean;
+      categoryLabelled?: boolean;
     }[];
   },
-): Promise<{ written: number; keptEdited: number; rejected: number; emptyBatch: number }> {
+): Promise<{
+  written: number; keptEdited: number; rejected: number;
+  emptyBatch: number; labelled: number;
+}> {
   let written = 0;
   let keptEdited = 0;
   let rejected = 0;
   let emptyBatch = 0;
+  let labelled = 0;
   for (const outcome of input.outcomes) {
     /*
      * A REJECTED PROPOSAL IS A ROW, NOT AN ABSENCE.
@@ -92,11 +97,24 @@ export async function storeProposed(
      * recorded as its own state and can be counted later.
      */
     const isEmptyBatch = outcome.emptyBatch === true && !isRejected;
+    /*
+     * `not_applicable` REUSED, not a fifth state. The spec's fourth state is
+     * "this entry cannot hold an attribute", and a cigarette the extraction
+     * labelled `prop` is exactly that — the classifier is still out of scope,
+     * but a label the extraction wrote is not a classification we made.
+     */
+    const isLabelled = outcome.categoryLabelled === true;
     if (isRejected) rejected += 1;
     if (isEmptyBatch) emptyBatch += 1;
-    const state = isRejected ? 'proposal_rejected'
+    if (isLabelled) labelled += 1;
+    const state = isLabelled ? 'not_applicable'
+      : isRejected ? 'proposal_rejected'
       : isEmptyBatch ? 'proposal_empty' : 'chosen';
-    const reason = isRejected
+    const reason = isLabelled
+      ? 'the extraction labelled this as not clothing, so no attribute was '
+        + 'proposed. Nothing here classified it — the label is the script '
+        + "breakdown's own."
+      : isRejected
       ? `the model asked for ${outcome.rejected.join(', ')}, which this `
         + `production's vocabulary does not hold. Add the term, or choose by hand.`
       : isEmptyBatch
@@ -110,8 +128,9 @@ export async function storeProposed(
      * Discarding `wool` because its neighbour failed would be a new silent
      * partial inside the mechanism built to end silent partials.
      */
-    const chosen = isEmptyBatch ? null : tx.json(outcome.chosen as never);
-    const source = isEmptyBatch ? null : 'proposed';
+    const valueless = isEmptyBatch || isLabelled;
+    const chosen = valueless ? null : tx.json(outcome.chosen as never);
+    const source = valueless ? null : 'proposed';
 
     /*
      * `WHERE chosen_source IS DISTINCT FROM 'user_edited'` on the DO UPDATE,
@@ -137,7 +156,7 @@ export async function storeProposed(
       returning id`;
     if (rows.length > 0) written += 1; else keptEdited += 1;
   }
-  return { written, keptEdited, rejected, emptyBatch };
+  return { written, keptEdited, rejected, emptyBatch, labelled };
 }
 
 /**

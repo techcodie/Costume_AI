@@ -41,7 +41,7 @@ import { proposeChoices } from '../images/choose.js';
 import { choicesFor, storeEdited, storeProposed } from '../images/choices-store.js';
 import { ATTRIBUTE_KINDS, type SpecifiedAttribute } from '../images/attributes.js';
 import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
-import { IMAGE_COST_FIT, PROPOSAL_COST_FIT } from '../images/estimate.js';
+import { IMAGE_PRICE, PROPOSAL_COST_FIT, TOKEN_MODEL } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -674,7 +674,7 @@ export function registerScripts(
      * extracted — the model-invents-an-entity failure arriving through a
      * different door, this time with a card attached.
      */
-    const [look] = await tx<{ items: { item: string; layer?: string }[] }[]>`
+    const [look] = await tx<{ items: { item: string; layer?: string; note?: string | null }[] }[]>`
       select items from costume_looks
       where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey}
         and is_current
@@ -799,7 +799,9 @@ export function registerScripts(
     const existingChoices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
     const wantChoice = garments
       .filter((g) => scope === 'costume' || g.item === body.item)
-      .map((g) => ({ key: aggregationKey(g.item), item: g.item }))
+      // The note travels with the garment: the proposer reads the extraction's
+      // own label and asks nothing about an entry marked as not clothing.
+      .map((g) => ({ key: aggregationKey(g.item), item: g.item, note: g.note }))
       .filter((g) => !existingChoices.has(g.key));
 
     let proposal: Awaited<ReturnType<typeof proposeChoices>> | null = null;
@@ -1247,7 +1249,16 @@ export function registerScripts(
        * for the numbers, and the residual travels with them so a screen can
        * show a band instead of a point.
        */
-      costFit: IMAGE_COST_FIT,
+      /*
+       * THE PRICE AND THE TOKEN MODEL, SEPARATELY.
+       *
+       * The price is exact — zero residual over fourteen images. What is
+       * estimated is how many input tokens the prompt will carry, and the
+       * conditions that estimate rests on travel with it so a screen can
+       * qualify a quote rather than state one confidently.
+       */
+      imagePrice: IMAGE_PRICE,
+      tokenModel: TOKEN_MODEL,
       /*
        * AND WHAT PROPOSING COSTS, because the generate button now spends on
        * two things. A quote naming one of them is a figure a user budgets

@@ -92,26 +92,53 @@ export const PROMPT_MAX = 4000;
  * analysis already took its figure from the server; images were the last place
  * quoting a literal.
  */
-export interface CostFit {
-  baseUsd: number; perGarmentUsd: number; worstResidual: number; observations: number;
+/**
+ * The server's price table and token model. See apps/api/src/images/estimate.ts.
+ *
+ * TWO OBJECTS, NOT ONE, because they carry different kinds of claim. The price
+ * is exact — zero residual over fourteen images. The token count is an
+ * estimate, and it carries the conditions it was measured under so a quote can
+ * say when it is standing on one observation instead of nine.
+ */
+export interface ImagePrice {
+  inputUsdPerToken: number; outputUsdPerToken: number; outputTokens: number;
+}
+export interface TokenModel {
+  promptVersion: string;
+  plate: { base: number; perGarment: number; worstResidualTokens: number; observations: number };
+  garment: { base: number; observations: number };
+  block: { platePerGarment: number; garmentFlat: number; observations: number };
 }
 
 /**
  * A band, not a point: a single number with no error is how the last one was
  * believed.
  *
+ * `hasBlock` is REQUIRED. Defaulting it would let a screen quote the no-block
+ * figure for a block-carrying request without deciding to — which is exactly
+ * how the previous quote came to read 21% low with nothing saying so.
+ *
  * `proposing` is how many garments in this request have NO chosen attributes
- * yet. Generating proposes for those first, so the quote covers both steps —
- * a figure naming one of two spends is a figure a user budgets against and is
- * wrong.
+ * yet. Generating proposes for those first, so the quote covers both steps.
  */
 export function quote(
-  fit: CostFit | null,
-  garments: number,
-  proposal?: { fit: ProposalFit | null; proposing: number },
+  price: ImagePrice | null,
+  model: TokenModel | null,
+  input: { scope: 'garment' | 'costume'; garments: number; hasBlock: boolean },
+  proposal?: { fit: ProposalFit | null; proposing: number; hasBlock?: boolean },
 ): string {
-  if (fit === null) return 'cost UNKNOWN';
-  let usd = fit.baseUsd + fit.perGarmentUsd * Math.max(1, garments);
+  if (price === null || model === null) return 'cost UNKNOWN';
+  const n = Math.max(1, input.garments);
+  let tokens = input.scope === 'costume'
+    ? model.plate.base + model.plate.perGarment * n
+    : model.garment.base;
+  if (input.hasBlock) {
+    tokens += input.scope === 'costume' ? model.block.platePerGarment * n : model.block.garmentFlat;
+  }
+  const priceOf = (t: number) =>
+    price.outputTokens * price.outputUsdPerToken + Math.max(0, t) * price.inputUsdPerToken;
+
+  let usd = priceOf(tokens);
   const proposing = proposal?.proposing ?? 0;
   if (proposing > 0) {
     // UNKNOWN, not skipped: a proposal is about to be paid for, and quoting
@@ -119,9 +146,15 @@ export function quote(
     if (proposal?.fit == null) return 'cost UNKNOWN';
     usd += proposal.fit.perCallUsd + proposal.fit.perGarmentUsd * proposing;
   }
-  const lo = usd * (1 - fit.worstResidual);
-  const hi = usd * (1 + fit.worstResidual);
-  return `~$${lo.toFixed(4)}\u2013$${hi.toFixed(4)}`;
+  const slack = model.plate.worstResidualTokens + (input.hasBlock ? 0.25 * tokens : 0);
+  const lo = usd - (priceOf(tokens) - priceOf(tokens - slack));
+  const hi = usd + (priceOf(tokens + slack) - priceOf(tokens));
+  /*
+   * A THINLY-MEASURED QUOTE SAYS SO. The block rests on one observation, and a
+   * figure standing on one point should not read like one standing on nine.
+   */
+  const mark = input.hasBlock && model.block.observations < 3 ? ' (est.)' : '';
+  return `~$${lo.toFixed(4)}\u2013$${hi.toFixed(4)}${mark}`;
 }
 
 /**
@@ -136,7 +169,7 @@ export function quote(
 const RENDERER_CHOSE = 'Colour, fabric, fit, styling and every detail beyond that';
 
 export function GarmentImageCard({
-  image, item, onGenerate, busy, generatedPrompt, onOpenEditor, fit, proposal,
+  image, item, onGenerate, busy, generatedPrompt, onOpenEditor, price, model, proposal,
 }: {
   image: GarmentImage | null;
   item: string;
@@ -148,10 +181,12 @@ export function GarmentImageCard({
   generatedPrompt: string;
   /** Fired when the editor is opened, so the prompt can be fetched then. */
   onOpenEditor: () => void;
-  /** The server's cost fit. Null renders UNKNOWN rather than a literal. */
-  fit: CostFit | null;
-  /** What proposing costs, and whether this request will propose. */
-  proposal: { fit: ProposalFit | null; proposing: number };
+  /** The server's price table and token model. Null renders UNKNOWN. */
+  price: ImagePrice | null;
+  model: TokenModel | null;
+  /** What proposing costs, whether this request proposes, and whether the
+      prompt will carry an attribute block. */
+  proposal: { fit: ProposalFit | null; proposing: number; hasBlock: boolean };
 }): React.ReactElement {
   /*
    * `null` means "not editing" and is NOT the same as an empty string.
@@ -212,9 +247,9 @@ export function GarmentImageCard({
             disabled={busy || tooLong}
             onClick={() => onGenerate(edited ? (draft ?? undefined) : undefined)}
           >
-            {busy ? 'Generating…' : `Generate reference · ${quote(fit, 1, proposal)}${
-              proposal.proposing > 0 ? ' · proposes attributes first' : ''
-            }`}
+            {busy ? 'Generating…' : `Generate reference · ${quote(price, model, {
+              scope: 'garment', garments: 1, hasBlock: proposal.hasBlock,
+            }, proposal)}${proposal.proposing > 0 ? ' · proposes attributes first' : ''}`}
           </button>
         </>
       ) : (
@@ -290,23 +325,27 @@ export function GarmentImagePanel({
    */
   const [prompts, setPrompts] = useState<Record<string, string>>({});
   /** The server's cost fit. Null until read, and null renders UNKNOWN. */
-  const [fit, setFit] = useState<CostFit | null>(null);
+  const [price, setPrice] = useState<ImagePrice | null>(null);
+  const [model, setModel] = useState<TokenModel | null>(null);
   const [proposalFit, setProposalFit] = useState<ProposalFit | null>(null);
 
   useEffect(() => {
     let live = true;
     void fetch(`/api/scripts/${scriptId}/images`)
       .then((r) => (r.ok
-        ? r.json() as Promise<{ costFit?: CostFit; proposalFit?: ProposalFit }>
+        ? r.json() as Promise<{
+          imagePrice?: ImagePrice; tokenModel?: TokenModel; proposalFit?: ProposalFit;
+        }>
         : Promise.reject(new Error())))
       .then((b) => {
         if (!live) return;
-        if (b.costFit !== undefined) setFit(b.costFit);
+        if (b.imagePrice !== undefined) setPrice(b.imagePrice);
+        if (b.tokenModel !== undefined) setModel(b.tokenModel);
         if (b.proposalFit !== undefined) setProposalFit(b.proposalFit);
       })
       // A failed read leaves the quote UNKNOWN rather than falling back to a
       // literal, which is the thing being removed.
-      .catch(() => { if (live) setFit(null); });
+      .catch(() => { if (live) { setPrice(null); setModel(null); } });
     return () => { live = false; };
   }, [scriptId]);
 
@@ -325,6 +364,10 @@ export function GarmentImagePanel({
    * here"; `[]` is a designer having cleared it, which costs nothing to keep.
    */
   const needProposal = items.filter((i) => i.chosen === null || i.chosen === undefined).length;
+
+  /* Whether the prompt will carry an attribute block, which changes the token
+     count and therefore the quote. Any garment with a chosen value puts one in. */
+  const anyChosen = items.some((i) => (i.chosen ?? []).length > 0) || needProposal > 0;
 
   const wholeImage = images.find((i) => i.scope === 'costume') ?? null;
   const garmentImages = images.filter((i) => i.scope !== 'costume');
@@ -411,7 +454,8 @@ export function GarmentImagePanel({
       <div className="panel__eyebrow">GARMENT REFERENCES · GENERATED</div>
       <h2 className="panel__headline">One image per garment</h2>
       <p className="panel__detail">
-        Per garment rather than per costume. Each is about <b>{quote(fit, 1)}</b> at the tier we
+        Per garment rather than per costume. Each is about{' '}
+        <b>{quote(price, model, { scope: 'garment', garments: 1, hasBlock: false })}</b> at the tier we
         measured — low scored identically to medium on a flat garment and costs an eighth,
         so a whole feature is about $3 rather than $24. Ceilings stop a runaway at $1.50 a
         costume and $30 a script.
@@ -452,7 +496,9 @@ export function GarmentImagePanel({
                 no estimate.
               */
               : `Generate the whole costume · all ${items.length} garments · ${
-                quote(fit, items.length, { fit: proposalFit, proposing: needProposal })
+                quote(price, model, {
+                  scope: 'costume', garments: items.length, hasBlock: anyChosen,
+                }, { fit: proposalFit, proposing: needProposal, hasBlock: anyChosen })
               }`}
           </button>
         ) : (
@@ -569,10 +615,13 @@ export function GarmentImagePanel({
                   fit: proposalFit,
                   // Only THIS garment is proposed for on a per-garment request.
                   proposing: entry.chosen === null || entry.chosen === undefined ? 1 : 0,
+                  hasBlock: (entry.chosen ?? []).length > 0
+                    || entry.chosen === null || entry.chosen === undefined,
                 }}
                 busy={busy === entry.item}
                 generatedPrompt={prompts[entry.item] ?? ''}
-                fit={fit}
+                price={price}
+                model={model}
                 onOpenEditor={() => { void loadPrompt(entry.item); }}
                 onGenerate={(prompt) => { void generate(entry.item, prompt); }}
               />

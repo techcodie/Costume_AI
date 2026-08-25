@@ -52,7 +52,7 @@ const SUITES: { dir: string; expected: number }[] = [
   // +8: scope/provenance/length constraints  +3: garment_count constraints
   { dir: 'packages/db', expected: 213 },
   // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +14: prompt-invents-nothing  +3: edited prompt  +2: mixed-scope ceiling  +6: image-estimate
-  { dir: 'apps/api', expected: 320 },
+  { dir: 'apps/api', expected: 324 },
 ];
 
 const ESC = String.fromCharCode(27);

@@ -1,86 +1,150 @@
 /**
- * THE PRE-SPEND FIGURE IS FITTED, NOT WRITTEN DOWN.
+ * THE PRICE IS EXACT. THE TOKEN COUNT IS WHAT IS ESTIMATED.
  *
- * It was a hardcoded `~$0.006` on two buttons and in one sentence. A whole-
- * costume plate costs $0.0083, so all three read 26% to 30% LOW on exactly the
- * requests where a user budgets against them — and an estimate that reads low
- * is worse than none.
+ * ── WHAT THIS FILE USED TO ASSERT, AND WHY THAT CHANGED ──
  *
- * A hardcoded price is not an estimate. It is a number that happens to sit near
- * the truth until something changes, and nothing announces when it stops. This
- * one stopped when the whole-costume prompt began enumerating garments, and it
- * was found by measuring a spend rather than by anything failing.
+ * It asserted a regression — `0.008034 + 0.0000298 * garments`, worst residual
+ * 1.78% over eight plates — was within its own stated error. It was. Then the
+ * attribute block was added to the prompt and a sixteen-garment plate cost
+ * $0.01029 against a $0.00851 quote, 21% low, with nothing saying so.
+ *
+ * The fit was never wrong. It measured a system that then changed underneath
+ * it, exactly as the hardcoded `~$0.006` literal it replaced had done. Garment
+ * count was a PROXY for input tokens and the proxy held only while
+ * tokens-per-garment was constant.
+ *
+ * So the arithmetic is now the price table, and the estimate is a token count
+ * that carries the conditions it was measured under.
  */
 import { describe, expect, it } from 'vitest';
 
-import { estimateImageUsd, IMAGE_COST_FIT } from '../src/images/estimate.js';
+import {
+  estimateImageUsd, IMAGE_PRICE, priceFor, TOKEN_MODEL,
+} from '../src/images/estimate.js';
 
 /**
- * The eight plates the fit rests on: garments, and what they actually cost.
- * Generated 2026-08-24 at `low` quality, 93 garments for $0.0670 in total.
+ * EVERY IMAGE THIS DATABASE HAS PRODUCED: input tokens, and what it cost.
+ *
+ * Nine plates and three garment images WITHOUT an attribute block, one of each
+ * WITH. Read out of `costume_images` on 2026-08-25.
  */
-const OBSERVED: [number, number][] = [
-  [2, 0.008090], [7, 0.008255], [10, 0.008290], [11, 0.008345],
-  [12, 0.008390], [14, 0.008420], [16, 0.008665], [21, 0.008590],
+const OBSERVED: { inputTokens: number; usd: number }[] = [
+  { inputTokens: 442, usd: 0.008090 },
+  { inputTokens: 475, usd: 0.008255 },
+  { inputTokens: 482, usd: 0.008290 },
+  { inputTokens: 493, usd: 0.008345 },
+  { inputTokens: 502, usd: 0.008390 },
+  { inputTokens: 508, usd: 0.008420 },
+  { inputTokens: 521, usd: 0.008485 },
+  { inputTokens: 542, usd: 0.008590 },
+  { inputTokens: 557, usd: 0.008665 },
+  { inputTokens: 882, usd: 0.010290 },
+  { inputTokens: 104, usd: 0.006400 },
+  { inputTokens: 105, usd: 0.006405 },
+  { inputTokens: 176, usd: 0.006760 },
 ];
 
-describe('the image cost estimate', () => {
-  it('is within its own stated residual on every point it was fitted to', () => {
+describe('the price model', () => {
+  it('reproduces EVERY observation exactly, both scopes and both block states', () => {
     /*
-     * The assertion that makes the residual a CLAIM rather than a comment. If
-     * the coefficients are ever edited without refitting, this fails.
+     * Not "within a residual" — exactly. This is the price table, so a
+     * mismatch means the rate changed or the output size did, and either is a
+     * thing to know rather than a tolerance to widen.
      */
-    for (const [garments, actual] of OBSERVED) {
-      const { usd } = estimateImageUsd(garments);
-      const error = Math.abs(usd - actual) / actual;
+    for (const o of OBSERVED) {
       expect(
-        error,
-        `${garments} garments: fitted $${usd.toFixed(6)} against $${actual.toFixed(6)} `
-        + `= ${(100 * error).toFixed(2)}%, worse than the stated `
-        + `${(100 * IMAGE_COST_FIT.worstResidual).toFixed(2)}%`,
-      ).toBeLessThanOrEqual(IMAGE_COST_FIT.worstResidual);
+        priceFor(o.inputTokens),
+        `${o.inputTokens} input tokens: model $${priceFor(o.inputTokens).toFixed(6)} `
+        + `against $${o.usd.toFixed(6)}`,
+      ).toBeCloseTo(o.usd, 9);
     }
   });
 
-  it('rises with the garment count, because the prompt enumerates them', () => {
-    // The whole reason a flat number was wrong.
-    expect(estimateImageUsd(21).usd).toBeGreaterThan(estimateImageUsd(2).usd);
+  it('spans the range the block changed, so the old proxy would fail here', () => {
+    // The non-vacuity guard. 104 to 882 input tokens is the range over which
+    // garment count stopped predicting cost.
+    const tokens = OBSERVED.map((o) => o.inputTokens);
+    expect(Math.min(...tokens)).toBeLessThan(150);
+    expect(Math.max(...tokens)).toBeGreaterThan(800);
   });
 
-  it('quotes a BAND, not a point', () => {
-    const e = estimateImageUsd(12);
-    expect(e.lowUsd).toBeLessThan(e.usd);
-    expect(e.highUsd).toBeGreaterThan(e.usd);
-    // A single number with no error attached is how the last one was believed.
-    expect(e.highUsd - e.lowUsd).toBeGreaterThan(0);
+  it('has a fixed output cost, which is why input is the only variable', () => {
+    expect(priceFor(0)).toBeCloseTo(
+      IMAGE_PRICE.outputTokens * IMAGE_PRICE.outputUsdPerToken, 9,
+    );
+  });
+});
+
+describe('the token estimate', () => {
+  it('quotes HIGHER when an attribute block is present', () => {
+    // The failure that prompted the rewrite: the same plate, quoted as though
+    // it carried no block, read 21% low.
+    const without = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false });
+    const with_ = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true });
+    expect(with_.usd).toBeGreaterThan(without.usd);
   });
 
-  it('beats the flat number it replaces, on the flat number\'s own terms', () => {
+  it('lands near the observed block-carrying plate', () => {
     /*
-     * Stated as a comparison because "1.78%" alone is not an argument. The
-     * literal was 26–30% low across the same range; the fit is inside 1.78%.
+     * 16 garments with a block cost $0.010290 at 882 input tokens. The model
+     * has one observation of the block, so this is a sanity bound rather than
+     * a residual claim — and `thinlyMeasured` is what says which.
      */
-    let worstFlat = 0;
-    let worstFit = 0;
-    for (const [garments, actual] of OBSERVED) {
-      worstFlat = Math.max(worstFlat, Math.abs(0.006 - actual) / actual);
-      worstFit = Math.max(worstFit, Math.abs(estimateImageUsd(garments).usd - actual) / actual);
+    const e = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true });
+    expect(e.assumedInputTokens).toBeGreaterThan(800);
+    expect(e.assumedInputTokens).toBeLessThan(960);
+    expect(e.lowUsd).toBeLessThanOrEqual(0.010290);
+    expect(e.highUsd).toBeGreaterThanOrEqual(0.010290);
+  });
+
+  it('FLAGS a quote that rests on one observation', () => {
+    /*
+     * The point of the rewrite. A quote issued under conditions the model has
+     * barely measured says so, rather than stating a figure with the same
+     * confidence as one resting on nine.
+     */
+    expect(
+      estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true })
+        .thinlyMeasured,
+    ).toBe(true);
+    expect(
+      estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false })
+        .thinlyMeasured,
+    ).toBe(false);
+    expect(TOKEN_MODEL.block.observations, 'the doubt is stated on the model too').toBe(1);
+  });
+
+  it('widens the band when it is thinly measured', () => {
+    const thin = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true });
+    const solid = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false });
+    expect(thin.highUsd - thin.lowUsd).toBeGreaterThan(solid.highUsd - solid.lowUsd);
+  });
+
+  it('records what it was measured against, so staleness is visible', () => {
+    // A refit carrying no conditions goes stale again the next time a template
+    // moves, and again in silence. This is the field that prevents that.
+    expect(TOKEN_MODEL.promptVersion).toBe('image-v2');
+    expect(TOKEN_MODEL.plate.observations).toBe(9);
+    expect(TOKEN_MODEL.garment.observations).toBe(3);
+  });
+
+  it('reproduces the observed no-block plates within its stated residual', () => {
+    const model = (n: number) => TOKEN_MODEL.plate.base + TOKEN_MODEL.plate.perGarment * n;
+    for (const [n, tokens] of [[2, 442], [7, 475], [10, 482], [11, 493], [12, 502],
+      [14, 508], [18, 521], [21, 542], [16, 557]] as [number, number][]) {
+      expect(
+        Math.abs(model(n) - tokens),
+        `${n} garments: model ${model(n).toFixed(0)} tokens against ${tokens}`,
+      ).toBeLessThanOrEqual(TOKEN_MODEL.plate.worstResidualTokens);
     }
-    expect(worstFlat, 'the literal was at least 25% low somewhere').toBeGreaterThan(0.25);
-    expect(worstFit, 'the fit is inside 2%').toBeLessThan(0.02);
   });
 
-  it('says how few observations it rests on', () => {
-    // Eight points at one quality tier and one model. The number is small and
-    // the object says so rather than presenting a coefficient as settled.
-    expect(IMAGE_COST_FIT.observations).toBe(OBSERVED.length);
-  });
-
-  it('treats a single garment as a request naming one garment', () => {
-    // Not a special case: a per-garment prompt names one garment, which is the
-    // same shape as a costume plate naming one.
-    expect(estimateImageUsd(1).usd).toBeGreaterThan(0);
-    expect(estimateImageUsd(0).usd, 'floored at one, never zero')
-      .toBe(estimateImageUsd(1).usd);
+  it('treats a per-garment request as one garment, not as a plate of one', () => {
+    // Different templates, different token counts. A plate of one is not a
+    // garment shot, and the observed figures are 433+ against 105.
+    const one = estimateImageUsd({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false });
+    const plate = estimateImageUsd({ scope: 'costume', garmentCount: 1, hasAttributeBlock: false });
+    expect(one.assumedInputTokens).toBeLessThan(plate.assumedInputTokens);
+    expect(one.assumedInputTokens).toBeCloseTo(105, 0);
   });
 });

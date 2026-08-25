@@ -1,113 +1,160 @@
 /**
- * WHAT AN IMAGE WILL COST, FITTED FROM IMAGES WE ACTUALLY GENERATED.
+ * WHAT AN IMAGE WILL COST — from the price table, not from a regression.
  *
- * ── WHY THIS EXISTS ──
+ * ── WHY THE PREVIOUS VERSION WENT STALE, SILENTLY ──
  *
- * The figure on the button was a hardcoded string. It read `~$0.006`, which was
- * the per-garment price, and a whole-costume plate costs $0.0083 — so it was
- * 26% to 30% LOW on exactly the requests where the number matters most. An
- * estimate that reads low is worse than no estimate: it is a number a user
- * budgets against.
+ * It was `0.008034 + 0.0000298 * garments`, fitted over eight plates, worst
+ * residual 1.78%. Then the attribute block was added to the prompt and a
+ * sixteen-garment plate cost $0.01029 against a quote of $0.00851 — 21% low,
+ * with nothing saying so.
  *
- * A hardcoded price is not an estimate. It is a number that happens to sit near
- * the truth until something changes, and nothing tells you when it stops.
+ * The fit was not wrong. It measured a system that then changed underneath it,
+ * which is exactly what the hardcoded `~$0.006` literal it replaced had done.
+ * Refitting alone would buy the same silence again the next time a template
+ * moves, which is why the conditions are now recorded.
  *
- * Scene analysis already had this right — its cost comes from the server and
- * the UI renders what it is given. The image path was the one place still
- * quoting a literal, which is why the sweep found three of them.
+ * ── WHAT THE COST ACTUALLY IS ──
  *
- * ── THE FIT ──
+ * Garment count was never the driver; it was a PROXY for input tokens, and the
+ * proxy held only while tokens-per-garment was constant. The block changed that
+ * ratio and the proxy broke.
  *
- * A whole-costume prompt enumerates every garment, so its input tokens rise
- * with the count. Eight plates spanning 2 to 21 garments, generated 2026-08-24
- * at `low` quality:
+ * Priced directly, over all fourteen images this database holds — nine plates
+ * without a block, one with, three garment images without, one with:
  *
- *      2 -> $0.008090      12 -> $0.008390
- *      7 -> $0.008255      14 -> $0.008420
- *     10 -> $0.008290      16 -> $0.008665
- *     11 -> $0.008345      21 -> $0.008590
+ *     cost = 196 * $0.00003  +  inputTokens * $0.000005
  *
- * Least squares gives `0.008034 + 0.0000298 * garments`. Worst residual across
- * those eight points is **1.78%**, against 26–30% for the flat number it
- * replaces.
+ * RESIDUAL 0.00000000 ON EVERY ONE OF THE FOURTEEN. It is not a fit; it is the
+ * price table. $5.00 per 1M input tokens, and a fixed 196 output tokens for a
+ * 1024x1024 `low` image at $30 per 1M.
  *
- * ── WHAT IT IS NOT ──
+ * ── SO THE UNCERTAINTY MOVED, IT DID NOT GO AWAY ──
  *
- * Not a promise. It is a fit over eight observations at one quality tier and
- * one model, and it says so: the caller gets the residual alongside the figure
- * so a screen can show a range rather than a point. A single number with no
- * error attached is how the last one came to be believed.
+ * The price is exact. What is estimated is HOW MANY INPUT TOKENS the prompt
+ * will have, and that is where the conditions matter — which is why they sit
+ * on the model rather than being assumed by it.
  */
 
-/** Fitted from the eight observations above. See the header for residuals. */
-export const IMAGE_COST_FIT = {
-  /** Cost with no garments enumerated — the craft half of any prompt. */
-  baseUsd: 0.008034,
-  /** Each garment named in the prompt adds this much input. */
-  perGarmentUsd: 0.0000298,
-  /** Worst residual over the eight fitted points, as a fraction. */
-  worstResidual: 0.0178,
-  /** How many observations the fit rests on. Small, and saying so. */
-  observations: 8,
+/** The published rates for the image model. Quoted, not measured. */
+export const IMAGE_PRICE = {
+  inputUsdPerToken: 0.000005,
+  outputUsdPerToken: 0.00003,
+  /** A 1024x1024 `low` image. Constant across all fourteen observations. */
+  outputTokens: 196,
+} as const;
+
+/**
+ * HOW MANY INPUT TOKENS A PROMPT WILL HAVE, and what that was measured against.
+ *
+ * `promptVersion` and the block figures are the CONDITIONS. A quote issued
+ * under conditions this model has barely measured says so rather than quoting
+ * confidently — which is the whole change. A refit carrying no conditions
+ * would go stale again the next time a template moved, and again in silence.
+ */
+export const TOKEN_MODEL = {
+  /** Bump when a prompt template changes. A stale version invalidates below. */
+  promptVersion: 'image-v2',
+  plate: {
+    /** tokens = base + perGarment * n. Nine observations, 2 to 21 garments. */
+    base: 433.4,
+    perGarment: 5.6,
+    worstResidualTokens: 34,
+    observations: 9,
+  },
+  garment: {
+    /** Three observations, all within one token of each other. */
+    base: 104.7,
+    observations: 3,
+  },
+  /**
+   * WHAT THE ATTRIBUTE BLOCK ADDS — ONE OBSERVATION EACH, AND IT SAYS SO.
+   *
+   * A single point is not a measurement of a slope; it is a point. These are
+   * used because quoting WITHOUT them was measurably 21% low, and a figure
+   * that reads low is worse than one carrying a stated doubt. The doubt is
+   * `observations: 1`, and every quote that relies on it is flagged.
+   */
+  block: {
+    /** Per garment on a plate. From one 16-garment observation: 882 - 523. */
+    platePerGarment: 22.4,
+    /** A per-garment prompt's whole block. From one observation: 176 - 105. */
+    garmentFlat: 71.3,
+    observations: 1,
+  },
 } as const;
 
 export interface ImageEstimate {
-  /** The fitted point estimate. */
   usd: number;
-  /** The band the fit's own worst residual implies. */
   lowUsd: number;
   highUsd: number;
+  /**
+   * True when this quote rests on a condition the token model has barely
+   * measured. A screen should widen or qualify rather than state a figure.
+   */
+  thinlyMeasured: boolean;
+  /** The input tokens assumed, so a reader can check the arithmetic. */
+  assumedInputTokens: number;
+}
+
+/** Price a known input-token count. Exact — see the header. */
+export function priceFor(inputTokens: number): number {
+  return IMAGE_PRICE.outputTokens * IMAGE_PRICE.outputUsdPerToken
+    + Math.max(0, inputTokens) * IMAGE_PRICE.inputUsdPerToken;
 }
 
 /**
- * What one image of `garmentCount` garments will cost.
+ * What one image will cost.
  *
- * `garmentCount` is 1 for a per-garment image: the prompt names one garment,
- * which is the same shape as a costume plate naming one. That the two land on
- * nearly the same figure is a property of the fit, not a special case in it.
+ * `hasAttributeBlock` is REQUIRED rather than defaulted. Defaulting it to
+ * `false` would let a caller quote the no-block figure for a block-carrying
+ * request without deciding to, which is the exact silence this rewrite ends.
  */
-export function estimateImageUsd(garmentCount: number): ImageEstimate {
-  const n = Math.max(1, Math.floor(garmentCount));
-  const usd = IMAGE_COST_FIT.baseUsd + IMAGE_COST_FIT.perGarmentUsd * n;
+export function estimateImageUsd(input: {
+  scope: 'garment' | 'costume';
+  garmentCount: number;
+  hasAttributeBlock: boolean;
+}): ImageEstimate {
+  const n = Math.max(1, Math.floor(input.garmentCount));
+  let tokens = input.scope === 'costume'
+    ? TOKEN_MODEL.plate.base + TOKEN_MODEL.plate.perGarment * n
+    : TOKEN_MODEL.garment.base;
+  if (input.hasAttributeBlock) {
+    tokens += input.scope === 'costume'
+      ? TOKEN_MODEL.block.platePerGarment * n
+      : TOKEN_MODEL.block.garmentFlat;
+  }
+
+  /*
+   * THE BAND COMES FROM THE TOKEN MODEL'S OWN RESIDUAL, not from a fudge
+   * factor. A block-carrying quote widens because the block rests on a single
+   * observation, and the width is where that shows.
+   */
+  const slack = TOKEN_MODEL.plate.worstResidualTokens
+    + (input.hasAttributeBlock ? 0.25 * tokens : 0);
   return {
-    usd,
-    lowUsd: usd * (1 - IMAGE_COST_FIT.worstResidual),
-    highUsd: usd * (1 + IMAGE_COST_FIT.worstResidual),
+    usd: priceFor(tokens),
+    lowUsd: priceFor(tokens - slack),
+    highUsd: priceFor(tokens + slack),
+    thinlyMeasured: input.hasAttributeBlock,
+    assumedInputTokens: Math.round(tokens),
   };
 }
 
 /**
- * WHAT A PROPOSAL COSTS, when a garment has no chosen attributes yet.
+ * WHAT PROPOSING COSTS, when a garment has no chosen attributes yet.
  *
- * ── PROJECTED FROM TOKEN ARITHMETIC, AND SAYING SO ──
- *
- * No attribute proposal has been run against a real provider. The two anchors
- * are real: `gpt-5-nano` at $0.05/1M input and $0.40/1M output, and the look
- * extraction's measured output volume, which is what sizes the guess.
- *
- * One call covers a whole request, so the per-garment figure is the call
- * divided across the garments it names. Input is a ~600-token instruction plus
- * the garment list; output is roughly 35 tokens a garment.
- *
- * ── WHY IT IS ON THE BUTTON AT ALL ──
- *
- * Generating an image now proposes first when the garment has none, so the
- * button spends on two things. A quote naming one of them is a figure a user
- * budgets against and is wrong — which is the same defect the hardcoded
- * `~$0.006` was, arriving through a different door.
+ * Projected against the TEXT price table, not measured per call. Untouched by
+ * the rewrite above: that is about images, and a text call is priced
+ * differently.
  */
 export const PROPOSAL_COST_FIT = {
-  /** The instruction, paid once per request however many garments it names. */
   perCallUsd: 600 * 0.05 / 1e6,
-  /** Each garment adds a list line in and a small object out. */
-  perGarmentUsd: (10 * 0.05 + 35 * 0.40) / 1e6,
-  /** Arithmetic, not observation. The caller should say so on screen. */
+  perGarmentUsd: (10 * 0.05 + 35 * 0.4) / 1e6,
   measured: false,
 } as const;
 
 /** What proposing attributes for `garmentCount` garments will cost. */
 export function estimateProposalUsd(garmentCount: number): number {
   if (garmentCount <= 0) return 0;
-  return PROPOSAL_COST_FIT.perCallUsd
-    + PROPOSAL_COST_FIT.perGarmentUsd * garmentCount;
+  return PROPOSAL_COST_FIT.perCallUsd + PROPOSAL_COST_FIT.perGarmentUsd * garmentCount;
 }
