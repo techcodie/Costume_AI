@@ -424,7 +424,13 @@ export async function proposeChoices(
     return { ...empty, outcomes: skipped };
   }
 
-  const fullVocabulary = await vocabularyFor(tx, input.orgId);
+  /*
+   * CHOOSABLE ONLY. The proposer picks words for a garment, which is CHOICE —
+   * so `muted` and `bright` are not on offer, and neither is the duplicate
+   * spelling of a colour already there. Detection's wider set is a different
+   * question asked by a different caller.
+   */
+  const fullVocabulary = await vocabularyFor(tx, input.orgId, { choosableOnly: true });
 
   /*
    * ── THE PALETTE NARROWS THE COLOUR ENUM, AND NOTHING ELSE ──

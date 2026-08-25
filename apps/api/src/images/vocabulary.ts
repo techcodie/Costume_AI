@@ -21,7 +21,7 @@
  * model said.
  */
 import type { OrgTx } from '../org-context.js';
-import { ATTRIBUTE_KINDS, LEXICON, type AttributeKind } from './attributes.js';
+import { ATTRIBUTE_KINDS, LEXICON, NOT_CHOOSABLE, type AttributeKind } from './attributes.js';
 import { promptFor } from './garment-image.js';
 import { wholeCostumePromptFor } from './costume-image.js';
 
@@ -81,18 +81,33 @@ export function collidesWithTemplate(word: string): boolean {
 }
 
 /**
- * Every term this org may choose from, grouped by kind.
+ * Every term this org may use, grouped by kind.
+ *
+ * ── `choosable` DECIDES WHO IS ASKING ──
+ *
+ * `false` returns everything, including the modifiers — `muted`, `bright`,
+ * `monochrome`. That set is for CONTAINMENT: a word that may legitimately
+ * appear in a prompt because the script's own text contained it.
+ *
+ * `true` returns only real colours, deduped by spelling. That set is for
+ * CHOICE, and it is the one a picker and a proposer see. Offering a designer
+ * `muted` as a colour is offering a modifier as a decision, and offering
+ * `gray` beside `grey` is offering the same decision twice.
  *
  * Read at call time rather than cached: the whole point of the table is that it
  * changes, and a cache would let a proposer keep offering a vocabulary a
  * designer has since extended.
  */
 export async function vocabularyFor(
-  tx: OrgTx, orgId: string,
+  tx: OrgTx, orgId: string, options: { choosableOnly?: boolean } = {},
 ): Promise<Record<AttributeKind, string[]>> {
-  const rows = await tx<{ word: string; kind: string }[]>`
-    select word, kind from attribute_vocabulary
-    where org_id = ${orgId}::uuid order by kind, word`;
+  const rows = options.choosableOnly === true
+    ? await tx<{ word: string; kind: string }[]>`
+        select word, kind from attribute_vocabulary
+        where org_id = ${orgId}::uuid and choosable order by kind, word`
+    : await tx<{ word: string; kind: string }[]>`
+        select word, kind from attribute_vocabulary
+        where org_id = ${orgId}::uuid order by kind, word`;
   const out = Object.fromEntries(
     ATTRIBUTE_KINDS.map((k) => [k, [] as string[]]),
   ) as Record<AttributeKind, string[]>;
@@ -192,6 +207,13 @@ export async function seedVocabulary(
         rows.map((r) => ({
           org_id: input.orgId, word: r.word, kind: r.kind,
           added_by: input.addedBy, source: 'seed',
+          /*
+           * THE SEED IS WHERE THE LEAK WAS. Migration 0038 cleaned the rows
+           * that existed; without this every new org re-introduced them,
+           * because the column defaults to true. Found by the picker's test
+           * offering `muted` on a fresh database.
+           */
+          choosable: !NOT_CHOOSABLE.has(r.word),
         })) as never,
       )}
       on conflict (org_id, word) do nothing`;

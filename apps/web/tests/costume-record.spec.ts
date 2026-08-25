@@ -662,15 +662,44 @@ test.describe('the palette, and the choice it makes editable', () => {
       await expect(page.getByTestId('palette-panel')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('palette-add').click();
 
-      // THE GRID IS THE VOCABULARY, not a hardcoded list beside it.
-      const swatches = page.getByTestId('picker-swatch');
-      expect(await swatches.count(), 'the picker offers no words at all')
-        .toBeGreaterThan(20);
+      /*
+       * NO WALL OF CHIPS. Nothing is listed until something is searched for —
+       * forty-six chips is a thing to scan, not a control.
+       */
+      await expect(
+        page.getByTestId('picker-swatch'),
+        'the picker shows a wall of chips before anything is asked for',
+      ).toHaveCount(0);
 
-      // Picking a swatch writes the WORD into the field.
+      // SEARCH FINDS ONE, and picking it writes the WORD into the field.
+      await page.getByTestId('picker-search').last().fill('burgun');
+      const swatches = page.getByTestId('picker-swatch');
+      expect(await swatches.count(), 'search found nothing').toBeGreaterThan(0);
       const chosen = await swatches.first().getAttribute('title');
       await swatches.first().click();
       await expect(page.getByTestId('palette-word').last()).toHaveValue(chosen ?? '');
+
+      /*
+       * AND A MODIFIER IS NOT OFFERED. `muted` is in the DETECTION lexicon so
+       * a prompt containing it can be caught; offering it as a colour to pick
+       * is a modifier presented as a decision.
+       */
+      await page.getByTestId('picker-search').last().fill('muted');
+      await expect(
+        page.getByTestId('picker-swatch'),
+        '`muted` is offered as a colour — the detection set has leaked into choice',
+      ).toHaveCount(0);
+
+      // Same for a duplicate spelling of a colour already on offer.
+      await page.getByTestId('picker-search').last().fill('gray');
+      await expect(
+        page.getByTestId('picker-swatch'),
+        '`gray` is offered beside `grey` — the same decision twice',
+      ).toHaveCount(0);
+      await page.getByTestId('picker-search').last().fill('grey');
+      expect(await page.getByTestId('picker-swatch').count(), '`grey` should be offered')
+        .toBeGreaterThan(0);
+      await page.getByTestId('picker-search').last().fill('');
 
       /*
        * THE ESCAPE HATCH. A precise colour resolves to a term, and the term is

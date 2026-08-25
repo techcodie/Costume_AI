@@ -141,6 +141,41 @@ export const LEXICON: Record<AttributeKind, readonly string[]> = {
   fit: FIT,
 };
 
+/**
+ * WORDS THE LEXICON NEEDS AND A DESIGNER MUST NEVER BE OFFERED.
+ *
+ * ── TWO PURPOSES, ONE LIST, AND THAT WAS THE BUG ──
+ *
+ * The lexicon exists to DETECT attribute words in a prompt, so it needs
+ * `muted`, `bright`, `monochrome` and `vivid` — a prompt containing them is
+ * making a claim and the test has to catch it.
+ *
+ * The vocabulary table exists so a designer can CHOOSE, and it was seeded from
+ * the lexicon wholesale. So the picker offered `dark`, `deep`, `pale`, `neon`
+ * and `colourful` as colours. They are modifiers: they say HOW a colour is,
+ * not WHICH colour it is, and a modifier presented as a choice is a decision
+ * that cannot be made.
+ *
+ * ── AND THE DUPLICATE SPELLINGS ──
+ *
+ * `gray`/`grey` and `gold`/`golden` are one colour each. Detection wants both
+ * because a script may use either; choice wants one, because offering the same
+ * colour twice is offering a decision that is not a decision. The British
+ * spelling wins, matching `colour` everywhere else here.
+ *
+ * ── ONE LIST, TWO READERS ──
+ *
+ * `seedVocabulary` reads it so new orgs are seeded correctly, and migration
+ * 0038 applied the same set to rows that already existed. A second copy would
+ * have drifted the first time somebody added a word to one of them.
+ */
+export const NOT_CHOOSABLE: ReadonlySet<string> = new Set([
+  'bright', 'colorful', 'colourful', 'dark', 'deep', 'light',
+  'monochrome', 'multicolored', 'multicoloured', 'muted', 'neon',
+  'pale', 'vivid',
+  'gray', 'golden',
+]);
+
 /** Every attribute word, for the enforcement test. */
 export const ATTRIBUTE_WORDS: readonly string[] = Object.values(LEXICON).flat();
 

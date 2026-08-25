@@ -1159,7 +1159,9 @@ export function registerScripts(
      * make the table a log of whatever was typed.
      */
     await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
-    const vocabulary = await vocabularyFor(tx, membership.orgId);
+    // CHOICE, so choosable only — a designer must not be able to store `muted`
+    // as a colour through the editor either.
+    const vocabulary = await vocabularyFor(tx, membership.orgId, { choosableOnly: true });
     const chosen: SpecifiedAttribute[] = [];
     const seenKinds = new Set<string>();
     for (const raw of body.chosen as unknown[]) {
@@ -1256,7 +1258,7 @@ export function registerScripts(
        * list beside it — a designer who adds `oxblood` gets a swatch for it,
        * and no screen can offer a word the rest of the system would refuse.
        */
-      vocabulary: (await vocabularyFor(tx, membership.orgId)).colour,
+      vocabulary: (await vocabularyFor(tx, membership.orgId, { choosableOnly: true })).colour,
     };
   }));
 

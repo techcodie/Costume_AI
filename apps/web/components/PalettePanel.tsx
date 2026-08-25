@@ -106,45 +106,85 @@ function WordPicker({
 }): React.ReactElement {
   const [resolved, setResolved] = useState<Resolution | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+
+  /*
+   * SEARCH, NOT A WALL.
+   *
+   * Forty-six chips is a wall, and a wall is not a control — it is a thing to
+   * scan. The picker is the primary way in and the names stay reachable
+   * through a filter, which is faster than reading a grid the moment you know
+   * roughly what you want.
+   *
+   * Nothing is shown until something is typed or a colour is picked. An empty
+   * query showing everything would be the wall again with a box above it.
+   */
+  const q = query.trim().toLowerCase();
+  const matches = q === '' ? [] : vocabulary.filter((w) => w.includes(q)).slice(0, 12);
+
+  const chip = (word: string): React.ReactElement => {
+    const hex = hexForWord(word);
+    return (
+      <button
+        key={word}
+        type="button"
+        className={`picker__swatch${value === word ? ' picker__swatch--on' : ''}`}
+        data-testid="picker-swatch"
+        title={word}
+        onClick={() => { setResolved(null); setQuery(''); onPick(word); }}
+      >
+        <span
+          className="picker__chip"
+          // A word with no representative hex renders as ITSELF rather than as
+          // a fallback grey. A swatch showing grey for a colour it does not
+          // know is a swatch that lies.
+          style={hex === null ? undefined : { background: hex }}
+          aria-hidden="true"
+        >{hex === null ? '?' : ''}</span>
+        <span className="picker__label">{word}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="picker" data-testid="word-picker">
-      <div className="picker__grid">
-        {vocabulary.map((word) => {
-          const hex = hexForWord(word);
-          return (
-            <button
-              key={word}
-              type="button"
-              className={`picker__swatch${value === word ? ' picker__swatch--on' : ''}`}
-              data-testid="picker-swatch"
-              title={word}
-              onClick={() => { setResolved(null); onPick(word); }}
-            >
-              <span
-                className="picker__chip"
-                // A word with no representative hex renders as ITSELF rather
-                // than as a fallback grey. A swatch showing grey for a colour
-                // it does not know is a swatch that lies.
-                style={hex === null ? undefined : { background: hex }}
-                aria-hidden="true"
-              >{hex === null ? '?' : ''}</span>
-              <span className="picker__label">{word}</span>
-            </button>
-          );
-        })}
+      {/*
+        ── THE PICKER IS PRIMARY ──
+
+        Picking a colour by eye is how a costume designer works. It resolves to
+        a WORD, because the prompt takes words — and the resolution is shown, so
+        nobody's choice is renamed behind their back.
+      */}
+      <div className="picker__row">
+        <label className="picker__escape">
+          <input
+            type="color" data-testid="picker-input"
+            onChange={(e) => {
+              setPicked(e.target.value);
+              setResolved(nearestWord(e.target.value, vocabulary));
+            }}
+          />
+          <span className="generator__hint">pick a colour</span>
+        </label>
+        <span className="generator__hint">or</span>
+        <input
+          className="palette__input picker__search"
+          data-testid="picker-search"
+          placeholder="find a colour by name"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
 
-      <label className="picker__escape">
-        <span className="generator__hint">Something else?</span>
-        <input
-          type="color" data-testid="picker-input"
-          onChange={(e) => {
-            setPicked(e.target.value);
-            setResolved(nearestWord(e.target.value, vocabulary));
-          }}
-        />
-      </label>
+      {q !== '' ? (
+        <div className="picker__grid" data-testid="picker-matches">
+          {matches.length === 0 ? (
+            <span className="summary__unset">
+              no term matches “{query}”. Add it below if the production needs it.
+            </span>
+          ) : matches.map(chip)}
+        </div>
+      ) : null}
 
       {/*
         ── THE RESOLUTION, VISIBLE ──
