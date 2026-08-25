@@ -314,7 +314,7 @@ export interface CostumeView {
      * NOT the same as nothing having been proposed. The difference is what a
      * designer does next: one is a button, the other is the vocabulary.
      */
-    choiceState?: 'chosen' | 'not_applicable' | 'proposal_rejected';
+    choiceState?: 'chosen' | 'not_applicable' | 'proposal_rejected' | 'proposal_empty';
     choiceReason?: string | null;
     /** Repairs the proposal needed. Null when nothing was proposed. */
     choiceRepairs?: number | null;

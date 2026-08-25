@@ -225,6 +225,68 @@ describe('2 · one block, both scopes', () => {
   });
 });
 
+describe('1b · an empty batch is a recorded outcome', () => {
+  it('marks a call that chose nothing, and stores it as its own state', async () => {
+    /*
+     * ── THE SHAPE THAT HID A COMPLETELY WRONG PROMPT ──
+     *
+     * The first real run returned an empty field for all 101 garments.
+     * Vocabulary hit rate 101/101, zero repairs, zero rejections — every
+     * counter perfect, because a rate over an empty set reads as success.
+     *
+     * A garment with no attribute inside a productive call is ORDINARY and is
+     * what rule 5 asks for. A call where nothing was chosen for anything is a
+     * different fact, and only the second one is recorded here.
+     */
+    const nothing = {
+      colour: '', material: '', pattern: '', era: '', condition: '', fit: '',
+    };
+    setFakeJsonPlan({ draws: [{ chosen: [nothing, nothing] }] });
+    const run = await inOrg((tx) => proposeChoices(tx, {
+      orgId: ORG, model: 'fake-1',
+      garments: [
+        { key: 'empty-a', item: 'a hat' },
+        { key: 'empty-b', item: 'a scarf' },
+      ],
+    }));
+    expect(run.emptyBatch, 'a call that chose nothing was not marked').toBe(true);
+    expect(run.calls, 'an empty batch is NOT retried — see the comment in choose.ts').toBe(1);
+    expect(run.outcomes.every((o) => o.emptyBatch === true)).toBe(true);
+
+    const stored = await inOrg((tx) => storeProposed(tx, {
+      orgId: ORG, scriptId: SCRIPT, costumeKey: 'c:e2e:empty', outcomes: run.outcomes,
+    }));
+    expect(stored.emptyBatch).toBe(2);
+
+    const back = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: 'c:e2e:empty' }));
+    expect(back.get('empty-a')?.state).toBe('proposal_empty');
+    expect(back.get('empty-a')?.reason, 'the outcome is recorded without saying what it was')
+      .toContain('chose nothing');
+    expect(back.get('empty-a')?.chosen, 'an empty batch stores no value').toBeNull();
+  });
+
+  it('does NOT mark a garment that merely declined some fields', async () => {
+    /*
+     * The distinction the state exists for. Most garments have no pattern and
+     * no era; marking those would make the count meaningless by flooding it
+     * with the ordinary case.
+     */
+    setFakeJsonPlan({
+      draws: [{
+        chosen: [
+          { colour: 'cream', material: '', pattern: '', era: '', condition: '', fit: '' },
+          { colour: '', material: '', pattern: '', era: '', condition: '', fit: '' },
+        ],
+      }],
+    });
+    const run = await inOrg((tx) => proposeChoices(tx, {
+      orgId: ORG, model: 'fake-1',
+      garments: [{ key: 'mixed-a', item: 'a hat' }, { key: 'mixed-b', item: 'a scarf' }],
+    }));
+    expect(run.emptyBatch, 'one garment choosing nothing is not an empty batch').toBeFalsy();
+  });
+});
+
 describe('2b · nothing UNDECLARED reaches a prompt', () => {
   it('every attribute-shaped word in a prompt is in the item text or the vocabulary', async () => {
     /*

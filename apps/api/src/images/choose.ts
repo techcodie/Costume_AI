@@ -172,6 +172,14 @@ export interface GarmentChoiceOutcome {
   rejected: string[];
   /** How many repairs this garment needed. 0 means the first answer was usable. */
   repairs: number;
+  /**
+   * True when the WHOLE call chose nothing for anything.
+   *
+   * Not the same as this garment having no attribute — that is ordinary. This
+   * says the call as a whole produced nothing, which is the shape that hid a
+   * completely wrong prompt behind a perfect-looking hit rate.
+   */
+  emptyBatch?: boolean;
 }
 
 export interface ChoiceRun {
@@ -182,7 +190,28 @@ export interface ChoiceRun {
   providerError: string | null;
   /** Calls made, including repairs. The rate is what the cap is for. */
   calls: number;
+  /** The whole call chose nothing. Counted, never retried — see below. */
+  emptyBatch?: boolean;
 }
+
+/*
+ * ── AN EMPTY BATCH IS NOT RETRIED, AND THE REASON MATTERS ──
+ *
+ * A repair is warranted when the answer was UNUSABLE: a word we do not hold is
+ * a fact about the answer, and naming it changes the question. An empty answer
+ * is schema-valid and may be the model's honest position, so re-asking the
+ * same question unchanged is a retry, not a repair.
+ *
+ * The stronger reason is what a retry would have cost us. Run 1 returned empty
+ * for all 101 garments because the PROMPT was wrong — it told the model an
+ * empty field was the better answer. A retry loop would have rescued some
+ * fraction of those and turned a 100%-wrong prompt into a flaky-looking 50%,
+ * which is the reading nobody acts on.
+ *
+ * So it is recorded and counted. If the rate is high, the prompt is wrong and
+ * the count is what says so — and a retry that sometimes rescues it destroys
+ * the denominator that would have told us.
+ */
 
 /**
  * HOW MANY TIMES A REJECTED ANSWER IS RE-ASKED.
@@ -345,10 +374,26 @@ export async function proposeChoices(
     }
   }
 
+  const final = [...input.garments].map((g) => outcomes.get(g.key) ?? {
+    key: g.key, item: g.item, chosen: [], rejected: [], repairs: 0,
+  });
+
+  /*
+   * ── A WHOLE BATCH THAT CHOSE NOTHING IS ITS OWN OUTCOME ──
+   *
+   * A garment where the model declined one field is ordinary and correct —
+   * most garments have no pattern and no era. A CALL where it declined every
+   * field of every garment is a different fact, and it is the one that hid
+   * Run 1: 101 garments, zero attributes, and every counter reading perfect
+   * because a rate over nothing reads as success.
+   *
+   * Marked here rather than inferred by the caller, because the caller sees
+   * one garment at a time and this is a property of the batch.
+   */
+  const emptyBatch = final.every((o) => o.chosen.length === 0 && o.rejected.length === 0);
   return {
-    outcomes: [...input.garments].map((g) => outcomes.get(g.key) ?? {
-      key: g.key, item: g.item, chosen: [], rejected: [], repairs: 0,
-    }),
+    outcomes: final.map((o) => (emptyBatch ? { ...o, emptyBatch: true } : o)),
     inputTokens, outputTokens, costUsd, calls, providerError: null,
+    emptyBatch,
   };
 }

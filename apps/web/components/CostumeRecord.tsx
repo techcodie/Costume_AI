@@ -183,6 +183,19 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
                       {g.choiceReason}
                     </span>
                   </>
+                ) : g.choiceState === 'proposal_empty' ? (
+                  /*
+                    WE ASKED AND THE WHOLE CALL CAME BACK EMPTY.
+
+                    Distinct from "nothing chosen yet", which means nobody has
+                    asked. This is the shape that hid a completely wrong prompt
+                    behind a perfect-looking hit rate — 101 garments, zero
+                    attributes, every counter green — so it is on the screen
+                    rather than inferable from an absence.
+                  */
+                  <span className="summary__review" data-testid="record-choice-empty">
+                    asked, and nothing was chosen for any garment in that call
+                  </span>
                 ) : g.chosen === null || g.chosen === undefined ? (
                   /* NOT an empty cell, and not the same as `specified`'s
                      "nothing": that one is a fact about the script, this one is

@@ -24,7 +24,7 @@ export interface GarmentChoice {
   /** NULL in the database becomes `null` here: not yet proposed. */
   chosen: SpecifiedAttribute[] | null;
   chosenSource: 'proposed' | 'user_edited' | null;
-  state: 'chosen' | 'not_applicable' | 'proposal_rejected';
+  state: 'chosen' | 'not_applicable' | 'proposal_rejected' | 'proposal_empty';
   reason: string | null;
   /** Repairs this garment needed. Null when nothing was proposed for it. */
   repairs: number | null;
@@ -64,13 +64,14 @@ export async function storeProposed(
     orgId: string; scriptId: string; costumeKey: string;
     outcomes: readonly {
       key: string; item: string; chosen: SpecifiedAttribute[];
-      rejected: string[]; repairs: number;
+      rejected: string[]; repairs: number; emptyBatch?: boolean;
     }[];
   },
-): Promise<{ written: number; keptEdited: number; rejected: number }> {
+): Promise<{ written: number; keptEdited: number; rejected: number; emptyBatch: number }> {
   let written = 0;
   let keptEdited = 0;
   let rejected = 0;
+  let emptyBatch = 0;
   for (const outcome of input.outcomes) {
     /*
      * A REJECTED PROPOSAL IS A ROW, NOT AN ABSENCE.
@@ -82,12 +83,26 @@ export async function storeProposed(
      * exists to remove, with a feature on top that looks like it works.
      */
     const isRejected = outcome.rejected.length > 0;
+    /*
+     * AN EMPTY BATCH OUTRANKS AN EMPTY GARMENT.
+     *
+     * A garment with no attribute inside a productive call is ordinary. The
+     * same garment inside a call that chose nothing for anything is the shape
+     * that hid a completely wrong prompt behind a perfect hit rate, so it is
+     * recorded as its own state and can be counted later.
+     */
+    const isEmptyBatch = outcome.emptyBatch === true && !isRejected;
     if (isRejected) rejected += 1;
-    const state = isRejected ? 'proposal_rejected' : 'chosen';
+    if (isEmptyBatch) emptyBatch += 1;
+    const state = isRejected ? 'proposal_rejected'
+      : isEmptyBatch ? 'proposal_empty' : 'chosen';
     const reason = isRejected
       ? `the model asked for ${outcome.rejected.join(', ')}, which this `
         + `production's vocabulary does not hold. Add the term, or choose by hand.`
-      : null;
+      : isEmptyBatch
+        ? 'the model chose nothing for any garment in this call. Not retried: an '
+          + 'empty answer is a position, and a retry would hide how often it happens.'
+        : null;
     /*
      * THE USABLE PART IS KEPT EVEN WHEN THE REST WAS REFUSED.
      *
@@ -95,8 +110,8 @@ export async function storeProposed(
      * Discarding `wool` because its neighbour failed would be a new silent
      * partial inside the mechanism built to end silent partials.
      */
-    const chosen = tx.json(outcome.chosen as never);
-    const source = 'proposed';
+    const chosen = isEmptyBatch ? null : tx.json(outcome.chosen as never);
+    const source = isEmptyBatch ? null : 'proposed';
 
     /*
      * `WHERE chosen_source IS DISTINCT FROM 'user_edited'` on the DO UPDATE,
@@ -122,7 +137,7 @@ export async function storeProposed(
       returning id`;
     if (rows.length > 0) written += 1; else keptEdited += 1;
   }
-  return { written, keptEdited, rejected };
+  return { written, keptEdited, rejected, emptyBatch };
 }
 
 /**

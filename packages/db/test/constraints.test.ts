@@ -1218,9 +1218,24 @@ describe('garment_choices: a decision, and who made it', () => {
   it('REJECTS not_applicable that also carries a chosen value', async () => {
     // A record claiming an attribute for a garment it has just said cannot
     // hold one.
-    await expectCheckViolation('garment_choices_not_applicable_has_no_value', choice({
+    await expectCheckViolation('garment_choices_valueless_states_have_no_value', choice({
       state: 'not_applicable', reason: 'more than one garment',
     }));
+  });
+
+  it('REJECTS an empty-batch row that carries a value', async () => {
+    // `proposal_empty` means nothing was chosen for anything in that call. A
+    // value on it would be a record contradicting its own state.
+    await expectCheckViolation('garment_choices_valueless_states_have_no_value', choice({
+      state: 'proposal_empty', reason: 'the model chose nothing',
+    }));
+  });
+
+  it('accepts an empty-batch row with no value and a reason', async () => {
+    await expect(choice({
+      state: 'proposal_empty', reason: 'the model chose nothing for any garment',
+      chosen: null, chosen_source: null, repairs: 0,
+    })()).resolves.toBeDefined();
   });
 
   /*
@@ -1464,7 +1479,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'garment_choices_source_valid',
       'garment_choices_chosen_is_array',
       'garment_choices_reason_matches_state',
-      'garment_choices_not_applicable_has_no_value',
+      'garment_choices_valueless_states_have_no_value',
       'garment_choices_repairs_in_range',
       'element_categories_key_shape',
       'element_categories_sort_positive',
