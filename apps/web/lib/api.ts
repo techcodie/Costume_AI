@@ -309,8 +309,15 @@ export interface CostumeView {
      */
     chosen?: { kind: string; word: string }[] | null;
     chosenSource?: 'proposed' | 'user_edited' | null;
-    choiceState?: 'chosen' | 'not_applicable';
+    /**
+     * `proposal_rejected` is "we asked and could not keep the answer", which is
+     * NOT the same as nothing having been proposed. The difference is what a
+     * designer does next: one is a button, the other is the vocabulary.
+     */
+    choiceState?: 'chosen' | 'not_applicable' | 'proposal_rejected';
     choiceReason?: string | null;
+    /** Repairs the proposal needed. Null when nothing was proposed. */
+    choiceRepairs?: number | null;
   }[];
   /**
    * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not

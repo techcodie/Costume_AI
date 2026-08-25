@@ -24,8 +24,10 @@ export interface GarmentChoice {
   /** NULL in the database becomes `null` here: not yet proposed. */
   chosen: SpecifiedAttribute[] | null;
   chosenSource: 'proposed' | 'user_edited' | null;
-  state: 'chosen' | 'not_applicable';
+  state: 'chosen' | 'not_applicable' | 'proposal_rejected';
   reason: string | null;
+  /** Repairs this garment needed. Null when nothing was proposed for it. */
+  repairs: number | null;
 }
 
 /** Every choice recorded for one costume, by aggregation key. */
@@ -35,8 +37,9 @@ export async function choicesFor(
   const rows = await tx<{
     aggregation_key: string; chosen: SpecifiedAttribute[] | null;
     chosen_source: string | null; state: string; reason: string | null;
+    repairs: number | null;
   }[]>`
-    select aggregation_key, chosen, chosen_source, state, reason
+    select aggregation_key, chosen, chosen_source, state, reason, repairs
     from garment_choices
     where script_id = ${input.scriptId}::uuid and costume_key = ${input.costumeKey}`;
   return new Map(rows.map((r) => [r.aggregation_key, {
@@ -45,6 +48,7 @@ export async function choicesFor(
     chosenSource: r.chosen_source as GarmentChoice['chosenSource'],
     state: r.state as GarmentChoice['state'],
     reason: r.reason,
+    repairs: r.repairs,
   }]));
 }
 
@@ -58,12 +62,42 @@ export async function storeProposed(
   tx: OrgTx,
   input: {
     orgId: string; scriptId: string; costumeKey: string;
-    choices: readonly { key: string; chosen: SpecifiedAttribute[] }[];
+    outcomes: readonly {
+      key: string; item: string; chosen: SpecifiedAttribute[];
+      rejected: string[]; repairs: number;
+    }[];
   },
-): Promise<{ written: number; keptEdited: number }> {
+): Promise<{ written: number; keptEdited: number; rejected: number }> {
   let written = 0;
   let keptEdited = 0;
-  for (const choice of input.choices) {
+  let rejected = 0;
+  for (const outcome of input.outcomes) {
+    /*
+     * A REJECTED PROPOSAL IS A ROW, NOT AN ABSENCE.
+     *
+     * The words the model asked for and we could not hold are written into
+     * `reason`. Dropping them would leave the garment looking un-proposed, the
+     * renderer would pick a colour anyway, and the screen would say "nothing
+     * chosen yet" as though nobody had asked — the inconsistency this feature
+     * exists to remove, with a feature on top that looks like it works.
+     */
+    const isRejected = outcome.rejected.length > 0;
+    if (isRejected) rejected += 1;
+    const state = isRejected ? 'proposal_rejected' : 'chosen';
+    const reason = isRejected
+      ? `the model asked for ${outcome.rejected.join(', ')}, which this `
+        + `production's vocabulary does not hold. Add the term, or choose by hand.`
+      : null;
+    /*
+     * THE USABLE PART IS KEPT EVEN WHEN THE REST WAS REFUSED.
+     *
+     * The model asks for `wool` and `chartreuse`; we hold one of them.
+     * Discarding `wool` because its neighbour failed would be a new silent
+     * partial inside the mechanism built to end silent partials.
+     */
+    const chosen = tx.json(outcome.chosen as never);
+    const source = 'proposed';
+
     /*
      * `WHERE chosen_source IS DISTINCT FROM 'user_edited'` on the DO UPDATE,
      * so the refusal to overwrite is enforced by the statement rather than by a
@@ -71,20 +105,24 @@ export async function storeProposed(
      */
     const rows = await tx<{ id: string }[]>`
       insert into garment_choices (
-        org_id, script_id, costume_key, aggregation_key, chosen, chosen_source, state
+        org_id, script_id, costume_key, aggregation_key,
+        chosen, chosen_source, state, reason, repairs
       ) values (
         ${input.orgId}::uuid, ${input.scriptId}::uuid, ${input.costumeKey},
-        ${choice.key}, ${tx.json(choice.chosen as never)}, 'proposed', 'chosen'
+        ${outcome.key}, ${chosen}, ${source}, ${state}, ${reason}, ${outcome.repairs}
       )
       on conflict (script_id, costume_key, aggregation_key) do update
         set chosen = excluded.chosen,
-            chosen_source = 'proposed',
+            chosen_source = excluded.chosen_source,
+            state = excluded.state,
+            reason = excluded.reason,
+            repairs = excluded.repairs,
             updated_at = now()
         where garment_choices.chosen_source is distinct from 'user_edited'
       returning id`;
     if (rows.length > 0) written += 1; else keptEdited += 1;
   }
-  return { written, keptEdited };
+  return { written, keptEdited, rejected };
 }
 
 /**

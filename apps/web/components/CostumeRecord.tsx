@@ -153,6 +153,36 @@ export function CostumeRecord({ costume }: { costume: CostumeView }): React.Reac
                     this entry names more than one garment — no attribute can apply
                     until it is one
                   </span>
+                ) : g.choiceState === 'proposal_rejected' ? (
+                  /*
+                    WE ASKED AND COULD NOT KEEP THE ANSWER.
+                    ======================================
+
+                    NOT the same as "nothing chosen yet", and the difference is
+                    what a designer does next: one is a button, this is the
+                    vocabulary. Without this row the garment would look
+                    un-proposed, the renderer would pick a colour anyway, and
+                    the screen would say nobody had asked.
+
+                    The rejected words are named, because that is the finding.
+                    `oxblood, ecru` means the vocabulary is too small — a
+                    decision somebody can make. A word nobody would add means
+                    the prompt is wrong. Neither is visible without the words.
+                  */
+                  <>
+                    {(g.chosen ?? []).map((a) => (
+                      <span key={a.word} className="record__attr record__chose">
+                        {a.word}<span className="record__kind"> {a.kind}</span>
+                        <span className="record__choice-mark" data-testid="record-choice-mark">
+                          {' '}· our choice
+                        </span>
+                      </span>
+                    ))}
+                    <span className="summary__review" data-testid="record-choice-rejected">
+                      {(g.chosen ?? []).length > 0 ? ' · and ' : ''}
+                      {g.choiceReason}
+                    </span>
+                  </>
                 ) : g.chosen === null || g.chosen === undefined ? (
                   /* NOT an empty cell, and not the same as `specified`'s
                      "nothing": that one is a fact about the script, this one is

@@ -115,13 +115,26 @@ describe('1 · proposing', () => {
      * record because a model used it is the one thing the table exists to make
      * impossible.
      */
+    /*
+     * Three draws, because the repair loop asks again for the UNRESOLVED
+     * garments only. Round 0 answers both; rounds 1 and 2 answer the one that
+     * is still failing, and keep failing it — so exhaustion is actually
+     * reached rather than repaired away by a cycling fake.
+     */
+    const stubborn = {
+      colour: 'chartreuse', material: 'wool', pattern: '', era: '', condition: '', fit: '',
+    };
     setFakeJsonPlan({
-      draws: [{
-        chosen: [
-          { colour: 'cream', material: '', pattern: '', era: '', condition: '', fit: '' },
-          { colour: 'chartreuse', material: 'wool', pattern: '', era: '', condition: '', fit: '' },
-        ],
-      }],
+      draws: [
+        {
+          chosen: [
+            { colour: 'cream', material: '', pattern: '', era: '', condition: '', fit: '' },
+            stubborn,
+          ],
+        },
+        { chosen: [stubborn] },
+        { chosen: [stubborn] },
+      ],
     });
     const run = await inOrg((tx) => proposeChoices(tx, {
       orgId: ORG, model: 'fake-1',
@@ -131,19 +144,46 @@ describe('1 · proposing', () => {
       ],
     }));
     expect(run.providerError).toBeNull();
-    expect(run.choices).toHaveLength(2);
-    expect(run.choices[0]?.chosen.map((c) => c.word)).toEqual(['cream']);
+    expect(run.outcomes).toHaveLength(2);
+    expect(run.outcomes[0]?.chosen.map((c) => c.word)).toEqual(['cream']);
+    expect(run.outcomes[0]?.rejected, 'a usable answer should reject nothing').toEqual([]);
+    expect(run.outcomes[0]?.repairs, 'a usable first answer needs no repair').toBe(0);
+
+    /*
+     * `chartreuse` is not in the vocabulary. It must NOT be dropped: the
+     * repairs are spent, and what is left over is carried out so the caller
+     * can record it. A silently dropped attribute is the inconsistency this
+     * feature removes, with a feature on top that looks like it works.
+     */
+    expect(run.outcomes[1]?.rejected).toEqual(['colour:chartreuse']);
+    expect(run.outcomes[1]?.repairs, 'the cap is 2 and the fake never relents').toBe(2);
+    expect(run.calls, 'one ask plus two repairs').toBe(3);
     expect(
-      run.choices[1]?.chosen.map((c) => c.word),
-      '`chartreuse` is not in the vocabulary and was stored anyway',
+      run.outcomes[1]?.chosen.map((c) => c.word),
+      'the usable half was thrown away because its neighbour failed',
     ).toEqual(['wool']);
 
     await inOrg((tx) => storeProposed(tx, {
-      orgId: ORG, scriptId: SCRIPT, costumeKey: COSTUME, choices: run.choices,
+      orgId: ORG, scriptId: SCRIPT, costumeKey: COSTUME, outcomes: run.outcomes,
     }));
     const stored = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: COSTUME }));
     expect(stored.get(aggregationKey(PLAIN_A))?.chosenSource).toBe('proposed');
     expect(stored.get(aggregationKey(PLAIN_A))?.chosen?.map((c) => c.word)).toEqual(['cream']);
+    expect(stored.get(aggregationKey(PLAIN_A))?.state).toBe('chosen');
+
+    /*
+     * ── EXHAUSTION IS A RECORDED, VISIBLE OUTCOME ──
+     *
+     * Not an absence. Without the row this garment would look un-proposed, the
+     * renderer would pick a colour anyway, and the screen would say "nothing
+     * chosen yet" as though nobody had asked.
+     */
+    const failed = stored.get(aggregationKey(PLAIN_B));
+    expect(failed?.state, 'exhaustion was recorded as an ordinary choice').toBe('proposal_rejected');
+    expect(failed?.reason, 'the rejected word is not named, so nobody can act on it')
+      .toContain('chartreuse');
+    expect(failed?.repairs).toBe(2);
+    expect(failed?.chosen?.map((c) => c.word), 'the usable half was discarded').toEqual(['wool']);
   });
 });
 
@@ -239,7 +279,7 @@ describe('3 · an edit outranks a proposal', () => {
 
     const result = await inOrg((tx) => storeProposed(tx, {
       orgId: ORG, scriptId: SCRIPT, costumeKey: COSTUME,
-      choices: [{ key, chosen: [{ kind: 'colour', word: 'cream' }] }],
+      outcomes: [{ key, item: PLAIN_A, chosen: [{ kind: 'colour', word: 'cream' }], rejected: [], repairs: 0 }],
     }));
     expect(result.written, 'the proposal overwrote a designer').toBe(0);
     expect(result.keptEdited).toBe(1);

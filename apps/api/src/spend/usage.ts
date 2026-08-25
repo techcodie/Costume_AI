@@ -43,7 +43,17 @@ import type postgres from 'postgres';
 
 import { ORG_SETTING } from '../org-context.js';
 
-export type UsageKind = 'analysis' | 'look' | 'image';
+/**
+ * WHAT THE MONEY WAS SPENT ON.
+ *
+ * `attribute_choice` is its own kind rather than folded into `look`. It was
+ * booked as a look for one commit because there were only three values, and
+ * the consequence was that the per-kind breakdown attributed attribute
+ * proposals to look extraction — a cost breakdown that misattributes is a cost
+ * breakdown that is wrong exactly when somebody needs it, and it is wrong
+ * quietly.
+ */
+export type UsageKind = 'analysis' | 'look' | 'image' | 'attribute_choice';
 
 export interface UsageRecord {
   orgId: string;

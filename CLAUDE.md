@@ -98,6 +98,40 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   recent`, or an index carried from one query to another, where the thing being
   indexed came from somewhere that is free to reorder.
 
+- **THROW WHEN CONTINUING PRODUCES A CONFIDENT FALSEHOOD. COUNT WHEN CONTINUING
+  PRODUCES A TRUE BUT PARTIAL ANSWER.**
+
+  Both of these come up as "this cannot happen" — a guard on a condition the
+  current code cannot reach. The question is never how likely it is. It is
+  **what the output says if it happens anyway**, and the two answers are
+  opposite.
+
+  | where | what continuing produces | so it |
+  |---|---|---|
+  | a scene character absent from the parser's own roster (`persist.ts`) | a breakdown that is CONFIDENTLY WRONG about the cast — the character silently is not in the scene, on a screen whose entire value is that the cast is complete | **throws** |
+  | a costume whose span resolves to no scenes (`runLooks`) | no row, and the costume reads as "not described" — which is TRUE. Aborting the whole run over one un-askable costume trades a real answer for none | **counts** |
+
+  **A counter is for a condition that legitimately happens.** Using one for an
+  impossible condition buries a broken invariant in a number nobody reads.
+  **A throw is for output nobody should act on.** Using one for a partial
+  answer throws away the part that was fine.
+
+  Two corollaries, both of which have bitten:
+
+  - **A skip that is neither thrown nor counted is the worst of the three.**
+    `if (x.length === 0) continue` made a dead span vanish: no row, no counter,
+    and a summary still reporting `costumes: N`. A run where every span was
+    dead read as a successful run of N costumes.
+  - **The same applies to a value you cannot store.** A proposed attribute
+    outside the vocabulary used to be dropped, leaving the garment looking
+    un-proposed while the renderer picked a colour anyway. It is now a recorded
+    state with the rejected word in it, because "we asked and could not keep
+    the answer" and "nobody has asked" send a person to different places.
+
+  Where the degraded outcome is still honest and useful, count it and **put the
+  count on the interface, not in a log** — the caller is what decides whether a
+  run meant anything.
+
 - **NEVER STORE A REFERENCE TO A ROW THAT CAN BE REGENERATED. STORE AN IDENTITY
   THAT SURVIVES REGENERATION.**
 

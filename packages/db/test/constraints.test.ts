@@ -1191,7 +1191,12 @@ describe('garment_choices: a decision, and who made it', () => {
   });
 
   it('rejects an unknown state', async () => {
-    await expectCheckViolation('garment_choices_state_valid', choice({ state: 'maybe' }));
+    // A reason is supplied because any state other than `chosen` now requires
+    // one — without it the row trips the neighbouring constraint first and
+    // this test passes while proving nothing about the one it names.
+    await expectCheckViolation('garment_choices_state_valid', choice({
+      state: 'maybe', reason: 'because', chosen: null, chosen_source: null,
+    }));
   });
 
   it('REJECTS not_applicable with no reason — the state without it is a shrug', async () => {
@@ -1213,9 +1218,40 @@ describe('garment_choices: a decision, and who made it', () => {
   it('REJECTS not_applicable that also carries a chosen value', async () => {
     // A record claiming an attribute for a garment it has just said cannot
     // hold one.
-    await expectCheckViolation('garment_choices_not_applicable_has_no_chosen', choice({
+    await expectCheckViolation('garment_choices_not_applicable_has_no_value', choice({
       state: 'not_applicable', reason: 'more than one garment',
     }));
+  });
+
+  /*
+   * ── A REJECTED PROPOSAL KEEPS ITS USABLE HALF ──
+   *
+   * `proposal_rejected` deliberately does NOT forbid a value. The model asks
+   * for `wool` and `chartreuse`; we hold one. Throwing `wool` away because its
+   * neighbour failed would be a new silent partial inside the mechanism built
+   * to end silent partials.
+   */
+  it('accepts a rejected proposal that kept part of its answer', async () => {
+    await expect(choice({
+      state: 'proposal_rejected', reason: 'the model asked for colour:chartreuse',
+      chosen_source: 'proposed', repairs: 2,
+    })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a rejected proposal with no reason — nobody could act on it', async () => {
+    await expectCheckViolation('garment_choices_reason_matches_state', choice({
+      state: 'proposal_rejected', reason: null,
+    }));
+  });
+
+  it('rejects more repairs than the cap allows', async () => {
+    /*
+     * The cap is 2 and the column holds it. A row saying 5 means a caller
+     * looped past the cap, and the RATE is the finding the cap exists for —
+     * a retry loop that hides its own rate turns "the prompt is wrong" into
+     * "the feature is slow".
+     */
+    await expectCheckViolation('garment_choices_repairs_in_range', choice({ repairs: 5 }));
   });
 });
 
@@ -1428,7 +1464,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'garment_choices_source_valid',
       'garment_choices_chosen_is_array',
       'garment_choices_reason_matches_state',
-      'garment_choices_not_applicable_has_no_chosen',
+      'garment_choices_not_applicable_has_no_value',
+      'garment_choices_repairs_in_range',
       'element_categories_key_shape',
       'element_categories_sort_positive',
       'rate_cards_buffer_range',

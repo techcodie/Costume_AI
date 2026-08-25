@@ -818,15 +818,15 @@ export function registerScripts(
        * the image path has always worked without them. Failing the request
        * instead would take a working feature away over an optional one.
        */
-      if (proposal.providerError === null && proposal.choices.length > 0) {
+      if (proposal.providerError === null && proposal.outcomes.length > 0) {
         await storeProposed(tx, {
           orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
-          choices: proposal.choices,
+          outcomes: proposal.outcomes,
         });
       }
       if (proposal.costUsd !== null && proposal.costUsd > 0) {
         await recordUsage({
-          kind: 'look',
+          kind: 'attribute_choice',
           inputTokens: proposal.inputTokens,
           outputTokens: proposal.outputTokens,
           costUsd: proposal.costUsd,
@@ -2161,9 +2161,9 @@ export function registerScripts(
     const choiceRows = await tx<{
       costume_key: string; aggregation_key: string;
       chosen: SpecifiedAttribute[] | null; chosen_source: string | null;
-      state: string; reason: string | null;
+      state: string; reason: string | null; repairs: number | null;
     }[]>`
-      select costume_key, aggregation_key, chosen, chosen_source, state, reason
+      select costume_key, aggregation_key, chosen, chosen_source, state, reason, repairs
       from garment_choices where script_id = ${scriptId}::uuid`;
     const choiceFor = (costumeKey: string, item: string) => choiceRows.find(
       (r) => r.costume_key === costumeKey && r.aggregation_key === aggregationKey(item),
@@ -2250,6 +2250,8 @@ export function registerScripts(
             /** `not_applicable` when the entry does not denote one garment. */
             choiceState: choice?.state ?? 'chosen',
             choiceReason: choice?.reason ?? null,
+            /** Repairs the proposal needed. Null when nothing was proposed. */
+            choiceRepairs: choice?.repairs ?? null,
           };
         }),
         /** The model's own number. Kept for provenance; ranks nothing. */

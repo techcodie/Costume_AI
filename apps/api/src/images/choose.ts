@@ -68,14 +68,30 @@ RULES
 3. AT MOST ONE WORD PER FIELD. Two colours for one coat is two decisions in a
    field with room for one.
 
-4. CHOOSE LESS RATHER THAN MORE. Leave a field empty when nothing about the
-   garment suggests an answer. An empty field is a decision deferred to a
-   person, which is a better outcome than a guess recorded as a decision.
+4. AN EMPTY FIELD IS NOT NEUTRALITY. This is the rule most easily misread.
 
-5. PLAIN AND ORDINARY. These are working garments in a real production, not
+   Leaving colour empty does not mean the garment has no colour. It means the
+   image renderer picks one — silently, differently every time, and nobody can
+   see that a choice was made. That is the exact situation this record exists
+   to end. So for a garment that will be photographed, declining to name a
+   colour is not restraint; it is handing the decision to a machine that
+   cannot be asked about it.
+
+   CHOOSE A COLOUR FOR EVERY GARMENT, and a material wherever the garment's
+   name implies one.
+
+5. LEAVE A FIELD EMPTY WHERE IT GENUINELY DOES NOT APPLY. Most garments have
+   no pattern, no era and nothing notable about their condition or fit. Those
+   fields SHOULD usually be empty — a plain shirt is not "1970s" and not
+   "striped", and saying so would be an invention rather than a decision.
+
+   The difference from rule 4 is whether the image forces the question.
+   Colour and material are forced; pattern, era, condition and fit are not.
+
+6. PLAIN AND ORDINARY. These are working garments in a real production, not
    costume design proposals. A shirt is more often white or blue than gold.
 
-6. NEVER A PRICE, a brand, a person, or a place.
+7. NEVER A PRICE, a brand, a person, or a place.
 `.trim();
 
 /** Render the ask. Garment names and their specified attributes, nothing else. */
@@ -141,81 +157,198 @@ export function chooseSchemaFor(
   };
 }
 
+/** What happened to one garment's proposal. */
+export interface GarmentChoiceOutcome {
+  key: string;
+  item: string;
+  /** The words we kept. Empty when the model declined every field. */
+  chosen: SpecifiedAttribute[];
+  /**
+   * Words the model asked for that the vocabulary does not hold, after the
+   * repairs were spent. NOT dropped — carried out so the caller can record
+   * them, because a silently dropped attribute is the inconsistency this
+   * feature exists to remove with a feature on top that looks like it works.
+   */
+  rejected: string[];
+  /** How many repairs this garment needed. 0 means the first answer was usable. */
+  repairs: number;
+}
+
 export interface ChoiceRun {
-  /** Per garment key, in the order asked. */
-  choices: { key: string; chosen: SpecifiedAttribute[] }[];
+  outcomes: GarmentChoiceOutcome[];
   inputTokens: number;
   outputTokens: number;
   costUsd: number | null;
   providerError: string | null;
+  /** Calls made, including repairs. The rate is what the cap is for. */
+  calls: number;
 }
 
 /**
- * Propose choices for garments that have none.
+ * HOW MANY TIMES A REJECTED ANSWER IS RE-ASKED.
  *
- * Returns what the model chose WITHOUT writing it. The caller decides whether
- * to store it, because storing is what a user paid for and this function does
- * not know whether the request survived.
+ * Two, and the count is RECORDED rather than absorbed. A retry loop that hides
+ * its own rate turns "the prompt is wrong" into "the feature is slow", and the
+ * second reading is the one nobody acts on. If proposals routinely need two
+ * repairs, the vocabulary is too small or the prompt is unclear, and the
+ * measurement is what says which.
+ */
+export const MAX_REPAIRS = 2;
+
+/** The words permitted, per kind, as a lookup. */
+function permittedSets(
+  vocabulary: Record<AttributeKind, string[]>,
+): Map<AttributeKind, Set<string>> {
+  return new Map(ATTRIBUTE_KINDS.map((k) => [k, new Set(vocabulary[k])] as const));
+}
+
+/**
+ * Split one answer row into what we can keep and what we cannot.
+ *
+ * The rejected words are RETURNED, never discarded here. Whether they become a
+ * repair or a recorded refusal is the caller's decision, and it cannot make it
+ * without knowing what they were.
+ */
+function partition(
+  row: Record<string, string> | undefined,
+  permitted: Map<AttributeKind, Set<string>>,
+): { chosen: SpecifiedAttribute[]; rejected: string[] } {
+  const chosen: SpecifiedAttribute[] = [];
+  const rejected: string[] = [];
+  if (row === undefined) return { chosen, rejected };
+  for (const kind of ATTRIBUTE_KINDS) {
+    const word = (row[kind] ?? '').trim().toLowerCase();
+    if (word === '') continue;
+    if (permitted.get(kind)?.has(word) === true) chosen.push({ kind, word });
+    else rejected.push(`${kind}:${word}`);
+  }
+  return { chosen, rejected };
+}
+
+/** Ask once. No repair decision, no storage. */
+async function askOnce(
+  input: {
+    model: string; garments: readonly ChoosableGarment[];
+    vocabulary: Record<AttributeKind, string[]>; note: string;
+  },
+): Promise<{
+  rows: Record<string, string>[]; inputTokens: number; outputTokens: number;
+  costUsd: number | null; providerError: string | null;
+}> {
+  const result = await completeJson({
+    model: input.model,
+    system: CHOOSE_SYSTEM_PROMPT,
+    user: input.note === '' ? renderChoose(input.garments)
+      : `${renderChoose(input.garments)}\n\n${input.note}`,
+    schemaName: 'garment_choices',
+    schema: chooseSchemaFor(input.vocabulary, input.garments.length),
+    maxOutputTokens: Math.max(300, 60 * input.garments.length),
+  });
+  const answer = result.json as { garments?: Record<string, string>[] } | null;
+  return {
+    rows: answer?.garments ?? [],
+    inputTokens: result.inputTokens,
+    outputTokens: result.outputTokens,
+    costUsd: result.costUsd,
+    providerError: result.providerError ?? (answer === null ? 'the provider returned no answer' : null),
+  };
+}
+
+/**
+ * Propose choices for garments that have none, repairing at most twice.
+ *
+ * Returns what happened WITHOUT writing it. The caller decides whether to
+ * store, because storing is what a user paid for and this function does not
+ * know whether the request survived.
  */
 export async function proposeChoices(
   tx: OrgTx,
   input: { orgId: string; model: string; garments: readonly ChoosableGarment[] },
 ): Promise<ChoiceRun> {
   const empty: ChoiceRun = {
-    choices: [], inputTokens: 0, outputTokens: 0, costUsd: 0, providerError: null,
+    outcomes: [], inputTokens: 0, outputTokens: 0, costUsd: 0,
+    providerError: null, calls: 0,
   };
   if (input.garments.length === 0) return empty;
 
   const vocabulary = await vocabularyFor(tx, input.orgId);
-  const result = await completeJson({
-    model: input.model,
-    system: CHOOSE_SYSTEM_PROMPT,
-    user: renderChoose(input.garments),
-    schemaName: 'garment_choices',
-    schema: chooseSchemaFor(vocabulary, input.garments.length),
-    // ~35 tokens a garment for six short fields, plus JSON overhead.
-    maxOutputTokens: Math.max(300, 60 * input.garments.length),
-  });
+  const permitted = permittedSets(vocabulary);
 
-  const shared = {
-    inputTokens: result.inputTokens,
-    outputTokens: result.outputTokens,
-    costUsd: result.costUsd,
-  };
-  const answer = result.json as { garments?: Record<string, string>[] } | null;
-  if (result.providerError !== undefined || answer === null) {
-    return {
-      ...empty, ...shared,
-      providerError: result.providerError ?? 'the provider returned no answer',
-    };
-  }
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let costUsd: number | null = 0;
+  let calls = 0;
 
   /*
-   * THE ANSWER IS RE-CHECKED AGAINST THE VOCABULARY, even though the schema
-   * already constrained it.
+   * REPAIRS ARE ASKED FOR THE UNRESOLVED GARMENTS ONLY.
    *
-   * Not defensiveness — the enum is enforced by the PROVIDER, and this codebase
-   * has a standing rule about guards whose only caller is somebody else's
-   * promise. A word that arrives outside the vocabulary is dropped rather than
-   * stored, because storing it would be the one thing the table exists to make
-   * impossible: a term entering as a side effect of a model using it.
+   * Re-asking the whole set would re-open answers that were already usable and
+   * pay for them again, and it would make `repairs` per garment meaningless —
+   * a garment answered correctly first time would carry the repair count of
+   * whichever one failed beside it.
    */
-  const permitted = new Map(
-    ATTRIBUTE_KINDS.map((k) => [k, new Set(vocabulary[k])] as const),
-  );
-  const rows = answer.garments ?? [];
-  const choices: ChoiceRun['choices'] = [];
-  for (const [i, garment] of input.garments.entries()) {
-    const row = rows[i];
-    if (row === undefined) continue;
-    const chosen: SpecifiedAttribute[] = [];
-    for (const kind of ATTRIBUTE_KINDS) {
-      const word = (row[kind] ?? '').trim().toLowerCase();
-      if (word === '') continue;
-      if (permitted.get(kind)?.has(word) !== true) continue;
-      chosen.push({ kind, word });
+  const outcomes = new Map<string, GarmentChoiceOutcome>();
+  let pending: ChoosableGarment[] = [...input.garments];
+  let note = '';
+
+  for (let round = 0; round <= MAX_REPAIRS && pending.length > 0; round += 1) {
+    const answer = await askOnce({
+      model: input.model, garments: pending, vocabulary, note,
+    });
+    calls += 1;
+    inputTokens += answer.inputTokens;
+    outputTokens += answer.outputTokens;
+    costUsd = costUsd === null || answer.costUsd === null ? null : costUsd + answer.costUsd;
+
+    if (answer.providerError !== null) {
+      /*
+       * A PROVIDER FAILURE IS NOT A REJECTED PROPOSAL. It says nothing about
+       * the vocabulary, so it must not be recorded as though the model had
+       * asked for a word we do not hold. The caller stores nothing and the
+       * garment stays unproposed — which is where it already was.
+       */
+      return {
+        ...empty, inputTokens, outputTokens, costUsd, calls,
+        outcomes: [...outcomes.values()],
+        providerError: answer.providerError,
+      };
     }
-    choices.push({ key: garment.key, chosen });
+
+    const stillPending: ChoosableGarment[] = [];
+    const rejectedThisRound: string[] = [];
+    for (const [i, garment] of pending.entries()) {
+      const { chosen, rejected } = partition(answer.rows[i], permitted);
+      if (rejected.length === 0 || round === MAX_REPAIRS) {
+        outcomes.set(garment.key, {
+          key: garment.key, item: garment.item, chosen, rejected, repairs: round,
+        });
+        continue;
+      }
+      stillPending.push(garment);
+      rejectedThisRound.push(...rejected);
+    }
+    pending = stillPending;
+
+    if (pending.length > 0) {
+      /*
+       * THE REPAIR NAMES THE REJECTED WORDS. Re-asking the same question
+       * unchanged is a retry, not a repair, and it would mostly get the same
+       * answer — which is how a retry loop comes to look like a rate.
+       */
+      const unique = [...new Set(rejectedThisRound)];
+      note =
+        'Your previous answer used words that are not permitted: '
+        + `${unique.join(', ')}. Those words do not exist in this production's `
+        + 'vocabulary and cannot be used. Choose again from the permitted words '
+        + 'only, or leave the field empty — an empty field is a better answer '
+        + 'than an impermissible one.';
+    }
   }
-  return { ...shared, choices, providerError: null };
+
+  return {
+    outcomes: [...input.garments].map((g) => outcomes.get(g.key) ?? {
+      key: g.key, item: g.item, chosen: [], rejected: [], repairs: 0,
+    }),
+    inputTokens, outputTokens, costUsd, calls, providerError: null,
+  };
 }

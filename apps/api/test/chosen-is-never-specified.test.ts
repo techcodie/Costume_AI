@@ -406,7 +406,10 @@ describe('an edited choice outranks a proposed one', () => {
     const result = await withOrgContext(owner, userId, ORG, async (tx) =>
       storeProposed(tx, {
         orgId: ORG, scriptId, costumeKey,
-        choices: [{ key, chosen: [{ kind: 'colour', word: 'cream' }] }],
+        outcomes: [{
+          key, item: UNSPECIFIED_ITEM, chosen: [{ kind: 'colour', word: 'cream' }],
+          rejected: [], repairs: 0,
+        }],
       }));
 
     expect(result.written, 'the proposal overwrote an edited choice').toBe(0);
