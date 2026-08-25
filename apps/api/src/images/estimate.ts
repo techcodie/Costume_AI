@@ -125,18 +125,28 @@ export function estimateImageUsd(input: {
   }
 
   /*
+   * ROUNDED BEFORE PRICING, because there is no fractional token. Pricing the
+   * unrounded figure and reporting the rounded one made `usd` and
+   * `assumedInputTokens` disagree by a fifteenth of a cent — small, and the
+   * kind of small that makes a reader who checks the arithmetic distrust the
+   * rest of it.
+   */
+  const whole = Math.round(tokens);
+
+  /*
    * THE BAND COMES FROM THE TOKEN MODEL'S OWN RESIDUAL, not from a fudge
    * factor. A block-carrying quote widens because the block rests on a single
    * observation, and the width is where that shows.
    */
-  const slack = TOKEN_MODEL.plate.worstResidualTokens
-    + (input.hasAttributeBlock ? 0.25 * tokens : 0);
+  const slack = Math.round(
+    TOKEN_MODEL.plate.worstResidualTokens + (input.hasAttributeBlock ? 0.25 * whole : 0),
+  );
   return {
-    usd: priceFor(tokens),
-    lowUsd: priceFor(tokens - slack),
-    highUsd: priceFor(tokens + slack),
+    usd: priceFor(whole),
+    lowUsd: priceFor(whole - slack),
+    highUsd: priceFor(whole + slack),
     thinlyMeasured: input.hasAttributeBlock,
-    assumedInputTokens: Math.round(tokens),
+    assumedInputTokens: whole,
   };
 }
 
@@ -157,4 +167,48 @@ export const PROPOSAL_COST_FIT = {
 export function estimateProposalUsd(garmentCount: number): number {
   if (garmentCount <= 0) return 0;
   return PROPOSAL_COST_FIT.perCallUsd + PROPOSAL_COST_FIT.perGarmentUsd * garmentCount;
+}
+
+/**
+ * A BAND, RENDERED — the string a screen shows.
+ *
+ * ── WHY THE SERVER FORMATS IT ──
+ *
+ * A review found `estimateImageUsd` had no caller: the quote a user actually
+ * read was re-implemented in the browser, so the exact cost model — residual
+ * zero over fourteen observations — stopped one layer short of the screen, and
+ * the figure people acted on came from a second copy that could drift from it.
+ *
+ * Returning coefficients invites that copy. Returning the STRING does not:
+ * there is nothing left for a client to compute, so there is no second
+ * implementation to keep in step.
+ *
+ * `(est.)` marks a quote resting on a condition measured once. A figure
+ * standing on one observation should not read like one standing on nine.
+ */
+export function quoteFor(input: {
+  scope: 'garment' | 'costume';
+  garmentCount: number;
+  hasAttributeBlock: boolean;
+  /** Garments with no chosen attributes, which generating will propose for. */
+  proposing: number;
+}): string {
+  const image = estimateImageUsd(input);
+  const proposal = estimateProposalUsd(input.proposing);
+  const lo = image.lowUsd + proposal;
+  const hi = image.highUsd + proposal;
+  const mark = image.thinlyMeasured ? ' (est.)' : '';
+  /*
+   * ── THE PROPOSAL IS INSIDE THIS FIGURE AND BELOW ITS PRECISION ──
+   *
+   * Proposing for one garment is about $0.000045 against an image's $0.0064 —
+   * two orders of magnitude down, so at four decimal places it disappears.
+   *
+   * That is left as it is rather than padded out to six, because four is the
+   * precision at which the IMAGE figure is meaningful and widening it would
+   * imply a confidence the token model does not have. The number is correct
+   * and the difference is genuinely negligible; a screen wanting to say the
+   * proposal happens should say so in words, which the button already does.
+   */
+  return `~$${lo.toFixed(4)}\u2013$${hi.toFixed(4)}${mark}`;
 }

@@ -383,7 +383,12 @@ export function CostumeDetail({
               items={costume.garments.map((g) => ({
                 item: g.item,
                 ...(g.layer === undefined ? {} : { layer: g.layer }),
+                ...(g.chosen === undefined ? {} : { chosen: g.chosen }),
+                ...(g.specified === undefined ? {} : { specified: g.specified }),
               }))}
+              // The server's rendered quote for this costume's plate. Nothing
+              // in the browser computes a price — see GarmentImages' header.
+              costumeQuote={costume.quotes?.costume ?? null}
               initial={(images ?? []).filter((i) => i.costumeKey === costume.id)}
             />
           ) : null}

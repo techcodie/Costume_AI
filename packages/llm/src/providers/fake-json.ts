@@ -57,6 +57,8 @@ export interface FakeDraw {
    * valid words could not exercise that branch at all.
    */
   chosen?: Record<string, string>[];
+  /** What the model says when it chose nothing. Enum — see DECLINE_REASONS. */
+  declineReason?: string;
 }
 
 export interface FakeJsonPlan {
@@ -134,7 +136,13 @@ function lookAnswer(draw: FakeDraw): Record<string, unknown> {
  * must be reachable, or the pairing is never exercised against one.
  */
 function chooseAnswer(draw: FakeDraw): Record<string, unknown> {
-  return { garments: draw.chosen ?? [] };
+  return {
+    garments: draw.chosen ?? [],
+    // Required by the schema on every call, so the fake answers it on every
+    // call too — a fake that omitted it would be a shape the real provider
+    // cannot return.
+    noneChosenBecause: draw.declineReason ?? '',
+  };
 }
 
 /** A `span_split` / `costume_changes` answer. */

@@ -65,7 +65,7 @@ export async function storeProposed(
     outcomes: readonly {
       key: string; item: string; chosen: SpecifiedAttribute[];
       rejected: string[]; repairs: number; emptyBatch?: boolean;
-      categoryLabelled?: boolean;
+      categoryLabelled?: boolean; declineReason?: string;
     }[];
   },
 ): Promise<{
@@ -118,8 +118,9 @@ export async function storeProposed(
       ? `the model asked for ${outcome.rejected.join(', ')}, which this `
         + `production's vocabulary does not hold. Add the term, or choose by hand.`
       : isEmptyBatch
-        ? 'the model chose nothing for any garment in this call. Not retried: an '
-          + 'empty answer is a position, and a retry would hide how often it happens.'
+        ? 'the model chose nothing for any garment in this call, and gave the '
+          + `reason "${outcome.declineReason ?? 'unstated'}". Not retried: an empty `
+          + 'answer is a position, and a retry would hide how often it happens.'
         : null;
     /*
      * THE USABLE PART IS KEPT EVEN WHEN THE REST WAS REFUSED.

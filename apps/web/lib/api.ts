@@ -254,6 +254,14 @@ export interface CostumeEstimate {
 }
 export interface CostumeView {
   id: string; character: string; sceneRowIds: string[]; sceneCount: number;
+  /**
+   * WHAT GENERATING WOULD COST, RENDERED BY THE SERVER.
+   *
+   * A string, not coefficients. Coefficients invite a second implementation —
+   * the browser had built one, so the exact cost model stopped a layer short of
+   * the screen. Nothing here computes a price.
+   */
+  quotes?: { costume: string; proposing: number };
   /** Enough to label a split control without a second request. */
   scenes: { key: string; displayNumber: string | null; slug: string }[];
   /**

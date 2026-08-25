@@ -168,6 +168,36 @@ export function renderChoose(garments: readonly ChoosableGarment[]): string {
  * is that a designer can extend it and the next proposal should see the
  * extension.
  */
+/**
+ * WHY THE MODEL PROPOSED NOTHING — a required field, and an ENUM.
+ *
+ * ── WHY THIS EXISTS ──
+ *
+ * Nine trials in ten produced nothing, and an empty array is schema-valid and
+ * carries no reason, so every explanation so far has been a guess. Requiring
+ * the model to say WHY turns the largest unexplained behaviour in the feature
+ * into something with evidence attached, for the cost of a few output tokens.
+ *
+ * ── AN ENUM, NOT FREE TEXT ──
+ *
+ * Free text would be a paragraph per call that nobody aggregates. These are
+ * countable: "eleven of fifteen said `instruction_conflict`" is a finding, and
+ * "the model wrote eleven different sentences about restraint" is not.
+ *
+ * `instruction_conflict` is in the list specifically to test whether the
+ * prompt's own rules are teaching the model that nothing is the shape of a
+ * correct answer. If that value dominates, the prompt is the cause.
+ */
+export const DECLINE_REASONS = [
+  '',
+  'nothing_suggested',
+  'insufficient_information',
+  'avoiding_invention',
+  'permitted_words_unsuitable',
+  'instruction_conflict',
+] as const;
+export type DeclineReason = (typeof DECLINE_REASONS)[number];
+
 export function chooseSchemaFor(
   vocabulary: Record<AttributeKind, string[]>,
   garmentCount: number,
@@ -183,8 +213,19 @@ export function chooseSchemaFor(
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['garments'],
+    // Strict mode requires every property, so the model must answer this on
+    // every call — including the ones where it DID choose, which is what makes
+    // the empty case comparable rather than special.
+    required: ['garments', 'noneChosenBecause'],
     properties: {
+      noneChosenBecause: {
+        type: 'string',
+        enum: [...DECLINE_REASONS],
+        description:
+          'If you left every field of every garment empty, say why. Use "" if '
+          + 'you chose anything at all. "instruction_conflict" means the rules '
+          + 'above seemed to ask you not to choose.',
+      },
       garments: {
         type: 'array',
         minItems: garmentCount,
@@ -229,6 +270,8 @@ export interface GarmentChoiceOutcome {
   emptyBatch?: boolean;
   /** The extraction labelled this as not clothing, so it was never asked. */
   categoryLabelled?: boolean;
+  /** On an empty batch: what the model said when asked why. */
+  declineReason?: DeclineReason;
 }
 
 export interface ChoiceRun {
@@ -241,6 +284,13 @@ export interface ChoiceRun {
   calls: number;
   /** The whole call chose nothing. Counted, never retried — see below. */
   emptyBatch?: boolean;
+  /**
+   * What the model said when it chose nothing. `''` when it chose something.
+   *
+   * Required of it on every call, so the empty case is comparable to the
+   * productive one rather than a special path with its own reporting.
+   */
+  declineReason?: DeclineReason;
 }
 
 /*
@@ -310,7 +360,8 @@ async function askOnce(
     vocabulary: Record<AttributeKind, string[]>; note: string;
   },
 ): Promise<{
-  rows: Record<string, string>[]; inputTokens: number; outputTokens: number;
+  rows: Record<string, string>[]; declineReason: DeclineReason;
+  inputTokens: number; outputTokens: number;
   costUsd: number | null; providerError: string | null;
 }> {
   const result = await completeJson({
@@ -322,9 +373,12 @@ async function askOnce(
     schema: chooseSchemaFor(input.vocabulary, input.garments.length),
     maxOutputTokens: Math.max(300, 60 * input.garments.length),
   });
-  const answer = result.json as { garments?: Record<string, string>[] } | null;
+  const answer = result.json as {
+    garments?: Record<string, string>[]; noneChosenBecause?: string;
+  } | null;
   return {
     rows: answer?.garments ?? [],
+    declineReason: (answer?.noneChosenBecause ?? '') as DeclineReason,
     inputTokens: result.inputTokens,
     outputTokens: result.outputTokens,
     costUsd: result.costUsd,
@@ -399,6 +453,7 @@ export async function proposeChoices(
   let outputTokens = 0;
   let costUsd: number | null = 0;
   let calls = 0;
+  let declineReason: DeclineReason = '';
 
   /*
    * REPAIRS ARE ASKED FOR THE UNRESOLVED GARMENTS ONLY.
@@ -417,6 +472,7 @@ export async function proposeChoices(
       model: input.model, garments: pending, vocabulary, note,
     });
     calls += 1;
+    declineReason = answer.declineReason;
     inputTokens += answer.inputTokens;
     outputTokens += answer.outputTokens;
     costUsd = costUsd === null || answer.costUsd === null ? null : costUsd + answer.costUsd;
@@ -488,10 +544,11 @@ export async function proposeChoices(
     // never asked, so counting them would make every all-prop call look like a
     // model that declined.
     outcomes: [
-      ...final.map((o) => (emptyBatch ? { ...o, emptyBatch: true } : o)),
+      ...final.map((o) => (emptyBatch ? { ...o, emptyBatch: true, declineReason } : o)),
       ...skipped,
     ],
     inputTokens, outputTokens, costUsd, calls, providerError: null,
     emptyBatch,
+    declineReason,
   };
 }

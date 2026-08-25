@@ -44,7 +44,7 @@ import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
 import {
   conflictsWithPalette, defaultPaletteFrom, paletteFor, PaletteRejected, writePalette,
 } from '../images/palette.js';
-import { IMAGE_PRICE, PROPOSAL_COST_FIT, TOKEN_MODEL } from '../images/estimate.js';
+import { IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -1359,6 +1359,25 @@ export function registerScripts(
        * conditions that estimate rests on travel with it so a screen can
        * qualify a quote rather than state one confidently.
        */
+      /*
+       * THE QUOTES THEMSELVES, not the coefficients to compute them from.
+       *
+       * Coefficients invite a second implementation, and a review found the
+       * browser had already built one — so the exact cost model stopped one
+       * layer short of the screen and the number a user read came from a copy
+       * that could drift. There is nothing here for a client to compute.
+       *
+       * Four cases because the screen has four buttons' worth of state, and
+       * every one is derived from the same function. `proposing` is how many
+       * garments a request would propose for, which is a count the server has.
+       */
+      quotes: {
+        garment: {
+          fresh: quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 1 }),
+          decided: quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 0 }),
+          bare: quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false, proposing: 0 }),
+        },
+      },
       imagePrice: IMAGE_PRICE,
       tokenModel: TOKEN_MODEL,
       /*
@@ -2313,6 +2332,35 @@ export function registerScripts(
          * working that out in the client would be a second implementation of
          * what "adjacent" means.
          */
+        /**
+         * WHAT GENERATING WOULD COST, RENDERED HERE.
+         *
+         * Per costume, because the figure depends on this costume's garment
+         * count and on how many of its garments still need proposing — both of
+         * which the server has and the client would otherwise recompute.
+         *
+         * A review found the browser had built its own copy of the cost model,
+         * so the exact one (residual zero over fourteen images) stopped a layer
+         * short of the screen. Returning the string leaves nothing to compute
+         * and therefore nothing to drift.
+         */
+        quotes: (() => {
+          const gs = c.garments ?? [];
+          const proposing = gs.filter((g) => {
+            const choice = choiceFor(c.id, g.item);
+            return choice?.chosen === undefined || choice?.chosen === null;
+          }).length;
+          const hasBlock = proposing > 0
+            || gs.some((g) => specifiedAttributes(g.item).length > 0)
+            || gs.some((g) => (choiceFor(c.id, g.item)?.chosen ?? []).length > 0);
+          return {
+            costume: quoteFor({
+              scope: 'costume', garmentCount: gs.length, hasAttributeBlock: hasBlock, proposing,
+            }),
+            /** How many of this costume's garments generating would propose for. */
+            proposing,
+          };
+        })(),
         joinableWith: (() => {
           const previous = all.slice(0, i).reverse()
             .find((other) => other.character === c.character);
