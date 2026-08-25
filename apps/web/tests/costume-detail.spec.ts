@@ -454,3 +454,95 @@ test.describe('the per-costume workspace', () => {
     }
   });
 });
+
+test.describe('the table controls sit in their own row', () => {
+  /*
+   * ── MEASURED, ON THE TALLEST ROW IN THE DATA ──
+   *
+   * Rows have variable height because Places wraps to two or three lines. The
+   * controls are real `<td>`s in the real row — that part was never the
+   * problem — but `.budget__table td` set no `vertical-align`, so it defaulted
+   * to BASELINE: every cell aligned to the FIRST line's baseline, which on a
+   * three-line row puts the button near the top with the separator far below.
+   *
+   * A single-line row passes either way, so this finds the tallest row in
+   * whatever data is present and asserts on that one. Asserting on row 1 would
+   * have been green throughout.
+   */
+  test('a button centre is inside and centred on its own row', async ({ page, context }) => {
+    const org = await seedOrg('row-alignment');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+    await workspace(page);
+
+    const measured = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[data-testid="budget-row"]')];
+      const boxes = rows.map((row) => {
+        const r = row.getBoundingClientRect();
+        const open = row.querySelector('[data-testid="budget-open"]');
+        /*
+         * BOTH CONTROLS, because only one of them was broken. `Generate` was
+         * centred to the pixel throughout; the why/split cell was the one out
+         * of flow, so a test measuring only `Generate` would have been green
+         * against the bug.
+         */
+        const ctl = row.querySelector('.budget__controls');
+        const b = open?.getBoundingClientRect() ?? null;
+        const c = ctl?.getBoundingClientRect() ?? null;
+        return {
+          height: r.height,
+          rowTop: r.top,
+          rowBottom: r.bottom,
+          rowCentre: r.top + r.height / 2,
+          buttonCentre: b === null ? null : b.top + b.height / 2,
+          controlsCentre: c === null ? null : c.top + c.height / 2,
+        };
+      }).filter((x) => x.buttonCentre !== null && x.controlsCentre !== null);
+      // THE TALLEST, chosen by the measurement rather than by position.
+      return boxes.sort((a, b) => b.height - a.height)[0] ?? null;
+    });
+
+    expect(measured, 'no rows with a button were found').not.toBeNull();
+    const m = measured as {
+      height: number; rowTop: number; rowBottom: number;
+      rowCentre: number; buttonCentre: number; controlsCentre: number;
+    };
+
+    /*
+     * NON-VACUITY. A table of single-line rows cannot show this bug, so a run
+     * against one proves nothing.
+     */
+    expect(m.height, 'every row is one line — this test cannot see the bug')
+      .toBeGreaterThan(40);
+
+    /*
+     * CENTRED, not merely inside. A tall row is tall enough that a top-aligned
+     * control is still technically within it, so "inside" alone would pass
+     * against the bug this exists for.
+     */
+    for (const [label, centre] of [
+      ['Generate', m.buttonCentre],
+      ['the why/split controls', m.controlsCentre],
+    ] as [string, number][]) {
+      expect(
+        centre > m.rowTop && centre < m.rowBottom,
+        `${label} centre (${centre.toFixed(1)}) is outside its row `
+        + `(${m.rowTop.toFixed(1)}-${m.rowBottom.toFixed(1)})`,
+      ).toBe(true);
+      expect(
+        Math.abs(centre - m.rowCentre),
+        `${label} is ${Math.abs(centre - m.rowCentre).toFixed(1)}px off its row's `
+        + `centre, on a ${m.height.toFixed(0)}px row`,
+      ).toBeLessThan(4);
+    }
+
+    /*
+     * AND THE TWO AGREE WITH EACH OTHER. The reported symptom was that they sat
+     * at DIFFERENT offsets, which is visible even when both are inside the row.
+     */
+    expect(
+      Math.abs(m.buttonCentre - m.controlsCentre),
+      'Generate and the why/split controls sit at different heights',
+    ).toBeLessThan(2);
+  });
+});

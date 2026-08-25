@@ -1024,7 +1024,14 @@ html, body {
   color: var(--ink-tertiary); border-bottom: 1px solid var(--rule); padding: var(--space-sm);
   letter-spacing: .5px;
 }
-.budget__table td { padding: var(--space-sm); border-bottom: 1px solid var(--rule); }
+.budget__table td {
+  padding: var(--space-sm); border-bottom: 1px solid var(--rule);
+  /* MIDDLE, NOT BASELINE. Rows vary in height because Places wraps to two or
+     three lines, and baseline — the default — aligns every cell to the FIRST
+     line, so a control sits near the top of a tall row with the separator far
+     below it. */
+  vertical-align: middle;
+}
 .budget__table .is-num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .budget__lines > td { background: var(--inset); }
 .budget__lines table { width: 100%; font-family: var(--font-mono); font-size: var(--size-micro); }
@@ -1069,7 +1076,17 @@ html, body {
 .budget__correct-why {
   margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-muted); max-width: 68ch;
 }
-.budget__controls { display: flex; gap: var(--space-sm); }
+/*
+  THE CELL STAYS A CELL; THE FLEX IS INSIDE IT.
+
+  `.budget__controls` was on the `<td>` itself, and a `<td>` given
+  `display: flex` STOPS BEING A TABLE CELL — it leaves the row's alignment flow,
+  so `vertical-align` does not reach it. Measured before the fix: the Generate
+  button was centred to the pixel while this cell sat 14px high on a 56px row,
+  and the error grew with the row.
+*/
+.budget__controls-cell { vertical-align: middle; }
+.budget__controls { display: flex; gap: var(--space-sm); align-items: center; }
 .budget__split-why {
   margin: 0 0 var(--space-sm); font-family: var(--font-mono);
   font-size: var(--size-micro); color: var(--ink-tertiary);

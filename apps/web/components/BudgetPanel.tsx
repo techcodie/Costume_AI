@@ -717,7 +717,25 @@ export function BudgetPanel({
                   <PlacesCell view={view} sceneCount={c.sceneCount} />
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{approx(c.total, currency)}</td>
-                  <td className="budget__controls">
+                  {/*
+                    THE FLEX IS ON AN INNER DIV, NOT ON THE CELL.
+
+                    This was `<td className="budget__controls">` with
+                    `display: flex` in the stylesheet — and a `<td>` given
+                    `display: flex` STOPS BEING A TABLE CELL. It leaves the
+                    row's alignment flow entirely, so `vertical-align` no
+                    longer applies to it and it sat wherever its own box
+                    happened to land.
+
+                    Measured on the live page before fixing: `Generate` was
+                    centred to the pixel on every row, and this cell was 14px
+                    above centre on the tallest row and 6px on the 41px ones.
+                    Rows vary because Places wraps, so the error grew with the
+                    row and the separator appeared to cut through at the wrong
+                    height.
+                  */}
+                  <td className="budget__controls-cell">
+                    <div className="budget__controls">
                     {/* The answer to "why that number" is one click, always. */}
                     <button
                       type="button"
@@ -751,6 +769,7 @@ export function BudgetPanel({
                         join ↑
                       </button>
                     ) : null}
+                    </div>
                   </td>
                   {/*
                     GENERATE OPENS THE WORKSPACE. IT DOES NOT SPEND.
