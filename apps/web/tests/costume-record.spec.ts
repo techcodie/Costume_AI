@@ -596,6 +596,50 @@ test.describe('the palette, and the choice it makes editable', () => {
       }
     });
 
+  test('typing a colour name keeps focus — several characters, not one',
+    async ({ page, context }) => {
+      /*
+       * ── A TEST THAT TYPES ONE CHARACTER PASSES AGAINST THE BUG ──
+       *
+       * The list was keyed `${i}-${hex ?? word}`, so for a row with no hex the
+       * key WAS the word. One keystroke changed the key, React unmounted the
+       * row, and the input lost focus — the second character went nowhere.
+       *
+       * So this types a whole word in one go and asserts the whole word
+       * arrived. A single-character assertion would have passed throughout.
+       */
+      const org = await seedOrg('palette-focus');
+      await useSession(context, org);
+      await setRates(org.orgId, org.projectId, org.userId);
+      await openWorkspace(page);
+      await seedLooks(page, org.orgId, ITEMS);
+
+      await page.goto('/costume');
+      await expect(page.getByTestId('palette-panel')).toBeVisible({ timeout: 15_000 });
+      await page.getByTestId('palette-add').click();
+
+      const field = page.getByTestId('palette-word').last();
+      await field.click();
+      // Typed as keystrokes, not `fill`. `fill` sets the value in one
+      // operation and would never have exercised the remount.
+      await page.keyboard.type('oxblood');
+      await expect(field, 'the input lost focus mid-word').toHaveValue('oxblood');
+      await expect(
+        field,
+        'focus left the field, so the next keystroke would go nowhere',
+      ).toBeFocused();
+
+      /*
+       * AND THE REASON FIELD TOO. It is a different element with the same
+       * exposure — the row remounts around both.
+       */
+      const reason = page.getByTestId('palette-reason').last();
+      await reason.click();
+      await page.keyboard.type('the coat in the diner');
+      await expect(reason).toHaveValue('the coat in the diner');
+      await expect(reason).toBeFocused();
+    });
+
   test('a designer can change a chosen colour, and the marker says they did',
     async ({ page, context }) => {
       const org = await seedOrg('choice-editor');

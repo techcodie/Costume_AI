@@ -38,6 +38,37 @@ export interface PaletteColour {
   reason: string;
 }
 
+/**
+ * A palette colour PLUS a stable row identity.
+ *
+ * ── WHY THE ROWS NEED AN ID THE DATABASE DOES NOT ──
+ *
+ * The list was keyed `${i}-${hex ?? word}`. For a row with no hex — every row
+ * of a palette proposed from the script, and every row added by hand — the key
+ * WAS THE WORD. So typing one character changed the key, React unmounted the
+ * row and mounted a new one, and the input lost focus after every keystroke.
+ *
+ * It bit only the hex-less rows: an image-extracted row keys on its hex, which
+ * does not change while you type. That is why it looked intermittent.
+ *
+ * This is CLAUDE.md's identity rule in a fourth place — a list addressed by
+ * mutable CONTENT rather than by identity. The fix is the same as everywhere
+ * else: mint an identity that does not change when the content does.
+ *
+ * `rid` is client-side only. It is never sent and never stored; a palette
+ * colour's identity in the database is (palette, word), and that is correct
+ * there because a stored word is not being typed.
+ */
+interface DraftColour extends PaletteColour {
+  rid: string;
+}
+
+let nextRowId = 0;
+function withId(colour: PaletteColour): DraftColour {
+  nextRowId += 1;
+  return { ...colour, rid: `row-${nextRowId}` };
+}
+
 interface PaletteResponse {
   palette: { id: string; name: string; colours: PaletteColour[] } | null;
   suggested: { word: string; count: number; reason: string }[];
@@ -138,7 +169,7 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
    * reload the panel could render empty over a palette that had saved
    * perfectly well. Deriving the displayed value instead removes the question.
    */
-  const [draft, setDraft] = useState<PaletteColour[] | null>(null);
+  const [draft, setDraft] = useState<DraftColour[] | null>(null);
   const [name, setName] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -203,7 +234,7 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
      * The row is created empty so the designer types the word, which also
      * means the vocabulary check happens against a word a person chose.
      */
-    setDraft(swatches.map((hex) => ({
+    setDraft(swatches.map((hex) => withId({
       word: '', hex, role: 'key' as const,
       reason: 'from the reference image — name it and say why it is here',
     })));
@@ -215,7 +246,7 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
 
   if (data === null) return <section className="panel"><p className="panel__detail">Loading…</p></section>;
 
-  const colours = draft ?? data.palette?.colours ?? [];
+  const colours: DraftColour[] = draft ?? (data.palette?.colours ?? []).map(withId);
   const set = (i: number, patch: Partial<PaletteColour>): void => {
     setDraft(colours.map((c, j) => (i === j ? { ...c, ...patch } : c)));
   };
@@ -268,7 +299,7 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
           </div>
           <button
             type="button" className="scene-card__action" data-testid="palette-use-suggested"
-            onClick={() => setDraft(data.suggested.map((s) => ({
+            onClick={() => setDraft(data.suggested.map((s) => withId({
               word: s.word, hex: null, role: 'key' as const, reason: s.reason,
             })))}
           >
@@ -316,7 +347,10 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
         ) : (
           <ol className="palette__list" data-testid="palette-list">
             {colours.map((c, i) => (
-              <li key={`${i}-${c.hex ?? c.word}`} className="palette__row" data-testid="palette-row">
+              // KEYED ON THE ROW'S OWN IDENTITY, never on its content. See
+              // DraftColour: keying on the word remounted the input on every
+              // keystroke and focus died with it.
+              <li key={c.rid} className="palette__row" data-testid="palette-row">
                 <span
                   className="palette__chip palette__chip--lg"
                   style={{ background: swatchFill(c) }}
@@ -364,9 +398,9 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
         <div className="palette__actions">
           <button
             type="button" className="scene-card__action" data-testid="palette-add"
-            onClick={() => setDraft([...colours, {
+            onClick={() => setDraft([...colours, withId({
               word: '', hex: null, role: 'key', reason: '',
-            }])}
+            })])}
           >
             Add a colour
           </button>

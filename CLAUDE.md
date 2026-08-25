@@ -94,9 +94,34 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   handle you have is a position, get an identity first — and if a surface makes
   that impossible, that is the bug.
 
+  **A THIRD SHAPE: A LIST KEYED BY ITS OWN MUTABLE CONTENT.** Same rule, and it
+  does not look like the other two.
+
+  A palette editor keyed its rows `${i}-${hex ?? word}`. For a row with no hex —
+  every row of a palette proposed from the script, and every row added by hand —
+  the key WAS the word being typed. One keystroke changed the key, React
+  unmounted the row and mounted a new one, and the input lost focus. The second
+  character went nowhere.
+
+  Two things worth carrying from it:
+
+  - **It bit only some rows.** An image-extracted row keyed on its hex, which
+    does not change while you type. So it looked intermittent, and "works for
+    me" was true for whoever had reached it the other way.
+  - **A test that types ONE character passes against it.** Verified by
+    reverting the key: the field held `"o"` of `"oxblood"`. Any test of a text
+    field must type more than one character, or it asserts nothing about the
+    thing most likely to be broken.
+
+  The fix is the fix everywhere else: **mint an identity that does not change
+  when the content does.** A client-side row id, never stored, is not a
+  duplicate of the database key — the database key is `(palette, word)`, which
+  is correct there precisely because a stored word is not being typed.
+
   The tell is any of `[0]`, `.first()`, `nth(`, `top of the list`, `most
-  recent`, or an index carried from one query to another, where the thing being
-  indexed came from somewhere that is free to reorder.
+  recent`, an index carried from one query to another where the thing being
+  indexed is free to reorder, **or a React `key` built from a field the user
+  can edit**.
 
 - **THROW WHEN CONTINUING PRODUCES A CONFIDENT FALSEHOOD. COUNT WHEN CONTINUING
   PRODUCES A TRUE BUT PARTIAL ANSWER.**
