@@ -42,7 +42,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import { SceneQuickLook } from './SceneQuickLook';
+import { ScriptBook } from './ScriptBook';
 import { GarmentImagePanel, type GarmentImage } from './GarmentImages';
 import { CostumeRecord } from './CostumeRecord';
 import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
@@ -318,7 +318,9 @@ export function CostumeDetail({
           {shown === null ? null : (
             <div className="ql-inline" data-testid="detail-first-scene">
               <h3 data-testid="detail-scene-heading">
-                {isStart ? 'Where the span starts' : 'Reading'}
+                {/* The book is the whole script now, so the heading says which
+                    page it is OPEN at rather than describing its contents. */}
+                {isStart ? 'The script, open where the span starts' : 'The script, open at'}
                 {isStart ? null : (
                   <>
                     {' '}
@@ -332,10 +334,26 @@ export function CostumeDetail({
                   </>
                 )}
               </h3>
-              {/* The quick-look renderer, reused rather than reimplemented:
-                  two renderings of one scene is two views that can disagree
-                  about what the script says. `.ql-inline` un-tooltips it. */}
-              <SceneQuickLook scene={shown} />
+              {/*
+                ── THE SCRIPT, AS A BOOK, OPEN AT THIS COSTUME ──
+
+                THE WHOLE SCRIPT, not the span. A book of only this costume's
+                scenes puts a folio reading `2.` over a third of page 2 — the
+                rest of that page belongs to scenes outside the span — and a
+                folio is a claim about the parser's data. The span is marked
+                instead, which also shows what is happening around the
+                character rather than only where they appear.
+
+                `scenes` is already the full fetch; `span` was the filter. The
+                pages are the PARSER'S: `bodyElements[].page`, grouped by
+                lib/paginate.ts. No lines-per-page sum, no overflow deciding a
+                break. See the header of that file.
+              */}
+              <ScriptBook
+                scenes={scenes ?? []}
+                highlight={span.map((s) => s.id)}
+                openAtSceneId={shown.id}
+              />
             </div>
           )}
           {/*
@@ -435,7 +453,14 @@ export function CostumeDetail({
                 </thead>
                 <tbody>
                   {others.map((sc) => (
-                    <tr key={sc.id} data-testid="detail-scene-row">
+                    <tr
+                      key={sc.id}
+                      data-testid="detail-scene-row"
+                      /* The scene's own id on the row, so anything checking
+                         "the book turned to the scene I clicked" matches on the
+                         scene rather than on a slug — slugs repeat. */
+                      data-scene={sc.id}
+                    >
                       <td>{sc.displayNumber ?? `#${sc.index + 1}`} {sc.slug}</td>
                       <td>{sc.locationParts?.[0] ?? '—'}</td>
                       {/* The outlier stands out because the number is here,

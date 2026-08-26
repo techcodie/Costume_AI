@@ -1731,3 +1731,248 @@ html, body {
 }
 .garment__asked-list li { padding-left: var(--space-xs); }
 .garment__asked-list li::marker { color: var(--ink-tertiary); }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   THE BOOK — a span read as a two-page spread.
+
+   ── EVERY NUMBER HERE IS ARITHMETIC, NOT TASTE ──
+
+   Screenplay format is a MEASUREMENT, not a style: US Letter, 12pt Courier,
+   which is exactly 10 characters per inch and exactly 6 lines per inch. So
+   every margin below is a real industry position divided by the page, and the
+   font size is the size at which 60 characters fill the text column — the same
+   arithmetic a typewriter did. Guessing at these is how a rendering stops
+   looking like a screenplay in a way nobody can name.
+
+     page          8.5in x 11in
+     left margin   1.5in   ->  17.647%   (1.5 / 8.5)
+     text column   6.0in   ->  70.588%   (6.0 / 8.5)
+     top/bottom    1.0in   ->   9.091%   (1.0 / 11)
+
+   Within the 6in column, as a fraction of the COLUMN:
+
+     action          0.0in  ->    0%      full width
+     dialogue        1.0in  -> 16.667%    (2.5in absolute), right 25% (6.0in)
+     parenthetical   1.5in  -> 25%        (3.0in absolute)
+     character cue   2.2in  -> 36.667%    (3.7in absolute)
+     transition                right-aligned
+
+   Font size: the column holds 60 characters at 10/inch. A monospace advance is
+   0.6em, so font-size = column / 60 / 0.6 = column / 36. The column is 70.588%
+   of the page and the page is its own container, so that is 1.961cqw.
+
+   Line height: 6 lines/inch and 12pt = 1/6 inch, so single-spaced Courier has
+   a line height of EXACTLY 1. Not 1.4, not "readable" — 1.
+
+   ── PAGINATION IS NOT HERE ──
+
+   There is no `column-count`, no fixed height that clips, and no overflow that
+   decides a break. Page breaks come from the parser via lib/paginate.ts. A
+   page whose content is taller than the leaf scrolls rather than clipping,
+   because dropping script silently is the failure this whole feature avoids.
+   ───────────────────────────────────────────────────────────────────────────*/
+
+.book { display: flex; flex-direction: column; gap: var(--space-md); }
+
+.book__stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  /* Two US Letter pages side by side: (8.5 * 2) / 11. */
+  aspect-ratio: 17 / 11;
+  perspective: 2200px;
+  outline: none;
+}
+.book__stage:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+
+.book__leaf {
+  position: relative;
+  width: 50%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+/* The spine side of each page carries the shadow, so the pair reads as bound. */
+.book__leaf--left { box-shadow: 0 0 0 1px var(--rule), inset -14px 0 22px -18px rgba(28, 24, 20, 0.5); }
+.book__leaf--right { box-shadow: 0 0 0 1px var(--rule), inset 14px 0 22px -18px rgba(28, 24, 20, 0.5); }
+
+.book__gutter {
+  position: absolute;
+  left: 50%; top: 0; bottom: 0;
+  width: 1px;
+  background: var(--rule-strong);
+  pointer-events: none;
+}
+
+/* ── ONE PAGE ── */
+
+.book__face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  /* The page is the container the type scales against. */
+  container-type: inline-size;
+  background: var(--surface);
+}
+.book__face--blank { background: var(--surface); }
+
+.book__column {
+  position: absolute;
+  /*
+    A GUTTER THE MARGIN DOES NOT SEE.
+
+    The text column must start at exactly 1.5in and be exactly 6.0in wide, and
+    the span marker must sit OUTSIDE it. A pseudo-element at a negative offset
+    cannot: a box with `overflow-y: auto` computes `overflow-x` to `auto` too,
+    so anything in the left gutter is clipped rather than shown — which is how
+    the marker came to be invisible the first time.
+
+    So the box is widened leftwards and the difference given back as padding.
+    Every element is `border-box`, so the CONTENT edge lands back on 1.5in
+    (13.647% + 4% = 17.647%) and the content width back on 6.0in (74.588% - 4%
+    = 70.588%). The type does not move; there is simply room beside it.
+  */
+  left: 13.647%;            /* 1.5in of 8.5in, less the marker gutter */
+  width: 74.588%;           /* 6.0in of 8.5in, plus the marker gutter */
+  padding-left: 4%;         /* the gutter, given back */
+  top: 9.091%;              /* 1.0in of 11in */
+  bottom: 9.091%;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 1.961cqw;      /* 60 characters fill the column */
+  line-height: 1;           /* 12pt at 6 lines/inch is exactly 1 */
+  color: var(--ink-body);
+  text-transform: none;
+}
+
+.book__folio {
+  position: absolute;
+  top: 4.5%;
+  right: 11.765%;           /* 1.0in of 8.5in */
+  font-family: var(--font-mono);
+  font-size: 1.961cqw;
+  color: var(--ink-tertiary);
+}
+
+/* ── THE ELEMENTS, AT THEIR MARGINS ── */
+
+.book__heading { margin: 2em 0 1em; }
+.book__heading:first-child { margin-top: 0; }
+.book__slug {
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0;
+}
+.book__number { display: inline-block; min-width: 4ch; }
+/* The one thing on the page the MODEL produced, so it sits apart from the
+   text — a note against the scene, never inside it. */
+.book__mood {
+  margin: 0.4em 0 0;
+  font-family: var(--font-sans);
+  font-size: 0.85em;
+  font-style: italic;
+  letter-spacing: 0.04em;
+}
+.book__mood.is-declined { color: var(--ink-tertiary); }
+
+.book__action { margin: 1em 0 0; }
+.book__cue {
+  margin: 1em 0 0;
+  margin-left: 36.667%;     /* 3.7in, the character-cue margin */
+  text-transform: uppercase;
+}
+.book__paren {
+  margin: 0;
+  margin-left: 25%;         /* 3.0in */
+  color: var(--ink-muted);
+}
+.book__dialogue {
+  margin: 0 25% 0 16.667%;  /* 2.5in to 6.0in */
+}
+.book__transition {
+  margin: 1em 0 0;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+/* ── THE TURNING LEAF ──
+   Ported geometry: 50% wide, hinged on the spine, both faces backface-hidden,
+   the back pre-rotated so it is correct when the leaf is halfway over. */
+
+.book__turning {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  z-index: 10;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 620ms cubic-bezier(0.3, 0.4, 0.2, 1);
+}
+.book__turning--fwd { left: 50%; transform-origin: left center; }
+.book__turning--back { left: 0; transform-origin: right center; }
+
+.book__turning-front,
+.book__turning-back {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.book__turning-back {
+  transform: rotateY(180deg);
+  box-shadow: 0 0 0 1px var(--rule), -8px 0 24px -12px rgba(28, 24, 20, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book__turning { transition: none; }
+}
+
+/* ── CONTROLS ── */
+
+.book__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-lg);
+}
+.book__nav {
+  font-family: var(--font-sans);
+  font-size: var(--size-meta);
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.book__nav:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.book__nav:disabled { opacity: 0.35; cursor: default; }
+.book__indicator {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+/* WHERE THIS COSTUME IS, marked in the margin rather than over the text.
+
+   A highlight ON the script would be the page asserting something about the
+   words; this costume's span is a DERIVED fact about which scenes a character
+   appears in, and it belongs beside the script the way a marker tab does. The
+   rule sits in the gutter of the text column, outside the 1.5in margin, so the
+   type stays exactly where the format puts it. */
+.book__block { position: relative; }
+.book__block.is-span::before {
+  content: '';
+  position: absolute;
+  left: -2.5%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}

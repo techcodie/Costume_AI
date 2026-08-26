@@ -141,8 +141,14 @@ test.describe('the per-costume workspace', () => {
     expect(opened, 'no multi-scene costume in this fixture — the list cannot be tested').toBe(true);
 
     await expect(page.getByTestId('detail-first-scene')).toBeVisible({ timeout: 15_000 });
-    // The quick-look renderer, reused rather than reimplemented.
-    await expect(page.getByTestId('detail-first-scene').getByTestId('quick-look')).toBeVisible();
+    /*
+     * The script now renders as a BOOK — the whole script, paginated by the
+     * parser, open where the span starts. It replaced the quick-look renderer
+     * here; the quick-look is still what the scene board uses on hover.
+     * Whether the pagination is correct is book-paginates-from-the-parser's
+     * job, not this test's.
+     */
+    await expect(page.getByTestId('detail-first-scene').getByTestId('book')).toBeVisible();
 
     const list = page.getByTestId('detail-scene-row');
     expect(await list.count(), 'the remaining scenes must be listed').toBeGreaterThan(0);
@@ -337,27 +343,43 @@ test.describe('the per-costume workspace', () => {
     /*
      * ── A SCENE OPENS WITHOUT LEAVING THE COSTUME ──
      *
-     * Compared on the rendered SLUG rather than the panel's whole text: the
-     * heading legitimately changes too ("Where the span starts" becomes
-     * "Reading"), so whole-text equality would fail for a reason that is not
-     * the thing under test. The slug is the scene's identity, which is exactly
-     * what must change and change back.
+     * The script is a book of the WHOLE script now, so "a different scene is
+     * rendered" is no longer the observable — every scene is in the book. What
+     * changes is which page the book is OPEN at, so that is what is asserted.
+     *
+     * Matched on the scene's ID, carried on the row and on the book's own
+     * headings. The obvious handle is the slug, and it is wrong: slugs repeat
+     * (`INT. WAR ROOM - DAY` twice in this fixture alone), so a slug match can
+     * be satisfied by the wrong scene and would pass while the book sat on a
+     * page the reader did not ask for.
      */
-    const slug = page.getByTestId('detail-first-scene').locator('.ql__slug');
-    const startSlug = (await slug.innerText()).trim();
     const character = await page.getByTestId('costume-detail').locator('h2').innerText();
+    const openedAt = page.getByTestId('book-indicator');
+    const startPages = (await openedAt.innerText()).trim();
 
-    await page.getByTestId('detail-scene-open').first().click();
+    const wantedRow = page.getByTestId('detail-scene-row').first();
+    const wantedScene = await wantedRow.getAttribute('data-scene');
+    expect(wantedScene, 'the scene row must carry its own id to be matched on').not.toBeNull();
+
+    await wantedRow.getByTestId('detail-scene-open').click();
 
     await expect(
       page.getByTestId('costume-detail').locator('h2'),
       'reading another scene must not change which costume you are on',
     ).toHaveText(character);
-    await expect(slug, 'a different scene must actually be rendered').not.toHaveText(startSlug);
+
+    // THE BOOK IS OPEN ON THAT SCENE — its heading is on one of the two leaves.
+    await expect(
+      page.locator(`.book__leaf [data-testid="book-heading"][data-scene="${wantedScene ?? ''}"]`),
+      'the book must turn to the scene that was clicked',
+    ).toHaveCount(1, { timeout: 5_000 });
     await expect(page.getByTestId('detail-scene-reset')).toBeVisible();
 
     await page.getByTestId('detail-scene-reset').click();
-    await expect(slug, 'and it returns to where the span starts').toHaveText(startSlug);
+    await expect(
+      openedAt,
+      'and it returns to where the span starts',
+    ).toHaveText(startPages, { timeout: 5_000 });
   });
 
   test('Back returns to the costume page whatever route got you here', async ({
