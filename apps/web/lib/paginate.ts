@@ -120,14 +120,16 @@ export function paginate(scenes: readonly Scene[]): Pagination {
 }
 
 /**
- * Pages padded to an even count, so every spread has two leaves.
+ * Pages padded to a whole number of spreads.
  *
  * A blank right-hand page at the end is what a book does. Inventing a page
  * NUMBER for it would be inventing script, so the filler carries the number
  * `null` and renders empty.
  */
-export function spreads(pages: readonly BookPage[]): (BookPage | null)[] {
+export function spreads(pages: readonly BookPage[], perSpread = 2): (BookPage | null)[] {
   const out: (BookPage | null)[] = [...pages];
-  if (out.length % 2 === 1) out.push(null);
+  // Pad to a whole number of spreads. At one page per spread there is nothing
+  // to pad, which falls out of the arithmetic rather than needing a branch.
+  while (out.length % perSpread !== 0) out.push(null);
   return out;
 }

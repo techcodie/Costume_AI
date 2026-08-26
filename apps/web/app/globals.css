@@ -2004,3 +2004,35 @@ html, body {
   background: var(--accent);
   opacity: 0.55;
 }
+
+/* ── ONE PAGE INSTEAD OF TWO, BELOW ~1120px OF BOOK ──
+
+   A spread at a 1280 laptop measured 9.35px type, which is unreadable, and
+   nothing can be tuned to fix it: the font is the leaf width / 36 because the
+   column holds 60 Courier characters, and two Letter-ratio leaves side by side
+   simply do not fit. So the book drops to a single page, the leaf becomes the
+   whole stage, and the type doubles.
+
+   Everything here is geometry. `.book__column` already sizes itself in `cqw`
+   against the face, so widening the face is the entire fix — there is no
+   separate font rule for this mode, and no opportunity for the two modes to
+   disagree about the margins.
+
+   The folio is unchanged: one leaf still shows one parser page under its own
+   number, so the pagination claim is exactly what it was. See ScriptBook's
+   SPREAD_NEEDS_PX for where the threshold comes from. */
+
+.book--single .book__stage {
+  /* One US Letter page. */
+  aspect-ratio: 17 / 22;
+  margin: 0 auto;
+}
+.book--single .book__leaf { width: 100%; }
+/* No spine, so no spine shadow — the inset that reads as binding on a spread
+   reads as a smudge on a single page. */
+.book--single .book__leaf--left {
+  box-shadow: 0 0 0 1px var(--rule), 0 2px 18px -12px rgba(28, 24, 20, 0.4);
+}
+.book--single .book__turning { width: 100%; }
+.book--single .book__turning--fwd { left: 0; transform-origin: left center; }
+.book--single .book__turning--back { left: 0; transform-origin: right center; }

@@ -47,6 +47,39 @@ import { paginate, spreads, type BookPage, type PageBlock } from '../lib/paginat
 /** How long the leaf takes to turn. Matches the CSS transition exactly. */
 const FLIP_MS = 620;
 
+/**
+ * BELOW THIS MUCH ROOM, THE BOOK SHOWS ONE PAGE INSTEAD OF TWO.
+ *
+ * ── WHY A SPREAD CANNOT JUST BE MADE SMALLER ──
+ *
+ * The type size is not a style here, it is arithmetic: the column holds 60
+ * characters of Courier, so the font is the leaf width / 36, and the leaf is
+ * half the stage. A spread at a 1280 laptop measured **9.35px**, which is not
+ * small, it is unreadable. Nothing can be tuned to fix that — two Letter-ratio
+ * leaves side by side simply do not fit — so below a threshold the book shows
+ * ONE page, which doubles the width per page and roughly doubles the type.
+ *
+ * ── WHERE THE NUMBER COMES FROM ──
+ *
+ * 12px Courier is true screenplay size at 96dpi, and a leaf needs to be
+ * 12 / 0.01961 = 612px to reach it. Holding out for true size would drop the
+ * spread on every laptop, so the floor is 11px — the point measured to still
+ * read comfortably, against 9.35px which does not:
+ *
+ *     leaf  = 11 / 0.01961  = 561px
+ *     stage = 561 x 2       = 1122px  ->  1120, rounded
+ *
+ * Measured spread type by viewport, from which this is derived:
+ *
+ *     1280 -> 9.35px    1366 -> 10.20px   1440 -> 10.92px
+ *     1512 -> 11.63px   1680 -> 13.28px
+ *
+ * So a spread appears at about 1512 and up, and a single page below it. A
+ * single leaf carries the same folio from the same parser page, so nothing
+ * about the pagination claim changes — only how many pages are on screen.
+ */
+const SPREAD_NEEDS_PX = 1120;
+
 /** One classified line, at its screenplay margin. */
 function Line({ element }: { element: BodyElement }): React.ReactElement {
   const cls =
@@ -162,20 +195,62 @@ export function ScriptBook(
   { scenes, highlight = [], openAtSceneId = null }: ScriptBookProps,
 ): React.ReactElement {
   const marked = useMemo(() => new Set(highlight), [highlight]);
+
+  /*
+   * MEASURED ON THE BOOK, NOT ON THE VIEWPORT. The book sits inside a panel
+   * inside a main column beside a sidebar, so a viewport media query would be
+   * a guess about all three. What decides whether two pages fit is how much
+   * room this element actually has.
+   */
+  const bookRef = useRef<HTMLDivElement | null>(null);
+  const [leaves, setLeaves] = useState<1 | 2>(2);
+  useEffect(() => {
+    const el = bookRef.current;
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect.width ?? 0;
+      if (width > 0) setLeaves(width >= SPREAD_NEEDS_PX ? 2 : 1);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   const pagination = useMemo(() => paginate(scenes), [scenes]);
   const pages = useMemo(
-    () => (pagination.kind === 'paginated' ? spreads(pagination.pages) : []),
-    [pagination],
+    () => (pagination.kind === 'paginated' ? spreads(pagination.pages, leaves) : []),
+    [pagination, leaves],
   );
 
-  const [spread, setSpread] = useState(0);
+  /*
+   * ── WHAT IS STORED IS THE PAGE, NOT THE SPREAD ──
+   *
+   * A spread index means a different page depending on whether a spread holds
+   * one page or two, so storing it means the book jumps somewhere the reader
+   * did not ask for the moment the window resizes across the threshold. It
+   * also put two effects — "open at this scene" and "remap after a resize" —
+   * both writing the same value on the same transition, racing.
+   *
+   * The page a reader is on does not depend on the layout. So that is the
+   * state, and the spread is derived from it. Both problems disappear rather
+   * than being handled.
+   */
+  const [pageIndex, setPageIndex] = useState(0);
   /** The leaf currently turning: its direction, or null when at rest. */
   const [turning, setTurning] = useState<-1 | 1 | null>(null);
   /** Set one frame after the leaf mounts, so the transition has a start state. */
   const [turned, setTurned] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const maxSpread = Math.max(0, Math.ceil(pages.length / 2) - 1);
+  const maxSpread = Math.max(0, Math.ceil(pages.length / leaves) - 1);
+  /** Which spread that page falls on, and the first page OF that spread. */
+  const spread = Math.min(Math.floor(pageIndex / leaves), maxSpread);
+  const setSpread = (next: number | ((s: number) => number)): void => {
+    setPageIndex((i) => {
+      const from = Math.min(Math.floor(i / leaves), maxSpread);
+      const to = typeof next === 'function' ? next(from) : next;
+      return Math.min(Math.max(to, 0), maxSpread) * leaves;
+    });
+  };
 
   /*
    * OPEN WHERE THE READER IS. Clicking a scene in the list below turns the
@@ -188,33 +263,94 @@ export function ScriptBook(
     const at = pagination.pages.findIndex(
       (p) => p.blocks.some((b) => b.sceneId === openAtSceneId && b.isSceneStart),
     );
-    if (at >= 0) setSpread(Math.floor(at / 2));
+    // The PAGE, not a spread index — so this says the same thing whichever
+    // layout is in force, and needs no `leaves` in its dependencies.
+    if (at >= 0) setPageIndex(at);
   }, [openAtSceneId, pagination]);
 
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
-  const canFlip = (dir: -1 | 1): boolean =>
-    turning === null && spread + dir >= 0 && spread + dir <= maxSpread;
+  /**
+   * ── A CLICK DURING THE TURN IS QUEUED, NOT DROPPED ──
+   *
+   * This used to read `if (turning !== null) return`, and the button was
+   * disabled for the same window. Clicking faster than the 620ms transition —
+   * which is what anybody paging through a script does — silently discarded
+   * every press that landed mid-turn. Nothing reported it: the book simply
+   * did not move as far as you asked, and the only symptom is a reader who
+   * thinks they are on a page they are not.
+   *
+   * Re-entry still has to be prevented, because two leaves turning at once is
+   * incoherent. The fix is to remember the INTENT and act on it when the
+   * animation frees up, rather than to throw the intent away — and not to
+   * shorten the animation, which would only narrow the window in which
+   * presses vanish.
+   */
+  const [queued, setQueued] = useState(0);
+  /*
+   * THE GUARD IS A REF, NOT THE STATE BESIDE IT.
+   *
+   * `turning` drives rendering, so it only changes when React re-renders. Two
+   * clicks in the same task therefore BOTH read `turning === null` from the
+   * same closure, both start an animation, and two leaves turn at once with
+   * two timers racing to set the spread. A state guard cannot see a press that
+   * has not been rendered yet.
+   *
+   * The ref updates synchronously, so it is what the re-entry check reads. The
+   * state is what the markup reads. They say the same thing at different
+   * times, and the difference is the entire bug.
+   */
+  const turningRef = useRef<-1 | 1 | null>(null);
 
-  const flip = (dir: -1 | 1): void => {
-    if (!canFlip(dir)) return;
+  /** Where the book will be once everything already asked for has happened. */
+  const destination = Math.min(Math.max(spread + queued, 0), maxSpread);
+  const canGo = (dir: -1 | 1): boolean =>
+    destination + dir >= 0 && destination + dir <= maxSpread;
+
+  const startFlip = (dir: -1 | 1): void => {
     /*
      * Reduced motion turns the page without turning it. The book still works;
      * it just does not move, which is what somebody who asked for that wants.
      */
     const reduced = typeof window !== 'undefined'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) { setSpread((s) => s + dir); return; }
+    if (reduced) { setSpread((s) => Math.min(Math.max(s + dir, 0), maxSpread)); return; }
 
+    turningRef.current = dir;
     setTurning(dir);
     setTurned(false);
     requestAnimationFrame(() => requestAnimationFrame(() => setTurned(true)));
     timer.current = setTimeout(() => {
-      setSpread((s) => s + dir);
+      setSpread((s) => Math.min(Math.max(s + dir, 0), maxSpread));
+      turningRef.current = null;
       setTurning(null);
       setTurned(false);
     }, FLIP_MS);
   };
+
+  const flip = (dir: -1 | 1): void => {
+    if (!canGo(dir)) return;
+    // Mid-turn: bank the intent. The drain below plays it out. Read from the
+    // REF, so a press React has not rendered yet still counts as mid-turn.
+    if (turningRef.current !== null) { setQueued((q) => q + dir); return; }
+    startFlip(dir);
+  };
+
+  /*
+   * THE DRAIN. Runs when the leaf comes to rest and something is still owed.
+   * Bounds are re-checked here rather than trusted from when the click
+   * happened, because the book can be re-paginated underneath a queue.
+   */
+  useEffect(() => {
+    if (turning !== null || turningRef.current !== null || queued === 0) return;
+    const dir: -1 | 1 = queued > 0 ? 1 : -1;
+    if (spread + dir < 0 || spread + dir > maxSpread) { setQueued(0); return; }
+    setQueued((q) => q - dir);
+    startFlip(dir);
+    // startFlip is re-created each render; depending on it would re-run this
+    // on every render rather than on the transitions that matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turning, queued, spread, maxSpread]);
 
   if (pagination.kind === 'unpaginated') {
     /*
@@ -236,23 +372,43 @@ export function ScriptBook(
     );
   }
 
-  const L = pages[2 * spread] ?? null;
-  const R = pages[2 * spread + 1] ?? null;
+  /*
+   * ── ONE LEAF OR TWO, AND THE FACES EITHER WAY ──
+   *
+   * At `leaves === 1` there is no right-hand page and the turning leaf covers
+   * the whole stage, hinged on its left edge. The page revealed underneath is
+   * the destination, exactly as in the two-up case — the geometry is the same
+   * port, applied to one leaf instead of two.
+   */
+  const base = leaves * spread;   // aligned: pageIndex may sit mid-spread
+  const L = pages[base] ?? null;
+  const R = leaves === 2 ? (pages[base + 1] ?? null) : null;
   /*
    * The face underneath the turning leaf is ALREADY the destination's, so it
    * is revealed rather than appearing after. Straight from the port.
    */
-  const under = turning === 1 ? (pages[2 * spread + 3] ?? null) : (pages[2 * spread - 2] ?? null);
-  const leafFront = turning === 1 ? R : L;
-  const leafBack = turning === 1 ? (pages[2 * spread + 2] ?? null) : (pages[2 * spread - 1] ?? null);
+  const under = turning === 1
+    ? (pages[base + leaves + (leaves === 2 ? 1 : 0)] ?? null)
+    : (pages[base - leaves] ?? null);
+  const leafFront = leaves === 2 ? (turning === 1 ? R : L) : L;
+  const leafBack = turning === 1
+    ? (pages[base + leaves] ?? null)
+    : (pages[base - (leaves === 2 ? 1 : leaves)] ?? null);
 
-  const first = pages[2 * spread]?.page ?? null;
-  const second = pages[2 * spread + 1]?.page ?? null;
+  const first = pages[base]?.page ?? null;
+  const second = leaves === 2 ? (pages[base + 1]?.page ?? null) : null;
 
   return (
-    <div className="book" data-testid="book">
+    <div className={leaves === 1 ? 'book book--single' : 'book'} data-testid="book" ref={bookRef}>
       <div
         className="book__stage"
+        data-leaves={leaves}
+        /* WHICH SPREAD IS OPEN. Exposed so a test can assert that N rapid
+           clicks advanced the book by N — the queueing claim — without
+           inferring it from rendered text. */
+        data-spread={spread}
+        data-max-spread={maxSpread}
+        data-queued={queued}
         data-testid="book-stage"
         tabIndex={0}
         role="group"
@@ -263,12 +419,21 @@ export function ScriptBook(
         }}
       >
         <div className="book__leaf book__leaf--left">
-          <Face page={turning === -1 ? under : L} marked={marked} />
+          <Face
+            page={leaves === 2
+              ? (turning === -1 ? under : L)
+              : (turning === null ? L : under)}
+            marked={marked}
+          />
         </div>
-        <div className="book__leaf book__leaf--right">
-          <Face page={turning === 1 ? under : R} marked={marked} />
-        </div>
-        <div className="book__gutter" aria-hidden="true" />
+        {leaves === 2 ? (
+          <>
+            <div className="book__leaf book__leaf--right">
+              <Face page={turning === 1 ? under : R} marked={marked} />
+            </div>
+            <div className="book__gutter" aria-hidden="true" />
+          </>
+        ) : null}
 
         {turning === null ? null : (
           <div
@@ -290,7 +455,7 @@ export function ScriptBook(
       <div className="book__controls">
         <button
           type="button" className="book__nav" data-testid="book-prev"
-          onClick={() => flip(-1)} disabled={!canFlip(-1)}
+          onClick={() => flip(-1)} disabled={!canGo(-1)}
         >
           ‹ Back
         </button>
@@ -304,7 +469,7 @@ export function ScriptBook(
         </span>
         <button
           type="button" className="book__nav" data-testid="book-next"
-          onClick={() => flip(1)} disabled={!canFlip(1)}
+          onClick={() => flip(1)} disabled={!canGo(1)}
         >
           Next ›
         </button>

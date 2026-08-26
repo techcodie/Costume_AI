@@ -174,6 +174,19 @@ test.describe('the book paginates from the parser', () => {
        * only the open spread would leave later pages — where a drift
        * accumulates — unchecked.
        */
+      /*
+       * REWIND FIRST. The book opens where the span starts, which is not
+       * necessarily page one — so walking forward from wherever it landed
+       * silently skips every page before it. That is a coverage hole that
+       * reads as a pass: measured, it dropped this walk from 4 pages to 3.
+       */
+      for (let guard = 0; guard < 400; guard += 1) {
+        const back = page.getByTestId('book-prev');
+        if (await back.isDisabled()) break;
+        await back.click();
+        await expect(page.getByTestId('book-turning')).toHaveCount(0, { timeout: 5_000 });
+      }
+
       const seen = new Map<number, RenderedBlock[]>();
       const overflowByPage = new Map<number, number>();
       for (;;) {
@@ -327,10 +340,210 @@ test.describe('the book paginates from the parser', () => {
     );
   });
 
+  /**
+   * TYPE MUST BE READABLE, AND "THE BOOK RENDERED" DOES NOT SAY THAT.
+   *
+   * The font size here is arithmetic, not style: the column carries 60
+   * characters of Courier, so it is the leaf width / 36. A two-page spread at
+   * a 1280 laptop put that at 9.35px — measured, and unreadable. Below
+   * SPREAD_NEEDS_PX the book shows ONE page, which doubles the leaf and so
+   * doubles the type.
+   *
+   * A test that asserted the book appeared would pass at 9px, which is the
+   * whole reason this asserts the computed pixel size at three real laptop
+   * widths instead.
+   */
+  test('type is readable at laptop widths, because the book drops to one page', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('book-single-page');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+
+    await page.goto('/scene');
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
+    await expectBreakdown(page);
+    await page.goto('/costume');
+    await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('budget-open').first().click();
+    await expect(page.getByTestId('costume-detail')).toBeVisible();
+    await expect(page.getByTestId('book-stage')).toBeVisible({ timeout: 15_000 });
+
+    /** The floor. 12px is true screenplay size; 9.35px was the rejected case. */
+    const READABLE_PX = 16;
+    const measured: { width: number; fontPx: number; leaves: string | null }[] = [];
+
+    for (const width of [1280, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      // The leaf count comes from a ResizeObserver, so let it land.
+      await expect
+        .poll(async () => page.locator('.book__leaf').count(), { timeout: 5_000 })
+        .toBeGreaterThan(0);
+      await page.waitForTimeout(400);
+
+      const seen = await page.evaluate(() => {
+        const col = document.querySelector('.book__leaf .book__column');
+        const stage = document.querySelector('[data-testid="book-stage"]');
+        return {
+          fontPx: col === null ? 0 : Number.parseFloat(getComputedStyle(col).fontSize),
+          leaves: stage === null ? null : stage.getAttribute('data-leaves'),
+        };
+      });
+      measured.push({ width, ...seen });
+    }
+
+    for (const m of measured) {
+      expect(
+        m.leaves,
+        `${m.width}px: a spread cannot carry readable type at this width — `
+        + 'the book must drop to one page. See SPREAD_NEEDS_PX.',
+      ).toBe('1');
+      expect(
+        m.fontPx,
+        `${m.width}px: type is ${m.fontPx}px. A spread measured 9.35px here, `
+        + `which is unreadable; one page must put it above ${READABLE_PX}px.`,
+      ).toBeGreaterThan(READABLE_PX);
+    }
+
+    // Printed, because the assertion above passes anywhere above the floor and
+    // the actual sizes are the thing worth knowing.
+    console.log(
+      `[book] type by viewport: ${measured
+        .map((m) => `${m.width}->${m.fontPx.toFixed(2)}px (${m.leaves} leaf)`)
+        .join(', ')}`,
+    );
+  });
+
+  /**
+   * A PAGE TURN ASKED FOR IS A PAGE TURN TAKEN.
+   *
+   * The flip guards against re-entry — two leaves turning at once is
+   * incoherent — and it used to guard by DROPPING the click. Anybody paging
+   * through a script clicks faster than the 620ms transition, so presses
+   * vanished silently: the book just did not go as far as asked, and the only
+   * symptom is a reader who thinks they are on a page they are not.
+   *
+   * This dispatches clicks FASTER than the transition on purpose. A test that
+   * clicks at human pace waits out the very window the bug lives in and passes
+   * over it, which is exactly what the earlier suite did.
+   */
+  test('clicks faster than the animation are queued, not dropped', async ({ page, context }) => {
+    const org = await seedOrg('book-queue');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+
+    await page.goto('/scene');
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
+    await expectBreakdown(page);
+    await page.goto('/costume');
+    await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+    // Narrow, so the book is one page per spread and there are more of them to
+    // walk than a two-up view of the same script would give.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.getByTestId('budget-open').first().click();
+    await expect(page.getByTestId('costume-detail')).toBeVisible();
+    const stage = page.getByTestId('book-stage');
+    await expect(stage).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(500);
+
+    // Rewind, so there is as much book ahead as this fixture allows. The book
+    // opens where the span starts, which leaves fewer turns than it looks.
+    for (let guard = 0; guard < 400; guard += 1) {
+      const back = page.getByTestId('book-prev');
+      if (await back.isDisabled()) break;
+      await back.click();
+      await expect(page.getByTestId('book-turning')).toHaveCount(0, { timeout: 5_000 });
+    }
+
+    const start = Number(await stage.getAttribute('data-spread'));
+    const maxSpread = Number(await stage.getAttribute('data-max-spread'));
+    const clicks = Math.min(3, maxSpread - start);
+    expect(
+      clicks,
+      'this fixture has too few pages to click past one turn — nothing below is a test',
+    ).toBeGreaterThan(1);
+
+    /*
+     * ── SPACED INSIDE THE TRANSITION, NOT IN ONE TASK ──
+     *
+     * A tight synchronous loop does NOT reproduce this, and a test using one
+     * passes against the broken build — verified by reverting the fix. All the
+     * presses land in a single task, React has not re-rendered, so every
+     * handler still reads `turning === null` and every click starts a flip.
+     *
+     * The bug needs presses far enough apart for React to have rendered the
+     * turn (so the guard sees it) and closer together than the 620ms
+     * transition (so the guard is still up). 150ms is comfortably both, and it
+     * is roughly how fast somebody actually clicks through a script.
+     */
+    await page.evaluate(async (n: number) => {
+      const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
+      for (let i = 0; i < n; i += 1) {
+        const button = document.querySelector('[data-testid="book-next"]');
+        if (button !== null) (button as HTMLButtonElement).click();
+        await wait(150);
+      }
+    }, clicks);
+
+    // Every queued turn plays out, so settling takes about clicks x FLIP_MS.
+    await expect
+      .poll(async () => stage.getAttribute('data-queued'), { timeout: 15_000 })
+      .toBe('0');
+    await expect(page.getByTestId('book-turning')).toHaveCount(0, { timeout: 5_000 });
+
+    const landed = Number(await stage.getAttribute('data-spread'));
+    expect(
+      landed - start,
+      `sent ${clicks} clicks faster than the ${'620'}ms transition and the book `
+      + `moved ${landed - start}. Clicks during a turn are being dropped rather `
+      + 'than queued.',
+    ).toBe(clicks);
+    console.log(`[book] ${clicks} clicks at 150ms -> advanced ${landed - start} spreads`);
+
+    /*
+     * ── AND THE SAME-TASK BURST ──
+     *
+     * The other timing, and a different defect: presses in one task are all
+     * invisible to a state-based guard, so each starts its own animation and
+     * several leaves turn at once with racing timers. The re-entry guard reads
+     * a ref for this reason. Asserted going backwards so it also covers the
+     * reverse direction, which shares none of the same array arithmetic.
+     */
+    const beforeBurst = Number(await stage.getAttribute('data-spread'));
+    await page.evaluate((n: number) => {
+      const button = document.querySelector('[data-testid="book-prev"]');
+      if (button === null) return;
+      for (let i = 0; i < n; i += 1) (button as HTMLButtonElement).click();
+    }, clicks);
+    await expect
+      .poll(async () => stage.getAttribute('data-queued'), { timeout: 15_000 })
+      .toBe('0');
+    await expect(page.getByTestId('book-turning')).toHaveCount(0, { timeout: 5_000 });
+    const afterBurst = Number(await stage.getAttribute('data-spread'));
+    expect(
+      beforeBurst - afterBurst,
+      `sent ${clicks} clicks back in ONE task and the book moved `
+      + `${beforeBurst - afterBurst}. Presses React has not rendered yet are `
+      + 'not being seen by the re-entry guard.',
+    ).toBe(clicks);
+    console.log(`[book] ${clicks} clicks in one task -> moved back ${beforeBurst - afterBurst} spreads`);
+  });
+
   test('the spread shows two pages, at screenplay margins', async ({ page, context }) => {
     const org = await seedOrg('book-spread');
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
+
+    /*
+     * WIDE ENOUGH FOR A SPREAD TO BE THE RIGHT ANSWER. Below SPREAD_NEEDS_PX
+     * the book correctly shows one page, so at a default viewport this test
+     * would be asserting two leaves against a build that is right to render
+     * one — a test failing on correct behaviour, which is the shape CLAUDE.md
+     * now has a rule about.
+     */
+    await page.setViewportSize({ width: 1700, height: 1000 });
 
     await page.goto('/scene');
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
