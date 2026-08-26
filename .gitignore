@@ -14,6 +14,11 @@ coverage/
 *.tsbuildinfo
 *.log
 
+# Scratch output from probes and one-off scripts. Generated images in
+# particular: a provider's answer is a RESULT, and a persisted result is one of
+# the seven places script material has leaked from before.
+tmp/
+
 # ---------------------------------------------------------------------------
 # Environment
 # ---------------------------------------------------------------------------

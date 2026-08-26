@@ -55,6 +55,70 @@ function apiKey(): string {
   return key;
 }
 
+/**
+ * THE EDIT PATH — a garment drawn WITH a reference image supplied.
+ *
+ * ── WHY A SECOND FUNCTION AND NOT A FLAG ──
+ *
+ * `/v1/images/edits` is a different endpoint, a different encoding
+ * (multipart, not JSON) and a different bill: the input image is charged as
+ * INPUT TOKENS, which `/generations` has almost none of. Folding it into the
+ * call above behind a boolean would hide all three behind one name.
+ *
+ * ── ONE REFERENCE, ONE GARMENT ──
+ *
+ * `reference` is a single image on purpose. Sending several swatches and
+ * asking for several garments is a plate, and a plate cannot say WHICH swatch
+ * governed which garment — the association would exist only in the prompt
+ * text, which is exactly the kind of claim nothing can check afterwards.
+ *
+ * ── UNMEASURED UNTIL IT IS MEASURED ──
+ *
+ * Whether passing a flat colour swatch as the image-to-edit yields a garment
+ * in that colour, or merely a modified swatch, is an open question at the time
+ * of writing. The caller is a probe. Nothing in the product calls this yet.
+ */
+export async function editGarmentImage(
+  prompt: string,
+  reference: { bytes: Uint8Array; filename: string; contentType: string },
+): Promise<GeneratedImage | null> {
+  const form = new FormData();
+  form.append('model', IMAGE_MODEL);
+  form.append('prompt', prompt);
+  form.append('size', IMAGE_SIZE);
+  form.append('quality', IMAGE_QUALITY);
+  form.append('n', '1');
+  form.append(
+    'image',
+    new Blob([reference.bytes], { type: reference.contentType }),
+    reference.filename,
+  );
+
+  const response = await fetch('https://api.openai.com/v1/images/edits', {
+    // No content-type header: fetch sets it, WITH the multipart boundary.
+    method: 'POST',
+    headers: { authorization: `Bearer ${apiKey()}` },
+    body: form,
+  });
+  const body = await response.json() as {
+    data?: { b64_json?: string }[];
+    usage?: { input_tokens?: number; output_tokens?: number };
+    error?: { message?: string };
+  };
+
+  const inputTokens = body.usage?.input_tokens ?? 0;
+  const outputTokens = body.usage?.output_tokens ?? 0;
+  const encoded = body.data?.[0]?.b64_json;
+  if (!response.ok || encoded === undefined) return null;
+
+  return {
+    bytes: new Uint8Array(Buffer.from(encoded, 'base64')),
+    inputTokens,
+    outputTokens,
+    costUsd: imageCostUsd(inputTokens, outputTokens),
+  };
+}
+
 export async function generateGarmentImage(prompt: string): Promise<GeneratedImage | null> {
   const response = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',

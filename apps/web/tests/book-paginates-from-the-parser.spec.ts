@@ -81,6 +81,23 @@ async function visibleBlocks(page: import('@playwright/test').Page): Promise<Ren
   });
 }
 
+/**
+ * How many pixels taller than its leaf each visible page renders.
+ *
+ * The column scrolls rather than clipping, so an over-tall page loses nothing
+ * — which is exactly why this needs measuring rather than looking at. Silent
+ * scroll is indistinguishable from a page that fits.
+ */
+async function pageOverflow(page: import('@playwright/test').Page): Promise<[number, number][]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('.book__leaf [data-testid="book-face"]')].map((face) => {
+      const col = face.querySelector('.book__column');
+      const n = Number(face.getAttribute('data-page'));
+      if (col === null) return [n, 0] as [number, number];
+      return [n, col.scrollHeight - col.clientHeight] as [number, number];
+    }));
+}
+
 test.describe('the book paginates from the parser', () => {
   test('every line falls on the page the parser assigned it', async ({ page, context }) => {
     const org = await seedOrg('book-pagination');
@@ -158,12 +175,16 @@ test.describe('the book paginates from the parser', () => {
        * accumulates — unchecked.
        */
       const seen = new Map<number, RenderedBlock[]>();
+      const overflowByPage = new Map<number, number>();
       for (;;) {
         for (const block of await visibleBlocks(page)) {
           const at = seen.get(block.page) ?? [];
           at.push(block);
           seen.set(block.page, at);
         }
+        // How much taller than its leaf each visible page renders. Zero is the
+        // only acceptable answer; see the assertion below.
+        for (const [n, over] of await pageOverflow(page)) overflowByPage.set(n, over);
         const next = page.getByTestId('book-next');
         if (await next.isDisabled()) break;
         await next.click();
@@ -190,6 +211,29 @@ test.describe('the book paginates from the parser', () => {
 
       for (const [n, blocks] of seen) {
         pagesChecked += 1;
+        /*
+         * ── A PAGE MUST FIT ON ITS LEAF ──
+         *
+         * The parser decided these lines fit on one printed page, so a leaf
+         * that has to scroll means the RENDERING is taller than the page it
+         * claims to be — leading, not pagination, but it makes the book stop
+         * being a book.
+         *
+         * It happened: the parser emits one element per printed line, and
+         * giving every element a leading blank line doubled the page. Page 26
+         * of a 124-page script rendered 64 visual lines into a 54-line page
+         * and scrolled. Nothing was lost — the column scrolls rather than
+         * clipping — but a page you have to scroll is not a page.
+         */
+        const fits = overflowByPage.get(n);
+        if (fits !== undefined) {
+          expect(
+            fits,
+            `page ${n} is ${fits}px taller than its leaf, so it scrolls. The `
+            + 'parser fitted these lines on one page; the rendering does not. '
+            + 'See the blank-line rule on .book__action in globals.css.',
+          ).toBe(0);
+        }
         for (const block of blocks) {
           expect(
             block.lines,

@@ -123,6 +123,36 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   indexed is free to reorder, **or a React `key` built from a field the user
   can edit**.
 
+  **A FOURTH SHAPE, AND IT FAILS THE OTHER WAY ROUND: A TEST THAT MATCHES ON
+  SCRIPT TEXT.** The three above are production code that keeps working and
+  starts being wrong. This one is a *test*, and its symptom is the inverse —
+  **it fails on CORRECT data**. That matters because the reflex when a test
+  goes red is to suspect the code, and here the code is fine.
+
+  Both sightings came from writing the book, minutes apart:
+
+  | the assertion | why it looked right | why it is wrong |
+  |---|---|---|
+  | `page N must not contain the first line of page N+1` | a line should not be on two pages | the line was `ALEXEI`. A **character cue recurs** — it is on both pages legitimately, and the book was correct |
+  | find the open scene by its rendered **slug** | a slug names the scene | `INT. WAR ROOM - DAY` appears twice in one fixture. The match can land on the wrong scene, so it passes while the page shows something else |
+
+  Note the two fail differently and neither is safe: the first goes red on
+  correct data, the second goes **green on wrong data**. Same root cause.
+
+  **A screenplay is the worst possible source of identities.** Cues repeat by
+  design — that is what a cue IS. Sluglines repeat whenever a story returns to
+  a location. Dialogue repeats. Transitions are a closed set of about six
+  strings. So *no* span of script text identifies anything, and the more
+  natural the assertion reads in English, the more likely it is one of these.
+
+  **Assert on identity, or on a count.** A scene id, a `data-scene`
+  attribute, a `p:`/`m:`/`a:` key. Where no identity is to hand, a **count**
+  is usually the honest form of the same claim: "page N renders the number of
+  lines the parser put on it" catches lines moving across a break and cannot
+  be fooled by the script repeating itself. Add the attribute if the DOM does
+  not expose one — that is a smaller change than an assertion nobody can
+  trust.
+
 - **A FRESH ORG IS A DISTINCT TEST SURFACE. TEST AGAINST ONE.**
 
   Two defects have now surfaced only there, and both were invisible against a

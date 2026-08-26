@@ -1868,16 +1868,44 @@ html, body {
 .book__number { display: inline-block; min-width: 4ch; }
 /* The one thing on the page the MODEL produced, so it sits apart from the
    text — a note against the scene, never inside it. */
+/*
+  OUT OF FLOW, because it is not script. In flow it consumed a line of the
+  page's 54 on every scene start — our annotation taking space the parser had
+  allocated to the writer. Beside the slug it costs nothing and still reads as
+  a note against the scene rather than part of it.
+*/
 .book__mood {
-  margin: 0.4em 0 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  margin: 0;
   font-family: var(--font-sans);
   font-size: 0.85em;
   font-style: italic;
   letter-spacing: 0.04em;
 }
+.book__heading { position: relative; }
 .book__mood.is-declined { color: var(--ink-tertiary); }
 
+/*
+  ── A BLANK LINE GOES BETWEEN BLOCKS, NOT BETWEEN WRAPPED LINES ──
+
+  The parser emits one element per PRINTED LINE, so a three-line action
+  paragraph is three elements. Giving every element a leading blank line
+  doubles the page: page 26 of the 124-page script rendered 64 visual lines
+  into a 54-line page and scrolled, measured before this rule existed.
+
+  A screenplay puts one blank line between BLOCKS — before an action
+  paragraph, before a cue, before a heading — and none inside a block. So the
+  margin is suppressed when a line follows one of its own kind.
+
+  This is leading, not pagination: the page BREAK still comes from the parser
+  and nothing here can move it. It only decides how the lines the parser
+  assigned to a page are spaced within it.
+*/
 .book__action { margin: 1em 0 0; }
+.book__action + .book__action { margin-top: 0; }
+.book__transition + .book__transition { margin-top: 0; }
 .book__cue {
   margin: 1em 0 0;
   margin-left: 36.667%;     /* 3.7in, the character-cue margin */
