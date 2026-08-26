@@ -362,17 +362,61 @@ export function registerScripts(
        * both, and where it cannot report on something it says so rather than
        * printing a zero next to silence.
        */
-      const [after] = await tx<{ analyses: string; tagged: string }[]>`
+      const [after] = await tx<{
+      analyses: string; tagged: string;
+      orphaned_garment_images: string; orphaned_costume_plates: string;
+      orphaned_images_usd: string; orphaned_choices: string;
+    }[]>`
         select
           (select count(*)::text from scene_analyses
             where script_id = ${scriptId}::uuid and is_current) as analyses,
           (select count(*)::text from breakdown_operations
-            where script_id = ${scriptId}::uuid and kind = 'tag') as tagged`;
+            where script_id = ${scriptId}::uuid and kind = 'tag') as tagged,
+          /*
+           * ── WHAT THIS RE-PARSE ORPHANED, COUNTED ──
+           *
+           * Two garment images were found orphaned from their costumes and
+           * there was no before-figure to say whether this re-parse had done
+           * it. The honest report was "I cannot prove it", which is correct
+           * and is not a place to stay: a number nobody records is a number
+           * nobody can baseline next time.
+           *
+           * Counted per SCOPE, because a plate and a garment shot are
+           * different money — a plate is the expensive one — and a single
+           * total would hide which.
+           */
+          (select count(*)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid and ci.scope = 'garment'
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_garment_images,
+          (select count(*)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid and ci.scope = 'costume'
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_costume_plates,
+          (select coalesce(sum(ci.cost_usd), 0)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_images_usd,
+          (select count(*)::text from garment_choices gc
+            where gc.script_id = ${scriptId}::uuid
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = gc.costume_key)) as orphaned_choices`;
       return reply.code(200).send({
         ...outcome,
         checked: {
           operations: 'every entry in the log was replayed; conflicts lists any that could not be',
           analyses: `${after?.analyses ?? '0'} current after the re-parse`,
+          /*
+           * A CHECKED NUMBER, NOT A NOTE. Reported whether or not it is zero,
+           * so the next re-parse has a before-figure to compare against — the
+           * thing that was missing when two orphaned images turned up with no
+           * way to say who had orphaned them.
+           */
+          orphanedImages:
+            `${after?.orphaned_garment_images ?? '0'} garment, `
+            + `${after?.orphaned_costume_plates ?? '0'} plate, `
+            + `$${Number(after?.orphaned_images_usd ?? 0).toFixed(4)} spent on them`,
+          orphanedChoices: `${after?.orphaned_choices ?? '0'} design decisions with no current costume`,
         },
         notChecked: [
           /*

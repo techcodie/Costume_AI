@@ -123,6 +123,35 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   indexed is free to reorder, **or a React `key` built from a field the user
   can edit**.
 
+- **A FRESH ORG IS A DISTINCT TEST SURFACE. TEST AGAINST ONE.**
+
+  Two defects have now surfaced only there, and both were invisible against a
+  warm database — which is every database anybody develops on, because it stops
+  being fresh after the first request.
+
+  | where | what a warm database hid |
+  |---|---|
+  | `seedVocabulary` | it inserted 236 rows ONE STATEMENT AT A TIME, inside the request that triggers the first seed. Slow enough to time out a browser fetch. On a warm org it returns early and does nothing, so it was fast and correct everywhere it was tried |
+  | the same seed, later | it copied the DETECTION lexicon into the CHOICE table with `choosable` defaulting to true, so a fresh org's picker offered `muted` and `dark` as colours. Migration 0038 had already cleaned the rows that existed, so the dev database looked right |
+
+  Note the second one especially: **a migration fixed the data and the code kept
+  re-creating it.** Cleaning what exists and fixing what writes are two jobs,
+  and doing the first makes the second invisible on the machine you are looking
+  at.
+
+  **The tell is anything that runs at ORG CREATION or at FIRST USE, and anything
+  that DEFAULTS a column.** A default is a value written by code you did not
+  edit, in rows you did not look at. Specifically:
+
+  - a seed, a backfill, or a lazy "if empty then populate"
+  - `DEFAULT` in a migration that adds a column, where a write path also sets it
+  - anything guarded by "has this org got any yet"
+
+  The e2e suite runs against its own database and creates an org per test, so it
+  IS the fresh surface — which is why both defects were caught there and neither
+  was caught by hand. **When a change touches any of the above, the check is
+  running the e2e suite, not clicking through localhost.**
+
 - **THROW WHEN CONTINUING PRODUCES A CONFIDENT FALSEHOOD. COUNT WHEN CONTINUING
   PRODUCES A TRUE BUT PARTIAL ANSWER.**
 
