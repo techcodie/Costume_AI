@@ -107,7 +107,26 @@ async function openACostume(page: import('@playwright/test').Page): Promise<void
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').nth(i).click();
     await expect(page.getByTestId('costume-detail')).toBeVisible();
-    if (await page.getByTestId('costume-record').count() > 0) return;
+    /*
+     * ── WAIT BEFORE DECIDING A COSTUME HAS NO RECORD ──
+     *
+     * `count()` reads the DOM once, right now. The record renders after its
+     * own fetch resolves, so a bare `count() > 0` asks the question before the
+     * answer exists and treats "not yet" as "not ever" — skipping a costume
+     * that does have garments and eventually exhausting the list.
+     *
+     * It passed 16 of 16 alone and failed roughly one full run in three, which
+     * is exactly what a race looks like: the second call here lands right
+     * after a palette save has triggered a refetch, so it is the one most
+     * likely to ask early.
+     */
+    const record = page.getByTestId('costume-record');
+    try {
+      await expect(record).toBeVisible({ timeout: 5_000 });
+      return;
+    } catch {
+      // Genuinely no garments on this costume. Try the next one.
+    }
   }
   throw new Error('no costume rendered a record — nothing below is a test');
 }
@@ -209,6 +228,85 @@ test.describe('assigning a palette colour', () => {
         { timeout: 15_000 },
       )
       .toBeGreaterThan(0);
+  });
+
+  /**
+   * ── THE COLD START, ON A FRESH ORG ──
+   *
+   * A fresh org is a distinct test surface and has already caught two defects
+   * nothing else did. This is its third question: a project with NO palette
+   * has nothing to assign from, so the assign control correctly does not
+   * render — and a missing control is indistinguishable from a broken one
+   * unless something says which.
+   *
+   * Deliberately does NOT call setPalette. Every other test here does, which
+   * means every other test runs warm past exactly this state.
+   */
+  test('a project with no palette says what the first step is', async ({ page, context }) => {
+    const org = await seedOrg('cold-start-palette');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+
+    await page.goto('/scene');
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expectBreakdown(page);
+    /*
+     * COLOURED ITEMS, because the shortcut counts what the WRITER specified.
+     * Seeding `wool overcoat` offers nothing to count — measured on the real
+     * scripts, only 46 of 1045 garments name a colour — so a fresh project
+     * whose garments name none gets no shortcut at all, and this test would
+     * have been asserting a control that legitimately does not exist.
+     */
+    await seedLooks(page, org.orgId, [
+      { item: 'navy wool overcoat', layer: 'outer', worn: true },
+      { item: 'white cotton shirt', layer: 'base', worn: true },
+      { item: 'black leather boots', layer: 'footwear', worn: true },
+    ]);
+    await openACostume(page);
+
+    // The control is absent, which is correct — there is nothing to assign from.
+    await expect(
+      page.getByTestId('record-assign-toggle'),
+      'with no palette there is nothing to assign from, so the control must not render',
+    ).toHaveCount(0);
+
+    /*
+     * AND SOMETHING STANDS IN ITS PLACE. Without this a designer sees a screen
+     * of colourless garments and no indication the first step is elsewhere.
+     */
+    const signpost = page.getByTestId('record-no-palette');
+    await expect(
+      signpost,
+      'a missing control must say why it is missing and where to go',
+    ).toBeVisible();
+    await expect(signpost).toContainText(/costume list/i);
+
+    /*
+     * ── AND THE PATH OUT WORKS, END TO END, FROM COLD ──
+     *
+     * Measured here rather than asserted: proposing is one click and saving is
+     * a second. Two, not one — the draft exists so a human confirms the
+     * palette rather than the tool setting it.
+     */
+    await page.goto('/costume');
+    await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+    const suggested = page.getByTestId('palette-suggested');
+    await expect(
+      suggested,
+      'a fresh project must be offered the script\'s own colours',
+    ).toBeVisible({ timeout: 15_000 });
+
+    await page.getByTestId('palette-use-suggested').click();
+    await page.getByTestId('palette-save').click();
+
+    // AND THE ASSIGN CONTROL APPEARS. The whole point of the path out.
+    await openACostume(page);
+    await expect(
+      page.getByTestId('record-assign-toggle'),
+      'after saving a palette the assign control must appear',
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('record-no-palette')).toHaveCount(0);
   });
 
   test('offers NO bulk default — the tool does not costume the wardrobe', async ({

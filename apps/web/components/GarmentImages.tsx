@@ -42,6 +42,20 @@ export interface GarmentImage {
    * does not match what they read.
    */
   promptSource?: 'generated' | 'user_edited';
+  /**
+   * HOW THE COLOUR GOT INTO THIS PICTURE.
+   *
+   * `swatch` — a flat colour was posted with the request and the garment was
+   * rendered from it. `word` — the colour was named in the prompt. Measured
+   * over five colours, the two land at mean dE 7.62 and 41.76, and they
+   * produce pictures that look equally finished.
+   *
+   * Undefined/null means the image predates the swatch path, which is a real
+   * answer and deliberately not backfilled to 'word'.
+   */
+  renderPath?: 'swatch' | 'word' | null;
+  /** The colour actually drawn. Null on the word path. */
+  swatchHex?: string | null;
   scope?: 'garment' | 'costume';
   /**
    * HOW MANY GARMENTS THE PLATE WAS ASKED FOR. Null on a garment image.
@@ -239,6 +253,36 @@ export function GarmentImageCard({
               this image — the text below does.
             </p>
           ) : null}
+          {/*
+            ── WHICH OF THE TWO RENDERS THIS IS ──
+
+            The question somebody asks of a picture nobody remembers making:
+            is this the accurate one or the word one? They look equally
+            finished, so nothing about the image itself answers it.
+
+            NOT a dE and not a lecture. Which path, and the colour if there
+            was one. The `render_path` column was write-only until this — a
+            column nothing reads is how a stale reference survives unnoticed.
+          */}
+          {image.renderPath === 'swatch' ? (
+            <p className="garment__render" data-testid="image-render-path" data-path="swatch">
+              <span
+                className="palette__chip"
+                style={{ background: image.swatchHex ?? 'var(--inset)' }}
+                aria-hidden="true"
+              />
+              Rendered <b>from this colour</b>{image.swatchHex === null || image.swatchHex === undefined ? '' : ` (${image.swatchHex})`}.
+            </p>
+          ) : image.renderPath === 'word' ? (
+            <p className="garment__render" data-testid="image-render-path" data-path="word">
+              Colour <b>named in words</b>, not rendered from a colour.
+            </p>
+          ) : (
+            /* NULL is its own answer: generated before this was recorded. */
+            <p className="garment__render is-unknown" data-testid="image-render-path" data-path="unknown">
+              Generated before we recorded how the colour was supplied.
+            </p>
+          )}
           <details className="panel__raw">
             <summary>What we asked for, exactly</summary>
             <p data-testid="garment-prompt">{image.prompt}</p>
@@ -538,6 +582,20 @@ export function GarmentImagePanel({
                 describe this image — the text below does.
               </p>
             ) : null}
+            {/*
+              A PLATE IS ALWAYS THE WORD PATH, and it says so rather than
+              leaving a reader to wonder why it has no swatch. One garment, one
+              swatch: a sheet has no single colour to attach, and nothing
+              afterwards could say which garment a swatch was meant for.
+            */}
+            <p className="garment__render" data-testid="whole-render-path"
+              data-path={wholeImage.renderPath ?? 'unknown'}
+            >
+              {wholeImage.renderPath === null || wholeImage.renderPath === undefined
+                ? 'Generated before we recorded how the colour was supplied.'
+                : 'Colours named in words — a plate carries several garments, so no '
+                  + 'single colour can be attached to it.'}
+            </p>
             <details className="panel__raw">
               <summary>What we asked for, exactly</summary>
               <p data-testid="whole-costume-prompt">{wholeImage.prompt}</p>

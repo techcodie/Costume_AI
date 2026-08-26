@@ -182,6 +182,52 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   was caught by hand. **When a change touches any of the above, the check is
   running the e2e suite, not clicking through localhost.**
 
+- **A CHECK IS SATISFIED BY TRUE *AND BY UNKNOWN*. PUT `IS NOT NULL` FIRST.**
+
+  SQL is three-valued, and `CHECK` admits a row unless the expression is
+  FALSE. So any comparison touching a nullable column has a hole in it: the
+  NULL case goes UNKNOWN, UNKNOWN is not FALSE, and the row the constraint was
+  written to refuse goes in. **The constraint looks correct and enforces
+  nothing** — which is why this needs a rule rather than care.
+
+  Three sightings, all different-looking:
+
+  | where | the expression | what got in |
+  |---|---|---|
+  | 0028's iff | a comparison against a nullable `item` | would have admitted a garment image with no item |
+  | the operation log | `array_to_string(...)` over a nullable array | the NULL skipped the check entirely |
+  | 0039's swatch hex | `render_path = 'swatch' AND swatch_hex ~ '^#...'` | `TRUE AND UNKNOWN` = UNKNOWN — a swatch render with **no hex**, the one row it existed to refuse |
+
+  The third was written and caught **the same day**, by
+  `packages/db/test/constraints.test.ts` refusing to let a new CHECK exist
+  until somebody had audited it. That is the only reason it is not live. Do
+  not read that as the problem being rare; read it as the guard being the only
+  thing standing between this mistake and production, three times running.
+
+  **The rule.** A CHECK touching a nullable column decides the NULL case
+  FIRST, with a total predicate:
+
+  ```sql
+  -- WRONG: NULL hex gives TRUE AND UNKNOWN = UNKNOWN, and the row is admitted.
+  CHECK (path = 'swatch' AND hex ~ '^#[0-9a-f]{6}$')
+
+  -- RIGHT: IS NOT NULL is total, so FALSE AND UNKNOWN = FALSE, and it is refused.
+  CHECK (path = 'swatch' AND hex IS NOT NULL AND hex ~ '^#[0-9a-f]{6}$')
+  ```
+
+  Where NULL is legitimately allowed, say so as its own arm (`col IS NULL OR
+  ...`) rather than letting it fall through — an explicitly permitted NULL and
+  an accidentally admitted one read identically in a diff, and only one of
+  them is intended.
+
+  **AND THE TEST ASSERTS THE REFUSAL, NOT THE EXISTENCE.** A test that queries
+  `pg_constraint` and finds the row passes against every one of the three
+  above: the constraint existed in all of them, it just did not fire. The only
+  assertion that means anything is an INSERT of the offending row that comes
+  back rejected, naming the constraint that rejected it — naming it, because
+  two rounds here were lost to a test tripping a neighbouring constraint and
+  reporting a pass for the wrong reason.
+
 - **THROW WHEN CONTINUING PRODUCES A CONFIDENT FALSEHOOD. COUNT WHEN CONTINUING
   PRODUCES A TRUE BUT PARTIAL ANSWER.**
 

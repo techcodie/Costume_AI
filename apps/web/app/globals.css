@@ -2080,3 +2080,22 @@ html, body {
 /* The word path is not an error, so it is not red. It is dimmer, because what
    it describes is less specific than the alternative. */
 .record__path--word { color: var(--ink-tertiary); font-style: italic; }
+
+/* WHICH OF THE TWO RENDERS AN IMAGE IS.
+
+   Quiet, factual, beside the picture. Not a warning: the word path is what
+   almost every image has used and it works. What it is NOT is interchangeable
+   with the swatch path — they land at mean dE 7.62 and 41.76 and look equally
+   finished, so the picture itself cannot answer the question. */
+.garment__render {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-muted);
+}
+/* An image from before the column existed. Dimmer, because "we did not record
+   it" is a weaker statement than either path. */
+.garment__render.is-unknown { color: var(--ink-tertiary); font-style: italic; }

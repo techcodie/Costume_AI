@@ -1420,9 +1420,11 @@ export function registerScripts(
       id: string; costume_key: string; item: string | null; prompt: string;
       prompt_source: string; scope: string; garment_count: number | null;
       garments: string[] | null;
+      render_path: string | null; swatch_hex: string | null;
       cost_usd: string | null; created_at: string;
     }[]>`
       select id, costume_key, item, prompt, prompt_source, scope, garment_count, garments,
+             render_path, swatch_hex,
              cost_usd::text,
              to_json(created_at)#>>'{}' as created_at
       from costume_images where script_id = ${scriptId}::uuid
@@ -1460,6 +1462,22 @@ export function registerScripts(
          * Null on a garment image, whose one item is already in `item`.
          */
         garments: r.garments,
+        /**
+         * ── HOW THE COLOUR GOT INTO THIS PICTURE ──
+         *
+         * `swatch` means a flat colour was posted with the request and the
+         * garment was rendered from it; `word` means the colour was named in
+         * the prompt. Measured, the two land at mean dE 7.62 and 41.76, and
+         * they produce pictures that look equally finished — so "is this the
+         * accurate render or the word render" is a question somebody WILL ask
+         * of an image nobody remembers generating.
+         *
+         * NULL means the image predates the swatch path. Deliberately not
+         * backfilled: labelling it would assert something nobody measured.
+         */
+        renderPath: r.render_path,
+        /** The colour actually drawn, so the picture can be reproduced. */
+        swatchHex: r.swatch_hex,
         costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
         createdAt: r.created_at,
       })),

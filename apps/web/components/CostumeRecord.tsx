@@ -262,7 +262,36 @@ export function CostumeRecord({
         without a count a designer cannot tell an untouched costume from a
         finished one without reading every row.
       */}
-      {palette === null || palette.length === 0 ? null : (
+      {/*
+        ── THE COLD START, SAID OUT LOUD ──
+
+        A fresh project has no palette, and without one there is nothing to
+        assign FROM — so the control below correctly does not render. What was
+        wrong is that nothing then appeared in its place, leaving a designer on
+        a screen full of colourless garments with no indication that the first
+        step is elsewhere.
+
+        A missing control is indistinguishable from a broken one. This says
+        which it is, and where to go.
+      */}
+      {palette === null || palette.length === 0 ? (
+        <div className="record__assign-bar" data-testid="record-no-palette">
+          <span className="record__progress">
+            {/*
+              CAREFUL ABOUT WHAT IT PROMISES. `Start from the script's colours`
+              only appears when the writer named colours somewhere in the
+              script — a costume of unspecified garments offers nothing to
+              count, and a signpost pointing at a button that is not there is
+              worse than no signpost. So this names the PLACE, and the
+              shortcut as a conditional.
+            */}
+            No palette yet, so there are no colours to assign from. Set one on the
+            costume list — the panel above the table — and this row becomes an assign
+            control. Where the script names colours it offers them, counted, as a
+            starting point.
+          </span>
+        </div>
+      ) : (
         <div className="record__assign-bar" data-testid="record-assign-bar">
           <span className="record__progress" data-testid="record-colour-progress">
             <b>{haveColour}</b> of {colourable.length} garment
