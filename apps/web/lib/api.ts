@@ -292,3 +292,116 @@ export async function sha256(file: Blob): Promise<string> {
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
+
+/* ── garment measurement specifications: POM, sizing, grading, tolerance ──
+ *
+ * A DIFFERENT concept from CharacterMeasurements above. That is a body: what
+ * a person measures. This is a garment: what a jacket measures, at every
+ * size it is cut in. See packages/db/src/schema.ts for the full reasoning.
+ */
+
+export interface MeasurementCategory {
+  id: string;
+  name: string;
+}
+
+export interface PomDefinition {
+  id: string;
+  name: string;
+  code: string;
+  description: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+}
+
+/** A calculated cell is safe to overwrite whenever the base or grade changes;
+ * an override never is — this is the field that says which a cell is. */
+export type PomValueSource = 'calculated' | 'override';
+
+export interface PomCellValue {
+  valueCm: number;
+  source: PomValueSource;
+}
+
+/** Which technical view a measurement was taken on. All three render the
+ * same neutral scaled grid today — see MeasurementCanvas — the column exists
+ * so a real front/side/back illustration can replace it without a migration. */
+export type SketchView = 'front' | 'side' | 'back';
+
+/**
+ * One measured point within a specification — a table row, AND (when it
+ * carries sketch coordinates) a line on the measurement canvas. The same
+ * record either way: `pomDefinitionId`/`pomName`/`pomCode` are null until
+ * the user names the measurement, which happens AFTER it is placed, not
+ * before — the click pair is what creates the row.
+ */
+export interface SpecificationPom {
+  id: string;
+  pomDefinitionId: string | null;
+  pomName: string | null;
+  pomCode: string | null;
+  /** The value AT the specification's base size. Derived from the sketch
+   * points and the spec's scale when the POM has coordinates; a plain typed
+   * number otherwise — the two are indistinguishable once stored. */
+  baseValueCm: number;
+  /** Delta applied per size step outward from the base, in both directions.
+   * Null means ungraded — every size reads as the base value. */
+  gradeIncrementCm: number | null;
+  /** A manufacturing allowance, never blended into the calculated value. */
+  toleranceCm: number | null;
+  notes: string | null;
+  sortOrder: number;
+  /** Keyed by size label — every size the specification currently lists. */
+  values: Record<string, PomCellValue>;
+
+  /** Which technical view this measurement's points live on. */
+  view: SketchView;
+  /** Grid units, not pixels — meaningful across a canvas resize or a future
+   * illustration swap. All four null together means "not placed on the
+   * sketch" (nothing creates a POM that way today, but nothing should have
+   * to assume otherwise). */
+  startX: number | null;
+  startY: number | null;
+  endX: number | null;
+  endY: number | null;
+  /** Assigned once at creation ("A"/"B") and frozen — never re-derived from
+   * position, so deleting one measurement never relabels another. */
+  startLabel: string | null;
+  endLabel: string | null;
+}
+
+export interface MeasurementSpecificationSummary {
+  id: string;
+  name: string;
+  sizeLabels: string[];
+  baseSizeLabel: string;
+  preferredUnit: 'cm' | 'in';
+  categoryId: string | null;
+  categoryName: string | null;
+  characterId: string | null;
+  characterName: string | null;
+  pomCount: number;
+  updatedAt: string;
+}
+
+export interface MeasurementSpecificationDetail {
+  id: string;
+  projectId: string;
+  name: string;
+  sizeLabels: string[];
+  baseSizeLabel: string;
+  preferredUnit: 'cm' | 'in';
+  categoryId: string | null;
+  categoryName: string | null;
+  characterId: string | null;
+  characterName: string | null;
+  /** Grid units → centimetres for this spec's measurement canvas. */
+  sketchScaleCmPerUnit: number;
+  /** A presigned, short-lived read URL for each view's reference photo — null
+   * when none has been uploaded, in which case the canvas draws its neutral
+   * grid instead. Recomputed on every read; never cached across requests. */
+  frontImageUrl: string | null;
+  sideImageUrl: string | null;
+  backImageUrl: string | null;
+  poms: SpecificationPom[];
+}

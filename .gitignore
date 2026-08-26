@@ -3,6 +3,12 @@
 # ---------------------------------------------------------------------------
 node_modules/
 
+# A local content-addressable store from `pnpm install --store-dir`. Tens of
+# thousands of loose files; never belongs in version control. Untracked here
+# only because this rule was missing — `git status -uall` or `git add -A`
+# turns it into a 10,000+ file diff that has nothing to do with any feature.
+.pnpm-store/
+
 # pnpm-lock.yaml is COMMITTED, deliberately. Do not add it here.
 
 # ---------------------------------------------------------------------------

@@ -86,7 +86,11 @@ export default async function MeasurementsPage() {
           <h1 className="page-head__title">
             Sizes <em>&amp; Measurements</em>
           </h1>
-          <div className="page-head__crumb">{roster?.projectTitle ?? 'no project loaded'}</div>
+          <div className="page-head__crumb">
+            {roster?.projectTitle ?? 'no project loaded'}
+            {' · '}
+            <Link className="link" href="/measurements/specs">Garment specifications →</Link>
+          </div>
         </header>
 
         {session === null ? (

@@ -993,3 +993,227 @@ html, body {
 .sizes__unit { font-size: var(--size-micro); color: var(--ink-tertiary); margin-left: 2px; }
 .sizes__unset { color: var(--rule-faint); }
 .sizes__action { text-align: right; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Garment measurement specifications — POM, sizing, grading, tolerance.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+.spec-form {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-xl); margin-top: var(--space-lg);
+}
+.spec-form__grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-lg); align-items: end;
+}
+.spec-form__actions { display: flex; gap: var(--space-md); margin-top: var(--space-xl); }
+
+.spec-editor__head { margin-bottom: var(--space-xl); }
+.spec-editor__sizes { margin-bottom: var(--space-xl); }
+.spec-editor__sizes .chip-row { align-items: center; }
+.size-chip-wrap { display: inline-flex; align-items: center; gap: 2px; }
+.spec-editor__foot { margin-top: var(--space-xl); }
+
+/* A wide, editable table: base/grade/tolerance columns, one column per size,
+ * then notes. Horizontal scroll rather than shrinking cells past legibility —
+ * a production spec commonly runs eight or more sizes. */
+.spec-table {
+  width: 100%; border-collapse: collapse; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.spec-table th, .spec-table td {
+  text-align: left; padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule);
+  font-size: var(--size-body); white-space: nowrap; vertical-align: middle;
+}
+.spec-table th:last-child, .spec-table td:last-child { border-right: none; }
+.spec-table thead th {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 500;
+  background: var(--inset); position: sticky; top: 0;
+}
+.spec-table tbody tr:last-child td { border-bottom: none; }
+.spec-table__pom-name { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
+.spec-table__num { width: 72px; font-family: var(--font-mono); text-align: right; }
+.spec-table__empty { color: var(--ink-tertiary); font-style: italic; text-align: center; }
+
+/* The base size column reads as the anchor every other column grades from. */
+.spec-table__base-col { background: var(--panel); }
+th.spec-table__base-col { background: var(--rule-strong); }
+
+/* A cell someone typed over, distinct from a calculated one on sight — the
+ * spec's own requirement that override vs. calculated stays UNDERSTANDABLE,
+ * not just correct in the database. */
+.spec-table__cell.is-override { background: var(--warn-bg); }
+.spec-table__cell.is-override .spec-table__num { color: var(--warn-ink); font-weight: 600; }
+.spec-table__reset {
+  border: none; background: none; cursor: pointer; color: var(--ink-tertiary);
+  font-size: var(--size-body); margin-left: 2px; padding: 0 2px;
+}
+.spec-table__reset:hover { color: var(--accent); }
+.spec-table__saving {
+  display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--accent); margin-left: var(--space-sm);
+  animation: pulse 1.2s infinite;
+}
+
+/* ── the measurement canvas: click two points, get a line ── */
+
+.spec-editor__canvas-block {
+  margin: var(--space-xl) 0; background: var(--panel); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-lg);
+}
+.canvas-toolbar { display: flex; align-items: flex-end; gap: var(--space-lg); margin-bottom: var(--space-md); flex-wrap: wrap; }
+.canvas-toolbar__spacer { flex: 1 1 auto; min-width: var(--space-lg); }
+.canvas-toolbar__auto-scale {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  white-space: nowrap; margin-left: var(--space-sm);
+}
+.button--small { height: 26px; padding: 0 var(--space-md); font-size: var(--size-meta); }
+.button--ghost.is-active { border-color: var(--accent); color: var(--accent); background: var(--warn-bg); }
+
+/* A small text-only help panel anchored under its toggle button — enough for
+ * a short "how to" without pulling in a modal system for four bullet points. */
+.popover-anchor { position: relative; }
+.guide-popover {
+  position: absolute; top: calc(100% + var(--space-sm)); left: 0; z-index: 5;
+  width: 260px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  box-shadow: 0 10px 24px -12px rgba(28, 24, 20, .35); padding: var(--space-lg);
+}
+.guide-popover h3 { margin: 0 0 var(--space-md); font-size: var(--size-body-lg); }
+.guide-popover ul, .guide-popover ol { margin: 0; padding-left: var(--space-xl); font-size: var(--size-body); color: var(--ink-body); }
+.guide-popover li { margin-bottom: var(--space-sm); }
+.guide-popover__close {
+  position: absolute; top: var(--space-sm); right: var(--space-sm); border: none; background: none;
+  cursor: pointer; color: var(--ink-tertiary); font-size: var(--size-title); line-height: 1; padding: 0 var(--space-sm);
+}
+.guide-popover__close:hover { color: var(--accent); }
+
+.canvas-uploads { display: flex; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-md); }
+
+/* Three panels, one workspace — front/side/back side by side per the
+ * reference, wide enough that each is actually useful to click on. The row
+ * scrolls rather than shrinks below a usable width when zoomed in. */
+.canvas-row {
+  display: flex; align-items: flex-start; gap: var(--space-lg);
+  overflow-x: auto; padding-bottom: var(--space-sm);
+}
+.canvas-panel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); flex: 0 0 auto; }
+.canvas-panel__label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1px;
+  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 600;
+}
+.measurement-canvas {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  display: block; cursor: default;
+}
+.measurement-canvas.is-armed { cursor: crosshair; }
+.canvas-scale {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+
+.canvas-zoom { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--space-md); justify-content: flex-end; }
+.canvas-zoom__btn {
+  width: 26px; height: 26px; border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink-body); cursor: pointer; font-size: var(--size-body-lg); line-height: 1;
+}
+.canvas-zoom__btn:hover { border-color: var(--accent); color: var(--accent); }
+.canvas-zoom__pct {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  min-width: 38px; text-align: center;
+}
+.canvas-zoom__fit {
+  height: 26px; padding: 0 var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink-body); cursor: pointer; font-size: var(--size-meta);
+}
+.canvas-zoom__fit:hover { border-color: var(--accent); color: var(--accent); }
+
+/* The persistent bottom status line — always present, its text tracking the
+ * measure tool's own state (idle / first point / second point / just added). */
+.canvas-status-bar {
+  margin-top: var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--inset); border: 1px solid var(--rule); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-align: center;
+}
+
+.spec-table__heading {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: 1px;
+  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 600;
+  margin: var(--space-xl) 0 var(--space-md);
+}
+
+/* ── the categorized POM picker ── */
+.pom-picker { position: relative; display: inline-block; width: 100%; }
+.pom-picker__menu {
+  position: absolute; top: calc(100% + 2px); left: 0; z-index: 6;
+  width: max-content; min-width: 220px; max-width: 320px; max-height: 320px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  box-shadow: 0 10px 24px -12px rgba(28, 24, 20, .35); padding: var(--space-sm) 0;
+}
+.pom-picker__group-label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .6px; text-transform: uppercase;
+  color: var(--ink-tertiary); padding: var(--space-sm) var(--space-lg) 2px;
+}
+.pom-picker__item {
+  display: block; width: 100%; text-align: left; border: none; background: none; cursor: pointer;
+  padding: var(--space-sm) var(--space-lg);
+}
+.pom-picker__item:hover { background: var(--panel); }
+.pom-picker__item-name { display: block; font-family: var(--font-serif); font-size: var(--size-body); color: var(--ink); }
+.pom-picker__item-desc { display: block; font-size: var(--size-micro); color: var(--ink-tertiary); }
+.pom-picker__empty { padding: var(--space-md) var(--space-lg); font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; }
+
+.grid-line { stroke: var(--rule); stroke-width: .04; }
+.grid-line--bold { stroke: var(--rule-strong); stroke-width: .07; }
+/* Once a reference photo is the background, the grid steps back to a scale
+ * cue rather than competing with it for attention — still enough to read
+ * the squares against, never the loudest thing on the canvas. */
+.canvas-grid.is-faint .grid-line { stroke-opacity: .35; }
+.canvas-grid.is-faint .grid-line--bold { stroke-opacity: .55; }
+
+.measurement-line { cursor: pointer; }
+.measurement-line__stroke { stroke: var(--ink-tertiary); stroke-width: .18; }
+.measurement-line.is-selected .measurement-line__stroke { stroke: var(--accent); stroke-width: .26; }
+.measurement-line__label {
+  font-family: var(--font-mono); font-size: 1.3px; fill: var(--ink-body);
+}
+.measurement-line.is-selected .measurement-line__label { fill: var(--accent); font-weight: 600; }
+
+.measurement-marker circle { fill: var(--surface); stroke: var(--ink-tertiary); stroke-width: .12; }
+.measurement-marker text {
+  font-family: var(--font-mono); font-size: 1.6px; font-weight: 600; fill: var(--ink); text-anchor: middle;
+}
+.measurement-line.is-selected .measurement-marker circle { stroke: var(--accent); }
+.measurement-marker.is-pending circle { fill: var(--accent); stroke: var(--accent); }
+.measurement-marker.is-pending text { fill: var(--accent); }
+.measurement-marker.is-draggable { cursor: grab; }
+.measurement-marker.is-draggable:active { cursor: grabbing; }
+
+/* The stretch-from-center handle. A small square, deliberately unlike the
+ * round A/B markers — the shape difference is the only cue that dragging
+ * this one behaves differently (both ends move; the center does not).
+ * Visible at rest, not just on hover: a handle nobody can discover without
+ * already knowing to hover for it is a handle that does not exist. */
+.measurement-middle-handle {
+  fill: var(--surface); stroke: var(--ink-tertiary); stroke-width: .1; cursor: grab;
+  opacity: .55;
+}
+.measurement-line:hover .measurement-middle-handle,
+.measurement-line.is-selected .measurement-middle-handle { opacity: 1; }
+.measurement-line.is-selected .measurement-middle-handle { stroke: var(--accent); }
+.measurement-middle-handle:active { cursor: grabbing; }
+
+/* ── table additions for the sketch-driven POM row ── */
+
+.spec-table tbody tr { cursor: pointer; }
+.spec-table tbody tr.is-selected { background: var(--panel); }
+.spec-table tbody tr.is-selected .spec-table__pom-name { color: var(--accent); }
+.spec-table__points {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  display: flex; flex-direction: column; gap: 2px; white-space: nowrap;
+}
+.spec-table__view-badge {
+  text-transform: uppercase; letter-spacing: .5px; font-size: 10px; color: var(--ink-tertiary);
+}

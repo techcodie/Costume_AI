@@ -599,6 +599,288 @@ export const costumes = pgTable('costumes', {
 ]);
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Garment measurement specifications — POM, sizing, grading, tolerance.
+//
+// A DIFFERENT concept from `character_measurements` above, deliberately kept
+// separate rather than folded in. `character_measurements` is a body: what
+// someone's chest measures. A specification is a GARMENT: what a jacket's
+// chest measures, at every size it is cut in, with a tolerance a tailor can
+// work to. Merging them would mean a "chest" column that sometimes means a
+// person and sometimes means a pattern, which is exactly the kind of ambiguity
+// this schema otherwise refuses.
+//
+// FOUR TABLES, each answering one question the professional workflow asks:
+//   measurement_categories    — what kind of garment/production is this for
+//   pom_definitions           — the reusable library: what CAN be measured
+//   measurement_specifications — one spec: which sizes, which base
+//   specification_poms        — one measured point WITHIN a spec: base value,
+//                                grade, tolerance
+//   specification_pom_values  — one CELL: this POM, at this size, calculated
+//                                or overridden
+//
+// Five tables, not one jsonb blob like `costumes.config`. The difference from
+// that precedent is deliberate: a costume's config is read and written whole,
+// by one editor, with nothing outside it needing to see inside. A spec's
+// per-size, per-POM values are individually addressable — autosaved one cell
+// at a time, recalculated one column at a time when grading changes, and
+// eventually read by a technical-sketch layer that will want to point at ONE
+// measurement, not parse a blob to find it. jsonb would hide exactly the
+// structure that layer needs.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A reusable label for classifying a specification — a garment type
+ * ("Jackets & Coats"), a production context ("Period Drama"), or anything else
+ * a costume department wants to group specs by.
+ *
+ * ONE table for both framings rather than two, because a category is a name a
+ * user assigns to organise their own specs — the database has no reason to
+ * know whether "Period Drama" means a garment type or a production, and asking
+ * it to would be exactly the kind of category-of-categories nobody asked for.
+ * Org-scoped and reusable across every project, like `pom_definitions` below.
+ */
+export const measurementCategories = pgTable('measurement_categories', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  createdAt,
+}, (t) => [
+  index('measurement_categories_org_idx').on(t.orgId),
+  uniqueIndex('measurement_categories_org_name_key').on(t.orgId, t.name),
+]);
+
+/**
+ * The reusable POM library: Chest, Across Shoulder, Sleeve Length, and
+ * whatever else a department adds. Org-scoped, not global — one production
+ * house's vocabulary is not necessarily another's, and org-scoping is the
+ * isolation boundary everywhere else in this schema.
+ *
+ * `code` is a normalised slug ("across_shoulder") so a specification can be
+ * created by NAME from the API without a lookup round trip: find-or-create on
+ * (org_id, code) is what makes "custom POMs when necessary" not need a second
+ * concept — a custom POM is just a new row here, immediately reusable next
+ * time, same as any other.
+ */
+export const pomDefinitions = pgTable('pom_definitions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  code: text('code').notNull(),
+  description: text('description'),
+  /**
+   * Which garment category this POM is suggested under ("Body length" for
+   * Outerwear/Jackets/Coats) — nullable and SET-scoped, not a second POM
+   * library: a POM with no category is still a normal, usable entry, just
+   * one the categorized picker files under "Uncategorized" until someone
+   * tags it. `set null` on category delete for the same reason a spec's own
+   * `categoryId` does — losing the category should never take the POM with it.
+   */
+  categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
+  createdAt,
+}, (t) => [
+  index('pom_definitions_org_idx').on(t.orgId),
+  uniqueIndex('pom_definitions_org_code_key').on(t.orgId, t.code),
+]);
+
+/**
+ * One measurement specification — a size chart for one garment.
+ *
+ * `sizeLabels` is the size range IN ORDER ("XS".."XXL", or "36".."48", or
+ * anything a production uses) and `baseSizeLabel` names which one grading
+ * radiates from. Kept as a plain ordered array on the spec rather than a
+ * shared "size scale" table: the size range a garment is cut in is a property
+ * of THAT SPEC, and two specs are free to use different scales — a `check`
+ * enforces that the base is actually one of the listed sizes, which is the
+ * invariant that matters, not which scale a size name came from.
+ *
+ * `characterId` is OPTIONAL: a spec is a general size chart for a garment
+ * (character null) or one built for a specific character's costume — the same
+ * optional-scene shape `costumes.sceneId` already uses.
+ */
+export const measurementSpecifications = pgTable('measurement_specifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+
+  name: text('name').notNull(),
+  sizeLabels: text('size_labels').array().notNull(),
+  baseSizeLabel: text('base_size_label').notNull(),
+  /** Display preference only, same convention as `character_measurements.preferred_unit`. */
+  preferredUnit: text('preferred_unit').notNull().default('cm'),
+  /**
+   * Grid units → centimetres for THIS spec's measurement canvas. "10" means
+   * one grid square is 10cm on the garment. Per-spec rather than per-category:
+   * a category-level scale would force every spec under one category to share
+   * a real-world size, which is the opposite of what "future categories can
+   * define their scale" needs — each spec already owns its own size range for
+   * the same reason.
+   */
+  sketchScaleCmPerUnit: numeric('sketch_scale_cm_per_unit', { precision: 6, scale: 2 })
+    .notNull().default('10'),
+
+  /**
+   * Reference photos, one per technical view — a real replacement for the
+   * neutral grid `MeasurementCanvas` draws when none is set. Storage keys,
+   * not bytes: the same content-addressed object storage `scripts` already
+   * uses, uploaded the same way (browser straight to storage, presigned).
+   * Reads are presigned too, computed at request time in the API route —
+   * this column is never a URL, because a stored URL is a stored TTL that
+   * has already expired by the time anyone reads the row.
+   */
+  frontImageKey: text('front_image_key'),
+  sideImageKey: text('side_image_key'),
+  backImageKey: text('back_image_key'),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('measurement_specifications_org_idx').on(t.orgId),
+  index('measurement_specifications_project_idx').on(t.projectId),
+  check('measurement_specifications_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
+  check('measurement_specifications_sizes_nonempty', sql`array_length(${t.sizeLabels}, 1) > 0`),
+  /** The invariant that actually matters: the base has to be a size that exists. */
+  check(
+    'measurement_specifications_base_in_sizes',
+    sql`${t.baseSizeLabel} = any(${t.sizeLabels})`,
+  ),
+  check('measurement_specifications_scale_positive', sql`${t.sketchScaleCmPerUnit} > 0`),
+]);
+
+/**
+ * One measured point WITHIN one specification — a table row, AND (when it
+ * carries sketch coordinates) a line on the measurement canvas. The two are
+ * the same record, not a join: `specification_poms` IS the addressable "this
+ * POM, in this spec" thing a drawn measurement line attaches to, which is
+ * exactly what this table's own comment predicted before the sketch existed.
+ *
+ * `baseValueCm` is the value AT `measurement_specifications.base_size_label`.
+ * For a POM PLACED ON THE SKETCH it is DERIVED — grid distance between the two
+ * points times the spec's scale — and is recomputed whenever a point moves,
+ * the same way it already recalculates on a grade change. It stays a plain
+ * column rather than a computed one because a user can still type over it
+ * directly, and that has to be indistinguishable from any other edit once made.
+ *
+ * `gradeIncrementCm` is the delta applied per size step outward from the base
+ * in BOTH directions — the standard shape of a real grade rule ("chest grades
+ * +4cm/size"), not a per-step schedule. Null means ungraded: every size reads
+ * as the base value until a grade is set, which is a fact the calculated cells
+ * show rather than a state this table has to name.
+ *
+ * `toleranceCm` is kept on THIS row, not blended into any value. Tolerance is
+ * a manufacturing allowance a tailor works to, never an adjustment to the
+ * number itself — the two stay arithmetically separate everywhere they are
+ * used.
+ *
+ * ── SKETCH COORDINATES ──
+ *
+ * `startX/startY/endX/endY` are in GRID UNITS, not pixels. A pixel is a
+ * property of one particular canvas rendering; a grid unit is a property of
+ * the GARMENT, via the spec's scale, and stays meaningful across a canvas
+ * resize or a future replacement of the temporary grid with a real
+ * illustration — which is the entire point of storing it this way rather than
+ * screen coordinates.
+ *
+ * `startLabel`/`endLabel` ("A"/"B") name a measurement's POSITION in the
+ * spec's sketch queue, not the measurement itself: assigned in order at
+ * creation, and RE-SEQUENCED across every surviving sketch POM whenever one
+ * is deleted (`relabelSketchPoms` in measurement-grading.ts), so "A-B, C-D,
+ * E-F" never shows a gap where a deleted "C-D" used to be. A row's labels can
+ * therefore change on a request that did not touch that row at all — every
+ * caller that reads them has to expect that, rather than treating them as a
+ * permanent identity the way the row's own `id` is.
+ *
+ * All four nullable together: a POM can exist with no sketch measurement at
+ * all (nothing currently creates one that way, but nothing should have to
+ * assume every POM came from a click either).
+ */
+export const specificationPoms = pgTable('specification_poms', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /**
+   * NULLABLE. A POM placed on the sketch starts with no library entry at
+   * all — the user names it AFTER measuring, per the workflow: the click
+   * pair is what creates the row, naming is a separate, later step. Multiple
+   * unnamed rows in one spec are fine: Postgres treats each NULL in the
+   * unique index below as distinct from every other NULL.
+   */
+  pomDefinitionId: uuid('pom_definition_id')
+    .references(() => pomDefinitions.id, { onDelete: 'restrict' }),
+
+  baseValueCm: numeric('base_value_cm', { precision: 6, scale: 2 }).notNull(),
+  gradeIncrementCm: numeric('grade_increment_cm', { precision: 5, scale: 2 }),
+  toleranceCm: numeric('tolerance_cm', { precision: 4, scale: 2 }),
+  notes: text('notes'),
+  sortOrder: integer('sort_order').notNull().default(0),
+
+  /** Which technical view this measurement was taken on. All three views
+   * render the same neutral grid today — see MeasurementCanvas — but the
+   * column exists so a real front/side/back illustration can be dropped in
+   * later without a migration. */
+  view: text('view').notNull().default('front'),
+  startX: numeric('start_x', { precision: 6, scale: 2 }),
+  startY: numeric('start_y', { precision: 6, scale: 2 }),
+  endX: numeric('end_x', { precision: 6, scale: 2 }),
+  endY: numeric('end_y', { precision: 6, scale: 2 }),
+  startLabel: text('start_label'),
+  endLabel: text('end_label'),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_poms_org_idx').on(t.orgId),
+  index('specification_poms_spec_idx').on(t.specificationId, t.sortOrder),
+  /** One NAMED POM appears once per spec — "add Chest again" edits the
+   * existing row. Unnamed (null) rows are exempt, per the comment above. */
+  uniqueIndex('specification_poms_spec_pom_key').on(t.specificationId, t.pomDefinitionId),
+  check('specification_poms_base_nonnegative', sql`${t.baseValueCm} >= 0`),
+  check('specification_poms_tolerance_nonnegative', sql`${t.toleranceCm} is null or ${t.toleranceCm} >= 0`),
+  check('specification_poms_view_valid', sql`${t.view} in ('front','side','back')`),
+  /** Either all four coordinates are set, or none are — a measurement is
+   * two points or it is not on the sketch at all; it cannot be half-placed. */
+  check(
+    'specification_poms_coords_complete',
+    sql`(${t.startX} is null and ${t.startY} is null and ${t.endX} is null and ${t.endY} is null)
+        or (${t.startX} is not null and ${t.startY} is not null
+            and ${t.endX} is not null and ${t.endY} is not null)`,
+  ),
+]);
+
+/**
+ * One CELL: one POM, at one size, in one specification.
+ *
+ * `source` is the whole reason this is a table and not a computed view: a
+ * calculated value is safe to overwrite whenever the base or grade changes, an
+ * override never is. Recalculation writes only rows still marked 'calculated'
+ * and leaves every 'override' row untouched — the promise made in
+ * `specification_poms`'s own doc comment and enforced here, not just claimed.
+ *
+ * Still no coordinate of its own. The geometry belongs to the POM as a whole
+ * — one line, one set of points — not to any single size's derived cell.
+ */
+export const specificationPomValues = pgTable('specification_pom_values', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationPomId: uuid('specification_pom_id').notNull()
+    .references(() => specificationPoms.id, { onDelete: 'cascade' }),
+  sizeLabel: text('size_label').notNull(),
+
+  valueCm: numeric('value_cm', { precision: 6, scale: 2 }).notNull(),
+  source: text('source').notNull().default('calculated'),
+
+  updatedAt,
+}, (t) => [
+  index('specification_pom_values_org_idx').on(t.orgId),
+  index('specification_pom_values_pom_idx').on(t.specificationPomId),
+  uniqueIndex('specification_pom_values_pom_size_key').on(t.specificationPomId, t.sizeLabel),
+  check('specification_pom_values_source_valid', sql`${t.source} in ('calculated','override')`),
+  check('specification_pom_values_nonnegative', sql`${t.valueCm} >= 0`),
+]);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Scene analyses — derived from the Zod schema in @costume/llm
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -737,5 +1019,7 @@ export const usageEvents = pgTable('usage_events', {
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, characterMeasurements, costumes,
+  measurementCategories, pomDefinitions, measurementSpecifications,
+  specificationPoms, specificationPomValues,
   sceneAnalyses, jobsAudit, usageEvents,
 ] as const;
