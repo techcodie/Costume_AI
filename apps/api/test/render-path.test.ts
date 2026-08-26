@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { pathForGarment, pathForPlate, withoutColour } from '../src/images/render-path.js';
 import { estimateImageUsd, TOKEN_MODEL } from '../src/images/estimate.js';
 import { promptFor } from '../src/images/garment-image.js';
+import type { SpecifiedAttribute } from '../src/images/attributes.js';
 
 /** A palette that knows nothing, so resolution falls to the word table. */
 const NO_PALETTE = (): null => null;
@@ -23,7 +24,7 @@ const NO_PALETTE = (): null => null;
 describe('which path a garment renders through', () => {
   it('takes the swatch when a chosen colour has a hex on the palette', () => {
     const decision = pathForGarment({
-      chosen: [{ kind: 'colour', word: 'wine' }],
+      specified: [], chosen: [{ kind: 'colour', word: 'wine' }],
       storedHex: (w) => (w === 'wine' ? '#722f37' : null),
     });
     expect(decision.path).toBe('swatch');
@@ -38,11 +39,11 @@ describe('which path a garment renders through', () => {
      * somebody made; the table is only a stand-in for when they have not.
      */
     const stored = pathForGarment({
-      chosen: [{ kind: 'colour', word: 'burgundy' }],
+      specified: [], chosen: [{ kind: 'colour', word: 'burgundy' }],
       storedHex: () => '#5c0a1e',
     });
     const derived = pathForGarment({
-      chosen: [{ kind: 'colour', word: 'burgundy' }], storedHex: NO_PALETTE,
+      specified: [], chosen: [{ kind: 'colour', word: 'burgundy' }], storedHex: NO_PALETTE,
     });
     expect(stored.hex).toBe('#5c0a1e');
     expect(derived.hex).toBe('#800020');
@@ -53,14 +54,14 @@ describe('which path a garment renders through', () => {
     // Measured: 67 of 68 swatch-path garments across both scripts resolve this
     // way, because a palette proposed from the script stores words, not hexes.
     const decision = pathForGarment({
-      chosen: [{ kind: 'colour', word: 'navy' }], storedHex: NO_PALETTE,
+      specified: [], chosen: [{ kind: 'colour', word: 'navy' }], storedHex: NO_PALETTE,
     });
     expect(decision.path).toBe('swatch');
     expect(decision.hex).toBe('#000080');
   });
 
   it('falls back to words when nothing has been chosen, and says which', () => {
-    const decision = pathForGarment({ chosen: [], storedHex: NO_PALETTE });
+    const decision = pathForGarment({ specified: [], chosen: [], storedHex: NO_PALETTE });
     expect(decision.path).toBe('word');
     expect(decision.hex).toBeNull();
     /*
@@ -68,12 +69,12 @@ describe('which path a garment renders through', () => {
      * a designer to pick a colour; the other means we hold a word we cannot
      * draw. Collapsing them would send half of them to the wrong place.
      */
-    expect(decision.reason).toBe('no-colour-chosen');
+    expect(decision.reason).toBe('no-colour-anywhere');
   });
 
   it('falls back to words for a colour it cannot draw, keeping the word', () => {
     const decision = pathForGarment({
-      chosen: [{ kind: 'colour', word: 'heliotrope' }], storedHex: NO_PALETTE,
+      specified: [], chosen: [{ kind: 'colour', word: 'heliotrope' }], storedHex: NO_PALETTE,
     });
     expect(decision.path).toBe('word');
     expect(decision.reason).toBe('unresolvable-colour');
@@ -83,11 +84,89 @@ describe('which path a garment renders through', () => {
 
   it('ignores non-colour attributes when deciding', () => {
     const decision = pathForGarment({
-      chosen: [{ kind: 'material', word: 'wool' }, { kind: 'pattern', word: 'herringbone' }],
+      specified: [], chosen: [{ kind: 'material', word: 'wool' }, { kind: 'pattern', word: 'herringbone' }],
       storedHex: NO_PALETTE,
     });
     expect(decision.path).toBe('word');
-    expect(decision.reason).toBe('no-colour-chosen');
+    expect(decision.reason).toBe('no-colour-anywhere');
+  });
+
+  /*
+   * ── THE WRITER'S COLOUR RENDERS FROM A SWATCH TOO ──
+   *
+   * Measured: 46 of 1045 garments have a colour the script states, all 46
+   * resolve to a hex, and 0 of them have a chosen colour — the sets are
+   * disjoint because the proposer skips what the script already describes. So
+   * reading only `chosen` left every one of them on the word path at mean
+   * dE 41.76 with a hex one lookup away.
+   */
+  it('takes the swatch from a colour the SCRIPT specifies', () => {
+    const decision = pathForGarment({
+      specified: [{ kind: 'colour', word: 'navy' }],
+      chosen: [],
+      storedHex: NO_PALETTE,
+    });
+    expect(decision.path).toBe('swatch');
+    expect(decision.hex).toBe('#000080');
+    expect(decision.reason).toBe('specified-colour');
+    expect(decision.colourFrom).toBe('specified');
+    // OURS, and it says so. `navy` -> #000080 is a consistent reading, not a pick.
+    expect(decision.hexFrom).toBe('representative');
+  });
+
+  it('lets a CHOSEN colour outrank the script, because that is a deliberate override', () => {
+    /*
+     * A designer who sets a colour on a garment the writer already described
+     * has overruled the script on purpose. The picture follows the designer,
+     * and the record still holds both separately.
+     */
+    const decision = pathForGarment({
+      specified: [{ kind: 'colour', word: 'navy' }],
+      chosen: [{ kind: 'colour', word: 'burgundy' }],
+      storedHex: NO_PALETTE,
+    });
+    expect(decision.word).toBe('burgundy');
+    expect(decision.colourFrom).toBe('chosen');
+    expect(decision.reason).toBe('chosen-colour');
+  });
+
+  it('says a hex was PICKED when the palette holds one for the script\'s word', () => {
+    const decision = pathForGarment({
+      specified: [{ kind: 'colour', word: 'navy' }],
+      chosen: [],
+      storedHex: (w) => (w === 'navy' ? '#0b1f3a' : null),
+    });
+    expect(decision.hex).toBe('#0b1f3a');
+    expect(decision.hexFrom).toBe('palette');
+    // The WORD is still the writer's, even though the hex is a person's.
+    expect(decision.colourFrom).toBe('specified');
+  });
+
+  it('DOES NOT TURN THE SCRIPT\'S COLOUR INTO A CHOICE', () => {
+    /*
+     * ── THE GUARD, AND IT IS THE POINT OF THE FEATURE ──
+     *
+     * This function returns a RENDERING decision. If its answer were ever
+     * written back as a `chosen` row it would launder the script's words into
+     * ours, and nothing downstream could tell a writer's colour from a
+     * designer's — which is the whole reason the two sets are separate.
+     *
+     * Asserted structurally: the input arrays are frozen, so any attempt to
+     * mutate `chosen` here throws rather than passing quietly.
+     */
+    const chosen: SpecifiedAttribute[] = [];
+    const specified: SpecifiedAttribute[] = [{ kind: 'colour', word: 'navy' }];
+    Object.freeze(chosen);
+    Object.freeze(specified);
+    const decision = pathForGarment({ specified, chosen, storedHex: NO_PALETTE });
+    expect(decision.path).toBe('swatch');
+    // `chosen` is untouched — the decision did not add to it.
+    expect(chosen).toEqual([]);
+    /*
+     * And the decision NAMES the provenance rather than flattening it, so a
+     * caller cannot mistake this for something a designer did.
+     */
+    expect(decision.colourFrom).toBe('specified');
   });
 
   it('NEVER sends a swatch for a plate — one garment, one swatch', () => {

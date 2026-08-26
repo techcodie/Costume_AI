@@ -79,7 +79,11 @@ interface PaletteResponse {
   conflicts: { item: string; word: string }[];
   garmentsConsidered: number;
   /** Every colour term this production may use. The picker's whole grid. */
-  vocabulary: string[];
+  /**
+   * Every choosable word, by kind. The picker below uses `.colour`; the
+   * garment editors use the other kinds. One fetch, one controlled list.
+   */
+  vocabulary: Record<string, string[]>;
 }
 
 /**
@@ -393,7 +397,8 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
      * in anyway would be the renaming this feature exists to avoid — done
      * silently, at upload time, before anybody looked.
      */
-    const vocab = data?.vocabulary ?? [];
+    // Colours only: this resolves an extracted hex to a colour WORD.
+    const vocab = data?.vocabulary.colour ?? [];
     let loose = 0;
     setDraft(swatches.map((hex) => {
       const match = nearestWord(hex, vocab);
@@ -541,7 +546,7 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
                     the grid is faster and cannot produce an invalid value.
                   */}
                   <WordPicker
-                    vocabulary={data.vocabulary}
+                    vocabulary={data.vocabulary.colour ?? []}
                     value={c.word}
                     onPick={(word) => set(i, { word, hex: hexForWord(word) })}
                   />

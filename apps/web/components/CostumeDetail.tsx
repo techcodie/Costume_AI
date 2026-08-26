@@ -106,14 +106,27 @@ export function CostumeDetail({
    * would be worse than no control.
    */
   const [palette, setPalette] = useState<{ word: string; reason: string }[] | null>(null);
+  /**
+   * The controlled vocabulary, by kind, for the non-colour editors.
+   *
+   * Same fetch as the palette — one request serves both, so a screen that has
+   * a palette also has the words, and there is no state where one arrived and
+   * the other did not.
+   */
+  const [vocabulary, setVocabulary] = useState<Record<string, string[]> | null>(null);
   useEffect(() => {
     let live = true;
     fetch(`/api/scripts/${scriptId}/palette`)
       .then((r) => (r.ok ? r.json() as Promise<{
         palette: { colours: { word: string; reason: string }[] } | null;
+        vocabulary?: Record<string, string[]>;
       }> : Promise.reject(new Error())))
-      .then((b) => { if (live) setPalette(b.palette?.colours ?? null); })
-      .catch(() => { if (live) setPalette(null); });
+      .then((b) => {
+        if (!live) return;
+        setPalette(b.palette?.colours ?? null);
+        setVocabulary(b.vocabulary ?? null);
+      })
+      .catch(() => { if (live) { setPalette(null); setVocabulary(null); } });
     return () => { live = false; };
   }, [scriptId]);
   /**
@@ -380,6 +393,7 @@ export function CostumeDetail({
           costume={costume}
           scriptId={scriptId}
           palette={palette}
+          vocabulary={vocabulary}
           onChoiceSaved={onChoiceSaved}
         />
 

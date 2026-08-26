@@ -350,9 +350,22 @@ export interface CostumeView {
      */
     render?: {
       path: 'swatch' | 'word';
-      reason: 'chosen-colour' | 'no-colour-chosen' | 'unresolvable-colour' | 'plate';
+      reason:
+        | 'chosen-colour'
+        | 'specified-colour'
+        | 'no-colour-anywhere'
+        | 'unresolvable-colour'
+        | 'plate';
       colourWord: string | null;
       hex: string | null;
+      /** Whether the word was a design decision or the writer's own. */
+      colourFrom: 'chosen' | 'specified' | null;
+      /**
+       * Whether the hex was picked by a person (`palette`) or is our standing
+       * interpretation of the word (`representative`). Consistently applied,
+       * and still ours — worth saying rather than presenting as a choice.
+       */
+      hexFrom: 'palette' | 'representative' | null;
     };
   }[];
   /**

@@ -2099,3 +2099,41 @@ html, body {
 /* An image from before the column existed. Dimmer, because "we did not record
    it" is a weaker statement than either path. */
 .garment__render.is-unknown { color: var(--ink-tertiary); font-style: italic; }
+
+/* THE NON-COLOUR ATTRIBUTE EDITORS.
+
+   Words rather than swatches, because material, pattern, era and fit have no
+   colour to show. Same control otherwise: the list IS the vocabulary, so no
+   screen can offer a word the rest of the system would refuse. */
+.record__editor-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: var(--space-xs);
+}
+.record__words { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.record__word {
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  padding: 1px var(--space-sm);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.record__word:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.record__word--on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+
+/* CONDITION'S ABSENCE, STATED. A silent gap reads as an oversight and the next
+   person fills it in; this says it is a decision and why. */
+.record__condition-note {
+  margin: var(--space-sm) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  font-style: italic;
+  color: var(--ink-tertiary);
+}

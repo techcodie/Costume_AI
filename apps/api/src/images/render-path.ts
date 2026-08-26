@@ -39,14 +39,36 @@ import type { SpecifiedAttribute } from './attributes.js';
 
 export type RenderPath = 'swatch' | 'word';
 
+/** Where the colour word came from. NEVER conflated — see `pathForGarment`. */
+export type ColourFrom = 'chosen' | 'specified';
+
+/**
+ * Where the hex came from.
+ *
+ * `palette` is a colour a person picked. `representative` is OUR standing
+ * interpretation of a word — consistently applied, and still ours. A surface
+ * that shows a rendered colour should be able to say which, because
+ * `navy -> #000080` is a defensible reading rather than somebody's decision.
+ */
+export type HexFrom = 'palette' | 'representative';
+
 export interface PathDecision {
   path: RenderPath;
   /** The colour the swatch will be drawn in. Null on the word path. */
   hex: string | null;
   /** The colour word. Present on both paths — it is what the record stores. */
   word: string | null;
-  /** Why the word path was taken, for a screen that has to explain it. */
-  reason: 'chosen-colour' | 'no-colour-chosen' | 'unresolvable-colour' | 'plate';
+  /** Whether the word was a design decision or the writer's own. */
+  colourFrom: ColourFrom | null;
+  /** Whether the hex was picked by a person or derived by us. */
+  hexFrom: HexFrom | null;
+  /** Why this path was taken, for a screen that has to explain it. */
+  reason:
+    | 'chosen-colour'
+    | 'specified-colour'
+    | 'no-colour-anywhere'
+    | 'unresolvable-colour'
+    | 'plate';
 }
 
 /**
@@ -59,24 +81,74 @@ export interface PathDecision {
  */
 export function pathForGarment(input: {
   chosen: readonly SpecifiedAttribute[];
+  /**
+   * WHAT THE SCRIPT SAYS. Read here, never written anywhere.
+   *
+   * ── WHY THE WRITER'S COLOUR RENDERS FROM A SWATCH ──
+   *
+   * Measured across both scripts: 46 of 1045 garments have a colour the writer
+   * stated, ALL 46 resolve to a hex, and exactly 0 of them have a chosen
+   * colour. The sets are disjoint by construction — the proposer skips what
+   * the script already describes, correctly, because `chosen` is for what the
+   * script does NOT say. So reading only `chosen` meant a garment the writer
+   * called navy was rendered by naming "navy" in words, at mean dE 41.76,
+   * while a hex for navy sat one lookup away.
+   *
+   * Rendering a colour the writer stated is not a design decision. Rendering
+   * it wrongly is just wrong.
+   *
+   * ── AND IT MUST NOT BECOME A CHOICE ──
+   *
+   * This function READS `specified` and returns a rendering decision. It
+   * writes nothing, and no caller may turn its answer into a `chosen` row:
+   * that would launder the script's words into ours, which is the one thing
+   * the specified/chosen split exists to prevent. `chosen-is-never-specified`
+   * fails if anybody does — verified by doing it.
+   */
+  specified: readonly SpecifiedAttribute[];
   storedHex: (word: string) => string | null;
 }): PathDecision {
-  const colour = input.chosen.find((a) => a.kind === 'colour');
-  if (colour === undefined) {
-    return { path: 'word', hex: null, word: null, reason: 'no-colour-chosen' };
+  /*
+   * CHOSEN OUTRANKS SPECIFIED, because a designer who set a colour has
+   * overridden the script deliberately and the picture must follow them.
+   */
+  const chosen = input.chosen.find((a) => a.kind === 'colour');
+  const fromScript = input.specified.find((a) => a.kind === 'colour');
+  const colour = chosen ?? fromScript;
+  const colourFrom: ColourFrom | null = chosen !== undefined
+    ? 'chosen'
+    : fromScript !== undefined ? 'specified' : null;
+
+  if (colour === undefined || colourFrom === null) {
+    return {
+      path: 'word', hex: null, word: null,
+      colourFrom: null, hexFrom: null, reason: 'no-colour-anywhere',
+    };
   }
-  const hex = input.storedHex(colour.word) ?? hexForWord(colour.word);
+
+  const stored = input.storedHex(colour.word);
+  const hex = stored ?? hexForWord(colour.word);
   if (hex === null) {
     /*
      * A colour we hold but cannot draw. Measured today this bucket is EMPTY —
-     * 0 of 1045 garments across both scripts — because every word anyone has
-     * chosen resolves. It is still a distinct outcome rather than folded into
-     * "no colour chosen", because the two send a person to different places:
-     * one needs a colour picked, the other needs a word added to the table.
+     * 0 of 1045 garments — because every word anyone has chosen or written
+     * resolves. It is still a distinct outcome rather than folded into "no
+     * colour", because the two send a person to different places: one needs a
+     * colour picked, the other needs a word added to the table.
      */
-    return { path: 'word', hex: null, word: colour.word, reason: 'unresolvable-colour' };
+    return {
+      path: 'word', hex: null, word: colour.word,
+      colourFrom, hexFrom: null, reason: 'unresolvable-colour',
+    };
   }
-  return { path: 'swatch', hex, word: colour.word, reason: 'chosen-colour' };
+  return {
+    path: 'swatch',
+    hex,
+    word: colour.word,
+    colourFrom,
+    hexFrom: stored === null ? 'representative' : 'palette',
+    reason: colourFrom === 'chosen' ? 'chosen-colour' : 'specified-colour',
+  };
 }
 
 /**
@@ -89,7 +161,10 @@ export function pathForGarment(input: {
  * prompt text, which is a claim nothing can check.
  */
 export function pathForPlate(): PathDecision {
-  return { path: 'word', hex: null, word: null, reason: 'plate' };
+  return {
+    path: 'word', hex: null, word: null,
+    colourFrom: null, hexFrom: null, reason: 'plate',
+  };
 }
 
 /**

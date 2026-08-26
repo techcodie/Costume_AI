@@ -59,6 +59,135 @@ interface Choosable { word: string; reason: string }
  * real fields and a control for them is a different design question; offering a
  * half-built one would be worse than offering none.
  */
+/**
+ * ── THE KINDS A DESIGNER MAY EDIT, AND THE ONE THEY MAY NOT ──
+ *
+ * Colour has its own control: it is chosen from the PALETTE, which is a
+ * production decision about a handful of colours, and it drives the swatch
+ * render. These four are chosen from the controlled VOCABULARY instead.
+ *
+ * CONDITION IS DELIBERATELY ABSENT, and its absence is stated on screen rather
+ * than left as a gap. In costume practice a condition state — clean, worn,
+ * rain-soaked, blood stage one, burned — is a DISTINCT PHYSICAL GARMENT,
+ * sourced and budgeted separately. Building it as an attribute now would mean
+ * holding it in two places later and migrating out of one, so it is recorded
+ * where the script states it and not editable here.
+ */
+const EDITABLE_KINDS = [
+  { kind: 'material', label: 'material' },
+  { kind: 'pattern', label: 'pattern' },
+  { kind: 'era', label: 'era' },
+  { kind: 'fit', label: 'fit' },
+] as const;
+
+/**
+ * One attribute of one garment, picked from the controlled vocabulary.
+ *
+ * Same rules as the colour control: proposes nothing, stores nothing until a
+ * human picks, writes through the same endpoint so provenance is recorded as
+ * `user_edited`, and can only offer words the vocabulary already holds.
+ */
+function AttributeEditor({
+  scriptId, costumeKey, item, chosen, kind, label, words, onSaved, alwaysOpen,
+}: {
+  scriptId: string;
+  costumeKey: string;
+  item: string;
+  chosen: { kind: string; word: string }[];
+  kind: string;
+  label: string;
+  words: string[];
+  onSaved: () => void;
+  alwaysOpen?: boolean;
+}): React.ReactElement | null {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Nothing to pick from is not an editor. The vocabulary is a table that
+  // grows, so an empty kind is a real state rather than an impossible one.
+  if (words.length === 0) return null;
+
+  const current = chosen.find((c) => c.kind === kind)?.word ?? null;
+  const others = chosen.filter((c) => c.kind !== kind);
+
+  const save = async (word: string | null): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/choices`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          costumeKey,
+          item,
+          // Every OTHER kind is preserved. Editing the material is not a
+          // decision about the colour, and dropping it would be one.
+          chosen: word === null ? others : [...others, { kind, word }],
+        }),
+      });
+      if (!response.ok) {
+        const body = await response.json() as { error?: string };
+        setError(body.error ?? 'the choice was refused');
+        return;
+      }
+      if (alwaysOpen !== true) setOpen(false);
+      onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open && alwaysOpen !== true) {
+    return (
+      <button
+        type="button" className="scene-card__action record__edit"
+        data-testid="attribute-edit" data-kind={kind}
+        onClick={() => setOpen(true)}
+      >
+        {current === null ? `choose a ${label}` : `change ${label}`}
+      </button>
+    );
+  }
+
+  return (
+    <div className="record__editor" data-testid="attribute-editor" data-kind={kind}>
+      <span className="record__editor-label">{label}</span>
+      {error !== null ? (
+        <p className="sheet-bar__merge-error" role="alert" data-testid="attribute-error">{error}</p>
+      ) : null}
+      <div className="record__words">
+        {words.map((w) => (
+          <button
+            key={w}
+            type="button"
+            className={`record__word${current === w ? ' record__word--on' : ''}`}
+            data-testid="attribute-word"
+            disabled={busy}
+            onClick={() => { void save(w); }}
+          >
+            {w}
+          </button>
+        ))}
+      </div>
+      <div className="record__editor-actions">
+        <button
+          type="button" className="scene-card__action" data-testid="attribute-clear"
+          disabled={busy} onClick={() => { void save(null); }}
+        >
+          {/* Clearing is a DECISION, stored as an absence from `chosen` —
+              distinct from never having been here. */}
+          clear
+        </button>
+        {alwaysOpen === true ? null : (
+          <button type="button" className="scene-card__action" onClick={() => setOpen(false)}>
+            cancel
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ChoiceEditor({
   scriptId, costumeKey, item, chosen, palette, onSaved, alwaysOpen,
 }: {
@@ -177,12 +306,17 @@ function ChoiceEditor({
 }
 
 export function CostumeRecord({
-  costume, scriptId, palette, onChoiceSaved,
+  costume, scriptId, palette, vocabulary, onChoiceSaved,
 }: {
   costume: CostumeView;
   scriptId: string;
   /** The production's colours. Null renders the editor as unavailable. */
   palette: Choosable[] | null;
+  /**
+   * Every choosable word by kind. Colour comes from the palette instead — a
+   * production decision about a few colours, not the whole table.
+   */
+  vocabulary: Record<string, string[]> | null;
   onChoiceSaved: () => void;
 }): React.ReactElement | null {
   /*
@@ -490,6 +624,46 @@ export function CostumeRecord({
                   />
                 )}
                 {/*
+                  ── THE OTHER ATTRIBUTES ──
+
+                  Same control, same rules: nothing is proposed, nothing is
+                  stored until a human picks, and the words are the controlled
+                  vocabulary rather than a list beside it.
+                */}
+                {g.choiceState === 'not_applicable' || vocabulary === null ? null : (
+                  EDITABLE_KINDS.map((k) => (
+                    <AttributeEditor
+                      key={k.kind}
+                      scriptId={scriptId}
+                      costumeKey={costume.id}
+                      item={g.item}
+                      chosen={g.chosen ?? []}
+                      kind={k.kind}
+                      label={k.label}
+                      words={vocabulary[k.kind] ?? []}
+                      onSaved={onChoiceSaved}
+                      alwaysOpen={assigning}
+                    />
+                  ))
+                )}
+                {/*
+                  ── CONDITION IS ABSENT ON PURPOSE, AND SAYS SO ──
+
+                  A silent gap reads as an oversight, and the next person fills
+                  it in. In costume practice a condition state — clean, worn,
+                  rain-soaked, blood stage one, burned — is a DISTINCT PHYSICAL
+                  GARMENT, sourced and budgeted separately. An attribute field
+                  now means holding it in two places later and migrating out of
+                  one.
+                */}
+                {g.choiceState === 'not_applicable' ? null : (
+                  <p className="record__condition-note" data-testid="condition-not-editable">
+                    Condition is recorded where the script states it, and is not
+                    editable here — it is becoming a garment of its own rather than
+                    a field, because a rain-soaked coat is a second coat to source.
+                  </p>
+                )}
+                {/*
                   ── WHICH PATH THIS GARMENT'S PICTURE WILL TAKE ──
 
                   Two garments rendering at mean dE 7.62 and mean dE 41.76 look
@@ -506,14 +680,27 @@ export function CostumeRecord({
                   <span
                     className="record__path record__path--swatch"
                     data-testid="render-path" data-path="swatch"
-                    title={`The picture will be rendered from this exact colour (${g.render.hex ?? ''}).`}
+                    title={g.render.hexFrom === 'representative'
+                      ? `Rendered from ${g.render.hex ?? ''}, our standing reading of `
+                        + `"${g.render.colourWord ?? ''}". Consistent, and ours — not a colour anyone picked.`
+                      : `Rendered from ${g.render.hex ?? ''}, the colour picked for `
+                        + `"${g.render.colourWord ?? ''}" on the palette.`}
                   >
                     <span
                       className="palette__chip"
                       style={{ background: g.render.hex ?? 'var(--inset)' }}
                       aria-hidden="true"
                     />
-                    from the colour
+                    {/*
+                      WHOSE COLOUR IT IS. `specified` means the writer named it
+                      and nobody decided anything — the picture follows the
+                      script. Saying "from the colour" for both would present
+                      the writer's word as a design choice, which is the merge
+                      the whole specified/chosen split exists to prevent.
+                    */}
+                    {g.render.colourFrom === 'specified'
+                      ? "from the script's colour"
+                      : 'from the colour'}
                   </span>
                 ) : (
                   <span

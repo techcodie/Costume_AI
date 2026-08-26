@@ -309,6 +309,79 @@ test.describe('assigning a palette colour', () => {
     await expect(page.getByTestId('record-no-palette')).toHaveCount(0);
   });
 
+  /**
+   * ── THE OTHER ATTRIBUTES, AND THE ONE THAT IS ABSENT ON PURPOSE ──
+   *
+   * Material, pattern, era and fit are editable from the same controlled
+   * vocabulary. CONDITION is not, and its absence is asserted rather than
+   * assumed: a silent gap reads as an oversight and the next person fills it
+   * in. A condition state is a distinct physical garment — a rain-soaked coat
+   * is a second coat to source — so building it as a field now means holding
+   * it in two places later.
+   */
+  test('material, pattern, era and fit are editable; condition is not', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('attribute-editors');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+
+    await page.goto('/scene');
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+    await expectBreakdown(page);
+    await seedLooks(page, org.orgId, ITEMS);
+    await setPalette(page);
+    await openACostume(page);
+    await page.getByTestId('record-assign-toggle').click();
+
+    for (const kind of ['material', 'pattern', 'era', 'fit']) {
+      const editor = page.locator(`[data-testid="attribute-editor"][data-kind="${kind}"]`);
+      expect(
+        await editor.count(),
+        `${kind} must be editable from the controlled vocabulary`,
+      ).toBeGreaterThan(0);
+      // NON-VACUITY: an editor with no words is a control that cannot be used.
+      expect(
+        await editor.first().getByTestId('attribute-word').count(),
+        `${kind} rendered an editor with nothing in it`,
+      ).toBeGreaterThan(0);
+    }
+
+    // CONDITION: no control, and the absence is explained.
+    await expect(
+      page.locator('[data-testid="attribute-editor"][data-kind="condition"]'),
+      'condition must NOT be editable — it is becoming a garment, not a field',
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('condition-not-editable').first(),
+      'the gap must be stated, or the next person fills it in',
+    ).toBeVisible();
+
+    /*
+     * ── AND A PICK STORES, THROUGH THE SAME PATH AS COLOUR ──
+     * Provenance is recorded because it writes through PUT /choices, which
+     * marks the row `user_edited`. Asserted against the API rather than the
+     * screen, so a rendered-but-unsaved control cannot pass.
+     */
+    const materialEditor = page
+      .locator('[data-testid="attribute-editor"][data-kind="material"]').first();
+    const word = (await materialEditor.getByTestId('attribute-word').first().innerText()).trim();
+    await materialEditor.getByTestId('attribute-word').first().click();
+
+    await expect.poll(async () => page.evaluate(async () => {
+      const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
+      const id = list.scripts[0]?.id ?? '';
+      const b = await (await fetch(`/api/scripts/${id}/budget`)).json() as {
+        costumes: { garments: { chosen: { kind: string; word: string }[] | null }[] }[];
+      };
+      return b.costumes.some((c) => c.garments.some(
+        (g) => (g.chosen ?? []).some((a) => a.kind === 'material'),
+      ));
+    }), { timeout: 15_000 }).toBe(true);
+    expect(word.length, 'the vocabulary offered an empty word').toBeGreaterThan(0);
+  });
+
   test('offers NO bulk default — the tool does not costume the wardrobe', async ({
     page, context,
   }) => {

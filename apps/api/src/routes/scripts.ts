@@ -922,7 +922,12 @@ export function registerScripts(
     const item = typeof body.item === 'string' ? body.item : '';
     const decision = scope === 'costume'
       ? pathForPlate()
-      : pathForGarment({ chosen: chosenFor(item), storedHex });
+      : pathForGarment({
+        chosen: chosenFor(item),
+        // READ, NEVER WRITTEN. Nothing below turns this into a choice row.
+        specified: specifiedAttributes(item),
+        storedHex,
+      });
 
     /*
      * ON THE SWATCH PATH THE COLOUR COMES OUT OF THE TEXT.
@@ -932,13 +937,29 @@ export function registerScripts(
      * unmeasured variant, and it is the variant where the text's own prior
      * (`emerald` read as bottle green) could pull against the reference.
      */
+    /*
+     * ── ONLY A *CHOSEN* COLOUR COMES OUT OF THE TEXT ──
+     *
+     * On the swatch path the colour is carried by the image, so naming it
+     * again is the unmeasured variant where the text's prior could pull
+     * against the reference. That reasoning applies to a CHOSEN colour, which
+     * lives in the attribute block and can be removed.
+     *
+     * A SPECIFIED colour cannot be removed and must not be: it is part of the
+     * item's own name — `navy wool overcoat` — so taking it out would change
+     * which garment was asked for. It also does not need removing, because
+     * the swatch is drawn from the representative for that exact word. The
+     * text and the image cannot disagree when one is derived from the other.
+     */
     const prompt = edited ?? (scope === 'costume'
       ? wholeCostumePromptFor(garments.map((g) => ({
         item: g.item, layer: g.layer, chosen: chosenFor(g.item),
       })))
       : promptFor(
         item,
-        decision.path === 'swatch' ? withoutColour(chosenFor(item)) : chosenFor(item),
+        decision.path === 'swatch' && decision.colourFrom === 'chosen'
+          ? withoutColour(chosenFor(item))
+          : chosenFor(item),
         decision.path === 'swatch',
       ));
     const promptSource = edited === null ? 'generated' : 'user_edited';
@@ -983,7 +1004,7 @@ export function registerScripts(
         org_id, project_id, script_id, costume_key, item, storage_key,
         width, height, provider, model, prompt, prompt_source, scope, garment_count, garments,
         input_tokens, output_tokens, cost_usd, created_by,
-        render_path, swatch_hex
+        render_path, swatch_hex, swatch_source
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
         ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
@@ -991,7 +1012,8 @@ export function registerScripts(
         ${garmentCount}, ${named === null ? null : tx.json(named)},
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
         ${membership.userId}::uuid,
-        ${swatch === null ? 'word' : 'swatch'}, ${swatch === null ? null : decision.hex}
+        ${swatch === null ? 'word' : 'swatch'}, ${swatch === null ? null : decision.hex},
+        ${swatch === null ? null : decision.hexFrom}
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
 
     return reply.code(201).send({
@@ -1355,7 +1377,20 @@ export function registerScripts(
        * list beside it — a designer who adds `oxblood` gets a swatch for it,
        * and no screen can offer a word the rest of the system would refuse.
        */
-      vocabulary: (await vocabularyFor(tx, membership.orgId, { choosableOnly: true })).colour,
+      /**
+       * ── EVERY CHOOSABLE KIND, NOT JUST COLOUR ──
+       *
+       * This served `.colour` alone while colour was the only editable
+       * attribute. Material, pattern, era and fit are chosen from the same
+       * controlled table, so the whole record travels and each editor takes
+       * its own kind out of it — rather than four more round trips, or four
+       * hardcoded lists beside a table that grows.
+       *
+       * `choosableOnly` stays, and is the reason `muted` and `dark` cannot
+       * reappear in a picker: the detection lexicon leaking into the choice UI
+       * is the defect that flag exists for.
+       */
+      vocabulary: await vocabularyFor(tx, membership.orgId, { choosableOnly: true }),
     };
   }));
 
@@ -2610,9 +2645,16 @@ export function registerScripts(
              */
             render: (() => {
               const d = pathForGarment({
-                chosen: choice?.chosen ?? [], storedHex: paletteHex,
+                chosen: choice?.chosen ?? [],
+                // The script's own words, READ for rendering and written
+                // nowhere. `chosen` above is untouched by this.
+                specified: specifiedAttributes(g.item),
+                storedHex: paletteHex,
               });
-              return { path: d.path, reason: d.reason, colourWord: d.word, hex: d.hex };
+              return {
+                path: d.path, reason: d.reason, colourWord: d.word, hex: d.hex,
+                colourFrom: d.colourFrom, hexFrom: d.hexFrom,
+              };
             })(),
           };
         }),

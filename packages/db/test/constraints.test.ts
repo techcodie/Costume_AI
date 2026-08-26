@@ -187,14 +187,14 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
        * unaffected — which is the point of defaulting them here rather than
        * threading them through forty call sites.
        */
-      render_path: null, swatch_hex: null,
+      render_path: null, swatch_hex: null, swatch_source: null,
       ...over,
     };
     return sql`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
                                  cost_usd, scope, prompt_source, garment_count, garments,
-                                 render_path, swatch_hex)
+                                 render_path, swatch_hex, swatch_source)
       values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
               ${row.item as string | null}, ${row.storage_key as string},
               ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
@@ -202,7 +202,8 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
               ${row.scope as string}, ${row.prompt_source as string},
               ${row.garment_count as number | null},
               ${row.garments === null ? null : sql.json(row.garments as never)},
-              ${row.render_path as string | null}, ${row.swatch_hex as string | null})`;
+              ${row.render_path as string | null}, ${row.swatch_hex as string | null},
+              ${row.swatch_source as string | null})`;
   };
 
   /**
@@ -414,7 +415,9 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
 
   it('accepts both paths written correctly, and a row that predates them', async () => {
     await expect(insert({
-      render_path: 'swatch', swatch_hex: '#722f37', storage_key: 'k/path-e',
+      // 0041 requires a swatch render to say where its hex came from.
+      render_path: 'swatch', swatch_hex: '#722f37', swatch_source: 'palette',
+      storage_key: 'k/path-e',
     })()).resolves.toBeDefined();
     await expect(insert({
       render_path: 'word', swatch_hex: null, storage_key: 'k/path-f',
@@ -425,8 +428,48 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
      * something about how they were drawn that nobody measured.
      */
     await expect(insert({
-      render_path: null, swatch_hex: null, storage_key: 'k/path-g',
+      render_path: null, swatch_hex: null, swatch_source: null, storage_key: 'k/path-g',
     })()).resolves.toBeDefined();
+  });
+
+  /*
+   * ── WHERE THE HEX CAME FROM, AND THE SAME NULL DISCIPLINE ──
+   *
+   * Written after the rule, so `IS NOT NULL` comes first and the permitted
+   * NULL is its own arm. These watch it REJECT, which is the only assertion
+   * that distinguishes a working constraint from one that merely exists.
+   */
+  it('rejects a swatch render that does not say where its hex came from', async () => {
+    await expectCheckViolation('costume_images_swatch_source_iff_swatch',
+      insert({
+        render_path: 'swatch', swatch_hex: '#722f37', swatch_source: null,
+        storage_key: 'k/src-x',
+      }));
+  });
+
+  it('rejects a swatch source outside the vocabulary', async () => {
+    await expectCheckViolation('costume_images_swatch_source_iff_swatch',
+      insert({
+        render_path: 'swatch', swatch_hex: '#722f37', swatch_source: 'guessed',
+        storage_key: 'k/src-y',
+      }));
+  });
+
+  it('rejects a word render claiming a swatch source', async () => {
+    await expectCheckViolation('costume_images_swatch_source_iff_swatch',
+      insert({
+        render_path: 'word', swatch_hex: null, swatch_source: 'palette',
+        storage_key: 'k/src-z',
+      }));
+  });
+
+  it('accepts both swatch sources', async () => {
+    for (const [i, source] of ['palette', 'representative'].entries()) {
+      await expect(insert({
+        render_path: 'swatch', swatch_hex: '#50c878', swatch_source: source,
+        storage_key: `k/src-ok-${i}`,
+      })()).resolves.toBeDefined();
+    }
   });
 
   it('accepts a prompt exactly at the cap', async () => {
@@ -1510,6 +1553,13 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'costume_images_render_path_known',
       'costume_images_swatch_hex_iff_swatch',
+      /*
+       * 0041, audited and written to the rule 0039 taught: `render_path IS
+       * NULL` is decided first and is total, the permitted NULL is its own
+       * arm, and the swatch arm proves `swatch_source IS NOT NULL` before
+       * comparing it — so a missing source is FALSE rather than UNKNOWN.
+       */
+      'costume_images_swatch_source_iff_swatch',
       /*
        * 0029, both audited. `..._garment_count_matches_scope` is an equality
        * between two total booleans — `scope` is NOT NULL and IS NOT NULL never
