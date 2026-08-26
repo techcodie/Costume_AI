@@ -60,7 +60,7 @@ interface Choosable { word: string; reason: string }
  * half-built one would be worse than offering none.
  */
 function ChoiceEditor({
-  scriptId, costumeKey, item, chosen, palette, onSaved,
+  scriptId, costumeKey, item, chosen, palette, onSaved, alwaysOpen,
 }: {
   scriptId: string;
   costumeKey: string;
@@ -68,6 +68,15 @@ function ChoiceEditor({
   chosen: { kind: string; word: string }[];
   palette: Choosable[] | null;
   onSaved: () => void;
+  /**
+   * ASSIGN MODE — the swatches are already on screen for every garment.
+   *
+   * Closed, this control costs two clicks per garment and shuts itself after
+   * each one. That is fine for correcting a colour and hopeless for the actual
+   * job, which is hundreds of empty garments in a sitting. Open, the palette
+   * is present on every row and assigning is one click, then the next row.
+   */
+  alwaysOpen?: boolean;
 }): React.ReactElement | null {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -97,14 +106,16 @@ function ChoiceEditor({
         setError(body.error ?? 'the choice was refused');
         return;
       }
-      setOpen(false);
+      // In assign mode the panel STAYS. Collapsing after every pick is what
+      // makes assigning a hundred garments feel like a hundred tasks.
+      if (alwaysOpen !== true) setOpen(false);
       onSaved();
     } finally {
       setBusy(false);
     }
   };
 
-  if (!open) {
+  if (!open && alwaysOpen !== true) {
     return (
       <button
         type="button" className="scene-card__action record__edit"
@@ -152,12 +163,14 @@ function ChoiceEditor({
               that means nobody has been here. */}
           clear
         </button>
-        <button
-          type="button" className="scene-card__action"
-          onClick={() => setOpen(false)}
-        >
-          cancel
-        </button>
+        {alwaysOpen === true ? null : (
+          <button
+            type="button" className="scene-card__action"
+            onClick={() => setOpen(false)}
+          >
+            cancel
+          </button>
+        )}
       </div>
     </div>
   );
@@ -172,6 +185,21 @@ export function CostumeRecord({
   palette: Choosable[] | null;
   onChoiceSaved: () => void;
 }): React.ReactElement | null {
+  /*
+   * ── ASSIGN MODE ──
+   *
+   * One click from the costume view puts the palette on every row at once, so
+   * setting a colour is a click and then the next row, rather than open,
+   * click, watch it close, scroll, open. The mechanism was already there; the
+   * cost was the ceremony around it.
+   *
+   * DELIBERATELY NOT A BULK ACTION. There is no "apply this colour to all",
+   * because that would be the tool costuming the wardrobe — and worse than
+   * leaving them empty, because the result would look like a decision somebody
+   * made. Fast per-garment assignment is the goal; automatic assignment is
+   * not.
+   */
+  const [assigning, setAssigning] = useState(false);
   if (costume.garments.length === 0) return null;
 
   /*
@@ -187,6 +215,19 @@ export function CostumeRecord({
   const withAttributes = ordered.filter((g) => (g.specified ?? []).length > 0).length;
   const withChoices = ordered.filter((g) => (g.chosen ?? []).length > 0).length;
   const declined = ordered.filter((g) => g.choiceState === 'proposal_empty').length;
+
+  /*
+   * PROGRESS, AS A FRACTION OF WHAT CAN ACTUALLY TAKE A COLOUR.
+   *
+   * The denominator excludes entries that do not name one garment: they cannot
+   * take an attribute at all, so counting them would make the job look
+   * permanently unfinished and the number would never reach its own total.
+   */
+  const colourable = ordered.filter((g) => g.choiceState !== 'not_applicable');
+  const haveColour = colourable.filter(
+    (g) => (g.chosen ?? []).some((c) => c.kind === 'colour'),
+  ).length;
+  const fromSwatch = colourable.filter((g) => g.render?.path === 'swatch').length;
 
   return (
     <section className="record" data-testid="costume-record">
@@ -213,6 +254,36 @@ export function CostumeRecord({
         truth about itself. A screen that showed both as blank would be hiding
         its own failure rate behind an empty cell.
       */}
+      {/*
+        ── HOW FAR THROUGH THE COLOURS THIS COSTUME IS ──
+
+        Visible because the job is long and invisible otherwise. Measured
+        across both scripts, 93.5% of garments have no chosen colour, so
+        without a count a designer cannot tell an untouched costume from a
+        finished one without reading every row.
+      */}
+      {palette === null || palette.length === 0 ? null : (
+        <div className="record__assign-bar" data-testid="record-assign-bar">
+          <span className="record__progress" data-testid="record-colour-progress">
+            <b>{haveColour}</b> of {colourable.length} garment
+            {colourable.length === 1 ? '' : 's'} have a colour
+            {fromSwatch !== haveColour ? null : (
+              <span className="record__progress-note">
+                {' '}· {fromSwatch} will render from the colour itself
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            className="scene-card__action"
+            data-testid="record-assign-toggle"
+            aria-pressed={assigning}
+            onClick={() => setAssigning((a) => !a)}
+          >
+            {assigning ? 'done assigning' : 'assign colours'}
+          </button>
+        </div>
+      )}
       {declined > 0 ? (
         <p className="panel__detail" data-testid="record-declined-note">
           <b>{declined}</b> garment{declined === 1 ? '' : 's'} here{declined === 1 ? ' was' : ' were'} asked
@@ -386,7 +457,47 @@ export function CostumeRecord({
                     chosen={g.chosen ?? []}
                     palette={palette}
                     onSaved={onChoiceSaved}
+                    alwaysOpen={assigning}
                   />
+                )}
+                {/*
+                  ── WHICH PATH THIS GARMENT'S PICTURE WILL TAKE ──
+
+                  Two garments rendering at mean dE 7.62 and mean dE 41.76 look
+                  identical on this screen otherwise, and the difference is
+                  whether the colour in the picture is the colour anyone chose.
+                  Measured across both scripts, 93.5% of garments are on the
+                  word path — so this is the common case being marked, not an
+                  exception.
+
+                  NO NUMBER. A designer does not need dE; they need to know
+                  which of the two they are looking at, and what to do about it.
+                */}
+                {g.render === undefined ? null : g.render.path === 'swatch' ? (
+                  <span
+                    className="record__path record__path--swatch"
+                    data-testid="render-path" data-path="swatch"
+                    title={`The picture will be rendered from this exact colour (${g.render.hex ?? ''}).`}
+                  >
+                    <span
+                      className="palette__chip"
+                      style={{ background: g.render.hex ?? 'var(--inset)' }}
+                      aria-hidden="true"
+                    />
+                    from the colour
+                  </span>
+                ) : (
+                  <span
+                    className="record__path record__path--word"
+                    data-testid="render-path" data-path="word"
+                    title={g.render.reason === 'unresolvable-colour'
+                      ? `We hold "${g.render.colourWord ?? ''}" but have no colour for it, so the picture will be asked for in words.`
+                      : 'No colour chosen, so the picture will be asked for in words — which lands further from any particular colour.'}
+                  >
+                    {g.render.reason === 'unresolvable-colour'
+                      ? 'named in words — no colour on file'
+                      : 'named in words'}
+                  </span>
                 )}
               </td>
               <td data-testid="record-support">

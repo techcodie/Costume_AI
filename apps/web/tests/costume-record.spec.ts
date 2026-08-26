@@ -17,7 +17,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession, OWNER_URL } from './fixtures';
+import { expectBreakdown, fixturePath, seedLooks, seedOrg, useSession, OWNER_URL } from './fixtures';
 
 /** The table only exists in the priced branch. See costume-detail.spec.ts. */
 async function setRates(orgId: string, projectId: string, userId: string): Promise<void> {
@@ -97,70 +97,6 @@ async function seedPlates(orgId: string, projectId: string, scriptId: string): P
   }
 }
 
-
-/**
- * Seed a look for EVERY costume, and return them.
- *
- * Not just the first: the table is ordered by evidence, so the API's array
- * index is not the row index — seeding one costume and clicking `nth(index)`
- * opened a different one, which is how this was found. Seeding all of them
- * removes the coupling between the fixture and the sort order entirely.
- */
-async function seedLooks(
-  page: import('@playwright/test').Page,
-  orgId: string,
-  items: { item: string; layer: string; worn: boolean }[],
-): Promise<{ scriptId: string; count: number }> {
-  const scriptId = await page.evaluate(async () => {
-    const r = await fetch('/api/drafts');
-    return (await r.json() as { scripts: { id: string }[] }).scripts[0]?.id ?? '';
-  });
-  const costumes = await page.evaluate(async (id) => {
-    const r = await fetch(`/api/scripts/${id}/budget`);
-    const body = await r.json() as {
-      costumes: { id: string; character: string; sceneRowIds: string[] }[];
-    };
-    return body.costumes;
-  }, scriptId);
-  expect(costumes.length, 'no costumes derived — nothing to summarise').toBeGreaterThan(0);
-
-  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
-  try {
-    /*
-     * DERIVED KEYS, because the column refuses row uuids.
-     *
-     * `/budget` reports `sceneRowIds` as row uuids — that is what the UI looks a
-     * scene up by, inside the request that derived them. Storing them is the
-     * defect: a re-parse replaces every scene row, and 0 of 304 stored uuids
-     * resolved after one. The fixture converts rather than the constraint
-     * bending.
-     */
-    const sceneRows = await sql<{ id: string; fingerprint: string }[]>`
-      select id::text, fingerprint from scenes where script_id = ${scriptId}::uuid`;
-    const fingerprintById = new Map(sceneRows.map((r) => [r.id, r.fingerprint]));
-    const derived = (keys: string[]): string[] => keys.map((k) => {
-      const fp = fingerprintById.get(k);
-      // Loud: a key that does not resolve means the fixture is seeding work
-      // against scenes that are not there.
-      if (fp === undefined) throw new Error(`scene ${k} not found for the fixture`);
-      return `p:${fp}`;
-    });
-    for (const c of costumes) {
-      await sql`
-        insert into costume_looks (
-          org_id, script_id, costume_key, "character", scene_keys, items,
-          provider, model, prompt_version, status, is_current
-        ) values (
-          ${orgId}, ${scriptId}::uuid, ${c.id}, ${c.character},
-          ${derived(c.sceneRowIds)}, ${sql.json(items)},
-          'seeded', 'seeded-1', 'look-v5', 'ok', true
-        )`;
-    }
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
-  return { scriptId, count: costumes.length };
-}
 
 async function openWorkspace(
   page: import('@playwright/test').Page, fixture = 'pdf-standard.pdf',

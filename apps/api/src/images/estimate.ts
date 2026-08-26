@@ -81,6 +81,28 @@ export const TOKEN_MODEL = {
     garmentFlat: 71.3,
     observations: 1,
   },
+  /**
+   * WHAT ATTACHING A COLOUR SWATCH ADDS.
+   *
+   * The swatch path posts a 1024x1024 PNG to `/v1/images/edits`, and the image
+   * is charged as INPUT TOKENS. That roughly doubles the price of a garment
+   * image, so a quote that ignored it would be about half — the cost-estimate
+   * defect again, in a new place.
+   *
+   * MEASURED BY ISOLATION, NOT BY SUBTRACTION. The totals on hand were 1077
+   * for an edits call and 35 for a generations call, but those prompts differ,
+   * so their difference is the image PLUS a prompt delta. One call with a
+   * four-token prompt returned 1034 input tokens, which puts the image itself
+   * at about 1030 — and 1030 + ~60 tokens of prompt reproduces the 1077
+   * observed six times over, so the two agree.
+   */
+  swatch: {
+    /** Input tokens a 1024x1024 flat swatch adds. One isolated observation. */
+    imageTokens: 1030,
+    observations: 1,
+    /** Totals the isolated figure was checked against. */
+    corroboratingTotals: 6,
+  },
 } as const;
 
 export interface ImageEstimate {
@@ -113,6 +135,13 @@ export function estimateImageUsd(input: {
   scope: 'garment' | 'costume';
   garmentCount: number;
   hasAttributeBlock: boolean;
+  /**
+   * REQUIRED, for the same reason `hasAttributeBlock` is. Defaulting it to
+   * `false` would let a caller quote the word-path price for a swatch-path
+   * request without deciding to — and the swatch path is nearly double, so
+   * that silence would be a user quoted $0.006 and billed $0.011.
+   */
+  rendersFromSwatch: boolean;
 }): ImageEstimate {
   const n = Math.max(1, Math.floor(input.garmentCount));
   let tokens = input.scope === 'costume'
@@ -123,6 +152,7 @@ export function estimateImageUsd(input: {
       ? TOKEN_MODEL.block.platePerGarment * n
       : TOKEN_MODEL.block.garmentFlat;
   }
+  if (input.rendersFromSwatch) tokens += TOKEN_MODEL.swatch.imageTokens;
 
   /*
    * ROUNDED BEFORE PRICING, because there is no fractional token. Pricing the
@@ -145,7 +175,12 @@ export function estimateImageUsd(input: {
     usd: priceFor(whole),
     lowUsd: priceFor(whole - slack),
     highUsd: priceFor(whole + slack),
-    thinlyMeasured: input.hasAttributeBlock,
+    /*
+     * The swatch figure rests on ONE isolated observation, same as the block,
+     * so a swatch quote carries the same stated doubt. It is corroborated by
+     * six totals, which is why it is used at all rather than withheld.
+     */
+    thinlyMeasured: input.hasAttributeBlock || input.rendersFromSwatch,
     assumedInputTokens: whole,
   };
 }
@@ -192,6 +227,11 @@ export function quoteFor(input: {
   hasAttributeBlock: boolean;
   /** Garments with no chosen attributes, which generating will propose for. */
   proposing: number;
+  /**
+   * Whether this request will attach a colour swatch. Nearly doubles a garment
+   * image, so the quote a user reads before clicking has to include it.
+   */
+  rendersFromSwatch: boolean;
 }): string {
   const image = estimateImageUsd(input);
   const proposal = estimateProposalUsd(input.proposing);

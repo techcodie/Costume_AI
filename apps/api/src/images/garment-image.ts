@@ -76,7 +76,25 @@ export const imageCostUsd = (inputTokens: number, outputTokens: number): number 
  * and the candidate closes it. Changing it here would alter the one text whose
  * numbers are known, so it stays until the swap is measured as a whole.
  */
-export function promptFor(item: string, chosen: readonly SpecifiedAttribute[] = []): string {
+export function promptFor(
+  item: string,
+  chosen: readonly SpecifiedAttribute[] = [],
+  /**
+   * WHETHER A COLOUR SWATCH IS ATTACHED TO THIS REQUEST.
+   *
+   * When it is, the prompt gains one sentence telling the model the image is a
+   * colour reference rather than a picture to modify — without it, an edits
+   * call returns a tinted rectangle. That sentence is the one that was
+   * measured; it produced a garment in the swatch's colour at dE 7.62 across
+   * five colours, against 41.76 for naming the colour in words.
+   *
+   * The caller is also expected to have REMOVED the colour from `chosen`. This
+   * function does not do it, because a prompt builder silently dropping an
+   * attribute it was handed is the kind of quiet edit that makes a prompt stop
+   * matching the record it was built from.
+   */
+  fromSwatch = false,
+): string {
   /*
    * THE ATTRIBUTE BLOCK, BUILT BY THE SHARED BUILDER.
    *
@@ -92,6 +110,17 @@ export function promptFor(item: string, chosen: readonly SpecifiedAttribute[] = 
     { item: item.trim(), specified: specifiedAttributes(item), chosen },
   ]);
   const suffix = block === '' ? '' : `\n\n${block}`;
+  /*
+   * THE SENTENCE THAT MAKES AN EDITS CALL DRAW A GARMENT.
+   *
+   * Without it the endpoint does what its name says and modifies the picture
+   * it was given, returning a tinted rectangle. With it, the flat colour is
+   * read as a reference. Measured wording — it is not a paraphrase.
+   */
+  const swatchClause = fromSwatch
+    ? ' The attached image is a flat colour reference, not a picture to modify: '
+      + 'render the garment in exactly that colour.'
+    : '';
   /*
    * THE BACKDROP IS DESCRIBED BY ITS PROPERTIES, NOT BY A COLOUR.
    *
@@ -113,6 +142,7 @@ export function promptFor(item: string, chosen: readonly SpecifiedAttribute[] = 
     + 'unworn, holding only its own natural folds. The frame contains the garment '
     + 'and nothing else: no person, no model, no mannequin, no dress form, no '
     + 'hanger, no props, no text, no background scene.'
+    + swatchClause
     + suffix;
 }
 

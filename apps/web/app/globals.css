@@ -2036,3 +2036,47 @@ html, body {
 .book--single .book__turning { width: 100%; }
 .book--single .book__turning--fwd { left: 0; transform-origin: left center; }
 .book--single .book__turning--back { left: 0; transform-origin: right center; }
+
+/* ── ASSIGNING COLOURS, AND WHICH PATH A GARMENT WILL RENDER THROUGH ──
+
+   The progress line and the toggle sit above the table because the job is
+   long and otherwise invisible: 93.5% of garments across both scripts have no
+   chosen colour, so a designer cannot tell an untouched costume from a
+   finished one without reading every row.
+
+   The path marker is deliberately quiet. It is not a warning — the word path
+   is the current behaviour for almost everything and works — it is a
+   statement of which of two renderings a garment is getting, since they look
+   identical here and land at mean dE 7.62 against 41.76. */
+
+.record__assign-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--space-md);
+}
+.record__progress {
+  font-family: var(--font-mono);
+  font-size: var(--size-meta);
+  color: var(--ink-secondary);
+}
+.record__progress b { color: var(--ink); }
+.record__progress-note { color: var(--ink-tertiary); }
+
+.record__path {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+}
+/* The swatch path names the colour it will use, and shows it. */
+.record__path--swatch { color: var(--ink-muted); }
+/* The word path is not an error, so it is not red. It is dimmer, because what
+   it describes is less specific than the alternative. */
+.record__path--word { color: var(--ink-tertiary); font-style: italic; }

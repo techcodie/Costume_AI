@@ -89,7 +89,7 @@ describe('the one model, exercised through the function the product calls', () =
      * did not call. This one exercises `quoteFor`, which the routes do.
      */
     const q = quoteFor({
-      scope: 'costume', garmentCount: 16, hasAttributeBlock: true, proposing: 0,
+      scope: 'costume', garmentCount: 16, hasAttributeBlock: true, proposing: 0, rendersFromSwatch: false,
     });
     expect(q).toMatch(/^~\$0\.\d{4}–\$0\.\d{4}/);
   });
@@ -98,10 +98,10 @@ describe('the one model, exercised through the function the product calls', () =
     // The block rests on one observation. A figure standing on one point must
     // not read like one standing on nine.
     expect(quoteFor({
-      scope: 'costume', garmentCount: 16, hasAttributeBlock: true, proposing: 0,
+      scope: 'costume', garmentCount: 16, hasAttributeBlock: true, proposing: 0, rendersFromSwatch: false,
     })).toContain('(est.)');
     expect(quoteFor({
-      scope: 'costume', garmentCount: 16, hasAttributeBlock: false, proposing: 0,
+      scope: 'costume', garmentCount: 16, hasAttributeBlock: false, proposing: 0, rendersFromSwatch: false,
     })).not.toContain('(est.)');
   });
 
@@ -118,7 +118,7 @@ describe('the one model, exercised through the function the product calls', () =
      * that wants to say a proposal happens says it in words.
      */
     const image = estimateImageUsd({
-      scope: 'garment', garmentCount: 1, hasAttributeBlock: true,
+      scope: 'garment', garmentCount: 1, hasAttributeBlock: true, rendersFromSwatch: false,
     });
     expect(estimateProposalUsd(1)).toBeGreaterThan(0);
     expect(
@@ -126,15 +126,15 @@ describe('the one model, exercised through the function the product calls', () =
       'the proposal is no longer negligible — the quote should show it',
     ).toBeLessThan(0.01);
     expect(
-      quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 1 }),
+      quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 1, rendersFromSwatch: false }),
       'at four decimal places the two are the same string, and that is honest',
-    ).toBe(quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 0 }));
+    ).toBe(quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 0, rendersFromSwatch: false }));
   });
 
   it('rests on the same arithmetic as the exact price function', () => {
     // `quoteFor` formats `estimateImageUsd`, which prices through `priceFor`.
     // One chain, asserted, so the string cannot come from somewhere else.
-    const e = estimateImageUsd({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false });
+    const e = estimateImageUsd({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false, rendersFromSwatch: false });
     expect(e.usd).toBeCloseTo(priceFor(e.assumedInputTokens), 6);
     expect(priceFor(0)).toBeCloseTo(
       IMAGE_PRICE.outputTokens * IMAGE_PRICE.outputUsdPerToken, 9,

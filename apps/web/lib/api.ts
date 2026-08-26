@@ -340,6 +340,20 @@ export interface CostumeView {
     choiceReason?: string | null;
     /** Repairs the proposal needed. Null when nothing was proposed. */
     choiceRepairs?: number | null;
+    /**
+     * HOW THIS GARMENT'S COLOUR WILL REACH THE MODEL.
+     *
+     * Decided by the server, because resolving a word to a hex is server-side
+     * and a client recomputing it would be a second copy of the decision. The
+     * two paths are not close — mean dE 7.62 against 41.76 — so a screen must
+     * be able to show which one a garment is getting.
+     */
+    render?: {
+      path: 'swatch' | 'word';
+      reason: 'chosen-colour' | 'no-colour-chosen' | 'unresolvable-colour' | 'plate';
+      colourWord: string | null;
+      hex: string | null;
+    };
   }[];
   /**
    * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not

@@ -180,19 +180,29 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
       width: 1024, height: 1024, prompt: 'a wool overcoat, flat', cost_usd: 0.0532,
       scope: 'garment', prompt_source: 'generated', garment_count: null,
       garments: null,
+      /*
+       * NULL by default, which is what a row generated before the swatch path
+       * carries. A test exercising the render-path constraints overrides them;
+       * every other test in this file gets the pre-existing shape and is
+       * unaffected — which is the point of defaulting them here rather than
+       * threading them through forty call sites.
+       */
+      render_path: null, swatch_hex: null,
       ...over,
     };
     return sql`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
-                                 cost_usd, scope, prompt_source, garment_count, garments)
+                                 cost_usd, scope, prompt_source, garment_count, garments,
+                                 render_path, swatch_hex)
       values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
               ${row.item as string | null}, ${row.storage_key as string},
               ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
               ${row.prompt as string}, ${row.cost_usd as number | null},
               ${row.scope as string}, ${row.prompt_source as string},
               ${row.garment_count as number | null},
-              ${row.garments === null ? null : sql.json(row.garments as never)})`;
+              ${row.garments === null ? null : sql.json(row.garments as never)},
+              ${row.render_path as string | null}, ${row.swatch_hex as string | null})`;
   };
 
   /**
@@ -367,6 +377,56 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
   it('rejects a prompt past the 4000-character cap', async () => {
     await expectCheckViolation('costume_images_prompt_length',
       insert({ prompt: 'x'.repeat(4001), storage_key: 'k/len-a' }));
+  });
+
+  /*
+   * ── THE RENDER PATH, AND THE NULL HOLE THAT WAS IN IT ──
+   *
+   * 0039 wrote the swatch constraint as
+   * `(render_path = 'swatch' AND swatch_hex ~ '...') OR ...`, which for the
+   * row it most needed to refuse — a swatch render with no hex — evaluates to
+   * `TRUE AND UNKNOWN` = UNKNOWN, and a CHECK is satisfied by UNKNOWN. The row
+   * went in. 0040 puts `IS NOT NULL` first, so the arm is FALSE rather than
+   * UNKNOWN.
+   *
+   * These tests watch it REJECT, which is the part that proves the reasoning
+   * instead of restating it.
+   */
+  it('rejects a render_path outside the vocabulary', async () => {
+    await expectCheckViolation('costume_images_render_path_known',
+      insert({ render_path: 'guessed', storage_key: 'k/path-a' }));
+  });
+
+  it('rejects a swatch render with no hex — the UNKNOWN hole 0039 had', async () => {
+    await expectCheckViolation('costume_images_swatch_hex_iff_swatch',
+      insert({ render_path: 'swatch', swatch_hex: null, storage_key: 'k/path-b' }));
+  });
+
+  it('rejects a swatch render whose hex is not a hex', async () => {
+    await expectCheckViolation('costume_images_swatch_hex_iff_swatch',
+      insert({ render_path: 'swatch', swatch_hex: 'navy', storage_key: 'k/path-c' }));
+  });
+
+  it('rejects a word render carrying a hex it never used', async () => {
+    await expectCheckViolation('costume_images_swatch_hex_iff_swatch',
+      insert({ render_path: 'word', swatch_hex: '#722f37', storage_key: 'k/path-d' }));
+  });
+
+  it('accepts both paths written correctly, and a row that predates them', async () => {
+    await expect(insert({
+      render_path: 'swatch', swatch_hex: '#722f37', storage_key: 'k/path-e',
+    })()).resolves.toBeDefined();
+    await expect(insert({
+      render_path: 'word', swatch_hex: null, storage_key: 'k/path-f',
+    })()).resolves.toBeDefined();
+    /*
+     * NULL is a real answer: rows generated before the swatch path existed are
+     * deliberately not backfilled, because labelling them would assert
+     * something about how they were drawn that nobody measured.
+     */
+    await expect(insert({
+      render_path: null, swatch_hex: null, storage_key: 'k/path-g',
+    })()).resolves.toBeDefined();
   });
 
   it('accepts a prompt exactly at the cap', async () => {
@@ -1432,6 +1492,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'costume_images_prompt_source_valid',
       'costume_images_item_matches_scope',
       'costume_images_prompt_length',
+      /*
+       * 0039/0040, both audited.
+       *
+       * `costume_images_render_path_known` — `render_path IS NULL OR
+       *   render_path IN (...)`. NULL is caught by the first arm, which is
+       *   TRUE, so the disjunction is TRUE. A non-NULL value makes `IN` over
+       *   non-null literals TRUE or FALSE, never UNKNOWN. No hole; NULL is
+       *   permitted deliberately, for rows predating the column.
+       *
+       * `costume_images_swatch_hex_iff_swatch` — HAD A HOLE, fixed by 0040.
+       *   As first written, a swatch render with a NULL hex gave
+       *   `TRUE AND UNKNOWN` = UNKNOWN, and UNKNOWN satisfies a CHECK, so the
+       *   one row it existed to refuse was admitted. Now `IS NOT NULL` is
+       *   evaluated first: `FALSE AND UNKNOWN` is FALSE, so the arm is FALSE
+       *   and the row is refused. Four tests above watch it reject.
+       */
+      'costume_images_render_path_known',
+      'costume_images_swatch_hex_iff_swatch',
       /*
        * 0029, both audited. `..._garment_count_matches_scope` is an equality
        * between two total booleans — `scope` is NOT NULL and IS NOT NULL never

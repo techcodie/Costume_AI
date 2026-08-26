@@ -22,7 +22,9 @@ import {
   assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling, IMAGE_MODEL,
   imageStorageKey, promptFor, SCRIPT_IMAGE_CEILING_USD,
 } from '../images/garment-image.js';
-import { generateGarmentImage } from '../images/provider.js';
+import { editGarmentImage, generateGarmentImage } from '../images/provider.js';
+import { swatchPng } from '../images/swatch.js';
+import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
@@ -895,16 +897,65 @@ export function registerScripts(
     const chosenFor = (item: string): SpecifiedAttribute[] =>
       choices.get(aggregationKey(item))?.chosen ?? [];
 
+    /*
+     * ── SWATCH OR WORD, DECIDED ONCE ──
+     *
+     * The palette is read for the whole costume rather than per garment, and
+     * the decision comes from `pathForGarment` — the same function the quote
+     * uses, so what a user was told and what they are billed cannot diverge.
+     *
+     * A PLATE IS ALWAYS THE WORD PATH. One garment, one swatch: a sheet has no
+     * single colour to attach, and nothing afterwards could say which garment
+     * a swatch was meant for.
+     */
+    const palette = await paletteFor(tx, { projectId: script.project_id });
+    /*
+     * NO PALETTE IS A REAL STATE, not an error. A project that has not set one
+     * still generates images; every colour then resolves through the
+     * representative table instead of through a designer's stored hex.
+     */
+    const storedHex = (word: string): string | null =>
+      palette?.colours.find(
+        (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
+      )?.hex ?? null;
+
+    const item = typeof body.item === 'string' ? body.item : '';
+    const decision = scope === 'costume'
+      ? pathForPlate()
+      : pathForGarment({ chosen: chosenFor(item), storedHex });
+
+    /*
+     * ON THE SWATCH PATH THE COLOUR COMES OUT OF THE TEXT.
+     *
+     * Not tidying: the measured prompt withheld the colour word, and that is
+     * what produced dE 7.62. Naming the colour AND attaching a swatch is an
+     * unmeasured variant, and it is the variant where the text's own prior
+     * (`emerald` read as bottle green) could pull against the reference.
+     */
     const prompt = edited ?? (scope === 'costume'
       ? wholeCostumePromptFor(garments.map((g) => ({
         item: g.item, layer: g.layer, chosen: chosenFor(g.item),
       })))
       : promptFor(
-        typeof body.item === 'string' ? body.item : '',
-        chosenFor(typeof body.item === 'string' ? body.item : ''),
+        item,
+        decision.path === 'swatch' ? withoutColour(chosenFor(item)) : chosenFor(item),
+        decision.path === 'swatch',
       ));
     const promptSource = edited === null ? 'generated' : 'user_edited';
-    const image = await generateGarmentImage(prompt);
+
+    /*
+     * THE SWATCH IS DRAWN HERE, FROM THE STORED WORD, AT REQUEST TIME.
+     * Never uploaded by the browser and never cached: the bytes the model sees
+     * are derived from the record on every call, so they cannot drift from it.
+     */
+    const swatch = decision.path === 'swatch' && decision.hex !== null
+      ? swatchPng(decision.hex)
+      : null;
+    const image = swatch === null
+      ? await generateGarmentImage(prompt)
+      : await editGarmentImage(prompt, {
+        bytes: swatch, filename: 'swatch.png', contentType: 'image/png',
+      });
     if (image === null) {
       return reply.code(502).send({
         error: 'image_provider_failed',
@@ -931,14 +982,16 @@ export function registerScripts(
       insert into costume_images (
         org_id, project_id, script_id, costume_key, item, storage_key,
         width, height, provider, model, prompt, prompt_source, scope, garment_count, garments,
-        input_tokens, output_tokens, cost_usd, created_by
+        input_tokens, output_tokens, cost_usd, created_by,
+        render_path, swatch_hex
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
         ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
         1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, ${scope},
         ${garmentCount}, ${named === null ? null : tx.json(named)},
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
-        ${membership.userId}::uuid
+        ${membership.userId}::uuid,
+        ${swatch === null ? 'word' : 'swatch'}, ${swatch === null ? null : decision.hex}
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
 
     return reply.code(201).send({
@@ -1442,11 +1495,36 @@ export function registerScripts(
        * every one is derived from the same function. `proposing` is how many
        * garments a request would propose for, which is a count the server has.
        */
+      /*
+       * ── THE SWATCH IS IN THESE FIGURES, AND IT ROUNDS UP ──
+       *
+       * A garment with a chosen colour renders through `/v1/images/edits` with
+       * a swatch attached, which adds about 1030 input tokens and nearly
+       * doubles the price. These three quotes are GENERIC — they do not know
+       * which garment — so whether a swatch applies cannot be decided here.
+       *
+       * `fresh` and `decided` therefore quote the SWATCH price. A garment with
+       * chosen attributes usually has a colour among them, and proposing
+       * almost always produces one. Where it does not, this over-quotes by
+       * about half a cent; the opposite error is a user quoted the cheap path
+       * and billed the dear one, which is the cost-estimate defect this file
+       * already carries two scars from. `bare` has nothing chosen at all, so
+       * there is no colour and no swatch, and it quotes the word path exactly.
+       */
       quotes: {
         garment: {
-          fresh: quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 1 }),
-          decided: quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 0 }),
-          bare: quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false, proposing: 0 }),
+          fresh: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: true,
+            proposing: 1, rendersFromSwatch: true,
+          }),
+          decided: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: true,
+            proposing: 0, rendersFromSwatch: true,
+          }),
+          bare: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: false,
+            proposing: 0, rendersFromSwatch: false,
+          }),
         },
       },
       imagePrice: IMAGE_PRICE,
@@ -2368,6 +2446,17 @@ export function registerScripts(
     }[]>`
       select costume_key, aggregation_key, chosen, chosen_source, state, reason, repairs
       from garment_choices where script_id = ${scriptId}::uuid`;
+    /*
+     * The palette once for the whole response, not once per garment. Six
+     * hundred garments would otherwise be six hundred lookups of a table with
+     * nine rows in it.
+     */
+    const costumePalette = await paletteFor(tx, { projectId: script.project_id });
+    const paletteHex = (word: string): string | null =>
+      costumePalette?.colours.find(
+        (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
+      )?.hex ?? null;
+
     const choiceFor = (costumeKey: string, item: string) => choiceRows.find(
       (r) => r.costume_key === costumeKey && r.aggregation_key === aggregationKey(item),
     );
@@ -2427,6 +2516,10 @@ export function registerScripts(
           return {
             costume: quoteFor({
               scope: 'costume', garmentCount: gs.length, hasAttributeBlock: hasBlock, proposing,
+              // A PLATE IS ALWAYS THE WORD PATH. One garment, one swatch — a
+              // sheet of garments has no single colour to attach, so no swatch
+              // is sent and none is charged for. See pathForPlate().
+              rendersFromSwatch: false,
             }),
             /** How many of this costume's garments generating would propose for. */
             proposing,
@@ -2484,6 +2577,25 @@ export function registerScripts(
             choiceReason: choice?.reason ?? null,
             /** Repairs the proposal needed. Null when nothing was proposed. */
             choiceRepairs: choice?.repairs ?? null,
+            /**
+             * ── HOW THIS GARMENT'S COLOUR WOULD REACH THE MODEL ──
+             *
+             * Decided HERE, by the same function the generate route and the
+             * quote use, because the hex resolution is server-side: a client
+             * recomputing it would be a second copy of the decision and the
+             * two would eventually disagree about what a picture cost.
+             *
+             * It is on the response so a screen can show WHICH of the two a
+             * garment is getting. Measured, they are not close — mean dE 7.62
+             * against 41.76 — so two garments rendering through different
+             * paths should not look identical before you click.
+             */
+            render: (() => {
+              const d = pathForGarment({
+                chosen: choice?.chosen ?? [], storedHex: paletteHex,
+              });
+              return { path: d.path, reason: d.reason, colourWord: d.word, hex: d.hex };
+            })(),
           };
         }),
         /** The model's own number. Kept for provenance; ranks nothing. */

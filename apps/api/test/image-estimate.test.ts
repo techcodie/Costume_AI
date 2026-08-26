@@ -92,8 +92,8 @@ describe('the token estimate', () => {
   it('quotes HIGHER when an attribute block is present', () => {
     // The failure that prompted the rewrite: the same plate, quoted as though
     // it carried no block, read 21% low.
-    const without = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false });
-    const with_ = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true });
+    const without = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false, rendersFromSwatch: false });
+    const with_ = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true, rendersFromSwatch: false });
     expect(with_.usd).toBeGreaterThan(without.usd);
   });
 
@@ -103,7 +103,7 @@ describe('the token estimate', () => {
      * has one observation of the block, so this is a sanity bound rather than
      * a residual claim — and `thinlyMeasured` is what says which.
      */
-    const e = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true });
+    const e = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true, rendersFromSwatch: false });
     expect(e.assumedInputTokens).toBeGreaterThan(800);
     expect(e.assumedInputTokens).toBeLessThan(960);
     expect(e.lowUsd).toBeLessThanOrEqual(0.010290);
@@ -117,19 +117,19 @@ describe('the token estimate', () => {
      * confidence as one resting on nine.
      */
     expect(
-      estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true })
+      estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true, rendersFromSwatch: false })
         .thinlyMeasured,
     ).toBe(true);
     expect(
-      estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false })
+      estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false, rendersFromSwatch: false })
         .thinlyMeasured,
     ).toBe(false);
     expect(TOKEN_MODEL.block.observations, 'the doubt is stated on the model too').toBe(1);
   });
 
   it('widens the band when it is thinly measured', () => {
-    const thin = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true });
-    const solid = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false });
+    const thin = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: true, rendersFromSwatch: false });
+    const solid = estimateImageUsd({ scope: 'costume', garmentCount: 16, hasAttributeBlock: false, rendersFromSwatch: false });
     expect(thin.highUsd - thin.lowUsd).toBeGreaterThan(solid.highUsd - solid.lowUsd);
   });
 
@@ -155,8 +155,8 @@ describe('the token estimate', () => {
   it('treats a per-garment request as one garment, not as a plate of one', () => {
     // Different templates, different token counts. A plate of one is not a
     // garment shot, and the observed figures are 433+ against 105.
-    const one = estimateImageUsd({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false });
-    const plate = estimateImageUsd({ scope: 'costume', garmentCount: 1, hasAttributeBlock: false });
+    const one = estimateImageUsd({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false, rendersFromSwatch: false });
+    const plate = estimateImageUsd({ scope: 'costume', garmentCount: 1, hasAttributeBlock: false, rendersFromSwatch: false });
     expect(one.assumedInputTokens).toBeLessThan(plate.assumedInputTokens);
     expect(one.assumedInputTokens).toBeCloseTo(105, 0);
   });
