@@ -210,15 +210,68 @@ function PlacesCell(
         `tabIndex` and `:focus-within` keep it keyboard-reachable; a hover-only
         affordance is one a keyboard user cannot reach at all.
       */}
-      <span className="places" tabIndex={0} data-testid="places-trigger">
-        <span className="budget__places">
-          {disputed ? `${floor}\u2013${count}` : count}
-          {' '}
-          {count === 1 ? 'place' : 'places'}
-        </span>
-        <span className="places__grid" role="tooltip" data-testid="places-grid">
-          {premises.names.map((n) => <span key={n} className="places__name">{n}</span>)}
-        </span>
+      {/*
+        ── THE NAMES, IN THE CELL ──
+
+        This was a count with the names behind a hover, so the column read as
+        `3 places` and the only actionable content — WHICH places — cost a
+        gesture to reach. The count is what the eye needs least: a costume
+        director deciding whether a span is over-merged needs to see that it
+        covers a kitchen, a car and a motel room.
+
+        ── THE NUMBER IS PROJECT-WIDE ──
+
+        Assigned once across the script, so `#2` is the same place on every
+        row and two rows sharing a location are visible without reading two
+        strings. Numbering within a row would make the same badge mean
+        different things on different lines.
+
+        ── AND COLOUR CARRIES NOTHING ──
+
+        Deliberately one neutral badge style. A feature has dozens of
+        locations and the eye separates about eight, so a colour-per-place
+        scheme would either run out or start reusing hues — and a reused hue
+        that LOOKS like a key is worse than no key at all. The number is the
+        identity; colour is not.
+      */}
+      <span className="budget__place-list" data-testid="places-list">
+        {(premises.places ?? premises.names.map((name, i) => ({
+          name, number: i + 1, mayBeSameAs: [] as number[],
+        }))).map((p) => (
+          <span
+            key={p.name}
+            className={p.mayBeSameAs.length > 0 ? 'place place--disputed' : 'place'}
+            data-testid="place"
+            data-place-number={p.number}
+            title={p.mayBeSameAs.length > 0
+              ? `${p.name} may be the same physical place as `
+                + `${p.mayBeSameAs.map((n) => `#${n}`).join(', ')}. Both are counted, `
+                + 'because nobody has decided they are one.'
+              : p.name}
+          >
+            <span className="place__number" aria-hidden="true">{p.number}</span>
+            <span className="place__name">{p.name}</span>
+            {/*
+              THE DOUBT, ON THE PLACE THAT HAS IT. Numbering forces a decision
+              about whether two sluglines are one location, so the honest
+              answer is to number both and MARK them — not to merge them and
+              lose a place, nor to split them and assert two.
+            */}
+            {p.mayBeSameAs.length > 0 ? (
+              <span className="place__same" data-testid="place-may-be-same">
+                ≈{p.mayBeSameAs.map((n) => `#${n}`).join(' ')}
+              </span>
+            ) : null}
+          </span>
+        ))}
+      </span>
+      <span className="budget__places-count" data-testid="places-count">
+        {/* The RANGE survives. It is the same doubt the marks above carry,
+            totalled — and the summary shows premises as a range for the same
+            reason. */}
+        {disputed ? `${floor}\u2013${count}` : count}
+        {' '}
+        {count === 1 ? 'place' : 'places'}
       </span>
       {disputed ? (
         /* The summary shows premises as a range for the same reason. A flat

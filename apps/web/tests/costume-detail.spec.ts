@@ -158,34 +158,32 @@ test.describe('the per-costume workspace', () => {
     ).not.toBeEmpty();
   });
 
-  test('the places grid opens on hover and by keyboard, without a native title', async ({
+  test('the places column names its places, with no native tooltip', async ({
     page, context,
   }) => {
-    const org = await seedOrg('places-grid');
+    /*
+     * The hover panel this used to test is GONE — the names are in the cell
+     * now, because the count was the part the eye needed least. What survives
+     * from that work is the rule underneath it: a `title` attribute is not an
+     * acceptable way to carry the only actionable content in a column,
+     * because its delay is the browser's and is not settable.
+     *
+     * The per-place `title` that remains is a DETAIL about ambiguity, not the
+     * content — the name is rendered.
+     */
+    const org = await seedOrg('places-named-cell');
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
     await workspace(page);
 
-    const trigger = page.getByTestId('places-trigger').first();
-    const grid = page.getByTestId('places-grid').first();
-
-    // The native tooltip is GONE — its delay is the browser's and is what made
-    // this unusable. A leftover `title` would also double the panel.
     await expect(
       page.getByTestId('costume-places').first(),
-      'a native title attribute would still fire, slowly, alongside this',
+      'the cell itself must not hide its content behind a native tooltip',
     ).not.toHaveAttribute('title', /./);
 
-    await expect(grid).toBeHidden();
-    await trigger.hover();
-    await expect(grid, 'the grid must open on hover').toBeVisible({ timeout: 2_000 });
-
-    // KEYBOARD, because a hover-only affordance is one a keyboard user cannot
-    // reach at all.
-    await page.mouse.move(0, 0);
-    await expect(grid).toBeHidden();
-    await trigger.focus();
-    await expect(grid, 'focus must open it too').toBeVisible({ timeout: 2_000 });
+    const places = page.getByTestId('place');
+    expect(await places.count(), 'the names must be in the cell').toBeGreaterThan(0);
+    await expect(places.first(), 'a place must be visible without a gesture').toBeVisible();
   });
 
   test('Generate opens the workspace and does NOT spend', async ({ page, context }) => {

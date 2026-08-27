@@ -284,7 +284,18 @@ export interface CostumeView {
    * `couldCollapseTo` is the floor if every suspected alias inside the span is
    * one place; equal to `names.length` when nothing here is in dispute.
    */
-  premises: { names: string[]; couldCollapseTo: number };
+  premises: {
+    names: string[];
+    /**
+     * The same places, numbered PROJECT-WIDE — `#2` is the same place on every
+     * row — each carrying the numbers of any place it might actually be.
+     *
+     * Optional because a response written before the numbering existed does
+     * not have it; a consumer that finds it missing falls back to the count.
+     */
+    places?: { name: string; number: number; mayBeSameAs: number[] }[];
+    couldCollapseTo: number;
+  };
   /** The previous costume for the same character, when there is one. */
   joinableWith: string | null;
   startedBy: string; source: 'derived' | 'user';

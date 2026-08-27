@@ -54,6 +54,7 @@ import { RateCardForm } from './RateCardForm';
 import { SpendMeter } from './SpendMeter';
 import { CostumeDetail } from './CostumeDetail';
 import { PalettePanel } from './PalettePanel';
+import { StageBar } from './StageBar';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
@@ -289,6 +290,16 @@ export function CostumeWorkspace({ scriptId }: {
             }}
           />
         ) : null}
+
+      {/*
+        ── WHERE THIS SCRIPT HAS GOT TO ──
+
+        Above everything, because it is the orientation rather than the work.
+        STATE, not a sequence: every stage is reachable in any order and this
+        says which have been reached. See StageBar for why a wizard would be
+        wrong about this job.
+      */}
+      {scriptId !== null && openCostume === null ? <StageBar scriptId={scriptId} /> : null}
 
       {/*
         THE PALETTE, ABOVE THE BUDGET.

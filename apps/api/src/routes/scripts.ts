@@ -2445,6 +2445,118 @@ export function registerScripts(
    * labelled AI-generated hands away the only property that makes a summary
    * worth reading. See design/README.md, claim 3.
    */
+  /**
+   * GET /v1/scripts/:id/stages — WHERE THIS SCRIPT HAS GOT TO.
+   *
+   * ── STATE, NOT A SEQUENCE ──
+   *
+   * Every stage is reachable at any time and this says which have been
+   * reached, not which step somebody is "on". The work is not linear: a
+   * costume director sets a palette, works a character, comes back and changes
+   * the palette, and reworks. A wizard would tell them they are going
+   * backwards while they are doing the job correctly.
+   *
+   * ── DERIVED ON READ, NEVER STORED ──
+   *
+   * There is deliberately no `current_step` column. A stored counter would be
+   * a second copy of what these tables already say, and it would drift the
+   * first moment somebody deletes a palette or re-parses — the same class as a
+   * stored scene id, one axis over. Every field below is a count over data
+   * that already exists, so it cannot disagree with the thing it describes.
+   *
+   * ── AND NOTHING HERE LOCKS ──
+   *
+   * No stage is a gate, nothing is "finalised", and no count is a target. A
+   * script with images and no palette is a perfectly ordinary state and this
+   * reports it without complaint.
+   */
+  app.get('/v1/scripts/:id/stages', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const [counts] = await tx<{
+      scenes: string; analyses: string; palette_colours: string;
+      looks: string; chosen: string; images: string;
+    }[]>`
+      select
+        (select count(*) from scenes where script_id = ${scriptId}::uuid)::text as scenes,
+        (select count(*) from scene_analyses where script_id = ${scriptId}::uuid)::text as analyses,
+        (select count(*) from palette_colours pc
+           join palettes p on p.id = pc.palette_id
+          where p.project_id = ${script.project_id}::uuid)::text as palette_colours,
+        (select count(*) from costume_looks
+          where script_id = ${scriptId}::uuid and is_current)::text as looks,
+        (select count(*) from garment_choices
+          where script_id = ${scriptId}::uuid
+            and jsonb_array_length(chosen) > 0)::text as chosen,
+        (select count(*) from costume_images where script_id = ${scriptId}::uuid)::text as images`;
+
+    const n = (v: string | undefined): number => Number(v ?? '0');
+    /*
+     * The order is the order the work USUALLY happens in, which is what makes
+     * "next" a useful suggestion. It is not an order anything enforces.
+     */
+    const stages = [
+      {
+        key: 'parsed',
+        label: 'Script read',
+        done: n(counts?.scenes) > 0,
+        detail: `${n(counts?.scenes)} scenes`,
+      },
+      {
+        key: 'analysed',
+        label: 'Scenes analysed',
+        done: n(counts?.analyses) > 0,
+        detail: `${n(counts?.analyses)} analysed`,
+      },
+      {
+        key: 'palette',
+        label: 'Palette set',
+        done: n(counts?.palette_colours) > 0,
+        detail: `${n(counts?.palette_colours)} colours`,
+      },
+      {
+        key: 'wardrobe',
+        label: 'Wardrobe extracted',
+        done: n(counts?.looks) > 0,
+        detail: `${n(counts?.looks)} costumes`,
+      },
+      {
+        key: 'choices',
+        label: 'Attributes chosen',
+        done: n(counts?.chosen) > 0,
+        detail: `${n(counts?.chosen)} garments`,
+      },
+      {
+        key: 'images',
+        label: 'References generated',
+        done: n(counts?.images) > 0,
+        detail: `${n(counts?.images)} images`,
+      },
+    ];
+
+    return {
+      scriptId,
+      stages,
+      /*
+       * A SUGGESTION, NOT A POSITION. The first stage not yet reached, which is
+       * where somebody starting fresh would usually go. Null when everything
+       * has been reached — and that is not "finished", it is "nothing obvious
+       * to suggest".
+       */
+      suggested: stages.find((s) => !s.done)?.key ?? null,
+      /*
+       * Said on the interface rather than in a comment, because a progress
+       * display is exactly where people expect a gate to exist.
+       */
+      note: 'Nothing here locks. Every stage stays open, in any order, and a '
+        + 'count is a fact rather than a target.',
+    };
+  }));
+
   app.get('/v1/scripts/:id/summary', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
@@ -2529,7 +2641,7 @@ export function registerScripts(
          * covering many places is the visible symptom of an over-merged
          * costume, which is the error this derivation makes most often.
          */
-        premises: premises.get(c.id) ?? { names: [], couldCollapseTo: 0 },
+        premises: premises.get(c.id) ?? { names: [], places: [], couldCollapseTo: 0 },
         /** Enough to label a split control without a second request. */
         scenes: c.sceneRowIds.map((k) => {
           const scene = sceneByKey.get(k);

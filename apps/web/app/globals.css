@@ -2137,3 +2137,114 @@ html, body {
   font-style: italic;
   color: var(--ink-tertiary);
 }
+
+/* ── PLACES, NAMED ──
+
+   The column showed a count with the names behind a hover. The count is the
+   part the eye needs least; which places a span covers is what decides whether
+   it is over-merged.
+
+   ONE BADGE STYLE, ON PURPOSE. A feature has dozens of locations and the eye
+   separates about eight, so colour-per-place would run out and start reusing
+   hues — and a reused hue that looks like a key is worse than no key. The
+   NUMBER is the identity, and it is project-wide. Colour here is texture. */
+
+.budget__place-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--space-xs);
+}
+.place {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  font-size: var(--size-micro);
+  line-height: 1.35;
+}
+.place__number {
+  flex: none;
+  min-width: 1.6em;
+  text-align: right;
+  font-family: var(--font-mono);
+  color: var(--ink-tertiary);
+}
+.place__name { color: var(--ink-body); }
+/* A place that might be another place. Marked, never merged — merging would
+   decide something nobody decided. */
+.place--disputed .place__name { border-bottom: 1px dotted var(--rule-faint); }
+.place__same {
+  font-family: var(--font-mono);
+  color: var(--accent);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+/* The total, still a RANGE where the doubt is. */
+.budget__places-count {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+/* ── STAGES: STATE, NOT A SEQUENCE ──
+
+   Deliberately NOT a stepper. No connecting line between stages, no numbers,
+   no arrow — every one of those says "walk this forward", and the work does
+   not go forward: a designer sets a palette, works a character, comes back and
+   changes the palette. A row of equal, independently reachable items says what
+   is true, which is that these are places rather than steps. */
+
+.stages {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--space-md) var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+.stages__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-2xl);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.stage { display: flex; align-items: baseline; gap: var(--space-sm); }
+.stage__link {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  text-decoration: none;
+  color: inherit;
+}
+.stage__link:hover .stage__label { color: var(--accent); }
+.stage__mark { color: var(--rule-faint); font-size: 9px; }
+.stage--done .stage__mark { color: var(--accent); }
+.stage__label {
+  font-family: var(--font-sans);
+  font-size: var(--size-meta);
+  color: var(--ink-tertiary);
+}
+.stage--done .stage__label { color: var(--ink); }
+.stage__detail {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+/* The SUGGESTION. Marked, not enforced — and worded as a suggestion, because
+   a highlighted "next" on a row of dots reads as a requirement. */
+.stage--next .stage__label { color: var(--ink); }
+.stage__suggested {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.stages__note {
+  margin: var(--space-md) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  font-style: italic;
+  color: var(--ink-tertiary);
+}
