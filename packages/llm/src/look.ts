@@ -654,6 +654,102 @@ export function normaliseItem(raw: string): NormalisedItem {
   };
 }
 
+/**
+ * WHAT AN ALTERNATION IS ACTUALLY ALTERNATING.
+ *
+ * ── TWO SHAPES THAT LOOK IDENTICAL ──
+ *
+ *     'purse or clutch'          two GARMENTS. Pick one; the first is right.
+ *     'leather or denim jacket'  one JACKET whose material is undecided. The
+ *                                first alternative is `leather`, which is not
+ *                                a garment at all.
+ *
+ * Both are `A or B`. Telling them apart is the difference between a grid cell
+ * headed "purse" and one headed "leather", and the second is not a thing that
+ * can be drawn.
+ *
+ * The test is whether the HEAD names a garment. If it does, the alternation is
+ * between garments. If it does not and something later does, the alternation
+ * is over a modifier and the garment is shared.
+ *
+ * ── ONE IMPLEMENTATION, TWO CALLERS ──
+ *
+ * `aggregationKey` needs this to key an entry and `atomicEntry` needs it to
+ * decide what a cell draws. They had it separately and disagreed: the key
+ * resolved `leather or denim jacket` to `jacket` while the unit resolved it to
+ * `leather`. Two spellings of one question is how they drift.
+ */
+export type AlternationKind = 'none' | 'garment' | 'attribute';
+
+export interface Alternation {
+  kind: AlternationKind;
+  /** The alternatives exactly as written. Empty when there is no alternation. */
+  parts: string[];
+  /**
+   * The garment this resolves to.
+   *
+   * For a garment alternation it is the first alternative — a default, not a
+   * decision. For an attribute alternation it is the shared garment noun,
+   * WITHOUT the undecided modifier, because "denim jacket" would assert a
+   * material nobody chose.
+   */
+  head: string;
+  /**
+   * The modifiers still to be chosen between, on an attribute alternation.
+   *
+   * A fact worth keeping rather than discarding: it is a choice the designer
+   * has not made, which is precisely what `chosen` is for.
+   */
+  undecided: string[];
+}
+
+/** The first garment noun in a string, or null. */
+function nounIn(text: string): string | null {
+  const bare = text.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z\s'-]/g, ' ');
+  let found: string | null = null;
+  for (const word of bare.split(/\s+/)) {
+    if (word === '') continue;
+    for (const noun of GARMENT_NOUNS) {
+      if (!word.includes(noun)) continue;
+      found = SYNONYM[noun] ?? noun;
+      break;
+    }
+  }
+  return found;
+}
+
+export function alternationOf(item: string): Alternation {
+  const parts = item
+    .split(/\s+or\s+|\s*\/\s*/i)
+    .map((p) => p.trim())
+    .filter((p) => p !== '');
+  if (parts.length < 2) {
+    return { kind: 'none', parts: [], head: item.trim(), undecided: [] };
+  }
+  const head = parts[0] ?? item;
+  if (nounIn(head) !== null) {
+    // The head names a garment, so the alternation is between garments.
+    return { kind: 'garment', parts, head, undecided: [] };
+  }
+  const shared = nounIn(item);
+  if (shared === null) {
+    /*
+     * Nothing in the entry is a known garment. Still a garment alternation —
+     * "purse or clutch" before those words were in the list — so the first
+     * alternative governs, which is the rule that does not invert.
+     */
+    return { kind: 'garment', parts, head, undecided: [] };
+  }
+  /*
+   * The head is a modifier and the garment is shared. The undecided values are
+   * every part that is not the garment itself.
+   */
+  const undecided = parts
+    .map((p) => p.replace(new RegExp(`\\b${shared}\\b`, 'i'), '').trim())
+    .filter((p) => p !== '');
+  return { kind: 'attribute', parts, head: shared, undecided };
+}
+
 export function aggregationKey(item: string): string {
   const bare = item.trim().toLowerCase()
     .replace(/\([^)]*\)/g, ' ')

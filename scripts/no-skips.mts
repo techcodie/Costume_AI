@@ -48,7 +48,7 @@ const SUITES: { dir: string; expected: number }[] = [
   // +5: lines-per-page  +1: a4 fixture  +1: parser-baseline set assertion
   { dir: 'packages/screenplay-parser', expected: 196 },
   // +9: test/normalise-item.test.ts
-  { dir: 'packages/llm', expected: 176 },
+  { dir: 'packages/llm', expected: 178 },
   // +8: scope/provenance/length constraints  +3: garment_count constraints
   { dir: 'packages/db', expected: 228 },
   // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +14: prompt-invents-nothing  +3: edited prompt  +2: mixed-scope ceiling  +6: image-estimate

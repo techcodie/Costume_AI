@@ -12,6 +12,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { atomicEntry, isAtomic } from '../src/atomic.js';
+import { aggregationKey } from '../src/look.js';
 
 describe('what a grid can draw from an entry', () => {
   it('leaves an ordinary garment alone', () => {
@@ -95,6 +96,45 @@ describe('what a grid can draw from an entry', () => {
         expect(label.toLowerCase(), `"${unit}" is not in "${label}"`)
           .toContain(core.toLowerCase());
       }
+    }
+  });
+
+  it('tells an ATTRIBUTE alternation from a GARMENT one', () => {
+    /*
+     * ── TWO SHAPES THAT LOOK IDENTICAL ──
+     *
+     * "purse or clutch" is two garments; the first is right. "leather or denim
+     * jacket" is one jacket whose material is undecided, and taking the first
+     * alternative gives `leather` — not a thing a cell can draw.
+     *
+     * The unit rule and `aggregationKey` disagreed about this: the key
+     * resolved `jacket` while the unit resolved `leather`. They now call one
+     * function, and this asserts they agree.
+     */
+    const garment = atomicEntry('purse or clutch');
+    expect(garment.kind).toBe('disjunction');
+    expect(garment.units).toEqual(['purse']);
+
+    const attribute = atomicEntry('leather or denim jacket');
+    expect(attribute.kind).toBe('attribute-disjunction');
+    // The GARMENT alone — "denim jacket" would assert a material nobody chose.
+    expect(attribute.units).toEqual(['jacket']);
+    // And the unmade choice is kept, because that is what `chosen` is for.
+    expect(attribute.undecided).toEqual(['leather', 'denim']);
+  });
+
+  it('agrees with aggregationKey about which garment an alternation names', () => {
+    // One implementation, two callers. They drifted once; this is the guard.
+    for (const label of [
+      'purse or clutch', 'leather or denim jacket', 'coat or jacket',
+      'tights or leggings', 'wool or cashmere scarf',
+    ]) {
+      const unit = atomicEntry(label).units[0] ?? '';
+      expect(
+        aggregationKey(unit),
+        `"${label}": the unit is "${unit}" but the key says `
+        + `"${aggregationKey(label)}" — the two have drifted apart again`,
+      ).toBe(aggregationKey(label));
     }
   });
 

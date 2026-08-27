@@ -35,12 +35,21 @@
  * asserting one.
  */
 
+import { alternationOf } from './look.js';
+
 /** What kind of thing an entry turned out to be. */
 export type EntryKind =
   /** One garment. The overwhelming majority. */
   | 'single'
   /** "purse or clutch" — alternatives. ONE garment, not yet decided which. */
   | 'disjunction'
+  /**
+   * "leather or denim jacket" — ONE garment whose MATERIAL is undecided.
+   *
+   * Looks identical to a disjunction and is not: the first alternative is a
+   * modifier, so taking it gives `leather`, which nothing can draw.
+   */
+  | 'attribute-disjunction'
   /**
    * Reserved. NOT produced today — see the note in `atomicEntry`. An `and`
    * split scored 0 correct on 2 matches against the real data, so the kind
@@ -72,6 +81,14 @@ export interface AtomicEntry {
    * a decision.
    */
   alternatives: string[];
+  /**
+   * On an attribute alternation, the modifiers still to be chosen between.
+   *
+   * Kept rather than discarded: "leather or denim" is a choice the designer
+   * has not made, which is exactly what `chosen` is for. Empty on every other
+   * kind.
+   */
+  undecided?: string[];
 }
 
 /**
@@ -147,19 +164,42 @@ export function atomicEntry(
     return none('hedge', alternativesOf(bare(trimmed)));
   }
 
-  const parts = alternativesOf(trimmed);
-  if (parts.length > 1) {
+  /*
+   * ── WHICH KIND OF ALTERNATION, DECIDED BY THE SHARED FUNCTION ──
+   *
+   * This used to take the first alternative unconditionally, which is right
+   * for "purse or clutch" and wrong for "leather or denim jacket" — the unit
+   * came out as `leather`, which is not a thing a cell can draw. The key
+   * already knew better, and the two disagreed. `alternationOf` is now the one
+   * implementation both call.
+   */
+  const alt = alternationOf(trimmed);
+  if (alt.kind !== 'none') {
+    if (NOT_CLOTHING.has(alt.head.toLowerCase().split(/\s+/).at(-1) ?? '')) {
+      return none('not-clothing', alt.parts);
+    }
+    if (alt.kind === 'attribute') {
+      /*
+       * ONE GARMENT, WITH A MODIFIER NOBODY HAS CHOSEN YET. The unit is the
+       * garment alone — "denim jacket" would assert a material the entry
+       * explicitly leaves open. The undecided values are carried rather than
+       * dropped: an unmade choice is a fact, and it is what `chosen` is for.
+       */
+      return {
+        label: trimmed,
+        kind: 'attribute-disjunction',
+        units: [alt.head],
+        alternatives: alt.parts,
+        undecided: alt.undecided,
+      };
+    }
     /*
      * ONE UNIT, THE FIRST. "purse or clutch" is one bag whose identity is
      * undecided. Two cells would put a garment in the wardrobe that nobody
      * said exists — and the completeness guarantee would then be counting an
      * invention.
      */
-    const head = parts[0] ?? trimmed;
-    if (NOT_CLOTHING.has(head.toLowerCase().split(/\s+/).at(-1) ?? '')) {
-      return none('not-clothing', parts);
-    }
-    return { label: trimmed, kind: 'disjunction', units: [head], alternatives: parts };
+    return { label: trimmed, kind: 'disjunction', units: [alt.head], alternatives: alt.parts };
   }
 
   const words = trimmed.toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/).filter(Boolean);
