@@ -6,8 +6,9 @@
  * "there is a body simulation panel" while failing the actual requirement,
  * which is explicit: a NUMBER changing is not simulation, a picture that
  * never moves is not simulation. So this draws honest geometry instead —
- * a wireframe figure built from plain shapes, redrawn from the spec's own
- * measurement values every render — and says so on the panel itself.
+ * a shaded figure built from plain SVG shapes (gradients and a drop shadow
+ * for legibility, nothing borrowed or downloaded), redrawn from the spec's
+ * own measurement values every render — and says so on the panel itself.
  *
  * ── HOW A MEASUREMENT BECOMES A VISIBLE CHANGE ──
  *
@@ -34,7 +35,7 @@
  */
 'use client';
 
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 
 import type { BodyRegion, SimulationBodyKind, SpecificationPom } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
@@ -131,6 +132,8 @@ function computeScales(
 function Silhouette(
   { scales, buildFactor }: { scales: Record<BodyRegion, number>; buildFactor: number },
 ): React.ReactElement {
+  const gradientId = useId();
+  const shadowId = useId();
   const cx = 60;
   const headR = 13 * Math.sqrt(buildFactor); // a head shrinks less than the body — it never scales to zero
   const headCy = 24;
@@ -173,24 +176,61 @@ function Silhouette(
 
   const legX = (side: 1 | -1): number => cx + side * (hipW / 4);
 
+  const fillStyle = { fill: `url(#${gradientId})` };
+  const shineCx = cx - chestW / 7;
+  const shineCy = shoulderY + torsoH * 0.3;
+
   return (
     <svg viewBox="0 0 120 230" className="bodysim__figure" role="img" aria-label="Schematic body silhouette">
-      <circle cx={cx} cy={headCy} r={headR} className="bodysim__head" />
-      <rect
-        x={cx - neckW / 2} y={neckTop} width={neckW} height={neckH} className="bodysim__neck"
+      <defs>
+        {/* A diagonal light-to-shade sweep, not a flat fill — the one thing that
+            reads as "form" rather than "outline" at this size. Purely a
+            rendering choice: every shape below still uses the same computed
+            coordinates the reactive tests read. */}
+        <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="var(--surface)" />
+          <stop offset="50%" stopColor="var(--inset)" />
+          <stop offset="100%" stopColor="var(--panel)" />
+        </linearGradient>
+        <radialGradient id={`${gradientId}-shine`} cx="35%" cy="30%" r="65%">
+          <stop offset="0%" stopColor="var(--surface)" stopOpacity=".85" />
+          <stop offset="100%" stopColor="var(--surface)" stopOpacity="0" />
+        </radialGradient>
+        <filter id={shadowId} x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="1.6" stdDeviation="1.5" floodColor="#20160c" floodOpacity=".22" />
+        </filter>
+      </defs>
+
+      <ellipse
+        cx={cx} cy={legBottomY + 5} rx={26 * buildFactor} ry={3.4}
+        className="bodysim__ground"
       />
-      <polygon points={torsoPoints} className="bodysim__torso" />
-      <path d={armPath(-1)} className="bodysim__arm" />
-      <path d={armPath(1)} className="bodysim__arm" />
-      <rect
-        x={legX(-1) - thighW} y={legTopY} width={thighW} height={legH} rx={thighW / 3}
-        className="bodysim__leg"
-      />
-      <rect
-        x={legX(1)} y={legTopY} width={thighW} height={legH} rx={thighW / 3}
-        className="bodysim__leg"
-      />
-      <line x1={10} y1={legBottomY + 4} x2={110} y2={legBottomY + 4} className="bodysim__ground" />
+
+      <g filter={`url(#${shadowId})`}>
+        <path d={armPath(-1)} className="bodysim__arm" />
+        <path d={armPath(1)} className="bodysim__arm" />
+        <rect
+          x={legX(-1) - thighW} y={legTopY} width={thighW} height={legH} rx={thighW / 2.4}
+          className="bodysim__leg" style={fillStyle}
+        />
+        <rect
+          x={legX(1)} y={legTopY} width={thighW} height={legH} rx={thighW / 2.4}
+          className="bodysim__leg" style={fillStyle}
+        />
+        <polygon points={torsoPoints} className="bodysim__torso" style={fillStyle} />
+        <ellipse
+          cx={shineCx} cy={shineCy} rx={chestW * 0.24} ry={torsoH * 0.2}
+          className="bodysim__torso-shine" fill={`url(#${gradientId}-shine)`}
+        />
+        <rect
+          x={cx - neckW / 2} y={neckTop} width={neckW} height={neckH} className="bodysim__neck" style={fillStyle}
+        />
+        <circle cx={cx} cy={headCy} r={headR} className="bodysim__head" style={fillStyle} />
+        <circle
+          cx={cx - headR * 0.32} cy={headCy - headR * 0.35} r={headR * 0.4}
+          className="bodysim__head-shine" fill={`url(#${gradientId}-shine)`}
+        />
+      </g>
     </svg>
   );
 }
@@ -199,6 +239,10 @@ const REGION_LABEL: Record<BodyRegion, string> = {
   neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', waist: 'Waist', hip: 'Hip',
   sleeve: 'Sleeve', inseam: 'Inseam', thigh: 'Thigh', length: 'Length',
 };
+
+/** Display text only — `data-testid="bodysim-kind-${k}"` and the value sent
+ * to the API both stay the raw `SimulationBodyKind` ('man'/'woman'/'kid'). */
+const KIND_LABEL: Record<SimulationBodyKind, string> = { man: 'Men', woman: 'Women', kid: 'Kids' };
 
 export function BodySimulationPanel({
   bodyKind, onSelectBodyKind, poms, baseSizeLabel, unit,
@@ -219,34 +263,31 @@ export function BodySimulationPanel({
 
   return (
     <div className="bodysim" data-testid="body-simulation-panel">
-      <div className="bodysim__head-row">
-        <span className="field__label">Body simulation</span>
-        <div className="chip-row" role="group" aria-label="Body kind">
-          {BODY_KINDS.map((k) => (
-            <button
-              key={k}
-              type="button"
-              className={`chip${kind === k ? ' is-active' : ''}`}
-              aria-pressed={kind === k}
-              data-testid={`bodysim-kind-${k}`}
-              onClick={() => onSelectBodyKind(k)}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
+      <div className="bodysim__kind-row" role="group" aria-label="Body kind">
+        {BODY_KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className={`bodysim__kind${kind === k ? ' is-active' : ''}`}
+            aria-pressed={kind === k}
+            data-testid={`bodysim-kind-${k}`}
+            onClick={() => onSelectBodyKind(k)}
+          >
+            {KIND_LABEL[k]}
+          </button>
+        ))}
       </div>
 
       <Silhouette scales={scales} buildFactor={buildFactor} />
 
       <p className="bodysim__disclaimer">
-        Schematic placeholder — proportions only, redrawn from this spec&rsquo;s own measurements.
-        Not an approved body asset; see the audit report for what a real one would need.
+        Schematic placeholder, redrawn from this spec&rsquo;s own measurements — not an approved body asset.
       </p>
 
       <ul className="bodysim__legend" data-testid="bodysim-legend">
         {(Object.keys(baseline) as BodyRegion[]).map((region) => (
           <li key={region} className={driven.has(region) ? 'is-driven' : 'is-default'}>
+            <span className="bodysim__legend-dot" aria-hidden="true" />
             <span className="bodysim__legend-label">{REGION_LABEL[region]}</span>
             <span className="bodysim__legend-value">
               {driven.has(region)

@@ -44,7 +44,7 @@
  */
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { SketchView, SpecificationPom } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
@@ -57,6 +57,13 @@ const PANEL_GAP_PX = 16;
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 2.5;
 const ZOOM_STEP = 0.15;
+/** Fit's own ceiling, lower than MAX_ZOOM: fitting a single tall (40×56)
+ * panel to available WIDTH alone, with no height budget in the calculation,
+ * pushes the ratio toward MAX_ZOOM long before the panel looks reasonable —
+ * enough to fill freed-up space without turning one panel into an oversized
+ * poster. A user reaching for +/- past this is a deliberate choice; Fit
+ * (manual or automatic, on a layout change) never makes that choice for them. */
+const MAX_FIT_ZOOM = 1.7;
 
 export interface PendingPoint {
   x: number;
@@ -164,14 +171,45 @@ export function MeasurementCanvas({
   const [zoom, setZoom] = useState(1);
   const rowRef = useRef<HTMLDivElement>(null);
 
+  /**
+   * Capped at MAX_ZOOM, not 1 — these panels are plain SVG, so scaling past
+   * "natural" size costs nothing in sharpness. A single active panel should
+   * fill the space it was just given rather than sit at a fixed pixel size
+   * with the freed-up width left empty, which is the whole point of Single
+   * and Split layouts existing.
+   */
   const fitZoom = useCallback(() => {
     const available = rowRef.current?.clientWidth;
     if (available === undefined || available <= 0) { setZoom(1); return; }
     const natural = views.length * gridWidth * BASE_PX_PER_UNIT + (views.length - 1) * PANEL_GAP_PX;
-    setZoom(clamp(round2(available / natural), MIN_ZOOM, 1));
+    setZoom(clamp(round2(available / natural), MIN_ZOOM, MAX_FIT_ZOOM));
   }, [views.length, gridWidth]);
 
   const pxPerUnit = BASE_PX_PER_UNIT * zoom;
+
+  /**
+   * A single visible panel would otherwise sit at the same small pixel size
+   * three panels share, leaving the freed-up width as dead space — so
+   * switching the view/layout control re-fits automatically. This only ever
+   * changes `zoom`, the same pure display multiplier the Fit button already
+   * sets; it never touches a stored coordinate.
+   *
+   * Compares against the LAST SEEN count rather than a "have I mounted yet"
+   * flag on purpose: React 18 Strict Mode (dev only) double-invokes an
+   * effect on its very first run — mount, run, cleanup, run again — so a
+   * mount-flag guard still lets the second of those two invocations through,
+   * quietly dropping the INITIAL zoom to whatever fitZoom computes instead of
+   * the plain 100% default. Comparing counts is immune to that: both
+   * invocations of the initial run see the same `views.length` the ref was
+   * seeded with, so neither fires — only a REAL change after that does.
+   */
+  const lastViewCount = useRef(views.length);
+  useEffect(() => {
+    if (lastViewCount.current === views.length) return;
+    lastViewCount.current = views.length;
+    fitZoom();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [views.length]);
 
   return (
     <div className="canvas-block">
@@ -302,7 +340,7 @@ function ViewPanel({
   const pending = pendingStart !== null && pendingStart.view === view ? pendingStart : null;
 
   return (
-    <div className="canvas-panel">
+    <div className={`canvas-panel${pending !== null ? ' is-active-view' : ''}`}>
       <div className="canvas-panel__label">{view}</div>
       <svg
         ref={svgRef}

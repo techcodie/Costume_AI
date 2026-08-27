@@ -172,6 +172,42 @@ function downloadBlob(filename: string, content: string, mime: string): void {
   URL.revokeObjectURL(url);
 }
 
+type CanvasLayout = 'single' | 'split' | 'triple';
+
+/**
+ * A collapsible chrome shared by the three main workspace blocks
+ * (Measurement Canvas / Measurement Table / Body Simulation) — purely a UI
+ * grouping, no effect on what any of them do. Defaults OPEN: nothing in this
+ * feature is ever hidden behind a click the first time a spec loads.
+ */
+function CollapsibleSection({
+  title, defaultOpen = true, actions, children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={`workspace-section${open ? '' : ' is-collapsed'}`}>
+      <div className="workspace-section__head">
+        <button
+          type="button"
+          className="workspace-section__toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className="workspace-section__chevron" aria-hidden="true">{open ? '−' : '+'}</span>
+          <span className="workspace-section__title">{title}</span>
+        </button>
+        {open && actions !== undefined ? <div className="workspace-section__actions">{actions}</div> : null}
+      </div>
+      {open ? <div className="workspace-section__body">{children}</div> : null}
+    </section>
+  );
+}
+
 function csvCell(value: string): string {
   return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
@@ -306,6 +342,9 @@ export function MeasurementSpecEditor({
   const [justAdded, setJustAdded] = useState(false);
   const [gridVisible, setGridVisible] = useState(true);
   const [openPopover, setOpenPopover] = useState<'guide' | 'howto' | null>(null);
+  const [layout, setLayoutState] = useState<CanvasLayout>('triple');
+  const [activeViews, setActiveViews] = useState<SketchView[]>(['front', 'side', 'back']);
+  const [bodysimWide, setBodysimWide] = useState(false);
   const [uploadBusy, setUploadBusy] = useState<SketchView | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const frontFileInput = useRef<HTMLInputElement>(null);
@@ -357,6 +396,36 @@ export function MeasurementSpecEditor({
    * (e.g. mode was set without reshaping, because POMs already existed)
    * falls back to the ordinary grid rather than hiding real data. */
   const characterTable = characterMode && spec.sizeLabels.length === 1;
+
+  /**
+   * A purely local display choice — WHICH panels render, never how a
+   * measurement is stored or calculated (a POM keeps its own `view` no
+   * matter which panels happen to be on screen). Switching layout re-derives
+   * `activeViews` from whatever was already showing, so toggling Triple →
+   * Single → Triple never loses "which view was I looking at."
+   */
+  const setLayout = useCallback((next: CanvasLayout) => {
+    setLayoutState(next);
+    setActiveViews((current) => {
+      if (next === 'triple') return [...VIEWS];
+      if (next === 'single') return [current[0] ?? 'front'];
+      if (current.length >= 2) return current.slice(0, 2);
+      const fill = VIEWS.find((v) => !current.includes(v)) ?? 'side';
+      return [...current, fill].slice(0, 2);
+    });
+  }, []);
+
+  const toggleView = useCallback((view: SketchView) => {
+    if (layout === 'single') { setActiveViews([view]); return; }
+    if (layout === 'triple') return;
+    setActiveViews((current) => {
+      if (current.includes(view)) {
+        return current.length > 1 ? current.filter((v) => v !== view) : current;
+      }
+      if (current.length < 2) return [...current, view];
+      return [current[1] ?? view, view];
+    });
+  }, [layout]);
 
   const addSize = useCallback(() => {
     const label = newSize.trim();
@@ -575,7 +644,7 @@ export function MeasurementSpecEditor({
           </span>
         </div>
 
-        <div className="spec-form__grid">
+        <div className="meta-bar">
           <label className="field field--wide" htmlFor="spec-editor-name">
             <span className="field__label">Name</span>
             <span className="field__wrap">
@@ -671,7 +740,7 @@ export function MeasurementSpecEditor({
           <StatusBadge state={header.state} />
         </div>
 
-        <div className="spec-form__grid spec-editor__context">
+        <div className="meta-bar spec-editor__context">
           <label className="field field--wide" htmlFor="spec-editor-scene">
             <span className="field__label">Scene <em>(optional)</em></span>
             <ScenePicker
@@ -710,7 +779,7 @@ export function MeasurementSpecEditor({
 
       {!characterTable ? (
         <div className="spec-editor__sizes">
-          <span className="control-group__label">SIZE RANGE — click a size to make it the base</span>
+          <span className="control-group__label">Size range · click a size to make it the base</span>
           <div className="chip-row" data-testid="size-chips">
             {spec.sizeLabels.map((label) => (
               <span key={label} className="size-chip-wrap">
@@ -723,7 +792,8 @@ export function MeasurementSpecEditor({
                   onClick={() => setBase(label)}
                   title={label === spec.baseSizeLabel ? 'Base size' : 'Set as base size'}
                 >
-                  {label}{label === spec.baseSizeLabel ? ' (base)' : ''}
+                  {label}
+                  {label === spec.baseSizeLabel ? <span className="chip__base-tag"> (base)</span> : null}
                 </button>
                 {spec.sizeLabels.length > 1 && label !== spec.baseSizeLabel && !locked ? (
                   <button
@@ -758,190 +828,242 @@ export function MeasurementSpecEditor({
         </div>
       ) : null}
 
-      <div className="spec-editor__workspace">
-        <div className="spec-editor__canvas-block">
-          <div className="canvas-toolbar">
-            <button
-              type="button"
-              className={`button ${armed ? 'button--primary' : 'button--ghost'}`}
-              data-testid="arm-measure"
-              disabled={locked}
-              onClick={() => { setArmed((a) => !a); setPendingStart(null); setCreateError(null); }}
-            >
-              {armed
-                ? (pendingStart === null ? 'Click the first point…' : 'Click the second point…')
-                : '+ Measure'}
-            </button>
-
-            <button
-              type="button"
-              className={`button button--ghost${gridVisible ? ' is-active' : ''}`}
-              data-testid="toggle-grid"
-              aria-pressed={gridVisible}
-              onClick={() => setGridVisible((v) => !v)}
-            >
-              ▦ Grid
-            </button>
-
-            <label className="field" htmlFor="spec-scale">
-              <span className="field__label">Scale</span>
-              <span className="field__wrap">
-                1 square =
-                <input
-                  id="spec-scale"
-                  className="field__input spec-table__num"
-                  data-testid="spec-scale-input"
-                  style={{ width: '56px' }}
-                  value={spec.sketchScaleCmPerUnit}
-                  disabled={locked}
-                  onChange={(e) => {
-                    const value = Number(e.target.value);
-                    if (!Number.isFinite(value) || value <= 0) return;
-                    setSpec((current) => ({ ...current, sketchScaleCmPerUnit: value }));
-                    saveHeader({ sketchScaleCmPerUnit: value });
-                  }}
-                />
-                cm
-                {spec.categoryName !== null ? (
-                  <span className="canvas-toolbar__auto-scale" data-testid="scale-auto-set">
-                    Auto-Set For {spec.categoryName}
-                  </span>
-                ) : null}
-              </span>
-            </label>
-
-            <div className="canvas-toolbar__spacer" />
-
-            <span className="popover-anchor">
-              <button
-                type="button"
-                className="button button--ghost"
-                data-testid="measure-guide-toggle"
-                onClick={() => setOpenPopover((p) => (p === 'guide' ? null : 'guide'))}
-              >
-                Measure guide
-              </button>
-              {openPopover === 'guide' ? (
-                <div className="guide-popover" data-testid="measure-guide-popover">
+      <div className={`spec-editor__workspace${bodysimWide ? ' is-bodysim-wide' : ''}`}>
+        <CollapsibleSection title="Measurement Canvas">
+          <div className="spec-editor__canvas-block">
+            <div className="canvas-layout-row">
+              <div className="canvas-layout-row__group" role="group" aria-label="Layout">
+                <span className="canvas-layout-row__label">Layout</span>
+                {(['single', 'split', 'triple'] as const).map((l) => (
                   <button
+                    key={l}
                     type="button"
-                    className="guide-popover__close"
-                    aria-label="Close"
-                    onClick={() => setOpenPopover(null)}
+                    className={`chip-sm${layout === l ? ' is-active' : ''}`}
+                    aria-pressed={layout === l}
+                    data-testid={`layout-${l}`}
+                    onClick={() => setLayout(l)}
                   >
-                    ×
+                    {l === 'single' ? 'Single' : l === 'split' ? 'Split' : 'Triple'}
                   </button>
-                  <h3>Measure guide</h3>
-                  <ul>
-                    <li>Click a point of the garment, then a second — the line between them is one POM.</li>
-                    <li>The value auto-fills from the canvas grid using the spec&rsquo;s scale.</li>
-                    <li>Name the measurement in the table, from the categorized POM library or by typing your own.</li>
-                    <li>Drag an endpoint to move it; drag the small square at the middle to stretch both ends at once.</li>
-                  </ul>
-                </div>
-              ) : null}
-            </span>
-
-            <span className="popover-anchor">
-              <button
-                type="button"
-                className="button button--ghost"
-                data-testid="how-to-use-toggle"
-                onClick={() => setOpenPopover((p) => (p === 'howto' ? null : 'howto'))}
-              >
-                How to use
-              </button>
-              {openPopover === 'howto' ? (
-                <div className="guide-popover" data-testid="how-to-use-popover">
+                ))}
+              </div>
+              <div className="canvas-layout-row__group" role="group" aria-label="View">
+                <span className="canvas-layout-row__label">View</span>
+                {VIEWS.map((v) => (
                   <button
+                    key={v}
                     type="button"
-                    className="guide-popover__close"
-                    aria-label="Close"
-                    onClick={() => setOpenPopover(null)}
+                    className={`chip-sm${activeViews.includes(v) ? ' is-active' : ''}`}
+                    aria-pressed={activeViews.includes(v)}
+                    disabled={layout === 'triple'}
+                    data-testid={`view-${v}`}
+                    onClick={() => toggleView(v)}
                   >
-                    ×
+                    {v === 'front' ? 'Front' : v === 'side' ? 'Side' : 'Back'}
                   </button>
-                  <h3>How to measure</h3>
-                  <ol>
-                    <li>Select &ldquo;+ Measure&rdquo;.</li>
-                    <li>Click the first point, on any of the three views.</li>
-                    <li>Click the second point, on that same view.</li>
-                    <li>The value is calculated from the grid.</li>
-                    <li>Edit the value in the table if necessary.</li>
-                  </ol>
-                </div>
-              ) : null}
-            </span>
-          </div>
+                ))}
+              </div>
+            </div>
 
-          <div className="canvas-uploads" data-testid="canvas-uploads">
-            {VIEWS.map((view) => (
-              <div key={view} className="canvas-uploads__item">
-                <input
-                  ref={fileInputFor(view)}
-                  type="file"
-                  accept="image/*"
-                  className="visually-hidden"
-                  data-testid={`sketch-image-input-${view}`}
-                  disabled={locked}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = ''; // same file picked twice still fires onChange
-                    if (file !== undefined) void uploadSketchImage(view, file);
-                  }}
-                />
+            <div className="canvas-toolbar">
+              <div className="canvas-toolbar__group">
                 <button
                   type="button"
-                  className="button button--ghost button--small"
-                  data-testid={`upload-sketch-image-${view}`}
-                  disabled={locked || uploadBusy !== null}
-                  onClick={() => fileInputFor(view).current?.click()}
+                  className={`button ${armed ? 'button--primary' : 'button--ghost'}`}
+                  data-testid="arm-measure"
+                  disabled={locked}
+                  onClick={() => { setArmed((a) => !a); setPendingStart(null); setCreateError(null); }}
                 >
-                  {uploadBusy === view ? 'Uploading…' : `Upload ${view} photo`}
+                  {armed
+                    ? (pendingStart === null ? 'Click the first point…' : 'Click the second point…')
+                    : '+ Measure'}
+                </button>
+
+                <button
+                  type="button"
+                  className={`button button--ghost toolbar-icon toolbar-icon--grid${gridVisible ? ' is-active' : ''}`}
+                  data-testid="toggle-grid"
+                  aria-pressed={gridVisible}
+                  onClick={() => setGridVisible((v) => !v)}
+                >
+                  Grid
                 </button>
               </div>
-            ))}
+
+              <div className="canvas-toolbar__divider" />
+
+              <label className="field" htmlFor="spec-scale">
+                <span className="field__label">Scale</span>
+                <span className="field__wrap">
+                  1 square =
+                  <input
+                    id="spec-scale"
+                    className="field__input spec-table__num"
+                    data-testid="spec-scale-input"
+                    style={{ width: '56px' }}
+                    value={spec.sketchScaleCmPerUnit}
+                    disabled={locked}
+                    onChange={(e) => {
+                      const value = Number(e.target.value);
+                      if (!Number.isFinite(value) || value <= 0) return;
+                      setSpec((current) => ({ ...current, sketchScaleCmPerUnit: value }));
+                      saveHeader({ sketchScaleCmPerUnit: value });
+                    }}
+                  />
+                  cm
+                  {spec.categoryName !== null ? (
+                    <span className="canvas-toolbar__auto-scale" data-testid="scale-auto-set">
+                      Auto-Set For {spec.categoryName}
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+
+              <div className="canvas-toolbar__spacer" />
+
+              <div className="canvas-toolbar__group">
+                <span className="popover-anchor">
+                  <button
+                    type="button"
+                    className="button button--ghost toolbar-icon toolbar-icon--help"
+                    data-testid="measure-guide-toggle"
+                    onClick={() => setOpenPopover((p) => (p === 'guide' ? null : 'guide'))}
+                  >
+                    Measure guide
+                  </button>
+                  {openPopover === 'guide' ? (
+                    <div className="guide-popover" data-testid="measure-guide-popover">
+                      <button
+                        type="button"
+                        className="guide-popover__close"
+                        aria-label="Close"
+                        onClick={() => setOpenPopover(null)}
+                      >
+                        ×
+                      </button>
+                      <h3>Measure guide</h3>
+                      <ul>
+                        <li>Click a point of the garment, then a second — the line between them is one POM.</li>
+                        <li>The value auto-fills from the canvas grid using the spec&rsquo;s scale.</li>
+                        <li>Name the measurement in the table, from the categorized POM library or by typing your own.</li>
+                        <li>Drag an endpoint to move it; drag the small square at the middle to stretch both ends at once.</li>
+                      </ul>
+                    </div>
+                  ) : null}
+                </span>
+
+                <span className="popover-anchor">
+                  <button
+                    type="button"
+                    className="button button--ghost toolbar-icon toolbar-icon--help"
+                    data-testid="how-to-use-toggle"
+                    onClick={() => setOpenPopover((p) => (p === 'howto' ? null : 'howto'))}
+                  >
+                    How to use
+                  </button>
+                  {openPopover === 'howto' ? (
+                    <div className="guide-popover" data-testid="how-to-use-popover">
+                      <button
+                        type="button"
+                        className="guide-popover__close"
+                        aria-label="Close"
+                        onClick={() => setOpenPopover(null)}
+                      >
+                        ×
+                      </button>
+                      <h3>How to measure</h3>
+                      <ol>
+                        <li>Select &ldquo;+ Measure&rdquo;.</li>
+                        <li>Click the first point, on any of the three views.</li>
+                        <li>Click the second point, on that same view.</li>
+                        <li>The value is calculated from the grid.</li>
+                        <li>Edit the value in the table if necessary.</li>
+                      </ol>
+                    </div>
+                  ) : null}
+                </span>
+              </div>
+            </div>
+
+            <div className="canvas-uploads" data-testid="canvas-uploads">
+              {VIEWS.map((view) => (
+                <div key={view} className="canvas-uploads__item">
+                  <input
+                    ref={fileInputFor(view)}
+                    type="file"
+                    accept="image/*"
+                    className="visually-hidden"
+                    data-testid={`sketch-image-input-${view}`}
+                    disabled={locked}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = ''; // same file picked twice still fires onChange
+                      if (file !== undefined) void uploadSketchImage(view, file);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="button button--ghost button--small toolbar-icon toolbar-icon--upload"
+                    data-testid={`upload-sketch-image-${view}`}
+                    disabled={locked || uploadBusy !== null}
+                    onClick={() => fileInputFor(view).current?.click()}
+                  >
+                    {uploadBusy === view ? 'Uploading…' : `Upload ${view} photo`}
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {createError !== null ? <div className="editor__error">{createError}</div> : null}
+            {uploadError !== null ? <div className="editor__error">{uploadError}</div> : null}
+
+            <MeasurementCanvas
+              views={activeViews}
+              scaleCmPerUnit={spec.sketchScaleCmPerUnit}
+              poms={spec.poms}
+              unit={unit}
+              imageUrls={{
+                front: imageUrlForView(spec, 'front'),
+                side: imageUrlForView(spec, 'side'),
+                back: imageUrlForView(spec, 'back'),
+              }}
+              gridVisible={gridVisible}
+              armed={armed && !locked}
+              pendingStart={pendingStart}
+              selectedPomId={selectedPomId}
+              onCanvasClick={handleCanvasClick}
+              onSelectPom={setSelectedPomId}
+              onMovePoints={locked ? undefined : handleMovePoints}
+            />
+
+            <div className="canvas-status-bar" data-testid="canvas-status-bar">
+              {locked ? 'This specification is finalized — reopen it to keep measuring.' : statusText}
+            </div>
           </div>
+        </CollapsibleSection>
 
-          {createError !== null ? <div className="editor__error">{createError}</div> : null}
-          {uploadError !== null ? <div className="editor__error">{uploadError}</div> : null}
-
-          <MeasurementCanvas
-            views={VIEWS}
-            scaleCmPerUnit={spec.sketchScaleCmPerUnit}
-            poms={spec.poms}
-            unit={unit}
-            imageUrls={{
-              front: imageUrlForView(spec, 'front'),
-              side: imageUrlForView(spec, 'side'),
-              back: imageUrlForView(spec, 'back'),
+        <CollapsibleSection
+          title="Body Simulation"
+          actions={(
+            <button type="button" className="panel-widen" onClick={() => setBodysimWide((w) => !w)}>
+              {bodysimWide ? 'Compact' : 'Widen'}
+            </button>
+          )}
+        >
+          <BodySimulationPanel
+            bodyKind={spec.simulationBodyKind}
+            onSelectBodyKind={(kind: SimulationBodyKind) => {
+              setSpec((c) => ({ ...c, simulationBodyKind: kind }));
+              saveHeader({ simulationBodyKind: kind });
             }}
-            gridVisible={gridVisible}
-            armed={armed && !locked}
-            pendingStart={pendingStart}
-            selectedPomId={selectedPomId}
-            onCanvasClick={handleCanvasClick}
-            onSelectPom={setSelectedPomId}
-            onMovePoints={locked ? undefined : handleMovePoints}
+            poms={spec.poms}
+            baseSizeLabel={spec.baseSizeLabel}
+            unit={unit}
           />
-
-          <div className="canvas-status-bar" data-testid="canvas-status-bar">
-            {locked ? 'This specification is finalized — reopen it to keep measuring.' : statusText}
-          </div>
-        </div>
-
-        <BodySimulationPanel
-          bodyKind={spec.simulationBodyKind}
-          onSelectBodyKind={(kind: SimulationBodyKind) => {
-            setSpec((c) => ({ ...c, simulationBodyKind: kind }));
-            saveHeader({ simulationBodyKind: kind });
-          }}
-          poms={spec.poms}
-          baseSizeLabel={spec.baseSizeLabel}
-          unit={unit}
-        />
+        </CollapsibleSection>
       </div>
 
+      <CollapsibleSection title="Measurement Table">
       <h2 className="spec-table__heading">
         {characterTable
           ? `Character Measurements — ${spec.characterName ?? 'Unnamed'}`
@@ -982,7 +1104,10 @@ export function MeasurementSpecEditor({
             {spec.poms.length === 0 ? (
               <tr>
                 <td colSpan={(characterTable ? 4 : spec.sizeLabels.length + 5) + 2} className="spec-table__empty" data-testid="no-poms">
-                  No measurements yet — click &ldquo;+ Measure&rdquo; above, then click two points on a view.
+                  <div className="spec-table__empty-title">No measurements yet</div>
+                  <div className="spec-table__empty-detail">
+                    Select &ldquo;+ Measure&rdquo; above, then click two points on the sketch.
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -1007,6 +1132,7 @@ export function MeasurementSpecEditor({
           </tbody>
         </table>
       </div>
+      </CollapsibleSection>
 
       <footer className="spec-editor__foot">
         <button

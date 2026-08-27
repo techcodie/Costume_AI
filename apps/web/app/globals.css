@@ -1014,59 +1014,150 @@ html, body {
 }
 .spec-form__actions { display: flex; gap: var(--space-md); margin-top: var(--space-xl); }
 
-.spec-editor__head { margin-bottom: var(--space-xl); }
+/* ── the editor shell: one calm property bar, not a wall of boxed fields ── */
+
+.spec-editor__head { margin-bottom: var(--space-2xl); }
 .spec-editor__mode {
   display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;
-  margin-bottom: var(--space-lg); padding-bottom: var(--space-lg); border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--space-lg);
 }
-.spec-editor__section-toggle { display: flex; gap: var(--space-sm); margin-left: var(--space-lg); }
+.spec-editor__section-toggle {
+  display: flex; gap: var(--space-sm); margin-left: var(--space-lg);
+  padding-left: var(--space-lg); border-left: 1px solid var(--rule);
+}
 .spec-editor__status-badge {
-  margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1px;
-  text-transform: uppercase; padding: 2px var(--space-md); border-radius: var(--radius); border: 1px solid var(--rule-soft);
-  color: var(--ink-tertiary);
+  margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1.2px;
+  text-transform: uppercase; padding: 3px var(--space-lg); border-radius: 999px; border: 1px solid var(--rule-soft);
+  color: var(--ink-tertiary); background: var(--surface);
 }
 .spec-editor__status-badge.is-final { color: var(--good-ink); background: var(--good-bg); border-color: var(--good-ink); }
-.spec-editor__context { margin-top: var(--space-lg); }
-.scene-picker { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+
+/* A quiet property bar: label above value, an underline instead of a boxed
+ * input, vertical hairlines instead of a card per field. Same underlying
+ * .field__input elements — this only changes what surrounds them, scoped so
+ * every other page keeping the boxed style is untouched. */
+.meta-bar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2xl) var(--space-3xl);
+  padding: var(--space-lg) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+}
+.meta-bar + .meta-bar { border-top: none; padding-top: 0; }
+.meta-bar__field { min-width: 150px; }
+.meta-bar__field.field--wide { flex: 1 1 200px; }
+.meta-bar .field__label { font-size: 10px; margin-bottom: var(--space-sm); display: block; }
+.meta-bar .field__label em { font-style: normal; opacity: .68; }
+.meta-bar .field__input {
+  background: transparent; border: none; border-bottom: 1px solid var(--rule-soft);
+  border-radius: 0; padding: var(--space-xs) 0; box-shadow: none; font-size: var(--size-body-lg);
+}
+.meta-bar .field__input:focus { outline: none; border-bottom: 1px solid var(--accent); }
+.meta-bar .field__wrap { gap: var(--space-xs); }
+.meta-bar .unit-toggle { align-self: center; }
+
+.spec-editor__context.meta-bar .scene-picker__empty { padding-bottom: var(--space-xs); }
+.scene-picker { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; min-height: 30px; }
 .scene-picker__current {
   font-family: var(--font-mono); font-size: var(--size-meta); background: var(--inset);
   padding: var(--space-sm) var(--space-md); border-radius: var(--radius); border: 1px solid var(--rule);
 }
 .scene-picker__empty { font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; }
-.spec-editor__workspace {
-  display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--space-xl); align-items: start;
-  margin: var(--space-xl) 0;
+.scene-picker select.field__input { border-bottom: 1px solid var(--rule-soft); }
+
+/* ── collapsible workspace sections: Measurement Canvas / Table / Body Sim ── */
+
+.workspace-section { margin: var(--space-xl) 0; }
+.workspace-section__head {
+  display: flex; align-items: center; gap: var(--space-md);
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-strong);
 }
-@media (max-width: 960px) { .spec-editor__workspace { grid-template-columns: 1fr; } }
-.spec-editor__foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md); }
+.workspace-section__toggle {
+  display: flex; align-items: center; gap: var(--space-md);
+  border: none; background: none; cursor: pointer; padding: 0; margin: 0;
+}
+.workspace-section__chevron {
+  width: 18px; height: 18px; flex: 0 0 18px; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1; color: var(--ink-tertiary);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); background: var(--surface);
+}
+.workspace-section__toggle:hover .workspace-section__chevron { border-color: var(--accent); color: var(--accent); }
+.workspace-section__title {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: 1px; text-transform: uppercase;
+  font-weight: 600; color: var(--ink-body);
+}
+.workspace-section__actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-sm); }
+.workspace-section__body { padding-top: var(--space-lg); }
+.workspace-section.is-collapsed .workspace-section__head { border-bottom-color: var(--rule); }
+.panel-widen {
+  height: 22px; padding: 0 var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink-tertiary); font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .5px; cursor: pointer;
+}
+.panel-widen:hover { border-color: var(--accent); color: var(--accent); }
+
+.spec-editor__workspace {
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-2xl); align-items: start;
+}
+.spec-editor__workspace.is-bodysim-wide { grid-template-columns: minmax(0, 1fr) 440px; }
+@media (max-width: 960px) { .spec-editor__workspace, .spec-editor__workspace.is-bodysim-wide { grid-template-columns: 1fr; } }
+
+.spec-editor__foot {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md);
+  margin-top: var(--space-2xl); padding-top: var(--space-lg); border-top: 1px solid var(--rule);
+}
 .spec-editor__foot-actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
-.spec-editor__sizes { margin-bottom: var(--space-xl); }
+.spec-editor__sizes {
+  margin: var(--space-xl) 0; padding: var(--space-lg) 0; border-bottom: 1px solid var(--rule);
+}
 .spec-editor__sizes .chip-row { align-items: center; }
 .size-chip-wrap { display: inline-flex; align-items: center; gap: 2px; }
-.spec-editor__foot { margin-top: var(--space-xl); }
+.chip__base-tag { font-family: var(--font-mono); font-size: 10px; opacity: .85; }
+
+/* ── view / layout control, above the canvas ── */
+.canvas-layout-row {
+  display: flex; align-items: center; gap: var(--space-2xl); flex-wrap: wrap;
+  margin-bottom: var(--space-md);
+}
+.canvas-layout-row__group { display: flex; align-items: center; gap: var(--space-sm); }
+.canvas-layout-row__label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .8px; text-transform: uppercase;
+  color: var(--ink-tertiary); margin-right: var(--space-xs);
+}
+.chip-sm {
+  cursor: pointer; background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: 3px var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px; color: var(--ink-tertiary);
+}
+.chip-sm:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.chip-sm.is-active { background: var(--ink-secondary); border-color: var(--ink-secondary); color: var(--on-accent); font-weight: 600; }
+.chip-sm:disabled { opacity: .4; cursor: not-allowed; }
 
 /* A wide, editable table: base/grade/tolerance columns, one column per size,
  * then notes. Horizontal scroll rather than shrinking cells past legibility —
- * a production spec commonly runs eight or more sizes. */
+ * a production spec commonly runs eight or more sizes. Hairline row rules
+ * only, no column grid — a spec sheet reads by row, not by cell walls. */
 .spec-table {
   width: 100%; border-collapse: collapse; background: var(--surface);
-  border: 1px solid var(--rule); border-radius: var(--radius);
 }
 .spec-table th, .spec-table td {
-  text-align: left; padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule);
+  text-align: left; padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--rule);
   font-size: var(--size-body); white-space: nowrap; vertical-align: middle;
 }
-.spec-table th:last-child, .spec-table td:last-child { border-right: none; }
 .spec-table thead th {
-  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
-  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 500;
-  background: var(--inset); position: sticky; top: 0;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 600;
+  background: var(--surface); position: sticky; top: 0;
+  border-bottom: 2px solid var(--ink-secondary);
 }
 .spec-table tbody tr:last-child td { border-bottom: none; }
+.spec-table tbody tr:hover { background: var(--inset); }
+.spec-table tbody tr.is-selected:hover { background: var(--panel); }
 .spec-table__pom-name { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
-.spec-table__num { width: 72px; font-family: var(--font-mono); text-align: right; }
-.spec-table__empty { color: var(--ink-tertiary); font-style: italic; text-align: center; }
+.spec-table__num {
+  width: 72px; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums;
+}
+.spec-table__empty { color: var(--ink-tertiary); text-align: left; padding: var(--space-2xl) var(--space-lg); }
+.spec-table__empty-title { font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); margin-bottom: var(--space-xs); }
+.spec-table__empty-detail { font-size: var(--size-body); color: var(--ink-tertiary); }
 
 /* The base size column reads as the anchor every other column grades from. */
 .spec-table__base-col { background: var(--panel); }
@@ -1091,17 +1182,28 @@ th.spec-table__base-col { background: var(--rule-strong); }
 /* ── the measurement canvas: click two points, get a line ── */
 
 .spec-editor__canvas-block {
-  margin: var(--space-xl) 0; background: var(--panel); border: 1px solid var(--rule);
-  border-radius: var(--radius); padding: var(--space-lg);
+  background: var(--panel); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-lg) var(--space-xl);
 }
-.canvas-toolbar { display: flex; align-items: flex-end; gap: var(--space-lg); margin-bottom: var(--space-md); flex-wrap: wrap; }
+.canvas-toolbar {
+  display: flex; align-items: center; gap: var(--space-lg); margin-bottom: var(--space-lg); flex-wrap: wrap;
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+}
+.canvas-toolbar__group { display: flex; align-items: center; gap: var(--space-sm); }
+.canvas-toolbar__divider { width: 1px; align-self: stretch; min-height: 22px; background: var(--rule-soft); }
 .canvas-toolbar__spacer { flex: 1 1 auto; min-width: var(--space-lg); }
 .canvas-toolbar__auto-scale {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
   white-space: nowrap; margin-left: var(--space-sm);
 }
+.canvas-toolbar .field__wrap { gap: var(--space-xs); }
+.canvas-toolbar .field__input.spec-table__num { width: 44px; }
 .button--small { height: 26px; padding: 0 var(--space-md); font-size: var(--size-meta); }
 .button--ghost.is-active { border-color: var(--accent); color: var(--accent); background: var(--warn-bg); }
+.toolbar-icon::before { margin-right: var(--space-sm); opacity: .75; }
+.toolbar-icon--grid::before { content: '▦'; }
+.toolbar-icon--help::before { content: '?'; font-weight: 700; }
+.toolbar-icon--upload::before { content: '↑'; font-weight: 700; }
 
 /* A small text-only help panel anchored under its toggle button — enough for
  * a short "how to" without pulling in a modal system for four bullet points. */
@@ -1120,25 +1222,41 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .guide-popover__close:hover { color: var(--accent); }
 
-.canvas-uploads { display: flex; gap: var(--space-md); flex-wrap: wrap; margin-bottom: var(--space-md); }
+.canvas-uploads { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: var(--space-md); }
+.canvas-uploads .button { color: var(--ink-tertiary); }
 
 /* Three panels, one workspace — front/side/back side by side per the
  * reference, wide enough that each is actually useful to click on. The row
- * scrolls rather than shrinks below a usable width when zoomed in. */
+ * scrolls rather than shrinks below a usable width when zoomed in.
+ *
+ * NOT centered: `justify-content: center` on overflowing flex content pushes
+ * its start into negative scroll territory that `overflow-x: auto` cannot
+ * reach (no negative scrollLeft), which silently clips the FRONT panel off
+ * the left edge — found live, clicks on it were being intercepted by `.main`
+ * because the SVG's paint position no longer matched where it could be hit.
+ * Left-packed avoids that class of bug entirely; the auto-fit zoom (see
+ * MeasurementCanvas) is what actually keeps a single panel from stranding
+ * empty space, not centering. */
 .canvas-row {
-  display: flex; align-items: flex-start; gap: var(--space-lg);
-  overflow-x: auto; padding-bottom: var(--space-sm);
+  display: flex; align-items: flex-start; gap: var(--space-xl);
+  overflow-x: auto; padding: var(--space-sm) var(--space-xs) var(--space-md);
 }
-.canvas-panel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); flex: 0 0 auto; }
+.canvas-panel {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); flex: 0 0 auto;
+  padding: var(--space-xs); border-radius: var(--radius); transition: box-shadow .15s ease;
+}
+.canvas-panel.is-active-view { box-shadow: 0 0 0 1px var(--accent); }
 .canvas-panel__label {
-  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1px;
-  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 600;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 1.2px;
+  text-transform: uppercase; color: var(--on-accent); font-weight: 700;
+  background: var(--ink-secondary); padding: 2px var(--space-md); border-radius: 999px;
 }
+.canvas-panel.is-active-view .canvas-panel__label { background: var(--accent); }
 .measurement-canvas {
-  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--surface); border-radius: var(--radius); box-shadow: 0 1px 0 var(--rule-strong);
   display: block; cursor: default;
 }
-.measurement-canvas.is-armed { cursor: crosshair; }
+.measurement-canvas.is-armed { cursor: crosshair; box-shadow: 0 0 0 1px var(--accent); }
 .canvas-scale {
   font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
   color: var(--ink-tertiary); text-transform: uppercase;
@@ -1161,18 +1279,19 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .canvas-zoom__fit:hover { border-color: var(--accent); color: var(--accent); }
 
 /* The persistent bottom status line — always present, its text tracking the
- * measure tool's own state (idle / first point / second point / just added). */
+ * measure tool's own state (idle / first point / second point / just added).
+ * The leading dot is a ::before pseudo-element — decorative only, so it never
+ * becomes part of the exact status strings the tests match against. */
 .canvas-status-bar {
-  margin-top: var(--space-lg); padding: var(--space-md) var(--space-lg);
-  background: var(--inset); border: 1px solid var(--rule); border-radius: var(--radius);
+  margin-top: var(--space-md); padding: var(--space-sm) var(--space-lg);
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-  text-align: center;
+  text-align: center; letter-spacing: .3px;
 }
+.canvas-status-bar::before { content: '●'; margin-right: var(--space-sm); font-size: 8px; vertical-align: 1px; opacity: .6; }
 
 .spec-table__heading {
-  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: 1px;
-  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 600;
-  margin: var(--space-xl) 0 var(--space-md);
+  font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink);
+  margin: 0 0 var(--space-lg);
 }
 
 /* ── the printable production sheet: a route, not a modal — Cmd/Ctrl+P IS
@@ -1214,28 +1333,42 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 /* ── body simulation: a schematic placeholder, not a mannequin asset ── */
 .bodysim {
-  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
-  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+  background: linear-gradient(180deg, var(--surface), var(--panel));
+  border-radius: var(--radius); padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-lg);
 }
-.bodysim__head-row { display: flex; flex-direction: column; gap: var(--space-sm); }
-.bodysim__figure { width: 100%; max-width: 180px; margin: 0 auto; display: block; }
-.bodysim__head, .bodysim__neck, .bodysim__torso, .bodysim__leg {
-  fill: var(--inset); stroke: var(--ink-tertiary); stroke-width: 1.4;
+.bodysim__kind-row {
+  display: flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--radius);
+  align-self: center;
 }
+.bodysim__kind {
+  flex: 1; cursor: pointer; border: none; background: none; border-radius: var(--radius-sharp);
+  padding: var(--space-sm) var(--space-xl); font-family: var(--font-sans); font-size: var(--size-meta);
+  font-weight: 600; color: var(--ink-tertiary);
+}
+.bodysim__kind:hover { color: var(--ink); }
+.bodysim__kind.is-active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15); }
+.bodysim__figure { width: 100%; max-width: 190px; margin: 0 auto; display: block; }
+.bodysim__head, .bodysim__neck, .bodysim__torso, .bodysim__leg { stroke: var(--ink-tertiary); stroke-width: 1.3; }
+.bodysim__torso { stroke-linejoin: round; }
+.bodysim__torso-shine, .bodysim__head-shine { pointer-events: none; opacity: .8; }
 .bodysim__arm { fill: none; stroke: var(--ink-tertiary); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.bodysim__ground { stroke: var(--rule); stroke-width: 1; }
+.bodysim__ground { fill: var(--ink-tertiary); opacity: .16; }
 .bodysim__disclaimer {
   font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; margin: 0;
-  text-align: center;
+  text-align: center; line-height: 1.5;
 }
 .bodysim__legend {
-  list-style: none; margin: 0; padding: 0; display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-sm);
+  list-style: none; margin: 0; padding: var(--space-md) 0 0; border-top: 1px solid var(--rule-soft);
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px var(--space-md);
   font-family: var(--font-mono); font-size: var(--size-micro);
 }
-.bodysim__legend li { display: flex; justify-content: space-between; gap: var(--space-sm); padding: 2px 0; }
-.bodysim__legend .bodysim__legend-label { color: var(--ink-body); }
-.bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); }
+.bodysim__legend li { display: flex; align-items: center; gap: var(--space-sm); padding: 3px 0; }
+.bodysim__legend-dot {
+  width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: var(--rule-strong);
+}
+.bodysim__legend .bodysim__legend-label { color: var(--ink-body); flex: 1; }
+.bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); white-space: nowrap; }
+.bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); }
 .bodysim__legend li.is-driven .bodysim__legend-value { color: var(--accent); font-weight: 600; }
 
 /* ── the categorized POM picker ── */
