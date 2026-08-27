@@ -46,7 +46,9 @@ import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
 import {
   conflictsWithPalette, defaultPaletteFrom, paletteFor, PaletteRejected, writePalette,
 } from '../images/palette.js';
-import { IMAGE_PRICE, PROPOSAL_COST_FIT, estimateImageUsd, quoteFor, TOKEN_MODEL } from '../images/estimate.js';
+import {
+  estimateImageUsd, estimateProposalUsd, IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL,
+} from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -1018,6 +1020,19 @@ export function registerScripts(
 
     return reply.code(201).send({
       id: row?.id,
+      /*
+       * ── THE PROVENANCE TRAVELS WITH THE NEW IMAGE ──
+       *
+       * Without these the client appends a row carrying neither, and the
+       * detail then says "generated before we recorded how the colour was
+       * supplied" about an image whose render path was in fact recorded one
+       * statement ago. A false claim about our own record, on the screen whose
+       * job is provenance.
+       */
+      scope,
+      renderPath: swatch === null ? 'word' : 'swatch',
+      swatchHex: swatch === null ? null : decision.hex,
+      swatchSource: swatch === null ? null : decision.hexFrom,
       costumeKey: body.costumeKey,
       item: body.item,
       /*
@@ -2627,6 +2642,20 @@ export function registerScripts(
       group by costume_key`;
     const spentByCostume = new Map(spendRows.map((r) => [r.costume_key, Number(r.spent)]));
 
+    /*
+     * WHICH GARMENTS ALREADY HAVE AN IMAGE, so "to fill the rest" prices the
+     * rest. Garment scope only — a costume plate is not an image OF an item.
+     */
+    const imagedRows = await tx<{ costume_key: string; item: string }[]>`
+      select distinct costume_key, item from costume_images
+      where script_id = ${scriptId}::uuid and scope = 'garment' and item is not null`;
+    const imagedItems = new Map<string, Set<string>>();
+    for (const r of imagedRows) {
+      const at = imagedItems.get(r.costume_key) ?? new Set<string>();
+      at.add(r.item);
+      imagedItems.set(r.costume_key, at);
+    }
+
     const costumePalette = await paletteFor(tx, { projectId: script.project_id });
     const paletteHex = (word: string): string | null =>
       costumePalette?.colours.find(
@@ -2714,20 +2743,42 @@ export function registerScripts(
              * spend. This is orientation, not the price of anything.
              */
             fillAll: (() => {
-              const usd = gs.reduce((total, g) => {
+              /*
+               * ── ONLY WHAT IS NOT ALREADY THERE ──
+               *
+               * The header reads "to fill the rest", so pricing garments that
+               * already have an image quotes a cost for filling nothing — and
+               * the count beside it makes the disagreement visible on the same
+               * line.
+               */
+              const done = imagedItems.get(c.id) ?? new Set<string>();
+              const usd = gs.filter((g) => !done.has(g.item)).reduce((total, g) => {
                 const choice = choiceFor(c.id, g.item);
-                const d = pathForGarment({
-                  chosen: choice?.chosen ?? [],
-                  specified: specifiedAttributes(g.item),
-                  storedHex: paletteHex,
-                });
+                const chosen = choice?.chosen ?? [];
+                const specified = specifiedAttributes(g.item);
+                const d = pathForGarment({ chosen, specified, storedHex: paletteHex });
+                /*
+                 * ── A GARMENT WITH NO CHOICE ROW IS QUOTED AT THE SWATCH PRICE ──
+                 *
+                 * Generating one PROPOSES attributes first, re-reads them, and
+                 * only then picks the path — so a proposal that returns a
+                 * colour renders from a swatch at nearly double. Pricing it as
+                 * `word` because it has no colour YET is quoting the cheap path
+                 * and billing the dear one, which is the defect this file
+                 * already carries two scars from. The generic per-garment
+                 * quotes round up for the same reason.
+                 */
+                const willPropose = choice?.chosen === undefined || choice.chosen === null;
                 return total + estimateImageUsd({
                   scope: 'garment',
                   garmentCount: 1,
-                  hasAttributeBlock: specifiedAttributes(g.item).length > 0
-                    || (choice?.chosen ?? []).length > 0,
-                  rendersFromSwatch: d.path === 'swatch',
-                }).usd;
+                  hasAttributeBlock: specified.length > 0 || chosen.length > 0 || willPropose,
+                  rendersFromSwatch: d.path === 'swatch' || willPropose,
+                }).usd
+                  // The proposal is part of what a fill spends, and `quoteFor`
+                  // includes it — leaving it out here would make the header and
+                  // the buttons disagree about the same garments.
+                  + (willPropose ? estimateProposalUsd(1) : 0);
               }, 0);
               return `$${usd.toFixed(4)}`;
             })(),

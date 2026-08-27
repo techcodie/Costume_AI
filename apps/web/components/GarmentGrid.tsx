@@ -59,12 +59,27 @@ function layerRank(layer: string | undefined): number {
 export interface GridItem {
   item: string;
   layer?: string;
-  /** How this garment's colour will reach the model. See render-path.ts. */
-  render?: { path: 'swatch' | 'word'; hex: string | null; colourWord: string | null };
+  /**
+   * How this garment's colour will reach the model, and WHOSE colour it is.
+   *
+   * `colourFrom` is load-bearing, not decoration: `pathForGarment` returns
+   * `swatch` for a colour the SCRIPT specified as well as one a designer
+   * chose, and measured, 46 of 1045 garments are the former with exactly 0 of
+   * them also chosen. Counting those as "chosen" is the specified/chosen merge
+   * the whole split exists to prevent, committed in a header figure.
+   */
+  render?: {
+    path: 'swatch' | 'word';
+    hex: string | null;
+    colourWord: string | null;
+    colourFrom?: 'chosen' | 'specified' | null;
+  };
+  /** Whether generating this garment would propose attributes first. */
+  proposing?: boolean;
 }
 
 export function GarmentGrid({
-  items, images, busy, onOpen, onGenerate, fillQuote, remaining,
+  items, images, busy, onOpen, onGenerate, fillQuote, remaining, quotes,
 }: {
   items: readonly GridItem[];
   images: readonly GarmentImage[];
@@ -74,6 +89,16 @@ export function GarmentGrid({
   onGenerate: (item: string) => void;
   /** What filling every empty cell would cost. Null renders as unknown. */
   fillQuote: string | null;
+  /**
+   * THE PER-CELL PRICE, because this is a spending control.
+   *
+   * Every other spending control in this product shows the cost before the
+   * click, and the grid is now the primary way to spend. A grid-level total is
+   * explicitly NOT a substitute — that is the estimate defect the spec names.
+   * `fresh` is a garment that will be proposed for first; `decided` already has
+   * its attributes.
+   */
+  quotes: { fresh: string; decided: string } | null;
   /** What is left under the costume ceiling. Null renders as unknown. */
   remaining: string | null;
 }): React.ReactElement {
@@ -87,8 +112,19 @@ export function GarmentGrid({
     [items],
   );
 
-  const imageFor = (item: string): GarmentImage | null =>
-    images.find((i) => i.scope !== 'costume' && i.item === item) ?? null;
+  /*
+   * NEWEST BY DATE, not first in the array. The server returns newest-first,
+   * but a client-side generation APPENDS — so `find` would keep rendering the
+   * previous image after a regeneration. That is the "list you did not sort"
+   * shape, and it fails silently.
+   */
+  const imageFor = (item: string): GarmentImage | null => {
+    const mine = images.filter((i) => i.scope !== 'costume' && i.item === item);
+    return mine.reduce<GarmentImage | null>(
+      (best, i) => (best === null || i.createdAt > best.createdAt ? i : best),
+      null,
+    );
+  };
 
   const filled = ordered.filter((g) => imageFor(g.item) !== null).length;
   /*
@@ -98,7 +134,17 @@ export function GarmentGrid({
    * is currently rarer would invert as designers assign colours, and would
    * mean the same product marked OPPOSITE things on two screens.
    */
-  const fromColour = ordered.filter((g) => g.render?.path === 'swatch').length;
+  const fromChosen = ordered.filter(
+    (g) => g.render?.path === 'swatch' && g.render.colourFrom === 'chosen',
+  ).length;
+  /*
+   * The writer's own colours, counted SEPARATELY. They render from a swatch
+   * too, and nobody chose them — folding them into the figure above would say
+   * a designer made 46 decisions they did not make.
+   */
+  const fromScript = ordered.filter(
+    (g) => g.render?.path === 'swatch' && g.render.colourFrom === 'specified',
+  ).length;
 
   return (
     <section className="grid" data-testid="garment-grid">
@@ -111,8 +157,16 @@ export function GarmentGrid({
           <span data-testid="grid-filled">{filled} generated</span>
           {' · '}
           <span data-testid="grid-from-colour">
-            {fromColour} of {ordered.length} from a chosen colour
+            {fromChosen} of {ordered.length} from a chosen colour
           </span>
+          {fromScript === 0 ? null : (
+            <>
+              {' · '}
+              <span data-testid="grid-from-script">
+                {fromScript} from the script&apos;s
+              </span>
+            </>
+          )}
         </span>
         {/*
           ── BOTH HALVES OF THE COMPARISON ──
@@ -123,7 +177,8 @@ export function GarmentGrid({
           ceiling refuses.
         */}
         <span className="grid__cost" data-testid="grid-cost">
-          ~{fillQuote ?? 'unknown'} to fill the rest · {remaining ?? 'unknown'} remaining
+          {fillQuote === null ? 'cost unknown' : `~${fillQuote}`} to fill the rest
+          {' · '}{remaining ?? 'unknown'} remaining
         </span>
       </header>
 
@@ -163,7 +218,14 @@ export function GarmentGrid({
                 >
                   <span className="grid__empty-mark" aria-hidden="true">+</span>
                   <span className="grid__empty-label">
-                    {busy === g.item ? 'Generating…' : 'not generated'}
+                    {busy === g.item ? 'Generating…' : 'generate'}
+                  </span>
+                  {/* THE PRICE, ON THE BUTTON. Unknown renders as unknown —
+                      never as a number, and never absent. */}
+                  <span className="grid__empty-price" data-testid="grid-price">
+                    {busy === g.item
+                      ? ''
+                      : (g.proposing === true ? quotes?.fresh : quotes?.decided) ?? 'cost unknown'}
                   </span>
                 </button>
               ) : (

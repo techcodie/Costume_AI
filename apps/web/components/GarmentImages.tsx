@@ -318,7 +318,13 @@ export function GarmentImagePanel({
      * the hex resolution is server-side, and a client recomputing it would be
      * a second copy of the decision.
      */
-    render?: { path: 'swatch' | 'word'; hex: string | null; colourWord: string | null };
+    render?: {
+      path: 'swatch' | 'word';
+      hex: string | null;
+      colourWord: string | null;
+      /** Whose colour it is. The grid's header must not call the writer's ours. */
+      colourFrom?: 'chosen' | 'specified' | null;
+    };
   }[];
   /** Summed per garment on the server, using each garment's own path. */
   fillQuote?: string | null;
@@ -602,6 +608,21 @@ export function GarmentImagePanel({
               swatch: a sheet has no single colour to attach, and nothing
               afterwards could say which garment a swatch was meant for.
             */}
+            {/*
+              ── THE PLATE IS THE BROWSE VIEW, NOT THE AUTHORITY ──
+
+              Two pictures of one costume that disagree is the confusion the
+              specified/chosen split exists to prevent, one layer up. The plate
+              is a single model-drawn image whose completeness is a caption a
+              reader checks by counting; the grid's is the array's length. So
+              where both exist, this says which one the sourcing list comes
+              from.
+            */}
+            <p className="garment__browse-only" data-testid="plate-not-authority">
+              This plate is the <b>browse view</b> — one image, drawn in one pass. The
+              grid below is what the sourcing list is built from: one cell per garment,
+              each its own image, and a count that cannot disagree with what is shown.
+            </p>
             <p className="garment__render" data-testid="whole-render-path"
               data-path={wholeImage.renderPath ?? 'unknown'}
             >
@@ -633,10 +654,15 @@ export function GarmentImagePanel({
       */}
       <GarmentGrid
         items={items.map((entry) => ({
-          item: entry.item, layer: entry.layer, render: entry.render,
+          item: entry.item,
+          layer: entry.layer,
+          render: entry.render,
+          // Whether generating this one proposes first, which sets its price.
+          proposing: entry.chosen === null || entry.chosen === undefined,
         }))}
         images={garmentImages}
         busy={busy}
+        quotes={quotes}
         fillQuote={fillQuote}
         remaining={remaining}
         onGenerate={(item) => { void generate(item); }}

@@ -249,6 +249,16 @@ test.describe('the composed grid', () => {
     const text = (await cost.innerText()).trim();
     // BOTH halves, and both as figures rather than words.
     expect(text, 'the header must show what filling costs').toMatch(/\$\d/);
+
+    /*
+     * AND EVERY SPENDING CONTROL CARRIES ITS OWN PRICE. The grid is the
+     * primary way to spend now, and a grid-level total is explicitly not a
+     * substitute for the per-cell figure — that is the estimate defect.
+     */
+    const price = page.getByTestId('grid-price').first();
+    await expect(price, 'a cell that spends must show what it costs').toBeVisible();
+    await expect(price, 'unknown must read as unknown, never as a number')
+      .toHaveText(/\$\d|cost unknown/);
     expect(text, 'and what is left under the ceiling').toMatch(/remaining/i);
     expect(
       text,
@@ -293,9 +303,22 @@ test.describe('the composed grid', () => {
     // AND THE PROPORTION IS ON THE HEADER, which reads right at any ratio.
     await expect(page.getByTestId('grid-from-colour'))
       .toContainText(/\d+ of \d+ from a chosen colour/);
+
+    /*
+     * ── AND IT DOES NOT CALL THE WRITER'S COLOUR A CHOSEN ONE ──
+     *
+     * `pathForGarment` returns `swatch` for a colour the SCRIPT specified as
+     * well as one a designer chose, and measured, 46 of 1045 garments are the
+     * former with 0 also chosen. Counting them together is the specified/chosen
+     * merge committed in a header figure.
+     */
+    const chosenCount = Number(
+      /(\d+) of/.exec(await page.getByTestId('grid-from-colour').innerText())?.[1] ?? '-1',
+    );
+    expect(chosenCount, 'a fresh costume has no CHOSEN colours').toBe(0);
   });
 
-  test('a cell opens the DETAIL, which the grid does not duplicate', async ({
+  test('the detail is reachable from an UNGENERATED cell, and is not duplicated', async ({
     page, context,
   }) => {
     /*
@@ -316,13 +339,23 @@ test.describe('the composed grid', () => {
      * cell, so with none the assertion is that the affordance is absent
      * rather than broken, and it says so.
      */
-    const openable = await page.getByTestId('grid-open').count();
-    if (openable === 0) {
-      console.log('[grid] no generated images in this fixture — the open path was not exercised');
-      await expect(page.getByTestId('grid-generate').first()).toBeVisible();
-      return;
-    }
-    await page.getByTestId('grid-open').first().click();
-    await expect(page.getByTestId('garment-detail')).toBeVisible();
+    /*
+     * ── THE UNGENERATED CASE IS THE ONE THAT MATTERS ──
+     *
+     * There is no fake image provider, so every cell here is empty — which is
+     * exactly the state where the first build had NO way into the detail: the
+     * cell's only control was Generate, and editing a prompt BEFORE spending
+     * was unreachable. The name is the way in, filled or not, and that is what
+     * this asserts rather than a path the fixture cannot produce.
+     */
+    await expect(page.getByTestId('grid-generate').first()).toBeVisible();
+    await page.getByTestId('grid-name').first().click();
+    await expect(
+      page.getByTestId('garment-detail'),
+      'an ungenerated garment must still open — that is when the prompt editor matters',
+    ).toBeVisible();
+
+    // The editor exists ONCE. A page of sixteen editors is the gallery again.
+    await expect(page.getByTestId('prompt-editor')).toHaveCount(1);
   });
 });

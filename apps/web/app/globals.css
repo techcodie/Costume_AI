@@ -2312,9 +2312,20 @@ html, body {
     1440 gave 240px cells against 1280's 271px. Choosing a different floor only
     moves the crossover; it does not remove it.
 
-    Three columns across every laptop width, so widening always grows the cell:
-    1280 -> 294px, 1366 -> 322px, 1440 -> 342px. A fourth column only appears
-    where it still clears the floor comfortably.
+    Three columns across the laptop range, so widening grows the cell there.
+    MEASURED IN THE BROWSER (composed-grid.spec.ts prints these), not predicted:
+
+      1280 -> 271px    1366 -> 299px    1440 -> 324px
+
+    An earlier version of this comment carried 294/322/342 — the figures
+    `scripts/cell-legibility.mts` PREDICTS from its own model of the page
+    width. They are not what the page does, and stating them as measured was
+    wrong. The browser is the authority about the browser.
+
+    HONEST LIMIT: the breakpoints below are themselves column changes, so the
+    crossover this rule removes from the laptop range still exists at 1100 and
+    1700. Monotonicity holds across 1280-1440, which is the range that was
+    measured and asserted — not everywhere.
   */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-lg);
@@ -2323,7 +2334,9 @@ html, body {
   padding: 0;
 }
 /* Narrow: two, then one. Both keep the cell well above the 240px floor. */
-@media (max-width: 1100px) { .grid__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* At 1100 the 3-column cell is ~234px, under the 240px floor — so two columns
+   take over above it rather than below, keeping every band clear of the floor. */
+@media (max-width: 1180px) { .grid__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .grid__cells { grid-template-columns: 1fr; } }
 /* Wide: a fourth column, at the width where four still beat the floor. */
 @media (min-width: 1700px) { .grid__cells { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -2393,4 +2406,20 @@ html, body {
   justify-content: space-between;
   gap: var(--space-md);
   margin-bottom: var(--space-md);
+}
+
+/* The plate keeps its caption but loses its authority where a grid exists.
+   Two pictures of one costume that disagree is the confusion the
+   specified/chosen split exists to prevent, one layer up. */
+.garment__browse-only {
+  margin: var(--space-sm) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink-muted);
+}
+/* The price on a cell's generate control. A spending control shows its cost. */
+.grid__empty-price {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
 }
