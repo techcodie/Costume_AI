@@ -146,7 +146,15 @@ function bare(label: string): string {
  */
 export function atomicEntry(
   label: string,
-  options: { categoryLabelled?: boolean } = {},
+  options: {
+    categoryLabelled?: boolean;
+    /**
+     * Passed straight through to `alternationOf`. Without it the noun proxy
+     * applies, which misreads a garment alternation whose first word is not in
+     * the list — measured, 6 of 11.
+     */
+    isAttributeWord?: (word: string) => boolean;
+  } = {},
 ): AtomicEntry {
   const trimmed = label.trim();
   const none = (kind: EntryKind, alternatives: string[] = []): AtomicEntry =>
@@ -173,7 +181,9 @@ export function atomicEntry(
    * already knew better, and the two disagreed. `alternationOf` is now the one
    * implementation both call.
    */
-  const alt = alternationOf(trimmed);
+  const alt = alternationOf(trimmed, options.isAttributeWord === undefined
+    ? {}
+    : { isAttributeWord: options.isAttributeWord });
   if (alt.kind !== 'none') {
     if (NOT_CLOTHING.has(alt.head.toLowerCase().split(/\s+/).at(-1) ?? '')) {
       return none('not-clothing', alt.parts);

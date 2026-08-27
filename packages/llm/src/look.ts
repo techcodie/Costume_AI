@@ -511,7 +511,7 @@ const GARMENT_NOUNS = [
    * simply words for garments a production buys, taken from entries in the
    * current corpus.
    */
-  'neckwear', 'bandana', 'handbag', 'tights', 'purse', 'clutch', 'wig',
+  'neckwear', 'bandana', 'handbag', 'necktie', 'tights', 'purse', 'clutch', 'wig',
 ].sort((a, b) => b.length - a.length);
 
 /**
@@ -531,6 +531,17 @@ const SYNONYM: Record<string, string> = {
   trainers: 'sneakers',
   vest: 'waistcoat',
   sleepwear: 'pyjamas',
+  /*
+   * ── FOUND BY THE BOUNDARY FIX, not by review ──
+   *
+   * `necktie` used to key as `tie` for the WRONG reason: substring matching
+   * saw `tie` inside it. Tightening to word boundaries un-folded them, and the
+   * orphan check caught two stored choices stranded by exactly that.
+   *
+   * They are genuine synonyms — one purchase — so the fold is restored here,
+   * where it is a stated decision rather than an accident of string matching.
+   */
+  necktie: 'tie',
 };
 
 /**
@@ -703,14 +714,44 @@ export interface Alternation {
   undecided: string[];
 }
 
-/** The first garment noun in a string, or null. */
+/**
+ * The first garment noun in a string, or null.
+ *
+ * ── WORD BOUNDARIES, NOT SUBSTRINGS ──
+ *
+ * This matched with `word.includes(noun)`, which fires wherever the letters
+ * happen to appear: `rag` inside `fragrance`, `hose` inside `chose`, `tie`
+ * inside `tied`. That is why short nouns could not simply be added to the
+ * list — every one carried a false positive into unrelated words.
+ *
+ * A boundary match makes the list safe to grow, which is the actual fix. It is
+ * ANCHORED rather than merely bounded: `word === noun` plus the two suffixes a
+ * garment list legitimately needs — a plural and a possessive — so `jackets`
+ * and `jacket's` still resolve while `jacketed` does not.
+ */
+function matchesNoun(word: string, noun: string): boolean {
+  if (word === noun) return true;
+  if (word === `${noun}s`) return true;
+  if (word === `${noun}'s`) return true;
+  /*
+   * HYPHENATED COMPOUNDS. `includes` used to catch `shirt` inside `t-shirt`
+   * for the wrong reason, and tightening to an exact match lost it — measured,
+   * `graphic or plain t-shirt` stopped resolving to a garment at all and was
+   * misread as an alternation between garments.
+   *
+   * So a hyphen is a boundary like a space: `t-shirt` matches `shirt`,
+   * `half-jacket` matches `jacket`, and `fragrance` still matches nothing.
+   */
+  return word.split('-').some((part) => part === noun || part === `${noun}s`);
+}
+
 function nounIn(text: string): string | null {
   const bare = text.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z\s'-]/g, ' ');
   let found: string | null = null;
   for (const word of bare.split(/\s+/)) {
     if (word === '') continue;
     for (const noun of GARMENT_NOUNS) {
-      if (!word.includes(noun)) continue;
+      if (!matchesNoun(word, noun)) continue;
       found = SYNONYM[noun] ?? noun;
       break;
     }
@@ -718,7 +759,26 @@ function nounIn(text: string): string | null {
   return found;
 }
 
-export function alternationOf(item: string): Alternation {
+export function alternationOf(
+  item: string,
+  options: {
+    /**
+     * WHETHER A WORD IS AN ATTRIBUTE, supplied by the caller.
+     *
+     * The garment-noun test is a PROXY for "the head is a modifier", and it
+     * fails when the head is a garment the list does not know: measured,
+     * `fedora or cap`, `rag or bandana` and `hose or tights` were all read as
+     * attribute alternations because their first word was unrecognised.
+     *
+     * The real question is whether the head names an ATTRIBUTE, and the
+     * vocabulary that answers it lives in the API — `packages/llm` cannot
+     * import it and should not. So the caller passes a predicate; without one
+     * the noun proxy still applies, which is today's behaviour rather than a
+     * silent change.
+     */
+    isAttributeWord?: (word: string) => boolean;
+  } = {},
+): Alternation {
   const parts = item
     .split(/\s+or\s+|\s*\/\s*/i)
     .map((p) => p.trim())
@@ -732,6 +792,18 @@ export function alternationOf(item: string): Alternation {
     return { kind: 'garment', parts, head, undecided: [] };
   }
   const shared = nounIn(item);
+  /*
+   * WITH A VOCABULARY, the head decides. An alternation is over an ATTRIBUTE
+   * only when the head actually names one — `leather or denim jacket` yes,
+   * `fedora or cap` no, however unfamiliar `fedora` is.
+   */
+  if (options.isAttributeWord !== undefined) {
+    const headWords = head.toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/);
+    const headIsAttribute = headWords.some(
+      (w) => w !== '' && (options.isAttributeWord?.(w) ?? false),
+    );
+    if (!headIsAttribute) return { kind: 'garment', parts, head, undecided: [] };
+  }
   if (shared === null) {
     /*
      * Nothing in the entry is a known garment. Still a garment alternation —
@@ -760,7 +832,8 @@ export function aggregationKey(item: string): string {
   for (const word of head.split(/\s+/)) {
     if (word === '') continue;
     for (const noun of GARMENT_NOUNS) {
-      if (!word.includes(noun)) continue;
+      // BOUNDARY, not substring — `tie` must not fire inside `tied`.
+      if (!matchesNoun(word, noun)) continue;
       // Keep going rather than returning: the LAST garment noun is the head.
       found = SYNONYM[noun] ?? noun;
       break;
@@ -781,16 +854,7 @@ export function aggregationKey(item: string): string {
    *     'leather or denim jacket'  head has none, entry has 'jacket'  -> jacket
    *     'purse or clutch'          neither is a known noun            -> purse
    */
-  if (found === null) {
-    for (const word of bare.split(/\s+/)) {
-      if (word === '') continue;
-      for (const noun of GARMENT_NOUNS) {
-        if (!word.includes(noun)) continue;
-        found = SYNONYM[noun] ?? noun;
-        break;
-      }
-    }
-  }
+  if (found === null) found = nounIn(item);
 
   /*
    * ── THE FALLBACK TAKES THE HEAD, NOT THE WHOLE ENTRY ──

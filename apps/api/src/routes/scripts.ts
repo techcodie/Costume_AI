@@ -25,6 +25,7 @@ import {
 import { editGarmentImage, generateGarmentImage } from '../images/provider.js';
 import { swatchPng } from '../images/swatch.js';
 import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
+import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
@@ -646,7 +647,13 @@ export function registerScripts(
       select items from costume_looks
       where script_id = ${scriptId}::uuid and costume_key = ${query.costumeKey}
       order by created_at desc limit 1`;
-    if (look === undefined || !(look.items ?? []).some((i) => i.item === query.item)) {
+    /*
+     * MATCHED ON A UNIT, not the raw entry. The grid asks about `purse`,
+     * which is what its cell shows; the stored entry reads `purse or clutch`.
+     * Comparing against the raw string would 400 a garment that is on screen.
+     */
+    const promptGarments = garmentsOf(look?.items);
+    if (look === undefined || findGarment(promptGarments, query.item) === null) {
       return reply.code(400).send({ error: 'no such garment in this costume' });
     }
 
@@ -736,8 +743,16 @@ export function registerScripts(
         detail: 'Images are generated only from an extraction that exists.',
       });
     }
-    const garments = look.items ?? [];
-    if (scope === 'garment' && !garments.some((i) => i.item === body.item)) {
+    /*
+     * ── THE PATH THAT SPENDS, ON UNITS ──
+     *
+     * `garments[].label` is the designer's phrasing and 12.7% of entries are
+     * not one garment. Prompting with the raw string ordered "a single purse
+     * or clutch" — one image of two bags — while the grid counted one. The
+     * prompt now takes `promptSubject`, which is the unit.
+     */
+    const garments = garmentsOf(look.items);
+    if (scope === 'garment' && findGarment(garments, typeof body.item === 'string' ? body.item : '') === null) {
       return reply.code(400).send({
         error: 'no such garment in this costume',
         detail: 'Images are generated only for garments the extraction returned.',
@@ -822,7 +837,9 @@ export function registerScripts(
      * when a second writer appears.
      */
     const named = scope === 'costume'
-      ? numberedGarmentList(garments.map((g) => ({ item: g.item, layer: g.layer })))
+      // The LABEL here: this list is read by a person checking a plate, and
+      // the designer's own phrasing is what they will recognise.
+      ? numberedGarmentList(garments.map((g) => ({ item: g.label, layer: g.layer })))
       : null;
     const garmentCount = named === null ? null : named.length;
 
@@ -849,10 +866,19 @@ export function registerScripts(
      */
     const existingChoices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
     const wantChoice = garments
-      .filter((g) => scope === 'costume' || g.item === body.item)
-      // The note travels with the garment: the proposer reads the extraction's
-      // own label and asks nothing about an entry marked as not clothing.
-      .map((g) => ({ key: aggregationKey(g.item), item: g.item, note: g.note }))
+      .filter((g) => scope === 'costume'
+        || g.label === body.item || g.units.includes(typeof body.item === 'string' ? body.item : ''))
+      /*
+       * KEYED ON THE ENTRY, asked about the UNIT.
+       *
+       * A choice belongs to the entry — one row per garment record, which is
+       * what `garment_choices` is keyed on — but the question put to the
+       * proposer names the thing that will be drawn. Asking about "purse or
+       * clutch" invites an answer about two bags.
+       */
+      .map((g) => ({
+        key: aggregationKey(g.label), item: promptSubject(g), note: g.note ?? null,
+      }))
       .filter((g) => !existingChoices.has(g.key));
 
     let proposal: Awaited<ReturnType<typeof proposeChoices>> | null = null;
@@ -921,7 +947,25 @@ export function registerScripts(
         (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
       )?.hex ?? null;
 
-    const item = typeof body.item === 'string' ? body.item : '';
+    /*
+     * ── THE SUBJECT OF THE PROMPT IS THE UNIT ──
+     *
+     * `body.item` is whatever the client sent, which for a grid cell IS a
+     * unit. Resolving it through the loader means a client that sent the raw
+     * label still gets a drawable subject, and an entry with no unit — a
+     * hedge, a non-garment — is refused rather than ordered.
+     */
+    const asked = typeof body.item === 'string' ? body.item : '';
+    const chosenGarment = findGarment(garments, asked);
+    if (scope === 'garment' && chosenGarment !== null && chosenGarment.unit === null) {
+      return reply.code(400).send({
+        error: 'this entry is not one garment',
+        detail: `"${chosenGarment.label}" is ${chosenGarment.kind === 'hedge'
+          ? 'a question the breakdown was not sure about'
+          : 'not something worn'}, so there is nothing to draw. Nothing has been charged.`,
+      });
+    }
+    const item = chosenGarment === null ? asked : promptSubject(chosenGarment);
     const decision = scope === 'costume'
       ? pathForPlate()
       : pathForGarment({
@@ -955,7 +999,9 @@ export function registerScripts(
      */
     const prompt = edited ?? (scope === 'costume'
       ? wholeCostumePromptFor(garments.map((g) => ({
-        item: g.item, layer: g.layer, chosen: chosenFor(g.item),
+        // ASKED FOR BY UNIT, chosen-for by ENTRY. The plate orders things that
+        // can be drawn; the choices belong to the record they came from.
+        item: promptSubject(g), layer: g.layer, chosen: chosenFor(g.label),
       })))
       : promptFor(
         item,
@@ -1276,8 +1322,8 @@ export function registerScripts(
       select items from costume_looks
       where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey} and is_current
       order by created_at desc limit 1`;
-    const garments = look?.items ?? [];
-    if (!garments.some((g) => g.item === body.item)) {
+    const garments = garmentsOf(look?.items);
+    if (findGarment(garments, typeof body.item === 'string' ? body.item : '') === null) {
       return reply.code(400).send({
         error: 'no such garment in this costume',
         detail: 'A choice is recorded only for a garment the extraction returned.',
@@ -1353,7 +1399,15 @@ export function registerScripts(
 
     const looks = await tx<{ items: { item: string }[] }[]>`
       select items from costume_looks where script_id = ${scriptId}::uuid and is_current`;
-    const garments = looks.flatMap((l) => l.items ?? []);
+    /*
+     * THE LABEL, deliberately: the palette counts colours the WRITER used, and
+     * those words live in the designer's phrasing. `defaultPaletteFrom` reads
+     * `specifiedAttributes` off the text, and a unit has had its alternatives
+     * stripped — so counting units would drop colours the script actually
+     * named.
+     */
+    const garments = garmentsOf(looks.flatMap((l) => l.items ?? []))
+      .map((g) => ({ item: g.label }));
 
     /*
      * A WRITE ON A READ, AND THE REASON IT IS ACCEPTABLE HERE.
@@ -2198,14 +2252,26 @@ export function registerScripts(
         select items from costume_looks
         where script_id = ${scriptId}::uuid and costume_key = ${costumeKey}
         order by created_at desc limit 1`;
-      const slot = (look?.items ?? []).find((i) => i.item === item);
-      if (slot === undefined) {
+      /*
+       * THROUGH THE LOADER, so a client that names the UNIT — which is what a
+       * grid cell shows — finds the entry it belongs to. Matching the raw
+       * string would refuse `purse` for an entry reading `purse or clutch`.
+       */
+      const slot = findGarment(garmentsOf(look?.items), item);
+      if (slot === null) {
         return reply.code(400).send({
           error: 'no such garment in this costume',
           detail: `${costumeKey} has no entry "${item}"`,
         });
       }
-      const offered = [slot.item, ...(slot.alternatives ?? [])];
+      /*
+       * The LABEL heads the offer, because choosing between alternatives is a
+       * decision about the entry as written — and the alternatives are the
+       * designer's own words, not derived units.
+       */
+      const offered = [slot.label, ...slot.alternatives].filter(
+        (v, i, all) => all.indexOf(v) === i,
+      );
       if (!offered.includes(chosen)) {
         return reply.code(400).send({
           error: 'that garment was not offered for this slot',
