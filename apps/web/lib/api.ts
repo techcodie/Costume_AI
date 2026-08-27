@@ -305,6 +305,15 @@ export interface MeasurementCategory {
   name: string;
 }
 
+/** A fixed, small vocabulary — the schematic body-simulation panel only
+ * knows how to resize these regions. See BodySimulationPanel.tsx. */
+export type BodyRegion =
+  | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh' | 'length';
+
+export type SimulationBodyKind = 'man' | 'woman' | 'kid';
+export type SpecificationSection = 'upper' | 'bottom';
+export type SpecificationStatus = 'draft' | 'final';
+
 export interface PomDefinition {
   id: string;
   name: string;
@@ -312,6 +321,9 @@ export interface PomDefinition {
   description: string | null;
   categoryId: string | null;
   categoryName: string | null;
+  /** Which body-simulation region this POM drives, if tagged. Null is
+   * common and fine — the simulation falls back to matching the POM's name. */
+  bodyRegion: BodyRegion | null;
 }
 
 /** A calculated cell is safe to overwrite whenever the base or grade changes;
@@ -368,9 +380,29 @@ export interface SpecificationPom {
    * position, so deleting one measurement never relabels another. */
   startLabel: string | null;
   endLabel: string | null;
+  /** The body region of the POM this row is named after, if tagged — read
+   * straight through from `pom_definitions.body_region` at fetch time. */
+  pomBodyRegion: BodyRegion | null;
 }
 
-export interface MeasurementSpecificationSummary {
+/**
+ * Every field below `characterId` is OPTIONAL CONTEXT, never required by the
+ * core measurement engine — a spec with none of them set is a complete,
+ * standalone size chart. See the schema's own comment on
+ * `measurement_specifications` for why `sceneId` and `locationNote` are
+ * independent of each other rather than one deriving the other.
+ */
+interface SpecificationContext {
+  sceneId: string | null;
+  sceneSlug: string | null;
+  sceneLocation: string | null;
+  locationNote: string | null;
+  section: SpecificationSection | null;
+  simulationBodyKind: SimulationBodyKind | null;
+  status: SpecificationStatus;
+}
+
+export interface MeasurementSpecificationSummary extends SpecificationContext {
   id: string;
   name: string;
   sizeLabels: string[];
@@ -384,7 +416,7 @@ export interface MeasurementSpecificationSummary {
   updatedAt: string;
 }
 
-export interface MeasurementSpecificationDetail {
+export interface MeasurementSpecificationDetail extends SpecificationContext {
   id: string;
   projectId: string;
   name: string;
@@ -404,4 +436,21 @@ export interface MeasurementSpecificationDetail {
   sideImageUrl: string | null;
   backImageUrl: string | null;
   poms: SpecificationPom[];
+}
+
+/** The fields the optional Script → Scene picker needs — a thin slice of the
+ * much larger rows `/v1/projects/:id/scripts` and `/v1/scripts/:id/scenes`
+ * actually return. A project can hold more than one script (each upload is a
+ * new draft, not a replacement — see scripts.ts's own comment on why scenes
+ * are scoped to ONE script rather than unioned across a project), which is
+ * why this is a two-step picker rather than one flat scene list. */
+export interface ScriptSummary {
+  id: string;
+  filename: string | null;
+  status: string;
+}
+export interface SceneSummary {
+  id: string;
+  slug: string;
+  location: string | null;
 }

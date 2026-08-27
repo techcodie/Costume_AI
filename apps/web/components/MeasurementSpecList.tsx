@@ -242,7 +242,10 @@ export function MeasurementSpecList({
               className="roster-card"
               data-testid="spec-card"
             >
-              <h3 className="roster-card__name">{spec.name}</h3>
+              <h3 className="roster-card__name">
+                {spec.name}
+                {spec.status === 'final' ? <span className="roster-card__status-badge">FINAL</span> : null}
+              </h3>
               <dl className="roster-card__facts">
                 <div className="roster-card__fact">
                   <dt>POMs</dt>

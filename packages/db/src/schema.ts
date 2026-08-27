@@ -676,10 +676,25 @@ export const pomDefinitions = pgTable('pom_definitions', {
    * `categoryId` does — losing the category should never take the POM with it.
    */
   categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
+  /**
+   * Which schematic body-simulation region this POM drives, when the
+   * placeholder body silhouette (see BodySimulationPanel) resizes in
+   * response to a measurement change. Nullable and best-effort: the
+   * simulation still falls back to matching the POM's NAME against the same
+   * region words when this is unset, so tagging it is an improvement, not a
+   * requirement. Deliberately a small fixed vocabulary rather than free text
+   * — a region the silhouette can't render is a region nothing can respond to.
+   */
+  bodyRegion: text('body_region'),
   createdAt,
 }, (t) => [
   index('pom_definitions_org_idx').on(t.orgId),
   uniqueIndex('pom_definitions_org_code_key').on(t.orgId, t.code),
+  check(
+    'pom_definitions_body_region_valid',
+    sql`${t.bodyRegion} is null or ${t.bodyRegion} in
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh','length')`,
+  ),
 ]);
 
 /**
@@ -695,7 +710,40 @@ export const pomDefinitions = pgTable('pom_definitions', {
  *
  * `characterId` is OPTIONAL: a spec is a general size chart for a garment
  * (character null) or one built for a specific character's costume — the same
- * optional-scene shape `costumes.sceneId` already uses.
+ * optional-scene shape `costumes.sceneId` already uses. There is no separate
+ * "character spec" table: a spec whose `characterId` is set and whose
+ * `sizeLabels` is a single label IS a character-specific measurement set —
+ * same engine, same grading code (trivial with one size), same table, the
+ * UI just renders it as one VALUE column instead of a size grid. Two
+ * characters who need identical numbers get two specs (clone, don't share)
+ * rather than a many-to-many join — simpler, and "the same spec" was never
+ * asked for, only "the same numbers."
+ *
+ * `sceneId` and `locationNote` are BOTH optional and INDEPENDENT of each
+ * other — this is the one place the "must not depend on scenes" requirement
+ * actually bites. A production with no screenplay (a supply-base tool with
+ * no `scenes` table at all) still needs to say WHERE a fitting happened;
+ * `locationNote` is free text for exactly that case and never joins
+ * anywhere. `sceneId`, when this project DOES have scripts, additionally
+ * links to the authoritative scene — its own `location` column is what the
+ * UI shows once a scene is picked, so the two are not fighting over the same
+ * fact, `locationNote` is just what is available when there is no scene to
+ * read one from.
+ *
+ * `section` distinguishes an upper-body spec ("Jacket") from a bottom one
+ * ("Trousers") at the SPEC level, not per-POM — a spec mixing both (a
+ * jumpsuit) is possible by leaving this null, which reads as "ungrouped"
+ * rather than invalid.
+ *
+ * `simulationBodyKind` is a per-spec DISPLAY preference for which schematic
+ * silhouette (see BodySimulationPanel) the workspace shows and scales — it
+ * changes nothing about how a POM's value is stored or graded, the same way
+ * `preferredUnit` changes nothing about the canonical centimetres.
+ *
+ * `status`: 'draft' | 'final', the same two-state shape `costumes.status`
+ * already uses (there: 'draft' | 'approved'). Finalizing is a UI-level lock
+ * (edits disabled, reversible) rather than a full approval/audit workflow —
+ * that is a deliberate scope limit, not an oversight.
  */
 export const measurementSpecifications = pgTable('measurement_specifications', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -703,6 +751,11 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
+  locationNote: text('location_note'),
+  section: text('section'),
+  simulationBodyKind: text('simulation_body_kind'),
+  status: text('status').notNull().default('draft'),
 
   name: text('name').notNull(),
   sizeLabels: text('size_labels').array().notNull(),
@@ -746,6 +799,12 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
     sql`${t.baseSizeLabel} = any(${t.sizeLabels})`,
   ),
   check('measurement_specifications_scale_positive', sql`${t.sketchScaleCmPerUnit} > 0`),
+  check('measurement_specifications_section_valid', sql`${t.section} is null or ${t.section} in ('upper','bottom')`),
+  check(
+    'measurement_specifications_body_kind_valid',
+    sql`${t.simulationBodyKind} is null or ${t.simulationBodyKind} in ('man','woman','kid')`,
+  ),
+  check('measurement_specifications_status_valid', sql`${t.status} in ('draft','final')`),
 ]);
 
 /**

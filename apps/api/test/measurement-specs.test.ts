@@ -41,7 +41,7 @@ const ORG_A = 'e1e1e1e1-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ORG_B = 'f1f1f1f1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 let app: FastifyInstance;
-const ids = { alice: '', bob: '', projectA: '', projectB: '', characterA: '' };
+const ids = { alice: '', bob: '', projectA: '', projectB: '', characterA: '', sceneA: '', sceneB: '' };
 
 async function seed(): Promise<void> {
   const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -54,12 +54,27 @@ async function seed(): Promise<void> {
                   values (${orgId}, ${user?.id ?? ''}, 'designer')`;
       const [project] = await owner<{ id: string }[]>`
         insert into projects (org_id, title) values (${orgId}, ${`${name} Feature`}) returning id`;
-      return { userId: user?.id ?? '', projectId: project?.id ?? '' };
+      const [script] = await owner<{ id: string }[]>`
+        insert into scripts (org_id, project_id, sha256, source_format, parser_version)
+        values (${orgId}, ${project?.id ?? ''}, ${`${orgId.slice(0, 8)}${'0'.repeat(56)}`},
+                'fountain', 'test')
+        returning id`;
+      const [scene] = await owner<{ id: string }[]>`
+        insert into scenes (
+          org_id, project_id, script_id, scene_index, order_key, fingerprint,
+          slug_fingerprint, slug_occurrence, slug, location_parts, body,
+          boundary_rule_id
+        ) values (
+          ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, 0, 1000,
+          ${`fp-${orgId}`}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+          ${owner.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
+        ) returning id`;
+      return { userId: user?.id ?? '', projectId: project?.id ?? '', sceneId: scene?.id ?? '' };
     };
     const a = await mk(ORG_A, 'Gamma', 'alice-specs@gamma.test');
     const b = await mk(ORG_B, 'Delta', 'bob-specs@delta.test');
-    ids.alice = a.userId; ids.projectA = a.projectId;
-    ids.bob = b.userId; ids.projectB = b.projectId;
+    ids.alice = a.userId; ids.projectA = a.projectId; ids.sceneA = a.sceneId;
+    ids.bob = b.userId; ids.projectB = b.projectId; ids.sceneB = b.sceneId;
 
     const [character] = await owner<{ id: string }[]>`
       insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
@@ -280,6 +295,146 @@ describe('specifications', () => {
       name: 'Renamed Jacket',
     });
     expect((JSON.parse(patched.body) as { name: string }).name).toBe('Renamed Jacket');
+  });
+});
+
+describe('optional context: scene, location, character, section, body kind — none required', () => {
+  interface SpecDetail {
+    sceneId: string | null; sceneSlug: string | null; sceneLocation: string | null;
+    locationNote: string | null; characterId: string | null; section: string | null;
+    simulationBodyKind: string | null; status: string;
+  }
+
+  it('a spec with NO scene, character, location, or section still works standalone', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Standalone Spec', sizeLabels: ['M'], baseSizeLabel: 'M',
+    });
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body) as SpecDetail;
+    expect(body.sceneId).toBeNull();
+    expect(body.locationNote).toBeNull();
+    expect(body.characterId).toBeNull();
+    expect(body.section).toBeNull();
+    expect(body.simulationBodyKind).toBeNull();
+    expect(body.status).toBe('draft'); // default, unset explicitly
+  });
+
+  it('accepts a scene, a free-text location, a section and a body kind together, and joins the scene slug/location for display', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Scene-Linked Spec', sizeLabels: ['M'], baseSizeLabel: 'M',
+      sceneId: ids.sceneA, locationNote: 'Backlot Stage 4', section: 'upper', simulationBodyKind: 'woman',
+    });
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body) as SpecDetail;
+    expect(body.sceneId).toBe(ids.sceneA);
+    expect(body.sceneSlug).toBe('INT. WAR ROOM - NIGHT');
+    expect(body.sceneLocation).toBe('WAR ROOM');
+    expect(body.locationNote).toBe('Backlot Stage 4');
+    expect(body.section).toBe('upper');
+    expect(body.simulationBodyKind).toBe('woman');
+  });
+
+  it('locationNote works with NO scene at all — the supply-base case', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'No-Scene Location Spec', sizeLabels: ['M'], baseSizeLabel: 'M',
+      locationNote: 'Vendor warehouse, Bay 3',
+    });
+    const body = JSON.parse(response.body) as SpecDetail;
+    expect(body.sceneId).toBeNull();
+    expect(body.locationNote).toBe('Vendor warehouse, Bay 3');
+  });
+
+  it('rejects a scene that does not belong to this project', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Scene Spec', sizeLabels: ['M'], baseSizeLabel: 'M', sceneId: ids.sceneB,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("rejects a section that isn't upper or bottom", async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Section Spec', sizeLabels: ['M'], baseSizeLabel: 'M', section: 'sideways',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("rejects a simulationBodyKind that isn't man/woman/kid", async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Body Kind Spec', sizeLabels: ['M'], baseSizeLabel: 'M', simulationBodyKind: 'robot',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('a character-associated spec with ONE size label is a character-specific measurement set, same engine', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Hero Costume', sizeLabels: ['Hero'], baseSizeLabel: 'Hero', characterId: ids.characterA,
+    });
+    expect(response.statusCode).toBe(201);
+    const spec = JSON.parse(response.body) as { id: string; sizeLabels: string[]; characterId: string };
+    expect(spec.sizeLabels).toEqual(['Hero']);
+
+    const pom = await addPom(spec.id, 42);
+    // No grade ever needed: a single-size range has nowhere else to grade to,
+    // so the base value IS the character's value — the exact "Chest A→B
+    // 42cm, no columns" shape, produced by the same grading code that also
+    // produces a five-column generic chart.
+    expect(pom.values['Hero']?.valueCm).toBe(42);
+  });
+
+  it('PATCH updates section/body kind/status independently without disturbing the others (unchanged sentinel)', async () => {
+    const spec = await createSpec();
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { section: 'bottom' });
+    const afterSection = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      simulationBodyKind: 'kid',
+    });
+    const body = JSON.parse(afterSection.body) as SpecDetail;
+    expect(body.section).toBe('bottom'); // survived the second, unrelated PATCH
+    expect(body.simulationBodyKind).toBe('kid');
+    expect(body.status).toBe('draft');
+
+    const finalized = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { status: 'final' });
+    expect((JSON.parse(finalized.body) as SpecDetail).status).toBe('final');
+  });
+
+  it('rejects an unrecognised status', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { status: 'archived' });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('PATCH can clear locationNote back to null explicitly', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Clearable Location', sizeLabels: ['M'], baseSizeLabel: 'M', locationNote: 'Set Once',
+    });
+    const spec = JSON.parse(response.body) as { id: string };
+    const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { locationNote: null });
+    expect((JSON.parse(cleared.body) as SpecDetail).locationNote).toBeNull();
+  });
+});
+
+describe('pom body-region tagging for the simulation panel', () => {
+  it('tags a POM definition with a body region and returns it in both the library list and a named measurement', async () => {
+    const created = await asAlice('POST', '/v1/pom-definitions', { name: 'Chest Width', bodyRegion: 'chest' });
+    expect(created.statusCode).toBe(201);
+    expect((JSON.parse(created.body) as { bodyRegion: string }).bodyRegion).toBe('chest');
+
+    const list = await asAlice('GET', '/v1/pom-definitions');
+    const row = (JSON.parse(list.body) as { poms: { code: string; bodyRegion: string | null }[] }).poms
+      .find((p) => p.code === 'chest_width');
+    expect(row?.bodyRegion).toBe('chest');
+
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 100);
+    await namePom(spec.id, pom.id, 'Chest Width');
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    interface DetailPom { pomBodyRegion: string | null }
+    const readPom = (JSON.parse(read.body) as { poms: DetailPom[] }).poms[0];
+    expect(readPom?.pomBodyRegion).toBe('chest');
+  });
+
+  it('rejects an unrecognised bodyRegion', async () => {
+    const response = await asAlice('POST', '/v1/pom-definitions', { name: 'Odd POM', bodyRegion: 'elbow' });
+    expect(response.statusCode).toBe(400);
   });
 
   it('deletes a specification', async () => {
@@ -679,6 +834,20 @@ describe('reference photos', () => {
       frontImageKey: '',
     });
     expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('org identity for the printable sheet', () => {
+  it('returns the caller\'s own org name, never the other org\'s', async () => {
+    const alice = await asAlice('GET', '/v1/orgs/current');
+    expect(alice.statusCode).toBe(200);
+    const aliceBody = JSON.parse(alice.body) as { id: string; name: string };
+    expect(aliceBody.name).toBe('Gamma');
+
+    const bob = await asBob('GET', '/v1/orgs/current');
+    const bobBody = JSON.parse(bob.body) as { id: string; name: string };
+    expect(bobBody.name).toBe('Delta');
+    expect(bobBody.id).not.toBe(aliceBody.id);
   });
 });
 

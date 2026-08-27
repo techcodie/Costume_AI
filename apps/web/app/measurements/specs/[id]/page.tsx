@@ -7,7 +7,7 @@ import { Sidebar } from '../../../../components/Sidebar';
 import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../../lib/proxy';
 import type {
-  Character, MeasurementCategory, MeasurementSpecificationDetail, PomDefinition,
+  Character, MeasurementCategory, MeasurementSpecificationDetail, PomDefinition, ScriptSummary,
 } from '../../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -47,10 +47,11 @@ export default async function MeasurementSpecPage(
   }
   if (detail === null) notFound();
 
-  const [categories, poms, characters] = await Promise.all([
+  const [categories, poms, characters, scripts] = await Promise.all([
     apiFetch<{ categories: MeasurementCategory[] }>(session, '/v1/measurement-categories'),
     apiFetch<{ poms: PomDefinition[] }>(session, '/v1/pom-definitions'),
     apiFetch<{ characters: Character[] }>(session, `/v1/projects/${detail.projectId}/characters`),
+    apiFetch<{ scripts: ScriptSummary[] }>(session, `/v1/projects/${detail.projectId}/scripts`),
   ]);
 
   return (
@@ -60,6 +61,7 @@ export default async function MeasurementSpecPage(
         categories={categories.ok ? categories.body.categories : []}
         poms={poms.ok ? poms.body.poms : []}
         characters={characters.ok ? characters.body.characters : []}
+        scripts={scripts.ok ? scripts.body.scripts : []}
       />
     </Shell>
   );

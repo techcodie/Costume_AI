@@ -15,13 +15,47 @@
  * zoom level the canvas currently uses, which matters here specifically
  * because zoom changes that ratio on purpose (see the "zoom" describe block).
  */
+import postgres from 'postgres';
 import { expect, test, type Page, type Response } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 type View = 'front' | 'side' | 'back';
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
+
+/** A script, one scene, and one character — the minimal real fixture the
+ * optional Scene picker and Character mode tests need. Same shape
+ * characters.spec.ts's own `seedCast` uses; duplicated rather than
+ * imported, matching this codebase's existing convention of each spec file
+ * seeding its own fixtures independently. */
+async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; sceneSlug: string; characterId: string }> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [script] = await sql<{ id: string }[]>`
+      insert into scripts (org_id, project_id, sha256, source_format, parser_version)
+      values (${org.orgId}::uuid, ${org.projectId}::uuid,
+              ${org.orgId.replace(/-/g, '').slice(0, 64).padEnd(64, '0')}, 'fountain', 'e2e')
+      returning id`;
+    const slug = 'INT. WAR ROOM - NIGHT';
+    const [scene] = await sql<{ id: string }[]>`
+      insert into scenes (
+        org_id, project_id, script_id, scene_index, order_key, fingerprint,
+        slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
+      ) values (
+        ${org.orgId}::uuid, ${org.projectId}::uuid, ${script?.id ?? ''}::uuid, 0, 1000,
+        ${`fp-${org.orgId}`}, ${`sfp-${org.orgId}`}, 0, ${slug},
+        ${sql.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
+      ) returning id`;
+    const [character] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, 'HERO', 'Hero', 1, 1)
+      returning id`;
+    return { sceneId: scene?.id ?? '', sceneSlug: slug, characterId: character?.id ?? '' };
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
 
 async function createSpecification(page: Page, name: string): Promise<void> {
   await page.goto('/measurements/specs');
@@ -773,5 +807,289 @@ test.describe('uploading a reference photo', () => {
     await expect(page.getByTestId('canvas-reference-image-front')).toBeVisible();
     await expect(page.getByTestId('canvas-reference-image-side')).toHaveCount(0);
     await expect(page.getByTestId('canvas-reference-image-back')).toHaveCount(0);
+  });
+});
+
+test.describe('generic size chart vs character-specific measurements: one engine, two presentations', () => {
+  test('switching to Character Measurements on a fresh spec collapses the grid to a single Value column', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('mode-character');
+    await useSession(context, org);
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Hero Costume');
+
+    await expect(page.getByTestId('mode-generic')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
+
+    // The old XS..XL range is gone — a character does not have sizes.
+    await expect(page.getByTestId('size-chips')).toHaveCount(0);
+    await expect(page.locator('.spec-table__heading')).toContainText('Character Measurements — Hero');
+
+    await measureOnCanvas(page); // 100cm
+    // One "Value" column, not a five-size grid — and no Rules column, since a
+    // single-size range has nowhere to grade to.
+    await expect(page.getByTestId('value-AB')).toHaveValue('100');
+    await expect(page.getByTestId('grade-AB')).toHaveCount(0);
+    await expect(page.locator('[data-testid="spec-table"] thead th')).toHaveText(
+      ['Points', 'POM', 'Value (cm)', 'Tolerance (±)', 'Notes', 'Remove'],
+    );
+  });
+
+  test('switching back to Generic Size Chart on a still-empty spec restores the XS..XL range', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('mode-back-to-generic');
+    await useSession(context, org);
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Villain Costume');
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await expect(page.getByTestId('size-chips')).toHaveCount(0);
+
+    await page.getByTestId('mode-generic').click();
+    await expect(page.getByTestId('size-chip-XS')).toBeVisible();
+    await expect(page.getByTestId('size-chip-XL')).toBeVisible();
+    await expect(page.getByTestId('spec-editor-character')).toHaveValue('');
+  });
+
+  test('switching modes AFTER measurements exist changes characterId only — real per-size data is never collapsed away', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('mode-nondestructive');
+    await useSession(context, org);
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Ensemble Jacket');
+    await measureOnCanvas(page); // placed while still in generic (5-size) mode
+
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    // The five-column grid survives — nothing was thrown away.
+    await expect(page.getByTestId('cell-AB-XS')).toBeVisible();
+    await expect(page.getByTestId('cell-AB-XL')).toBeVisible();
+    await expect(page.getByTestId('value-AB')).toHaveCount(0);
+  });
+});
+
+test.describe('optional scene and location — independent of each other', () => {
+  test('a spec works with neither scene nor location set', async ({ page, context }) => {
+    const org = await seedOrg('no-context');
+    await useSession(context, org);
+    await createSpecification(page, 'Standalone Spec');
+    await expect(page.getByTestId('scene-picker-script')).toHaveCount(0); // no scripts exist at all
+    await expect(page.getByTestId('spec-editor-location')).toHaveValue('');
+  });
+
+  test('picking a script then a scene links it, and can be cleared', async ({ page, context }) => {
+    const org = await seedOrg('scene-link');
+    await useSession(context, org);
+    const { sceneId, sceneSlug } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Scene-Linked Spec');
+
+    await page.getByTestId('scene-picker-script').selectOption({ index: 1 });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('scene-picker-scene').selectOption(sceneId),
+    ]);
+    await expect(page.getByTestId('scene-current')).toContainText(sceneSlug);
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('scene-clear').click(),
+    ]);
+    await expect(page.getByTestId('scene-current')).toHaveCount(0);
+    await expect(page.getByTestId('scene-picker-script')).toBeVisible();
+  });
+
+  test('location works as free text with NO scene at all — the supply-base case', async ({ page, context }) => {
+    const org = await seedOrg('location-only');
+    await useSession(context, org);
+    await createSpecification(page, 'Vendor Fitting');
+
+    await page.getByTestId('spec-editor-location').fill('Vendor warehouse, Bay 3');
+    await page.waitForResponse(
+      (r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH',
+    );
+    await page.reload();
+    await expect(page.getByTestId('spec-editor-location')).toHaveValue('Vendor warehouse, Bay 3');
+  });
+});
+
+test.describe('upper body / bottom section', () => {
+  test('toggles on, and clicking the active one clears it back to ungrouped', async ({ page, context }) => {
+    const org = await seedOrg('section-toggle');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-upper').click(),
+    ]);
+    await expect(page.getByTestId('section-upper')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('section-bottom')).toHaveAttribute('aria-pressed', 'false');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-bottom').click(),
+    ]);
+    await expect(page.getByTestId('section-bottom')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('section-upper')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.getByTestId('section-bottom').click(); // clicking the active one clears it
+    await expect(page.getByTestId('section-bottom')).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+test.describe('body simulation: a real, redrawn placeholder — not a picture with a caption', () => {
+  test('man/woman/kid selection persists across reload', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-kind');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    await expect(page.getByTestId('bodysim-kind-man')).toHaveAttribute('aria-pressed', 'true'); // default fallback
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('bodysim-kind-kid').click(),
+    ]);
+    await expect(page.getByTestId('bodysim-kind-kid')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.reload();
+    await expect(page.getByTestId('bodysim-kind-kid')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a POM tagged to a body region visibly redraws the silhouette when its value changes — not just the number', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-reactive');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // base = 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const torso = page.locator('.bodysim__torso');
+    const before = await torso.getAttribute('points');
+
+    // The legend now shows this POM is DRIVING the chest region, not defaulting.
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toHaveClass(/is-driven/);
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('base-AB').fill('160'),
+    ]);
+    await page.getByTestId('base-AB').blur();
+    await expect
+      .poll(async () => torso.getAttribute('points'))
+      .not.toBe(before); // the actual SVG geometry changed, not just the table cell
+  });
+
+  test('a POM with no body-region tag or matching name leaves the silhouette at its default, honestly labelled', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-undriven');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page);
+    await nameMeasurement(page, 'AB', 'Something Unrelated Xyz');
+
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toContainText('no POM tagged');
+    await expect(legendRow).not.toHaveClass(/is-driven/);
+  });
+});
+
+test.describe('finalize locks editing; reopen restores it', () => {
+  test('finalizing disables measuring and editing; reopening restores both', async ({ page, context }) => {
+    const org = await seedOrg('finalize');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page);
+
+    await expect(page.getByTestId('spec-status')).toHaveText('draft');
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('finalize-spec').click(),
+    ]);
+    await expect(page.getByTestId('spec-status')).toHaveText('final');
+    await expect(page.getByTestId('spec-editor-name')).toBeDisabled();
+    await expect(page.getByTestId('arm-measure')).toBeDisabled();
+    await expect(page.getByTestId('base-AB')).toBeDisabled();
+    await expect(page.getByTestId('remove-pom-AB')).toHaveCount(0);
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('finalize-spec').click(), // now reads "Reopen"
+    ]);
+    await expect(page.getByTestId('spec-status')).toHaveText('draft');
+    await expect(page.getByTestId('spec-editor-name')).toBeEnabled();
+    await expect(page.getByTestId('arm-measure')).toBeEnabled();
+  });
+});
+
+test.describe('the printable production sheet', () => {
+  test('shows the production house name, spec context, and the measurement table', async ({ page, context }) => {
+    const org = await seedOrg('Print House Studios');
+    await useSession(context, org);
+    const { sceneId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Printable Jacket');
+    await page.getByTestId('scene-picker-script').selectOption({ index: 1 });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('scene-picker-scene').selectOption(sceneId),
+    ]);
+    await expect(page.getByTestId('scene-current')).toContainText('WAR ROOM');
+    await measureOnCanvas(page);
+    await nameMeasurement(page, 'AB', 'Chest');
+
+    const [printPage] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]);
+    await printPage.waitForLoadState();
+    await expect(printPage.locator('.print-sheet__org')).toHaveText('Print House Studios');
+    await expect(printPage.locator('.print-sheet__title')).toHaveText('Printable Jacket');
+    await expect(printPage.getByTestId('print-scene')).toContainText('WAR ROOM');
+    await expect(printPage.getByTestId('print-table')).toContainText('Chest');
+    await expect(printPage.getByTestId('print-table')).toContainText('100');
+    await expect(printPage.getByTestId('print-now')).toBeVisible();
+  });
+});
+
+test.describe('export', () => {
+  test('Export JSON downloads the actual specification data', async ({ page, context }) => {
+    const org = await seedOrg('export-json');
+    await useSession(context, org);
+    await createSpecification(page, 'Exportable Jacket');
+    await measureOnCanvas(page);
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('export-json').click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.json$/);
+    const path = await download.path();
+    expect(path).not.toBeNull();
+    const { readFile } = await import('node:fs/promises');
+    const content = JSON.parse(await readFile(path as string, 'utf8')) as { name: string; poms: unknown[] };
+    expect(content.name).toBe('Exportable Jacket');
+    expect(content.poms).toHaveLength(1);
+  });
+
+  test('Export CSV downloads a CSV with the table header and the row', async ({ page, context }) => {
+    const org = await seedOrg('export-csv');
+    await useSession(context, org);
+    await createSpecification(page, 'Exportable Jacket');
+    await measureOnCanvas(page);
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('export-csv').click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.csv$/);
+    const path = await download.path();
+    const { readFile } = await import('node:fs/promises');
+    const content = await readFile(path as string, 'utf8');
+    expect(content.split('\n')[0]).toBe('Points,POM,Base,Rules,Tolerance,XS,S,M,L,XL,Notes');
+    expect(content).toContain('A-B');
   });
 });
