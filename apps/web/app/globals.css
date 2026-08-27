@@ -2423,3 +2423,28 @@ html, body {
   font-size: var(--size-micro);
   color: var(--ink-tertiary);
 }
+
+/* An entry that is not one garment, said on its cell. A disjunction is drawn
+   as its first alternative — a default, not a decision — so the others are
+   named rather than the choice looking settled. */
+.grid__shape { opacity: 0.7; font-style: italic; }
+/* Entries with no drawable unit. Listed, never dropped: a garment silently
+   missing from a wardrobe is the failure this feature exists to prevent. */
+.grid__undrawable {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px dashed var(--rule);
+}
+.grid__undrawable-head {
+  margin: 0 0 var(--space-sm);
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink-muted);
+}
+.grid__undrawable-list {
+  margin: 0;
+  padding-left: var(--space-lg);
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}

@@ -141,18 +141,36 @@ function subjectExtent(file: string): { widthPct: number; heightPct: number } {
  * arithmetic the CSS uses: the panel width less padding, divided into columns
  * of at least 200px.
  */
-const MIN_CELL = 240;   // raised after the 1440 measurement; see globals.css
 const GAP = 12;
+/**
+ * THE SHIPPED LAYOUT, WHICH IS FIXED COLUMNS — NOT `auto-fill`.
+ *
+ * This modelled `auto-fill` with a 240px floor, which is what the CSS used to
+ * do. It does not any more: `auto-fill` cannot be monotonic, so the grid now
+ * uses fixed columns with breakpoints. A model of the OLD layout produces
+ * confident numbers about a page that no longer exists.
+ *
+ * These are still DERIVED figures. The browser's own measurements come from
+ * composed-grid.spec.ts, which prints 1280->271px, 1366->299px, 1440->324px —
+ * a little under this model because the panel padding differs. Where both
+ * exist, the browser wins.
+ */
+function columnsAt(viewport: number): number {
+  if (viewport >= 1700) return 4;
+  if (viewport <= 700) return 1;
+  if (viewport <= 1180) return 2;
+  return 3;
+}
 function cellWidth(viewport: number): { columns: number; px: number } {
   const content = viewport - 270 - 56 - 48; // sidebar, main padding, panel padding
-  const columns = Math.max(1, Math.floor((content + GAP) / (MIN_CELL + GAP)));
+  const columns = columnsAt(viewport);
   return { columns, px: Math.floor((content - GAP * (columns - 1)) / columns) };
 }
 
 const files = process.argv.slice(2);
 if (files.length === 0) throw new Error('usage: cell-legibility.mts <file...>');
 
-console.log('viewport  columns  cell px');
+console.log('viewport  columns  cell px   (DERIVED — the browser measures 271/299/324)');
 for (const v of [1280, 1366, 1440]) {
   const c = cellWidth(v);
   console.log(`${String(v).padEnd(9)} ${String(c.columns).padEnd(8)} ${c.px}`);

@@ -52,8 +52,15 @@ export const IMAGE_PRICE = {
  * would go stale again the next time a template moved, and again in silence.
  */
 export const TOKEN_MODEL = {
-  /** Bump when a prompt template changes. A stale version invalidates below. */
-  promptVersion: 'image-v2',
+  /**
+   * Bump when a prompt template changes. A stale version invalidates below.
+   *
+   * `image-v3`: the garment template gained the scale sentence, which added 38
+   * input tokens. The whole point of this field is that a template move
+   * invalidates the fit — leaving it at v2 while changing the template is
+   * exactly the silence it was added to break.
+   */
+  promptVersion: 'image-v3',
   plate: {
     /** tokens = base + perGarment * n. Nine observations, 2 to 21 garments. */
     base: 433.4,
@@ -62,9 +69,28 @@ export const TOKEN_MODEL = {
     observations: 9,
   },
   garment: {
-    /** Three observations, all within one token of each other. */
-    base: 104.7,
-    observations: 3,
+    /**
+     * WAS 104.7 ON THREE OBSERVATIONS, AND THE TEMPLATE THEN GREW.
+     *
+     * The scale sentence ("occupies the full width of the frame") was added
+     * after measuring that a small object filled 35% of its frame. Measured
+     * before and after on the same two items, same run:
+     *
+     *     watch                113 -> 151     +38
+     *     pearl stud earrings  115 -> 153     +38
+     *
+     * Exactly +38 both times, which is what a fixed sentence should add. An
+     * earlier draft of this comment said +39, measured on wording the template
+     * guard then REFUSED — `tight` and `thin` are vocabulary words. These are
+     * the shipped sentence's numbers. Not
+     * bumping this is the silent staleness this whole file exists to prevent —
+     * the previous model went 21% low the last time a template moved and
+     * nothing said so.
+     */
+    base: 142.7,
+    observations: 2,
+    /** The figure before the scale sentence, kept so the delta is checkable. */
+    baseBeforeScaleClause: 104.7,
   },
   /**
    * WHAT THE ATTRIBUTE BLOCK ADDS — ONE OBSERVATION EACH, AND IT SAYS SO.

@@ -386,6 +386,18 @@ export interface CostumeView {
        */
       hexFrom: 'palette' | 'representative' | null;
     };
+    /**
+     * WHAT A GRID CAN DRAW FROM THIS ENTRY.
+     *
+     * The label stays the designer's; the units are what a cell counts. Zero
+     * for a hedge or a non-garment, one for a garment or a disjunction, two
+     * for a collective.
+     */
+    atomic?: {
+      kind: 'single' | 'disjunction' | 'conjunction' | 'collective' | 'hedge' | 'not-clothing';
+      units: string[];
+      alternatives: string[];
+    };
   }[];
   /**
    * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not

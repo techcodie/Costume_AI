@@ -497,6 +497,21 @@ const GARMENT_NOUNS = [
   'shoes', 'socks', 'jeans', 'shirt', 'dress', 'skirt', 'pants', 'tshirt', 'watch',
   'badge', 'kurta', 'dhoti', 'saree', 'lungi', 'gown', 'robe', 'suit', 'vest', 'coat',
   'belt', 'sari', 'hat', 'cap', 'tie', 'bag', 'tee',
+  /*
+   * ── ADDED FROM THE DATA, because a missing noun inverts a disjunction ──
+   *
+   * `aggregationKey` takes the first alternative's garment noun and only falls
+   * back when it finds none. A garment the list does not know is therefore not
+   * a head, so `tights or leggings` skipped `tights` and keyed as `leggings` —
+   * the second alternative winning, which is the exact bug the fallback fix
+   * addressed from the other side.
+   *
+   * NOUNS, NOT SYNONYMS. Nothing here folds two garments together, so the
+   * list's own rule — synonyms only, never hyponyms — is untouched. These are
+   * simply words for garments a production buys, taken from entries in the
+   * current corpus.
+   */
+  'neckwear', 'bandana', 'handbag', 'tights', 'purse', 'clutch', 'wig',
 ].sort((a, b) => b.length - a.length);
 
 /**
@@ -655,6 +670,47 @@ export function aggregationKey(item: string): string {
       break;
     }
   }
-  return found ?? garmentKey(item);
+  /*
+   * ── A DISJUNCTION OVER A MODIFIER SHARES ITS GARMENT ──
+   *
+   * "leather or denim jacket" alternates the MATERIAL, not the garment: there
+   * is one jacket. The head is "leather", which holds no garment noun, so a
+   * head-only rule keys it as `leather` — worse than the bug it replaced,
+   * which happened to land on `jacket` for the wrong reason.
+   *
+   * So when the head names no garment, look for one anywhere in the entry
+   * before falling back. That distinguishes the two shapes without
+   * reintroducing the inversion:
+   *
+   *     'leather or denim jacket'  head has none, entry has 'jacket'  -> jacket
+   *     'purse or clutch'          neither is a known noun            -> purse
+   */
+  if (found === null) {
+    for (const word of bare.split(/\s+/)) {
+      if (word === '') continue;
+      for (const noun of GARMENT_NOUNS) {
+        if (!word.includes(noun)) continue;
+        found = SYNONYM[noun] ?? noun;
+        break;
+      }
+    }
+  }
+
+  /*
+   * ── THE FALLBACK TAKES THE HEAD, NOT THE WHOLE ENTRY ──
+   *
+   * This was `garmentKey(item)`, which throws away the first-alternative rule
+   * the four lines above just applied. `garmentKey` takes the LAST word of
+   * whatever it is given, so for an entry whose first alternative holds no
+   * known garment noun the key came from the SECOND alternative:
+   *
+   *     'purse or clutch'  ->  clutch      (should be purse)
+   *     'purse'            ->  purse
+   *
+   * Two spellings of the same bag keyed apart, and the aggregate under-counted
+   * support by exactly the entries the disjunction rule was written for.
+   * Passing `head` makes the fallback obey the same rule as the path above it.
+   */
+  return found ?? garmentKey(head);
 }
 

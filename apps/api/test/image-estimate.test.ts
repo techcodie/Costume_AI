@@ -47,15 +47,31 @@ const OBSERVED: { inputTokens: number; usd: number }[] = [
   // that read low with nothing saying so.
   { inputTokens: 105, usd: 0.006405 },
   { inputTokens: 176, usd: 0.006760 },
+  /*
+   * THE SCALE CLAUSE, measured on the shipped wording. The template grew by 38
+   * tokens when small objects stopped filling 35% of their frame, and a price
+   * model that did not move with it is the silent staleness this file exists
+   * to prevent — the last one read 21% low.
+   */
+  { inputTokens: 151, usd: 0.006635 },
+  { inputTokens: 153, usd: 0.006645 },
 ];
 
 describe('the price model', () => {
   it('holds every observation the header claims — fourteen, counted', () => {
     // The count is asserted rather than trusted. `EVERY observation` below is
     // only a strong claim if the table is complete, and it was not.
-    expect(OBSERVED).toHaveLength(14);
-    expect(TOKEN_MODEL.garment.observations, 'three garment images, and three are listed')
-      .toBe(OBSERVED.filter((o) => o.inputTokens < 200 && o.inputTokens !== 176).length);
+    expect(OBSERVED).toHaveLength(16);
+    /*
+     * The garment model is now fitted on the TWO post-clause observations, not
+     * the three that predate it — a base measured against a template that no
+     * longer exists would be a figure about nothing.
+     */
+    expect(TOKEN_MODEL.garment.observations, 'two post-clause garment images, both listed')
+      .toBe(OBSERVED.filter(
+        // 176 is the BLOCK observation, not a bare garment shot.
+        (o) => o.inputTokens >= 150 && o.inputTokens < 200 && o.inputTokens !== 176,
+      ).length);
   });
 
   it('reproduces EVERY observation exactly, both scopes and both block states', () => {
@@ -136,9 +152,12 @@ describe('the token estimate', () => {
   it('records what it was measured against, so staleness is visible', () => {
     // A refit carrying no conditions goes stale again the next time a template
     // moves, and again in silence. This is the field that prevents that.
-    expect(TOKEN_MODEL.promptVersion).toBe('image-v2');
+    // v3: the garment template gained the scale sentence (+38 tokens).
+    expect(TOKEN_MODEL.promptVersion).toBe('image-v3');
     expect(TOKEN_MODEL.plate.observations).toBe(9);
-    expect(TOKEN_MODEL.garment.observations).toBe(3);
+    // TWO post-clause observations. The three that predate the scale
+    // sentence measured a template that no longer exists.
+    expect(TOKEN_MODEL.garment.observations).toBe(2);
   });
 
   it('reproduces the observed no-block plates within its stated residual', () => {
@@ -154,10 +173,11 @@ describe('the token estimate', () => {
 
   it('treats a per-garment request as one garment, not as a plate of one', () => {
     // Different templates, different token counts. A plate of one is not a
-    // garment shot, and the observed figures are 433+ against 105.
+    // garment shot, and the observed figures are 433+ against 143.
     const one = estimateImageUsd({ scope: 'garment', garmentCount: 1, hasAttributeBlock: false, rendersFromSwatch: false });
     const plate = estimateImageUsd({ scope: 'costume', garmentCount: 1, hasAttributeBlock: false, rendersFromSwatch: false });
     expect(one.assumedInputTokens).toBeLessThan(plate.assumedInputTokens);
-    expect(one.assumedInputTokens).toBeCloseTo(105, 0);
+    // 142.7 after the scale clause; 104.7 before it.
+    expect(one.assumedInputTokens).toBeCloseTo(143, 0);
   });
 });

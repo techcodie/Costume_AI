@@ -142,6 +142,35 @@ export function promptFor(
     + 'unworn, holding only its own natural folds. The frame contains the garment '
     + 'and nothing else: no person, no model, no mannequin, no dress form, no '
     + 'hanger, no props, no text, no background scene.'
+    /*
+     * ── SCALE, BECAUSE "FILLING THE FRAME" IS SATISFIED BY BEING A COAT ──
+     *
+     * The template already said "filling the frame" and a coat obliged by
+     * being coat-shaped. A small object did not: measured on real images,
+     * a coat filled 94.5% of its frame and a watch 95.3%, but pearl stud
+     * earrings filled 35.2% — which in a 271px grid cell is ~103px of subject.
+     *
+     * The proposed fix was to crop the STORED image. This sentence was tried
+     * first, one attempt, with a control:
+     *
+     *     pearl stud earrings   35.2%  ->  96.1%
+     *     watch (control)       95.3%  -> 100.0%
+     *
+     * So the storage stays simple. n=1 per item; the control is there because
+     * a change that helps the small case and quietly hurts the ordinary one
+     * would otherwise be invisible.
+     */
+    /*
+     * WORDED AROUND THE LEXICON. The first draft said "crop tightly" and "a
+     * thin margin", and the template guard refused it: `tight` and `thin` are
+     * vocabulary words, so the template would have asserted a fit nobody chose
+     * AND the seed would have dropped both from the choosable set. Checked the
+     * whole sentence against all 236 lexicon words rather than fixing the two
+     * the test named.
+     */
+    + ' Scale the garment so it occupies the full width of the frame from edge '
+    + 'to edge, however small the real object is. Crop close: leave only a '
+    + 'small margin of background on any side.'
     + swatchClause
     + suffix;
 }

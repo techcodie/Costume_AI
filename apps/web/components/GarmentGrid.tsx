@@ -76,6 +76,33 @@ export interface GridItem {
   };
   /** Whether generating this garment would propose attributes first. */
   proposing?: boolean;
+  /**
+   * WHAT A CELL CAN ACTUALLY DRAW FROM THIS ENTRY.
+   *
+   * The label above is the designer's phrasing; these are the renderable
+   * units. Zero for a hedge or a non-garment, one for an ordinary garment or
+   * a disjunction, two for a collective.
+   */
+  atomic?: {
+    kind: 'single' | 'disjunction' | 'conjunction' | 'collective' | 'hedge' | 'not-clothing';
+    units: string[];
+    alternatives: string[];
+  };
+}
+
+/** One drawable thing: a unit, carrying the entry it came from. */
+interface Cell {
+  /** The item string a generate request would use. */
+  unit: string;
+  /** The designer's own phrasing, shown to a reader. */
+  label: string;
+  layer?: string;
+  render: GridItem['render'];
+  proposing?: boolean;
+  kind: string;
+  alternatives: string[];
+  /** Distinguishes the two cells of a collective. */
+  ordinal: number;
 }
 
 export function GarmentGrid({
@@ -107,8 +134,45 @@ export function GarmentGrid({
    * anything else would make the grid disagree with the table it is a view of.
    * Stable within a layer: `sort` is stable, so equal ranks keep record order.
    */
-  const ordered = useMemo(
-    () => [...items].sort((a, b) => layerRank(a.layer) - layerRank(b.layer)),
+  /*
+   * ── CELLS ARE UNITS, NOT ENTRIES ──
+   *
+   * 12.7% of entries are not one garment. A cell headed "purse or clutch"
+   * either draws two bags or draws an incoherent one, and either way the
+   * completeness guarantee — sixteen listed, sixteen cells, sixteen images —
+   * stops meaning what it says.
+   *
+   * So an entry contributes as many cells as it has renderable units: usually
+   * one, two for a collective, and NONE for a hedge or a non-garment. The
+   * entries with none are not hidden; they are listed separately below, because
+   * a garment silently missing from a wardrobe is the failure this whole
+   * feature exists to prevent.
+   */
+  const ordered = useMemo<Cell[]>(() => {
+    const out: Cell[] = [];
+    for (const g of [...items].sort((a, b) => layerRank(a.layer) - layerRank(b.layer))) {
+      // No `atomic` at all means an older response: treat the entry as one
+      // unit, which is exactly today's behaviour rather than a guess.
+      const units = g.atomic === undefined ? [g.item] : g.atomic.units;
+      for (const [i, unit] of units.entries()) {
+        out.push({
+          unit,
+          label: g.item,
+          layer: g.layer,
+          render: g.render,
+          proposing: g.proposing,
+          kind: g.atomic?.kind ?? 'single',
+          alternatives: g.atomic?.alternatives ?? [],
+          ordinal: i,
+        });
+      }
+    }
+    return out;
+  }, [items]);
+
+  /** Entries a grid cannot draw. Listed, never silently dropped. */
+  const undrawable = useMemo(
+    () => items.filter((g) => g.atomic !== undefined && g.atomic.units.length === 0),
     [items],
   );
 
@@ -126,7 +190,7 @@ export function GarmentGrid({
     );
   };
 
-  const filled = ordered.filter((g) => imageFor(g.item) !== null).length;
+  const filled = ordered.filter((g) => imageFor(g.unit) !== null).length;
   /*
    * THE PROPORTION ON THE HEADER, not a mark per cell.
    *
@@ -184,7 +248,7 @@ export function GarmentGrid({
 
       <ul className="grid__cells">
         {ordered.map((g) => {
-          const image = imageFor(g.item);
+          const image = imageFor(g.unit);
           /*
            * THE WORD PATH CARRIES THE MARK, HERE AND ON THE RECORD. The
            * degraded path is the marked one on both screens — one fact, one
@@ -194,10 +258,12 @@ export function GarmentGrid({
           const wordPath = g.render?.path === 'word';
           return (
             <li
-              key={g.item}
+              key={g.unit}
               className={`grid__cell${wordPath ? ' grid__cell--word' : ''}`}
               data-testid="grid-cell"
-              data-item={g.item}
+              data-item={g.unit}
+              data-label={g.label}
+              data-kind={g.kind}
               data-layer={g.layer ?? 'unspecified'}
               data-filled={image === null ? 'false' : 'true'}
               data-render-path={g.render?.path ?? 'unknown'}
@@ -214,16 +280,16 @@ export function GarmentGrid({
                   className="grid__empty"
                   data-testid="grid-generate"
                   disabled={busy !== null}
-                  onClick={() => onGenerate(g.item)}
+                  onClick={() => onGenerate(g.unit)}
                 >
                   <span className="grid__empty-mark" aria-hidden="true">+</span>
                   <span className="grid__empty-label">
-                    {busy === g.item ? 'Generating…' : 'generate'}
+                    {busy === g.unit ? 'Generating…' : 'generate'}
                   </span>
                   {/* THE PRICE, ON THE BUTTON. Unknown renders as unknown —
                       never as a number, and never absent. */}
                   <span className="grid__empty-price" data-testid="grid-price">
-                    {busy === g.item
+                    {busy === g.unit
                       ? ''
                       : (g.proposing === true ? quotes?.fresh : quotes?.decided) ?? 'cost unknown'}
                   </span>
@@ -233,14 +299,14 @@ export function GarmentGrid({
                   type="button"
                   className="grid__open"
                   data-testid="grid-open"
-                  onClick={() => onOpen(g.item)}
-                  title={`Open ${g.item} — prompt, record and provenance`}
+                  onClick={() => onOpen(g.label)}
+                  title={`Open ${g.label} — prompt, record and provenance`}
                 >
                   <img
                     className="grid__img"
                     data-testid="grid-img"
                     src={`/api/images/${image.id}`}
-                    alt={g.item}
+                    alt={g.unit}
                     loading="lazy"
                   />
                 </button>
@@ -259,10 +325,10 @@ export function GarmentGrid({
                 type="button"
                 className="grid__name"
                 data-testid="grid-name"
-                onClick={() => onOpen(g.item)}
-                title={`Open ${g.item} — prompt, record and provenance`}
+                onClick={() => onOpen(g.label)}
+                title={`Open ${g.label} — prompt, record and provenance`}
               >
-                {g.item}
+                {g.label}
               </button>
               <span className="grid__meta">
                 {g.layer !== undefined && g.layer !== 'unspecified' ? (
@@ -273,11 +339,56 @@ export function GarmentGrid({
                     named in words
                   </span>
                 ) : null}
+                {/*
+                  THE ENTRY'S SHAPE, WHERE IT IS NOT ONE GARMENT. A disjunction
+                  is drawn as its first alternative — a default, not a decision
+                  — so the cell says which alternatives exist rather than
+                  presenting the choice as settled.
+                */}
+                {g.kind === 'disjunction' ? (
+                  <span className="grid__shape" data-testid="grid-shape" data-shape="disjunction">
+                    or {g.alternatives.slice(1).join(', ')}
+                  </span>
+                ) : g.kind === 'collective' ? (
+                  <span className="grid__shape" data-testid="grid-shape" data-shape="collective">
+                    {g.ordinal + 1} of an outfit
+                  </span>
+                ) : null}
               </span>
             </li>
           );
         })}
       </ul>
+
+      {/*
+        ── WHAT COULD NOT BE DRAWN, LISTED RATHER THAN DROPPED ──
+
+        A hedge ("furnace manual or tools?") and a non-garment ("bedroom
+        blankets") have no unit, so they have no cell. Hiding them would make
+        the wardrobe look complete while the record holds entries nobody
+        resolved — and a garment silently missing is the failure this feature
+        exists to prevent. They are named, with why.
+      */}
+      {undrawable.length === 0 ? null : (
+        <div className="grid__undrawable" data-testid="grid-undrawable">
+          <p className="grid__undrawable-head">
+            {undrawable.length} entr{undrawable.length === 1 ? 'y' : 'ies'} in the record
+            {' '}cannot be drawn as a garment. Nothing has been dropped — they are here,
+            {' '}and they need a person.
+          </p>
+          <ul className="grid__undrawable-list">
+            {undrawable.map((g) => (
+              <li key={g.item} data-testid="grid-undrawable-item" data-kind={g.atomic?.kind}>
+                <b>{g.item}</b>
+                {' — '}
+                {g.atomic?.kind === 'hedge'
+                  ? 'the breakdown was not sure this is a garment'
+                  : 'the record holds this, and it is not something worn'}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

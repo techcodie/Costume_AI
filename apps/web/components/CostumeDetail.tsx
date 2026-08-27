@@ -445,6 +445,7 @@ export function CostumeDetail({
                 ...(g.chosen === undefined ? {} : { chosen: g.chosen }),
                 ...(g.specified === undefined ? {} : { specified: g.specified }),
                 ...(g.render === undefined ? {} : { render: g.render }),
+                ...(g.atomic === undefined ? {} : { atomic: g.atomic }),
               }))}
               // The server's rendered quote for this costume's plate. Nothing
               // in the browser computes a price — see GarmentImages' header.

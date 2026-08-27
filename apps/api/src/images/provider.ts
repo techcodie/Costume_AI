@@ -12,6 +12,14 @@
  * make one meter out of two, and a shared meter is harder to control than two
  * plain ones.
  *
+ * ── THERE IS A FAKE NOW, AND THE OLD REASONING WAS HALF RIGHT ──
+ *
+ * This used to say nothing falls back to a fake, "because a placeholder image
+ * is worse than none: it looks like an answer." That is true of a SCREEN and
+ * false of a TEST. A fake cannot validate pixels and does not try; it
+ * validates the plumbing, which is where the byte-identity guarantee lives.
+ * See `fake-image.ts`. It is unreachable under NODE_ENV=production.
+ *
  * ── AND IT RETURNS NULL RATHER THAN THROWING ON A REFUSAL ──
  *
  * A provider that declines to draw a garment is an ordinary outcome for
@@ -23,6 +31,7 @@
 import process from 'node:process';
 
 import { imageCostUsd, IMAGE_MODEL, IMAGE_QUALITY, IMAGE_SIZE } from './garment-image.js';
+import { fakeGarmentImage, fakeImagesInstalled, FakeImageRefused } from './fake-image.js';
 
 export interface GeneratedImage {
   bytes: Uint8Array;
@@ -35,9 +44,10 @@ export interface GeneratedImage {
 export class ImageProviderUnavailable extends Error {
   constructor() {
     super(
-      'No image provider key is configured. Set IMAGE_API_KEY (or OPENAI_API_KEY) — '
-      + 'nothing here falls back to a fake, because a placeholder image is worse '
-      + 'than none: it looks like an answer.',
+      'No image provider key is configured. Set IMAGE_API_KEY (or OPENAI_API_KEY). '
+      + 'For tests, IMAGE_PROVIDER=fake answers the same shape without spending — '
+      + 'it validates the plumbing, never the picture, and refuses to run under '
+      + 'NODE_ENV=production.',
     );
     this.name = 'ImageProviderUnavailable';
   }
@@ -82,6 +92,18 @@ export async function editGarmentImage(
   prompt: string,
   reference: { bytes: Uint8Array; filename: string; contentType: string },
 ): Promise<GeneratedImage | null> {
+  /*
+   * The swatch path gets a fake too, and it is a DIFFERENT image from the word
+   * path's — the prompt carries the swatch clause, so the digest differs. A
+   * fake that answered both paths identically would make the render-path
+   * plumbing untestable.
+   */
+  if (fakeImagesInstalled()) {
+    if (reference.bytes.length === 0) {
+      throw new FakeImageRefused('an edit was asked for with no reference image');
+    }
+    return fakeGarmentImage(prompt);
+  }
   const form = new FormData();
   form.append('model', IMAGE_MODEL);
   form.append('prompt', prompt);
@@ -120,6 +142,15 @@ export async function editGarmentImage(
 }
 
 export async function generateGarmentImage(prompt: string): Promise<GeneratedImage | null> {
+  /*
+   * THE FAKE, WHEN IT IS INSTALLED. Never under production — see
+   * `fakeImagesInstalled`. It exists to demonstrate the plumbing end to end:
+   * a regeneration writes a new key, orphans the old object, and leaves every
+   * other cell byte-identical. That claim is the reason this architecture was
+   * chosen over masked editing, and it was previously asserted as a mechanism
+   * rather than run.
+   */
+  if (fakeImagesInstalled()) return fakeGarmentImage(prompt);
   const response = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey()}` },

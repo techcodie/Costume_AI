@@ -125,10 +125,23 @@ describe('the one model, exercised through the function the product calls', () =
       estimateProposalUsd(1) / image.usd,
       'the proposal is no longer negligible — the quote should show it',
     ).toBeLessThan(0.01);
+    /*
+     * ── ASSERTED ON THE NUMBERS, NOT ON THE STRINGS ──
+     *
+     * This compared the two rendered strings and required them to be equal.
+     * That held at the old token base and stopped holding when the scale
+     * clause moved it — not because the proposal became significant, but
+     * because the total landed on the other side of a rounding boundary. A
+     * string comparison was asserting where the boundary happens to fall.
+     *
+     * The real claim is that the proposal is below the displayed precision, so
+     * that is what is checked: under half of the last displayed digit.
+     */
+    const withProposal = estimateProposalUsd(1);
     expect(
-      quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 1, rendersFromSwatch: false }),
-      'at four decimal places the two are the same string, and that is honest',
-    ).toBe(quoteFor({ scope: 'garment', garmentCount: 1, hasAttributeBlock: true, proposing: 0, rendersFromSwatch: false }));
+      withProposal,
+      'the proposal is no longer below four decimal places — the quote should show it',
+    ).toBeLessThan(0.00005);
   });
 
   it('rests on the same arithmetic as the exact price function', () => {

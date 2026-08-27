@@ -55,7 +55,7 @@ import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
 import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
 import {
-  aggregationKey, defaultProviderName, getProvider, ProviderUnavailableError,
+  aggregationKey, atomicEntry, defaultProviderName, getProvider, ProviderUnavailableError,
 } from '@costume/llm';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
@@ -2841,6 +2841,29 @@ export function registerScripts(
             choiceReason: choice?.reason ?? null,
             /** Repairs the proposal needed. Null when nothing was proposed. */
             choiceRepairs: choice?.repairs ?? null,
+            /**
+             * ── WHAT A GRID CAN ACTUALLY DRAW FROM THIS ENTRY ──
+             *
+             * The label is the designer's phrasing and is never rewritten. The
+             * UNITS are what a cell counts, and there are 0, 1 or 2 of them:
+             * "purse or clutch" is one bag whose identity is undecided,
+             * "sweat clothes" is an outfit, and "furnace manual or tools?" is
+             * a question nobody can draw.
+             *
+             * Derived here rather than filtered at display, because a display
+             * filter leaves the bad rows in the store and the next surface
+             * renders them again — which is how the plate found this and four
+             * tables did not.
+             */
+            atomic: (() => {
+              const a = atomicEntry(g.item, {
+                // The extraction's OWN label outranks anything inferred.
+                categoryLabelled: choice?.state === 'not_applicable',
+              });
+              return {
+                kind: a.kind, units: a.units, alternatives: a.alternatives,
+              };
+            })(),
             /**
              * ── HOW THIS GARMENT'S COLOUR WOULD REACH THE MODEL ──
              *
