@@ -28,6 +28,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { GarmentGrid } from './GarmentGrid';
+
 export interface GarmentImage {
   id: string;
   costumeKey: string;
@@ -294,7 +296,7 @@ export function GarmentImageCard({
 }
 
 export function GarmentImagePanel({
-  scriptId, costumeKey, items, initial, costumeQuote,
+  scriptId, costumeKey, items, initial, costumeQuote, fillQuote = null, remaining = null,
 }: {
   scriptId: string;
   costumeKey: string;
@@ -311,7 +313,17 @@ export function GarmentImagePanel({
     /** From the script. A garment with these gets a block whether or not it
         has a chosen value — see `hasBlock` below. */
     specified?: { word: string }[];
+    /**
+     * How this garment's colour will reach the model. Decided by the server —
+     * the hex resolution is server-side, and a client recomputing it would be
+     * a second copy of the decision.
+     */
+    render?: { path: 'swatch' | 'word'; hex: string | null; colourWord: string | null };
   }[];
+  /** Summed per garment on the server, using each garment's own path. */
+  fillQuote?: string | null;
+  /** What is left under this costume's ceiling. */
+  remaining?: string | null;
   initial: GarmentImage[];
 }): React.ReactElement {
   const [images, setImages] = useState<GarmentImage[]>(initial);
@@ -329,6 +341,8 @@ export function GarmentImagePanel({
   const [prompts, setPrompts] = useState<Record<string, string>>({});
   /** The server's cost fit. Null until read, and null renders UNKNOWN. */
   const [quotes, setQuotes] = useState<Quotes | null>(null);
+  /** Which garment's detail is open. Null is the grid alone. */
+  const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -604,35 +618,77 @@ export function GarmentImagePanel({
         )}
       </div>
 
-      <ul className="garment__list">
-        {items.map((entry) => {
-          // Garment-scope only: a costume plate is not an image OF this item.
-          const existing = garmentImages.find((i) => i.item === entry.item) ?? null;
-          return (
-            <li key={entry.item} className="garment__row" data-testid="garment-row">
+      {/*
+        ── THE GRID IS THE LIST ──
+
+        Composed here rather than drawn by the model: one cell per garment,
+        each its own image from its own prompt and swatch. Completeness is
+        structural — the count IS the array length — and regenerating one cell
+        cannot touch the others, which is the thing masked editing cannot do
+        and the reason this exists.
+
+        It replaces the GALLERY, not the detail. A cell is too small for the
+        prompt editor, the record and the provenance, so clicking one opens
+        that garment below.
+      */}
+      <GarmentGrid
+        items={items.map((entry) => ({
+          item: entry.item, layer: entry.layer, render: entry.render,
+        }))}
+        images={garmentImages}
+        busy={busy}
+        fillQuote={fillQuote}
+        remaining={remaining}
+        onGenerate={(item) => { void generate(item); }}
+        onOpen={(item) => {
+          setOpen(item);
+          void loadPrompt(item);
+        }}
+      />
+
+      {/*
+        ── THE DETAIL, FOR ONE GARMENT ──
+
+        Everything a cell has no room for: the prompt editor, the caption, the
+        provenance and the render path. Opened from a cell, and only one at a
+        time — a page of sixteen open editors is the gallery again.
+      */}
+      {open === null ? null : (() => {
+        const entry = items.find((i) => i.item === open);
+        if (entry === undefined) return null;
+        return (
+          <div className="garment__detail" data-testid="garment-detail">
+            <div className="garment__detail-head">
               <div className="garment__name">
                 {entry.item}
                 {entry.layer !== undefined && entry.layer !== 'unspecified' ? (
                   <span className="history__ref"> · {entry.layer}</span>
                 ) : null}
               </div>
-              <GarmentImageCard
-                image={existing}
-                item={entry.item}
-                proposal={{
-                  // Only THIS garment is proposed for on a per-garment request.
-                  proposing: entry.chosen === null || entry.chosen === undefined ? 1 : 0,
-                }}
-                busy={busy === entry.item}
-                generatedPrompt={prompts[entry.item] ?? ''}
-                quotes={quotes}
-                onOpenEditor={() => { void loadPrompt(entry.item); }}
-                onGenerate={(prompt) => { void generate(entry.item, prompt); }}
-              />
-            </li>
-          );
-        })}
-      </ul>
+              <button
+                type="button" className="scene-card__action"
+                data-testid="garment-detail-close"
+                onClick={() => setOpen(null)}
+              >
+                close
+              </button>
+            </div>
+            <GarmentImageCard
+              image={garmentImages.find((i) => i.item === entry.item) ?? null}
+              item={entry.item}
+              proposal={{
+                // Only THIS garment is proposed for on a per-garment request.
+                proposing: entry.chosen === null || entry.chosen === undefined ? 1 : 0,
+              }}
+              busy={busy === entry.item}
+              generatedPrompt={prompts[entry.item] ?? ''}
+              quotes={quotes}
+              onOpenEditor={() => { void loadPrompt(entry.item); }}
+              onGenerate={(prompt) => { void generate(entry.item, prompt); }}
+            />
+          </div>
+        );
+      })()}
     </section>
   );
 }

@@ -2248,3 +2248,149 @@ html, body {
   font-style: italic;
   color: var(--ink-tertiary);
 }
+
+/* ── THE COMPOSED GRID ──
+
+   One cell per garment, ordered by the layer enum. Composed here rather than
+   drawn by the model, so completeness is the array's length rather than a
+   caption somebody counts against.
+
+   THE CELL FLOOR IS SET BY THE HARDEST ITEM, NOT THE TYPICAL ONE. A 230px cell
+   holding a flat-lay coat is legible; the same cell holding a watch or a pair
+   of earrings is not — and `watch` is the MOST COMMON accessory in the corpus
+   at 71 occurrences, so that is the ordinary case rather than an edge one.
+   `minmax` with a real floor, not a fixed column count. */
+
+.grid { margin-top: var(--space-xl); }
+.grid__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--space-md);
+}
+.grid__count, .grid__cost {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+.grid__count b { color: var(--ink); }
+
+.grid__cells {
+  display: grid;
+  /*
+    ── THE FLOOR IS MEASURED, AND `auto-fill` AT 200px FAILED TWICE ──
+
+    Measured with real generated images (scripts/cell-legibility.mts):
+
+      viewport  columns  cell px
+      1280      4        217
+      1366      4        239
+      1440      5        203   <- A WIDER WINDOW GAVE SMALLER CELLS
+
+    The second is a defect, not a trade-off: widening the window fitted a
+    fifth column and shrank every cell. `auto-fit`/`auto-fill` does that
+    whenever the content width crosses a multiple of the floor.
+
+    So the floor is raised to 240px, which holds the column count at 1440 and
+    keeps the subject above 230px for the items that fill their frame — the
+    watch measured 95.3% of frame and is the COMMONEST accessory in the data
+    at 71 occurrences.
+
+    KNOWN AND NOT SOLVED HERE: an item that does not fill its frame is not
+    fixed by a bigger cell. Pearl stud earrings measured 35.2%, so they read
+    at ~85px in a 240px cell. That is a property of the IMAGE, not the grid,
+    and sizing every cell around it would make a 16-garment costume eight rows
+    tall to serve 4 garments in 1045. See docs/composed-grid.md.
+  */
+  /*
+    FIXED COLUMNS, because `auto-fill` CANNOT be monotonic. Adding a column
+    always shrinks every cell at the crossover — measured at a 240px floor,
+    1440 gave 240px cells against 1280's 271px. Choosing a different floor only
+    moves the crossover; it does not remove it.
+
+    Three columns across every laptop width, so widening always grows the cell:
+    1280 -> 294px, 1366 -> 322px, 1440 -> 342px. A fourth column only appears
+    where it still clears the floor comfortably.
+  */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-lg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* Narrow: two, then one. Both keep the cell well above the 240px floor. */
+@media (max-width: 1100px) { .grid__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .grid__cells { grid-template-columns: 1fr; } }
+/* Wide: a fourth column, at the width where four still beat the floor. */
+@media (min-width: 1700px) { .grid__cells { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.grid__cell { display: flex; flex-direction: column; gap: var(--space-xs); }
+.grid__open, .grid__empty {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--inset);
+  cursor: pointer;
+  overflow: hidden;
+}
+.grid__open:hover { border-color: var(--accent); }
+.grid__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* AN EMPTY CELL IS A STATE. A plate cannot show what it is missing; this can. */
+.grid__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  border-style: dashed;
+  color: var(--ink-tertiary);
+}
+.grid__empty:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.grid__empty-mark { font-size: 20px; line-height: 1; }
+.grid__empty-label { font-family: var(--font-mono); font-size: var(--size-micro); }
+
+.grid__name {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink);
+  line-height: 1.3;
+}
+.grid__name:hover { color: var(--accent); }
+.grid__meta {
+  display: flex;
+  gap: var(--space-sm);
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+/* THE WORD PATH CARRIES THE MARK, on the record AND here — one fact, one
+   meaning. Quiet rather than a badge: at 89% a badge is noise, so the
+   proportion goes on the header instead. */
+.grid__word-path { opacity: 0.6; font-style: italic; }
+
+.garment__detail {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--rule);
+}
+.garment__detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}

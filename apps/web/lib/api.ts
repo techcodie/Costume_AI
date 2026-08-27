@@ -275,7 +275,15 @@ export interface CostumeView {
    * the browser had built one, so the exact cost model stopped a layer short of
    * the screen. Nothing here computes a price.
    */
-  quotes?: { costume: string; proposing: number };
+  quotes?: {
+    costume: string;
+    proposing: number;
+    /** Summed per garment on the server, each with its own render path. */
+    fillAll?: string;
+    /** Spent on this costume's images, and its ceiling. */
+    spentUsd?: number;
+    ceilingUsd?: number;
+  };
   /** Enough to label a split control without a second request. */
   scenes: { key: string; displayNumber: string | null; slug: string }[];
   /**

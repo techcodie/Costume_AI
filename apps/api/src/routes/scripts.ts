@@ -46,7 +46,7 @@ import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
 import {
   conflictsWithPalette, defaultPaletteFrom, paletteFor, PaletteRejected, writePalette,
 } from '../images/palette.js';
-import { IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL } from '../images/estimate.js';
+import { IMAGE_PRICE, PROPOSAL_COST_FIT, estimateImageUsd, quoteFor, TOKEN_MODEL } from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
@@ -2616,6 +2616,17 @@ export function registerScripts(
      * hundred garments would otherwise be six hundred lookups of a table with
      * nine rows in it.
      */
+    /*
+     * Spent per costume, so the grid can show what is LEFT before somebody
+     * starts rather than only when the ceiling refuses. One query for the
+     * response; a per-costume lookup would be one round trip per row.
+     */
+    const spendRows = await tx<{ costume_key: string; spent: string }[]>`
+      select costume_key, coalesce(sum(cost_usd), 0)::text as spent
+      from costume_images where script_id = ${scriptId}::uuid
+      group by costume_key`;
+    const spentByCostume = new Map(spendRows.map((r) => [r.costume_key, Number(r.spent)]));
+
     const costumePalette = await paletteFor(tx, { projectId: script.project_id });
     const paletteHex = (word: string): string | null =>
       costumePalette?.colours.find(
@@ -2686,6 +2697,43 @@ export function registerScripts(
               // is sent and none is charged for. See pathForPlate().
               rendersFromSwatch: false,
             }),
+            /*
+             * ── WHAT FILLING THE WHOLE GRID WOULD COST ──
+             *
+             * Summed HERE, per garment, using each garment's OWN path — not an
+             * average times a count. Half of them may render from a swatch at
+             * nearly double the price, and an average would be a figure that is
+             * right about nobody.
+             *
+             * Sixteen clicks feel like sixteen small decisions precisely
+             * because nobody sums them. This is the sum, so the decision is
+             * made with the total visible rather than at the boundary where a
+             * ceiling refuses.
+             *
+             * The per-cell quote at click time is still the one that governs a
+             * spend. This is orientation, not the price of anything.
+             */
+            fillAll: (() => {
+              const usd = gs.reduce((total, g) => {
+                const choice = choiceFor(c.id, g.item);
+                const d = pathForGarment({
+                  chosen: choice?.chosen ?? [],
+                  specified: specifiedAttributes(g.item),
+                  storedHex: paletteHex,
+                });
+                return total + estimateImageUsd({
+                  scope: 'garment',
+                  garmentCount: 1,
+                  hasAttributeBlock: specifiedAttributes(g.item).length > 0
+                    || (choice?.chosen ?? []).length > 0,
+                  rendersFromSwatch: d.path === 'swatch',
+                }).usd;
+              }, 0);
+              return `$${usd.toFixed(4)}`;
+            })(),
+            /** Spent on THIS costume's images so far, against its ceiling. */
+            spentUsd: Number(spentByCostume.get(c.id) ?? 0),
+            ceilingUsd: COSTUME_IMAGE_CEILING_USD,
             /** How many of this costume's garments generating would propose for. */
             proposing,
           };

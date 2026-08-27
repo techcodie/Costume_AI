@@ -444,10 +444,24 @@ export function CostumeDetail({
                 ...(g.layer === undefined ? {} : { layer: g.layer }),
                 ...(g.chosen === undefined ? {} : { chosen: g.chosen }),
                 ...(g.specified === undefined ? {} : { specified: g.specified }),
+                ...(g.render === undefined ? {} : { render: g.render }),
               }))}
               // The server's rendered quote for this costume's plate. Nothing
               // in the browser computes a price — see GarmentImages' header.
               costumeQuote={costume.quotes?.costume ?? null}
+              /*
+                BOTH HALVES OF THE COMPARISON, both from the server. `fillAll`
+                is summed per garment using each one's own path, because half
+                may render from a swatch at nearly double the price and an
+                average would be a figure that is right about nobody.
+              */
+              fillQuote={costume.quotes?.fillAll ?? null}
+              remaining={costume.quotes?.ceilingUsd === undefined
+                ? null
+                : `$${Math.max(
+                  0,
+                  costume.quotes.ceilingUsd - (costume.quotes.spentUsd ?? 0),
+                ).toFixed(2)}`}
               initial={(images ?? []).filter((i) => i.costumeKey === costume.id)}
             />
           ) : null}

@@ -1,6 +1,7 @@
 # Per-garment generation and the composed grid
 
-**Status: SPEC. Not built.** Written for review; build follows approval.
+**Status: BUILT.** The four open questions were answered and are folded in below,
+marked ANSWERED. Measurements in §6 and §8 come from real generated images.
 
 ---
 
@@ -189,22 +190,97 @@ it for exactly the reason it was built.
 
 ---
 
-## 8 · Open questions for review
+## 8 · The four questions, answered
 
-1. **Does the grid replace the per-garment image view, or sit beside it?** I lean
-   replace: the current view shows one garment at a time and the grid is that
-   view with its siblings visible. Two surfaces rendering the same
-   `costume_images` rows is the duplication §2 warns about.
-2. **Layout on a narrow screen.** The book taught this — two Letter pages at
-   1280 was 9.35px type. A 16-cell grid at 1280 is ~4 columns of ~230px. That
-   is probably fine for a garment on a plain ground, but it should be measured
-   before it is asserted, the same way the book's was.
-3. **Should a cell show its render path?** It already does on the garment view.
-   Sixteen "named in words" markers on one screen may be noise where one is
-   information. Possible answer: mark only the exceptions, and put the count in
-   the grid header — "4 of 16 rendered from a colour".
-4. **Regeneration and cost ceilings.** `COSTUME_IMAGE_CEILING_USD` currently
-   guards a costume. A grid makes it much easier to spend that without noticing,
-   because sixteen clicks feel like sixteen small decisions. The ceiling
-   probably needs to be per-costume-per-day or to surface remaining budget in
-   the grid header rather than only refusing at the boundary.
+### Q1 — Replace the GALLERY, not the DETAIL · ANSWERED
+
+The grid replaces the per-garment gallery. It does **not** replace the detail: a
+cell is too small for the prompt editor, the record summary and the provenance,
+and none of those may disappear. Clicking a cell opens that garment's detail
+below the grid, one at a time.
+
+Grid is the list; the existing card is the detail. That is not two surfaces
+showing the same thing — it is a list and an item.
+
+### Q2 — The floor is measured, and `auto-fill` could not meet it · ANSWERED
+
+Measured with **real generated images**, subject extent as a fraction of frame:
+
+| item | subject % of frame | n in corpus |
+|---|---|---|
+| watch | 95.3% | 71 — the commonest accessory |
+| emerald coat | 94.5% | — |
+| pearl stud earrings | **35.2%** | 4 |
+
+Two findings, and the second was invisible without measuring:
+
+1. **A `minmax(200px, …)` grid gave *smaller* cells at a wider window** — 1280
+   produced 4 columns of 217px, 1440 produced 5 of 203px. Raising the floor only
+   moved the crossover (271px → 240px). **Adding a column always shrinks every
+   cell at the point it is added**, so no `auto-fill` floor is monotonic. Fixed
+   columns are, and that is what shipped:
+
+   ```
+   1280 -> 271px (3 col)   1366 -> 299px (3 col)   1440 -> 324px (3 col)
+   ```
+
+2. **A bigger cell does not fix an item that does not fill its frame.** The
+   earrings render at ~103px of subject in a 271px cell. Sizing every cell for
+   that case would make a 16-garment costume eight rows tall to serve 4 garments
+   in 1045.
+
+   **Not solved here, and recorded rather than hidden.** The fix is to crop the
+   stored image to its subject — the measurement in
+   `scripts/cell-legibility.mts` already finds the bounding box, so the work is
+   applying it at write time. That is a change to what is STORED and belongs in
+   its own turn.
+
+### Q3 — The word path carries the mark, on both screens · ANSWERED
+
+The first proposal here was to mark whichever path is rarer — swatch cells in
+the grid, word cells on the record. That was wrong twice:
+
+- It depends on the current ratio. At 10.9% reach the swatch path is the
+  exception; as designers assign colours it becomes the majority, and the
+  scheme would read backwards.
+- Worse, the same product would mark **opposite things on two screens**, so
+  somebody moving between them misreads it.
+
+So the degraded path carries the mark everywhere. Quiet in the grid rather than
+a badge — at ~89% word-path a badge is noise — and the header carries the
+proportion: `4 of 16 from a chosen colour`, which reads correctly at 10%, 50%
+and 90%.
+
+### Q4 — Both halves of the cost, in the header · ANSWERED
+
+`16 garments · 4 generated · ~$X to fill the rest · $Y remaining`.
+
+`fillAll` is summed **per garment on the server**, using each garment's own
+render path — not an average times a count, because half may render from a
+swatch at nearly double the price and an average is a figure that is right
+about nobody. The per-cell quote at click time still governs any spend; the
+header is orientation.
+
+The hard ceiling stays where it is and there is **no per-day limit**: a second
+gate with its own edge cases is worse than making the first one visible.
+
+---
+
+## 9 · What is asserted, and what is not
+
+**Asserted** (`apps/api/test/one-cell-does-not-touch-the-others.test.ts`):
+storage keys are unique per write, so no generation can address an object
+another garment uses. Byte-identity holds structurally rather than by anybody
+remembering it. A consequence worth stating: a regeneration **orphans** the
+previous object rather than replacing it, which is the correct trade and is why
+the re-parse response counts orphaned images.
+
+**Asserted** (`apps/web/tests/composed-grid.spec.ts`): one cell per garment and
+nothing else, layer ordering, empty cells as a state, the measured cell floor
+with monotonic widening, both cost halves, and the word-path mark.
+
+**NOT asserted**: an end-to-end regeneration through a real provider. There is
+deliberately no fake image provider — "a placeholder image is worse than none:
+it looks like an answer" — so a genuine round trip costs money and does not
+belong in a suite that runs on every commit. The mechanism is asserted; the
+round trip is not.

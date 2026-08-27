@@ -216,6 +216,17 @@ test.describe('the costume record summary', () => {
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
 
+      /*
+       * THE EDITOR MOVED INTO THE DETAIL. The gallery is a grid now, and a
+       * cell is too small for the prompt editor, the record and the
+       * provenance — so a cell OPENS the garment rather than carrying all of
+       * it. With no image yet, the way in is the cell's generate control's
+       * sibling: open the detail explicitly.
+       */
+      const cell = page.locator('[data-testid="grid-cell"]').first();
+      await expect(cell, 'the grid must render a cell for the seeded garment').toBeVisible();
+      await page.getByTestId('grid-name').first().click();
+
       const editor = page.getByTestId('prompt-editor');
       await expect(editor).toBeVisible();
       await editor.locator('summary').click();
@@ -308,10 +319,11 @@ test.describe('the costume record summary', () => {
       ).toHaveText(/~\$0\.\d+–\$0\.\d+/);
 
       /*
-       * The per-garment list is unchanged beside it: the whole-costume action
-       * is a different request, not a replacement for them.
+       * The per-garment GRID sits beside it: the whole-costume plate is a
+       * different request, not a replacement for the cells. One cell per
+       * garment, which is the completeness claim — the count IS the array.
        */
-      await expect(page.getByTestId('garment-row')).toHaveCount(ITEMS.length);
+      await expect(page.getByTestId('grid-cell')).toHaveCount(ITEMS.length);
     });
 
   test('the plate renders the numbered list it was ASKED for, beside it',
