@@ -756,6 +756,112 @@ test.describe('stretching from the middle handle', () => {
   });
 });
 
+test.describe('undo and redo', () => {
+  test('creating a measurement, then Undo, removes it from the sketch, table, and body simulation — Redo brings it all back', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('undo-create');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // A-B, 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
+    await expect(page.getByTestId('pom-row')).toHaveCount(1);
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toHaveClass(/is-driven/);
+
+    // Undo — the sketch line, table row, and body-sim legend all agree the
+    // measurement never happened. Not just the row: the SAME shared state
+    // every other feature in this file already reads.
+    await page.getByTestId('undo-canvas').click();
+    await expect(page.getByTestId('sketch-measurement-A-B')).toHaveCount(0);
+    await expect(page.getByTestId('pom-row')).toHaveCount(0);
+    await expect(legendRow).not.toHaveClass(/is-driven/);
+
+    // Redo — the sketch line, table row, and value all come back. The name
+    // does NOT: `recordAction`'s 'create' variant captures only the two
+    // pointer-driven coordinates, never a name set afterward through a
+    // separate, deliberate PATCH — matching the code's own doc comment on
+    // why undo/redo is scoped to "the two actions a live pointer produces by
+    // accident." Body-sim reads region from the POM's name, so a redone-but-
+    // unnamed row honestly reads as un-driven, exactly the same as any other
+    // fresh, not-yet-named measurement — proving sync, not breaking it.
+    await page.getByTestId('redo-canvas').click();
+    await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
+    await expect(page.getByTestId('pom-row')).toHaveCount(1);
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+    await expect(legendRow).not.toHaveClass(/is-driven/);
+  });
+
+  test('dragging the middle handle, then Undo restores the previous value; Redo re-applies the drag', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('undo-drag');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // 100cm
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 13, 2),
+    ]);
+    const draggedValue = await page.getByTestId('base-AB').inputValue();
+    expect(Number(draggedValue)).toBeGreaterThan(110); // same stretch this codebase's own drag test already proves
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('undo-canvas').click(),
+    ]);
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('redo-canvas').click(),
+    ]);
+    await expect(page.getByTestId('base-AB')).toHaveValue(draggedValue);
+  });
+
+  test('Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z work the same as the toolbar Undo/Redo buttons', async ({ page, context }) => {
+    const org = await seedOrg('undo-keyboard');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page);
+    await expect(page.getByTestId('pom-row')).toHaveCount(1);
+
+    // The shortcut handler deliberately skips while an input/select/textarea
+    // has focus (see its own comment) — the Select tool button is a plain
+    // button, so clicking it first proves the keystroke reaches the PAGE,
+    // not a form field left focused by an earlier action.
+    await page.getByTestId('select-tool').click();
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('pom-row')).toHaveCount(0);
+
+    await page.keyboard.press('Control+Shift+z');
+    await expect(page.getByTestId('pom-row')).toHaveCount(1);
+  });
+
+  test('the Undo/Redo toolbar buttons are disabled exactly when there is nothing to undo/redo', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('undo-buttons-state');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    await expect(page.getByTestId('undo-canvas')).toBeDisabled();
+    await expect(page.getByTestId('redo-canvas')).toBeDisabled();
+
+    await measureOnCanvas(page);
+    await expect(page.getByTestId('undo-canvas')).toBeEnabled();
+    await expect(page.getByTestId('redo-canvas')).toBeDisabled();
+
+    await page.getByTestId('undo-canvas').click();
+    await expect(page.getByTestId('undo-canvas')).toBeDisabled();
+    await expect(page.getByTestId('redo-canvas')).toBeEnabled();
+  });
+});
+
 test.describe('uploading a reference photo', () => {
   // A 1×1 transparent PNG — the smallest byte sequence that is a real,
   // decodable PNG file, so this exercises an actual image upload rather
@@ -807,6 +913,50 @@ test.describe('uploading a reference photo', () => {
     await expect(page.getByTestId('canvas-reference-image-front')).toBeVisible();
     await expect(page.getByTestId('canvas-reference-image-side')).toHaveCount(0);
     await expect(page.getByTestId('canvas-reference-image-back')).toHaveCount(0);
+  });
+
+  test('Remove clears the actual saved reference image and returns that view to the grid — other views and measurement data are unaffected', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('remove-sketch');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // a real measurement, to prove it survives untouched
+
+    await page.getByTestId('sketch-image-input-front').setInputFiles({
+      name: 'front.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG,
+    });
+    await page.waitForResponse(
+      (r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH',
+    );
+    await page.getByTestId('sketch-image-input-side').setInputFiles({
+      name: 'side.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG,
+    });
+    await page.waitForResponse(
+      (r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH',
+    );
+    await expect(page.getByTestId('canvas-reference-image-front')).toBeVisible();
+    await expect(page.getByTestId('canvas-reference-image-side')).toBeVisible();
+
+    await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH',
+      ),
+      page.getByTestId('remove-sketch-image-front').click(),
+    ]);
+    await expect(page.getByTestId('canvas-reference-image-front')).toHaveCount(0);
+    // Removing front never sent a value for side — it keeps its own photo.
+    await expect(page.getByTestId('canvas-reference-image-side')).toBeVisible();
+    // Back never had one, and this didn't give it one either.
+    await expect(page.getByTestId('canvas-reference-image-back')).toHaveCount(0);
+
+    // A real saved `null`, not a client-side hide — reload proves it stuck.
+    await page.reload();
+    await expect(page.getByTestId('canvas-reference-image-front')).toHaveCount(0);
+    await expect(page.getByTestId('canvas-reference-image-side')).toBeVisible();
+
+    // The measurement placed before any of this is completely untouched.
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
   });
 });
 

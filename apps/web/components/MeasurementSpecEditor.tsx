@@ -210,6 +210,14 @@ function downloadBlob(filename: string, content: string, mime: string): void {
 
 type CanvasLayout = 'single' | 'split' | 'triple';
 
+interface PomCoords { startX: number; startY: number; endX: number; endY: number }
+
+/** One reversible canvas action. See the undo/redo state's own doc comment
+ * (by `recordAction`) for why this covers create/move and not delete. */
+type CanvasAction =
+  | { kind: 'create'; view: SketchView; startX: number; startY: number; endX: number; endY: number; pomId: string }
+  | { kind: 'move'; pomId: string; from: PomCoords; to: PomCoords };
+
 /**
  * A collapsible chrome shared by the three main workspace blocks
  * (Measurement Canvas / Measurement Table / Body Simulation) — purely a UI
@@ -563,6 +571,33 @@ export function MeasurementSpecEditor({
   }, []);
 
   /**
+   * ── UNDO/REDO: SCOPED TO WHAT CAN BE REVERSED LOSSLESSLY ──
+   *
+   * Covers placing a measurement and dragging its points — the two actions
+   * a live pointer produces by accident. Deliberately does NOT cover
+   * deleting one: undoing a delete would mean resurrecting a POM with its
+   * exact old id and label, but labels are re-sequenced server-side across
+   * all three views on every delete (see `removePom`'s own comment) — there
+   * is no "old label" left to restore once that has run. Delete stays a
+   * direct, immediate action via its own button, the same as it always was.
+   *
+   * A flat stack, not per-view: measurements already cross views (the
+   * marker-label sequence is shared), so the undo history does too — undo
+   * always reverses the single most recent action, wherever it happened.
+   * `recordAction` clears `future` the same way every real undo/redo
+   * implementation does — a new action after an undo makes "redo" back to
+   * the undone state meaningless, so that path is discarded, not kept
+   * around to surprise a later redo click.
+   */
+  const [past, setPast] = useState<CanvasAction[]>([]);
+  const [future, setFuture] = useState<CanvasAction[]>([]);
+
+  const recordAction = useCallback((action: CanvasAction) => {
+    setPast((p) => [...p, action]);
+    setFuture([]);
+  }, []);
+
+  /**
    * Deleting closes the marker-label gap: the API re-sequences every
    * surviving sketch measurement ACROSS ALL THREE VIEWS ("A-B, C-D, E-F"
    * never shows a hole where a deleted "C-D" used to be, no matter which
@@ -579,6 +614,20 @@ export function MeasurementSpecEditor({
     setSpec(refreshed);
     setSelectedPomId((current) => (current === pomId ? null : current));
   }, [spec.id]);
+
+  /** The bare POST — pulled out of the two-click handler so undo/redo can
+   * create a measurement from known coordinates without going through the
+   * "click once, wait for a second click" state machine, which only makes
+   * sense for a live pointer. */
+  const createPom = useCallback((
+    view: SketchView, startX: number, startY: number, endX: number, endY: number,
+  ): Promise<SpecificationPom> => json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms`, {
+    method: 'POST',
+    body: JSON.stringify({ view, startX, startY, endX, endY }),
+  }).then((created) => {
+    setSpec((current) => ({ ...current, poms: [...current.poms, created] }));
+    return created;
+  }), [spec.id]);
 
   /**
    * The two-click state machine, spanning three panels. A first click on ANY
@@ -597,11 +646,10 @@ export function MeasurementSpecEditor({
     const start = pendingStart;
     setPendingStart(null);
     setCreateError(null);
-    json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms`, {
-      method: 'POST',
-      body: JSON.stringify({ view, startX: start.x, startY: start.y, endX: x, endY: y }),
-    }).then((created) => {
-      setSpec((current) => ({ ...current, poms: [...current.poms, created] }));
+    createPom(view, start.x, start.y, x, y).then((created) => {
+      recordAction({
+        kind: 'create', view, startX: start.x, startY: start.y, endX: x, endY: y, pomId: created.id,
+      });
       setSelectedPomId(created.id);
       setArmed(false);
       flashAdded();
@@ -609,20 +657,108 @@ export function MeasurementSpecEditor({
       setCreateError(cause instanceof Error ? cause.message : String(cause));
       setArmed(false);
     });
-  }, [pendingStart, spec.id, flashAdded]);
+  }, [pendingStart, createPom, flashAdded, recordAction]);
 
   /**
    * The canvas already resolved WHICH interaction happened — moving one
    * endpoint, or stretching both symmetrically from the middle handle — into
-   * a plain new coordinate set, so this only has to forward it.
+   * a plain new coordinate set, so this only has to forward it. A pure
+   * "apply these coordinates" primitive, deliberately without any history
+   * recording of its own — undo/redo call this directly to REPLAY a move,
+   * and recording THAT would corrupt the history instead of restoring it.
+   * The live-drag path records separately, in `recordAndMove` below.
    */
-  const handleMovePoints = useCallback((
-    pomId: string, coords: { startX: number; startY: number; endX: number; endY: number },
-  ) => {
+  const handleMovePoints = useCallback((pomId: string, coords: PomCoords) => {
     json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms/${pomId}`, {
       method: 'PATCH', body: JSON.stringify(coords),
     }).then(replacePom).catch(() => { /* surfaced via the row's own save state on next edit */ });
   }, [spec.id, replacePom]);
+
+  /**
+   * The drag handler actually wired to the canvas: captures the point's
+   * PRE-drag coordinates from the current spec (the only place they still
+   * exist once the drag itself has already moved the on-screen line),
+   * records that as an undoable action, and then applies the move via the
+   * same primitive undo/redo use to replay it.
+   */
+  const recordAndMove = useCallback((pomId: string, coords: PomCoords) => {
+    const previous = spec.poms.find((p) => p.id === pomId);
+    if (previous !== undefined) {
+      recordAction({
+        kind: 'move',
+        pomId,
+        from: {
+          startX: previous.startX ?? 0, startY: previous.startY ?? 0,
+          endX: previous.endX ?? 0, endY: previous.endY ?? 0,
+        },
+        to: coords,
+      });
+    }
+    handleMovePoints(pomId, coords);
+  }, [spec.poms, handleMovePoints, recordAction]);
+
+  /**
+   * Reads `past`/`future` from the closure rather than a `setPast` updater
+   * function on purpose: the DELETE and POST this has to fire are side
+   * effects, and a setState updater is expected to be pure — React 18 Strict
+   * Mode intentionally double-invokes one to catch exactly that mistake,
+   * which would fire the API call twice in dev. (The same trap bit the
+   * canvas's own auto-fit-zoom effect earlier in this feature; same fix
+   * here — do the side effect in the event handler, keep the setState calls
+   * to plain, repeatable array-shape updates.)
+   */
+  const undo = useCallback(() => {
+    const action = past.at(-1);
+    if (action === undefined) return;
+    setPast((p) => p.slice(0, -1));
+    setFuture((f) => [...f, action]);
+    if (action.kind === 'move') {
+      handleMovePoints(action.pomId, action.from);
+    } else {
+      void removePom(action.pomId);
+    }
+  }, [past, handleMovePoints, removePom]);
+
+  /**
+   * Redoing a 'create' re-POSTs the same coordinates rather than restoring
+   * the undone POM by id — undo already deleted it, and a delete is not
+   * reversible (see `recordAction`'s doc comment). This still lands on the
+   * same marker label the original had, because `recordAction` clears
+   * `future` on any new action: redo is only ever reachable immediately
+   * after its matching undo, with nothing else having changed the sequence
+   * in between. The action is rewritten with the NEW id before going back
+   * onto `past`, so a following undo targets the record that actually
+   * exists rather than the one undo just deleted.
+   */
+  const redo = useCallback(() => {
+    const action = future.at(-1);
+    if (action === undefined) return;
+    setFuture((f) => f.slice(0, -1));
+    if (action.kind === 'move') {
+      handleMovePoints(action.pomId, action.to);
+      setPast((p) => [...p, action]);
+    } else {
+      createPom(action.view, action.startX, action.startY, action.endX, action.endY).then((created) => {
+        setPast((p) => [...p, { ...action, pomId: created.id }]);
+      }).catch(() => { /* surfaced via the canvas status bar on the next action */ });
+    }
+  }, [future, handleMovePoints, createPom]);
+
+  /** Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z — skipped while an input, select, or
+   * textarea has focus, so undoing a drag never eats a keystroke out of the
+   * name field or the notes column mid-type. */
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      const active = document.activeElement;
+      const tag = active?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [undo, redo]);
 
   /**
    * Uploads a reference photo for the GIVEN view, reusing the exact
@@ -658,6 +794,15 @@ export function MeasurementSpecEditor({
       setUploadBusy(null);
     }
   }, [spec.id]);
+
+  /** Clears a view's reference photo back to the plain grid. The API
+   * already accepts an explicit `null` here to clear the column — this was
+   * simply never wired to a button; see `readImageKey`'s own comment on the
+   * measurement-specs route for the "unchanged" vs `null` distinction that
+   * makes this safe to send without touching the OTHER two views' images. */
+  const removeSketchImage = useCallback((view: SketchView) => {
+    saveHeader({ [IMAGE_KEY_FIELD[view]]: null });
+  }, [saveHeader]);
 
   const deleteSpec = useCallback(async () => {
     setDeleteBusy(true);
@@ -1018,6 +1163,31 @@ export function MeasurementSpecEditor({
 
               <div className="canvas-toolbar__divider" />
 
+              <div className="canvas-toolbar__group" role="group" aria-label="History">
+                <button
+                  type="button"
+                  className="button button--ghost toolbar-icon toolbar-icon--undo"
+                  data-testid="undo-canvas"
+                  disabled={locked || past.length === 0}
+                  title={past.length === 0 ? 'Nothing to undo' : 'Undo the last measurement or drag'}
+                  onClick={undo}
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost toolbar-icon toolbar-icon--redo"
+                  data-testid="redo-canvas"
+                  disabled={locked || future.length === 0}
+                  title={future.length === 0 ? 'Nothing to redo' : 'Redo'}
+                  onClick={redo}
+                >
+                  Redo
+                </button>
+              </div>
+
+              <div className="canvas-toolbar__divider" />
+
               <label className="field" htmlFor="spec-scale">
                 <span className="field__label">Scale</span>
                 <span className="field__wrap">
@@ -1136,6 +1306,18 @@ export function MeasurementSpecEditor({
                   >
                     {uploadBusy === view ? 'Uploading…' : `Upload ${view} photo`}
                   </button>
+                  {imageUrlForView(spec, view) !== null ? (
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      data-testid={`remove-sketch-image-${view}`}
+                      disabled={locked}
+                      title={`Remove the ${view} reference photo — the grid stays`}
+                      onClick={() => removeSketchImage(view)}
+                    >
+                      Remove
+                    </button>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -1159,7 +1341,7 @@ export function MeasurementSpecEditor({
               selectedPomId={selectedPomId}
               onCanvasClick={handleCanvasClick}
               onSelectPom={setSelectedPomId}
-              onMovePoints={locked ? undefined : handleMovePoints}
+              onMovePoints={locked ? undefined : recordAndMove}
             />
 
             <div className="canvas-status-bar" data-testid="canvas-status-bar">

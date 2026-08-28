@@ -1235,6 +1235,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .toolbar-icon--grid::before { content: '▦'; }
 .toolbar-icon--help::before { content: '?'; font-weight: 700; }
 .toolbar-icon--upload::before { content: '↑'; font-weight: 700; }
+.toolbar-icon--undo::before { content: '↶'; font-weight: 700; }
+.toolbar-icon--redo::before { content: '↷'; font-weight: 700; }
 
 /* A small text-only help panel anchored under its toggle button — enough for
  * a short "how to" without pulling in a modal system for four bullet points. */
