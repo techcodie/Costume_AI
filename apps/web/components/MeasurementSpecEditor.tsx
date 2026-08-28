@@ -160,6 +160,42 @@ function StatusBadge({ state }: { state: SaveState }): React.ReactElement | null
   );
 }
 
+/**
+ * The table's own save indicator — a dot, not a text badge. `useAutosave`'s
+ * `state` never reverts to 'idle' on its own (see the hook's own doc
+ * comment): once a cell has ever been edited, `state` sits at 'saved'
+ * forever, which means the full-text `StatusBadge` used elsewhere would
+ * show a permanent "Saved" label in every touched cell of every row — in a
+ * table this dense that is not a status indicator any more, it is
+ * wallpaper, and it doesn't even fit (verified live: it renders clipped to
+ * "Sav" by the next column, since the cell width is set by the picker/input
+ * next to it, not by this text).
+ *
+ * This fades its own 'saved' dot out after a beat instead — a transient
+ * pulse the same shape PomCell's own `.spec-table__saving` dot already
+ * uses, not a new pattern. 'error' stays lit, because a silently-swallowed
+ * save failure is the one state that must never go quiet.
+ */
+function SaveDot({ state }: { state: SaveState }): React.ReactElement | null {
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    if (state === 'saving' || state === 'error') { setShow(true); return; }
+    if (state === 'saved') {
+      setShow(true);
+      const timer = setTimeout(() => setShow(false), 1400);
+      return () => clearTimeout(timer);
+    }
+    setShow(false);
+    return undefined;
+  }, [state]);
+
+  if (!show) return null;
+  const cls = state === 'error' ? 'is-bad' : state === 'saving' ? 'is-saving' : 'is-good';
+  const title = state === 'error' ? 'Save failed' : state === 'saving' ? 'Saving…' : 'Saved';
+  return <span className={`save-dot ${cls}`} title={title} aria-hidden="true" />;
+}
+
 /** Downloads a client-built blob without any server round trip or new
  * dependency — the browser already knows how to save a file it is handed. */
 function downloadBlob(filename: string, content: string, mime: string): void {
@@ -390,11 +426,13 @@ export function MeasurementSpecEditor({
 
   const locked = spec.status === 'final';
   const characterMode = spec.characterId !== null;
-  /** The "character measurements" table shape (Points/POM/Value/Tolerance,
-   * no size grid) only applies when the range has ALREADY been collapsed to
-   * one label — a character spec that still carries a real multi-size range
-   * (e.g. mode was set without reshaping, because POMs already existed)
-   * falls back to the ordinary grid rather than hiding real data. */
+  /** The single source of truth for what the workspace SHOWS — the table
+   * shape, AND (see the mode-switching block below) the two mode chips'
+   * active state. Only true once the range has ACTUALLY been collapsed to
+   * one label; a spec that is tagged to a character but still carries a
+   * real multi-size range (populated before the tag was confirmed) reads as
+   * Generic here, honestly, rather than a chip claiming a shape the table
+   * does not have. */
   const characterTable = characterMode && spec.sizeLabels.length === 1;
 
   /**
@@ -445,32 +483,78 @@ export function MeasurementSpecEditor({
   }, [spec.sizeLabels, spec.baseSizeLabel, saveRange]);
 
   /**
-   * Switching modes only reshapes the size range when there is nothing to
-   * lose (`spec.poms.length === 0`) — a spec that already has real,
-   * per-size measurements keeps its actual range no matter which mode
-   * button is clicked; the table's own `characterTable` gate then decides
-   * how to DISPLAY that range rather than this handler deciding what the
-   * range IS.
+   * ── MODE SWITCHING: NEVER A SILENT SEMANTIC CONVERSION ──
+   *
+   * `characterTable` (below) is the single source of truth for what the
+   * table currently SHOWS — the two mode chips read it too, not the raw
+   * presence of `characterId`, so the UI can never claim "Character
+   * Measurements" while actually rendering the five-size grid, or the
+   * reverse. That mismatch was the exact bug this replaces: previously the
+   * chip mirrored `characterId !== null` on its own, which could go true
+   * while `sizeLabels` was still a real multi-size range underneath it.
+   *
+   * Three primitives, each named for exactly what it touches:
+   *  - `retagCharacter`  — ONLY `characterId`. Never deletes a cell, because
+   *    it never changes which cells exist. Safe to call any time.
+   *  - `reshapeToCharacter` — collapses the range to one label. Safe on an
+   *    EMPTY spec (nothing to lose) or when the range is ALREADY one label
+   *    (a rename — `recalculatePomValues` deletes the old label's cell and
+   *    computes the new one fresh, but a single-label range always
+   *    recalculates to the same `baseValueCm`, so the number survives even
+   *    though the row underneath it technically changes). On a REAL
+   *    multi-size range it would silently drop every size but the base —
+   *    so nothing below calls it in that case without confirmation first.
+   *  - `reshapeToGeneric` — expands to the standard range. Always safe: it
+   *    only ever ADDS size columns, all seeded from the value already
+   *    stored, so there is nothing to lose calling it, ever.
+   *
+   * `requestGenericMode`/`requestCharacterMode` are what the UI actually
+   * calls; they pick the safe primitive when no data is at risk, and open
+   * `confirmSwitch` — a plain "here's exactly what will and won't happen"
+   * popover, never a browser `confirm()` — the one time an action WOULD
+   * otherwise reinterpret real per-size data. `confirmModeSwitch` always
+   * resolves to `retagCharacter` on the "→ character" branch specifically
+   * BECAUSE that is the one direction that can lose data — Continue still
+   * never collapses a real range; it only tags it, so `spec.poms` is
+   * provably unaffected by every path through this block, confirmed or not.
    */
-  const setGenericMode = useCallback(() => {
-    const patch: Record<string, unknown> = { characterId: null };
-    if (spec.poms.length === 0 && spec.sizeLabels.length === 1) {
-      patch['sizeLabels'] = GENERIC_SIZE_LABELS;
-      patch['baseSizeLabel'] = GENERIC_BASE_LABEL;
-    }
-    saveHeader(patch);
-  }, [spec.poms.length, spec.sizeLabels.length, saveHeader]);
+  const [confirmSwitch, setConfirmSwitch] = useState<
+    { to: 'generic' } | { to: 'character'; characterId: string } | null
+  >(null);
 
-  const setCharacterMode = useCallback((characterId: string) => {
-    const character = characters.find((c) => c.id === characterId);
-    const label = character?.canonicalName ?? 'Character';
-    const patch: Record<string, unknown> = { characterId };
-    if (spec.poms.length === 0) {
-      patch['sizeLabels'] = [label];
-      patch['baseSizeLabel'] = label;
-    }
-    saveHeader(patch);
-  }, [characters, spec.poms.length, saveHeader]);
+  const retagCharacter = useCallback((characterId: string | null) => {
+    saveHeader({ characterId });
+  }, [saveHeader]);
+
+  const reshapeToCharacter = useCallback((characterId: string) => {
+    const label = characters.find((c) => c.id === characterId)?.canonicalName ?? 'Character';
+    saveHeader({ characterId, sizeLabels: [label], baseSizeLabel: label });
+  }, [characters, saveHeader]);
+
+  const reshapeToGeneric = useCallback(() => {
+    saveHeader({ characterId: null, sizeLabels: GENERIC_SIZE_LABELS, baseSizeLabel: GENERIC_BASE_LABEL });
+  }, [saveHeader]);
+
+  const requestCharacterMode = useCallback((characterId: string) => {
+    if (characterId === '') return;
+    if (spec.poms.length === 0 || characterTable) { reshapeToCharacter(characterId); return; }
+    setConfirmSwitch({ to: 'character', characterId });
+  }, [spec.poms.length, characterTable, reshapeToCharacter]);
+
+  const requestGenericMode = useCallback(() => {
+    if (spec.poms.length === 0) { reshapeToGeneric(); return; }
+    if (!characterTable) { retagCharacter(null); return; }
+    setConfirmSwitch({ to: 'generic' });
+  }, [spec.poms.length, characterTable, reshapeToGeneric, retagCharacter]);
+
+  const confirmModeSwitch = useCallback(() => {
+    if (confirmSwitch === null) return;
+    if (confirmSwitch.to === 'generic') reshapeToGeneric();
+    else retagCharacter(confirmSwitch.characterId);
+    setConfirmSwitch(null);
+  }, [confirmSwitch, reshapeToGeneric, retagCharacter]);
+
+  const cancelModeSwitch = useCallback(() => setConfirmSwitch(null), []);
 
   const replacePom = useCallback((updated: SpecificationPom) => {
     setSpec((current) => ({
@@ -597,27 +681,58 @@ export function MeasurementSpecEditor({
     <section className="spec-editor" data-testid="spec-editor">
       <header className="spec-editor__head">
         <div className="spec-editor__mode" role="group" aria-label="Measurement mode">
-          <button
-            type="button"
-            className={`chip${!characterMode ? ' is-active' : ''}`}
-            aria-pressed={!characterMode}
-            data-testid="mode-generic"
-            disabled={locked}
-            onClick={setGenericMode}
-          >
-            Generic Size Chart
-          </button>
-          <button
-            type="button"
-            className={`chip${characterMode ? ' is-active' : ''}`}
-            aria-pressed={characterMode}
-            data-testid="mode-character"
-            disabled={locked || characters.length === 0}
-            title={characters.length === 0 ? 'No characters in this project yet' : undefined}
-            onClick={() => setCharacterMode(spec.characterId ?? characters[0]?.id ?? '')}
-          >
-            Character Measurements
-          </button>
+          <span className="popover-anchor">
+            <button
+              type="button"
+              className={`chip${!characterTable ? ' is-active' : ''}`}
+              aria-pressed={!characterTable}
+              data-testid="mode-generic"
+              disabled={locked}
+              onClick={requestGenericMode}
+            >
+              Generic Size Chart
+            </button>
+            <button
+              type="button"
+              className={`chip${characterTable ? ' is-active' : ''}`}
+              aria-pressed={characterTable}
+              data-testid="mode-character"
+              disabled={locked || characters.length === 0}
+              title={characters.length === 0 ? 'No characters in this project yet' : undefined}
+              onClick={() => requestCharacterMode(spec.characterId ?? characters[0]?.id ?? '')}
+            >
+              Character Measurements
+            </button>
+            {characterMode && !characterTable ? (
+              // The honest hybrid state: a character is tagged, but the table
+              // is still a real multi-size chart — never claimed as
+              // "Character Measurements" above, so this is the only place
+              // that fact is visible.
+              <span className="spec-editor__mode-note" data-testid="mode-tag-note">
+                tagged to {spec.characterName ?? 'a character'}
+              </span>
+            ) : null}
+            {confirmSwitch !== null ? (
+              <div className="guide-popover guide-popover--wide" data-testid="mode-switch-confirm" role="dialog">
+                <h3>
+                  {confirmSwitch.to === 'character' ? 'Tag this specification to a character?' : 'Switch to Generic Size Chart?'}
+                </h3>
+                <p className="guide-popover__body">
+                  {confirmSwitch.to === 'character'
+                    ? `This specification already has a full size range with real measurement data. Tagging it to ${characters.find((c) => c.id === confirmSwitch.characterId)?.canonicalName ?? 'this character'} will not delete or collapse that data — it stays a size chart, now attributed to them.`
+                    : `This holds ${spec.characterName ?? 'this character'}'s own measured values. Switching to Generic keeps that number as the base size and opens the full size range — nothing is deleted.`}
+                </p>
+                <div className="guide-popover__actions">
+                  <button type="button" className="button button--ghost" data-testid="mode-switch-cancel" onClick={cancelModeSwitch}>
+                    Cancel
+                  </button>
+                  <button type="button" className="button button--primary" data-testid="mode-switch-continue" onClick={confirmModeSwitch}>
+                    Continue
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </span>
 
           <span className="spec-editor__section-toggle" role="group" aria-label="Section">
             {(['upper', 'bottom'] as const).map((s) => (
@@ -711,8 +826,8 @@ export function MeasurementSpecEditor({
                 disabled={locked}
                 onChange={(e) => {
                   const id = e.target.value;
-                  if (id === '') { setGenericMode(); return; }
-                  setCharacterMode(id);
+                  if (id === '') { requestGenericMode(); return; }
+                  requestCharacterMode(id);
                 }}
               >
                 <option value="">General size chart</option>
@@ -829,7 +944,7 @@ export function MeasurementSpecEditor({
       ) : null}
 
       <div className={`spec-editor__workspace${bodysimWide ? ' is-bodysim-wide' : ''}`}>
-        <CollapsibleSection title="Measurement Canvas">
+        <CollapsibleSection title="Reference & Measurement Workspace">
           <div className="spec-editor__canvas-block">
             <div className="canvas-layout-row">
               <div className="canvas-layout-row__group" role="group" aria-label="Layout">
@@ -866,10 +981,21 @@ export function MeasurementSpecEditor({
             </div>
 
             <div className="canvas-toolbar">
-              <div className="canvas-toolbar__group">
+              <div className="canvas-toolbar__group" role="group" aria-label="Tool">
+                <button
+                  type="button"
+                  className={`button ${!armed ? 'button--primary' : 'button--ghost'}`}
+                  aria-pressed={!armed}
+                  data-testid="select-tool"
+                  onClick={() => { setArmed(false); setPendingStart(null); setCreateError(null); }}
+                >
+                  Select
+                </button>
+
                 <button
                   type="button"
                   className={`button ${armed ? 'button--primary' : 'button--ghost'}`}
+                  aria-pressed={armed}
                   data-testid="arm-measure"
                   disabled={locked}
                   onClick={() => { setArmed((a) => !a); setPendingStart(null); setCreateError(null); }}
@@ -1317,7 +1443,7 @@ function PomRow({
           onCommit={commitName}
           onSelect={selectPomDefinition}
         />
-        <StatusBadge state={name.state} />
+        <SaveDot state={name.state} />
       </td>
       {!characterTable ? (
         <>
@@ -1335,11 +1461,11 @@ function PomRow({
                 base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
               }}
             />
-            <StatusBadge state={base.state} />
+            <SaveDot state={base.state} />
           </td>
           <td>
             <input
-              className="field__input spec-table__num"
+              className="field__input spec-table__num spec-table__num--wide"
               data-testid={`grade-${testId}`}
               placeholder="ungraded"
               title="Rules — the signed per-size grade increment"
@@ -1354,7 +1480,7 @@ function PomRow({
                 grade.trigger(() => patchPom({ gradeIncrementCm: cm }), onChanged);
               }}
             />
-            <StatusBadge state={grade.state} />
+            <SaveDot state={grade.state} />
           </td>
         </>
       ) : null}
@@ -1373,7 +1499,7 @@ function PomRow({
               base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
             }}
           />
-          <StatusBadge state={base.state} />
+          <SaveDot state={base.state} />
         </td>
       ) : null}
       <td>
@@ -1392,7 +1518,7 @@ function PomRow({
             tolerance.trigger(() => patchPom({ toleranceCm: cm }), onChanged);
           }}
         />
-        <StatusBadge state={tolerance.state} />
+        <SaveDot state={tolerance.state} />
       </td>
       {!characterTable ? sizeLabels.map((label) => (
         <PomCell

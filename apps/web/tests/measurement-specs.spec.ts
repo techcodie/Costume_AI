@@ -853,20 +853,223 @@ test.describe('generic size chart vs character-specific measurements: one engine
     await expect(page.getByTestId('spec-editor-character')).toHaveValue('');
   });
 
-  test('switching modes AFTER measurements exist changes characterId only — real per-size data is never collapsed away', async ({
+  test('switching to Character on a populated Generic spec requires confirmation, and Cancel leaves everything untouched', async ({
     page, context,
   }) => {
-    const org = await seedOrg('mode-nondestructive');
+    const org = await seedOrg('mode-confirm-generic-to-character');
     await useSession(context, org);
     const { characterId } = await seedSceneAndCharacter(org);
     await createSpecification(page, 'Ensemble Jacket');
     await measureOnCanvas(page); // placed while still in generic (5-size) mode
 
     await page.getByTestId('spec-editor-character').selectOption(characterId);
-    // The five-column grid survives — nothing was thrown away.
+    // Not applied yet — a populated multi-size spec must ask first, never
+    // reinterpret the moment a character is picked.
+    await expect(page.getByTestId('mode-switch-confirm')).toBeVisible();
+    await expect(page.getByTestId('mode-generic')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('cell-AB-XS')).toBeVisible();
+
+    await page.getByTestId('mode-switch-cancel').click();
+    await expect(page.getByTestId('mode-switch-confirm')).toHaveCount(0);
+    // Nothing was ever sent to the server: still Generic, still untagged,
+    // still a full five-column grid.
+    await expect(page.getByTestId('mode-generic')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('spec-editor-character')).toHaveValue('');
+    await expect(page.getByTestId('cell-AB-XS')).toBeVisible();
+    await expect(page.getByTestId('cell-AB-XL')).toBeVisible();
+  });
+
+  test('confirming the switch on a populated Generic spec tags the character WITHOUT collapsing the grid', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('mode-confirm-generic-to-character-continue');
+    await useSession(context, org);
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Ensemble Jacket');
+    await measureOnCanvas(page); // placed while still in generic (5-size) mode
+
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('mode-switch-continue').click(),
+    ]);
+    await expect(page.getByTestId('mode-switch-confirm')).toHaveCount(0);
+
+    // The five-column grid survives untouched — tagging never collapses
+    // real per-size data, confirmed or not.
     await expect(page.getByTestId('cell-AB-XS')).toBeVisible();
     await expect(page.getByTestId('cell-AB-XL')).toBeVisible();
     await expect(page.getByTestId('value-AB')).toHaveCount(0);
+
+    // Honest state: the table is still SHAPED like a Generic chart, so that
+    // chip stays the active one even though a character is now tagged —
+    // the exact chip/table mismatch the previous report flagged can no
+    // longer occur, because the chip reads the table's real shape now.
+    await expect(page.getByTestId('mode-generic')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('mode-tag-note')).toContainText('Hero');
+    await expect(page.getByTestId('spec-editor-character')).toHaveValue(characterId);
+  });
+
+  test('switching to Generic on a populated Character spec requires confirmation, then safely expands the range', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('mode-confirm-character-to-generic');
+    await useSession(context, org);
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Hero Costume');
+    await Promise.all([
+      // empty spec: applies immediately, but still debounced — wait for it
+      // to land before measuring, or the POM would be created while the
+      // spec is still generic-shaped underneath it.
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('spec-editor-character').selectOption(characterId),
+    ]);
+    await measureOnCanvas(page); // 100cm, on the now character-shaped spec
+
+    await page.getByTestId('mode-generic').click();
+    await expect(page.getByTestId('mode-switch-confirm')).toBeVisible();
+    // Still untouched while the dialog is open — same rule, either direction.
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('value-AB')).toHaveValue('100');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('mode-switch-continue').click(),
+    ]);
+    await expect(page.getByTestId('mode-switch-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('mode-generic')).toHaveAttribute('aria-pressed', 'true');
+    // Expanding is lossless: the character's own measured value seeds every
+    // new size column — nothing was deleted to make room for the range.
+    await expect(page.getByTestId('cell-AB-XS')).toHaveValue('100');
+    await expect(page.getByTestId('cell-AB-M')).toHaveValue('100');
+    await expect(page.getByTestId('cell-AB-XL')).toHaveValue('100');
+  });
+
+  test('picking a different character before measuring re-labels the single Value column to that character', async ({
+    page, context,
+  }) => {
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    const org = await seedOrg('mode-switch-character');
+    await useSession(context, org);
+    const { characterId: heroId } = await seedSceneAndCharacter(org);
+    let villainId = '';
+    try {
+      const [villain] = await sql<{ id: string }[]>`
+        insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+        values (${org.orgId}::uuid, ${org.projectId}::uuid, 'VILLAIN', 'Villain', 1, 1)
+        returning id`;
+      villainId = villain?.id ?? '';
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+
+    await createSpecification(page, 'Costume');
+    await page.getByTestId('spec-editor-character').selectOption(heroId);
+    await expect(page.locator('.spec-table__heading')).toContainText('Character Measurements — Hero');
+
+    // Still no POMs placed — picking a DIFFERENT character re-labels the
+    // range to the new character rather than leaving the old one's name
+    // behind, the same non-destructive rule that governs generic ↔ character.
+    await page.getByTestId('spec-editor-character').selectOption(villainId);
+    await expect(page.locator('.spec-table__heading')).toContainText('Character Measurements — Villain');
+  });
+});
+
+test.describe('character mode reuses the same canvas, selection, and body simulation — no second system', () => {
+  test('canvas ↔ table selection and a drag-updated value both work on a character spec, on the same record', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('character-canvas-link');
+    await useSession(context, org);
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Hero Costume');
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
+
+    await measureOnCanvas(page); // A(2,2)–B(12,2), 100cm, selected on creation
+    const line = page.getByTestId('sketch-measurement-A-B');
+    const row = page.getByTestId('pom-row');
+    const pointsCell = row.locator('td').first();
+
+    // canvas -> table
+    await expect(row).toHaveClass(/is-selected/);
+    await line.click();
+    await expect(row).not.toHaveClass(/is-selected/);
+    await line.click();
+    await expect(row).toHaveClass(/is-selected/);
+
+    // table -> canvas
+    await pointsCell.click();
+    await expect(line).not.toHaveClass(/is-selected/);
+    await pointsCell.click();
+    await expect(line).toHaveClass(/is-selected/);
+
+    // Stretching the SAME sketch line updates the character table's own
+    // Value cell directly — proof it is one record, never a second/shadow one.
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 13, 2),
+    ]);
+    const patched = await response.json() as { baseValueCm: number };
+    expect(patched.baseValueCm).toBeGreaterThan(110);
+    await expect(page.getByTestId('value-AB')).toHaveValue(String(patched.baseValueCm));
+  });
+
+  test('body simulation legend shows the character\'s own value, and tracks an edit to it', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('character-bodysim');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Hero Costume');
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await measureOnCanvas(page); // 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    await expect(page.getByTestId('value-AB')).toHaveValue('100');
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toHaveClass(/is-driven/);
+    await expect(legendRow).toContainText('100cm');
+
+    // Edit the character's own measured value — the legend must track THIS
+    // number, since a character spec has no size-chart column to fall back to.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('value-AB').fill('115'),
+    ]);
+    await page.getByTestId('value-AB').blur();
+    await expect(legendRow).toContainText('115cm');
+  });
+
+  test('body simulation follows the SELECTED base size column in Generic mode, not always the first size', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('generic-bodysim-base');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // base (M) = 100cm, every size starts at 100 with no grade set
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toContainText('100cm'); // M, the default base
+
+    // Give the L column its own distinct, hand-entered value — an override,
+    // which recalculating the range on re-base leaves untouched.
+    const lCell = page.getByTestId('cell-AB-L');
+    await lCell.fill('130');
+    await page.waitForResponse((r) => r.url().includes('/values/L') && r.request().method() === 'PATCH');
+
+    // Re-basing to L must move the legend to L's own overridden number —
+    // proof this reads the SPEC'S base size column, not always M and not
+    // always the POM's own baseValueCm (still 100, unrelated to L's 130).
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('size-chip-L').click(),
+    ]);
+    await expect(legendRow).toContainText('130cm');
   });
 });
 

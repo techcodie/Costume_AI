@@ -1041,8 +1041,19 @@ html, body {
   padding: var(--space-lg) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
 }
 .meta-bar + .meta-bar { border-top: none; padding-top: 0; }
-.meta-bar__field { min-width: 150px; }
-.meta-bar__field.field--wide { flex: 1 1 200px; }
+/*
+ * `.field--wide` is a PRE-EXISTING global rule (`width: 100%`) written for
+ * the old one-per-row grid this bar replaced. Nothing in the markup ever
+ * carried a `meta-bar__field` class for a scoped rule to key off, so that
+ * global 100% quietly won on every field here — every one of Name/Category/
+ * Character/Scene/Location rendered on its own full-width line, which is
+ * the single biggest reason this bar read as a stacked FORM instead of a
+ * compact property row. Overriding the descendant directly (not adding a
+ * new class the markup doesn't have) is the fix, and it's the reason a
+ * visual pass like this one has to be checked against the RUNNING page,
+ * not just read as JSX+CSS in isolation.
+ */
+.meta-bar .field--wide { width: auto; flex: 1 1 200px; }
 .meta-bar .field__label { font-size: 10px; margin-bottom: var(--space-sm); display: block; }
 .meta-bar .field__label em { font-style: normal; opacity: .68; }
 .meta-bar .field__input {
@@ -1105,8 +1116,12 @@ html, body {
 }
 .spec-editor__foot-actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
 .spec-editor__sizes {
-  margin: var(--space-xl) 0; padding: var(--space-lg) 0; border-bottom: 1px solid var(--rule);
+  margin: var(--space-xl) 0 var(--space-3xl); padding: var(--space-lg) 0; border-bottom: 1px solid var(--rule);
 }
+/* Name reads first and identifies the whole spec — it earns more of the row
+ * than Category/Character, which are supporting facts. Falls back to equal
+ * widths in a browser without :has(), which still looks correct. */
+.meta-bar .field--wide:has(#spec-editor-name) { flex: 1.6 1 260px; }
 .spec-editor__sizes .chip-row { align-items: center; }
 .size-chip-wrap { display: inline-flex; align-items: center; gap: 2px; }
 .chip__base-tag { font-family: var(--font-mono); font-size: 10px; opacity: .85; }
@@ -1179,6 +1194,20 @@ th.spec-table__base-col { background: var(--rule-strong); }
   animation: pulse 1.2s infinite;
 }
 
+/* A dot, not a text badge — see SaveDot's own doc comment for why a
+ * permanent "Saved" label in a dense table cell is a bug, not a feature. */
+.save-dot {
+  display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  margin-left: var(--space-sm); background: var(--ink-tertiary); vertical-align: middle;
+}
+.save-dot.is-saving { background: var(--accent); animation: pulse 1.2s infinite; }
+.save-dot.is-good { background: var(--good-ink); }
+.save-dot.is-bad { background: var(--warn-ink); width: 6px; height: 6px; }
+
+/* "ungraded" is 8 characters — wider than the plain numeric columns need,
+ * so its placeholder was rendering clipped at the shared 72px width. */
+.spec-table__num--wide { width: 92px; }
+
 /* ── the measurement canvas: click two points, get a line ── */
 
 .spec-editor__canvas-block {
@@ -1193,8 +1222,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .canvas-toolbar__divider { width: 1px; align-self: stretch; min-height: 22px; background: var(--rule-soft); }
 .canvas-toolbar__spacer { flex: 1 1 auto; min-width: var(--space-lg); }
 .canvas-toolbar__auto-scale {
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-  white-space: nowrap; margin-left: var(--space-sm);
+  font-family: var(--font-mono); font-size: 10px; color: var(--ink-tertiary);
+  white-space: nowrap; margin-left: var(--space-sm); letter-spacing: .3px;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: 999px;
+  padding: 2px var(--space-md);
 }
 .canvas-toolbar .field__wrap { gap: var(--space-xs); }
 .canvas-toolbar .field__input.spec-table__num { width: 44px; }
@@ -1221,8 +1252,21 @@ th.spec-table__base-col { background: var(--rule-strong); }
   cursor: pointer; color: var(--ink-tertiary); font-size: var(--size-title); line-height: 1; padding: 0 var(--space-sm);
 }
 .guide-popover__close:hover { color: var(--accent); }
+.guide-popover--wide { width: 300px; }
+.guide-popover__body { margin: 0 0 var(--space-md); font-size: var(--size-body); color: var(--ink-body); }
+.guide-popover__actions { display: flex; gap: var(--space-sm); justify-content: flex-end; }
 
-.canvas-uploads { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-bottom: var(--space-md); }
+/* The honest "tagged but not reshaped" hint next to the mode chips — same
+ * quiet pill language the canvas toolbar's auto-scale note already uses. */
+.spec-editor__mode-note {
+  font-family: var(--font-mono); font-size: 10px; color: var(--ink-tertiary);
+  white-space: nowrap; margin-left: var(--space-sm); letter-spacing: .3px;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: 999px;
+  padding: 2px var(--space-lg);
+}
+
+.canvas-uploads { display: flex; gap: var(--space-lg); flex-wrap: wrap; margin-bottom: var(--space-md); }
+.canvas-uploads__item { display: flex; align-items: center; gap: var(--space-xs); }
 .canvas-uploads .button { color: var(--ink-tertiary); }
 
 /* Three panels, one workspace — front/side/back side by side per the
