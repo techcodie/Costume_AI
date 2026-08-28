@@ -1331,28 +1331,113 @@ th.spec-table__base-col { background: var(--rule-strong); }
   body { background: #fff; }
 }
 
-/* ── body simulation: a schematic placeholder, not a mannequin asset ── */
+/* ── body simulation: a schematic placeholder, not a mannequin asset ──
+ * A production-fashion croquis: smooth curved torso, tapered rounded-capsule
+ * limbs with real joints, feet, on-figure measurement callouts with leader
+ * lines, and a Front/Side toggle — see BodySimulationPanel.tsx's own header
+ * comment for the geometry approach. */
 .bodysim {
   background: linear-gradient(180deg, var(--surface), var(--panel));
-  border-radius: var(--radius); padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-lg);
+  border-radius: var(--radius); padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
 }
-.bodysim__kind-row {
+.bodysim__head { display: flex; flex-direction: column; gap: 2px; }
+.bodysim__title {
+  margin: 0; font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 700;
+  letter-spacing: .3px; text-transform: uppercase; color: var(--ink-body);
+}
+.bodysim__controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
+.bodysim__kind-row, .bodysim__view-row {
   display: flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--radius);
-  align-self: center;
 }
-.bodysim__kind {
-  flex: 1; cursor: pointer; border: none; background: none; border-radius: var(--radius-sharp);
-  padding: var(--space-sm) var(--space-xl); font-family: var(--font-sans); font-size: var(--size-meta);
-  font-weight: 600; color: var(--ink-tertiary);
+.bodysim__kind, .bodysim__view {
+  cursor: pointer; border: none; background: none; border-radius: var(--radius-sharp);
+  padding: var(--space-sm) var(--space-lg); font-family: var(--font-sans); font-size: var(--size-meta);
+  font-weight: 600; color: var(--ink-tertiary); white-space: nowrap;
 }
-.bodysim__kind:hover { color: var(--ink); }
-.bodysim__kind.is-active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15); }
-.bodysim__figure { width: 100%; max-width: 190px; margin: 0 auto; display: block; }
-.bodysim__head, .bodysim__neck, .bodysim__torso, .bodysim__leg { stroke: var(--ink-tertiary); stroke-width: 1.3; }
-.bodysim__torso { stroke-linejoin: round; }
-.bodysim__torso-shine, .bodysim__head-shine { pointer-events: none; opacity: .8; }
-.bodysim__arm { fill: none; stroke: var(--ink-tertiary); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.bodysim__ground { fill: var(--ink-tertiary); opacity: .16; }
+.bodysim__kind:hover, .bodysim__view:hover { color: var(--ink); }
+.bodysim__kind.is-active, .bodysim__view.is-active {
+  background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
+}
+
+.bodysim__stage { position: relative; width: 100%; max-width: 260px; margin: 0 auto; }
+.bodysim__figure, .bodysim__annotations {
+  width: 100%; display: block; grid-area: 1 / 1;
+}
+.bodysim__stage { display: grid; }
+.bodysim__annotations { pointer-events: none; }
+.bodysim__callout { pointer-events: auto; }
+/* Widening the panel used to leave the figure exactly the same size, with
+   the extra width just sitting empty — the stage now grows with the panel,
+   and the legend below picks up a third column so the extra room is
+   actually used rather than becoming dead space. */
+.is-bodysim-wide .bodysim__stage { max-width: 380px; }
+.is-bodysim-wide .bodysim__legend { grid-template-columns: repeat(3, 1fr); }
+
+.bodysim__head, .bodysim__neck, .bodysim__torso,
+.bodysim__thigh, .bodysim__calf, .bodysim__foot,
+.bodysim__upper-arm, .bodysim__forearm, .bodysim__hand {
+  stroke: var(--ink-muted); stroke-width: 1.6;
+}
+.bodysim__torso { stroke-linejoin: round; transition: fill .15s ease; }
+.bodysim__torso.is-selected, .bodysim__neck.is-selected {
+  stroke: var(--accent); stroke-width: 2.4;
+}
+.bodysim__torso-shade { pointer-events: none; }
+.bodysim__torso-shine, .bodysim__head-shine { pointer-events: none; opacity: .85; }
+.bodysim__hand { fill: var(--panel); }
+.bodysim__ground { fill: var(--ink-tertiary); opacity: .14; }
+
+.bodysim__callout-card {
+  fill: var(--surface); fill-opacity: .82; stroke: var(--rule-soft); stroke-width: .5;
+}
+.bodysim__callout.is-selected .bodysim__callout-card { stroke: var(--accent); fill-opacity: .95; }
+.bodysim__leader { stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 2 2; }
+.bodysim__leader-dot { fill: var(--rule-strong); }
+/* The universal "this region responded" cue — invisible at rest, a plain
+   accent ring around the region's own anchor point when selected. This is
+   the ONLY highlight mechanism shoulder/waist/hip/sleeve/thigh/inseam/length
+   have (they either share the torso path or have no dedicated path at all),
+   so it has to work identically for all nine regions on its own. */
+.bodysim__region-ring { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0; transition: opacity .15s ease; }
+.bodysim__callout.is-selected .bodysim__region-ring { opacity: .8; }
+.bodysim__callout-label {
+  font-family: var(--font-mono); font-size: 7.5px; letter-spacing: .2px; fill: var(--ink-tertiary);
+  text-transform: uppercase;
+}
+.bodysim__callout-value { font-family: var(--font-mono); font-size: 8.5px; font-weight: 700; fill: var(--ink-tertiary); }
+.bodysim__callout.is-selected .bodysim__leader { stroke: var(--accent); stroke-dasharray: none; }
+.bodysim__callout.is-selected .bodysim__leader-dot { fill: var(--accent); r: 3; }
+.bodysim__callout.is-selected .bodysim__callout-value { fill: var(--accent); }
+/* Every callout row starts with driven regions carrying the accent already,
+   via a plain fill override on the value/dot below rather than needing a
+   is-driven modifier on every element — RegionAnnotations only ever renders
+   driven regions, so plain text here already means "measured". */
+.bodysim__callout .bodysim__callout-value { fill: var(--accent); }
+.bodysim__callout .bodysim__leader-dot { fill: var(--accent); opacity: .55; }
+.bodysim__callout .bodysim__leader { stroke: var(--accent); stroke-opacity: .4; }
+/* Upper Body / Bottom context: DE-EMPHASIZES the other group's callout —
+   deliberately not a blunt opacity fade (that read as disabled UI in
+   review). It falls back to the same neutral ink tone an unmeasured region
+   already uses, at a moderate, still-legible opacity — present, readable,
+   just clearly not what the current context is about. Selecting a dimmed
+   region still snaps it to full accent strength immediately. */
+.bodysim__callout { transition: opacity .15s ease, filter .15s ease; }
+.bodysim__callout.is-dimmed { opacity: .62; filter: grayscale(.65); }
+.bodysim__callout.is-dimmed.is-selected { opacity: 1; filter: none; }
+
+.bodysim__summary { display: flex; gap: var(--space-lg); justify-content: center; }
+.bodysim__stat {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); letter-spacing: .3px;
+  text-transform: uppercase;
+}
+.bodysim__stat strong { display: block; font-size: 15px; font-family: var(--font-sans); color: var(--ink-body); letter-spacing: 0; }
+.bodysim__stat--measured strong { color: var(--accent); }
+
+.bodysim__status {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); letter-spacing: .2px;
+}
+.bodysim__status-note { color: var(--ink-tertiary); }
 .bodysim__disclaimer {
   font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; margin: 0;
   text-align: center; line-height: 1.5;
@@ -1362,14 +1447,21 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px var(--space-md);
   font-family: var(--font-mono); font-size: var(--size-micro);
 }
-.bodysim__legend li { display: flex; align-items: center; gap: var(--space-sm); padding: 3px 0; }
+.bodysim__legend li {
+  display: flex; align-items: center; gap: var(--space-sm); padding: 3px 4px; border-radius: var(--radius-sharp);
+  transition: opacity .15s ease, background .15s ease;
+}
 .bodysim__legend-dot {
-  width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: var(--rule-strong);
+  width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%;
+  background: transparent; border: 1.4px solid var(--rule-strong);
 }
 .bodysim__legend .bodysim__legend-label { color: var(--ink-body); flex: 1; }
 .bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); white-space: nowrap; }
-.bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); }
+.bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); border-color: var(--accent); }
 .bodysim__legend li.is-driven .bodysim__legend-value { color: var(--accent); font-weight: 600; }
+.bodysim__legend li.is-dimmed { opacity: .55; }
+.bodysim__legend li.is-selected { background: var(--inset); }
+.bodysim__legend li.is-selected .bodysim__legend-label { color: var(--accent); font-weight: 600; }
 
 /* ── the categorized POM picker ── */
 .pom-picker { position: relative; display: inline-block; width: 100%; }

@@ -1059,6 +1059,9 @@ export function MeasurementSpecEditor({
             poms={spec.poms}
             baseSizeLabel={spec.baseSizeLabel}
             unit={unit}
+            selectedPomId={selectedPomId}
+            onSelectPom={setSelectedPomId}
+            section={spec.section}
           />
         </CollapsibleSection>
       </div>

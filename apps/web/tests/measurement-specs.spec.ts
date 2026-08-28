@@ -966,8 +966,12 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await measureOnCanvas(page); // base = 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
 
-    const torso = page.locator('.bodysim__torso');
-    const before = await torso.getAttribute('points');
+    const figure = page.getByTestId('bodysim-figure');
+    async function chestW(): Promise<number> {
+      const raw = await figure.getAttribute('data-metrics');
+      return (JSON.parse(raw ?? '{}') as { chestW?: number }).chestW ?? 0;
+    }
+    const before = await chestW();
 
     // The legend now shows this POM is DRIVING the chest region, not defaulting.
     const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
@@ -978,9 +982,9 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
       page.getByTestId('base-AB').fill('160'),
     ]);
     await page.getByTestId('base-AB').blur();
-    await expect
-      .poll(async () => torso.getAttribute('points'))
-      .not.toBe(before); // the actual SVG geometry changed, not just the table cell
+    // The actual SVG geometry (the real width this shape was drawn at)
+    // changed, not just the table cell.
+    await expect.poll(chestW).not.toBe(before);
   });
 
   test('a POM with no body-region tag or matching name leaves the silhouette at its default, honestly labelled', async ({
@@ -993,8 +997,353 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await nameMeasurement(page, 'AB', 'Something Unrelated Xyz');
 
     const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
-    await expect(legendRow).toContainText('no POM tagged');
+    await expect(legendRow).toContainText('Default');
     await expect(legendRow).not.toHaveClass(/is-driven/);
+  });
+
+  test('shoulder and hip each drive their own SVG geometry independently — changing one never moves the other', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-independence');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Shoulder Width', bodyRegion: 'shoulder' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Hip Width', bodyRegion: 'hip' } });
+    await createSpecification(page, 'Bomber Jacket');
+
+    // 5 units = 50cm — deliberately WITHIN the [0.65x, 1.6x] geometry clamp
+    // band around Man's 46cm shoulder baseline (29.9–73.6cm). The default
+    // 10-unit/100cm segment `measureOnCanvas` elsewhere uses would already
+    // saturate the clamp for a region this small, and a 160cm "after" value
+    // would saturate it too — making before and after render IDENTICALLY
+    // and the independence this test exists to prove untestable by accident.
+    await measureSegment(page, 'front', 2, 7); // A-B, 50cm
+    await nameMeasurement(page, 'AB', 'Shoulder Width');
+    await measureSegment(page, 'front', 10, 12); // C-D, 100cm — exactly Man's hip baseline, unclamped
+    await nameMeasurement(page, 'CD', 'Hip Width');
+
+    // `data-metrics` on the figure's own <svg> carries the exact numbers it
+    // was drawn from — shoulderW and hipW are two entirely separate fields,
+    // computed by two entirely separate expressions in buildFigure(), so
+    // reading them directly proves independence without depending on which
+    // DOM elements happen to render them this version of the redesign.
+    const figure = page.getByTestId('bodysim-figure');
+    async function metrics(): Promise<{ shoulderW: number; hipW: number }> {
+      const raw = await figure.getAttribute('data-metrics');
+      return JSON.parse(raw ?? '{}') as { shoulderW: number; hipW: number };
+    }
+    const before = await metrics();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('base-AB').fill('65'), // 50 -> 65cm, still inside the unclamped band
+    ]);
+    await page.getByTestId('base-AB').blur();
+    await expect.poll(async () => (await metrics()).shoulderW).not.toBe(before.shoulderW);
+    // A shoulder change must not move hip width by even a fraction.
+    expect((await metrics()).hipW).toBe(before.hipW);
+    const afterShoulderChange = await metrics();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('base-CD').fill('145'), // 100 -> 145cm, safely inside the [65,160] clamp band
+    ]);
+    await page.getByTestId('base-CD').blur();
+    await expect.poll(async () => (await metrics()).hipW).not.toBe(afterShoulderChange.hipW);
+    // A hip change must not move shoulder width — still exactly where the
+    // shoulder edit alone left it.
+    expect((await metrics()).shoulderW).toBe(afterShoulderChange.shoulderW);
+  });
+
+  /**
+   * The shoulder/hip test above proves independence between two regions
+   * that share a torso path. This proves it for the remaining seven —
+   * chest, waist, neck, sleeve, inseam, thigh, length — each read straight
+   * from `data-metrics`, the same real-computed-geometry source the
+   * shoulder/hip test uses, never a Bezier `d` string or a class name.
+   * `before`/`after` are both chosen inside that region's own [0.65x, 1.6x]
+   * unclamped band around Man's baseline (see BASELINES in
+   * BodySimulationPanel.tsx) so the assertion can't pass by accident because
+   * both values saturated to the same clamped edge.
+   */
+  const REGION_INDEPENDENCE_CASES: {
+    region: string; label: string; beforeGx: number; afterCm: string;
+    changedKeys: string[]; unchangedKeys: string[];
+  }[] = [
+    {
+      region: 'chest', label: 'Chest Width', beforeGx: 12, afterCm: '140', // 100 -> 140cm, inside [65,160]
+      changedKeys: ['chestW'], unchangedKeys: ['waistW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'waist', label: 'Waist Width', beforeGx: 11, afterCm: '60', // 90 -> 60cm, inside [55.9,137.6]
+      changedKeys: ['waistW'], unchangedKeys: ['chestW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'neck', label: 'Neck Width', beforeGx: 6, afterCm: '55', // 40 -> 55cm, inside [25.35,62.4]
+      changedKeys: ['neckBaseW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'thighW'],
+    },
+    {
+      region: 'sleeve', label: 'Sleeve Length', beforeGx: 8, afterCm: '90', // 60 -> 90cm, inside [40.95,100.8]
+      changedKeys: ['elbowY', 'wristY'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'kneeY', 'ankleY'],
+    },
+    {
+      region: 'inseam', label: 'Inseam Length', beforeGx: 10, afterCm: '120', // 80 -> 120cm, inside [53.3,131.2]
+      changedKeys: ['kneeY', 'ankleY'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'elbowY', 'wristY'],
+    },
+    {
+      region: 'thigh', label: 'Thigh Width', beforeGx: 8, afterCm: '80', // 60 -> 80cm, inside [37.7,92.8]
+      changedKeys: ['thighW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW'],
+    },
+    {
+      region: 'length', label: 'Body Length', beforeGx: 9, afterCm: '100', // 70 -> 100cm, inside [46.8,115.2]
+      // Torso length moves where the LEG STARTS (legTopY, via hipY) but never
+      // where the shoulder sits, and never any region's width.
+      changedKeys: ['legTopY'], unchangedKeys: ['shoulderY', 'chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+  ];
+
+  for (const c of REGION_INDEPENDENCE_CASES) {
+    test(`${c.region} changes only its own driven geometry — every other region's numbers stay byte-identical`, async ({
+      page, context,
+    }) => {
+      const org = await seedOrg(`bodysim-${c.region}-independence`);
+      await useSession(context, org);
+      await page.request.post('/api/pom-definitions', { data: { name: c.label, bodyRegion: c.region } });
+      await createSpecification(page, 'Bomber Jacket');
+      await measureSegment(page, 'front', 2, c.beforeGx);
+      await nameMeasurement(page, 'AB', c.label);
+
+      const figure = page.getByTestId('bodysim-figure');
+      async function metrics(): Promise<Record<string, number>> {
+        const raw = await figure.getAttribute('data-metrics');
+        return JSON.parse(raw ?? '{}') as Record<string, number>;
+      }
+      const before = await metrics();
+
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+        page.getByTestId('base-AB').fill(c.afterCm),
+      ]);
+      await page.getByTestId('base-AB').blur();
+      const after = await metrics();
+
+      for (const key of c.changedKeys) expect(after[key], `${key} should have changed`).not.toBe(before[key]);
+      for (const key of c.unchangedKeys) expect(after[key], `${key} must stay fixed`).toBe(before[key]);
+    });
+  }
+
+  test('Upper Body / Bottom dims the other group\'s callouts and legend rows — never hides or disables a measurement', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-section-context');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Hip Width', bodyRegion: 'hip' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 'front', 2, 12); // A-B, chest, 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 'front', 10, 12); // C-D, hip, 100cm
+    await nameMeasurement(page, 'CD', 'Hip Width');
+
+    const chestCallout = page.getByTestId('bodysim-callout-chest');
+    const hipCallout = page.getByTestId('bodysim-callout-hip');
+    // The new semantic attributes, unrelated to any CSS class or SVG path.
+    await expect(chestCallout).toHaveAttribute('data-driven', 'true');
+    await expect(chestCallout).toHaveAttribute('data-region-value', '100');
+    await expect(hipCallout).toHaveAttribute('data-region-value', '100');
+    await expect(chestCallout).not.toHaveClass(/is-dimmed/);
+    await expect(hipCallout).not.toHaveClass(/is-dimmed/);
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-upper').click(),
+    ]);
+    await expect(page.getByTestId('bodysim-section-note')).toContainText('Upper Body');
+    // Chest is Upper — stays full strength. Hip is Bottom — dims. Neither
+    // one disappears: "dim", not "delete or disable".
+    await expect(chestCallout).not.toHaveClass(/is-dimmed/);
+    await expect(hipCallout).toHaveClass(/is-dimmed/);
+    await expect(chestCallout).toBeVisible();
+    await expect(hipCallout).toBeVisible();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-bottom').click(),
+    ]);
+    await expect(page.getByTestId('bodysim-section-note')).toContainText('Bottom');
+    await expect(hipCallout).not.toHaveClass(/is-dimmed/);
+    await expect(chestCallout).toHaveClass(/is-dimmed/);
+
+    // A dimmed callout is still a real, clickable measurement — dimming is
+    // visual emphasis only, never a disabled control. Chest Width was
+    // measured first, so it holds marker labels A-B (see measureSegment's
+    // own doc comment); `name-AB`'s value is a text input, so the row is
+    // found by containing that field, not by matching visible text.
+    const chestRow = page.getByTestId('pom-row').filter({ has: page.getByTestId('name-AB') });
+    await chestCallout.locator('.bodysim__callout-label').click();
+    await expect(chestRow).toHaveClass(/is-selected/);
+
+    // Clearing the section (click the active chip again) removes the dim.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-bottom').click(),
+    ]);
+    await expect(page.getByTestId('bodysim-section-note')).toHaveCount(0);
+    await expect(chestCallout).not.toHaveClass(/is-dimmed/);
+    await expect(hipCallout).not.toHaveClass(/is-dimmed/);
+  });
+
+  test('Men, Women, and Kids draw genuinely distinct default proportions — not one shape rescaled', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-kinds-distinct');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket'); // no POMs — pure baseline geometry per kind
+
+    const figure = page.getByTestId('bodysim-figure');
+    async function widths(): Promise<{ shoulderW: number; hipW: number; headR: number }> {
+      const raw = await figure.getAttribute('data-metrics');
+      const parsed = JSON.parse(raw ?? '{}') as { shoulderW: number; hipW: number; headRX: number };
+      return { shoulderW: parsed.shoulderW, hipW: parsed.hipW, headR: parsed.headRX };
+    }
+
+    // Men: shoulder measurably wider than hip.
+    const man = await widths();
+    expect(man.shoulderW).toBeGreaterThan(man.hipW);
+
+    // Women: the relationship genuinely flips — hip wider than shoulder —
+    // not just a smaller copy of the same shape.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('bodysim-kind-woman').click(),
+    ]);
+    const woman = await widths();
+    expect(woman.hipW).toBeGreaterThan(woman.shoulderW);
+    expect(woman.shoulderW).not.toBeCloseTo(man.shoulderW, 1);
+
+    // Kids: a genuinely smaller build, but the head is proportionally LARGER
+    // relative to the shoulders — not merely everything shrunk uniformly.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('bodysim-kind-kid').click(),
+    ]);
+    const kid = await widths();
+    expect(kid.shoulderW).toBeLessThan(man.shoulderW);
+    expect(kid.headR / kid.shoulderW).toBeGreaterThan(man.headR / man.shoulderW);
+  });
+
+  test('Front/Side is a real toggle — Side draws a genuinely different silhouette, not the front view relabelled', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-front-side');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    await expect(page.getByTestId('bodysim-view-front')).toHaveAttribute('aria-pressed', 'true');
+    const frontD = await page.locator('.bodysim__torso').getAttribute('d');
+
+    await page.getByTestId('bodysim-view-side').click();
+    await expect(page.getByTestId('bodysim-view-side')).toHaveAttribute('aria-pressed', 'true');
+    const sideD = await page.locator('.bodysim__torso').getAttribute('d');
+    expect(sideD).not.toBe(frontD);
+  });
+
+  test('on-figure callouts show driven regions with real leader lines and values, and clicking one selects that POM', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-callouts');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // base = 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const callout = page.locator('.bodysim__callout', { hasText: 'Chest' });
+    await expect(callout).toBeVisible();
+    await expect(callout).toContainText('100cm');
+
+    // Deselect via the table (a freshly-placed POM starts selected), then
+    // click the callout's own label — the same shared `selectedPomId` the
+    // canvas and table already use, so this must select the row. (The
+    // group's overall bounding box stretches all the way to the leader
+    // line's far end at the body; clicking the readable label text is both
+    // what a real user would do and a point guaranteed to land on the
+    // callout's own hit area, not empty space partway along that line.)
+    const row = page.getByTestId('pom-row');
+    await row.locator('td').first().click(); // toggle off
+    await expect(row).not.toHaveClass(/is-selected/);
+    await callout.locator('.bodysim__callout-label').click();
+    await expect(row).toHaveClass(/is-selected/);
+  });
+
+  test('the Measured / Default summary is derived from real POM state, never hardcoded', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-summary');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await createSpecification(page, 'Bomber Jacket');
+
+    await expect(page.getByTestId('bodysim-measured-count')).toHaveText('0');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('9');
+
+    await measureSegment(page, 'front', 2, 12); // A-B, chest
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await expect(page.getByTestId('bodysim-measured-count')).toHaveText('1');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('8');
+
+    await measureSegment(page, 'front', 6, 11); // C-D, waist
+    await nameMeasurement(page, 'CD', 'Waist Width');
+    await expect(page.getByTestId('bodysim-measured-count')).toHaveText('2');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('7');
+  });
+
+  test('selecting a region that shares the torso path (shoulder) marks ONLY shoulder as selected — chest and neck stay unselected', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-selected-shared-path');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Shoulder Width', bodyRegion: 'shoulder' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 'front', 2, 12); // A-B, chest
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 'front', 6, 7); // C-D, shoulder — selected on creation
+    await nameMeasurement(page, 'CD', 'Shoulder Width');
+
+    const shoulderCallout = page.getByTestId('bodysim-callout-shoulder');
+    const chestCallout = page.getByTestId('bodysim-callout-chest');
+    // `data-selected` is real state, read directly — not a CSS class or a
+    // screenshot, so this survives any future restyle of what "selected"
+    // looks like.
+    await expect(shoulderCallout).toHaveAttribute('data-selected', 'true');
+    await expect(chestCallout).toHaveAttribute('data-selected', 'false');
+
+    const chestRow = page.getByTestId('pom-row').filter({ has: page.getByTestId('name-AB') });
+    await chestRow.locator('td').first().click();
+    await expect(chestCallout).toHaveAttribute('data-selected', 'true');
+    await expect(shoulderCallout).toHaveAttribute('data-selected', 'false');
+  });
+
+  test('a callout is reachable and selectable by keyboard alone — Tab focus plus Enter, no mouse', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-keyboard');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page);
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const row = page.getByTestId('pom-row');
+    await row.locator('td').first().click(); // deselect the auto-selected row
+    await expect(row).not.toHaveClass(/is-selected/);
+
+    const callout = page.getByTestId('bodysim-callout-chest');
+    await expect(callout).toHaveAttribute('role', 'button');
+    await expect(callout).toHaveAttribute('tabindex', '0');
+    await expect(callout).toHaveAccessibleName(/Chest.*100cm/);
+    await callout.focus();
+    await page.keyboard.press('Enter');
+    await expect(row).toHaveClass(/is-selected/);
   });
 });
 
