@@ -188,13 +188,15 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
        * threading them through forty call sites.
        */
       render_path: null, swatch_hex: null, swatch_source: null,
+      /* NULL is the garment itself — every image predating 0046. */
+      state_name: null,
       ...over,
     };
     return sql`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
                                  cost_usd, scope, prompt_source, garment_count, garments,
-                                 render_path, swatch_hex, swatch_source)
+                                 render_path, swatch_hex, swatch_source, state_name)
       values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
               ${row.item as string | null}, ${row.storage_key as string},
               ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
@@ -203,7 +205,7 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
               ${row.garment_count as number | null},
               ${row.garments === null ? null : sql.json(row.garments as never)},
               ${row.render_path as string | null}, ${row.swatch_hex as string | null},
-              ${row.swatch_source as string | null})`;
+              ${row.swatch_source as string | null}, ${row.state_name as string | null})`;
   };
 
   /**
@@ -325,6 +327,39 @@ describe('costume_images: an image costs $0.05 and its row must be intact', () =
         scope: 'costume', item: null, garments: { shirt: true }, garment_count: 1,
         storage_key: 'k/gl-d',
       }));
+  });
+
+  /*
+   * ── 0046: A STATE IMAGE BELONGS TO A GARMENT ──
+   *
+   * A condition state is a distinct physical garment, so it gets its own
+   * image. NULL is the garment itself — every image predating the column.
+   */
+  it('accepts a garment image of one condition state', async () => {
+    await expect(insert({ state_name: 'bloodied', storage_key: 'k/state-a' })()).resolves
+      .toBeDefined();
+  });
+
+  it('accepts a garment image with no state, which is the garment itself', async () => {
+    await expect(insert({ state_name: null, storage_key: 'k/state-b' })()).resolves
+      .toBeDefined();
+  });
+
+  it('REJECTS a costume plate that names a state — it has no single one', async () => {
+    // The list and count are valid on purpose, so the row is sound on every
+    // OTHER constraint and the one named here is the one that fires.
+    await expectCheckViolation('costume_images_state_belongs_to_a_garment',
+      insert({
+        ...plate(['shirt', 'coat', 'boots', 'cap']),
+        item: null, state_name: 'bloodied', storage_key: 'k/state-c',
+      }));
+  });
+
+  it('REJECTS a blank state name, which would read as the default', async () => {
+    // Distinct from NULL and meaning the same thing to a reader — which is
+    // exactly the ambiguity the column exists to remove.
+    await expectCheckViolation('costume_images_state_belongs_to_a_garment',
+      insert({ state_name: '   ', storage_key: 'k/state-d' }));
   });
 
   it('REJECTS a garment-scope image with no item', async () => {
@@ -1598,6 +1633,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * comparing it — so a missing source is FALSE rather than UNKNOWN.
        */
       'costume_images_swatch_source_iff_swatch',
+      /*
+       * 0046, audited. `state_name IS NULL` is TRUE for the permitted NULL and
+       * the arm ends there, so no comparison over the nullable column is ever
+       * reached — the failure mode where `scope = 'garment' AND btrim(...) <>
+       * ''` goes `UNKNOWN` and admits the costume-scope state row it exists to
+       * refuse. `scope` is NOT NULL with a default and is tested with
+       * `IS NOT NULL` first anyway, rather than leaning on that. Four tests
+       * above watch it: two accepts and two refusals.
+       */
+      'costume_images_state_belongs_to_a_garment',
       /*
        * 0042, all three audited. A condition state is a distinct physical
        * garment, so every column these touch is NOT NULL and no test can

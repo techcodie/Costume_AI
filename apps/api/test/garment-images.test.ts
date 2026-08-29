@@ -311,6 +311,41 @@ describe('the route refuses before it spends', () => {
   });
 
   /**
+   * ── A STATE NOBODY CREATED IS THE SAME FAILURE AS A GARMENT NOBODY
+   *    EXTRACTED, THROUGH THE DOOR BESIDE IT ──
+   *
+   * A state name reaches the image prompt, so an unchecked one is free text on
+   * its way to a paid endpoint. `c:beta` is used deliberately: it is the
+   * costume the script-ceiling test needs kept under its own ceiling, and a
+   * refusal here must therefore cost nothing — which is the property being
+   * asserted as well as the reason for the choice.
+   */
+  it('refuses a condition state nobody created, before spending', async () => {
+    const before = await owner<{ n: string }[]>`
+      select count(*)::text as n from costume_images where costume_key = 'c:beta'`;
+    const response = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      payload: {
+        costumeKey: 'c:beta', item: 'canvas work jacket', stateName: 'bloodied',
+      },
+    });
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json().error).toMatch(/no such condition state/);
+    const after = await owner<{ n: string }[]>`
+      select count(*)::text as n from costume_images where costume_key = 'c:beta'`;
+    expect(after[0]?.n, 'a refusal must not have stored a row').toBe(before[0]?.n);
+  });
+
+  it('refuses a state on a costume plate, which has no single one', async () => {
+    const response = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      payload: { costumeKey: 'c:beta', scope: 'costume', stateName: 'bloodied' },
+    });
+    expect(response.statusCode, response.body).toBe(400);
+    expect(response.json().error).toMatch(/not of one state/);
+  });
+
+  /**
    * THE CEILING, FIRED THROUGH THE ROUTE. No provider is reached — which is
    * the assertion: a ceiling that stops the call is a guard, and one that
    * reports afterwards is a receipt.

@@ -2441,6 +2441,19 @@ html, body {
   margin-bottom: var(--space-md);
 }
 
+/* ── THE STATES OF ONE GARMENT ──
+
+   Indented under the garment rather than beside it, because that is the
+   relationship: each is a second physical copy OF this garment, not a sibling
+   of it. Laid out the same way as the garment's own card so the two read as
+   the same kind of thing — which they are. */
+.garment__states {
+  margin-top: var(--space-xl);
+  padding-left: var(--space-lg);
+  border-left: 2px solid var(--rule);
+}
+.garment__state { margin-top: var(--space-lg); }
+
 /* The plate keeps its caption but loses its authority where a grid exists.
    Two pictures of one costume that disagree is the confusion the
    specified/chosen split exists to prevent, one layer up. */
