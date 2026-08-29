@@ -132,6 +132,21 @@ export default defineConfig({
         S3_BUCKET: 'costume-web-e2e',
         S3_ACCESS_KEY_ID: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
         S3_SECRET_ACCESS_KEY: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
+        /*
+         * THE FAKE IMAGE PROVIDER, so an image path can be driven end to end
+         * without spending.
+         *
+         * Without it the only reachable assertion about images is "the button
+         * is visible" — which is what the grid spec had, with a comment saying
+         * there was no fake to use. That comment was true when it was written
+         * and stopped being true when the provider was built; the gap it left
+         * is that nothing checked an image ever ARRIVES, or arrives filed under
+         * the right thing.
+         *
+         * `fakeImagesInstalled()` refuses to answer under NODE_ENV=production,
+         * so this cannot leak into a real deployment by being set.
+         */
+        IMAGE_PROVIDER: 'fake',
         PORT: String(API_PORT),
       },
     },

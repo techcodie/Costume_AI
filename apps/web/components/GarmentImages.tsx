@@ -58,6 +58,16 @@ export interface GarmentImage {
   renderPath?: 'swatch' | 'word' | null;
   /** The colour actually drawn. Null on the word path. */
   swatchHex?: string | null;
+  /**
+   * WHICH CONDITION STATE THIS IS A PICTURE OF.
+   *
+   * Null or absent is the GARMENT ITSELF — every image made before states
+   * existed, and the one the costume rate already covers. A state image filed
+   * under the garment would put the bloodied coat forward as the coat, which is
+   * the merge a condition state exists to prevent, so every lookup that means
+   * "this garment's image" filters on it.
+   */
+  stateName?: string | null;
   scope?: 'garment' | 'costume';
   /**
    * HOW MANY GARMENTS THE PLATE WAS ASKED FOR. Null on a garment image.
@@ -394,7 +404,50 @@ export function GarmentImagePanel({
      count and therefore the quote. Any garment with a chosen value puts one in. */
 
   const wholeImage = images.find((i) => i.scope === 'costume') ?? null;
-  const garmentImages = images.filter((i) => i.scope !== 'costume');
+  /**
+   * ── THE GARMENTS' OWN IMAGES, WITHOUT THEIR STATES ──
+   *
+   * A state image is a picture of a SECOND PHYSICAL GARMENT. The grid shows one
+   * cell per garment, so letting a state image match here would put the
+   * bloodied coat in the coat's cell — and whichever came back last would win,
+   * silently, with the cell's caption naming the garment either way.
+   *
+   * Same filter as `/budget`'s "which garments already have an image", and for
+   * the same reason.
+   */
+  const garmentImages = images.filter(
+    (i) => i.scope !== 'costume' && (i.stateName ?? null) === null,
+  );
+  /**
+   * Every state's CURRENT image, keyed by item and state.
+   *
+   * NEWEST BY DATE, not first in the array — the same rule `GarmentGrid`
+   * documents, for the same reason. The server returns newest-first but a
+   * client-side generation APPENDS, so taking the first match would keep
+   * rendering the previous picture after a regeneration. That is the "list you
+   * did not sort" shape, and it fails silently.
+   */
+  /*
+   * ONE FUNCTION, BOTH SIDES. This map was built with one separator and read
+   * with another - a stray control byte, invisible in a diff - so every lookup
+   * missed and every state read as "not generated" however many times it had
+   * been rendered. Nothing errored. A key built in two places is a key that can
+   * be built two ways, so it is built in one.
+   *
+   * The separator is a unit separator rather than a space because a garment
+   * name contains spaces: `felt hat` + `bloodied` and `felt` + `hat bloodied`
+   * would otherwise collide.
+   */
+  const stateKey = (item: string, state: string): string => `${item}\u001f${state}`;
+  const stateImages = new Map<string, GarmentImage>();
+  for (const image of images) {
+    if (image.scope === 'costume' || image.item === null) continue;
+    const state = image.stateName ?? null;
+    if (state === null) continue;
+    const key = stateKey(image.item, state);
+    const best = stateImages.get(key);
+    if (best === undefined || image.createdAt > best.createdAt) stateImages.set(key, image);
+  }
 
   const generateWhole = useCallback(async () => {
     setBusy(WHOLE);
@@ -421,16 +474,27 @@ export function GarmentImagePanel({
     }
   }, [scriptId, costumeKey, WHOLE]);
 
-  const loadPrompt = useCallback(async (item: string) => {
-    if (prompts[item] !== undefined) return;
+  /**
+   * The editor's key. `item` for the garment, `item state` for one of its
+   * states — because they are different prompts and a shared key would show a
+   * user the text for the other one.
+   */
+  const promptKey = (item: string, stateName: string | null): string => (
+    stateName === null ? item : `${item} ${stateName}`
+  );
+
+  const loadPrompt = useCallback(async (item: string, stateName: string | null = null) => {
+    const key = stateName === null ? item : `${item} ${stateName}`;
+    if (prompts[key] !== undefined) return;
     const url = `/api/scripts/${scriptId}/images/prompt`
-      + `?costumeKey=${encodeURIComponent(costumeKey)}&item=${encodeURIComponent(item)}`;
+      + `?costumeKey=${encodeURIComponent(costumeKey)}&item=${encodeURIComponent(item)}`
+      + (stateName === null ? '' : `&stateName=${encodeURIComponent(stateName)}`);
     try {
       const response = await fetch(url);
       if (!response.ok) return;
       const body = await response.json() as { prompt?: unknown };
       if (typeof body.prompt === 'string') {
-        setPrompts((p) => ({ ...p, [item]: body.prompt as string }));
+        setPrompts((p) => ({ ...p, [key]: body.prompt as string }));
       }
     } catch {
       // A failed read leaves the editor showing nothing to edit, which is
@@ -438,8 +502,10 @@ export function GarmentImagePanel({
     }
   }, [scriptId, costumeKey, prompts]);
 
-  const generate = useCallback(async (item: string, prompt?: string) => {
-    setBusy(item);
+  const generate = useCallback(async (
+    item: string, prompt?: string, stateName: string | null = null,
+  ) => {
+    setBusy(stateName === null ? item : `${item} ${stateName}`);
     setNotice(null);
     try {
       const response = await fetch(`/api/scripts/${scriptId}/images`, {
@@ -450,9 +516,15 @@ export function GarmentImagePanel({
          * than sent as the generated text. Sending it back would record every
          * image as user_edited and destroy the distinction the column exists
          * for — the server decides provenance from whether a prompt arrived.
+         *
+         * `stateName` is omitted the same way, so a request for the garment
+         * itself is byte-identical to what it was before states existed.
          */
-        body: JSON.stringify(prompt === undefined ? { costumeKey, item } : {
-          costumeKey, item, prompt,
+        body: JSON.stringify({
+          costumeKey,
+          item,
+          ...(prompt === undefined ? {} : { prompt }),
+          ...(stateName === null ? {} : { stateName }),
         }),
       });
       const body = await response.json().catch(() => ({})) as
@@ -719,11 +791,76 @@ export function GarmentImagePanel({
                 proposing: entry.chosen === null || entry.chosen === undefined ? 1 : 0,
               }}
               busy={busy === entry.item}
-              generatedPrompt={prompts[entry.item] ?? ''}
+              generatedPrompt={prompts[promptKey(entry.item, null)] ?? ''}
               quotes={quotes}
               onOpenEditor={() => { void loadPrompt(entry.item); }}
               onGenerate={(prompt) => { void generate(entry.item, prompt); }}
             />
+
+            {/*
+              ── ONE IMAGE PER CONDITION STATE, IN THE DETAIL ──
+
+              In the detail rather than the grid, deliberately: the grid is one
+              cell per garment, and putting states there would make sixteen
+              garments with four states each into sixty-four cells — which is
+              the gallery the grid replaced. The cell says how many states
+              there are; this is where they are.
+
+              ON DEMAND, like everything else here. A state nobody has
+              generated is an empty frame and not a charge, so an unstated
+              state costs nothing.
+            */}
+            {(entry.states ?? []).length === 0 ? null : (
+              <div className="garment__states" data-testid="garment-state-images">
+                <p className="panel__detail">
+                  Each of these is a <b>distinct physical garment</b> — a second
+                  thing to source, and a second thing to photograph. Generating one
+                  costs the same as the garment itself and neither replaces the other.
+                </p>
+                {(entry.states ?? []).map((s) => (
+                  <div
+                    key={s.stateName}
+                    className="garment__state"
+                    data-testid="garment-state-image"
+                    data-state={s.stateName}
+                  >
+                    <div className="garment__name">
+                      {entry.item} · <b>{s.stateName}</b>
+                      {s.multiples > 1 ? (
+                        <span className="history__ref"> · ×{s.multiples}</span>
+                      ) : null}
+                    </div>
+                    <GarmentImageCard
+                      /*
+                        KEYED ON THE STATE, never on the item alone. Matching on
+                        the item here would show the garment's own picture under
+                        every state's heading — a caption claiming something the
+                        image does not show, which is the whole reason a state
+                        gets its own image.
+                      */
+                      image={stateImages.get(stateKey(entry.item, s.stateName)) ?? null}
+                      item={`${entry.item} (${s.stateName})`}
+                      proposal={{
+                        /*
+                          ZERO. The choice belongs to the garment record and is
+                          shared across every state — a bloodied navy coat is
+                          still navy — so a state image never proposes, and
+                          quoting a proposal here would overstate it.
+                        */
+                        proposing: 0,
+                      }}
+                      busy={busy === `${entry.item} ${s.stateName}`}
+                      generatedPrompt={prompts[promptKey(entry.item, s.stateName)] ?? ''}
+                      quotes={quotes}
+                      onOpenEditor={() => { void loadPrompt(entry.item, s.stateName); }}
+                      onGenerate={(prompt) => {
+                        void generate(entry.item, prompt, s.stateName);
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         );
       })()}

@@ -225,13 +225,39 @@ export function hasNoSpecifiedAttribute(item: string): boolean {
 }
 
 /**
- * Attribute words present in `text` that the item did NOT specify.
+ * Attribute words present in `text` that the RECORD does not hold.
  *
  * The enforcement primitive. Empty is the only acceptable answer for a prompt:
  * anything here is an attribute the prompt invented.
+ *
+ * ── WHAT `recorded` IS FOR, AND WHY IT IS NOT A LOOSENING ──
+ *
+ * The guarantee is that a prompt says nothing the record does not hold — not
+ * that it says nothing beyond the script. A chosen `oxblood` is not in the
+ * script either and reaches the prompt legitimately, because a person decided
+ * it and the decision is a row with an author.
+ *
+ * A condition state name stands on exactly that footing: a human created the
+ * state, named it from the vocabulary, and `garment_states.created_by` records
+ * who. So the caller passes the words the record holds for THIS request, and
+ * what widens is the record rather than the licence. See
+ * `docs/condition-state.md` §10.
+ *
+ * Callers that pass nothing get the original behaviour exactly: specified only.
  */
-export function inventedAttributes(text: string, item: string): string[] {
+export function inventedAttributes(
+  text: string,
+  item: string,
+  recorded: readonly string[] = [],
+): string[] {
   const allowed = new Set(specifiedAttributes(item).map((a) => a.word));
+  /*
+   * SPLIT, because a state name may be a PHRASE and this check is per token.
+   * `blood stage one` reaches the prompt as three words; allowing the phrase
+   * as one string would allow nothing at all, and the guard would fire on a
+   * name the record does hold.
+   */
+  for (const entry of recorded) for (const word of words(entry)) allowed.add(word);
   const present = new Set(words(text));
   return ATTRIBUTE_WORDS.filter((w) => present.has(w) && !allowed.has(w));
 }

@@ -632,7 +632,7 @@ export function registerScripts(
   app.get('/v1/scripts/:id/images/prompt', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
-    const query = request.query as { costumeKey?: string; item?: string };
+    const query = request.query as { costumeKey?: string; item?: string; stateName?: string };
     if (typeof query.item !== 'string' || query.item.trim() === '') {
       return reply.code(400).send({ error: 'item is required' });
     }
@@ -660,7 +660,28 @@ export function registerScripts(
       return reply.code(400).send({ error: 'no such garment in this costume' });
     }
 
-    return { item: query.item, prompt: promptFor(query.item), maxLength: 4000 };
+    /*
+     * THE STATE'S PROMPT, WHEN ONE IS ASKED FOR.
+     *
+     * The editor must open on the text that would actually be sent. Showing
+     * the garment's prompt for a state request would put a user in front of a
+     * box that does not describe the image they are about to buy — and if they
+     * edited it, `user_edited` would then record a prompt they were shown for
+     * a different thing.
+     *
+     * The state is NOT verified to exist here. This endpoint spends nothing,
+     * and the POST refuses an unknown state before it spends anything — one
+     * gate on the paying path rather than two that can disagree.
+     */
+    const previewState = typeof query.stateName === 'string' && query.stateName.trim() !== ''
+      ? query.stateName.trim().toLowerCase()
+      : null;
+    return {
+      item: query.item,
+      stateName: previewState,
+      prompt: promptFor(query.item, [], false, previewState),
+      maxLength: 4000,
+    };
   }));
 
   app.post('/v1/scripts/:id/images', orgRoute(async ({
@@ -674,10 +695,23 @@ export function registerScripts(
 
     const body = (request.body ?? {}) as {
       costumeKey?: unknown; item?: unknown; prompt?: unknown; scope?: unknown;
+      stateName?: unknown;
     };
     if (typeof body.costumeKey !== 'string' || body.costumeKey.trim() === '') {
       return reply.code(400).send({ error: 'costumeKey is required' });
     }
+    /*
+     * ── WHICH CONDITION STATE, IF ANY ──
+     *
+     * Absent is the garment itself, which is every request made before this
+     * existed. The row is checked to EXIST further down, before anything is
+     * spent — free text here would render a state nobody created and charge
+     * for it, which is the model-invents-an-entity failure arriving through
+     * the door beside the one already bolted.
+     */
+    const wantedState = typeof body.stateName === 'string' && body.stateName.trim() !== ''
+      ? body.stateName.trim().toLowerCase()
+      : null;
     /*
      * SCOPE decides what `item` means, and the two are validated together
      * because the database enforces the same equivalence. Rejecting here as
@@ -694,6 +728,18 @@ export function registerScripts(
       return reply.code(400).send({
         error: 'a costume-scope image names no item',
         detail: 'It is of the whole costume. Send scope garment to render one garment.',
+      });
+    }
+    /*
+     * A PLATE HAS NO SINGLE STATE. Eleven garments, and a state belongs to one
+     * of them. Refused here as well as by the CHECK, so a caller gets a
+     * sentence rather than a constraint name.
+     */
+    if (scope === 'costume' && wantedState !== null) {
+      return reply.code(400).send({
+        error: 'a costume plate is not of one state',
+        detail: 'A condition state belongs to a single garment. Send scope garment '
+          + 'with the item and the state.',
       });
     }
 
@@ -771,6 +817,38 @@ export function registerScripts(
         error: 'this costume has no garments',
         detail: 'Run the look extraction first; there is nothing to render.',
       });
+    }
+
+    /*
+     * ── THE STATE MUST ALREADY EXIST, AND THIS IS CHECKED BEFORE SPENDING ──
+     *
+     * The same guard as "the garment must exist in the stored look", for the
+     * same reason: a state name reaches the image prompt, so an unchecked one
+     * is free text on its way to a paid endpoint.
+     *
+     * It also sits ABOVE the choice proposal below, which itself costs money.
+     * A refusal after the proposer has run would be a request that charged for
+     * something and produced nothing.
+     */
+    if (wantedState !== null) {
+      const stateGarment = findGarment(
+        garments, typeof body.item === 'string' ? body.item : '',
+      );
+      const [existing] = stateGarment === null ? [] : await tx<{ state_name: string }[]>`
+        select state_name from garment_states
+        where script_id = ${scriptId}::uuid
+          and costume_key = ${body.costumeKey}
+          and aggregation_key = ${aggregationKey(stateGarment.label)}
+          and state_name = ${wantedState}
+        limit 1`;
+      if (existing === undefined) {
+        return reply.code(400).send({
+          error: 'no such condition state on this garment',
+          detail: `"${wantedState}" is not a state anybody has created for this garment. `
+            + 'A state is a distinct physical garment and is created by a person, '
+            + 'not by asking for a picture of one. Nothing has been charged.',
+        });
+      }
     }
 
     /*
@@ -1012,6 +1090,15 @@ export function registerScripts(
           ? withoutColour(chosenFor(item))
           : chosenFor(item),
         decision.path === 'swatch',
+        /*
+         * THE STATE, AND THE SWATCH IS UNAFFECTED BY IT.
+         *
+         * A bloodied navy coat is still navy. `chosen` belongs to the garment
+         * record and is shared across every state — which is why 0042
+         * deliberately left `garment_choices` alone — so the colour path is
+         * decided by the same call the quote uses, with or without a state.
+         */
+        wantedState,
       ));
     const promptSource = edited === null ? 'generated' : 'user_edited';
 
@@ -1055,7 +1142,7 @@ export function registerScripts(
         org_id, project_id, script_id, costume_key, item, storage_key,
         width, height, provider, model, prompt, prompt_source, scope, garment_count, garments,
         input_tokens, output_tokens, cost_usd, created_by,
-        render_path, swatch_hex, swatch_source
+        render_path, swatch_hex, swatch_source, state_name
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
         ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
@@ -1064,7 +1151,7 @@ export function registerScripts(
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
         ${membership.userId}::uuid,
         ${swatch === null ? 'word' : 'swatch'}, ${swatch === null ? null : decision.hex},
-        ${swatch === null ? null : decision.hexFrom}
+        ${swatch === null ? null : decision.hexFrom}, ${wantedState}
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
 
     return reply.code(201).send({
@@ -1084,6 +1171,13 @@ export function registerScripts(
       swatchSource: swatch === null ? null : decision.hexFrom,
       costumeKey: body.costumeKey,
       item: body.item,
+      /*
+       * WHICH STATE, TRAVELLING WITH THE NEW ROW FOR THE SAME REASON AS THE
+       * RENDER PATH. Without it the client appends an image with no state and
+       * files it under the garment — so the bloodied one would appear as the
+       * coat, which is the merge the whole feature exists to prevent.
+       */
+      stateName: wantedState,
       /*
        * THE PROMPT TRAVELS WITH THE IMAGE, ALWAYS.
        *
@@ -1646,10 +1740,11 @@ export function registerScripts(
       prompt_source: string; scope: string; garment_count: number | null;
       garments: string[] | null;
       render_path: string | null; swatch_hex: string | null;
+      state_name: string | null;
       cost_usd: string | null; created_at: string;
     }[]>`
       select id, costume_key, item, prompt, prompt_source, scope, garment_count, garments,
-             render_path, swatch_hex,
+             render_path, swatch_hex, state_name,
              cost_usd::text,
              to_json(created_at)#>>'{}' as created_at
       from costume_images where script_id = ${scriptId}::uuid
@@ -1660,6 +1755,15 @@ export function registerScripts(
         costumeKey: r.costume_key,
         /** Null on a costume-scope image, which is not of an item. */
         item: r.item,
+        /**
+         * WHICH CONDITION STATE THIS IS A PICTURE OF.
+         *
+         * NULL is the garment itself — every image predating the column, and
+         * the one the costume rate already covers. Filing a state image under
+         * the garment would put a bloodied coat forward as the coat, which is
+         * exactly the merge a state exists to prevent.
+         */
+        stateName: r.state_name,
         prompt: r.prompt,
         /**
          * WHO WROTE THE PROMPT. `user_edited` means the costume record no
@@ -2892,9 +2996,20 @@ export function registerScripts(
      * WHICH GARMENTS ALREADY HAVE AN IMAGE, so "to fill the rest" prices the
      * rest. Garment scope only — a costume plate is not an image OF an item.
      */
+    /*
+     * ── `state_name IS NULL`, AND LEAVING IT OUT WOULD BE SILENT ──
+     *
+     * This set answers "which garments already have an image", and it prices
+     * the rest. A state image is a picture of a SECOND PHYSICAL GARMENT, so
+     * counting it here would mark the coat as done because somebody rendered
+     * the bloodied one — dropping the coat from the fill quote and from the
+     * fill itself, with no error anywhere. The garment would simply never be
+     * offered again.
+     */
     const imagedRows = await tx<{ costume_key: string; item: string }[]>`
       select distinct costume_key, item from costume_images
-      where script_id = ${scriptId}::uuid and scope = 'garment' and item is not null`;
+      where script_id = ${scriptId}::uuid and scope = 'garment' and item is not null
+        and state_name is null`;
     const imagedItems = new Map<string, Set<string>>();
     for (const r of imagedRows) {
       const at = imagedItems.get(r.costume_key) ?? new Set<string>();

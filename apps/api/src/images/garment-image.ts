@@ -94,6 +94,20 @@ export function promptFor(
    * matching the record it was built from.
    */
   fromSwatch = false,
+  /**
+   * WHICH CONDITION STATE THIS IS A PICTURE OF, or null for the garment itself.
+   *
+   * Passed in, like `chosen`, so this function still reads no database and the
+   * enforcement test can render it bare. Null is the default state — every
+   * prompt built before this existed, byte for byte.
+   *
+   * The state name reaches the prompt because it is IN THE RECORD: a person
+   * created the state, named it from the vocabulary, and `created_by` says who.
+   * That is the same footing as a chosen attribute, and the guarantee is
+   * unchanged — the prompt says nothing the record does not hold. See
+   * `docs/condition-state.md` §10.
+   */
+  state: string | null = null,
 ): string {
   /*
    * THE ATTRIBUTE BLOCK, BUILT BY THE SHARED BUILDER.
@@ -107,7 +121,7 @@ export function promptFor(
    * That is what lets the field fill in without a flag day.
    */
   const block = attributeBlock([
-    { item: item.trim(), specified: specifiedAttributes(item), chosen },
+    { item: item.trim(), specified: specifiedAttributes(item), chosen, state },
   ]);
   const suffix = block === '' ? '' : `\n\n${block}`;
   /*
