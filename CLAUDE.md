@@ -313,6 +313,42 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   span had fewer scenes" are different facts, and only one of them is the model
   being terse.
 
+- **CAPTURE BEFORE YOU RE-RUN. A GREEN RE-RUN DESTROYS THE EVIDENCE OF THE RED.**
+
+  A failing suite writes its evidence to a fixed path — `test-results/`,
+  `error-context.md`, the trace, the screenshot. **The next run deletes it.** So
+  the reflex "run it again and see if it happens twice" is the reflex that
+  throws away the only record of the failure, and it is most tempting on exactly
+  the failures that need it: the ones that do not reproduce.
+
+  It cost this repo the error text once already. An intermittent in a spec
+  belonging to the other contributor failed once in a full run; the
+  confirmation re-run passed, cleared `test-results/`, and the handover report
+  had to say "no error text available" about a failure that had been on screen
+  minutes earlier.
+
+  **So the first action after a red run is to COPY, not to re-run:**
+
+  ```
+  cp -R apps/web/test-results /tmp/<something-named>/
+  ```
+
+  CI already does this and its reasoning is written into `ci.yml`: the
+  `if: failure()` artifact upload exists because "an intermittent failure that
+  is re-run rather than recorded costs a CI run and teaches nothing". The same
+  is true locally, and locally there is no artifact step to save you.
+
+  Two corollaries:
+
+  - **Read what you captured before deciding what it means.** A trace that is
+    downloaded and not opened is the same as no trace. The latch bug was
+    diagnosed from an `error-context.md` that had been sitting in an artifact
+    for two runs; reasoning about it had produced the wrong answer twice.
+  - **A failure you cannot reproduce is still a finding.** Report it with what
+    you have and say plainly what is missing. "Could not reproduce, no evidence
+    retained" is a worse sentence than it needs to be, and copying one directory
+    is what prevents it.
+
 - **TWO PEOPLE PUSH HERE NOW. FETCH, DON'T REMEMBER — AND MERGE `origin/main` BEFORE EVERY PUSH.**
 
   Three rules, one cause: `main` is no longer where you left it, and a red run
