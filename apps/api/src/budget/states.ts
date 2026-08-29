@@ -77,6 +77,19 @@ export interface StateCost {
   /** What the extra states add. Zero when nobody has added one. */
   amount: number;
   /**
+   * STATES THAT COULD NOT BE PRICED, counted rather than costed at zero.
+   *
+   * A costume with no described garments has no garment share to divide, so an
+   * extra state on it has no price. Emitting a `rate: 0` line would put "two
+   * coats to buy, £0" on a budget — which is `estimate.ts`'s own rule
+   * violated: UNKNOWN IS NEVER ZERO, and an undescribed costume is not a free
+   * costume.
+   *
+   * Counted and surfaced, because the state is real and the price is not
+   * knowable — the caller decides what to say, and a number is not it.
+   */
+  unpriceable: number;
+  /**
    * PHYSICAL ITEMS, which is not the garment count.
    *
    * Reported separately and NEVER added to it. "4 garments, 7 physical items"
@@ -103,6 +116,19 @@ export function costStates(input: {
   states: readonly GarmentState[];
   tier: CostumeTier;
   rates: RateCard;
+  /**
+   * THE SAME COUNT THE ROW DISPLAYS.
+   *
+   * This took `costume.garments.length` — every entry — while the row reported
+   * `described`, which excludes contingent ones. So with ZERO states,
+   * `physicalItems - garmentCount` came out as the unspecified count rather
+   * than 0: a 12-entry costume with 3 contingent showed 9 garments and 12
+   * physical items, having added no states at all.
+   *
+   * That is the 267/644 defect inside the field built to prevent it, and the
+   * live wardrobe carries ~275 unspecified garments, so it was not
+   * hypothetical. The two counts must be the same count.
+   */
   garmentCount: number;
   /** For the line labels, so a reader sees which garment each state belongs to. */
   labelFor?: (aggregationKey: string) => string;
@@ -114,8 +140,20 @@ export function costStates(input: {
   const lines: StateCostLine[] = [];
   let amount = 0;
   let extraItems = 0;
+  let unpriceable = 0;
   for (const state of input.states) {
     const units = Math.max(1, Math.floor(state.multiples));
+    extraItems += units;
+    /*
+     * NO SHARE MEANS NO PRICE, NOT A PRICE OF ZERO. A costume whose garments
+     * were never described has nothing to divide, and a `rate: 0` line reads
+     * as a computed figure meaning "free". Counted instead, so the caller can
+     * say the state exists and cannot be priced.
+     */
+    if (rate <= 0) {
+      unpriceable += 1;
+      continue;
+    }
     const lineAmount = units * rate;
     lines.push({
       label: `${input.labelFor?.(state.aggregationKey) ?? state.aggregationKey}, ${state.stateName}`,
@@ -124,15 +162,18 @@ export function costStates(input: {
       amount: lineAmount,
     });
     amount += lineAmount;
-    extraItems += units;
   }
 
   return {
     lines,
     amount,
+    unpriceable,
     /*
      * One item per garment for the implicit default state, plus every extra.
      * A costume of 12 garments with one blood double is 13 physical items.
+     *
+     * `garmentCount` is the SAME count the row displays, so with no states
+     * this equals it exactly and the difference is always the extra items.
      */
     physicalItems: input.garmentCount + extraItems,
   };

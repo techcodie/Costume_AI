@@ -85,6 +85,28 @@ for (const i of images) {
   if (findGarment(garments, i.item) === null) orphanImages += 1;
 }
 
+/*
+ * ── AND THE STATES, WHICH ARE KEYED THE SAME WAY ──
+ *
+ * §6 of the condition-state spec names aggregation-key drift as "the one real
+ * risk" for this table, and it was the one table this check did not watch — a
+ * detector that skips the thing it was written about.
+ */
+const states = await sql<{
+  script_id: string; costume_key: string; aggregation_key: string; state_name: string;
+}[]>`
+  select script_id::text, costume_key, aggregation_key, state_name from garment_states`;
+
+let orphanStates = 0;
+for (const st of states) {
+  const keys = liveKeys.get(`${st.script_id} ${st.costume_key}`);
+  if (keys === undefined) continue;
+  if (!keys.has(st.aggregation_key)) orphanStates += 1;
+}
+const statesInLiveCostumes = states.filter(
+  (st) => liveKeys.has(`${st.script_id} ${st.costume_key}`),
+).length;
+
 const choicesInLiveCostumes = choices.filter(
   (c) => liveKeys.has(`${c.script_id} ${c.costume_key}`),
 ).length;
@@ -102,8 +124,10 @@ if (examples.length > 0) {
   console.log('\nexamples:');
   for (const e of examples) console.log(`  ${e}`);
 }
+console.log(`condition states in live costumes  ${statesInLiveCostumes}`);
+console.log(`  orphaned by the key              ${orphanStates}`);
 console.log(
-  orphanChoices === 0 && orphanImages === 0
+  orphanChoices === 0 && orphanImages === 0 && orphanStates === 0
     ? '\nSETTLED — every stored key resolves under the current derivation.'
     : '\nNOT SETTLED — do not build a new table on this key yet.',
 );

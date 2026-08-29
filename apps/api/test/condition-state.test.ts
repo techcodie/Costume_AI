@@ -28,12 +28,23 @@ const RATES: RateCard = {
   bufferBps: 1500,
 } as RateCard;
 
-function costume(id: string, garments: number, scenes = 3): Costume {
+/**
+ * `contingent` matters and this fixture did not set it.
+ *
+ * The row reports `described` (contingent excluded) while `costStates` was
+ * given every entry, so `physicalItems - garmentCount` came out as the
+ * unspecified count with NO states involved. A fixture with no contingent
+ * garments cannot see that, which is why it shipped. ~275 of the live
+ * wardrobe's garments are unspecified.
+ */
+function costume(id: string, garments: number, scenes = 3, contingent = 0): Costume {
   return {
     id,
     character: id.toUpperCase(),
     sceneRowIds: Array.from({ length: scenes }, (_, i) => `p:${id}-${i}`),
-    garments: Array.from({ length: garments }, (_, i) => ({ item: `garment ${i}` })),
+    garments: Array.from({ length: garments }, (_, i) => ({
+      item: `garment ${i}`, contingent: i < contingent,
+    })),
     startedBy: 'costume.continuity.v1',
   } as unknown as Costume;
 }
@@ -47,7 +58,11 @@ describe('a garment defaults to one state, so nothing moves', () => {
      * Same costumes, same rates: every number must be identical, not close —
      * a producer who signed a figure last week must see the same figure today.
      */
-    const wardrobe = [costume('a', 12), costume('b', 16), costume('c', 1), costume('d', 0)];
+    // WITH CONTINGENT ENTRIES, which is where the baseline defect lived.
+    const wardrobe = [
+      costume('a', 12, 3, 3), costume('b', 16, 3, 0),
+      costume('c', 1, 3, 1), costume('d', 0),
+    ];
     const tier = (): 'supporting' => 'supporting';
 
     const before = estimateBudget(wardrobe, RATES, [], tier);
@@ -69,7 +84,31 @@ describe('a garment defaults to one state, so nothing moves', () => {
       expect(a, `${b.costumeId} disappeared`).toBeDefined();
       expect(a?.total, `${b.costumeId} total moved`).toBe(b.total);
       expect(a?.lines.length, `${b.costumeId} gained a line`).toBe(b.lines.length);
+      /*
+       * ── THE FIGURE THE ORIGINAL TEST DID NOT COMPARE ──
+       *
+       * §9 says "every number", and this compared five of them. With no
+       * states, physical items must EQUAL the garment count — the difference
+       * is defined as the extra state-multiples, and there are none.
+       */
+      expect(
+        a?.physicalItems,
+        `${b.costumeId}: no states, so physical items must equal the garment `
+        + `count — ${a?.physicalItems} against ${a?.garmentCount} means the two `
+        + 'counts have different baselines',
+      ).toBe(a?.garmentCount);
+      expect(a?.stateCount).toBe(0);
+      expect(a?.unpriceableStates).toBe(0);
     }
+    /*
+     * NON-VACUITY for the contingent case specifically: at least one costume
+     * must actually HAVE an unspecified garment, or the defect this now
+     * catches is still invisible.
+     */
+    expect(
+      before.costumes.some((c) => c.unspecifiedGarments > 0),
+      'no costume has a contingent garment — the baseline defect stays invisible',
+    ).toBe(true);
     // NON-VACUITY: a wardrobe costing nothing would satisfy all of the above.
     expect(before.total, 'the fixture costs nothing — this proved nothing')
       .toBeGreaterThan(0);
@@ -153,6 +192,29 @@ describe('physical items are a separate figure', () => {
   });
 });
 
+describe('a state that cannot be priced is counted, never costed at zero', () => {
+  it('emits NO zero-rate line for a costume with no described garments', () => {
+    /*
+     * ── UNKNOWN IS NEVER ZERO ──
+     *
+     * A costume whose garments were never described has no share to divide.
+     * A `rate: 0` line puts "two coats to buy, nothing" on a budget, which
+     * reads as a computed figure meaning free — the exact rule `estimate.ts`
+     * already states: an undescribed costume is not a free costume.
+     */
+    const cost = costStates({
+      states: [{ aggregationKey: 'coat', stateName: 'burned', multiples: 2, note: null }],
+      tier: 'supporting', rates: RATES, garmentCount: 0,
+    });
+    expect(cost.lines, 'a zero-priced line is worse than no line').toEqual([]);
+    expect(cost.amount).toBe(0);
+    // COUNTED, so the caller can say the state exists and has no price.
+    expect(cost.unpriceable).toBe(1);
+    // And the items are still real: two coats exist whatever they cost.
+    expect(cost.physicalItems).toBe(2);
+  });
+});
+
 describe('a state is created by a human, never by the extraction', () => {
   it('the evidence path returns QUOTES and writes nothing', async () => {
     /*
@@ -182,11 +244,32 @@ describe('a state is created by a human, never by the extraction', () => {
      * would reach for exposes no writer that takes anything but an explicit
      * user, so there is no path from a scene to a stored state.
      */
-    const store = await import('../src/images/states-store.js');
-    expect(typeof store.stateEvidence).toBe('function');
-    // `writeState` exists, and its signature demands a human.
-    expect(store.writeState.length, 'writeState must take (tx, input) with createdBy')
-      .toBe(2);
+    /*
+     * ── ASSERTED ON THE SOURCE, NOT ON ARITY ──
+     *
+     * This checked `writeState.length === 2`, which is true of any
+     * `(tx, input)` function and stays 2 if `createdBy` becomes optional. It
+     * measured nothing.
+     *
+     * What matters is that no extraction path can reach the writer, so that is
+     * what is checked: `writeState` is imported by the ROUTES and by nothing
+     * in the look, image or analysis pipeline.
+     */
+    const { readFileSync, readdirSync, statSync } = await import('node:fs');
+    const path = await import('node:path');
+    const SRC = path.join(import.meta.dirname, '..', 'src');
+    const walk = (dir: string): string[] => readdirSync(dir).flatMap((e) => {
+      const full = path.join(dir, e);
+      return statSync(full).isDirectory() ? walk(full) : full.endsWith('.ts') ? [full] : [];
+    });
+    const importers = walk(SRC).filter((f) =>
+      !f.endsWith(path.join('images', 'states-store.ts'))
+      && /\bwriteState\b/.test(readFileSync(f, 'utf8')));
+    expect(
+      importers.map((f) => path.relative(SRC, f)),
+      'only a route may create a state — an extraction path reaching writeState '
+      + 'is the tool deciding which states a production builds',
+    ).toEqual([path.join('routes', 'scripts.ts')]);
   });
 
   it('does not fire on a word inside another word', () => {

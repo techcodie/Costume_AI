@@ -167,7 +167,18 @@ export function GarmentGrid({
           layer: g.layer,
           render: g.render,
           proposing: g.proposing,
-          states: g.states ?? [],
+          /*
+           * ── STATES BELONG TO THE ENTRY, NOT TO EACH UNIT ──
+           *
+           * A collective yields TWO cells, and copying the entry's states onto
+           * both made each claim the same blood double: a 2-multiple state
+           * reported 6 items where the truth is 4, and both halves rendered
+           * "2 states · 3 items".
+           *
+           * The states hang off the first unit only. The others are the same
+           * garment record seen again, and a record's states are counted once.
+           */
+          states: i === 0 ? (g.states ?? []) : [],
           kind: g.atomic?.kind ?? 'single',
           alternatives: g.atomic?.alternatives ?? [],
           ordinal: i,

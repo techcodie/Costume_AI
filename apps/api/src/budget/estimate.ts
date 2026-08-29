@@ -74,6 +74,12 @@ export interface CostumeEstimate {
   physicalItems: number;
   /** How many EXTRA condition states this costume's garments carry. */
   stateCount: number;
+  /**
+   * States that exist but have no price, because the costume has no described
+   * garments to take a share of. Counted, never rendered as zero — an
+   * undescribed costume is not a free costume.
+   */
+  unpriceableStates: number;
   /** Per-line so a reader can check the total rather than trust it. */
   lines: { label: string; units: number; rate: number; amount: number }[];
   subtotal: number;
@@ -237,8 +243,15 @@ function costCostume(
    * second coat to buy. Its own lines, so a producer sees what the states cost
    * rather than a total that moved for no visible reason.
    */
+  /*
+   * DESCRIBED, not every entry — and the SAME number the row reports below.
+   * Passing `garments.length` here while reporting `described` made
+   * `physicalItems - garmentCount` equal the unspecified count instead of the
+   * extra state-multiples, with no states involved at all.
+   */
+  const described = costume.garments.filter((g) => g.contingent !== true).length;
   const stateCost = costStates({
-    states, tier, rates, garmentCount: costume.garments.length,
+    states, tier, rates, garmentCount: described,
   });
   lines.push(...stateCost.lines);
   const subtotal = rate + stateCost.amount;
@@ -256,7 +269,6 @@ function costCostume(
    * exists to make, and the reason the counts can be shown without the numbers
    * moving when the model changes its mind.
    */
-  const described = costume.garments.filter((g) => g.contingent !== true).length;
   return {
     costumeId: costume.id,
     character: costume.character,
@@ -271,6 +283,8 @@ function costCostume(
      */
     physicalItems: stateCost.physicalItems,
     stateCount: states.length,
+    /** States that exist and cannot be priced. Never costed at zero. */
+    unpriceableStates: stateCost.unpriceable,
     lines,
     subtotal,
     buffer,

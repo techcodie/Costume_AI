@@ -1566,7 +1566,12 @@ export function registerScripts(
         // garment record, and the record is what `aggregationKey` addresses.
         aggregationKey: aggregationKey(garment.label),
         stateName: body.stateName,
-        multiples: typeof body.multiples === 'number' ? body.multiples : 1,
+        /*
+         * FINITE, or it is not a count. `typeof NaN === 'number'`, and
+         * `Math.max(1, Math.floor(NaN))` is NaN — which reaches an integer
+         * column and 500s where every other bad input here gets a 400.
+         */
+        multiples: Number.isFinite(body.multiples) ? Number(body.multiples) : 1,
         note: typeof body.note === 'string' && body.note.trim() !== '' ? body.note : null,
         createdBy: membership.userId,
         permitted: vocabulary.condition,
