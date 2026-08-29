@@ -73,7 +73,7 @@ beforeAll(async () => {
   await owner`
     insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
                                provider, model, prompt_version, items, status)
-    values (${ORG}, ${scriptId}, 'c:alpha', 'VESNA', ${owner.array(['s1'])},
+    values (${ORG}, ${scriptId}, 'c:alpha', 'VESNA', ${owner.array(['p:s1'])},
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([{ item: 'wool overcoat' }] as never)}, 'ok')`;
   // A SECOND costume, with no images of its own. The script-ceiling test needs
@@ -83,9 +83,33 @@ beforeAll(async () => {
   await owner`
     insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
                                provider, model, prompt_version, items, status)
-    values (${ORG}, ${scriptId}, 'c:beta', 'DRAGUTIN MILOSAVLJEVIC', ${owner.array(['s2'])},
+    values (${ORG}, ${scriptId}, 'c:beta', 'DRAGUTIN MILOSAVLJEVIC', ${owner.array(['p:s2'])},
             'openai', 'gpt-5-nano', 'look-v4',
             ${owner.json([{ item: 'canvas work jacket' }] as never)}, 'ok')`;
+
+  // A THIRD costume, for the edited-prompt ceiling test. It drives its own
+  // costume past $1.50, which is exactly the state `c:beta` must NOT be in —
+  // the script-ceiling test above needs a costume that is under its own
+  // ceiling while the script total is over. Sharing one would make whichever
+  // test ran second prove something other than what it says.
+  await owner`
+    insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
+                               provider, model, prompt_version, items, status)
+    values (${ORG}, ${scriptId}, 'c:gamma', 'VESNA', ${owner.array(['p:s3'])},
+            'openai', 'gpt-5-nano', 'look-v4',
+            ${owner.json([{ item: 'linen shirt' }] as never)}, 'ok')`;
+
+  // A FOURTH costume, for the mixed-scope ceiling test, which drives its own
+  // total past $1.50 and must not disturb the two above.
+  await owner`
+    insert into costume_looks (org_id, script_id, costume_key, character, scene_keys,
+                               provider, model, prompt_version, items, status)
+    values (${ORG}, ${scriptId}, 'c:delta', 'VESNA', ${owner.array(['p:s4'])},
+            'openai', 'gpt-5-nano', 'look-v4',
+            ${owner.json([
+              { item: 'quilted jacket', layer: 'outer' },
+              { item: 'plain shirt', layer: 'mid' },
+            ] as never)}, 'ok')`;
 
   app = await buildServer({
     databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 4, storage: STORAGE,
@@ -95,18 +119,125 @@ beforeAll(async () => {
 
 afterAll(async () => { await app?.close(); await owner?.end({ timeout: 5 }); });
 
+/**
+ * The list a seeded costume plate was "asked for".
+ *
+ * `garment_count` is taken from its length rather than written as 5, because
+ * the table now CHECKS that the two agree and a literal here would be a second
+ * place to keep them in step.
+ */
+const SEEDED_LIST = ['shirt', 'trousers', 'coat', 'boots', 'cap'];
+
 /** Pretend N images have already been generated, at the measured price. */
-async function seedImages(costumeKey: string, count: number, usd: number): Promise<void> {
+async function seedImages(
+  costumeKey: string, count: number, usd: number, scope: 'garment' | 'costume' = 'garment',
+): Promise<void> {
   for (let i = 0; i < count; i += 1) {
     await owner`
       insert into costume_images (org_id, project_id, script_id, costume_key, item,
                                  storage_key, width, height, provider, model, prompt,
-                                 cost_usd)
-      values (${ORG}, ${projectId}, ${scriptId}, ${costumeKey}, ${`item ${i}`},
-              ${`k/${costumeKey}/${i}`}, 1024, 1024, 'openai', 'gpt-image-2',
-              ${'p'}, ${usd})`;
+                                 cost_usd, scope, garment_count, garments)
+      values (${ORG}, ${projectId}, ${scriptId}, ${costumeKey},
+              ${scope === 'costume' ? null : `item ${i}`},
+              ${`k/${costumeKey}/${scope}/${i}`}, 1024, 1024, 'openai', 'gpt-image-2',
+              ${'p'}, ${usd}, ${scope}, ${scope === 'costume' ? SEEDED_LIST.length : null},
+              ${scope === 'costume' ? owner.json(SEEDED_LIST as never) : null})`;
   }
 }
+
+describe('the ceiling is ONE sum across both scopes', () => {
+  /*
+   * TWO SCOPES ON ONE COSTUME IS A NEW WAY TO SPEND.
+   *
+   * If each scope summed against the per-costume $1.50 separately, a costume
+   * could reach $3.00 while both checks honestly reported "under $1.50" — a
+   * check faithfully reporting on its own scope, read as reporting on
+   * everything. That is the shape this repo keeps finding: conflicts:0, a 200
+   * over a rendered error, CORPUS GREEN above a FAIL row.
+   *
+   * THE MIX IS THE TEST. Either scope alone passes a per-scope check and
+   * proves nothing; only a total built from both can tell a single sum from
+   * two.
+   */
+  it('refuses when garment and costume images TOGETHER pass the ceiling', async () => {
+    // Neither half alone reaches $1.50; together they exceed it.
+    await seedImages('c:delta', 13, 0.06, 'garment');   // $0.78
+    await seedImages('c:delta', 13, 0.06, 'costume');   // $0.78  -> $1.56 total
+
+    const r = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      payload: { costumeKey: 'c:delta', scope: 'costume' },
+    });
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json().error).toBe('image_ceiling_reached');
+    expect(r.json().scope, 'the COSTUME ceiling, not the script one').toBe('costume');
+    expect(
+      Number(r.json().spentUsd),
+      'the figure must be the total across both scopes, not one of them',
+    ).toBeCloseTo(1.56, 2);
+  });
+
+  it('a garment request on the same costume is refused by the same total', async () => {
+    // Same costume, other scope. A per-scope sum would let this through.
+    const r = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(),
+      payload: { costumeKey: 'c:delta', item: 'quilted jacket' },
+    });
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json().error).toBe('image_ceiling_reached');
+  });
+});
+
+describe('an edited prompt', () => {
+  /*
+   * The edited text is what goes to the provider AND what is stored, so the
+   * stored prompt stays true to the image it produced. These assert the
+   * VALIDATION and the PROVENANCE — the generation half needs a provider and
+   * is covered by the spend path, not here.
+   */
+  const post = (body: Record<string, unknown>) => app.inject({
+    method: 'POST', url: `/v1/scripts/${scriptId}/images`, headers: auth(), payload: body,
+  });
+
+  it('refuses an empty prompt rather than treating it as "use the generated one"',
+    async () => {
+      const r = await post({ costumeKey: 'c:alpha', item: 'wool overcoat', prompt: '   ' });
+      expect(r.statusCode, r.body).toBe(400);
+      expect(r.json().error).toBe('prompt is empty');
+      // The remedy is named: send NO prompt, which is a different request.
+      expect(r.json().detail).toMatch(/Send no prompt/);
+    });
+
+  it('refuses a prompt past the cap, and says what the cap is', async () => {
+    const r = await post({
+      costumeKey: 'c:alpha', item: 'wool overcoat', prompt: 'x'.repeat(4001),
+    });
+    expect(r.statusCode, r.body).toBe(400);
+    expect(r.json().error).toBe('prompt too long');
+    expect(r.json().detail, 'both figures, so the remedy is arithmetic not guesswork')
+      .toMatch(/4000 characters; this one is 4001/);
+  });
+
+  /*
+   * THE CEILING IS NOT BYPASSED BY EDITING.
+   *
+   * The check runs before the prompt is read and does not consult it — there
+   * is deliberately no branch that treats a user-supplied prompt differently,
+   * because that is the branch somebody would find. Asserted by driving the
+   * costume past its ceiling and then sending an EDITED prompt: it must be
+   * refused by the ceiling, not accepted because a human wrote the text.
+   */
+  it('goes through the ceiling exactly like a generated one', async () => {
+    await seedImages('c:gamma', 30, 0.06);
+    const r = await post({
+      costumeKey: 'c:gamma', item: 'linen shirt',
+      prompt: 'a deliberately hand-written prompt',
+    });
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json().error).toBe('image_ceiling_reached');
+    expect(r.json().scope).toBe('costume');
+  });
+});
 
 describe('the ceiling arithmetic', () => {
   it('passes below, and THROWS at the boundary rather than past it', () => {

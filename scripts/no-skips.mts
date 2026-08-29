@@ -47,10 +47,12 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUITES: { dir: string; expected: number }[] = [
   // +5: lines-per-page  +1: a4 fixture  +1: parser-baseline set assertion
   { dir: 'packages/screenplay-parser', expected: 196 },
-  { dir: 'packages/llm', expected: 157 },
-  { dir: 'packages/db', expected: 165 },
-  // +7: migration-drift  +6: cast-scope  +4: staleness  +3: costume-identity  +7: premises
-  { dir: 'apps/api', expected: 257 },
+  // +9: test/normalise-item.test.ts
+  { dir: 'packages/llm', expected: 178 },
+  // +8: scope/provenance/length constraints  +3: garment_count constraints
+  { dir: 'packages/db', expected: 233 },
+  // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +14: prompt-invents-nothing  +3: edited prompt  +2: mixed-scope ceiling  +6: image-estimate
+  { dir: 'apps/api', expected: 395 },
 ];
 
 const ESC = String.fromCharCode(27);

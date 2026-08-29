@@ -22,7 +22,11 @@ import {
   assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling, IMAGE_MODEL,
   imageStorageKey, promptFor, SCRIPT_IMAGE_CEILING_USD,
 } from '../images/garment-image.js';
-import { generateGarmentImage } from '../images/provider.js';
+import { editGarmentImage, generateGarmentImage } from '../images/provider.js';
+import { swatchPng } from '../images/swatch.js';
+import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
+import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
+import { deleteState, StateNameRejected, statesFor, writeState } from '../images/states-store.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
@@ -35,12 +39,26 @@ import { appendOperation, readLog } from '../breakdown/store.js';
 import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { rosterFrom } from '../cast/roster.js';
 import { premisesByCostume } from '../budget/premises.js';
+import { specifiedAttributes } from '../images/attributes.js';
+import { numberedGarmentList, wholeCostumePromptFor } from '../images/costume-image.js';
+import { proposeChoices } from '../images/choose.js';
+import { choicesFor, storeEdited, storeProposed } from '../images/choices-store.js';
+import { ATTRIBUTE_KINDS, type SpecifiedAttribute } from '../images/attributes.js';
+import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
+import {
+  conflictsWithPalette, defaultPaletteFrom, paletteFor, PaletteRejected, writePalette,
+} from '../images/palette.js';
+import {
+  estimateImageUsd, estimateProposalUsd, IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL,
+} from '../images/estimate.js';
 import { budgetFor } from '../budget/service.js';
 import { summaryFor } from '../summary/service.js';
 import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
 import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
 import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
-import { defaultProviderName, getProvider, ProviderUnavailableError } from '@costume/llm';
+import {
+  aggregationKey, atomicEntry, defaultProviderName, getProvider, ProviderUnavailableError,
+} from '@costume/llm';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -350,17 +368,61 @@ export function registerScripts(
        * both, and where it cannot report on something it says so rather than
        * printing a zero next to silence.
        */
-      const [after] = await tx<{ analyses: string; tagged: string }[]>`
+      const [after] = await tx<{
+      analyses: string; tagged: string;
+      orphaned_garment_images: string; orphaned_costume_plates: string;
+      orphaned_images_usd: string; orphaned_choices: string;
+    }[]>`
         select
           (select count(*)::text from scene_analyses
             where script_id = ${scriptId}::uuid and is_current) as analyses,
           (select count(*)::text from breakdown_operations
-            where script_id = ${scriptId}::uuid and kind = 'tag') as tagged`;
+            where script_id = ${scriptId}::uuid and kind = 'tag') as tagged,
+          /*
+           * ── WHAT THIS RE-PARSE ORPHANED, COUNTED ──
+           *
+           * Two garment images were found orphaned from their costumes and
+           * there was no before-figure to say whether this re-parse had done
+           * it. The honest report was "I cannot prove it", which is correct
+           * and is not a place to stay: a number nobody records is a number
+           * nobody can baseline next time.
+           *
+           * Counted per SCOPE, because a plate and a garment shot are
+           * different money — a plate is the expensive one — and a single
+           * total would hide which.
+           */
+          (select count(*)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid and ci.scope = 'garment'
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_garment_images,
+          (select count(*)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid and ci.scope = 'costume'
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_costume_plates,
+          (select coalesce(sum(ci.cost_usd), 0)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_images_usd,
+          (select count(*)::text from garment_choices gc
+            where gc.script_id = ${scriptId}::uuid
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = gc.costume_key)) as orphaned_choices`;
       return reply.code(200).send({
         ...outcome,
         checked: {
           operations: 'every entry in the log was replayed; conflicts lists any that could not be',
           analyses: `${after?.analyses ?? '0'} current after the re-parse`,
+          /*
+           * A CHECKED NUMBER, NOT A NOTE. Reported whether or not it is zero,
+           * so the next re-parse has a before-figure to compare against — the
+           * thing that was missing when two orphaned images turned up with no
+           * way to say who had orphaned them.
+           */
+          orphanedImages:
+            `${after?.orphaned_garment_images ?? '0'} garment, `
+            + `${after?.orphaned_costume_plates ?? '0'} plate, `
+            + `$${Number(after?.orphaned_images_usd ?? 0).toFixed(4)} spent on them`,
+          orphanedChoices: `${after?.orphaned_choices ?? '0'} design decisions with no current costume`,
         },
         notChecked: [
           /*
@@ -551,6 +613,54 @@ export function registerScripts(
    * spike measured what positional context does to a render: asked for a badge
    * described by where it sits, the model drew the shirt.
    */
+  /**
+   * GET /v1/scripts/:id/images/prompt — WHAT WE WOULD ASK FOR.
+   *
+   * Its own endpoint rather than a field on the budget response, and the
+   * reason is size: the costume page already ships 151KB, and attaching a
+   * prompt to every garment would add roughly 283KB for 644 garments — text
+   * nobody reads unless they open an editor. Fetched when that editor opens.
+   *
+   * It is the SERVER'S template, so the box a user edits starts from exactly
+   * what would otherwise be sent. Rebuilding the template in the browser would
+   * be a second copy of the one thing this feature must not have two of.
+   *
+   * Costs nothing and generates nothing.
+   */
+  app.get('/v1/scripts/:id/images/prompt', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const query = request.query as { costumeKey?: string; item?: string };
+    if (typeof query.item !== 'string' || query.item.trim() === '') {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+    if (typeof query.costumeKey !== 'string' || query.costumeKey.trim() === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+
+    /*
+     * SAME GATE AS GENERATION. Not because this spends — it does not — but
+     * because a prompt for a garment nobody extracted is a prompt for a
+     * garment that does not exist, and handing one out invites a POST that
+     * would be refused a moment later.
+     */
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${query.costumeKey}
+      order by created_at desc limit 1`;
+    /*
+     * MATCHED ON A UNIT, not the raw entry. The grid asks about `purse`,
+     * which is what its cell shows; the stored entry reads `purse or clutch`.
+     * Comparing against the raw string would 400 a garment that is on screen.
+     */
+    const promptGarments = garmentsOf(look?.items);
+    if (look === undefined || findGarment(promptGarments, query.item) === null) {
+      return reply.code(400).send({ error: 'no such garment in this costume' });
+    }
+
+    return { item: query.item, prompt: promptFor(query.item), maxLength: 4000 };
+  }));
+
   app.post('/v1/scripts/:id/images', orgRoute(async ({
     tx, membership, request, reply, recordUsage,
   }) => {
@@ -560,12 +670,60 @@ export function registerScripts(
       select project_id from scripts where id = ${scriptId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
-    const body = (request.body ?? {}) as { costumeKey?: unknown; item?: unknown };
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; prompt?: unknown; scope?: unknown;
+    };
     if (typeof body.costumeKey !== 'string' || body.costumeKey.trim() === '') {
       return reply.code(400).send({ error: 'costumeKey is required' });
     }
-    if (typeof body.item !== 'string' || body.item.trim() === '') {
+    /*
+     * SCOPE decides what `item` means, and the two are validated together
+     * because the database enforces the same equivalence. Rejecting here as
+     * well means a caller gets a sentence rather than a constraint name.
+     */
+    const scope = body.scope === undefined ? 'garment' : body.scope;
+    if (scope !== 'garment' && scope !== 'costume') {
+      return reply.code(400).send({ error: 'scope must be garment or costume' });
+    }
+    if (scope === 'garment' && (typeof body.item !== 'string' || body.item.trim() === '')) {
       return reply.code(400).send({ error: 'item is required' });
+    }
+    if (scope === 'costume' && body.item !== undefined) {
+      return reply.code(400).send({
+        error: 'a costume-scope image names no item',
+        detail: 'It is of the whole costume. Send scope garment to render one garment.',
+      });
+    }
+
+    /*
+     * AN EDITED PROMPT — free text on its way to a paid endpoint.
+     *
+     * Validated here and constrained again by the database, because a limit
+     * enforced only in a route is a limit the next caller does not have. 4000
+     * characters: roughly three times the longest text we generate, enough for
+     * a costume director to add real direction, and about 1000 input tokens —
+     * half a cent — so what an edit can add to one request is bounded.
+     *
+     * It changes NOTHING about the money path below. The ceiling check runs
+     * before this is read and does not consult it; an edited prompt is billed,
+     * counted and refused exactly like a generated one. There is deliberately
+     * no branch that skips a check for a user-supplied prompt, because that is
+     * the branch somebody would find.
+     */
+    const PROMPT_MAX = 4000;
+    const edited = typeof body.prompt === 'string' ? body.prompt.trim() : null;
+    if (edited !== null && edited === '') {
+      return reply.code(400).send({
+        error: 'prompt is empty',
+        detail: 'Send no prompt to use the generated one. An empty string is not an edit.',
+      });
+    }
+    if (edited !== null && edited.length > PROMPT_MAX) {
+      return reply.code(400).send({
+        error: 'prompt too long',
+        detail: `A prompt may be at most ${PROMPT_MAX} characters; this one is `
+          + `${edited.length}. The generated prompt is about 440.`,
+      });
     }
 
     /*
@@ -575,14 +733,41 @@ export function registerScripts(
      * extracted — the model-invents-an-entity failure arriving through a
      * different door, this time with a card attached.
      */
-    const [look] = await tx<{ items: { item: string }[] }[]>`
+    const [look] = await tx<{ items: { item: string; layer?: string; note?: string | null }[] }[]>`
       select items from costume_looks
       where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey}
+        and is_current
       order by created_at desc limit 1`;
-    if (look === undefined || !(look.items ?? []).some((i) => i.item === body.item)) {
+    if (look === undefined) {
+      return reply.code(400).send({
+        error: 'no look for this costume',
+        detail: 'Images are generated only from an extraction that exists.',
+      });
+    }
+    /*
+     * ── THE PATH THAT SPENDS, ON UNITS ──
+     *
+     * `garments[].label` is the designer's phrasing and 12.7% of entries are
+     * not one garment. Prompting with the raw string ordered "a single purse
+     * or clutch" — one image of two bags — while the grid counted one. The
+     * prompt now takes `promptSubject`, which is the unit.
+     */
+    const garments = garmentsOf(look.items);
+    if (scope === 'garment' && findGarment(garments, typeof body.item === 'string' ? body.item : '') === null) {
       return reply.code(400).send({
         error: 'no such garment in this costume',
         detail: 'Images are generated only for garments the extraction returned.',
+      });
+    }
+    /*
+     * A COSTUME WITH NO GARMENTS HAS NO WHOLE TO RENDER. Refused rather than
+     * sent as an empty list, which would produce a plate of nothing and charge
+     * for it.
+     */
+    if (scope === 'costume' && garments.length === 0) {
+      return reply.code(400).send({
+        error: 'this costume has no garments',
+        detail: 'Run the look extraction first; there is nothing to render.',
       });
     }
 
@@ -627,8 +812,220 @@ export function registerScripts(
       });
     }
 
-    const prompt = promptFor(body.item);
-    const image = await generateGarmentImage(prompt);
+    /*
+     * WHAT WAS SENT IS WHAT IS STORED.
+     *
+     * The same string goes to the provider and into `costume_images.prompt`,
+     * so the stored prompt stays true to the image it produced. An image
+     * cannot decline to assert; the only checkable claim about what the
+     * renderer chose is the text it was actually given, and storing the
+     * GENERATED text beside an image made from an EDITED one would make that
+     * claim false in the one place it is recorded.
+     */
+    /*
+     * THE LIST TRAVELS WITH THE IMAGE, AND THE COUNT COMES OFF THE LIST.
+     *
+     * Recorded at generation time from the SAME ordered list the prompt was
+     * built from, so the numbers a screen shows and the numbers the plate was
+     * asked for cannot come apart. A list derived later from a look that has
+     * since been re-extracted would name garments this plate never contained —
+     * and re-extraction can change the ORDER on its own, by moving a garment's
+     * layer, without changing membership at all.
+     *
+     * `garmentCount` is `named.length` rather than `garments.length` so the two
+     * stored columns come from one expression. They are equal by construction
+     * here and by CHECK constraint in the table; the constraint is what holds
+     * when a second writer appears.
+     */
+    const named = scope === 'costume'
+      // The LABEL here: this list is read by a person checking a plate, and
+      // the designer's own phrasing is what they will recognise.
+      ? numberedGarmentList(garments.map((g) => ({ item: g.label, layer: g.layer })))
+      : null;
+    const garmentCount = named === null ? null : named.length;
+
+    /*
+     * ── ONE BUTTON: GENERATING PROPOSES FIRST ──
+     *
+     * A garment the script says nothing about still has to be drawn in SOME
+     * colour, and today the renderer picks it — silently, differently in each
+     * scope, with no record that a choice was made. So the choice is made here
+     * and written down before the image is asked for.
+     *
+     * FOLDED INTO GENERATE RATHER THAN ITS OWN ACTION, and not fired on opening
+     * a workspace. A proposal on page load spends money on NAVIGATION, and
+     * nothing else in this product does: images are a button, the analyse gate
+     * is a button, the look run is a button with a projection in front of it.
+     * Twenty clicks looking for the right costume would buy twenty proposals.
+     *
+     * It runs BEFORE the image, so §2.1 holds: the choice exists as text, in
+     * the record, before any picture exists to read it off.
+     *
+     * The garments needing one are those with NO row at all. A row with
+     * `chosen: []` is a designer having removed everything, and re-proposing
+     * over that would be the same discarding this path exists to avoid.
+     */
+    const existingChoices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    const wantChoice = garments
+      .filter((g) => scope === 'costume'
+        || g.label === body.item || g.units.includes(typeof body.item === 'string' ? body.item : ''))
+      /*
+       * KEYED ON THE ENTRY, asked about the UNIT.
+       *
+       * A choice belongs to the entry — one row per garment record, which is
+       * what `garment_choices` is keyed on — but the question put to the
+       * proposer names the thing that will be drawn. Asking about "purse or
+       * clutch" invites an answer about two bags.
+       */
+      .map((g) => ({
+        key: aggregationKey(g.label), item: promptSubject(g), note: g.note ?? null,
+      }))
+      .filter((g) => !existingChoices.has(g.key));
+
+    let proposal: Awaited<ReturnType<typeof proposeChoices>> | null = null;
+    if (wantChoice.length > 0) {
+      // No-op once seeded. Here rather than at org creation so an org made
+      // before this existed gets a vocabulary the first time it needs one.
+      await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+      proposal = await proposeChoices(tx, {
+        orgId: membership.orgId,
+        // The project, so the proposer can narrow its colour enum to the
+        // palette when one exists. Undefined would silently mean "no palette".
+        projectId: script.project_id,
+        model: getProvider(defaultProviderName()).modelFor({ promptVersion: PROMPT_VERSION }),
+        garments: wantChoice,
+      });
+      /*
+       * A FAILED PROPOSAL DOES NOT STOP THE IMAGE. The garment simply has no
+       * chosen attributes, which is exactly the state it was in a moment ago —
+       * the image path has always worked without them. Failing the request
+       * instead would take a working feature away over an optional one.
+       */
+      if (proposal.providerError === null && proposal.outcomes.length > 0) {
+        await storeProposed(tx, {
+          orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+          outcomes: proposal.outcomes,
+        });
+      }
+      if (proposal.costUsd !== null && proposal.costUsd > 0) {
+        await recordUsage({
+          kind: 'attribute_choice',
+          inputTokens: proposal.inputTokens,
+          outputTokens: proposal.outputTokens,
+          costUsd: proposal.costUsd,
+        });
+      }
+    }
+
+    /*
+     * Re-read, so the prompt carries what was just written AND anything a
+     * designer edited earlier. Rebuilding from `proposal` alone would miss the
+     * edited rows, which are the ones that must never be overridden.
+     */
+    const choices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    const chosenFor = (item: string): SpecifiedAttribute[] =>
+      choices.get(aggregationKey(item))?.chosen ?? [];
+
+    /*
+     * ── SWATCH OR WORD, DECIDED ONCE ──
+     *
+     * The palette is read for the whole costume rather than per garment, and
+     * the decision comes from `pathForGarment` — the same function the quote
+     * uses, so what a user was told and what they are billed cannot diverge.
+     *
+     * A PLATE IS ALWAYS THE WORD PATH. One garment, one swatch: a sheet has no
+     * single colour to attach, and nothing afterwards could say which garment
+     * a swatch was meant for.
+     */
+    const palette = await paletteFor(tx, { projectId: script.project_id });
+    /*
+     * NO PALETTE IS A REAL STATE, not an error. A project that has not set one
+     * still generates images; every colour then resolves through the
+     * representative table instead of through a designer's stored hex.
+     */
+    const storedHex = (word: string): string | null =>
+      palette?.colours.find(
+        (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
+      )?.hex ?? null;
+
+    /*
+     * ── THE SUBJECT OF THE PROMPT IS THE UNIT ──
+     *
+     * `body.item` is whatever the client sent, which for a grid cell IS a
+     * unit. Resolving it through the loader means a client that sent the raw
+     * label still gets a drawable subject, and an entry with no unit — a
+     * hedge, a non-garment — is refused rather than ordered.
+     */
+    const asked = typeof body.item === 'string' ? body.item : '';
+    const chosenGarment = findGarment(garments, asked);
+    if (scope === 'garment' && chosenGarment !== null && chosenGarment.unit === null) {
+      return reply.code(400).send({
+        error: 'this entry is not one garment',
+        detail: `"${chosenGarment.label}" is ${chosenGarment.kind === 'hedge'
+          ? 'a question the breakdown was not sure about'
+          : 'not something worn'}, so there is nothing to draw. Nothing has been charged.`,
+      });
+    }
+    const item = chosenGarment === null ? asked : promptSubject(chosenGarment);
+    const decision = scope === 'costume'
+      ? pathForPlate()
+      : pathForGarment({
+        chosen: chosenFor(item),
+        // READ, NEVER WRITTEN. Nothing below turns this into a choice row.
+        specified: specifiedAttributes(item),
+        storedHex,
+      });
+
+    /*
+     * ON THE SWATCH PATH THE COLOUR COMES OUT OF THE TEXT.
+     *
+     * Not tidying: the measured prompt withheld the colour word, and that is
+     * what produced dE 7.62. Naming the colour AND attaching a swatch is an
+     * unmeasured variant, and it is the variant where the text's own prior
+     * (`emerald` read as bottle green) could pull against the reference.
+     */
+    /*
+     * ── ONLY A *CHOSEN* COLOUR COMES OUT OF THE TEXT ──
+     *
+     * On the swatch path the colour is carried by the image, so naming it
+     * again is the unmeasured variant where the text's prior could pull
+     * against the reference. That reasoning applies to a CHOSEN colour, which
+     * lives in the attribute block and can be removed.
+     *
+     * A SPECIFIED colour cannot be removed and must not be: it is part of the
+     * item's own name — `navy wool overcoat` — so taking it out would change
+     * which garment was asked for. It also does not need removing, because
+     * the swatch is drawn from the representative for that exact word. The
+     * text and the image cannot disagree when one is derived from the other.
+     */
+    const prompt = edited ?? (scope === 'costume'
+      ? wholeCostumePromptFor(garments.map((g) => ({
+        // ASKED FOR BY UNIT, chosen-for by ENTRY. The plate orders things that
+        // can be drawn; the choices belong to the record they came from.
+        item: promptSubject(g), layer: g.layer, chosen: chosenFor(g.label),
+      })))
+      : promptFor(
+        item,
+        decision.path === 'swatch' && decision.colourFrom === 'chosen'
+          ? withoutColour(chosenFor(item))
+          : chosenFor(item),
+        decision.path === 'swatch',
+      ));
+    const promptSource = edited === null ? 'generated' : 'user_edited';
+
+    /*
+     * THE SWATCH IS DRAWN HERE, FROM THE STORED WORD, AT REQUEST TIME.
+     * Never uploaded by the browser and never cached: the bytes the model sees
+     * are derived from the record on every call, so they cannot drift from it.
+     */
+    const swatch = decision.path === 'swatch' && decision.hex !== null
+      ? swatchPng(decision.hex)
+      : null;
+    const image = swatch === null
+      ? await generateGarmentImage(prompt)
+      : await editGarmentImage(prompt, {
+        bytes: swatch, filename: 'swatch.png', contentType: 'image/png',
+      });
     if (image === null) {
       return reply.code(502).send({
         error: 'image_provider_failed',
@@ -654,18 +1051,35 @@ export function registerScripts(
     const [row] = await tx<{ id: string; created_at: string }[]>`
       insert into costume_images (
         org_id, project_id, script_id, costume_key, item, storage_key,
-        width, height, provider, model, prompt, input_tokens, output_tokens,
-        cost_usd, created_by
+        width, height, provider, model, prompt, prompt_source, scope, garment_count, garments,
+        input_tokens, output_tokens, cost_usd, created_by,
+        render_path, swatch_hex, swatch_source
       ) values (
         ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
-        ${body.costumeKey}, ${body.item}, ${storageKey},
-        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt},
+        ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
+        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, ${scope},
+        ${garmentCount}, ${named === null ? null : tx.json(named)},
         ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
-        ${membership.userId}::uuid
+        ${membership.userId}::uuid,
+        ${swatch === null ? 'word' : 'swatch'}, ${swatch === null ? null : decision.hex},
+        ${swatch === null ? null : decision.hexFrom}
       ) returning id, to_json(created_at)#>>'{}' as created_at`;
 
     return reply.code(201).send({
       id: row?.id,
+      /*
+       * ── THE PROVENANCE TRAVELS WITH THE NEW IMAGE ──
+       *
+       * Without these the client appends a row carrying neither, and the
+       * detail then says "generated before we recorded how the colour was
+       * supplied" about an image whose render path was in fact recorded one
+       * statement ago. A false claim about our own record, on the screen whose
+       * job is provenance.
+       */
+      scope,
+      renderPath: swatch === null ? 'word' : 'swatch',
+      swatchHex: swatch === null ? null : decision.hex,
+      swatchSource: swatch === null ? null : decision.hexFrom,
       costumeKey: body.costumeKey,
       item: body.item,
       /*
@@ -863,15 +1277,355 @@ export function registerScripts(
     }
   }));
 
+  /**
+   * PUT /v1/scripts/:id/choices — a designer's decision about one garment.
+   *
+   * ── WHY THERE IS NO EDITOR FOR `specified` ──
+   *
+   * If the script's attributes are wrong, the EXTRACTION is wrong and the fix
+   * is upstream. An editor here would let a correction to the record be
+   * recorded as something the writer wrote, which is the one confusion this
+   * whole design exists to prevent.
+   *
+   * ── AND WHY AN EDIT IS NEVER OVERWRITTEN BY A PROPOSAL ──
+   *
+   * `storeEdited` sets `user_edited`, and the proposal path refuses to write
+   * over that. A background re-proposal quietly replacing a designer's decision
+   * would be indistinguishable, afterwards, from the model having agreed with
+   * them.
+   */
+  app.put('/v1/scripts/:id/choices', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; chosen?: unknown;
+    };
+    if (typeof body.costumeKey !== 'string' || body.costumeKey === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+    if (typeof body.item !== 'string' || body.item.trim() === '') {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+    if (!Array.isArray(body.chosen)) {
+      return reply.code(400).send({
+        error: 'chosen must be an array',
+        detail: 'An empty array is a designer removing every attribute, which is a '
+          + 'decision. Omitting the field is not — send [] to clear.',
+      });
+    }
+
+    /*
+     * THE GARMENT MUST EXIST IN THE STORED LOOK, same rule as the image route.
+     * Free text would let a choice be recorded against a garment nobody
+     * extracted, and it would then reach a prompt.
+     */
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garments = garmentsOf(look?.items);
+    if (findGarment(garments, typeof body.item === 'string' ? body.item : '') === null) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'A choice is recorded only for a garment the extraction returned.',
+      });
+    }
+
+    /*
+     * EVERY WORD MUST BE IN THE VOCABULARY.
+     *
+     * The same check the proposer's schema enforces, applied to a human. A
+     * designer adding a term does it through the vocabulary, as a recorded act
+     * with an author — never as a side effect of using it here, which would
+     * make the table a log of whatever was typed.
+     */
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    // CHOICE, so choosable only — a designer must not be able to store `muted`
+    // as a colour through the editor either.
+    const vocabulary = await vocabularyFor(tx, membership.orgId, { choosableOnly: true });
+    const chosen: SpecifiedAttribute[] = [];
+    const seenKinds = new Set<string>();
+    for (const raw of body.chosen as unknown[]) {
+      const entry = raw as { kind?: unknown; word?: unknown };
+      const kind = typeof entry.kind === 'string' ? entry.kind : '';
+      const word = typeof entry.word === 'string' ? entry.word.trim().toLowerCase() : '';
+      if (!ATTRIBUTE_KINDS.includes(kind as never)) {
+        return reply.code(400).send({ error: `unknown attribute kind "${kind}"` });
+      }
+      if (!vocabulary[kind as (typeof ATTRIBUTE_KINDS)[number]].includes(word)) {
+        return reply.code(400).send({
+          error: `"${word}" is not in the vocabulary`,
+          detail: 'Add the term first. A term entering the vocabulary as a side effect '
+            + 'of being used is how a controlled vocabulary stops being one.',
+        });
+      }
+      // AT MOST ONE PER KIND. Two colours for one coat is two decisions in a
+      // field with room for one, and the prompt would state both.
+      if (seenKinds.has(kind)) {
+        return reply.code(400).send({ error: `two values for ${kind}` });
+      }
+      seenKinds.add(kind);
+      chosen.push({ kind: kind as (typeof ATTRIBUTE_KINDS)[number], word });
+    }
+
+    await storeEdited(tx, {
+      orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+      aggregationKey: aggregationKey(body.item), chosen,
+    });
+    return reply.code(200).send({ chosen, chosenSource: 'user_edited' });
+  }));
+
+  /**
+   * GET /v1/scripts/:id/palette — the production's colours, the default this
+   * script would propose, and the garments that fall outside.
+   *
+   * ── ALL THREE ON ONE RESPONSE, DELIBERATELY ──
+   *
+   * They are one question — "what are this film's colours, and does the script
+   * agree" — and a screen answering it from three requests would be three
+   * views of one thing, which is how the header once said 1 scene while the
+   * contact sheet showed 84.
+   *
+   * `conflicts` is a NOTE, never an action. Nothing recolours, nothing warns,
+   * nothing gates. The script says what it says; the palette is ours; the
+   * tension between them is information for a person — and only we can compute
+   * it, because only we kept script-stated and designer-chosen apart.
+   */
+  app.get('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id::text from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const looks = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks where script_id = ${scriptId}::uuid and is_current`;
+    /*
+     * THE LABEL, deliberately: the palette counts colours the WRITER used, and
+     * those words live in the designer's phrasing. `defaultPaletteFrom` reads
+     * `specifiedAttributes` off the text, and a unit has had its alternatives
+     * stripped — so counting units would drop colours the script actually
+     * named.
+     */
+    const garments = garmentsOf(looks.flatMap((l) => l.items ?? []))
+      .map((g) => ({ item: g.label }));
+
+    /*
+     * A WRITE ON A READ, AND THE REASON IT IS ACCEPTABLE HERE.
+     *
+     * The vocabulary was seeded only on write paths, so an org that had never
+     * saved a palette or generated an image had an EMPTY one — and the picker
+     * showed a designer nothing to choose from on the screen whose whole job is
+     * choosing. Found by the picker's own test: 0 swatches.
+     *
+     * `seedVocabulary` is idempotent and is a one-time copy of a hardcoded
+     * constant into a per-org table. It is not a decision, it does not depend
+     * on the request, and skipping it leaves a control that offers nothing. The
+     * alternative — falling back to the lexicon on read — would mean the picker
+     * offering words the table does not hold, which is the distinction the
+     * table exists to draw.
+     */
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+
+    const palette = await paletteFor(tx, { projectId: script.project_id });
+    return {
+      palette,
+      /**
+       * WHAT THIS SCRIPT WOULD PROPOSE, whether or not a palette exists.
+       *
+       * Offered even when one does, because a designer comparing their palette
+       * against the script's own counts is exactly the comparison this is for.
+       */
+      suggested: defaultPaletteFrom(garments),
+      /** Empty array when there is no palette — nothing to fall outside of. */
+      conflicts: palette === null ? [] : conflictsWithPalette(garments, palette),
+      garmentsConsidered: garments.length,
+      /*
+       * EVERY COLOUR TERM THIS PRODUCTION MAY USE.
+       *
+       * Served so the picker's grid IS the vocabulary rather than a hardcoded
+       * list beside it — a designer who adds `oxblood` gets a swatch for it,
+       * and no screen can offer a word the rest of the system would refuse.
+       */
+      /**
+       * ── EVERY CHOOSABLE KIND, NOT JUST COLOUR ──
+       *
+       * This served `.colour` alone while colour was the only editable
+       * attribute. Material, pattern, era and fit are chosen from the same
+       * controlled table, so the whole record travels and each editor takes
+       * its own kind out of it — rather than four more round trips, or four
+       * hardcoded lists beside a table that grows.
+       *
+       * `choosableOnly` stays, and is the reason `muted` and `dark` cannot
+       * reappear in a picker: the detection lexicon leaking into the choice UI
+       * is the defect that flag exists for.
+       */
+      vocabulary: await vocabularyFor(tx, membership.orgId, { choosableOnly: true }),
+    };
+  }));
+
+  /**
+   * PUT /v1/scripts/:id/palette — set the production's colours.
+   *
+   * On the SCRIPT for routing convenience and stored against the PROJECT,
+   * because draft 4 of the same film is the same production. A palette that
+   * reset on re-upload is a palette nobody maintains.
+   */
+  app.put('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id::text from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const body = (request.body ?? {}) as { name?: unknown; colours?: unknown };
+    if (typeof body.name !== 'string' || body.name.trim() === '') {
+      return reply.code(400).send({ error: 'a palette needs a name' });
+    }
+    if (!Array.isArray(body.colours) || body.colours.length === 0) {
+      return reply.code(400).send({
+        error: 'a palette needs at least one colour',
+        detail: 'An empty palette would leave the proposer nothing to choose from, '
+          + 'which is worse than no palette at all — that falls back to the full '
+          + 'vocabulary.',
+      });
+    }
+
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    try {
+      const palette = await writePalette(tx, {
+        orgId: membership.orgId,
+        projectId: script.project_id,
+        createdBy: membership.userId,
+        name: body.name.trim(),
+        colours: (body.colours as unknown[]).map((raw) => {
+          const c = raw as { word?: unknown; hex?: unknown; role?: unknown; reason?: unknown };
+          return {
+            word: typeof c.word === 'string' ? c.word : '',
+            hex: typeof c.hex === 'string' ? c.hex : null,
+            role: c.role === 'neutral' ? 'neutral' as const : 'key' as const,
+            reason: typeof c.reason === 'string' ? c.reason : '',
+          };
+        }),
+      });
+      return reply.code(200).send({ palette });
+    } catch (error) {
+      if (error instanceof PaletteRejected) {
+        return reply.code(400).send({ error: error.message, word: error.word });
+      }
+      throw error;
+    }
+  }));
+
+  /**
+   * PUT /v1/scripts/:id/states — create or update a condition state.
+   *
+   * ── A HUMAN ACT, AND THERE IS NO OTHER WAY IN ──
+   *
+   * A condition state is a distinct physical garment: a blood double is a
+   * second coat to buy. WHICH states a production builds is a design and
+   * budget decision worth real money, and the script does not contain it — so
+   * this route requires a user and the extraction has no path to it.
+   *
+   * The state NAME comes from the production's condition vocabulary. Free text
+   * would give `bloodstained` and `blood-stained` as two states with nothing
+   * able to tell they are one.
+   */
+  app.put('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; stateName?: unknown;
+      multiples?: unknown; note?: unknown;
+    };
+    if (typeof body.costumeKey !== 'string' || typeof body.item !== 'string'
+      || typeof body.stateName !== 'string') {
+      return reply.code(400).send({ error: 'costumeKey, item and stateName are required' });
+    }
+
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garment = findGarment(garmentsOf(look?.items), body.item);
+    if (garment === null) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'A state belongs to a garment the extraction found.',
+      });
+    }
+
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    const vocabulary = await vocabularyFor(tx, membership.orgId, { choosableOnly: true });
+    try {
+      await writeState(tx, {
+        orgId: membership.orgId,
+        scriptId,
+        costumeKey: body.costumeKey,
+        // KEYED ON THE ENTRY, like every choice — a state belongs to the
+        // garment record, and the record is what `aggregationKey` addresses.
+        aggregationKey: aggregationKey(garment.label),
+        stateName: body.stateName,
+        /*
+         * FINITE, or it is not a count. `typeof NaN === 'number'`, and
+         * `Math.max(1, Math.floor(NaN))` is NaN — which reaches an integer
+         * column and 500s where every other bad input here gets a 400.
+         */
+        multiples: Number.isFinite(body.multiples) ? Number(body.multiples) : 1,
+        note: typeof body.note === 'string' && body.note.trim() !== '' ? body.note : null,
+        createdBy: membership.userId,
+        permitted: vocabulary.condition,
+      });
+    } catch (error) {
+      if (error instanceof StateNameRejected) {
+        return reply.code(400).send({
+          error: 'state name not in the vocabulary',
+          detail: error.message,
+        });
+      }
+      throw error;
+    }
+    return reply.code(201).send({ scriptId, costumeKey: body.costumeKey, ok: true });
+  }));
+
+  /**
+   * DELETE /v1/scripts/:id/states — remove one. Deleting is a decision too.
+   */
+  app.delete('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const q = request.query as { costumeKey?: string; item?: string; stateName?: string };
+    if (typeof q.costumeKey !== 'string' || typeof q.item !== 'string'
+      || typeof q.stateName !== 'string') {
+      return reply.code(400).send({ error: 'costumeKey, item and stateName are required' });
+    }
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${q.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garment = findGarment(garmentsOf(look?.items), q.item);
+    if (garment === null) return reply.code(400).send({ error: 'no such garment in this costume' });
+    await deleteState(tx, {
+      scriptId, costumeKey: q.costumeKey,
+      aggregationKey: aggregationKey(garment.label), stateName: q.stateName,
+    });
+    return { scriptId, ok: true };
+  }));
+
   /** GET /v1/scripts/:id/images — what has been generated, and what it cost. */
   app.get('/v1/scripts/:id/images', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
     const rows = await tx<{
-      id: string; costume_key: string; item: string; prompt: string;
+      id: string; costume_key: string; item: string | null; prompt: string;
+      prompt_source: string; scope: string; garment_count: number | null;
+      garments: string[] | null;
+      render_path: string | null; swatch_hex: string | null;
       cost_usd: string | null; created_at: string;
     }[]>`
-      select id, costume_key, item, prompt, cost_usd::text,
+      select id, costume_key, item, prompt, prompt_source, scope, garment_count, garments,
+             render_path, swatch_hex,
+             cost_usd::text,
              to_json(created_at)#>>'{}' as created_at
       from costume_images where script_id = ${scriptId}::uuid
       order by created_at desc`;
@@ -879,8 +1633,51 @@ export function registerScripts(
       images: rows.map((r) => ({
         id: r.id,
         costumeKey: r.costume_key,
+        /** Null on a costume-scope image, which is not of an item. */
         item: r.item,
         prompt: r.prompt,
+        /**
+         * WHO WROTE THE PROMPT. `user_edited` means the costume record no
+         * longer describes this image, and the screen says so rather than
+         * leaving a user to infer it from a picture that does not match.
+         */
+        promptSource: r.prompt_source,
+        scope: r.scope,
+        /**
+         * HOW MANY GARMENTS THE PLATE WAS ASKED FOR. Null on a garment image.
+         *
+         * The screen shows it beside a costume plate so "whole" is checkable
+         * rather than asserted — a reader can count the frame against it.
+         */
+        garmentCount: r.garment_count,
+        /**
+         * WHICH GARMENTS, in the order the prompt numbered them.
+         *
+         * The count on its own is not enough to check a plate. A reader who
+         * counts twelve shapes against a caption saying twelve has learned
+         * nothing about whether they are the twelve that were asked for, and
+         * the one invention found by scoring was a plate of twelve against a
+         * list of eleven — findable only by reading the list.
+         *
+         * Null on a garment image, whose one item is already in `item`.
+         */
+        garments: r.garments,
+        /**
+         * ── HOW THE COLOUR GOT INTO THIS PICTURE ──
+         *
+         * `swatch` means a flat colour was posted with the request and the
+         * garment was rendered from it; `word` means the colour was named in
+         * the prompt. Measured, the two land at mean dE 7.62 and 41.76, and
+         * they produce pictures that look equally finished — so "is this the
+         * accurate render or the word render" is a question somebody WILL ask
+         * of an image nobody remembers generating.
+         *
+         * NULL means the image predates the swatch path. Deliberately not
+         * backfilled: labelling it would assert something nobody measured.
+         */
+        renderPath: r.render_path,
+        /** The colour actually drawn, so the picture can be reproduced. */
+        swatchHex: r.swatch_hex,
         costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
         createdAt: r.created_at,
       })),
@@ -888,6 +1685,74 @@ export function registerScripts(
         costumeUsd: COSTUME_IMAGE_CEILING_USD,
         scriptUsd: SCRIPT_IMAGE_CEILING_USD,
       },
+      /*
+       * THE COST FIT, so a screen can quote a figure it did not invent.
+       *
+       * Coefficients rather than a computed number: the garment count is known
+       * to the client and a round trip per hover would be absurd. One source
+       * for the numbers, and the residual travels with them so a screen can
+       * show a band instead of a point.
+       */
+      /*
+       * THE PRICE AND THE TOKEN MODEL, SEPARATELY.
+       *
+       * The price is exact — zero residual over fourteen images. What is
+       * estimated is how many input tokens the prompt will carry, and the
+       * conditions that estimate rests on travel with it so a screen can
+       * qualify a quote rather than state one confidently.
+       */
+      /*
+       * THE QUOTES THEMSELVES, not the coefficients to compute them from.
+       *
+       * Coefficients invite a second implementation, and a review found the
+       * browser had already built one — so the exact cost model stopped one
+       * layer short of the screen and the number a user read came from a copy
+       * that could drift. There is nothing here for a client to compute.
+       *
+       * Four cases because the screen has four buttons' worth of state, and
+       * every one is derived from the same function. `proposing` is how many
+       * garments a request would propose for, which is a count the server has.
+       */
+      /*
+       * ── THE SWATCH IS IN THESE FIGURES, AND IT ROUNDS UP ──
+       *
+       * A garment with a chosen colour renders through `/v1/images/edits` with
+       * a swatch attached, which adds about 1030 input tokens and nearly
+       * doubles the price. These three quotes are GENERIC — they do not know
+       * which garment — so whether a swatch applies cannot be decided here.
+       *
+       * `fresh` and `decided` therefore quote the SWATCH price. A garment with
+       * chosen attributes usually has a colour among them, and proposing
+       * almost always produces one. Where it does not, this over-quotes by
+       * about half a cent; the opposite error is a user quoted the cheap path
+       * and billed the dear one, which is the cost-estimate defect this file
+       * already carries two scars from. `bare` has nothing chosen at all, so
+       * there is no colour and no swatch, and it quotes the word path exactly.
+       */
+      quotes: {
+        garment: {
+          fresh: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: true,
+            proposing: 1, rendersFromSwatch: true,
+          }),
+          decided: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: true,
+            proposing: 0, rendersFromSwatch: true,
+          }),
+          bare: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: false,
+            proposing: 0, rendersFromSwatch: false,
+          }),
+        },
+      },
+      imagePrice: IMAGE_PRICE,
+      tokenModel: TOKEN_MODEL,
+      /*
+       * AND WHAT PROPOSING COSTS, because the generate button now spends on
+       * two things. A quote naming one of them is a figure a user budgets
+       * against and is wrong.
+       */
+      proposalFit: PROPOSAL_COST_FIT,
     };
   }));
 
@@ -1018,7 +1883,25 @@ export function registerScripts(
         coalesce(array_agg(distinct a.prompt_version) filter (where a.prompt_version is not null), '{}') as prompt_versions,
         coalesce(array_agg(distinct a.parser_version), '{}') as parser_versions
       from scenes s
-      left join scene_analyses a on a.scene_id = s.id and a.is_current
+      /*
+       * JOINED ON THE FINGERPRINT, NOT ON scene_id.
+       *
+       * scene_analyses.scene_id is ON DELETE SET NULL, so a re-parse empties
+       * every one of them. This join then matched nothing and the endpoint
+       * reported generated 0 and cost null — measured on the dev database,
+       * 0 against 196 analyses that exist and cost $0.0298.
+       *
+       * A zero that means "no work done" over work that WAS done and billed is
+       * the worst direction for this figure to fail in: a screen reading it
+       * offers to re-run analysis somebody has already paid for.
+       *
+       * The p: fingerprint form is the identity the operation log already
+       * trusts and the one loadBreakdown joins on. Same key, one place.
+       */
+      left join scene_analyses a
+        on a.breakdown_key = 'p:' || s.fingerprint
+       and a.script_id = s.script_id
+       and a.is_current
       where s.script_id = ${scriptId}::uuid`;
 
     const scriptRow = await tx<{ parser_version: string }[]>`
@@ -1069,8 +1952,22 @@ export function registerScripts(
         parserVersions,
         currentPromptVersion: PROMPT_VERSION,
         currentParserVersion: currentParser,
-        /** Generated by a prompt that is no longer the one we run. */
-        stalePrompt: promptVersions.some((v) => v !== PROMPT_VERSION),
+        /**
+         * PROVENANCE: an older prompt produced these.
+         *
+         * Renamed from `stalePrompt` alongside `staleParser`, and found by
+         * going looking for the class rather than waiting for it — it is the
+         * direct sibling of the flag that was fixed one commit earlier and it
+         * was left behind, which is the §4 failure this repo had just written
+         * a rule about.
+         *
+         * "Stale" is a conclusion — re-run this — drawn from provenance alone.
+         * A prompt version moving does mean the answer would differ if asked
+         * again, which makes it more defensible than the parser case; whether
+         * that difference is worth re-paying for depends on what changed
+         * between the two prompts, and this value cannot know that.
+         */
+        olderPrompt: promptVersions.some((v) => v !== PROMPT_VERSION),
         /**
          * PROVENANCE ONLY: an older parser produced these.
          *
@@ -1451,14 +2348,26 @@ export function registerScripts(
         select items from costume_looks
         where script_id = ${scriptId}::uuid and costume_key = ${costumeKey}
         order by created_at desc limit 1`;
-      const slot = (look?.items ?? []).find((i) => i.item === item);
-      if (slot === undefined) {
+      /*
+       * THROUGH THE LOADER, so a client that names the UNIT — which is what a
+       * grid cell shows — finds the entry it belongs to. Matching the raw
+       * string would refuse `purse` for an entry reading `purse or clutch`.
+       */
+      const slot = findGarment(garmentsOf(look?.items), item);
+      if (slot === null) {
         return reply.code(400).send({
           error: 'no such garment in this costume',
           detail: `${costumeKey} has no entry "${item}"`,
         });
       }
-      const offered = [slot.item, ...(slot.alternatives ?? [])];
+      /*
+       * The LABEL heads the offer, because choosing between alternatives is a
+       * decision about the entry as written — and the alternatives are the
+       * designer's own words, not derived units.
+       */
+      const offered = [slot.label, ...slot.alternatives].filter(
+        (v, i, all) => all.indexOf(v) === i,
+      );
       if (!offered.includes(chosen)) {
         return reply.code(400).send({
           error: 'that garment was not offered for this slot',
@@ -1713,6 +2622,118 @@ export function registerScripts(
    * labelled AI-generated hands away the only property that makes a summary
    * worth reading. See design/README.md, claim 3.
    */
+  /**
+   * GET /v1/scripts/:id/stages — WHERE THIS SCRIPT HAS GOT TO.
+   *
+   * ── STATE, NOT A SEQUENCE ──
+   *
+   * Every stage is reachable at any time and this says which have been
+   * reached, not which step somebody is "on". The work is not linear: a
+   * costume director sets a palette, works a character, comes back and changes
+   * the palette, and reworks. A wizard would tell them they are going
+   * backwards while they are doing the job correctly.
+   *
+   * ── DERIVED ON READ, NEVER STORED ──
+   *
+   * There is deliberately no `current_step` column. A stored counter would be
+   * a second copy of what these tables already say, and it would drift the
+   * first moment somebody deletes a palette or re-parses — the same class as a
+   * stored scene id, one axis over. Every field below is a count over data
+   * that already exists, so it cannot disagree with the thing it describes.
+   *
+   * ── AND NOTHING HERE LOCKS ──
+   *
+   * No stage is a gate, nothing is "finalised", and no count is a target. A
+   * script with images and no palette is a perfectly ordinary state and this
+   * reports it without complaint.
+   */
+  app.get('/v1/scripts/:id/stages', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const [counts] = await tx<{
+      scenes: string; analyses: string; palette_colours: string;
+      looks: string; chosen: string; images: string;
+    }[]>`
+      select
+        (select count(*) from scenes where script_id = ${scriptId}::uuid)::text as scenes,
+        (select count(*) from scene_analyses where script_id = ${scriptId}::uuid)::text as analyses,
+        (select count(*) from palette_colours pc
+           join palettes p on p.id = pc.palette_id
+          where p.project_id = ${script.project_id}::uuid)::text as palette_colours,
+        (select count(*) from costume_looks
+          where script_id = ${scriptId}::uuid and is_current)::text as looks,
+        (select count(*) from garment_choices
+          where script_id = ${scriptId}::uuid
+            and jsonb_array_length(chosen) > 0)::text as chosen,
+        (select count(*) from costume_images where script_id = ${scriptId}::uuid)::text as images`;
+
+    const n = (v: string | undefined): number => Number(v ?? '0');
+    /*
+     * The order is the order the work USUALLY happens in, which is what makes
+     * "next" a useful suggestion. It is not an order anything enforces.
+     */
+    const stages = [
+      {
+        key: 'parsed',
+        label: 'Script read',
+        done: n(counts?.scenes) > 0,
+        detail: `${n(counts?.scenes)} scenes`,
+      },
+      {
+        key: 'analysed',
+        label: 'Scenes analysed',
+        done: n(counts?.analyses) > 0,
+        detail: `${n(counts?.analyses)} analysed`,
+      },
+      {
+        key: 'palette',
+        label: 'Palette set',
+        done: n(counts?.palette_colours) > 0,
+        detail: `${n(counts?.palette_colours)} colours`,
+      },
+      {
+        key: 'wardrobe',
+        label: 'Wardrobe extracted',
+        done: n(counts?.looks) > 0,
+        detail: `${n(counts?.looks)} costumes`,
+      },
+      {
+        key: 'choices',
+        label: 'Attributes chosen',
+        done: n(counts?.chosen) > 0,
+        detail: `${n(counts?.chosen)} garments`,
+      },
+      {
+        key: 'images',
+        label: 'References generated',
+        done: n(counts?.images) > 0,
+        detail: `${n(counts?.images)} images`,
+      },
+    ];
+
+    return {
+      scriptId,
+      stages,
+      /*
+       * A SUGGESTION, NOT A POSITION. The first stage not yet reached, which is
+       * where somebody starting fresh would usually go. Null when everything
+       * has been reached — and that is not "finished", it is "nothing obvious
+       * to suggest".
+       */
+      suggested: stages.find((s) => !s.done)?.key ?? null,
+      /*
+       * Said on the interface rather than in a comment, because a progress
+       * display is exactly where people expect a gate to exist.
+       */
+      note: 'Nothing here locks. Every stage stays open, in any order, and a '
+        + 'count is a fact rather than a target.',
+    };
+  }));
+
   app.get('/v1/scripts/:id/summary', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
@@ -1752,6 +2773,64 @@ export function registerScripts(
     const sceneByKey = new Map(scenes.map((s) => [s.id, s]));
     // Set operation over the parse. No model, no cost — see premises.ts.
     const premises = premisesByCostume(costumes, scenes);
+
+    /*
+     * DESIGN DECISIONS, read once for the whole script.
+     *
+     * Keyed by costume and then by aggregation key, because that is the
+     * identity a choice is stored against — the item string is what a
+     * re-extraction changes.
+     */
+    const choiceRows = await tx<{
+      costume_key: string; aggregation_key: string;
+      chosen: SpecifiedAttribute[] | null; chosen_source: string | null;
+      state: string; reason: string | null; repairs: number | null;
+    }[]>`
+      select costume_key, aggregation_key, chosen, chosen_source, state, reason, repairs
+      from garment_choices where script_id = ${scriptId}::uuid`;
+    /*
+     * The palette once for the whole response, not once per garment. Six
+     * hundred garments would otherwise be six hundred lookups of a table with
+     * nine rows in it.
+     */
+    /*
+     * Spent per costume, so the grid can show what is LEFT before somebody
+     * starts rather than only when the ceiling refuses. One query for the
+     * response; a per-costume lookup would be one round trip per row.
+     */
+    const spendRows = await tx<{ costume_key: string; spent: string }[]>`
+      select costume_key, coalesce(sum(cost_usd), 0)::text as spent
+      from costume_images where script_id = ${scriptId}::uuid
+      group by costume_key`;
+    const spentByCostume = new Map(spendRows.map((r) => [r.costume_key, Number(r.spent)]));
+
+    /*
+     * WHICH GARMENTS ALREADY HAVE AN IMAGE, so "to fill the rest" prices the
+     * rest. Garment scope only — a costume plate is not an image OF an item.
+     */
+    const imagedRows = await tx<{ costume_key: string; item: string }[]>`
+      select distinct costume_key, item from costume_images
+      where script_id = ${scriptId}::uuid and scope = 'garment' and item is not null`;
+    const imagedItems = new Map<string, Set<string>>();
+    for (const r of imagedRows) {
+      const at = imagedItems.get(r.costume_key) ?? new Set<string>();
+      at.add(r.item);
+      imagedItems.set(r.costume_key, at);
+    }
+
+    // Read once for the response; a per-garment query would be one round trip
+    // per row across ~1045 garments.
+    const costumeStates = await statesFor(tx, { scriptId });
+
+    const costumePalette = await paletteFor(tx, { projectId: script.project_id });
+    const paletteHex = (word: string): string | null =>
+      costumePalette?.colours.find(
+        (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
+      )?.hex ?? null;
+
+    const choiceFor = (costumeKey: string, item: string) => choiceRows.find(
+      (r) => r.costume_key === costumeKey && r.aggregation_key === aggregationKey(item),
+    );
     return {
       scriptId,
       /** Null means CANNOT ESTIMATE. The client must not substitute defaults. */
@@ -1760,7 +2839,7 @@ export function registerScripts(
       costumes: costumes.map((c, i, all) => ({
         id: c.id,
         character: c.character,
-        sceneKeys: c.sceneKeys,
+        sceneRowIds: c.sceneRowIds,
         /**
          * WHERE this costume is worn, and how firm that count is.
          *
@@ -1768,9 +2847,9 @@ export function registerScripts(
          * covering many places is the visible symptom of an over-merged
          * costume, which is the error this derivation makes most often.
          */
-        premises: premises.get(c.id) ?? { names: [], couldCollapseTo: 0 },
+        premises: premises.get(c.id) ?? { names: [], places: [], couldCollapseTo: 0 },
         /** Enough to label a split control without a second request. */
-        scenes: c.sceneKeys.map((k) => {
+        scenes: c.sceneRowIds.map((k) => {
           const scene = sceneByKey.get(k);
           return {
             key: k,
@@ -1784,15 +2863,213 @@ export function registerScripts(
          * working that out in the client would be a second implementation of
          * what "adjacent" means.
          */
+        /**
+         * WHAT GENERATING WOULD COST, RENDERED HERE.
+         *
+         * Per costume, because the figure depends on this costume's garment
+         * count and on how many of its garments still need proposing — both of
+         * which the server has and the client would otherwise recompute.
+         *
+         * A review found the browser had built its own copy of the cost model,
+         * so the exact one (residual zero over fourteen images) stopped a layer
+         * short of the screen. Returning the string leaves nothing to compute
+         * and therefore nothing to drift.
+         */
+        quotes: (() => {
+          const gs = c.garments ?? [];
+          const proposing = gs.filter((g) => {
+            const choice = choiceFor(c.id, g.item);
+            return choice?.chosen === undefined || choice?.chosen === null;
+          }).length;
+          const hasBlock = proposing > 0
+            || gs.some((g) => specifiedAttributes(g.item).length > 0)
+            || gs.some((g) => (choiceFor(c.id, g.item)?.chosen ?? []).length > 0);
+          return {
+            costume: quoteFor({
+              scope: 'costume', garmentCount: gs.length, hasAttributeBlock: hasBlock, proposing,
+              // A PLATE IS ALWAYS THE WORD PATH. One garment, one swatch — a
+              // sheet of garments has no single colour to attach, so no swatch
+              // is sent and none is charged for. See pathForPlate().
+              rendersFromSwatch: false,
+            }),
+            /*
+             * ── WHAT FILLING THE WHOLE GRID WOULD COST ──
+             *
+             * Summed HERE, per garment, using each garment's OWN path — not an
+             * average times a count. Half of them may render from a swatch at
+             * nearly double the price, and an average would be a figure that is
+             * right about nobody.
+             *
+             * Sixteen clicks feel like sixteen small decisions precisely
+             * because nobody sums them. This is the sum, so the decision is
+             * made with the total visible rather than at the boundary where a
+             * ceiling refuses.
+             *
+             * The per-cell quote at click time is still the one that governs a
+             * spend. This is orientation, not the price of anything.
+             */
+            fillAll: (() => {
+              /*
+               * ── ONLY WHAT IS NOT ALREADY THERE ──
+               *
+               * The header reads "to fill the rest", so pricing garments that
+               * already have an image quotes a cost for filling nothing — and
+               * the count beside it makes the disagreement visible on the same
+               * line.
+               */
+              const done = imagedItems.get(c.id) ?? new Set<string>();
+              const usd = gs.filter((g) => !done.has(g.item)).reduce((total, g) => {
+                const choice = choiceFor(c.id, g.item);
+                const chosen = choice?.chosen ?? [];
+                const specified = specifiedAttributes(g.item);
+                const d = pathForGarment({ chosen, specified, storedHex: paletteHex });
+                /*
+                 * ── A GARMENT WITH NO CHOICE ROW IS QUOTED AT THE SWATCH PRICE ──
+                 *
+                 * Generating one PROPOSES attributes first, re-reads them, and
+                 * only then picks the path — so a proposal that returns a
+                 * colour renders from a swatch at nearly double. Pricing it as
+                 * `word` because it has no colour YET is quoting the cheap path
+                 * and billing the dear one, which is the defect this file
+                 * already carries two scars from. The generic per-garment
+                 * quotes round up for the same reason.
+                 */
+                const willPropose = choice?.chosen === undefined || choice.chosen === null;
+                return total + estimateImageUsd({
+                  scope: 'garment',
+                  garmentCount: 1,
+                  hasAttributeBlock: specified.length > 0 || chosen.length > 0 || willPropose,
+                  rendersFromSwatch: d.path === 'swatch' || willPropose,
+                }).usd
+                  // The proposal is part of what a fill spends, and `quoteFor`
+                  // includes it — leaving it out here would make the header and
+                  // the buttons disagree about the same garments.
+                  + (willPropose ? estimateProposalUsd(1) : 0);
+              }, 0);
+              return `$${usd.toFixed(4)}`;
+            })(),
+            /** Spent on THIS costume's images so far, against its ceiling. */
+            spentUsd: Number(spentByCostume.get(c.id) ?? 0),
+            ceilingUsd: COSTUME_IMAGE_CEILING_USD,
+            /** How many of this costume's garments generating would propose for. */
+            proposing,
+          };
+        })(),
         joinableWith: (() => {
           const previous = all.slice(0, i).reverse()
             .find((other) => other.character === c.character);
           return previous === undefined ? null : previous.id;
         })(),
-        sceneCount: c.sceneKeys.length,
+        sceneCount: c.sceneRowIds.length,
         startedBy: c.startedBy,
         source: c.source,
-        garments: c.garments,
+        /*
+         * THE RECORD, WITH WHAT THE SCRIPT SPECIFIED MADE EXPLICIT.
+         *
+         * `specified` is attached here rather than computed in the browser so
+         * ONE lexicon answers everywhere — the summary a user reads, the
+         * prompt built from it, and the test that enforces the prompt invents
+         * nothing all consult the same list. Two copies of that vocabulary
+         * would let a word be absent from the summary, present in the prompt,
+         * and invisible to the check.
+         *
+         * It carries the words, not a sentence. A rendered summary cannot
+         * drift from data it is rendered FROM; a summary stored as prose
+         * beside the data can, and would be the thing that eventually
+         * disagreed with the garment it describes.
+         */
+        garments: c.garments.map((g) => {
+          const choice = choiceFor(c.id, g.item);
+          return {
+            ...g,
+            /**
+             * WHAT THE SCRIPT SAYS. Derived, immutable, no write path.
+             */
+            specified: specifiedAttributes(g.item),
+            /**
+             * WHAT WE DECIDED. A SEPARATE KEY, ALWAYS.
+             *
+             * Never merged into `specified`, and there is deliberately no
+             * convenience field holding both. The merge is the failure this
+             * shape exists to prevent, and it does not arrive as a decision —
+             * it arrives six months on as "so the UI doesn't have to
+             * concatenate", in a commit that reads as tidying.
+             *
+             * `null` means nobody has proposed anything; `[]` means a designer
+             * looked and removed everything. Different facts about who has
+             * been here.
+             */
+            chosen: choice?.chosen ?? null,
+            /** `proposed` or `user_edited`. Null when nothing is chosen. */
+            chosenSource: choice?.chosen_source ?? null,
+            /** `not_applicable` when the entry does not denote one garment. */
+            choiceState: choice?.state ?? 'chosen',
+            choiceReason: choice?.reason ?? null,
+            /** Repairs the proposal needed. Null when nothing was proposed. */
+            choiceRepairs: choice?.repairs ?? null,
+            /**
+             * ── WHAT A GRID CAN ACTUALLY DRAW FROM THIS ENTRY ──
+             *
+             * The label is the designer's phrasing and is never rewritten. The
+             * UNITS are what a cell counts, and there are 0, 1 or 2 of them:
+             * "purse or clutch" is one bag whose identity is undecided,
+             * "sweat clothes" is an outfit, and "furnace manual or tools?" is
+             * a question nobody can draw.
+             *
+             * Derived here rather than filtered at display, because a display
+             * filter leaves the bad rows in the store and the next surface
+             * renders them again — which is how the plate found this and four
+             * tables did not.
+             */
+            /**
+             * ── THE CONDITION STATES OF THIS GARMENT ──
+             *
+             * Extra states only: every garment has an implicit default that is
+             * not stored, because storing it would make "nobody has touched
+             * this" indistinguishable from "somebody chose clean".
+             */
+            states: (costumeStates.get(c.id) ?? [])
+              .filter((st) => st.aggregationKey === aggregationKey(g.item))
+              .map((st) => ({
+                stateName: st.stateName, multiples: st.multiples, note: st.note,
+              })),
+            atomic: (() => {
+              const a = atomicEntry(g.item, {
+                // The extraction's OWN label outranks anything inferred.
+                categoryLabelled: choice?.state === 'not_applicable',
+              });
+              return {
+                kind: a.kind, units: a.units, alternatives: a.alternatives,
+              };
+            })(),
+            /**
+             * ── HOW THIS GARMENT'S COLOUR WOULD REACH THE MODEL ──
+             *
+             * Decided HERE, by the same function the generate route and the
+             * quote use, because the hex resolution is server-side: a client
+             * recomputing it would be a second copy of the decision and the
+             * two would eventually disagree about what a picture cost.
+             *
+             * It is on the response so a screen can show WHICH of the two a
+             * garment is getting. Measured, they are not close — mean dE 7.62
+             * against 41.76 — so two garments rendering through different
+             * paths should not look identical before you click.
+             */
+            render: (() => {
+              const d = pathForGarment({
+                chosen: choice?.chosen ?? [],
+                // The script's own words, READ for rendering and written
+                // nowhere. `chosen` above is untouched by this.
+                specified: specifiedAttributes(g.item),
+                storedHex: paletteHex,
+              });
+              return {
+                path: d.path, reason: d.reason, colourWord: d.word, hex: d.hex,
+                colourFrom: d.colourFrom, hexFrom: d.hexFrom,
+              };
+            })(),
+          };
+        }),
         /** The model's own number. Kept for provenance; ranks nothing. */
         confidence: c.confidence,
         /**

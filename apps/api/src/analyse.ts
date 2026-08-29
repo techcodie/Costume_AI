@@ -136,7 +136,6 @@ export interface AnalysisTarget {
   /** Breakdown identity: a scenes.id, or m:… / a:… */
   key: string;
   /** The parsed row, or null for a merged or added scene. */
-  sceneId: string | null;
   input: {
     slug: string;
     body: string;
@@ -181,7 +180,6 @@ export function targetsFrom(
     // The DERIVED identity, not the row id — see breakdownKeyOf. A row uuid
     // does not survive a re-parse and keying on one cost ~500 analyses.
     key: breakdownKeyOf(s),
-    sceneId: s.isMerged || s.origin === 'added' ? null : s.id,
     input: {
       slug: s.slug,
       body: s.body,
@@ -385,13 +383,13 @@ export async function analyseScript(
     const value = outcome !== null && outcome.ok ? outcome.value : null;
     await tx`
       insert into scene_analyses (
-        org_id, scene_id, script_id, breakdown_key,
+        org_id, script_id, breakdown_key,
         provider, model, prompt_version, parser_version,
         input_hash, present_characters, background_count, setting_type, weather,
         continuity_notes, costume_brief, garments, mood_tag, mood_label, mood_confidence,
         mood_declined, tokens_in, tokens_out, cost_usd, latency_ms, is_current, status
       ) values (
-        ${input.orgId}::uuid, ${row.sceneId}::uuid,
+        ${input.orgId}::uuid,
         ${input.scriptId}::uuid, ${row.key},
         ${input.providerName}, ${model}, ${PROMPT_VERSION},
         ${script.parser_version},

@@ -51,11 +51,49 @@ export type GarmentLayer = (typeof GARMENT_LAYERS)[number];
  * military dress runs to about eight named pieces — tunic, trousers, boots,
  * belt, cap, gloves, insignia, greatcoat. Ten is generous.
  *
- * Above that the model is not itemising an outfit, it is either listing several
- * outfits or naming the same garment repeatedly, and both produce a cost
- * inflated by exactly the amount of the duplication. The 18-item span that
- * produced this constant would have been ~18x the true figure for that
- * character on a panel nobody could audit.
+ * ── WHAT IT ACTUALLY DOES, MEASURED ──
+ *
+ * It is not a validator gate. `outfit_too_many_items` has fired ZERO times in
+ * 455 stored draws. The number appears in the PROMPT and in the schema
+ * description, and the model complies — so the cap works by instruction and
+ * never by refusal.
+ *
+ * It does bind. Raising it to 40 — two tokens changed, `10` and `ten`, nothing
+ * else — put 8 of 100 draws above ten, one of them at eighteen. So roughly 8%
+ * of draws want past it and stop because they were told to.
+ *
+ * ── THE STATED RATIONALE IS SUPERSEDED ──
+ *
+ * The reasoning below was about DUPLICATION: past ten the model is listing
+ * several outfits or naming one garment twice. That failure now has its own
+ * detector, `outfit_duplicate_item`, which fires on the string rather than on
+ * the count. Lifting the cap barely moved it — 6 duplicate violations against
+ * 7 across the same 20 costumes.
+ *
+ * ── REMOVAL WAS TESTED AND REJECTED ON THE EVIDENCE ──
+ *
+ * 20 costumes spanning every aggregate-size band, 100 draws per arm, the same
+ * span text in both (verified by the provider's own tokeniser: input drift
+ * 1.000x on all 20, so the arms differ by the number and by nothing else).
+ *
+ *                            capped    uncapped(40)
+ *     support 1               45.3%          48.1%
+ *     mean draw size           6.14           6.63
+ *     max draw size              10             18
+ *     duplicate violations        6              7
+ *     distinct garments         256            235
+ *
+ * Support did not concentrate, which was the reason for running it: the flat
+ * support distribution is not an artifact of the cap. Duplication did not rise.
+ * And the union across draws got SMALLER — longer answers naming fewer distinct
+ * garments, because the extra entries are re-listings rather than new pieces.
+ *
+ * That last number is the case for keeping it. The cap was never suppressing
+ * garments; the thing it suppresses is re-listing, which is what it should do.
+ *
+ * DO NOT RE-RUN THIS ARGUMENT FROM THE COMMENT ALONE. The measurement is
+ * cheap — about $0.014 for the uncapped arm at `low` — and it is the only
+ * thing here that is evidence.
  */
 export const MAX_OUTFIT_ITEMS = 10;
 
@@ -459,6 +497,21 @@ const GARMENT_NOUNS = [
   'shoes', 'socks', 'jeans', 'shirt', 'dress', 'skirt', 'pants', 'tshirt', 'watch',
   'badge', 'kurta', 'dhoti', 'saree', 'lungi', 'gown', 'robe', 'suit', 'vest', 'coat',
   'belt', 'sari', 'hat', 'cap', 'tie', 'bag', 'tee',
+  /*
+   * ── ADDED FROM THE DATA, because a missing noun inverts a disjunction ──
+   *
+   * `aggregationKey` takes the first alternative's garment noun and only falls
+   * back when it finds none. A garment the list does not know is therefore not
+   * a head, so `tights or leggings` skipped `tights` and keyed as `leggings` —
+   * the second alternative winning, which is the exact bug the fallback fix
+   * addressed from the other side.
+   *
+   * NOUNS, NOT SYNONYMS. Nothing here folds two garments together, so the
+   * list's own rule — synonyms only, never hyponyms — is untouched. These are
+   * simply words for garments a production buys, taken from entries in the
+   * current corpus.
+   */
+  'neckwear', 'bandana', 'handbag', 'necktie', 'tights', 'purse', 'clutch', 'wig',
 ].sort((a, b) => b.length - a.length);
 
 /**
@@ -478,6 +531,17 @@ const SYNONYM: Record<string, string> = {
   trainers: 'sneakers',
   vest: 'waistcoat',
   sleepwear: 'pyjamas',
+  /*
+   * ── FOUND BY THE BOUNDARY FIX, not by review ──
+   *
+   * `necktie` used to key as `tie` for the WRONG reason: substring matching
+   * saw `tie` inside it. Tightening to word boundaries un-folded them, and the
+   * orphan check caught two stored choices stranded by exactly that.
+   *
+   * They are genuine synonyms — one purchase — so the fold is restored here,
+   * where it is a stated decision rather than an accident of string matching.
+   */
+  necktie: 'tie',
 };
 
 /**
@@ -509,6 +573,255 @@ const SYNONYM: Record<string, string> = {
  * it just gets counted strictly, which is the old behaviour and not a
  * regression.
  */
+/**
+ * WHAT AN ENTRY ACTUALLY SAYS, once the metadata is taken out of its name.
+ *
+ * ── WHY THIS EXISTS, AND WHY UPSTREAM ──
+ *
+ * The whole-costume plate is the first surface that renders the extraction
+ * LITERALLY — one object per entry — and it made two things visible that four
+ * tables had shown without anyone noticing:
+ *
+ *   22 of 1059 entries are the extraction saying NOTHING, stored as if it said
+ *      something: `none`, `unspecified`, `n/a`, `scarf (none)`. The renderer
+ *      drew "N/A" as text and an empty-set glyph, faithfully.
+ *   80 of 1059 carry a parenthetical: `(optional)`, `(on head or face)`,
+ *      `(prop, not worn)`. That is metadata inside a name.
+ *
+ * Fixed here rather than in a display filter. A filter leaves the bad rows in
+ * the store, and the next surface renders them again — which is precisely why
+ * a plate found this and the tables did not.
+ *
+ * ── WHERE THE PARENTHETICAL GOES ──
+ *
+ * `(optional)` is DROPPED, because `isContingent` already reads it and sets
+ * the flag. Keeping the text as well would store one fact in two places, and
+ * the two would eventually disagree.
+ *
+ * Everything else becomes a `note`. The comment above CONTINGENT already says
+ * what these are — "a garment with a note attached" — and a note has never had
+ * a field to live in, so it lived in the name.
+ *
+ * NOTHING IS CLASSIFIED AND NOTHING IS DROPPED FOR BEING A PROP. `cigarette
+ * (prop)` keeps its note and stays a garment entry; whether a prop belongs in
+ * wardrobe at all is a breakdown-convention question with production-specific
+ * boundary cases, and guessing at one of those is expensive and invisible.
+ */
+const EMPTY_ENTRY = /^(n\/?a|none|null|nil|unspecified|unknown|-+|—|\.)$/i;
+
+export interface NormalisedItem {
+  /** The garment name with metadata removed. Empty when the entry says nothing. */
+  item: string;
+  /** What was in the parentheses, minus anything a field already carries. */
+  note: string | null;
+  /** True when the entry is the extraction declining, not a garment. */
+  empty: boolean;
+}
+
+export function normaliseItem(raw: string): NormalisedItem {
+  const notes: string[] = [];
+  /*
+   * A PARENTHETICAL THAT IS ITSELF A DENIAL NEGATES THE WHOLE ENTRY.
+   *
+   * `scarf (none)` means there is no scarf. Stripping the parenthetical and
+   * keeping the head noun turns it into `scarf` — asserting the garment the
+   * extraction just said was absent. Inverting a meaning is worse than leaving
+   * the entry untouched, and this is the only case here where the fix could
+   * have made the data wrong rather than merely untidy.
+   *
+   * Found by checking the normaliser against the strings it would rewrite,
+   * rather than against the ones it would drop.
+   */
+  let negated = false;
+  const stripped = raw
+    .replace(/\(([^)]*)\)/g, (_m, inner: string) => {
+      const text = inner.trim();
+      if (text === '') return ' ';
+      /*
+       * A parenthetical that is ONLY a contingency marker is dropped: the flag
+       * already carries it. One that merely CONTAINS the word is kept, because
+       * "(optional, if the scene runs cold)" says more than the flag does.
+       */
+      if (/^(optional|if worn|as needed|if needed)$/i.test(text)) return ' ';
+      // A parenthetical that is itself empty carries no note either.
+      if (EMPTY_ENTRY.test(text)) { negated = true; return ' '; }
+      notes.push(text);
+      return ' ';
+    })
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, '')
+    .trim();
+
+  /*
+   * EMPTY IS DECIDED AFTER STRIPPING, which is the case a naive check misses:
+   * `scarf (none)` is not the literal string `none`, and it is exactly as
+   * empty. So is `(none)` on its own.
+   */
+  const empty = negated || stripped === '' || EMPTY_ENTRY.test(stripped);
+  return {
+    item: empty ? '' : stripped,
+    note: notes.length === 0 ? null : notes.join('; '),
+    empty,
+  };
+}
+
+/**
+ * WHAT AN ALTERNATION IS ACTUALLY ALTERNATING.
+ *
+ * ── TWO SHAPES THAT LOOK IDENTICAL ──
+ *
+ *     'purse or clutch'          two GARMENTS. Pick one; the first is right.
+ *     'leather or denim jacket'  one JACKET whose material is undecided. The
+ *                                first alternative is `leather`, which is not
+ *                                a garment at all.
+ *
+ * Both are `A or B`. Telling them apart is the difference between a grid cell
+ * headed "purse" and one headed "leather", and the second is not a thing that
+ * can be drawn.
+ *
+ * The test is whether the HEAD names a garment. If it does, the alternation is
+ * between garments. If it does not and something later does, the alternation
+ * is over a modifier and the garment is shared.
+ *
+ * ── ONE IMPLEMENTATION, TWO CALLERS ──
+ *
+ * `aggregationKey` needs this to key an entry and `atomicEntry` needs it to
+ * decide what a cell draws. They had it separately and disagreed: the key
+ * resolved `leather or denim jacket` to `jacket` while the unit resolved it to
+ * `leather`. Two spellings of one question is how they drift.
+ */
+export type AlternationKind = 'none' | 'garment' | 'attribute';
+
+export interface Alternation {
+  kind: AlternationKind;
+  /** The alternatives exactly as written. Empty when there is no alternation. */
+  parts: string[];
+  /**
+   * The garment this resolves to.
+   *
+   * For a garment alternation it is the first alternative — a default, not a
+   * decision. For an attribute alternation it is the shared garment noun,
+   * WITHOUT the undecided modifier, because "denim jacket" would assert a
+   * material nobody chose.
+   */
+  head: string;
+  /**
+   * The modifiers still to be chosen between, on an attribute alternation.
+   *
+   * A fact worth keeping rather than discarding: it is a choice the designer
+   * has not made, which is precisely what `chosen` is for.
+   */
+  undecided: string[];
+}
+
+/**
+ * The first garment noun in a string, or null.
+ *
+ * ── WORD BOUNDARIES, NOT SUBSTRINGS ──
+ *
+ * This matched with `word.includes(noun)`, which fires wherever the letters
+ * happen to appear: `rag` inside `fragrance`, `hose` inside `chose`, `tie`
+ * inside `tied`. That is why short nouns could not simply be added to the
+ * list — every one carried a false positive into unrelated words.
+ *
+ * A boundary match makes the list safe to grow, which is the actual fix. It is
+ * ANCHORED rather than merely bounded: `word === noun` plus the two suffixes a
+ * garment list legitimately needs — a plural and a possessive — so `jackets`
+ * and `jacket's` still resolve while `jacketed` does not.
+ */
+function matchesNoun(word: string, noun: string): boolean {
+  if (word === noun) return true;
+  if (word === `${noun}s`) return true;
+  if (word === `${noun}'s`) return true;
+  /*
+   * HYPHENATED COMPOUNDS. `includes` used to catch `shirt` inside `t-shirt`
+   * for the wrong reason, and tightening to an exact match lost it — measured,
+   * `graphic or plain t-shirt` stopped resolving to a garment at all and was
+   * misread as an alternation between garments.
+   *
+   * So a hyphen is a boundary like a space: `t-shirt` matches `shirt`,
+   * `half-jacket` matches `jacket`, and `fragrance` still matches nothing.
+   */
+  return word.split('-').some((part) => part === noun || part === `${noun}s`);
+}
+
+function nounIn(text: string): string | null {
+  const bare = text.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z\s'-]/g, ' ');
+  let found: string | null = null;
+  for (const word of bare.split(/\s+/)) {
+    if (word === '') continue;
+    for (const noun of GARMENT_NOUNS) {
+      if (!matchesNoun(word, noun)) continue;
+      found = SYNONYM[noun] ?? noun;
+      break;
+    }
+  }
+  return found;
+}
+
+export function alternationOf(
+  item: string,
+  options: {
+    /**
+     * WHETHER A WORD IS AN ATTRIBUTE, supplied by the caller.
+     *
+     * The garment-noun test is a PROXY for "the head is a modifier", and it
+     * fails when the head is a garment the list does not know: measured,
+     * `fedora or cap`, `rag or bandana` and `hose or tights` were all read as
+     * attribute alternations because their first word was unrecognised.
+     *
+     * The real question is whether the head names an ATTRIBUTE, and the
+     * vocabulary that answers it lives in the API — `packages/llm` cannot
+     * import it and should not. So the caller passes a predicate; without one
+     * the noun proxy still applies, which is today's behaviour rather than a
+     * silent change.
+     */
+    isAttributeWord?: (word: string) => boolean;
+  } = {},
+): Alternation {
+  const parts = item
+    .split(/\s+or\s+|\s*\/\s*/i)
+    .map((p) => p.trim())
+    .filter((p) => p !== '');
+  if (parts.length < 2) {
+    return { kind: 'none', parts: [], head: item.trim(), undecided: [] };
+  }
+  const head = parts[0] ?? item;
+  if (nounIn(head) !== null) {
+    // The head names a garment, so the alternation is between garments.
+    return { kind: 'garment', parts, head, undecided: [] };
+  }
+  const shared = nounIn(item);
+  /*
+   * WITH A VOCABULARY, the head decides. An alternation is over an ATTRIBUTE
+   * only when the head actually names one — `leather or denim jacket` yes,
+   * `fedora or cap` no, however unfamiliar `fedora` is.
+   */
+  if (options.isAttributeWord !== undefined) {
+    const headWords = head.toLowerCase().replace(/[^a-z\s'-]/g, ' ').split(/\s+/);
+    const headIsAttribute = headWords.some(
+      (w) => w !== '' && (options.isAttributeWord?.(w) ?? false),
+    );
+    if (!headIsAttribute) return { kind: 'garment', parts, head, undecided: [] };
+  }
+  if (shared === null) {
+    /*
+     * Nothing in the entry is a known garment. Still a garment alternation —
+     * "purse or clutch" before those words were in the list — so the first
+     * alternative governs, which is the rule that does not invert.
+     */
+    return { kind: 'garment', parts, head, undecided: [] };
+  }
+  /*
+   * The head is a modifier and the garment is shared. The undecided values are
+   * every part that is not the garment itself.
+   */
+  const undecided = parts
+    .map((p) => p.replace(new RegExp(`\\b${shared}\\b`, 'i'), '').trim())
+    .filter((p) => p !== '');
+  return { kind: 'attribute', parts, head: shared, undecided };
+}
+
 export function aggregationKey(item: string): string {
   const bare = item.trim().toLowerCase()
     .replace(/\([^)]*\)/g, ' ')
@@ -519,12 +832,45 @@ export function aggregationKey(item: string): string {
   for (const word of head.split(/\s+/)) {
     if (word === '') continue;
     for (const noun of GARMENT_NOUNS) {
-      if (!word.includes(noun)) continue;
+      // BOUNDARY, not substring — `tie` must not fire inside `tied`.
+      if (!matchesNoun(word, noun)) continue;
       // Keep going rather than returning: the LAST garment noun is the head.
       found = SYNONYM[noun] ?? noun;
       break;
     }
   }
-  return found ?? garmentKey(item);
+  /*
+   * ── A DISJUNCTION OVER A MODIFIER SHARES ITS GARMENT ──
+   *
+   * "leather or denim jacket" alternates the MATERIAL, not the garment: there
+   * is one jacket. The head is "leather", which holds no garment noun, so a
+   * head-only rule keys it as `leather` — worse than the bug it replaced,
+   * which happened to land on `jacket` for the wrong reason.
+   *
+   * So when the head names no garment, look for one anywhere in the entry
+   * before falling back. That distinguishes the two shapes without
+   * reintroducing the inversion:
+   *
+   *     'leather or denim jacket'  head has none, entry has 'jacket'  -> jacket
+   *     'purse or clutch'          neither is a known noun            -> purse
+   */
+  if (found === null) found = nounIn(item);
+
+  /*
+   * ── THE FALLBACK TAKES THE HEAD, NOT THE WHOLE ENTRY ──
+   *
+   * This was `garmentKey(item)`, which throws away the first-alternative rule
+   * the four lines above just applied. `garmentKey` takes the LAST word of
+   * whatever it is given, so for an entry whose first alternative holds no
+   * known garment noun the key came from the SECOND alternative:
+   *
+   *     'purse or clutch'  ->  clutch      (should be purse)
+   *     'purse'            ->  purse
+   *
+   * Two spellings of the same bag keyed apart, and the aggregate under-counted
+   * support by exactly the entries the disjunction rule was written for.
+   * Passing `head` makes the fallback obey the same rule as the path above it.
+   */
+  return found ?? garmentKey(head);
 }
 

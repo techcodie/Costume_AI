@@ -124,8 +124,26 @@ export interface Costume {
    */
   id: string;
   character: string;
-  /** Breakdown scene keys this costume is worn in, in document order. */
-  sceneKeys: string[];
+  /**
+   * The scene ROW UUIDS this costume is worn in, in document order.
+   *
+   * ── THE NAME IS THE WARNING ──
+   *
+   * These really are row ids, and that is correct HERE: they are derived and
+   * consumed inside one request, and they are what the UI looks a scene up by
+   * in the payload it was handed.
+   *
+   * They were called `sceneKeys`, which is also what `costume_looks.scene_keys`
+   * is called — a column that must hold DERIVED keys and must never hold these.
+   * A reader who saw uuids in this field concluded the column was the same
+   * thing, and that is how row uuids got into it: after one re-parse, 0 of 304
+   * of them resolved, and nothing errored because every consumer filters an
+   * unresolvable key out rather than failing on it.
+   *
+   * So the field says what it holds. Anything crossing a request boundary
+   * converts first — see `breakdownKeyOf` and the write in `looks.ts`.
+   */
+  sceneRowIds: string[];
   /** Distinct garments across the span, de-duplicated by item. */
   garments: Garment[];
   /** Why this span STARTED. `continuity.v1` only for a character's first. */
@@ -263,7 +281,7 @@ export function deriveCostumes(
         const fresh: Costume = {
           id: '',
           character,
-          sceneKeys: [scene.id],
+          sceneRowIds: [scene.id],
           garments: [...items],
           startedBy: 'costume.continuity.v1',
           source: 'derived',
@@ -282,7 +300,7 @@ export function deriveCostumes(
           ? 'costume.split.user.v1'
           : forcedJoin ? null : splitRule(previous, scene, character);
         if (rule === null) {
-          span.sceneKeys.push(scene.id);
+          span.sceneRowIds.push(scene.id);
           for (const g of items) {
             if (!span.garments.some((existing) => norm(existing.item) === norm(g.item))) {
               span.garments.push(g);
@@ -292,7 +310,7 @@ export function deriveCostumes(
           const fresh: Costume = {
             id: '',
             character,
-            sceneKeys: [scene.id],
+            sceneRowIds: [scene.id],
             garments: [...items],
             startedBy: rule,
             source: 'derived',
@@ -314,9 +332,9 @@ export function deriveCostumes(
    * extent rather than of the moment the span happened to start.
    */
   /*
-   * HASHED OVER THE DERIVED KEYS, NOT OVER `sceneKeys`.
+   * HASHED OVER THE DERIVED KEYS, NOT OVER `sceneRowIds`.
    *
-   * `sceneKeys` holds scene ROW UUIDS, because that is what the UI needs to
+   * `sceneRowIds` holds scene ROW UUIDS, because that is what the UI needs to
    * look a scene up. A row uuid does not survive a re-parse — the rows are
    * replaced — so hashing them made every costume's identity change whenever
    * the script was re-parsed, and every stored look stopped matching anything.
@@ -337,7 +355,7 @@ export function deriveCostumes(
   for (const costume of out) {
     costume.id = costumeKey(
       costume.character,
-      costume.sceneKeys.map((k) => derivedKey.get(k) ?? k),
+      costume.sceneRowIds.map((k) => derivedKey.get(k) ?? k),
     );
   }
   return out;
@@ -353,7 +371,7 @@ export function deriveCostumes(
  * scenes are unchanged must keep its key through a re-parse, and hashing row
  * ids broke exactly that.
  */
-export function costumeKey(character: string, sceneKeys: readonly string[]): string {
-  const digest = createHash('sha256').update(sceneKeys.join('|')).digest('hex').slice(0, 12);
+export function costumeKey(character: string, sceneRowIds: readonly string[]): string {
+  const digest = createHash('sha256').update(sceneRowIds.join('|')).digest('hex').slice(0, 12);
   return `c:${character}:${digest}`;
 }

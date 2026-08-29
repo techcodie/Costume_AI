@@ -829,13 +829,13 @@ describe('costume boundaries are correctable through the API', () => {
     const after = await app.inject({
       method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(ids.alice, ORG_A),
     });
-    const costumes = after.json().costumes as { startedBy: string; sceneKeys: string[] }[];
+    const costumes = after.json().costumes as { startedBy: string; sceneRowIds: string[] }[];
     expect(costumes).toHaveLength(countBefore + 1);
     // The rule id says a PERSON did this, not a derivation. A director looking
     // at the span is entitled to know which it was.
     const made = costumes.find((c) => c.startedBy === 'costume.split.user.v1');
     expect(made, 'the split is not attributed to the user').toBeDefined();
-    expect(made!.sceneKeys[0]).toBe(splitAtSceneId);
+    expect(made!.sceneRowIds[0]).toBe(splitAtSceneId);
   });
 
   it('the split is an operation in the same log as merge and add', async () => {
@@ -913,10 +913,10 @@ describe('a script that has spent its allowance is refused before it spends more
        */
       await owner`
         insert into scene_analyses (
-          org_id, scene_id, script_id, breakdown_key, provider, model,
+          org_id, script_id, breakdown_key, provider, model,
           prompt_version, input_hash, cost_usd, is_current
         ) values (
-          ${ORG_A}::uuid, ${scene?.id ?? ''}::uuid, ${scriptId}::uuid,
+          ${ORG_A}::uuid, ${scriptId}::uuid,
           -- The DERIVED key. A row uuid here is rejected by
           -- scene_analyses_key_shape: it is the form that did not survive a
           -- re-parse, and it took ~500 analyses with it once.

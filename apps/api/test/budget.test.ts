@@ -43,7 +43,7 @@ describe('a costume spans scenes — that is the whole point', () => {
     const scenes = [1, 2, 3, 4, 5].map((i) => scene({ id: `s${i}`, garments: [g('WYN', 'wool coat')] }));
     const costumes = deriveCostumes(scenes);
     expect(costumes).toHaveLength(1);
-    expect(costumes[0]?.sceneKeys).toHaveLength(5);
+    expect(costumes[0]?.sceneRowIds).toHaveLength(5);
   });
 
   /**
@@ -74,7 +74,7 @@ describe('a costume spans scenes — that is the whole point', () => {
       scene({ id: 's3', garments: [g('WYN', 'coat')] }),
     ]);
     expect(costumes).toHaveLength(1);
-    expect(costumes[0]?.sceneKeys).toEqual(['s1', 's2', 's3']);
+    expect(costumes[0]?.sceneRowIds).toEqual(['s1', 's2', 's3']);
   });
 
   it('two characters are two costumes', () => {
@@ -262,8 +262,8 @@ describe('user boundaries', () => {
       joins: new Map(),
     });
     expect(costumes).toHaveLength(2);
-    expect(costumes[0]?.sceneKeys).toEqual(['s1', 's2']);
-    expect(costumes[1]?.sceneKeys).toEqual(['s3', 's4']);
+    expect(costumes[0]?.sceneRowIds).toEqual(['s1', 's2']);
+    expect(costumes[1]?.sceneRowIds).toEqual(['s3', 's4']);
     expect(costumes[1]?.startedBy).toBe('costume.split.user.v1');
   });
 
@@ -356,8 +356,8 @@ describe('no costume is worth zero, whatever the model said', () => {
       scene({ id: 's2', cues: ['WYN'], garments: [g('WYN', 'coat')] }),
     ]);
     expect(whole).toHaveLength(1);
-    const halves = whole.flatMap((c) => c.sceneKeys.map((key) => ({
-      ...c, id: `c:WYN:${key}`, sceneKeys: [key], garments: [],
+    const halves = whole.flatMap((c) => c.sceneRowIds.map((key) => ({
+      ...c, id: `c:WYN:${key}`, sceneRowIds: [key], garments: [],
     })));
 
     const before = estimateBudget(whole, RATES, [], ALL_PRINCIPAL);

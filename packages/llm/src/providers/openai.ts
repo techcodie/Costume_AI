@@ -28,6 +28,8 @@ import { openAiStrictJsonSchema } from '../schema.js';
 import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
 import { recordUsage } from '../spend.js';
 import type { EvalSceneInput } from '../eval-types.js';
+import { defaultProviderName } from '../provider.js';
+import { fakeCompleteJson } from './fake-json.js';
 import {
   ProviderUnavailableError,
   type ExtractOptions,
@@ -385,6 +387,14 @@ export async function completeJson(input: {
   schemaName: string;
   schema: Record<string, unknown>;
   maxOutputTokens: number;
+  /**
+   * How hard the model may think. Defaults to `minimal`, which is a COST
+   * decision and not a judgement about the task.
+   *
+   * Exposed so a caller whose task is judgement rather than extraction can ask
+   * for more, and so the difference can be MEASURED rather than assumed.
+   */
+  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
   signal?: AbortSignal;
 }): Promise<{
   json: unknown | null;
@@ -393,6 +403,26 @@ export async function completeJson(input: {
   costUsd: number | null;
   providerError?: string;
 }> {
+  /*
+   * ── THE FAKE, DISPATCHED BEFORE THE KEY IS READ ──
+   *
+   * `apiKey()` throws when unset, so this has to come first or the fake path
+   * would need a credential to avoid using one.
+   *
+   * The condition is `defaultProviderName() === 'fake'`, which is the SAME
+   * switch every other provider path already obeys, and it defaults to `fake`
+   * outside production for the money reason spelled out in `provider.ts`: a
+   * forgotten `LLM_PROVIDER` must never bill anybody.
+   *
+   * This is the function that had no fake at all. Everything through it — the
+   * look extraction, span splitting, change detection — was unreachable
+   * without a key, so `runLooks` had no automated coverage and a database
+   * CHECK was the only thing catching a bad write. A constraint catches the
+   * row; it does not catch the code.
+   */
+  if (defaultProviderName() === 'fake') {
+    return fakeCompleteJson({ schemaName: input.schemaName });
+  }
   const key = apiKey();
   const body: Record<string, unknown> = {
     model: input.model,
@@ -406,7 +436,9 @@ export async function completeJson(input: {
       json_schema: { name: input.schemaName, strict: true, schema: input.schema },
     },
   };
-  if (isReasoningModel(input.model)) body['reasoning_effort'] = 'minimal';
+  if (isReasoningModel(input.model)) {
+    body['reasoning_effort'] = input.reasoningEffort ?? 'minimal';
+  }
   else body['temperature'] = 0;
 
   for (let throttled = 0; throttled <= 4; throttled += 1) {

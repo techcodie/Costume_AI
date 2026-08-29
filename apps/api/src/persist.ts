@@ -219,7 +219,27 @@ export async function insertScenes(
     );
     for (const character of scene.characters) {
       const characterId = characterIdByNormalized.get(character.normalized);
-      if (characterId === undefined) continue;
+      /*
+       * LOUD, NOT SKIPPED — and this one is an invariant, not a lookup.
+       *
+       * `characterIdByNormalized` is built from `result.characters`, the
+       * parser's own roster, a few lines above. A scene character absent from
+       * it means the parser emitted a cue it did not put in its own cast, and
+       * the previous `continue` dropped that link silently: the character
+       * simply would not appear in the scene, on a screen whose whole value is
+       * that the cast is complete.
+       *
+       * Counted rather than thrown would be the wrong remedy here. A counter
+       * is for a condition that legitimately happens; this one cannot happen
+       * unless the parser is inconsistent with itself, and a run that continues
+       * past that produces a breakdown nobody should act on.
+       */
+      if (characterId === undefined) {
+        throw new Error(
+          `scene character "${character.normalized}" is not in the parser's own roster `
+          + '— the breakdown would be missing a cast link, silently',
+        );
+      }
       await tx`
         insert into scene_characters (
           org_id, scene_id, character_id, cue, speaking, physically_present,
@@ -262,7 +282,20 @@ async function insertScene(
   const bodyElements = lines
     .slice(scene.lineStart, scene.lineEnd + 1)
     .filter((l) => l.type !== 'slugline' && l.type !== 'page_furniture' && l.text.trim() !== '')
-    .map((l) => ({ type: l.type, text: l.text }));
+    /*
+     * THE PAGE TRAVELS WITH THE LINE.
+     *
+     * `PositionedLine.page` is the parser's own 1-based page number, and this
+     * mapping used to discard it. Nothing downstream could then say where
+     * inside a scene a page ends — a scene carries `pageStart`/`pageEnd`, which
+     * is the range, not the break.
+     *
+     * That mattered the moment anything wanted to render the script paginated:
+     * the only alternatives were CSS overflow or recomputing lines-per-page in
+     * a second place, and a second page model disagrees with the eighths the
+     * first one produced. One field, carried, removes the choice.
+     */
+    .map((l) => ({ type: l.type, text: l.text, page: l.page }));
 
   const [row] = await tx<{ id: string }[]>`
     insert into scenes (

@@ -87,6 +87,20 @@ export interface BodyElement {
     | 'action' | 'character' | 'super' | 'dialogue' | 'parenthetical'
     | 'transition' | 'shot' | 'unknown';
   text: string;
+  /**
+   * THE PARSER'S OWN 1-BASED PAGE NUMBER.
+   *
+   * The only page model in this product. A screen that paginates must break
+   * where this changes and nowhere else — CSS overflow or a lines-per-page sum
+   * in the browser would be a SECOND model, and it would disagree with the
+   * eighths the first one produced. The book's page 3 has to be the script's
+   * page 3.
+   *
+   * Optional because rows written before it was carried do not have it. A
+   * consumer that finds it missing must say the script needs re-parsing rather
+   * than invent a break.
+   */
+  page?: number;
 }
 
 export interface Scene {
@@ -253,7 +267,23 @@ export interface CostumeEstimate {
   lines: BudgetLine[]; subtotal: number; buffer: number; total: number;
 }
 export interface CostumeView {
-  id: string; character: string; sceneKeys: string[]; sceneCount: number;
+  id: string; character: string; sceneRowIds: string[]; sceneCount: number;
+  /**
+   * WHAT GENERATING WOULD COST, RENDERED BY THE SERVER.
+   *
+   * A string, not coefficients. Coefficients invite a second implementation —
+   * the browser had built one, so the exact cost model stopped a layer short of
+   * the screen. Nothing here computes a price.
+   */
+  quotes?: {
+    costume: string;
+    proposing: number;
+    /** Summed per garment on the server, each with its own render path. */
+    fillAll?: string;
+    /** Spent on this costume's images, and its ceiling. */
+    spentUsd?: number;
+    ceilingUsd?: number;
+  };
   /** Enough to label a split control without a second request. */
   scenes: { key: string; displayNumber: string | null; slug: string }[];
   /**
@@ -262,7 +292,18 @@ export interface CostumeView {
    * `couldCollapseTo` is the floor if every suspected alias inside the span is
    * one place; equal to `names.length` when nothing here is in dispute.
    */
-  premises: { names: string[]; couldCollapseTo: number };
+  premises: {
+    names: string[];
+    /**
+     * The same places, numbered PROJECT-WIDE — `#2` is the same place on every
+     * row — each carrying the numbers of any place it might actually be.
+     *
+     * Optional because a response written before the numbering existed does
+     * not have it; a consumer that finds it missing falls back to the count.
+     */
+    places?: { name: string; number: number; mayBeSameAs: number[] }[];
+    couldCollapseTo: number;
+  };
   /** The previous costume for the same character, when there is one. */
   joinableWith: string | null;
   startedBy: string; source: 'derived' | 'user';
@@ -272,9 +313,93 @@ export interface CostumeView {
   layer?: string;
     /** Conditional: the model said so, or the draws did not agree. */
     contingent?: boolean;
-    /** Named in `support` of `draws` accepted draws. Null when asked once. */
+    /** Named in `support` of `draws` ACCEPTED draws. Null when asked once. */
     support?: number | null;
+    /**
+     * How many draws the validator ACCEPTED — not how many were asked.
+     *
+     * The asked count lives on the costume's `unstable` badge and is always
+     * five. Two fields called `draws`, meaning different things, on one
+     * costume: the surfaces now name which they mean.
+     */
     draws?: number;
+    /**
+     * What was in the parentheses of the item name, once it was cleaned out.
+     * `cigarette (prop)` becomes `cigarette` with a note of `prop`.
+     */
+    note?: string;
+    /**
+     * WHAT THE SCRIPT SPECIFIED about this garment, from the SERVER's lexicon.
+     *
+     * Attached by the API rather than derived here so one vocabulary answers
+     * everywhere — the summary a user reads, the prompt built from it, and the
+     * test that enforces the prompt invents nothing.
+     *
+     * Empty is the common case and is a FACT, not a gap: eleven of the twenty
+     * spike garments specify no attribute at all.
+     */
+    specified?: { kind: string; word: string }[];
+    /**
+     * WHAT WE CHOSE. A SEPARATE FIELD, ALWAYS.
+     *
+     * Never merged with `specified`, and there is deliberately no field holding
+     * both — see apps/api/test/chosen-is-never-specified.test.ts, which fails
+     * the moment one appears.
+     *
+     * `null` is nobody has proposed anything; `[]` is a designer cleared it.
+     */
+    chosen?: { kind: string; word: string }[] | null;
+    chosenSource?: 'proposed' | 'user_edited' | null;
+    /**
+     * `proposal_rejected` is "we asked and could not keep the answer", which is
+     * NOT the same as nothing having been proposed. The difference is what a
+     * designer does next: one is a button, the other is the vocabulary.
+     */
+    choiceState?: 'chosen' | 'not_applicable' | 'proposal_rejected' | 'proposal_empty';
+    choiceReason?: string | null;
+    /** Repairs the proposal needed. Null when nothing was proposed. */
+    choiceRepairs?: number | null;
+    /**
+     * HOW THIS GARMENT'S COLOUR WILL REACH THE MODEL.
+     *
+     * Decided by the server, because resolving a word to a hex is server-side
+     * and a client recomputing it would be a second copy of the decision. The
+     * two paths are not close — mean dE 7.62 against 41.76 — so a screen must
+     * be able to show which one a garment is getting.
+     */
+    render?: {
+      path: 'swatch' | 'word';
+      reason:
+        | 'chosen-colour'
+        | 'specified-colour'
+        | 'no-colour-anywhere'
+        | 'unresolvable-colour'
+        | 'plate';
+      colourWord: string | null;
+      hex: string | null;
+      /** Whether the word was a design decision or the writer's own. */
+      colourFrom: 'chosen' | 'specified' | null;
+      /**
+       * Whether the hex was picked by a person (`palette`) or is our standing
+       * interpretation of the word (`representative`). Consistently applied,
+       * and still ours — worth saying rather than presenting as a choice.
+       */
+      hexFrom: 'palette' | 'representative' | null;
+    };
+    /**
+     * WHAT A GRID CAN DRAW FROM THIS ENTRY.
+     *
+     * The label stays the designer's; the units are what a cell counts. Zero
+     * for a hedge or a non-garment, one for a garment or a disjunction, two
+     * for a collective.
+     */
+    /** EXTRA condition states. Each is a distinct physical garment. */
+    states?: { stateName: string; multiples: number; note: string | null }[];
+    atomic?: {
+      kind: 'single' | 'disjunction' | 'conjunction' | 'collective' | 'hedge' | 'not-clothing';
+      units: string[];
+      alternatives: string[];
+    };
   }[];
   /**
    * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not
@@ -406,7 +531,8 @@ export interface MetadataSummary {
   parserVersions: string[];
   currentPromptVersion: string;
   currentParserVersion: string | null;
-  stalePrompt: boolean;
+  /** PROVENANCE: an older prompt produced these. Not a verdict. */
+  olderPrompt: boolean;
   /** PROVENANCE: an older parser produced these. Not a reason to re-analyse. */
   olderParser: boolean;
   /** A fake run must never be mistaken for a real one. */

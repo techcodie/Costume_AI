@@ -18,7 +18,7 @@ import {
 } from '@costume/llm';
 
 import type { OrgTx } from '../org-context.js';
-import { loadBreakdown } from '../scene-dto.js';
+import { breakdownKeyOf, loadBreakdown } from '../scene-dto.js';
 import { aggregateDraws } from './aggregate.js';
 import { deriveCostumes, type Costume } from './costumes.js';
 import { userBoundaries } from './service.js';
@@ -33,7 +33,8 @@ import { userBoundaries } from './service.js';
 export async function projectLooks(
   tx: OrgTx, input: { scriptId: string; model: string; only?: readonly string[] },
 ): Promise<{
-  costumes: number; draws: number; inputTokens: number; outputTokens: number;
+  costumes: number; skipped: number; draws: number;
+  inputTokens: number; outputTokens: number;
   costUsd: number | null;
 }> {
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
@@ -44,12 +45,23 @@ export async function projectLooks(
   const costumes = wanted === null ? all : all.filter((c) => wanted.has(c.id));
 
   let inputTokens = 0;
+  let skipped = 0;
   for (const costume of costumes) {
-    const spanScenes = costume.sceneKeys
-      .map((k) => byKey.get(k))
-      .filter((s): s is NonNullable<typeof s> => s !== undefined)
-      .map((s) => ({ slug: s.slug, body: s.body }));
-    if (spanScenes.length === 0) continue;
+    const { scenes: spanScenes } = spanScenesFor(costume, byKey);
+    /*
+     * A SKIP IS COUNTED, NEVER SILENT.
+     *
+     * A span whose scenes do not resolve renders no text, so this costume
+     * contributes nothing to the projection — and the caller was about to be
+     * told `costumes: N`. Quoting a figure for N while pricing fewer is the
+     * shape that reads low on a number a user approves money against.
+     *
+     * The known cause of an unresolvable key is fixed (0032 moved this column
+     * to derived identity). Converting the keys removed the TRIGGER, not the
+     * MECHANISM: any future cause of an empty span vanishes identically, which
+     * is why the counter is here and not the conversion.
+     */
+    if (spanScenes.length === 0) { skipped += 1; continue; }
     const { text } = renderLook({ character: costume.character, scenes: spanScenes });
     inputTokens += estimateTokens(LOOK_SYSTEM_PROMPT) + estimateTokens(text);
   }
@@ -63,9 +75,17 @@ export async function projectLooks(
    * "5 draws each" rather than leaving a reader to wonder why it went up.
    */
   inputTokens *= LOOK_DRAWS;
-  const outputTokens = costumes.length * MEASURED_OUTPUT_TOKENS_PER_SCENE * LOOK_DRAWS;
+  /*
+   * PRICED OVER WHAT WILL ACTUALLY BE ASKED, not over the costume count. A
+   * skipped costume produces no call and therefore no output tokens; charging
+   * for it would make the projection high in the same breath the input half
+   * went low.
+   */
+  const outputTokens = (costumes.length - skipped) * MEASURED_OUTPUT_TOKENS_PER_SCENE * LOOK_DRAWS;
   return {
     costumes: costumes.length,
+    /** Of those, how many priced nothing because their span was empty. */
+    skipped,
     draws: LOOK_DRAWS,
     inputTokens,
     outputTokens,
@@ -74,6 +94,45 @@ export async function projectLooks(
       ? costOf(input.model, { inputTokens, outputTokens })
       : null,
   };
+}
+
+/**
+ * The scenes of a costume's span, and which of its keys did not resolve.
+ *
+ * ── WHY THIS IS A FUNCTION AND NOT TWO INLINE `.filter()` CALLS ──
+ *
+ * Both callers used to do
+ *
+ *     costume.sceneRowIds.map((k) => byKey.get(k)).filter(defined)
+ *
+ * which turns "this key does not resolve" into "there is no scene", and those
+ * are different facts. The `missing` count is the difference, returned rather
+ * than discarded.
+ *
+ * ── AND WHY IT IS EXPORTED ──
+ *
+ * The empty-span branch is unreachable through the server: `byKey` and
+ * `sceneRowIds` are both built from the one array `loadBreakdown` returns, and
+ * `deriveCostumes` only ever puts a `scene.id` from that array into a span. So
+ * production cannot enter it today — which is exactly why it needs a test that
+ * a future change cannot quietly erase. A hand-built map reaches it; nothing
+ * else can.
+ *
+ * `deriveCostumes` lives in another file, so the invariant crosses a module
+ * boundary and can be broken without this file changing.
+ */
+export function spanScenesFor(
+  costume: Pick<Costume, 'sceneRowIds'>,
+  byKey: ReadonlyMap<string, { slug: string; body: string }>,
+): { scenes: { slug: string; body: string }[]; missing: number } {
+  const scenes: { slug: string; body: string }[] = [];
+  let missing = 0;
+  for (const key of costume.sceneRowIds) {
+    const scene = byKey.get(key);
+    if (scene === undefined) { missing += 1; continue; }
+    scenes.push({ slug: scene.slug, body: scene.body });
+  }
+  return { scenes, missing };
 }
 
 /**
@@ -171,6 +230,14 @@ export class LookCostCeiling extends Error {
 
 export interface LookRun {
   costumes: number;
+  /**
+   * Costumes NOT asked about, because their span resolved to no scenes.
+   *
+   * On the interface rather than in a log, because a run where every span was
+   * dead must not read as a successful run of N costumes. `ok + invalid +
+   * failed + skipped === costumes` is the identity a reader can check.
+   */
+  skipped: number;
   called: number;
   ok: number;
   invalid: number;
@@ -237,17 +304,19 @@ export async function runLooks(
   const startUsd = currentUsage().usd;
 
   const run: LookRun = {
-    costumes: costumes.length, called: 0, ok: 0, invalid: 0, failed: 0,
+    costumes: costumes.length, skipped: 0, called: 0, ok: 0, invalid: 0, failed: 0,
     inputTokens: 0, outputTokens: 0, costUsd: isOpenAiModel(input.model) ? 0 : null,
     truncatedChars: 0, violations: [], withRefusedDraw: 0, refusedEveryDraw: 0,
   };
 
   for (const costume of costumes) {
-    const spanScenes = costume.sceneKeys
-      .map((k) => byKey.get(k))
-      .filter((s): s is NonNullable<typeof s> => s !== undefined)
-      .map((s) => ({ slug: s.slug, body: s.body }));
-    if (spanScenes.length === 0) continue;
+    const { scenes: spanScenes } = spanScenesFor(costume, byKey);
+    /*
+     * COUNTED, because otherwise this costume leaves no trace at all: no row
+     * written, no counter moved, and a summary still reporting `costumes: N`.
+     * A run where every span was dead reported success over nothing.
+     */
+    if (spanScenes.length === 0) { run.skipped += 1; continue; }
 
     const { text, truncatedChars } = renderLook({ character: costume.character, scenes: spanScenes });
     run.truncatedChars += truncatedChars;
@@ -280,7 +349,46 @@ export async function runLooks(
     const refusedDraws = draws.length - accepted.length;
     if (refusedDraws > 0) run.withRefusedDraw += 1;
     const shared = {
+      /*
+       * DERIVED KEYS, BECAUSE THE ROW UUIDS DO NOT SURVIVE A RE-PARSE.
+       *
+       * This column stored `scene.id` — a row uuid — and a re-parse replaces
+       * every scene row. Measured on the dev database after one re-parse: 0 of
+       * 304 stored keys resolve to a scene, while `scene_analyses` keyed on
+       * `p:<fingerprint>` came through it at 194 of 194.
+       *
+       * It is the same defect as the one `costumeKey` was fixed for, one
+       * column over, and it survived that fix because the fix hashed the
+       * derived keys without changing what was written beside them.
+       *
+       * `u:` for a key that does not resolve. It cannot happen on this path —
+       * these keys came from the same derive that produced `byKey` — but the
+       * alternative to naming it is dropping the entry, and a dropped entry
+       * makes a short span indistinguishable from a real one.
+       */
+      sceneRowIds: costume.sceneRowIds.map((k) => {
+        const scene = byKey.get(k);
+        return scene === undefined ? `u:${k}` : breakdownKeyOf(scene);
+      }),
       drawItems: draws.map((d) => d.look?.items ?? []),
+      /*
+       * WHY EACH DRAW WAS REFUSED, POSITIONAL AGAINST `drawItems`.
+       *
+       * `violations` below carries the FIRST draw's, and only when zero were
+       * accepted — so on 91 stored looks it is `[]` while `refused_draws` sums
+       * to 47. The count was recorded and the cause was thrown away.
+       *
+       * Replaying `checkLook` over `drawItems` recovers most of it and cannot
+       * recover all of it: a draw's `notes` are not stored per draw, and the
+       * currency guard reads them. A `currency_leak` in a draw's notes was
+       * seen, counted, and is permanently unrecoverable. Written here, from
+       * the object the validator actually examined, there is no such gap.
+       *
+       * An accepted draw contributes an empty array rather than being omitted,
+       * because the array is positional — a compacted list would make entry i
+       * describe some other draw.
+       */
+      drawViolations: draws.map((d) => d.violations),
       inputTokens: draws.reduce((n, d) => n + d.inputTokens, 0),
       outputTokens: draws.reduce((n, d) => n + d.outputTokens, 0),
       costUsd: draws.reduce<number | null>(
@@ -401,12 +509,23 @@ async function writeLook(
   input: { orgId: string; scriptId: string; model: string },
   costume: Costume,
   row: {
-    items: unknown[]; drawItems: unknown[][]; notes: string | null;
+    items: unknown[]; drawItems: unknown[][];
+    drawViolations: { code: string; field: string; detail: string }[][];
+    notes: string | null;
     confidence: number | null; agreement: number | null;
     inputTokens: number; outputTokens: number; costUsd: number | null;
     truncatedChars: number; status: 'ok' | 'failed' | 'invalid';
     violations: { code: string; field: string; detail: string }[];
     draws: number; acceptedDraws: number; refusedDraws: number;
+    /**
+     * The span's scenes as DERIVED keys, `p:`/`m:`/`a:` — never row uuids.
+     *
+     * Passed in rather than read off `costume.sceneRowIds` here, because that
+     * field is row uuids on purpose: it is what the UI looks a scene up by,
+     * within the request that derived it. Converting at the point of the WRITE
+     * is what stops the in-memory shape leaking into storage.
+     */
+    sceneRowIds: string[];
   },
 ): Promise<void> {
   // Supersede rather than delete. One current row per costume is a unique
@@ -420,14 +539,15 @@ async function writeLook(
       org_id, script_id, costume_key, "character", scene_keys, items, notes, confidence,
       provider, model, prompt_version, input_tokens, output_tokens, cost_usd,
       truncated_chars, status, violations, draws, refused_draws,
-      accepted_draws, agreement, draw_items
+      accepted_draws, agreement, draw_items, draw_violations
     ) values (
       ${input.orgId}::uuid, ${input.scriptId}::uuid, ${costume.id}, ${costume.character},
-      ${tx.array(costume.sceneKeys)}, ${tx.json(row.items as never)}, ${row.notes},
+      ${tx.array(row.sceneRowIds)}, ${tx.json(row.items as never)}, ${row.notes},
       ${row.confidence}, 'openai', ${input.model}, ${LOOK_PROMPT_VERSION},
       ${row.inputTokens}, ${row.outputTokens}, ${row.costUsd},
       ${row.truncatedChars}, ${row.status}, ${tx.json(row.violations as never)},
       ${row.draws}, ${row.refusedDraws},
-      ${row.acceptedDraws}, ${row.agreement}, ${tx.json(row.drawItems as never)}
+      ${row.acceptedDraws}, ${row.agreement}, ${tx.json(row.drawItems as never)},
+      ${tx.json(row.drawViolations as never)}
     )`;
 }

@@ -74,7 +74,7 @@ export function CastPage({ cast, editable }: {
           No cast recorded for this project.
         </p>
       ) : (
-        <table className="summary__places" data-testid="cast-table">
+        <div className="table-scroll"><table className="summary__places" data-testid="cast-table">
           <thead>
             <tr>
               <th>Name</th><th>Speaking scenes</th><th>Scenes</th>
@@ -111,6 +111,7 @@ export function CastPage({ cast, editable }: {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <p className="summary__note">
         A cue is the literal text above a line of dialogue. Where one person is printed two
@@ -147,7 +148,7 @@ export function MoodPage({ moods }: { moods: MoodSummary }): React.ReactElement 
       <div className="panel__eyebrow">MOOD · MODEL OUTPUT</div>
       <h2 className="panel__headline">What the model assigned, and what it declined</h2>
 
-      <table className="summary__places" data-testid="mood-figures">
+      <div className="table-scroll"><table className="summary__places" data-testid="mood-figures">
         <tbody>
           <tr><td>Scenes</td><td data-testid="mood-scenes">{moods.scenes}</td></tr>
           <tr><td>Given a mood</td><td data-testid="mood-assigned">{moods.assigned}</td></tr>
@@ -158,6 +159,7 @@ export function MoodPage({ moods }: { moods: MoodSummary }): React.ReactElement 
           </tr>
         </tbody>
       </table>
+      </div>
 
       <p className="panel__detail">
         <b>Declined is an answer, not a gap.</b> It means the model read the scene and said
@@ -167,7 +169,7 @@ export function MoodPage({ moods }: { moods: MoodSummary }): React.ReactElement 
       </p>
 
       {moods.byTag.length > 0 ? (
-        <table className="summary__places" data-testid="mood-table">
+        <div className="table-scroll"><table className="summary__places" data-testid="mood-table">
           <thead><tr><th>Mood</th><th>Scenes</th></tr></thead>
           <tbody>
             {moods.byTag.map((row) => (
@@ -175,6 +177,7 @@ export function MoodPage({ moods }: { moods: MoodSummary }): React.ReactElement 
             ))}
           </tbody>
         </table>
+        </div>
       ) : (
         <p className="panel__detail" data-testid="mood-none">
           No moods assigned yet. Run the analysis from Scene Studio — the cost is shown before

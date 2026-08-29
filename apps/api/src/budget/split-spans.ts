@@ -102,10 +102,10 @@ export async function examineLowConfidenceSpans(
     // confident about is not what this exists for. Both are skipped, and a
     // one-scene span cannot contain a change.
     if (confidence === null || confidence >= threshold) continue;
-    if (span.sceneKeys.length < 2) continue;
+    if (span.sceneRowIds.length < 2) continue;
 
     run.examined += 1;
-    const spanScenes = span.sceneKeys
+    const spanScenes = span.sceneRowIds
       .map((k) => byKey.get(k))
       .filter((s): s is NonNullable<typeof s> => s !== undefined)
       .map((s) => ({ slug: s.slug, body: s.body }));
@@ -127,7 +127,7 @@ export async function examineLowConfidenceSpans(
     } | null;
     if (result.providerError !== undefined || answer === null) {
       run.outcomes.push({
-        costumeKey: span.id, character: span.character, sceneCount: span.sceneKeys.length,
+        costumeKey: span.id, character: span.character, sceneCount: span.sceneRowIds.length,
         confidenceBefore: confidence, oneOutfit: true, splitAt: [], droppedBoundaries: 0,
         disagreed: false, splitConfidence: null, costUsd: result.costUsd,
         error: result.providerError ?? 'no answer',
@@ -137,7 +137,7 @@ export async function examineLowConfidenceSpans(
 
     const { kept, dropped, disagreed } = usableChanges(
       { oneOutfit: answer.oneOutfit ?? true, changes: answer.changes ?? [] },
-      span.sceneKeys.length,
+      span.sceneRowIds.length,
     );
     if (kept.length > 0) {
       run.split += 1;
@@ -146,7 +146,7 @@ export async function examineLowConfidenceSpans(
     run.outcomes.push({
       costumeKey: span.id,
       character: span.character,
-      sceneCount: span.sceneKeys.length,
+      sceneCount: span.sceneRowIds.length,
       confidenceBefore: confidence,
       oneOutfit: kept.length === 0,
       splitAt: kept,
@@ -175,15 +175,15 @@ export function applySplit(
   const bounds = [...changes].map((c) => c.atScene - 1).sort((a, b) => a - b);
   const out: Costume[] = [];
   let from = 0;
-  for (const bound of [...bounds, span.sceneKeys.length]) {
-    const keys = span.sceneKeys.slice(from, bound);
+  for (const bound of [...bounds, span.sceneRowIds.length]) {
+    const keys = span.sceneRowIds.slice(from, bound);
     if (keys.length === 0) { from = bound; continue; }
     out.push({
       ...span,
       // Extent-sensitive, like every other costume key — a sub-span must not
       // inherit the parent's identity and with it the parent's outfit.
       id: costumeKey(span.character, keys),
-      sceneKeys: keys,
+      sceneRowIds: keys,
       // Cleared: the parent's outfit described a span that no longer exists.
       garments: [],
       startedBy: from === 0 ? span.startedBy : 'costume.split.model_judged.v1',

@@ -446,7 +446,6 @@ export const characters = pgTable('characters', {
   normalized: text('normalized').notNull(),
   canonicalName: text('canonical_name').notNull(),
   isFromCastInput: boolean('is_from_cast_input').notNull().default(false),
-  firstSceneId: uuid('first_scene_id').references(() => scenes.id, { onDelete: 'set null' }),
   /** CharacterRosterEntry.sceneCount / speakingSceneCount. */
   sceneCount: integer('scene_count').notNull().default(0),
   speakingSceneCount: integer('speaking_scene_count').notNull().default(0),
@@ -537,7 +536,6 @@ export const sceneAnalyses = pgTable('scene_analyses', {
    * rows of paid model output in a single re-parse. Identity lives in
    * `breakdownKey`, which is re-attached on the next read.
    */
-  sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
   /** Not denormalisation: `a:5` is the fifth entry OF ONE SCRIPT's log. */
   scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
   /**
@@ -655,7 +653,6 @@ export const sceneAnalyses = pgTable('scene_analyses', {
   createdAt,
 }, (t) => [
   index('scene_analyses_org_idx').on(t.orgId),
-  index('scene_analyses_scene_idx').on(t.sceneId),
   index('scene_analyses_script_key_idx').on(t.scriptId, t.breakdownKey),
   /**
    * ONE CURRENT ANALYSIS PER BREAKDOWN SCENE.

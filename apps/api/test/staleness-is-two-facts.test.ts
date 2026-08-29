@@ -91,7 +91,7 @@ async function seed(options: {
   const orderKeys = initialOrderKeys(SCENES.length);
   for (const [i, scene] of SCENES.entries()) {
     const fingerprint = hash(`${scene.slug} ${scene.body}`).slice(0, 32);
-    const [row] = await owner<{ id: string }[]>`
+    await owner`
       insert into scenes (
         org_id, project_id, script_id, scene_index, fingerprint, slug_fingerprint, slug_occurrence,
         slug, int_ext, location_parts, time_of_day, page_start, page_end, eighths,
@@ -100,13 +100,13 @@ async function seed(options: {
         ${ORG}, ${projectId}::uuid, ${scriptId}::uuid, ${i}, ${fingerprint}, ${fingerprint}, 0,
         ${scene.slug}, 'INT', ${owner.array(['WAR ROOM'])}, 'NIGHT', 1, 1, 8,
         'measured', false, ${scene.body}, 'slug.intext.v1', ${orderKeys[i] ?? '1'}
-      ) returning id`;
+      )`;
     await owner`
       insert into scene_analyses (
-        org_id, scene_id, script_id, breakdown_key, provider, model, prompt_version,
+        org_id, script_id, breakdown_key, provider, model, prompt_version,
         parser_version, input_hash, costume_brief, is_current, status
       ) values (
-        ${ORG}, ${row?.id ?? ''}::uuid, ${scriptId}::uuid, ${`p:${fingerprint}`},
+        ${ORG}, ${scriptId}::uuid, ${`p:${fingerprint}`},
         'fake', 'fake-1', 'v6', ${options.analysisParserVersion},
         ${hash(options.analysedBodies[i] ?? scene.body)}, 'a coat', true, 'ok'
       )`;

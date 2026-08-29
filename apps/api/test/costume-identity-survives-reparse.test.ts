@@ -102,6 +102,30 @@ async function storedItems(): Promise<{ looks: number; items: number }> {
   return { looks: Number(row?.looks ?? 0), items: Number(row?.items ?? 0) };
 }
 
+/**
+ * Row uuids from the API, as the DERIVED keys the column now stores.
+ *
+ * `/budget` reports `sceneRowIds` as row uuids because that is what the UI looks
+ * a scene up by inside the request that derived them. The COLUMN refuses them:
+ * a re-parse replaces every scene row, and this fixture used to write the very
+ * identifier whose staleness the rest of the file is about.
+ *
+ * Converted here rather than loosened there. A fixture that models the bug is
+ * a fixture that stops the constraint from ever failing a real write.
+ */
+async function derivedKeysFor(sceneRowIds: readonly string[]): Promise<string[]> {
+  const rows = await owner<{ id: string; fingerprint: string }[]>`
+    select id::text, fingerprint from scenes where script_id = ${scriptId}::uuid`;
+  const byId = new Map(rows.map((r) => [r.id, r.fingerprint]));
+  return sceneRowIds.map((k) => {
+    const fingerprint = byId.get(k);
+    // Loud, not lenient: a key that does not resolve means the fixture is
+    // seeding work against scenes that are not there.
+    if (fingerprint === undefined) throw new Error(`scene ${k} not found for the fixture`);
+    return `p:${fingerprint}`;
+  });
+}
+
 beforeAll(async () => {
   await resetSchema(OWNER_URL);
   await migrate(OWNER_URL);
@@ -158,7 +182,7 @@ beforeAll(async () => {
   });
   expect(first.statusCode, first.body).toBe(200);
   const initial = (first.json() as {
-    costumes: { id: string; character: string; sceneKeys: string[] }[];
+    costumes: { id: string; character: string; sceneRowIds: string[] }[];
   }).costumes;
   expect(initial.length, 'no costumes derived — nothing to attach looks to')
     .toBeGreaterThan(0);
@@ -176,7 +200,7 @@ beforeAll(async () => {
         provider, model, prompt_version, status, is_current
       ) values (
         ${ORG}, ${scriptId}::uuid, ${costume.id}, ${costume.character},
-        ${owner.array(costume.sceneKeys)}, ${owner.json(items)},
+        ${owner.array(await derivedKeysFor(costume.sceneRowIds))}, ${owner.json(items)},
         'seeded', 'seeded-1', 'look-v5', 'ok', true
       )`;
   }
@@ -258,4 +282,93 @@ describe('costume identity survives a re-parse', () => {
       `${orphaned.length} of ${stored.length} looks match no derived costume`,
     ).toEqual([]);
   });
+
+  /*
+   * THE RE-PARSE RESPONSE'S OWN CLAIMS, HELD END TO END.
+   *
+   * One entry in its `notChecked` list asserted a safety property that was
+   * never true — "costume looks are keyed on the script, not on scene rows" —
+   * and it was stated in the exact place a user goes to find out what an
+   * operation might damage.
+   *
+   * The two claims that remained were not false. They were covered at UNIT
+   * level and unheld at the level the claim is made, which is how the false
+   * one got there: a file in the habit of asserting properties tested
+   * somewhere else, or nowhere, and the difference invisible in the sentence.
+   */
+  it('holds `every entry in the log was replayed` — the response says so', async () => {
+    const scenes = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=5`, headers: auth(),
+    });
+    expect(scenes.statusCode, scenes.body).toBe(200);
+    const list = (scenes.json() as { scenes: { id: string }[] }).scenes;
+    expect(list.length, 'need two adjacent scenes to merge').toBeGreaterThanOrEqual(2);
+
+    const merge = await app.inject({
+      method: 'POST', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+      payload: { kind: 'merge', sceneIds: [list[0]?.id, list[1]?.id] },
+    });
+    expect(merge.statusCode, merge.body).toBeLessThan(300);
+
+    const before = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+    });
+    const logged = (before.json() as { operations: unknown[] }).operations.length;
+    expect(logged, 'the log must hold the merge, or the claim is vacuous here')
+      .toBeGreaterThan(0);
+
+    const reparse = await app.inject({
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+    });
+    expect(reparse.statusCode, reparse.body).toBe(200);
+    const body = reparse.json() as {
+      conflicts?: unknown[]; checked: { operations: string };
+    };
+
+    // The response makes the claim in words; this is the claim in assertions.
+    expect(body.checked.operations).toContain('every entry in the log was replayed');
+    expect(
+      body.conflicts ?? [],
+      'the same script re-parsed to the same scenes, so nothing can fail to reapply',
+    ).toEqual([]);
+
+    const after = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/operations`, headers: auth(),
+    });
+    expect(
+      (after.json() as { operations: unknown[] }).operations.length,
+      'a replayed log keeps every entry — a shorter one is work that vanished',
+    ).toBe(logged);
+  }, 180_000);
+
+  it('holds `m: keys are derived and survive a re-parse`', async () => {
+    /*
+     * `breakdownKeyOf` claims all three key forms survive. 0021 made that true
+     * for `p:` and proved it. `m:` had no end-to-end assertion — and `m:` is
+     * the form a director's own merge depends on.
+     */
+    const before = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(),
+    });
+    const merged = (before.json() as { scenes: { id: string; isMerged: boolean }[] })
+      .scenes.filter((s) => s.isMerged).map((s) => s.id);
+    expect(merged.length, 'the merge above must have produced a merged scene').toBeGreaterThan(0);
+    expect(merged.every((id) => id.startsWith('m:')), `not m: keys: ${merged.join(',')}`)
+      .toBe(true);
+
+    const reparse = await app.inject({
+      method: 'PATCH', url: `/v1/scripts/${scriptId}/reparse`, headers: auth(), payload: {},
+    });
+    expect(reparse.statusCode, reparse.body).toBe(200);
+
+    const after = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/scenes?limit=500`, headers: auth(),
+    });
+    expect(
+      (after.json() as { scenes: { id: string; isMerged: boolean }[] })
+        .scenes.filter((s) => s.isMerged).map((s) => s.id),
+      'a merged scene keeps its identity, or every client reference to it breaks',
+    ).toEqual(merged);
+  }, 180_000);
+
 });

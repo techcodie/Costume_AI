@@ -192,9 +192,83 @@ function PlacesCell(
     <td
       data-testid="costume-places"
       data-disputed={disputed ? 'true' : 'false'}
-      title={premises.names.join('\n')}
     >
-      <span className="budget__places">
+      {/*
+        A REAL HOVER PANEL, NOT `title`.
+
+        This was the native tooltip attribute, whose delay is the browser's —
+        roughly a second and a half, and not settable. The list of places is
+        the reason the column is worth having, so a delay that long is the
+        same as not having it.
+
+        120ms instead. Not zero: a panel that fires on pass-through opens
+        every time the pointer crosses the table on its way somewhere else,
+        which is worse than slow because it is noise rather than latency. The
+        delay is on SHOW only — hiding is immediate, so leaving does not feel
+        sticky.
+
+        `tabIndex` and `:focus-within` keep it keyboard-reachable; a hover-only
+        affordance is one a keyboard user cannot reach at all.
+      */}
+      {/*
+        ── THE NAMES, IN THE CELL ──
+
+        This was a count with the names behind a hover, so the column read as
+        `3 places` and the only actionable content — WHICH places — cost a
+        gesture to reach. The count is what the eye needs least: a costume
+        director deciding whether a span is over-merged needs to see that it
+        covers a kitchen, a car and a motel room.
+
+        ── THE NUMBER IS PROJECT-WIDE ──
+
+        Assigned once across the script, so `#2` is the same place on every
+        row and two rows sharing a location are visible without reading two
+        strings. Numbering within a row would make the same badge mean
+        different things on different lines.
+
+        ── AND COLOUR CARRIES NOTHING ──
+
+        Deliberately one neutral badge style. A feature has dozens of
+        locations and the eye separates about eight, so a colour-per-place
+        scheme would either run out or start reusing hues — and a reused hue
+        that LOOKS like a key is worse than no key at all. The number is the
+        identity; colour is not.
+      */}
+      <span className="budget__place-list" data-testid="places-list">
+        {(premises.places ?? premises.names.map((name, i) => ({
+          name, number: i + 1, mayBeSameAs: [] as number[],
+        }))).map((p) => (
+          <span
+            key={p.name}
+            className={p.mayBeSameAs.length > 0 ? 'place place--disputed' : 'place'}
+            data-testid="place"
+            data-place-number={p.number}
+            title={p.mayBeSameAs.length > 0
+              ? `${p.name} may be the same physical place as `
+                + `${p.mayBeSameAs.map((n) => `#${n}`).join(', ')}. Both are counted, `
+                + 'because nobody has decided they are one.'
+              : p.name}
+          >
+            <span className="place__number" aria-hidden="true">{p.number}</span>
+            <span className="place__name">{p.name}</span>
+            {/*
+              THE DOUBT, ON THE PLACE THAT HAS IT. Numbering forces a decision
+              about whether two sluglines are one location, so the honest
+              answer is to number both and MARK them — not to merge them and
+              lose a place, nor to split them and assert two.
+            */}
+            {p.mayBeSameAs.length > 0 ? (
+              <span className="place__same" data-testid="place-may-be-same">
+                ≈{p.mayBeSameAs.map((n) => `#${n}`).join(' ')}
+              </span>
+            ) : null}
+          </span>
+        ))}
+      </span>
+      <span className="budget__places-count" data-testid="places-count">
+        {/* The RANGE survives. It is the same doubt the marks above carry,
+            totalled — and the summary shows premises as a range for the same
+            reason. */}
         {disputed ? `${floor}\u2013${count}` : count}
         {' '}
         {count === 1 ? 'place' : 'places'}
@@ -216,9 +290,20 @@ function PlacesCell(
   );
 }
 
+/** Weakest evidence first: nothing asserted the change, so trust it least. */
+const EVIDENCE_RANK: Record<string, number> = {
+  'costume.continuity.v1': 0,
+  'costume.split.time_break.v1': 1,
+  'costume.split.wardrobe_line.v1': 2,
+  'costume.split.user.v1': 3,
+};
+
 export function BudgetPanel({
+  onOpen,
   data, onEnterRates, onSplit, onJoin, busy, quote, onRunLooks, onDismissQuote,
 }: {
+  /** Open one costume's workspace. Its id, which changes if the span changes. */
+  onOpen: (costumeId: string) => void;
   data: BudgetResponse;
   onEnterRates: () => void;
   /** Emits costume_split at a chosen scene. */
@@ -304,6 +389,25 @@ export function BudgetPanel({
   }
 
   const budget = data.budget;
+
+  /*
+   * See the note above the table. Sorted on a COPY: `budget.costumes` is the
+   * derivation's order and other panels read it.
+   */
+  const orderedByEvidence = useMemo(() => {
+    const startedBy = new Map(data.costumes.map((v) => [v.id, v.startedBy]));
+    const placesOf = new Map(data.costumes.map((v) => [v.id, v.premises?.names.length ?? 0]));
+    return [...budget.costumes].sort((a, b) => {
+      const ra = EVIDENCE_RANK[startedBy.get(a.costumeId) ?? ''] ?? 9;
+      const rb = EVIDENCE_RANK[startedBy.get(b.costumeId) ?? ''] ?? 9;
+      if (ra !== rb) return ra - rb;
+      const pa = placesOf.get(a.costumeId) ?? 0;
+      const pb = placesOf.get(b.costumeId) ?? 0;
+      if (pa !== pb) return pb - pa;
+      return b.sceneCount - a.sceneCount;
+    });
+  }, [budget.costumes, data.costumes]);
+
   const currency = budget.currency;
   const slices = byCategory(budget);
   /*
@@ -554,6 +658,25 @@ export function BudgetPanel({
         character changes; join two that are really one look. Both are recorded
         in the edit log and survive a re-parse.
       </p>
+      {/*
+        ORDERED BY EVIDENCE, NOT BY SIZE, AND ORDERING IS NOT A THRESHOLD.
+
+        A span is derived and the dominant error is over-merging. The spans
+        least likely to be right are the ones nothing asserted — started by
+        continuity, meaning the character simply appeared and nothing said they
+        changed — and among those, the ones covering the most places.
+
+        Sorting puts "no wardrobe evidence, eleven places" where an eye lands
+        first, without the tool claiming a verdict it cannot derive. A badge
+        would need a cutoff and §9 says thresholds are derived, never chosen;
+        the measured distribution has no break to derive one from. An order has
+        no cutoff in it at all.
+
+        Ties fall back to the derivation's own order, so the sort is total and
+        the table does not reshuffle between renders.
+      */}
+      {/* The table scrolls itself rather than the page — see .budget__scroll. */}
+      <div className="budget__scroll" data-testid="budget-scroll">
       <table className="budget__table" data-testid="budget-table">
         <thead>
           <tr>
@@ -568,12 +691,32 @@ export function BudgetPanel({
             <th title="Distinct premises across this costume's scenes. A premises is what a production secures — not INT/EXT setups.">
               Places
             </th>
-            <th>Items</th>
-            <th className="is-num">Estimate</th><th />
+            {/* Named in the header's tooltip for the same reason the Places
+                header names its unit: a count is only actionable if you know
+                what it counted. This one is what the SCRIPT specified, not
+                everything extracted. */}
+            <th title="Garments the script specified. A costume's full extracted list, including what the script left unspecified, is inside.">
+              Items
+            </th>
+            <th className="is-num">Estimate</th>
+            {/* why / split — the secondary acts. */}
+            <th />
+            {/*
+              GENERATE, RIGHTMOST AND IN ITS OWN COLUMN, HEADER BLANK.
+
+              `why`, `split` and `Generate` are three different kinds of act —
+              explain, edit, go — and side by side they read as a row of
+              equals. The primary one gets its own column so the eye finds it
+              in the same place on every row, and it sits LAST because that is
+              where a row resolves: read across, then act. The header stays
+              blank; naming it would be labelling a button that already says
+              what it does.
+            */}
+            <th />
           </tr>
         </thead>
         <tbody>
-          {budget.costumes.map((c) => {
+          {orderedByEvidence.map((c) => {
             const isOpen = open === c.costumeId;
             const view = data.costumes.find((v) => v.id === c.costumeId);
             return (
@@ -627,7 +770,25 @@ export function BudgetPanel({
                   <PlacesCell view={view} sceneCount={c.sceneCount} />
                   <td>{c.garmentCount}</td>
                   <td className="is-num">{approx(c.total, currency)}</td>
-                  <td className="budget__controls">
+                  {/*
+                    THE FLEX IS ON AN INNER DIV, NOT ON THE CELL.
+
+                    This was `<td className="budget__controls">` with
+                    `display: flex` in the stylesheet — and a `<td>` given
+                    `display: flex` STOPS BEING A TABLE CELL. It leaves the
+                    row's alignment flow entirely, so `vertical-align` no
+                    longer applies to it and it sat wherever its own box
+                    happened to land.
+
+                    Measured on the live page before fixing: `Generate` was
+                    centred to the pixel on every row, and this cell was 14px
+                    above centre on the tallest row and 6px on the 41px ones.
+                    Rows vary because Places wraps, so the error grew with the
+                    row and the separator appeared to cut through at the wrong
+                    height.
+                  */}
+                  <td className="budget__controls-cell">
+                    <div className="budget__controls">
                     {/* The answer to "why that number" is one click, always. */}
                     <button
                       type="button"
@@ -661,6 +822,31 @@ export function BudgetPanel({
                         join ↑
                       </button>
                     ) : null}
+                    </div>
+                  </td>
+                  {/*
+                    GENERATE OPENS THE WORKSPACE. IT DOES NOT SPEND.
+
+                    The action that costs money lives inside, with its price on
+                    it, and it stays there. A button whose label promises what
+                    it does not do is the thing this codebase spends its time
+                    removing — and a primary-coloured one that silently bills
+                    is the worst version of it.
+
+                    `title` says so out loud rather than relying on the reader
+                    to discover it, which costs nothing and removes the only
+                    reasonable misreading of the word.
+                  */}
+                  <td className="budget__primary">
+                    <button
+                      type="button"
+                      className="button button--sm"
+                      data-testid="budget-open"
+                      title="Open this costume. Nothing is generated or charged until you ask for it inside."
+                      onClick={() => onOpen(c.costumeId)}
+                    >
+                      Generate
+                    </button>
                   </td>
                 </tr>
                 {/*
@@ -802,6 +988,7 @@ export function BudgetPanel({
           })}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }
@@ -859,7 +1046,7 @@ function Worklist(
             </span>
             <b>{c.character}</b>
             <span className="budget__worklist-scenes">
-              {c.sceneKeys.length} scene{c.sceneKeys.length === 1 ? '' : 's'}
+              {c.sceneRowIds.length} scene{c.sceneRowIds.length === 1 ? '' : 's'}
             </span>
             <span className="budget__worklist-items">
               {uncostedReason !== null

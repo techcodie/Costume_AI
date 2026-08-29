@@ -73,6 +73,246 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
   **And this is why it still matters now that the pressure is off.** The two scripts audited turned out to be publicly available, so nothing here was a contract breach. **The gap that let it happen is unchanged.** Real client screenplays under NDA are the actual product of this system — the first one arrives and every one of those seven habits is still there, still convenient, and still invisible to the decoys. The audit method is `docs/parser-design.md` §11: ground truth from the parse rather than from memory, six-word shingles rather than keyword search, and commit messages searched as content. Run it before a client script has been anywhere near this repo, not after.
 - **Never print, echo, `cat` or log a key value.** Check for a variable by NAME. When you must identify a key, redact to the last four characters.
+- **NEVER ADDRESS A ROW BY POSITION. ADDRESS IT BY IDENTITY.** A list you did
+  not sort is a list somebody else sorts, and the day they change the order
+  your code keeps working and starts being wrong.
+
+  This has now been found twice, on unrelated surfaces, and neither looked like
+  the other at the time:
+
+  | where | the positional assumption | what it cost |
+  |---|---|---|
+  | CI | "my run is the top row" | a wrong green: run 27 was read off a row belonging to another commit |
+  | the costume table | "the API's array index is the row index" | a test seeded one costume and clicked a different one |
+
+  The second was found by a test failing for a confusing reason, which is luck.
+  Nothing announces this class: the code is correct until an ordering somewhere
+  else changes, and then it is silently correct-looking and wrong.
+
+  So: **match on the thing itself.** A commit SHA, not a row number. A costume
+  key, not `nth(i)`. A scene fingerprint, not a scenes-table index. If the only
+  handle you have is a position, get an identity first — and if a surface makes
+  that impossible, that is the bug.
+
+  **A THIRD SHAPE: A LIST KEYED BY ITS OWN MUTABLE CONTENT.** Same rule, and it
+  does not look like the other two.
+
+  A palette editor keyed its rows `${i}-${hex ?? word}`. For a row with no hex —
+  every row of a palette proposed from the script, and every row added by hand —
+  the key WAS the word being typed. One keystroke changed the key, React
+  unmounted the row and mounted a new one, and the input lost focus. The second
+  character went nowhere.
+
+  Two things worth carrying from it:
+
+  - **It bit only some rows.** An image-extracted row keyed on its hex, which
+    does not change while you type. So it looked intermittent, and "works for
+    me" was true for whoever had reached it the other way.
+  - **A test that types ONE character passes against it.** Verified by
+    reverting the key: the field held `"o"` of `"oxblood"`. Any test of a text
+    field must type more than one character, or it asserts nothing about the
+    thing most likely to be broken.
+
+  The fix is the fix everywhere else: **mint an identity that does not change
+  when the content does.** A client-side row id, never stored, is not a
+  duplicate of the database key — the database key is `(palette, word)`, which
+  is correct there precisely because a stored word is not being typed.
+
+  The tell is any of `[0]`, `.first()`, `nth(`, `top of the list`, `most
+  recent`, an index carried from one query to another where the thing being
+  indexed is free to reorder, **or a React `key` built from a field the user
+  can edit**.
+
+  **A FOURTH SHAPE, AND IT FAILS THE OTHER WAY ROUND: A TEST THAT MATCHES ON
+  SCRIPT TEXT.** The three above are production code that keeps working and
+  starts being wrong. This one is a *test*, and its symptom is the inverse —
+  **it fails on CORRECT data**. That matters because the reflex when a test
+  goes red is to suspect the code, and here the code is fine.
+
+  Both sightings came from writing the book, minutes apart:
+
+  | the assertion | why it looked right | why it is wrong |
+  |---|---|---|
+  | `page N must not contain the first line of page N+1` | a line should not be on two pages | the line was `ALEXEI`. A **character cue recurs** — it is on both pages legitimately, and the book was correct |
+  | find the open scene by its rendered **slug** | a slug names the scene | `INT. WAR ROOM - DAY` appears twice in one fixture. The match can land on the wrong scene, so it passes while the page shows something else |
+
+  Note the two fail differently and neither is safe: the first goes red on
+  correct data, the second goes **green on wrong data**. Same root cause.
+
+  **A screenplay is the worst possible source of identities.** Cues repeat by
+  design — that is what a cue IS. Sluglines repeat whenever a story returns to
+  a location. Dialogue repeats. Transitions are a closed set of about six
+  strings. So *no* span of script text identifies anything, and the more
+  natural the assertion reads in English, the more likely it is one of these.
+
+  **Assert on identity, or on a count.** A scene id, a `data-scene`
+  attribute, a `p:`/`m:`/`a:` key. Where no identity is to hand, a **count**
+  is usually the honest form of the same claim: "page N renders the number of
+  lines the parser put on it" catches lines moving across a break and cannot
+  be fooled by the script repeating itself. Add the attribute if the DOM does
+  not expose one — that is a smaller change than an assertion nobody can
+  trust.
+
+- **A FRESH ORG IS A DISTINCT TEST SURFACE. TEST AGAINST ONE.**
+
+  Two defects have now surfaced only there, and both were invisible against a
+  warm database — which is every database anybody develops on, because it stops
+  being fresh after the first request.
+
+  | where | what a warm database hid |
+  |---|---|
+  | `seedVocabulary` | it inserted 236 rows ONE STATEMENT AT A TIME, inside the request that triggers the first seed. Slow enough to time out a browser fetch. On a warm org it returns early and does nothing, so it was fast and correct everywhere it was tried |
+  | the same seed, later | it copied the DETECTION lexicon into the CHOICE table with `choosable` defaulting to true, so a fresh org's picker offered `muted` and `dark` as colours. Migration 0038 had already cleaned the rows that existed, so the dev database looked right |
+
+  Note the second one especially: **a migration fixed the data and the code kept
+  re-creating it.** Cleaning what exists and fixing what writes are two jobs,
+  and doing the first makes the second invisible on the machine you are looking
+  at.
+
+  **The tell is anything that runs at ORG CREATION or at FIRST USE, and anything
+  that DEFAULTS a column.** A default is a value written by code you did not
+  edit, in rows you did not look at. Specifically:
+
+  - a seed, a backfill, or a lazy "if empty then populate"
+  - `DEFAULT` in a migration that adds a column, where a write path also sets it
+  - anything guarded by "has this org got any yet"
+
+  The e2e suite runs against its own database and creates an org per test, so it
+  IS the fresh surface — which is why both defects were caught there and neither
+  was caught by hand. **When a change touches any of the above, the check is
+  running the e2e suite, not clicking through localhost.**
+
+- **A CHECK IS SATISFIED BY TRUE *AND BY UNKNOWN*. PUT `IS NOT NULL` FIRST.**
+
+  SQL is three-valued, and `CHECK` admits a row unless the expression is
+  FALSE. So any comparison touching a nullable column has a hole in it: the
+  NULL case goes UNKNOWN, UNKNOWN is not FALSE, and the row the constraint was
+  written to refuse goes in. **The constraint looks correct and enforces
+  nothing** — which is why this needs a rule rather than care.
+
+  Three sightings, all different-looking:
+
+  | where | the expression | what got in |
+  |---|---|---|
+  | 0028's iff | a comparison against a nullable `item` | would have admitted a garment image with no item |
+  | the operation log | `array_to_string(...)` over a nullable array | the NULL skipped the check entirely |
+  | 0039's swatch hex | `render_path = 'swatch' AND swatch_hex ~ '^#...'` | `TRUE AND UNKNOWN` = UNKNOWN — a swatch render with **no hex**, the one row it existed to refuse |
+
+  The third was written and caught **the same day**, by
+  `packages/db/test/constraints.test.ts` refusing to let a new CHECK exist
+  until somebody had audited it. That is the only reason it is not live. Do
+  not read that as the problem being rare; read it as the guard being the only
+  thing standing between this mistake and production, three times running.
+
+  **The rule.** A CHECK touching a nullable column decides the NULL case
+  FIRST, with a total predicate:
+
+  ```sql
+  -- WRONG: NULL hex gives TRUE AND UNKNOWN = UNKNOWN, and the row is admitted.
+  CHECK (path = 'swatch' AND hex ~ '^#[0-9a-f]{6}$')
+
+  -- RIGHT: IS NOT NULL is total, so FALSE AND UNKNOWN = FALSE, and it is refused.
+  CHECK (path = 'swatch' AND hex IS NOT NULL AND hex ~ '^#[0-9a-f]{6}$')
+  ```
+
+  Where NULL is legitimately allowed, say so as its own arm (`col IS NULL OR
+  ...`) rather than letting it fall through — an explicitly permitted NULL and
+  an accidentally admitted one read identically in a diff, and only one of
+  them is intended.
+
+  **AND THE TEST ASSERTS THE REFUSAL, NOT THE EXISTENCE.** A test that queries
+  `pg_constraint` and finds the row passes against every one of the three
+  above: the constraint existed in all of them, it just did not fire. The only
+  assertion that means anything is an INSERT of the offending row that comes
+  back rejected, naming the constraint that rejected it — naming it, because
+  two rounds here were lost to a test tripping a neighbouring constraint and
+  reporting a pass for the wrong reason.
+
+- **THROW WHEN CONTINUING PRODUCES A CONFIDENT FALSEHOOD. COUNT WHEN CONTINUING
+  PRODUCES A TRUE BUT PARTIAL ANSWER.**
+
+  Both of these come up as "this cannot happen" — a guard on a condition the
+  current code cannot reach. The question is never how likely it is. It is
+  **what the output says if it happens anyway**, and the two answers are
+  opposite.
+
+  | where | what continuing produces | so it |
+  |---|---|---|
+  | a scene character absent from the parser's own roster (`persist.ts`) | a breakdown that is CONFIDENTLY WRONG about the cast — the character silently is not in the scene, on a screen whose entire value is that the cast is complete | **throws** |
+  | a costume whose span resolves to no scenes (`runLooks`) | no row, and the costume reads as "not described" — which is TRUE. Aborting the whole run over one un-askable costume trades a real answer for none | **counts** |
+
+  **A counter is for a condition that legitimately happens.** Using one for an
+  impossible condition buries a broken invariant in a number nobody reads.
+  **A throw is for output nobody should act on.** Using one for a partial
+  answer throws away the part that was fine.
+
+  Two corollaries, both of which have bitten:
+
+  - **A skip that is neither thrown nor counted is the worst of the three.**
+    `if (x.length === 0) continue` made a dead span vanish: no row, no counter,
+    and a summary still reporting `costumes: N`. A run where every span was
+    dead read as a successful run of N costumes.
+  - **The same applies to a value you cannot store.** A proposed attribute
+    outside the vocabulary used to be dropped, leaving the garment looking
+    un-proposed while the renderer picked a colour anyway. It is now a recorded
+    state with the rejected word in it, because "we asked and could not keep
+    the answer" and "nobody has asked" send a person to different places.
+
+  Where the degraded outcome is still honest and useful, count it and **put the
+  count on the interface, not in a log** — the caller is what decides whether a
+  run meant anything.
+
+- **NEVER STORE A REFERENCE TO A ROW THAT CAN BE REGENERATED. STORE AN IDENTITY
+  THAT SURVIVES REGENERATION.**
+
+  The sibling of the rule above, and the same mistake along the time axis
+  rather than the ordering one. A position breaks when somebody re-sorts; a row
+  id breaks when somebody re-parses. `scenes` rows are deleted and re-inserted
+  on every re-parse, so a stored `scenes.id` is a reference with a shelf life
+  and nothing marks its expiry.
+
+  This has now been found twice, in adjacent columns of the same table:
+
+  | where | what was stored | what it cost |
+  |---|---|---|
+  | `costume_looks.costume_key` | a hash **over** scene row uuids | every costume's identity changed on re-parse. 110 stored looks, 56 derived costumes, intersection **zero**. 8,979 garment items and $0.4408 of spend unreachable, and unrecoverable — the old rows were gone |
+  | `costume_looks.scene_keys` | the scene row uuids themselves | **0 of 304** resolved after one re-parse. Nothing failed |
+
+  The second survived the first's repair. That fix read the uuids, converted
+  them to derived keys, hashed those — and wrote the *unconverted* ones back
+  into the column beside it. **A fix that converts on the way out does not fix
+  what is written on the way in.**
+
+  **The tell:** a uuid column, or a `text[]` of uuid-shaped strings, pointing at
+  anything a re-parse rebuilds. Check the FK too — `ON DELETE CASCADE` deletes
+  your rows, `ON DELETE SET NULL` empties the column, and both are silent.
+
+  **The symptom is the dangerous part, and it is why this needs a rule rather
+  than care.** It does not error. Every consumer is written as
+
+  ```
+  keys.map((k) => byKey.get(k)).filter((s) => s !== undefined)
+  ```
+
+  so an unresolvable key is not a failure, it is an **absence**. A four-scene
+  span becomes a one-scene span, or an empty one. Downstream that is a shorter
+  prompt, a lower cost projection, or a model answering about less script than
+  it was meant to see — and **empty is indistinguishable from a real short
+  answer**. Nothing anywhere says a reference went stale.
+
+  **The fix that works is already in the codebase**: the `p:` / `m:` / `a:`
+  scheme. Same database, same re-parse, same twelve-minute window —
+  `scene_analyses.breakdown_key` on `p:<fingerprint>` resolved **194 of 194**
+  while the row uuids resolved 0 of 304. The operation log came through for the
+  same reason: it anchors on fingerprints, not ids.
+
+  So: derive, and **make the column refuse anything else** — a CHECK on the key
+  vocabulary, so the next writer cannot reintroduce it without reading this.
+  Where a value genuinely cannot be resolved, mark it (`u:<old value>`) rather
+  than dropping it. "This span had a scene we can no longer name" and "this
+  span had fewer scenes" are different facts, and only one of them is the model
+  being terse.
+
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
   **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**

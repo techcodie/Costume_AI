@@ -47,11 +47,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { BudgetPanel } from './BudgetPanel';
 import { RateCardForm } from './RateCardForm';
 import { SpendMeter } from './SpendMeter';
-import { GarmentImageGallery } from './GarmentImageGallery';
+import { CostumeDetail } from './CostumeDetail';
+import { PalettePanel } from './PalettePanel';
+import { StageBar } from './StageBar';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
@@ -69,6 +72,17 @@ export function CostumeWorkspace({ scriptId }: {
   const [lookQuote, setLookQuote] = useState<
     { keys: string[]; estimate: LookEstimate } | null
   >(null);
+  /**
+   * WHICH COSTUME IS OPEN, or null for the table.
+   *
+   * State rather than a route. A costume's id is a hash of the scenes it
+   * covers, so splitting a span CHANGES it — a URL naming one is a link that
+   * breaks the moment somebody does the thing this page is for. Falling back
+   * to the table when the id no longer resolves is the honest behaviour, and
+   * it is what this gets for free.
+   */
+  const [openCostume, setOpenCostume] = useState<string | null>(null);
+  const router = useRouter();
 
   /**
    * A FAILED FETCH IS NOT A FINDING ABOUT THE RATE CARD.
@@ -233,8 +247,74 @@ export function CostumeWorkspace({ scriptId }: {
         </section>
       ) : null}
 
-      {budgetState === 'loaded' && budget !== null ? (
+      {/*
+        ONE COSTUME AT A TIME, REACHED FROM ITS OWN ROW.
+        The global picker that used to sit at the bottom of this page is gone
+        rather than kept alongside: two controls choosing the same thing is how
+        a reader ends up looking at images for a costume they were not reading
+        about.
+      */}
+      {budgetState === 'loaded' && budget !== null && openCostume !== null
+        && scriptId !== null
+        && budget.costumes.some((c) => c.id === openCostume) ? (
+          <CostumeDetail
+            costume={budget.costumes.find((c) => c.id === openCostume) as never}
+            budget={budget}
+            scriptId={scriptId}
+            busy={busy}
+            // An edited choice changes the record, so the budget is re-read
+            // rather than patched locally — one source of truth, and the
+            // provenance marker comes from the server that stored it.
+            onChoiceSaved={() => { void loadBudget(scriptId); }}
+            onBack={() => {
+              /*
+               * Clear the selection AND put the URL back on the costume page.
+               * A deep link that carried `?costume=` would otherwise reopen
+               * the detail on the next render, and the button would appear to
+               * do nothing — the failure mode of a back control that only
+               * touches state.
+               */
+              setOpenCostume(null);
+              const url = new URL(window.location.href);
+              url.searchParams.delete('costume');
+              router.replace(`${url.pathname}${url.search}`);
+            }}
+            onSplit={(costume, sceneKey) => {
+              void costumeBoundary('costume_split', costume.character, sceneKey);
+            }}
+            onJoin={(costume) => {
+              const first = costume.sceneRowIds[0];
+              if (first !== undefined) {
+                void costumeBoundary('costume_join', costume.character, first);
+              }
+            }}
+          />
+        ) : null}
+
+      {/*
+        ── WHERE THIS SCRIPT HAS GOT TO ──
+
+        Above everything, because it is the orientation rather than the work.
+        STATE, not a sequence: every stage is reachable in any order and this
+        says which have been reached. See StageBar for why a wizard would be
+        wrong about this job.
+      */}
+      {scriptId !== null && openCostume === null ? <StageBar scriptId={scriptId} /> : null}
+
+      {/*
+        THE PALETTE, ABOVE THE BUDGET.
+
+        It governs what gets chosen for every garment below it, so it reads
+        before them rather than after — a production decides its colours and
+        then costs its costumes, not the other way round.
+      */}
+      {scriptId !== null && openCostume === null ? (
+        <PalettePanel scriptId={scriptId} />
+      ) : null}
+
+      {budgetState === 'loaded' && budget !== null && openCostume === null ? (
         <BudgetPanel
+          onOpen={(id) => setOpenCostume(id)}
           data={budget}
           busy={busy}
           onEnterRates={() => setRatesOpen(true)}
@@ -244,7 +324,7 @@ export function CostumeWorkspace({ scriptId }: {
           onJoin={(costume) => {
             // Joining means "this scene no longer starts a costume", so the
             // boundary named is this costume's FIRST scene.
-            const first = costume.sceneKeys[0];
+            const first = costume.sceneRowIds[0];
             if (first !== undefined) {
               void costumeBoundary('costume_join', costume.character, first);
             }
@@ -255,14 +335,7 @@ export function CostumeWorkspace({ scriptId }: {
         />
       ) : null}
 
-      {/*
-        GARMENT REFERENCES. Per garment, and the caption states the boundary —
-        an image cannot decline to assert, so what the script gave and what the
-        renderer chose are named separately. See GarmentImages.tsx.
-      */}
-      {budgetState === 'loaded' && budget !== null ? (
-        <GarmentImageGallery scriptId={scriptId} budget={budget} />
-      ) : null}
+
 
       {ratesOpen ? (
         <RateCardForm

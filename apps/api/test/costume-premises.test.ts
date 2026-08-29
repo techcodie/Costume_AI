@@ -24,9 +24,9 @@ function scene(id: string, premises: string): S {
   } as unknown as S;
 }
 
-function costume(id: string, sceneKeys: string[]): Costume {
+function costume(id: string, sceneRowIds: string[]): Costume {
   return {
-    id, character: 'VESNA', sceneKeys, garments: [],
+    id, character: 'VESNA', sceneRowIds, garments: [],
     startedBy: 'costume.continuity.v1', source: 'derived',
   } as unknown as Costume;
 }
