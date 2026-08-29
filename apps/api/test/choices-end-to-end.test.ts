@@ -24,7 +24,9 @@ import { aggregationKey, setFakeJsonPlan } from '@costume/llm';
 import { withOrgContext } from '../src/org-context.js';
 import { proposeChoices } from '../src/images/choose.js';
 import { choicesFor, storeEdited, storeProposed } from '../src/images/choices-store.js';
-import { seedVocabulary, vocabularyWords, addTerm, VocabularyRejected } from '../src/images/vocabulary.js';
+import {
+  addTerm, seedVocabulary, VocabularyRejected, vocabularyFor, vocabularyWords,
+} from '../src/images/vocabulary.js';
 import { PaletteRejected, writePalette } from '../src/images/palette.js';
 import { promptFor } from '../src/images/garment-image.js';
 import { wholeCostumePromptFor } from '../src/images/costume-image.js';
@@ -107,6 +109,54 @@ describe('1 · proposing', () => {
     expect(term.word).toBe('oxblood');
     const words = await inOrg((tx) => vocabularyWords(tx, ORG));
     expect(words).toContain('oxblood');
+  });
+
+  /**
+   * ── THE PHRASE THE OLD RULE COULD NOT EXPRESS ──
+   *
+   * `^[a-z0-9]+(-[a-z0-9]+)*$` applied to every kind, so `blood stage one` —
+   * the example the condition-state design uses twice — was structurally
+   * unrepresentable. A designer was locked to the seeded words with a comment
+   * overhead calling the table open.
+   */
+  it('admits a multi-word CONDITION term, which is what a state is called', async () => {
+    const term = await inOrg((tx) => addTerm(tx, {
+      orgId: ORG, addedBy: userId, word: 'Blood  Stage One', kind: 'condition',
+    }));
+    expect(term.word, 'trimmed, lowercased, single-spaced').toBe('blood stage one');
+    const words = await inOrg((tx) => vocabularyWords(tx, ORG));
+    expect(words).toContain('blood stage one');
+  });
+
+  it('keeps a phrase out of the ATTRIBUTE picker, where it could not be checked', async () => {
+    // A chosen attribute reaches the image prompt and is scanned a word at a
+    // time. A phrase is invisible to that scan, so it must never be choosable.
+    const choosable = await inOrg((tx) => vocabularyFor(tx, ORG, { choosableOnly: true }));
+    expect(choosable.condition).not.toContain('blood stage one');
+    const all = await inOrg((tx) => vocabularyFor(tx, ORG));
+    expect(all.condition, 'but it must still be available to NAME a state')
+      .toContain('blood stage one');
+  });
+
+  it('still refuses a phrase for a kind that is matched a token at a time', async () => {
+    // The original reason, which is sound for the other five kinds: a colour
+    // with a space could never be matched and would sit there looking usable.
+    await expect(inOrg((tx) => addTerm(tx, {
+      orgId: ORG, addedBy: userId, word: 'dusty rose', kind: 'colour',
+    }))).rejects.toBeInstanceOf(VocabularyRejected);
+  });
+
+  it('refuses a sentence — four words is a name, five is a description', async () => {
+    await expect(inOrg((tx) => addTerm(tx, {
+      orgId: ORG, addedBy: userId,
+      word: 'blood stage one after the fight', kind: 'condition',
+    }))).rejects.toBeInstanceOf(VocabularyRejected);
+  });
+
+  it('refuses punctuation inside a phrase, so two people write it one way', async () => {
+    await expect(inOrg((tx) => addTerm(tx, {
+      orgId: ORG, addedBy: userId, word: 'blood, stage one', kind: 'condition',
+    }))).rejects.toBeInstanceOf(VocabularyRejected);
   });
 
   it('writes chosen with source `proposed`, and only words in the vocabulary', async () => {

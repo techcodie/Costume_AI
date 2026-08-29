@@ -43,8 +43,10 @@ import { specifiedAttributes } from '../images/attributes.js';
 import { numberedGarmentList, wholeCostumePromptFor } from '../images/costume-image.js';
 import { proposeChoices } from '../images/choose.js';
 import { choicesFor, storeEdited, storeProposed } from '../images/choices-store.js';
-import { ATTRIBUTE_KINDS, type SpecifiedAttribute } from '../images/attributes.js';
-import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
+import { ATTRIBUTE_KINDS, type AttributeKind, type SpecifiedAttribute } from '../images/attributes.js';
+import {
+  addTerm, seedVocabulary, VocabularyRejected, vocabularyFor, vocabularyTerms,
+} from '../images/vocabulary.js';
 import {
   conflictsWithPalette, defaultPaletteFrom, paletteFor, PaletteRejected, writePalette,
 } from '../images/palette.js';
@@ -1461,6 +1463,20 @@ export function registerScripts(
        * is the defect that flag exists for.
        */
       vocabulary: await vocabularyFor(tx, membership.orgId, { choosableOnly: true }),
+      /**
+       * ── AND THE STATE NAMES, WHICH ARE A DIFFERENT SET ──
+       *
+       * Not `vocabulary.condition`. That list is `choosableOnly`, so it holds
+       * only the single words a designer may pick as a garment ATTRIBUTE — and
+       * a state name may be a phrase, which is deliberately never choosable.
+       * Reusing the choosable list would give the state picker a vocabulary
+       * missing exactly the names the feature was built for.
+       *
+       * Sent on the same request as the palette for the same reason: one round
+       * trip, and no state where the screen has the words for one editor and
+       * not the other.
+       */
+      stateNames: (await vocabularyFor(tx, membership.orgId)).condition,
     };
   }));
 
@@ -1556,7 +1572,16 @@ export function registerScripts(
     }
 
     await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
-    const vocabulary = await vocabularyFor(tx, membership.orgId, { choosableOnly: true });
+    /*
+     * NOT `choosableOnly` — that flag answers a different question.
+     *
+     * `choosable` means "a designer may pick this as a GARMENT ATTRIBUTE",
+     * which is what reaches an image prompt and gets checked a word at a time.
+     * A state NAME is neither: `blood stage one` is a phrase, deliberately not
+     * choosable, and filtering it out here would make the authored-addition
+     * path add a term the state route then refuses.
+     */
+    const vocabulary = await vocabularyFor(tx, membership.orgId);
     try {
       await writeState(tx, {
         orgId: membership.orgId,
@@ -2574,6 +2599,65 @@ export function registerScripts(
       select key, label, description, sort, enabled
       from element_categories order by sort`;
     return { categories: rows };
+  }));
+
+  /**
+   * GET /v1/vocabulary — the production's attribute and condition words.
+   *
+   * `choosable` travels with each term rather than being filtered out, because
+   * two different screens want two different subsets and a route that decides
+   * for them makes the other one wrong. The attribute picker takes the
+   * choosable ones; the state-name picker takes every `condition` term,
+   * phrases included.
+   */
+  app.get('/v1/vocabulary', orgRoute(async ({ tx, membership }) => {
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    // The query lives in images/vocabulary.ts, not here: a route that writes
+    // its own `org_id =` is a route that can forget to, and RLS is what
+    // isolates. `api.test.ts` refuses one on sight.
+    return { terms: await vocabularyTerms(tx, membership.orgId) };
+  }));
+
+  /**
+   * POST /v1/vocabulary — THE AUTHORED-ADDITION PATH.
+   *
+   * `addTerm` existed with no route for as long as the table has, which made
+   * the vocabulary a fixed list of thirty-odd seeded words with a comment
+   * calling it open. "It grows by an authored act" is only true if there is an
+   * act somebody can perform.
+   *
+   * The act is recorded: `added_by` is the caller, and `source` is `designer`
+   * rather than `seed`, so a word a person chose is distinguishable from a word
+   * that arrived with the schema.
+   */
+  app.post('/v1/vocabulary', orgRoute(async ({ tx, membership, request, reply }) => {
+    const body = (request.body ?? {}) as { word?: unknown; kind?: unknown };
+    if (typeof body.word !== 'string' || body.word.trim() === '') {
+      return reply.code(400).send({ error: 'word is required' });
+    }
+    if (typeof body.kind !== 'string' || !ATTRIBUTE_KINDS.includes(body.kind as AttributeKind)) {
+      return reply.code(400).send({
+        error: 'kind must be one of the attribute kinds',
+        detail: ATTRIBUTE_KINDS.join(', '),
+      });
+    }
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    try {
+      const term = await addTerm(tx, {
+        orgId: membership.orgId,
+        addedBy: membership.userId,
+        word: body.word,
+        kind: body.kind as AttributeKind,
+      });
+      return reply.code(201).send({ term });
+    } catch (error) {
+      // The reason is the product here: a refusal that does not say why sends a
+      // designer to retype the same word.
+      if (error instanceof VocabularyRejected) {
+        return reply.code(400).send({ error: error.message, word: error.word });
+      }
+      throw error;
+    }
   }));
 
   /**
