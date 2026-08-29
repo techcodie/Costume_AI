@@ -23,6 +23,7 @@ import { MAPPED_CODES, mapParseError } from '../src/parse-errors.js';
 import { ORDER_KEY_SPACING } from '../src/persist.js';
 import { ensureBucket, storageKeyFor, type StorageConfig } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.join(HERE, '..', '..', '..', 'packages', 'screenplay-parser', 'test', 'corpus');
@@ -31,13 +32,7 @@ const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG_A = 'a1a1a1a1-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ORG_B = 'b1b1b1b1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-const STORAGE: StorageConfig = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  region: 'us-east-1',
-  bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-};
+const STORAGE = TEST_STORAGE;
 
 let app: FastifyInstance;
 const ids = { alice: '', bob: '', projectA: '', projectB: '' };
