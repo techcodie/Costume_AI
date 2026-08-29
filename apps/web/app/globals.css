@@ -3074,8 +3074,41 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .record__word:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .record__word--on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 
-/* CONDITION'S ABSENCE, STATED. A silent gap reads as an oversight and the next
-   person fills it in; this says it is a decision and why. */
+/* ── CONDITION STATES ──
+
+   Each row is a DISTINCT PHYSICAL GARMENT, not a property of one, so the rows
+   read as a list of things rather than as a set of toggles. The multiples badge
+   is deliberately quiet: it is a count of copies, and a garment with one copy
+   shows nothing at all rather than "×1", which would read as a quantity
+   somebody set. */
+.record__states { list-style: none; margin: var(--space-sm) 0 0; padding: 0; }
+.record__state {
+  display: flex; align-items: baseline; gap: var(--space-sm);
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  padding: 1px 0;
+}
+.record__state-name { color: var(--ink); }
+.record__state-multiples { color: var(--ink-tertiary); font-variant-numeric: tabular-nums; }
+.record__multiples {
+  width: 4ch;
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  padding: 1px var(--space-sm);
+  border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink);
+}
+/* The authored-addition field. Wide enough for a phrase — `blood stage one` is
+   the shape a name actually takes, and a field sized for one word would say
+   otherwise before anybody typed. */
+.record__new-term {
+  flex: 1 1 18ch; min-width: 12ch;
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  padding: 1px var(--space-sm);
+  border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink);
+}
+
+/* THE DEFAULT STATE, STATED. One state is what the costume rate already covers,
+   and saying so is what stops the empty list reading as missing data. */
 .record__condition-note {
   margin: var(--space-sm) 0 0;
   font-family: var(--font-sans);

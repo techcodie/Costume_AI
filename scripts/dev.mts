@@ -36,6 +36,15 @@ const MINIO_PORT = process.env['MINIO_PORT'] ?? '9000';
 const MINIO_CONSOLE_PORT = process.env['MINIO_CONSOLE_PORT'] ?? '9001';
 const REDIS_PORT = process.env['REDIS_PORT'] ?? '6379';
 const API_PORT = process.env['API_PORT'] ?? '3001';
+/**
+ * WEB_PORT REACHES NEXT AS `PORT`, and for a long time it reached nothing.
+ *
+ * `apps/web`'s dev script was `next dev -p 3000`, which wins over the
+ * environment. So this variable moved the PRECHECK and not the server: the
+ * clash message below said `WEB_PORT=3100 pnpm dev`, and following that advice
+ * produced `EADDRINUSE :::3000` — the exact error it was offered to avoid.
+ * The script is now plain `next dev`, which reads `PORT`.
+ */
 const WEB_PORT = process.env['WEB_PORT'] ?? '3000';
 
 const DB = 'costume';

@@ -347,3 +347,109 @@ export async function seedLooks(
   }
   return { scriptId, count: costumes.length };
 }
+
+/**
+ * ── THE COSTUME-RECORD FIXTURES, SHARED BY THE SPECS THAT NEED A RECORD ──
+ *
+ * These lived inside `assign-colour.spec.ts` while it was the only spec that
+ * opened a costume record. Condition state needs the same three steps — rates,
+ * garments, a palette — and a second copy would be a second place for the
+ * "wait before deciding a costume has no record" race below to be got wrong.
+ */
+
+/** A rate card, so the budget has figures a state can move. */
+export async function setRates(
+  orgId: string, projectId: string, userId: string,
+): Promise<void> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    await sql`
+      insert into rate_cards (
+        org_id, project_id, version, currency,
+        costume_principal, costume_supporting, costume_incidental,
+        principal_count, buffer_bps, created_by
+      )
+      select ${orgId}::uuid, ${projectId}::uuid, coalesce(max(version), 0) + 1, 'INR',
+             600000, 250000, 80000, 3, 1500, ${userId}::uuid
+      from rate_cards where project_id = ${projectId}::uuid`;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * The garments a costume's record shows.
+ *
+ * Seeded rather than extracted: a look comes from the model, and these suites
+ * run against the fake provider. What is under test is what a designer DOES to
+ * a garment, which needs garments to exist and does not care where they came
+ * from.
+ */
+export const RECORD_ITEMS = [
+  { item: 'wool overcoat', layer: 'outer', worn: true },
+  { item: 'cotton shirt', layer: 'base', worn: true },
+  { item: 'leather boots', layer: 'footwear', worn: true },
+];
+
+/**
+ * A PALETTE, because assigning is choosing FROM one.
+ *
+ * The assign control does not render without a palette, deliberately: a picker
+ * over an empty set is a control that cannot do anything.
+ */
+export async function setPalette(page: Page): Promise<void> {
+  const failure = await page.evaluate(async () => {
+    const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
+    const id = list.scripts[0]?.id;
+    if (id === undefined) return 'no script to set a palette on';
+    const r = await fetch(`/api/scripts/${id}/palette`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'test palette',
+        colours: [
+          { word: 'navy', role: 'key', reason: 'seeded by a spec' },
+          { word: 'burgundy', role: 'key', reason: 'seeded by a spec' },
+          { word: 'sage', role: 'neutral', reason: 'seeded by a spec' },
+        ],
+      }),
+    });
+    return r.ok ? null : `palette PUT ${r.status}: ${await r.text()}`;
+  });
+  // LOUD. A silently absent palette would make every assertion after it vacuous.
+  expect(failure, 'the palette fixture did not write').toBeNull();
+}
+
+/** A costume with garments, reached from its own row. */
+export async function openACostume(page: Page): Promise<void> {
+  await page.goto('/costume');
+  await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+  const rows = page.getByTestId('budget-open');
+  const total = await rows.count();
+  expect(total, 'no costumes derived — nothing after this is a test').toBeGreaterThan(0);
+  for (let i = 0; i < total; i += 1) {
+    await page.goto('/costume');
+    await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('budget-open').nth(i).click();
+    await expect(page.getByTestId('costume-detail')).toBeVisible();
+    /*
+     * ── WAIT BEFORE DECIDING A COSTUME HAS NO RECORD ──
+     *
+     * `count()` reads the DOM once, right now. The record renders after its
+     * own fetch resolves, so a bare `count() > 0` asks the question before the
+     * answer exists and treats "not yet" as "not ever" — skipping a costume
+     * that does have garments and eventually exhausting the list.
+     *
+     * It passed 16 of 16 alone and failed roughly one full run in three, which
+     * is exactly what a race looks like.
+     */
+    const record = page.getByTestId('costume-record');
+    try {
+      await expect(record).toBeVisible({ timeout: 5_000 });
+      return;
+    } catch {
+      // Genuinely no garments on this costume. Try the next one.
+    }
+  }
+  throw new Error('no costume rendered a record — nothing after this is a test');
+}

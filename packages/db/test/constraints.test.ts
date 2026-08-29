@@ -1234,6 +1234,44 @@ describe('attribute_vocabulary: a term never arrives by accident', () => {
     await expectCheckViolation('attribute_vocabulary_word_shape', term({ word: 'oxblood red' }));
   });
 
+  /*
+   * ── 0045: THE ONE EXEMPTION, AND ITS THREE FENCES ──
+   *
+   * A condition STATE NAME is compared whole against `state_name`, never
+   * tokenised, so the reason above does not reach it — and the old rule made
+   * `blood stage one` unrepresentable. The exemption is narrow, and each fence
+   * is watched refusing a row rather than read off the DDL.
+   */
+  it('admits a phrase as an unchoosable condition name', async () => {
+    await expect(term({
+      word: 'blood stage one', kind: 'condition', choosable: false,
+    })()).resolves.toBeDefined();
+  });
+
+  it('refuses a phrase that is choosable — a prompt scan cannot check one', async () => {
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({
+      word: 'blood stage two', kind: 'condition', choosable: true,
+    }));
+  });
+
+  it('refuses a phrase under a kind that IS matched a token at a time', async () => {
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({
+      word: 'dusty rose', kind: 'colour', choosable: false,
+    }));
+  });
+
+  it('refuses a five-word phrase — that is a description, not a name', async () => {
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({
+      word: 'blood stage one after the fight', kind: 'condition', choosable: false,
+    }));
+  });
+
+  it('refuses punctuation inside a phrase, so two people write it one way', async () => {
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({
+      word: 'blood, stage one', kind: 'condition', choosable: false,
+    }));
+  });
+
   it('rejects an uppercase term, because matching is lowercase', async () => {
     await expectCheckViolation('attribute_vocabulary_word_shape', term({ word: 'Oxblood' }));
   });
@@ -1983,6 +2021,16 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   total.
        *
        * Each has a test above watching it REJECT a row.
+       *
+       * `attribute_vocabulary_word_shape` was REPLACED by 0045 and re-audited.
+       * It now has a second arm admitting a two-to-four word phrase, and that
+       * arm reads three columns instead of one. All three are NOT NULL, and the
+       * arm still leads with `IS NOT NULL` on each rather than relying on it:
+       * `kind = 'condition' AND choosable = false` over a nullable column would
+       * be `UNKNOWN AND ...`, and UNKNOWN SATISFIES a CHECK — which would admit
+       * exactly the choosable phrase the arm exists to refuse. Five tests above
+       * watch it reject: a choosable phrase, a phrase under a token-matched
+       * kind, a five-word phrase, punctuation, and the original space case.
        */
       'attribute_vocabulary_kind_valid',
       'attribute_vocabulary_source_valid',

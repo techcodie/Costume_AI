@@ -29,6 +29,40 @@ import { wholeCostumePromptFor } from './costume-image.js';
 export interface VocabularyTerm {
   word: string;
   kind: AttributeKind;
+  /**
+   * May a designer pick this as a GARMENT ATTRIBUTE, as opposed to using it as
+   * a state name. False for every phrase — see `addTerm`.
+   */
+  choosable: boolean;
+}
+
+/** One word of a term: lowercase, digits, intra-word hyphens. */
+const TERM_TOKEN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * ── WHY A CONDITION TERM MAY BE A PHRASE AND NOTHING ELSE MAY ──
+ *
+ * `^[a-z0-9]+(-[a-z0-9]+)*$` was applied to every kind, and its reason is
+ * sound for five of them: those words are matched against text a token at a
+ * time, so a term with a space is unmatchable and would sit in the vocabulary
+ * looking available.
+ *
+ * A CONDITION STATE NAME is not matched against anything. It is compared whole,
+ * against a stored `state_name`, by an equality test. So the reason does not
+ * reach it — and the rule locked out `blood stage one`, which is the example
+ * the condition-state design uses twice and the shape a costume department
+ * actually writes. A vocabulary that cannot express its own canonical example
+ * is a fixed list of thirty words wearing the word "vocabulary".
+ *
+ * Four is a name; five is a sentence.
+ */
+const MAX_PHRASE_WORDS = 4;
+
+/** Does the bare template already contain this phrase, as a phrase? */
+function templateContainsPhrase(phrase: string): boolean {
+  const bare = `${promptFor('')}\n${wholeCostumePromptFor([])}`
+    .toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9-]+/g, ' ');
+  return ` ${bare} `.includes(` ${phrase} `);
 }
 
 /** Thrown when a term cannot be added, with the reason a person needs. */
@@ -118,6 +152,24 @@ export async function vocabularyFor(
   return out;
 }
 
+/**
+ * Every term with its `choosable` flag, for a route to hand to two screens.
+ *
+ * The flag TRAVELS rather than being applied here: the attribute picker wants
+ * the choosable ones and the state-name picker wants every `condition` term,
+ * phrases included. A reader that decides for both makes one of them wrong.
+ */
+export async function vocabularyTerms(
+  tx: OrgTx, orgId: string,
+): Promise<VocabularyTerm[]> {
+  const rows = await tx<{ word: string; kind: string; choosable: boolean }[]>`
+    select word, kind, choosable from attribute_vocabulary
+    where org_id = ${orgId}::uuid order by kind, word`;
+  return rows
+    .filter((r) => ATTRIBUTE_KINDS.includes(r.kind as AttributeKind))
+    .map((r) => ({ word: r.word, kind: r.kind as AttributeKind, choosable: r.choosable }));
+}
+
 /** Flat, for the containment test. */
 export async function vocabularyWords(tx: OrgTx, orgId: string): Promise<string[]> {
   const by = await vocabularyFor(tx, orgId);
@@ -135,29 +187,79 @@ export async function addTerm(
   tx: OrgTx,
   input: { orgId: string; addedBy: string; word: string; kind: AttributeKind },
 ): Promise<VocabularyTerm> {
-  const word = input.word.trim().toLowerCase();
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(word)) {
+  const word = input.word.trim().toLowerCase().replace(/\s+/g, ' ');
+  const tokens = word.split(' ');
+
+  if (tokens.length > 1 && input.kind !== 'condition') {
     throw new VocabularyRejected(
       input.word,
-      'a term is one lowercase word, hyphens allowed. The matcher splits on '
-      + 'anything else, so a term with a space could never be matched and would '
-      + 'sit in the vocabulary looking available.',
+      'a term of this kind is one lowercase word, hyphens allowed. It is matched '
+      + 'against text a token at a time, so a term with a space could never be '
+      + 'matched and would sit in the vocabulary looking available. Only '
+      + '`condition` admits a phrase, because a state NAME is compared whole and '
+      + 'never tokenised.',
     );
   }
-  if (collidesWithTemplate(word)) {
+  if (tokens.length > MAX_PHRASE_WORDS) {
     throw new VocabularyRejected(
-      word,
+      input.word,
+      `a term is at most ${MAX_PHRASE_WORDS} words. Past that it is a description `
+      + 'of a state rather than a name for one, and two people will write it two ways.',
+    );
+  }
+  for (const token of tokens) {
+    if (!TERM_TOKEN.test(token)) {
+      throw new VocabularyRejected(
+        input.word,
+        'a term is lowercase letters, digits and hyphens, in words separated by '
+        + 'single spaces.',
+      );
+    }
+  }
+
+  /*
+   * ── THE COLLISION GUARD, ASKED THE WAY THE TERM WILL ACTUALLY BE READ ──
+   *
+   * A single word is compared against the template's TOKENS, because that is
+   * how the containment scan finds it. A phrase never appears in that token
+   * set — `blood stage one` is not a token — so asking the same question of it
+   * would be a check that cannot fail, which is worse than no check. A phrase
+   * is therefore compared against the template TEXT, which is how a phrase
+   * would actually show up there.
+   */
+  const collision = tokens.length === 1
+    ? (collidesWithTemplate(word) ? word : null)
+    : (templateContainsPhrase(word) ? word : null);
+  if (collision !== null) {
+    throw new VocabularyRejected(
+      collision,
       'the prompt template already uses this word as CRAFT language — how a '
       + 'garment is photographed, not what it is. Adding it would make the '
       + 'template appear to state an attribute on every garment, including ones '
       + 'the script said nothing about. Choose a different term.',
     );
   }
+
+  /*
+   * ── SET `choosable` HERE RATHER THAN LETTING THE COLUMN DEFAULT IT ──
+   *
+   * A phrase is a STATE NAME, never a garment attribute. An attribute reaches
+   * the image prompt as a word and is checked there a word at a time; a phrase
+   * is invisible to that scan, so a phrase offered in the attribute picker
+   * would be the one value able to reach a prompt unchecked.
+   *
+   * The column defaults to true, and a default is a value written by code
+   * nobody edited — which is how a fresh org came to offer `muted` as a colour.
+   * So it is stated on every insert instead.
+   */
+  const choosable = tokens.length === 1;
+
   await tx`
-    insert into attribute_vocabulary (org_id, word, kind, added_by, source)
-    values (${input.orgId}::uuid, ${word}, ${input.kind}, ${input.addedBy}::uuid, 'designer')
+    insert into attribute_vocabulary (org_id, word, kind, added_by, source, choosable)
+    values (${input.orgId}::uuid, ${word}, ${input.kind}, ${input.addedBy}::uuid,
+            'designer', ${choosable})
     on conflict (org_id, word) do nothing`;
-  return { word, kind: input.kind };
+  return { word, kind: input.kind, choosable };
 }
 
 /**

@@ -1,3 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import { MigrationFailed } from '../src/migrate.js';
@@ -39,6 +43,50 @@ describe('test-database isolation', () => {
     expect(asIfDev === undefined || nameOf(OWNER_URL) !== nameOf(asIfDev)
       || nameOf(asIfDev) === DB_TEST_DB).toBe(true);
     expect(nameOf(OWNER_URL)).toBe(DB_TEST_DB);
+  });
+
+  /**
+   * ── AND THE THREE TESTS ABOVE DID NOT CATCH THE ONE FILE THAT IGNORED IT ──
+   *
+   * They assert `db-url.ts` computes the right name. They cannot notice a file
+   * that never imports it. `garment-states.test.ts` opened
+   *
+   *     process.env['DATABASE_URL'] ?? '...localhost:5432/costume'
+   *
+   * directly, wrote to the developer's dev database on every run, and went red
+   * in CI where that URL is an unmigrated service container — `relation "users"
+   * does not exist`. A guard on the helper is not a guard on its callers, so
+   * this reads the source of every sibling and asserts they go through it.
+   */
+  const HERE = dirname(fileURLToPath(import.meta.url));
+  const SOURCES = readdirSync(HERE)
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => ({ file: f, text: readFileSync(`${HERE}/${f}`, 'utf8') }));
+
+  /** `db-url.ts` reads the environment because that is its job. This file quotes it. */
+  const MAY_READ_ENV = new Set(['db-url.ts', 'isolation.test.ts', 'preflight.test.ts']);
+
+  it('has sources to scan — a guard over an empty list passes vacuously', () => {
+    expect(SOURCES.length).toBeGreaterThan(5);
+    expect(SOURCES.map((s) => s.file)).toContain('garment-states.test.ts');
+  });
+
+  it('lets no test file read DATABASE_URL for itself', () => {
+    const offenders = SOURCES
+      .filter((s) => !MAY_READ_ENV.has(s.file))
+      .filter((s) => /process\.env\[.DATABASE_URL/.test(s.text))
+      .map((s) => s.file);
+    expect(offenders, 'take the connection from db-url.ts — the NAME is never the environment\'s')
+      .toEqual([]);
+  });
+
+  it('lets no test file open a connection except through db-url.ts', () => {
+    const offenders = SOURCES
+      .filter((s) => s.file !== 'db-url.ts')
+      .filter((s) => /\bpostgres\(/.test(s.text))
+      .filter((s) => !/from '\.\/db-url\.js'/.test(s.text))
+      .map((s) => s.file);
+    expect(offenders, 'a suite that resets a schema owns the database it resets').toEqual([]);
   });
 
   it('keeps the server it connects to — only the database name is overridden', () => {
