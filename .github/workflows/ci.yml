@@ -1,9 +1,30 @@
 name: CI
 
+# A BRANCH THAT CANNOT BE CHECKED UNTIL IT REACHES `main` IS NOT A BRANCH.
+#
+# This was `push: branches: [main]` plus `pull_request:`. Pushing a feature
+# branch therefore started nothing at all, which defeats the reason to push one:
+# `feat/condition-state` carried a test that read `DATABASE_URL` directly and
+# died on an unmigrated CI database. Three commits went up green-looking, the
+# failure surfaced only when a pull request was opened, and by then it was one
+# merge away from `main` — where it duly went red on 78900f0.
+#
+# So every branch is checked on push. The cost is that a branch with an open
+# pull request runs twice on the same commit; the `concurrency` group below
+# keeps that to one live run per ref, and a duplicated run is cheaper than
+# discovering a red build after a merge.
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
+
+# Supersede rather than queue. A branch pushed three times in a minute does not
+# need three full runs, and the only result anyone reads is the one for the tip.
+# `main` is deliberately NOT cancellable — its history is what the SHA-keyed
+# check procedure reads back, and a cancelled run there is a hole in it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   full:
