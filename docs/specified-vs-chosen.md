@@ -576,3 +576,86 @@ fake provider so it costs nothing and is part of the suite.
 
 Step 4's deliberate break is the one that must not be skipped. It is the whole
 reason Test C exists.
+
+---
+
+## 12 · Is there a THIRD state? — measured, and the answer is *not here*
+
+`docs/story-day.md` §8 introduced **`assumed`**: a story day that exists only
+because nothing contradicted it. That is neither `specified` nor `chosen`, and
+before it became a column the question had to be settled for the whole repo —
+one vocabulary, one home, which is why the answer lives here rather than only
+in the story-day spec.
+
+**The question was answered from the data, not from reasoning about it.**
+
+### What the tables actually hold
+
+| where | values found | what they distinguish |
+|---|---|---|
+| `garment_choices` | 133 `chosen_source=proposed`, 4 `user_edited`, 3 `state=proposal_empty` | who produced a **chosen** value — a model or a person |
+| `scene_characters.source` | **304 of 304 `parser`** (292 speaking + present, 12 speaking + not present) | schema permits `parser \| llm \| user`; the data uses one |
+| `scene_analyses.mood_declined` | 60 `true`, 142 `false` | the model **looked and said none apply**, versus never asked |
+| `garment_states` | **0 rows** | the table is empty; the data cannot answer for condition state |
+| `attribute_vocabulary.source` | 236 `seed` | seeded versus designer-authored |
+
+### The finding
+
+**`assumed` is story-day-specific. It is NOT repo-wide, and it does not become
+a shared enum.**
+
+Every third state already in the repo answers **"who produced this value"** — a
+parser, a model, a person, a seed. `assumed` answers a different question:
+**nothing produced it, and the gap is filled by continuation.** A story day
+spanning the 17 undecidable `NIGHT -> NIGHT` transitions is not a value anyone
+made; it is the absence of a boundary, given a name so a screen can mark it.
+
+Collapsing those two ideas into one enum would put "a model proposed this" and
+"nobody knows" in the same column, which is the merge this whole document
+exists to prevent — one level up.
+
+**Condition state is unproven rather than proven negative.** `garment_states`
+has no rows, so nothing was measured; the claim is only that its *design*
+requires a human `created_by` on every row, which leaves no room for an assumed
+value. If that table ever holds a row nobody created, this section is wrong and
+should be re-measured rather than reasoned about.
+
+### What breaks in the existing two-state surfaces
+
+**Nothing.** `assumed` never appears in them, because story day does not feed
+them. Enumerated rather than estimated — every source file that branches on
+`specified` vs `chosen`, `dist/` excluded as build output:
+
+```
+apps/api/src/images/render-path.ts        colourFrom: 'chosen' | 'specified' | null
+apps/api/src/images/choices-store.ts
+apps/api/src/routes/scripts.ts
+apps/web/lib/api.ts
+apps/web/components/CostumeRecord.tsx
+apps/web/components/GarmentGrid.tsx
+apps/web/components/GarmentImages.tsx
+packages/db/migrations/0034_attribute_vocabulary_and_choices.sql
+```
+
+and the tests that hold them to it:
+
+```
+apps/api/test/render-path.test.ts
+apps/api/test/chosen-is-never-specified.test.ts
+apps/api/test/choices-end-to-end.test.ts
+apps/web/tests/costume-record.spec.ts
+packages/db/test/constraints.test.ts
+```
+
+None of these gains a third branch. A story day is not an attribute of a
+garment and never reaches `render-path.ts`, which is the only place a
+two-valued `colourFrom` decides anything expensive.
+
+### The founding rule, in its full form
+
+> **The script's word, a person's decision, and a gap nothing contradicted are
+> three different facts — and any surface that renders one of them as another is
+> lying about who is answerable for it.**
+
+The first two are this document. The third is confined to story day, and
+`docs/story-day.md` §8(b) is where it is specified.

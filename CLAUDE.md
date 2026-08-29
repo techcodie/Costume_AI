@@ -313,6 +313,31 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   span had fewer scenes" are different facts, and only one of them is the model
   being terse.
 
+- **A PREMISE IN THE PROMPT IS NOT EVIDENCE. VERIFY IT AT THE MOMENT YOU USE IT.**
+
+  A statement about repo state — "main has moved", "that commit never landed",
+  "the branch is behind" — is a report of what was true when somebody looked. It
+  is not an observation you can act on, and it expires. Neither is your own
+  earlier report: a number you printed two turns ago is a memory now.
+
+  **Check it in the same turn you rely on it, and say what you found even when
+  it confirms the premise.** A verification that agrees is not wasted; it is the
+  difference between "main is at X" and "main was at X when I last looked".
+
+  This is not hypothetical. Two prompt items in one session rested on state that
+  had expired: a merge described as necessary was `Already up to date.`, and a
+  commit described as "has not reached main across four sessions" was already an
+  ancestor of `origin/main` — provable in one command, and provable again by
+  diffing the file rather than trusting the branch listing.
+
+  ```
+  git fetch origin && git log --oneline -1 origin/main
+  git merge-base --is-ancestor <sha> origin/main && echo ON MAIN
+  ```
+
+  The cost of checking is one command. The cost of not checking is doing work
+  that was already done, or reporting a state that stopped being true.
+
 - **CAPTURE BEFORE YOU RE-RUN. A GREEN RE-RUN DESTROYS THE EVIDENCE OF THE RED.**
 
   A failing suite writes its evidence to a fixed path — `test-results/`,

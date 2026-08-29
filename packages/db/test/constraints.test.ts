@@ -166,6 +166,84 @@ describe('breakdown_operations: the body must agree with the column', () => {
     ));
   });
 
+  /*
+   * ── 0056: A STORY-DAY CORRECTION IS AUTHORED AND KEYED ──
+   *
+   * `created_by` is nullable on this table and legitimately so — a `merge`
+   * written by a backfill has no user. A story-day operation is different: it
+   * exists only because a person overruled the derivation, so a row with no
+   * author would be a judgement nobody made.
+   *
+   * Every case below inserts the row the constraint exists to refuse and
+   * requires the refusal back BY NAME. Asserting the constraint exists passes
+   * against one that never fires, which is the lesson three CHECK holes taught.
+   */
+  const storyDay = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      kind: 'story_day_start',
+      body: { kind: 'story_day_start', sceneKey: 'p:abc123def456' },
+      created_by: userId,
+      ...over,
+    };
+    return sql`
+      insert into breakdown_operations
+        (org_id, project_id, script_id, seq, kind, body, created_by)
+      values (${ORG}, ${projectId}, ${scriptId},
+              ${Math.floor(Math.random() * 1e6) + 1},
+              ${row.kind as string}, ${sql.json(row.body as never)},
+              ${row.created_by as string | null}::uuid)`;
+  };
+
+  it('accepts an authored story-day start on a derived key', async () => {
+    await expect(storyDay()()).resolves.toBeDefined();
+  });
+
+  it('accepts the continue kind too — a user must be able to say BOTH', async () => {
+    await expect(storyDay({
+      kind: 'story_day_continue',
+      body: { kind: 'story_day_continue', sceneKey: 'm:9f8e7d6c' },
+    })()).resolves.toBeDefined();
+  });
+
+  it('REFUSES a story-day operation with no author', async () => {
+    await expectCheckViolation(
+      'breakdown_operations_story_day_is_authored_and_keyed',
+      storyDay({ created_by: null }),
+    );
+  });
+
+  it('REFUSES a story-day operation carrying no scene key at all', async () => {
+    // `body ->> 'sceneKey'` is NULL here, and NULL ~ '...' is UNKNOWN, which
+    // SATISFIES a CHECK. This is the 0039 hole; the IS NOT NULL arm is what
+    // stops it, and this is the test that proves the arm fires.
+    await expectCheckViolation(
+      'breakdown_operations_story_day_is_authored_and_keyed',
+      storyDay({ body: { kind: 'story_day_start' } }),
+    );
+  });
+
+  it('REFUSES a row uuid as the scene key — a re-parse orphans it', async () => {
+    await expectCheckViolation(
+      'breakdown_operations_story_day_is_authored_and_keyed',
+      storyDay({
+        body: { kind: 'story_day_start', sceneKey: '2c97742c-9f71-48d9-a0da-279cb7bebde8' },
+      }),
+    );
+  });
+
+  it('REFUSES a scene key with no derived prefix', async () => {
+    await expectCheckViolation(
+      'breakdown_operations_story_day_is_authored_and_keyed',
+      storyDay({ body: { kind: 'story_day_start', sceneKey: 'scene-12' } }),
+    );
+  });
+
+  it('leaves every OTHER kind free to have no author, as they always were', async () => {
+    // The permitted case is its own arm rather than something the others fall
+    // through to. A backfilled merge still has no user and must still insert.
+    await expect(insert('merge', { kind: 'merge', targets: [] })()).resolves.toBeDefined();
+  });
+
   it('rejects seq 0 — the log is 1-based and dense', async () => {
     await expectCheckViolation('breakdown_operations_seq_positive', () => sql`
       insert into breakdown_operations (org_id, project_id, script_id, seq, kind, body)
@@ -2117,6 +2195,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'breakdown_operations_body_kind_agrees',
       'breakdown_operations_kind_valid',
       'breakdown_operations_seq_positive',
+      /*
+       * 0056, audited. `..._story_day_is_authored_and_keyed` reads THREE
+       * nullable-capable expressions, and the NULL case of each is decided
+       * before any comparison:
+       *
+       *   `kind` is NOT NULL, so the permitted arm — a kind this does not
+       *     govern — is TRUE or FALSE and never UNKNOWN. It is written FIRST so
+       *     the other arms are never reached for those rows.
+       *   `created_by` IS NULLABLE and legitimately so; the arm tests
+       *     `IS NOT NULL` rather than comparing it.
+       *   `body ->> 'sceneKey'` returns NULL when the key is absent, and
+       *     `NULL ~ '...'` is UNKNOWN, which SATISFIES a CHECK. This is the
+       *     0039 hole verbatim, so `IS NOT NULL` is tested before the regex.
+       *
+       * Six tests above watch it: two accepts, four refusals — no author, no
+       * key, a row uuid, and an undecorated key.
+       */
+      'breakdown_operations_story_day_is_authored_and_keyed',
       'character_aliases_source_valid',
       'memberships_role_valid',
       'orgs_org_id_is_self',

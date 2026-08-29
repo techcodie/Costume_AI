@@ -279,6 +279,72 @@ first one has described the easy half.
 Everything above says what happens when the rule finds boundaries. This says
 what a designer sees when it finds none.
 
+### The three regimes — script A and script B are not the same empty
+
+An earlier draft of this section read as two states, signal and no-signal. It is
+three, and conflating the middle one with either neighbour is how an axis comes
+to look broken.
+
+| regime | measured | what the derivation knows | what it shows |
+|---|---|---|---|
+| **1 · signal, decided** | script A: 6 boundaries from 12 flips | the page settles this transition | a day boundary, with the transition that produced it |
+| **2 · signal, undecidable** | script A: **17** `NIGHT -> NIGHT` | the page speaks and does not settle it | the day continues, **marked unexamined** |
+| **3 · no signal at all** | script B: **94 of 112 headings carry no time** | the page never speaks | **no story days**, and a stated reason |
+
+Regime 2 and regime 3 both produce "no boundary here", and they are completely
+different facts. In regime 2 the parser read a time on both headings and the
+times could not decide the question. In regime 3 there was nothing to read.
+**A designer told only "no boundary" cannot act; told which regime, they can** —
+regime 2 is a question for them to answer, regime 3 is a property of the
+document that no amount of judgement will change.
+
+### Where the empty state lives, given there is no day chip to hang it on
+
+This is the hole (a) and (c) left between them: (a) says regime 3 emits no story
+days, (c) says the heading fraction appears wherever a story day appears, and
+together they render **nothing at all**.
+
+**The notice belongs on the scene view's story-day column header — the surface
+that exists whether or not any day does.** A column that is present and empty
+with a header explaining why is a different object from a column that is absent,
+and it is the only place guaranteed to render in all three regimes.
+
+Concretely, the header reads one of:
+
+```
+STORY DAY   7 candidates · 83 of 84 headings carried a time        regime 1/2
+STORY DAY   not derivable · 18 of 112 headings carried a time      regime 3
+```
+
+The second is not an error state and must not be styled as one. It is a true
+statement about the document, and the sentence beneath it says so plainly:
+*this script does not put times on its headings, so no story day can be derived
+from it. Nothing is wrong.*
+
+The **continuity report** of §5 carries the same line in the same words, because
+it is the other surface where a reader would otherwise conclude the check ran
+and found nothing. It says instead that the check **did not run**, and why.
+
+### Telling "renders nothing" apart from "is broken", without reading the code
+
+An axis that renders nothing and explains nothing is indistinguishable from one
+that is broken, and a designer has no way into the source to find out. Three
+things make the difference visible on the screen itself:
+
+1. **The empty state names its own cause and cites a number.** `not derivable ·
+   18 of 112 headings carried a time` could not be produced by a broken
+   derivation — a crash renders no number, and a derivation that silently
+   returned nothing has no fraction to print. **The presence of the denominator
+   is the evidence that the code ran.**
+2. **Regime 3 is a stated outcome, not an absence.** The column renders, the
+   header renders, the sentence renders. Nothing about the screen is missing;
+   one specific thing is reported as underivable.
+3. **A failed read never renders as a finding** — the rule the rest of this
+   product already follows. If the derivation itself errors, the surface says
+   *the story-day derivation failed to run*, which is a third message distinct
+   from both "7 candidates" and "not derivable". Three outcomes, three
+   sentences, none of them silence.
+
 ### a) Zero boundaries emits NO story days, not one
 
 The two candidate behaviours are not symmetrical.
@@ -322,7 +388,15 @@ performed.
 
 `specified` versus `chosen` does not have a slot for this, and forcing it into
 one would be wrong in both directions. Three states, and only the third is a
-decision:
+decision.
+
+**Scope settled from the data, in `docs/specified-vs-chosen.md` §12: `assumed`
+is story-day-specific and does not become a shared enum.** Every other third
+state in this repo answers *who produced a value* — `scene_characters.source`
+is 304 of 304 `parser`, `garment_choices.chosen_source` is 133 `proposed`
+against 4 `user_edited`, `mood_declined` is a model's refusal. `assumed`
+answers the opposite question: nothing produced it. Nothing in the existing
+`specified`/`chosen` surfaces gains a third branch, enumerated there.
 
 | state | what it is | who is responsible |
 |---|---|---|
@@ -395,7 +469,30 @@ future surface cannot reintroduce it by computing the ratio itself.
 
 ## 9 · Migration
 
-**None.** Confirmed:
+**One, and it stores nothing derived.** The earlier draft of this section said
+*none*, on the reasoning below — which still holds for everything it covered.
+What it missed is that `breakdown_operations.kind` is a fixed CHECK over ten
+values, so two new operation kinds cannot be written without widening it.
+**Migration 0056** does exactly that and no more.
+
+- `breakdown_operations_kind_valid` gains `story_day_start` and
+  `story_day_continue`. Additive: the ten existing kinds are unchanged.
+- `breakdown_operations_story_day_is_authored_and_keyed` is new. A story-day
+  operation must name its author — `created_by` is nullable on this table and
+  legitimately so for a backfilled `merge`, but a correction that exists only
+  because a person overruled the derivation cannot have no person — and must
+  address its scene by a derived key.
+- Nothing is dropped, deleted or backfilled. No new table, no new column.
+
+The NULL case is decided first in every arm, because a CHECK is satisfied by
+UNKNOWN as well as TRUE. `body ->> 'sceneKey'` returns NULL when the key is
+absent and `NULL ~ '...'` is UNKNOWN — the 0039 hole verbatim — so
+`IS NOT NULL` is tested before the pattern, and the permitted case (a kind this
+does not govern) is its own leading arm rather than something the others fall
+through to. Six tests in `packages/db/test/constraints.test.ts` watch it: two
+accepts and four refusals, each naming the constraint that refused.
+
+**And the original reasoning, which is unchanged:**
 
 - Story day is **derived** from `scenes.time_of_day`, which exists and is
   populated.
