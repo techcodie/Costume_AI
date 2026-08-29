@@ -267,7 +267,133 @@ is today, so the screen never presents a person's judgement as the parser's.
 
 ---
 
-## 8 · Migration
+## 8 · The no-signal case
+
+Script B is not an edge case. **A spec script with sparse times is the ordinary
+input** — most of what this product will be handed has no scene numbers and no
+disciplined headings, and §2 measured exactly that: **18 of 112 headings carry a
+time at all, and only 6 resolve.** Against script A's **83 of 84**, the two
+documents are not the same kind of input, and a design that only describes the
+first one has described the easy half.
+
+Everything above says what happens when the rule finds boundaries. This says
+what a designer sees when it finds none.
+
+### a) Zero boundaries emits NO story days, not one
+
+The two candidate behaviours are not symmetrical.
+
+**One story day covering every scene is a confident falsehood.** It asserts that
+all 112 scenes happen on the same day — a claim the page never makes, and one
+with teeth: §5's continuity check would then read every legitimate costume
+change in the film as a same-day contradiction and report a wall of findings,
+each of them wrong, all of them derived from a day boundary nobody observed. The
+one thing this product must never do is present a derivation as a fact and then
+reason confidently from it.
+
+**No story days at all is a true but partial answer.** Nothing is known about
+day boundaries in this document, which is exactly the case, and the surfaces
+that depend on story day simply have nothing to show.
+
+The repo's own rule decides it:
+
+> THROW WHEN CONTINUING PRODUCES A CONFIDENT FALSEHOOD. COUNT WHEN CONTINUING
+> PRODUCES A TRUE BUT PARTIAL ANSWER.
+
+So: **count.** Not a throw — a screenplay without times on its headings is a
+legitimate document and refusing to break it down would take a working product
+away over an optional axis. The derivation emits zero story days and **a count
+of what it examined and what it could not decide**, and that count goes on the
+interface rather than into a log, because the caller is what decides whether the
+answer meant anything.
+
+**`no story days` and `one story day` must be distinguishable everywhere.** They
+are different facts — "the script never said" against "the parser read the
+script and found one day" — and collapsing them is the same defect as rendering
+a failed read as an empty result. On script B the honest output is the first;
+on a genuine single-day short film it would be the second.
+
+**When there are no story days, §5 does not run.** A continuity check over an
+absent axis produces either nothing or nonsense, and the screen says the check
+did not run and why, rather than showing a clean report that was never
+performed.
+
+### b) An observed boundary and an assumed continuation are different objects
+
+`specified` versus `chosen` does not have a slot for this, and forcing it into
+one would be wrong in both directions. Three states, and only the third is a
+decision:
+
+| state | what it is | who is responsible |
+|---|---|---|
+| **observed** | a night flip or a stated jump is on the page | the evidence is the writer's; the *inference* that it starts a day is ours |
+| **assumed** | the day continues because nothing contradicted it | nobody — this is an absence of evidence |
+| **asserted** | a person said so (§7) | the user |
+
+`assumed` is the one that matters here, and it is **not** `chosen`: nobody chose
+it. It is the default that fills the gap between observations, and on script A
+it covers the **17 `NIGHT -> NIGHT` transitions** the rule cannot decide — nearly
+three times the **6** it can.
+
+**The UI distinguishes them explicitly.** A scene inside an assumed continuation
+carries a visible unexamined mark; a boundary the derivation observed carries
+the transition that produced it (`NIGHT -> DAY`), so a reader can check the claim
+against the heading. An assumed continuation shows what it is: *no evidence
+either way — the page does not say whether a night passed here.*
+
+**An assumed continuation is never rendered or exported as though the script
+stated it.** Not on screen, not in a print view, not in any export. The
+distinction has to survive leaving the product, because the moment "day 3"
+appears on a page with no provenance beside it, a costume department will plan
+against it. This is the same rule that keeps a chosen `oxblood` from reading as
+the writer's word, and it is load-bearing for the same reason.
+
+### c) The number that says whether to trust the proposal
+
+**How many of this script's headings carried a time at all**, printed as a
+fraction of the scene count, beside the story-day count wherever it appears:
+
+| | headings with a time | resolved | proposable boundaries |
+|---|---|---|---|
+| script A | 83 of 84 | 83 | 6 |
+| script B | **18 of 112** | 6 | ~0 |
+
+That fraction, and not the story-day count, is what separates *"the parser read
+the script and found one day"* from *"the script never said."* A designer
+looking at `1 story day` learns nothing; a designer looking at `1 story day ·
+18 of 112 headings carried a time` knows immediately not to trust it, and knows
+why.
+
+It appears **wherever a story day is shown** — the scene view, the continuity
+report, and any export — for the reason §2 exists at all: a derivation covering
+a minority of the question has to say so at the point of use, not in a
+document.
+
+### d) A rate is never printed without its denominator
+
+Any acceptance or agreement figure this feature produces — how many proposed
+boundaries a user kept, how often the derivation agreed with a correction —
+**is printed with its denominator, always**:
+
+```
+4 of 6 candidates accepted          not  67%
+0 of 0 candidates      n/a (0 candidates)     not  100%, and not 0%
+```
+
+**Zero boundaries accepted out of zero proposed is not 100%.** It is not a rate
+at all, and rendering it as one would make script B — the document where the
+derivation knows the least — display the most reassuring possible number. A
+percentage over an empty denominator is the purest form of the failure this
+whole section is about: a confident figure standing where there is no
+information.
+
+The constraint is on the figure, not the caller: **the formatter refuses a
+percentage when the denominator is zero and emits `n/a (0 candidates)`**, so a
+future surface cannot reintroduce it by computing the ratio itself.
+
+---
+
+## 9 · Migration
 
 **None.** Confirmed:
 
@@ -284,7 +410,7 @@ The only schema-adjacent change is the operation `kind` vocabulary, and
 
 ---
 
-## 9 · What is asserted when this is built
+## 10 · What is asserted when this is built
 
 - **The derivation never proposes a boundary the page does not support.** The
   `NIGHT -> NIGHT` transitions are counted and reported as unexamined, not
@@ -303,7 +429,7 @@ The only schema-adjacent change is the operation `kind` vocabulary, and
 
 ---
 
-## 10 · What this does not include
+## 11 · What this does not include
 
 - **Assigning story days to a shooting schedule.** That is scheduling, not
   breakdown.
