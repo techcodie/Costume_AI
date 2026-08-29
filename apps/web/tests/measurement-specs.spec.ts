@@ -1824,10 +1824,153 @@ test.describe('the printable production sheet', () => {
       page.getByTestId('generate-printable').click(),
     ]);
     await printPage.waitForLoadState();
+    // The document's own <title> — a sensible default filename for the
+    // browser's "Save as PDF", never a claim of controlling it exactly.
+    await expect(printPage).toHaveTitle('CostumeAI_Printable-Jacket_SizeChart');
     await expect(printPage.locator('.print-sheet__org')).toHaveText('Print House Studios');
     await expect(printPage.locator('.print-sheet__title')).toHaveText('Printable Jacket');
     await expect(printPage.getByTestId('print-scene')).toContainText('WAR ROOM');
     await expect(printPage.getByTestId('print-table')).toContainText('Chest');
+    await expect(printPage.getByTestId('print-table')).toContainText('100');
+    await expect(printPage.getByTestId('print-now')).toBeVisible();
+  });
+
+  test('Generic: size columns, both point pairs, tolerance, notes and section all appear — and grading, a rename, and a new base value all reach a freshly opened preview', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('print-generic-full');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    await measureOnCanvas(page); // A-B, base 100cm
+    await nameMeasurement(page, 'AB', 'Chest');
+    await page.getByTestId('grade-AB').fill('4');
+    await page.waitForResponse(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH',
+    );
+    await page.getByTestId('tolerance-AB').fill('1');
+    await page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+    await page.getByTestId('notes-AB').fill('Check across shoulder blades');
+    await page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+
+    await measureSegment(page, 'front', 10, 12); // second line -> C-D
+    await nameMeasurement(page, 'CD', 'Waist');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-upper').click(),
+    ]);
+
+    const openPrint = () => Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]).then(([p]) => p.waitForLoadState().then(() => p));
+
+    let printPage = await openPrint();
+    const table = printPage.getByTestId('print-table');
+    await expect(table.locator('thead th')).toHaveText(
+      ['Point of Measure', 'Points', 'XS', 'S', 'M', 'L', 'XL', 'Tolerance', 'Notes'],
+    );
+    await expect(table).toContainText('A–B'); // en dash, same pairing style the editor's own table uses
+    await expect(table).toContainText('C–D');
+    await expect(table).toContainText('Chest');
+    await expect(table).toContainText('Waist');
+    await expect(table).toContainText('±1cm'); // tolerance carries its own unit, not just the footer's
+    await expect(table).toContainText('Check across shoulder blades');
+    await expect(printPage.getByTestId('print-section')).toHaveText('Upper Body');
+    // Grading reached the sheet: XS and XL differ, not just M.
+    const chestRow = table.locator('tr', { hasText: 'Chest' });
+    await expect(chestRow).toContainText('92');
+    await expect(chestRow).toContainText('108');
+    await printPage.close();
+
+    // A rename and a new base value, made AFTER that preview was opened, must
+    // reach a FRESH preview — the sheet always reads the current saved spec,
+    // never a stale snapshot from when it first opened.
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('base-AB').fill('150'),
+    ]);
+    await page.getByTestId('base-AB').blur();
+    await expect(page.getByTestId('cell-AB-M')).toHaveValue('150');
+
+    printPage = await openPrint();
+    const renamedRow = printPage.getByTestId('print-table').locator('tr', { hasText: 'Chest Width' });
+    await expect(renamedRow).toContainText('150');
+  });
+
+  test('Character: no size columns, the character\'s own value, points, tolerance and Bottom all appear — and an edited value reaches a fresh preview', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('print-character-full');
+    await useSession(context, org);
+    const { characterId } = await seedSceneAndCharacter(org);
+    await createSpecification(page, 'Hero Costume');
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await measureOnCanvas(page); // A-B, 100cm
+    await nameMeasurement(page, 'AB', 'Chest');
+    await page.getByTestId('tolerance-AB').fill('0.5');
+    await page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-bottom').click(),
+    ]);
+
+    const [printPage] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]);
+    await printPage.waitForLoadState();
+    await expect(printPage).toHaveTitle('CostumeAI_Hero-Costume_Hero');
+    await expect(printPage.getByTestId('print-character')).toHaveText('Hero');
+    const table = printPage.getByTestId('print-table');
+    // Exactly these five columns — no size grid, proven precisely rather
+    // than by a fragile substring check against the header text.
+    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Value (cm)', 'Tolerance', 'Notes']);
+    await expect(table).toContainText('A–B');
+    await expect(table).toContainText('Chest');
+    await expect(table).toContainText('100');
+    await expect(table).toContainText('±0.5cm');
+    await expect(printPage.getByTestId('print-section')).toHaveText('Bottom');
+    await printPage.close();
+
+    // Editing the character's actual value must reach a fresh preview.
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('value-AB').fill('112'),
+    ]);
+    await page.getByTestId('value-AB').blur();
+
+    const [printPage2] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]);
+    await printPage2.waitForLoadState();
+    await expect(printPage2.getByTestId('print-table')).toContainText('112');
+    await expect(printPage2.getByTestId('print-table')).not.toContainText('100');
+  });
+
+  test('missing optional metadata (no scene, no character, no location) does not break the preview — it just omits those rows', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('print-no-metadata');
+    await useSession(context, org);
+    await createSpecification(page, 'Standalone Spec');
+    await measureOnCanvas(page);
+
+    const [printPage] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]);
+    await printPage.waitForLoadState();
+    await expect(printPage.getByTestId('print-scene')).toHaveCount(0);
+    await expect(printPage.getByTestId('print-character')).toHaveCount(0);
+    await expect(printPage.getByTestId('print-location')).toHaveCount(0);
+    await expect(printPage.getByTestId('print-section')).toHaveCount(0);
+    // The document is still complete and readable without them.
+    await expect(printPage.locator('.print-sheet__title')).toHaveText('Standalone Spec');
+    await expect(printPage.getByTestId('print-status')).toHaveText('Draft');
     await expect(printPage.getByTestId('print-table')).toContainText('100');
     await expect(printPage.getByTestId('print-now')).toBeVisible();
   });

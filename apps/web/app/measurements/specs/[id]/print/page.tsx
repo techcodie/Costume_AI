@@ -1,3 +1,5 @@
+import { cache } from 'react';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../lib/proxy';
@@ -17,17 +19,71 @@ export const dynamic = 'force-dynamic';
  * cuts the other way just as hard when the zero-dependency path already
  * does the job.
  */
-export default async function PrintableSpecPage(
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  const session = await readSession();
-  if (session === null) return <main className="print-sheet"><p>Not signed in.</p></main>;
 
+/** Same sanitiser the editor's own "Export JSON"/"Export CSV" filenames
+ * already use (`spec.name.replace(/[^a-z0-9]+/gi, '-')`) — reused here
+ * rather than inventing a second convention for turning a spec name into
+ * something safe in a filename. */
+function safeFileSegment(text: string): string {
+  return text.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '');
+}
+
+/**
+ * `CostumeAI_<Specification>_<Character>` or `..._SizeChart` for a generic
+ * chart — this becomes the page's `<title>`, not a literal downloaded
+ * filename: a browser's "Save as PDF" reliably seeds its filename FIELD from
+ * `document.title` (Chrome, Edge, Firefox), but nothing in a print dialog
+ * lets a page force the actual saved name, so this is a sensible DEFAULT,
+ * not a promise of exact control — see this file's other doc comment on why
+ * no PDF library was added to try to claim that control artificially.
+ */
+function buildDocumentTitle(
+  spec: Pick<MeasurementSpecificationDetail, 'name' | 'characterId' | 'characterName' | 'sizeLabels'>,
+): string {
+  const characterTable = spec.characterId !== null && spec.sizeLabels.length === 1;
+  const suffix = characterTable ? safeFileSegment(spec.characterName ?? 'Character') : 'SizeChart';
+  return `CostumeAI_${safeFileSegment(spec.name)}_${suffix}`;
+}
+
+/** One consistent shape regardless of whether a session exists — every
+ * field is independently nullable rather than the shape itself varying, so
+ * each caller below narrows only the ONE field it actually needs instead of
+ * relying on cross-field narrowing through a destructured union. Wrapped in
+ * `cache()` so `generateMetadata` and the page component share ONE fetch per
+ * request instead of two — `apiFetch` itself always sends `cache: 'no-store'`
+ * (this data must never read stale), so without this the title and the body
+ * would otherwise hit the API separately. */
+const loadPrintData = cache(async (id: string): Promise<{
+  session: Awaited<ReturnType<typeof readSession>>;
+  detailResult: Awaited<ReturnType<typeof apiFetch<MeasurementSpecificationDetail>>> | null;
+  orgResult: Awaited<ReturnType<typeof apiFetch<{ name: string }>>> | null;
+}> => {
+  const session = await readSession();
+  if (session === null) return { session: null, detailResult: null, orgResult: null };
   const [detailResult, orgResult] = await Promise.all([
     apiFetch<MeasurementSpecificationDetail>(session, `/v1/measurement-specifications/${id}`),
     apiFetch<{ name: string }>(session, '/v1/orgs/current'),
   ]);
+  return { session, detailResult, orgResult };
+});
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ id: string }> },
+): Promise<Metadata> {
+  const { id } = await params;
+  const { detailResult } = await loadPrintData(id);
+  if (detailResult === null || !detailResult.ok) return { title: 'Costume AI — Production Sheet' };
+  return { title: buildDocumentTitle(detailResult.body) };
+}
+
+export default async function PrintableSpecPage(
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const { session, detailResult, orgResult } = await loadPrintData(id);
+  if (session === null || detailResult === null || orgResult === null) {
+    return <main className="print-sheet"><p>Not signed in.</p></main>;
+  }
   if (detailResult.status === 404) notFound();
   if (!detailResult.ok) return <main className="print-sheet"><p>Could not load this specification.</p></main>;
 
@@ -71,7 +127,7 @@ export default async function PrintableSpecPage(
           {spec.section !== null ? (
             <>
               <dt>Section</dt>
-              <dd>{spec.section === 'upper' ? 'Upper Body' : 'Bottom'}</dd>
+              <dd data-testid="print-section">{spec.section === 'upper' ? 'Upper Body' : 'Bottom'}</dd>
             </>
           ) : null}
           <dt>Status</dt>
@@ -104,7 +160,9 @@ export default async function PrintableSpecPage(
           ) : spec.poms.map((pom) => (
             <tr key={pom.id}>
               <td>{pom.pomName ?? '—'}</td>
-              <td>{pom.startLabel !== null ? `${pom.startLabel}→${pom.endLabel}` : '—'}</td>
+              {/* Same en-dash pairing the editor's own table uses for "A–B" — the
+                  production sheet and the editor must read as the same points. */}
+              <td>{pom.startLabel !== null ? `${pom.startLabel}–${pom.endLabel}` : '—'}</td>
               {characterTable ? (
                 <td>{toDisplay(pom.values[spec.baseSizeLabel]?.valueCm ?? pom.baseValueCm, unit, 'length')}</td>
               ) : (
@@ -112,7 +170,7 @@ export default async function PrintableSpecPage(
                   <td key={label}>{toDisplay(pom.values[label]?.valueCm ?? null, unit, 'length')}</td>
                 ))
               )}
-              <td>{pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}`}</td>
+              <td>{pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}</td>
               <td>{pom.notes ?? ''}</td>
             </tr>
           ))}
