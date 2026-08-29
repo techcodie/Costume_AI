@@ -75,7 +75,7 @@ export default async function PrintableSpecPage(
             </>
           ) : null}
           <dt>Status</dt>
-          <dd data-testid="print-status">{spec.status === 'final' ? 'FINAL' : 'Draft'}</dd>
+          <dd data-testid="print-status">{spec.status === 'final' ? 'FINALIZED' : 'Draft'}</dd>
           <dt>Date</dt>
           <dd>{new Date().toLocaleDateString()}</dd>
         </dl>

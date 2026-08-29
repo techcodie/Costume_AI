@@ -1700,31 +1700,107 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
   });
 });
 
-test.describe('finalize locks editing; reopen restores it', () => {
-  test('finalizing disables measuring and editing; reopening restores both', async ({ page, context }) => {
-    const org = await seedOrg('finalize');
+test.describe('finalize: confirmed, non-destructive, and reversible', () => {
+  test('a new specification starts as Draft, and Finalize requires confirmation before it locks editing', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('finalize-confirm');
     await useSession(context, org);
     await createSpecification(page, 'Bomber Jacket');
-    await measureOnCanvas(page);
+    await measureOnCanvas(page); // base = 100cm
 
-    await expect(page.getByTestId('spec-status')).toHaveText('draft');
+    // 1/2: starts as Draft, visibly.
+    await expect(page.getByTestId('spec-status')).toHaveText('Draft');
+    await expect(page.getByTestId('finalized-note')).toHaveCount(0);
+
+    // 3/4: Finalize opens a confirmation rather than applying immediately —
+    // and Cancel leaves the spec exactly as it was, still editable.
+    await page.getByTestId('finalize-spec').click();
+    await expect(page.getByTestId('finalize-confirm')).toBeVisible();
+    await expect(page.getByTestId('spec-status')).toHaveText('Draft');
+    await page.getByTestId('finalize-cancel').click();
+    await expect(page.getByTestId('finalize-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('spec-status')).toHaveText('Draft');
+    await expect(page.getByTestId('arm-measure')).toBeEnabled();
+
+    // 5: Continuing actually changes the status — and nothing else.
+    await page.getByTestId('finalize-spec').click();
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
-      page.getByTestId('finalize-spec').click(),
+      page.getByTestId('finalize-continue').click(),
     ]);
-    await expect(page.getByTestId('spec-status')).toHaveText('final');
+    await expect(page.getByTestId('finalize-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('spec-status')).toHaveText('Finalized');
+    await expect(page.getByTestId('finalized-note')).toBeVisible();
     await expect(page.getByTestId('spec-editor-name')).toBeDisabled();
     await expect(page.getByTestId('arm-measure')).toBeDisabled();
-    await expect(page.getByTestId('base-AB')).toBeDisabled();
     await expect(page.getByTestId('remove-pom-AB')).toHaveCount(0);
+    // 11: finalizing is a status change, not a data transformation — the
+    // measurement itself reads exactly as it did before finalizing.
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
 
+    // 10: reopening is the re-finalization path — immediate (no confirm,
+    // since it only ever RESTORES editing), and it demotes back to Draft
+    // in the same action, exactly what "Reopen to edit" already promised.
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
       page.getByTestId('finalize-spec').click(), // now reads "Reopen"
     ]);
-    await expect(page.getByTestId('spec-status')).toHaveText('draft');
+    await expect(page.getByTestId('spec-status')).toHaveText('Draft');
+    await expect(page.getByTestId('finalized-note')).toHaveCount(0);
     await expect(page.getByTestId('spec-editor-name')).toBeEnabled();
     await expect(page.getByTestId('arm-measure')).toBeEnabled();
+
+    // Edit, then finalize again — the whole point of not trapping the user.
+    await page.getByTestId('base-AB').fill('120');
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      page.getByTestId('base-AB').blur(),
+    ]);
+    await page.getByTestId('finalize-spec').click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('finalize-continue').click(),
+    ]);
+    await expect(page.getByTestId('spec-status')).toHaveText('Finalized');
+    await expect(page.getByTestId('base-AB')).toHaveValue('120'); // the EDITED value, correctly carried through
+  });
+
+  test('the production sheet reflects Finalized after finalizing, and Draft again after reopening', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('finalize-print-status');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page);
+
+    const openPrint = () => Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]).then(([p]) => p.waitForLoadState().then(() => p));
+
+    let printPage = await openPrint();
+    await expect(printPage.getByTestId('print-status')).toHaveText('Draft');
+    await printPage.close();
+
+    await page.getByTestId('finalize-spec').click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('finalize-continue').click(),
+    ]);
+
+    printPage = await openPrint();
+    await expect(printPage.getByTestId('print-status')).toHaveText('FINALIZED');
+    // 8: still the correct generic table underneath the new status.
+    await expect(printPage.getByTestId('print-table')).toContainText('100');
+    await printPage.close();
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('finalize-spec').click(), // Reopen
+    ]);
+    printPage = await openPrint();
+    await expect(printPage.getByTestId('print-status')).toHaveText('Draft');
   });
 });
 

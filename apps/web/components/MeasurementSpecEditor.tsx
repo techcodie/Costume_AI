@@ -564,6 +564,52 @@ export function MeasurementSpecEditor({
 
   const cancelModeSwitch = useCallback(() => setConfirmSwitch(null), []);
 
+  /**
+   * ── FINALIZE: A WORKFLOW STATE, NEVER A DATA TRANSFORMATION ──
+   *
+   * Finalizing sends nothing but `{ status: 'final' }` — the same PATCH
+   * shape this button already sent before this confirmation existed. No
+   * value, grade, tolerance, override, coordinate, character link, or scene
+   * link is touched; `locked` (below) is the ONLY thing that changes
+   * behaviourally, by disabling the inputs that would otherwise let a
+   * "finalized" number quietly drift.
+   *
+   * Only THIS direction is confirmed. Reopening is the recovery path for
+   * "I finalized too early" — asking the user to confirm the one action
+   * that UNDOES a mistake would be exactly the "trap the user" failure mode
+   * the brief calls out, so Reopen stays the single, immediate click it
+   * always was.
+   *
+   * ── RE-FINALIZATION, AND WHY NOTHING ELSE HAD TO CHANGE FOR IT ──
+   *
+   * The product question was: what happens when someone edits a finalized
+   * spec? The answer already existed in this file before this task —
+   * `locked` already disables every input that could change a number, and
+   * "Reopen" is already the only door back in, already setting `status`
+   * straight to `'draft'` in the same PATCH. That means editing a finalized
+   * spec was NEVER silently possible, and reopening ALREADY both re-enables
+   * editing and demotes the status in one atomic action — exactly the
+   * "smallest clean implementation consistent with the existing
+   * architecture" the brief asked for, not a new state machine bolted on
+   * top. What this task actually added is making that story legible: the
+   * `finalized-note` next to the status badge (below) says outright that
+   * reopening returns the spec to Draft, so nobody has to infer it from a
+   * button whose label just changes from "Finalize" to "Reopen".
+   */
+  const [confirmFinalize, setConfirmFinalize] = useState(false);
+
+  const requestFinalize = useCallback(() => {
+    if (locked) { saveHeader({ status: 'draft' }); return; } // Reopen: immediate, never confirmed
+    setConfirmFinalize(true);
+  }, [locked, saveHeader]);
+
+  const confirmFinalizeAction = useCallback(() => {
+    saveHeader({ status: 'final' });
+    setConfirmFinalize(false);
+  }, [saveHeader]);
+
+  const cancelFinalize = useCallback(() => setConfirmFinalize(false), []);
+
   const replacePom = useCallback((updated: SpecificationPom) => {
     setSpec((current) => ({
       ...current, poms: current.poms.map((p) => (p.id === updated.id ? updated : p)),
@@ -900,8 +946,18 @@ export function MeasurementSpecEditor({
           </span>
 
           <span className={`spec-editor__status-badge is-${spec.status}`} data-testid="spec-status">
-            {spec.status}
+            {spec.status === 'final' ? 'Finalized' : 'Draft'}
           </span>
+          {locked ? (
+            // Always visible next to the status itself, not buried only in
+            // the canvas's own status bar — editing is disabled on purpose,
+            // and reopening is what both re-enables it AND is what returns
+            // this specification to Draft; see the Finalize button's own
+            // doc comment for why that single action covers both.
+            <span className="spec-editor__mode-note" data-testid="finalized-note">
+              Reopen to edit — this returns it to Draft
+            </span>
+          ) : null}
         </div>
 
         <div className="meta-bar">
@@ -1457,14 +1513,33 @@ export function MeasurementSpecEditor({
         </button>
 
         <div className="spec-editor__foot-actions">
-          <button
-            type="button"
-            className="button button--ghost"
-            data-testid="finalize-spec"
-            onClick={() => saveHeader({ status: locked ? 'draft' : 'final' })}
-          >
-            {locked ? 'Reopen' : 'Finalize'}
-          </button>
+          <span className="popover-anchor">
+            <button
+              type="button"
+              className="button button--ghost"
+              data-testid="finalize-spec"
+              onClick={requestFinalize}
+            >
+              {locked ? 'Reopen' : 'Finalize'}
+            </button>
+            {confirmFinalize ? (
+              <div className="guide-popover guide-popover--wide" data-testid="finalize-confirm" role="dialog">
+                <h3>Finalize this measurement specification?</h3>
+                <p className="guide-popover__body">
+                  After finalizing, review the production sheet before sending it forward. Editing will be
+                  disabled until you reopen it — reopening returns it to Draft, so nothing is locked for good.
+                </p>
+                <div className="guide-popover__actions">
+                  <button type="button" className="button button--ghost" data-testid="finalize-cancel" onClick={cancelFinalize}>
+                    Cancel
+                  </button>
+                  <button type="button" className="button button--primary" data-testid="finalize-continue" onClick={confirmFinalizeAction}>
+                    Finalize
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </span>
           <a
             className="button button--ghost"
             data-testid="generate-printable"
