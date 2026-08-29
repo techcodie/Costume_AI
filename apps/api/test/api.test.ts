@@ -21,6 +21,7 @@ import { NO_ORG_CONTEXT, ORG_SETTING } from '../src/org-context.js';
 import { decodeCursor, encodeCursor } from '../src/routes/projects.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 /**
  * These tests never touch storage — they are about auth and the org context —
@@ -29,13 +30,7 @@ import type { StorageConfig } from '../src/storage.js';
  * production passes, and an accidental call fails loudly against a port that
  * may not be listening rather than silently succeeding against a fake.
  */
-const STORAGE: StorageConfig = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  region: 'us-east-1',
-  bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-};
+const STORAGE = TEST_STORAGE;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 

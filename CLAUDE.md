@@ -313,6 +313,53 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   span had fewer scenes" are different facts, and only one of them is the model
   being terse.
 
+- **TWO PEOPLE PUSH HERE NOW. FETCH, DON'T REMEMBER — AND MERGE `origin/main` BEFORE EVERY PUSH.**
+
+  Three rules, one cause: `main` is no longer where you left it, and a red run
+  is no longer necessarily yours.
+
+  **1 · Never assume `main` is where you left it.** Between one push and the
+  next it moved twice, by a different author, directly to `main`. Any sentence
+  beginning "main is at" that was not preceded by `git fetch` in the same turn
+  is a memory, not an observation.
+
+  **2 · Merge `origin/main` before every push.** A branch that is not a
+  descendant of what would land has not been tested against what would land —
+  its green is a green for a tree nobody will ever ship. This is cheap and it
+  is not optional:
+
+  ```
+  git fetch origin && git merge origin/main
+  ```
+
+  It is also the only thing that surfaces a **shared-counter conflict** while
+  it is still cheap. `scripts/no-skips.mts` holds one expected test count per
+  package and BOTH contributors edit it: one branch took `apps/api` to 414
+  while `main` went to 501, and the arithmetically correct merged value is 507
+  — a number neither side wrote. Git will merge those two edits without a
+  conflict if they land in different lines. The count is a shared surface;
+  after any merge, re-run `pnpm test:no-skips` and take the number from the
+  runner rather than from either branch.
+
+  **3 · Attribute before acting. Every red run gets a SHA AND AN AUTHOR before
+  anybody touches it.** "The latest failure" is meaningless with two people
+  pushing — it is a row in a list ordered by time, which is the positional
+  read this file already bans everywhere else.
+
+  ```
+  git log -1 --format="%an <%ae> %s" <sha>
+  ```
+
+  Then: **do not fix a failure originating in the other contributor's commit.**
+  Report it — SHA, author, failing step, the error text, and your reading of
+  the cause — so they can fix it once. Two people fixing the same thing in two
+  ways is worse than a slow fix, and the second fix lands as a conflict in
+  somebody's merge.
+
+  If you genuinely cannot tell whose a failure is, **say that**. An honest
+  "unattributed" is a result; a guess that names the wrong person is worse than
+  silence.
+
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
   **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**

@@ -39,6 +39,7 @@ import { withOrgContext } from '../src/org-context.js';
 import { projectLooks, runLooks, LOOK_DRAWS } from '../src/budget/looks.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.resolve(HERE, '../../../packages/screenplay-parser/test/corpus/scripts');
@@ -47,13 +48,7 @@ const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'd0dd0d0d-0dd0-4d0d-8d0d-d0dd0dd0dd0d';
 const EMAIL = 'writepath@test';
 
-const STORAGE: StorageConfig = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  region: 'us-east-1',
-  bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-};
+const STORAGE = TEST_STORAGE;
 
 let app: FastifyInstance;
 let owner: postgres.Sql;

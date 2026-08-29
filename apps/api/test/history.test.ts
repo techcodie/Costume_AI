@@ -26,6 +26,7 @@ import { migrate, resetSchema } from '@costume/db';
 import { buildServer } from '../src/app.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.resolve(HERE, '../../../packages/screenplay-parser/test/corpus/scripts');
@@ -34,13 +35,7 @@ const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const EMAIL = 'historian@test';
 
-const STORAGE: StorageConfig = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  region: 'us-east-1',
-  bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-};
+const STORAGE = TEST_STORAGE;
 
 let app: FastifyInstance;
 let userId = '';

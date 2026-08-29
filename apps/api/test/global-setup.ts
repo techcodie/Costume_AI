@@ -20,6 +20,7 @@ import { assertDatabaseReachable, ensureDatabase } from '@costume/db';
 
 import { ensureBucket } from '../src/storage.js';
 import { OWNER_URL, SERVER_URL } from './db-url.js';
+import { S3_ENDPOINT, TEST_STORAGE } from './s3-url.js';
 
 export async function setup(): Promise<void> {
   // Reachability is checked against the SERVER's default database, because the
@@ -29,16 +30,12 @@ export async function setup(): Promise<void> {
   await ensureDatabase(OWNER_URL);
   await assertDatabaseReachable(OWNER_URL);
 
-  const port = process.env['MINIO_PORT'] ?? '9000';
-  const endpoint = process.env['S3_ENDPOINT'] ?? `http://localhost:${port}`;
+  // THE SAME CONFIG THE TESTS USE. Creating one bucket here and writing to
+  // another in the suite is a green setup over a failing run — and it is what
+  // two copies of these five lines would eventually produce.
+  const endpoint = S3_ENDPOINT;
   try {
-    await ensureBucket({
-      endpoint,
-      region: 'us-east-1',
-      bucket: 'costume-test',
-      accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-      secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-    });
+    await ensureBucket(TEST_STORAGE);
   } catch (cause) {
     throw new Error(
       '\n  ┌───────────────────────────────────────────────────────────────────┐\n' +

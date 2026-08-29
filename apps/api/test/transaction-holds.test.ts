@@ -38,6 +38,7 @@ import { migrate, resetSchema } from '@costume/db';
 import { buildServer } from '../src/app.js';
 import { createS3Storage, type Storage } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CORPUS = path.resolve(HERE, '../../../packages/screenplay-parser/test/corpus/scripts');
@@ -74,13 +75,7 @@ beforeAll(async () => {
     await owner.end({ timeout: 5 });
   }
 
-  const real = createS3Storage({
-    endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-    region: 'us-east-1',
-    bucket: 'costume-test',
-    accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-    secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-  });
+  const real = createS3Storage(TEST_STORAGE);
   // The upload PUT still goes to real MinIO — only the READ is slowed, because
   // only the read was ever inside the transaction.
   const slow: Storage = {

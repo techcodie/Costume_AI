@@ -52,18 +52,13 @@ import { buildServer } from '../src/app.js';
 import { ORG_SETTING } from '../src/org-context.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 /** Never called — this route touches no storage. Present because the server requires one. */
-const STORAGE: StorageConfig = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  region: 'us-east-1',
-  bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-};
+const STORAGE = TEST_STORAGE;
 
 let app: FastifyInstance;
 let base = '';

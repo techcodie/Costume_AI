@@ -491,7 +491,20 @@ export function CostumeDetail({
                   0,
                   costume.quotes.ceilingUsd - (costume.quotes.spentUsd ?? 0),
                 ).toFixed(2)}`}
-              initial={(images ?? []).filter((i) => i.costumeKey === costume.id)}
+              /*
+                NULL TRAVELS, rather than being flattened to an empty list.
+
+                This was `(images ?? []).filter(...)`, which handed the panel
+                "this costume has no images" while the truth was "the fetch has
+                not come back". The panel then stored that in `useState` and
+                never took the real list — so a costume with a plate rendered
+                "0 generated" and a button offering to buy it again. Three
+                states, not two: the same rule CostumeWorkspace already follows
+                for the budget.
+              */
+              initial={images === null
+                ? null
+                : images.filter((i) => i.costumeKey === costume.id)}
             />
           ) : null}
 

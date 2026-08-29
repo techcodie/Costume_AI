@@ -1,5 +1,5 @@
 /**
- * FAIL ON ANY SKIPPED TEST, AND ON A SUITE THAT SHRANK.
+ * FAIL ON ANY SKIPPED TEST, AND ON A TEST FILE THAT PRODUCED NO RESULT.
  *
  * ── WHY THIS EXISTS ──
  *
@@ -23,63 +23,119 @@
  * somebody adds a legitimate skip they will have to argue for it here, which is
  * the correct place to have that argument.
  *
- * ── AND WHY THE COUNTS ARE ALSO PINNED ──
+ * ── AND WHY THIS ENUMERATES FILES RATHER THAN PINNING A TOTAL ──
  *
- * Zero skips does not catch a suite that vanished. A file that throws at import
- * runs no tests, skips none, and reports success for a smaller total. The
- * expected count makes a shrinking suite fail; adding a test means updating the
- * number deliberately, in the same commit that adds it.
+ * Zero skips does not catch a suite that VANISHED: a file that throws at import
+ * runs no tests, skips none, and still reports success for a smaller total.
+ *
+ * That was guarded by an expected count per suite, and the count was a PROXY.
+ * The thing it was standing in for is not a fact about a total — it is a fact
+ * about a FILE, so this asserts the file directly:
+ *
+ *     EVERY TEST FILE ON DISK PRODUCED AT LEAST ONE RESULT.
+ *
+ * The count cost real time and would have gone on costing it. Every contributor
+ * who adds a test has to update it, and two contributors working concurrently
+ * each compute a DIFFERENT correct value from their own tree — neither wrong,
+ * both stale the moment the other lands. That is not hypothetical: one branch
+ * computed 507 for `apps/api` while `main` computed 501, and the first attempt
+ * to merge them resolved silently to one contributor's number.
+ *
+ * Enumeration costs nothing on either side. Adding a file adds it to both sets;
+ * deleting one removes it from both. Two people cannot compute different
+ * correct values because there is no value.
+ *
+ * ── WHAT THIS TRADES AWAY, STATED ──
+ *
+ * The old equality also caught a test file DELETED DELIBERATELY. This does not.
+ * That is the acceptable half: a deleted file is a line in a diff with a
+ * filename attached, and review is the right place to ask about it. The failure
+ * that needs a machine is the invisible one — a file still present, still
+ * imported, silently producing nothing.
+ *
+ * A LOW FLOOR REMAINS, against the enumeration itself going vacuous. "No test
+ * files found" must fail rather than pass, or this check would be at its
+ * greenest exactly when it had stopped looking at anything.
  */
 import { spawnSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/**
- * Every suite, with the number of tests it must run.
- *
- * Update these when you add a test. If that feels like friction, it is the
- * intended amount: the alternative is a suite that can quietly shrink to
- * nothing while its summary still says "passed".
- */
-const SUITES: { dir: string; expected: number }[] = [
-  // +5: lines-per-page  +1: a4 fixture  +1: parser-baseline set assertion
-  { dir: 'packages/screenplay-parser', expected: 196 },
-  // +9: test/normalise-item.test.ts
-  { dir: 'packages/llm', expected: 178 },
-  // +8: scope/provenance/length constraints  +3: garment_count constraints
-  // +28 at the measurement integration merge: the constraint audit for the
-  // measurement tables (character_measurements, costumes,
-  // measurement_specifications, pom_definitions, specification_poms,
-  // specification_pom_values), alongside the condition-state additions that
-  // landed in the same window. The 245 baseline was already stale by then —
-  // the run that would have caught it never reached this step, because
-  // `pnpm test` failed ahead of it.
-  { dir: 'packages/db', expected: 273 },
-  // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +14: prompt-invents-nothing  +3: edited prompt  +2: mixed-scope ceiling  +6: image-estimate
-  // +93 at the measurement integration merge, and it attributes exactly:
-  // test/measurement-specs.test.ts (70) + test/characters.test.ts (23).
-  { dir: 'apps/api', expected: 501 },
+/** Every suite that runs under vitest. No numbers: see the header. */
+const SUITES: string[] = [
+  'packages/screenplay-parser',
+  'packages/llm',
+  'packages/db',
+  'apps/api',
 ];
+
+/**
+ * THE BACKSTOP, AND THE ONLY LITERAL LEFT.
+ *
+ * Not a tally — it never grows with the suite and no contributor has to touch
+ * it when they add a test. It exists so a broken enumeration fails loudly
+ * instead of reporting "0 of 0 files missing", which is what a vacuous guard
+ * looks like from the outside.
+ */
+const MIN_TEST_FILES = 3;
+
+/**
+ * Vitest's default `include` is `**\/*.{test,spec}.?(c|m)[jt]s?(x)`, with
+ * node_modules and dist excluded. This mirrors it. If the two ever disagree the
+ * check below catches THAT too — a file the runner reported and this did not
+ * find is a failure here, because a blind enumerator is a guard that has
+ * stopped guarding without saying so.
+ */
+const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/;
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', 'test-results']);
+
+function testFilesUnder(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (at: string): void => {
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') && entry.isDirectory()) continue;
+      const full = path.join(at, entry.name);
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(full);
+      } else if (TEST_FILE.test(entry.name)) {
+        out.push(path.relative(dir, full));
+      }
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
 
 const ESC = String.fromCharCode(27);
 const red = (s: string) => `${ESC}[31m${s}${ESC}[0m`;
 const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
+
+interface FileResult {
+  name: string;
+  assertionResults?: unknown[];
+}
 
 interface Summary {
   numTotalTests: number;
   numPassedTests: number;
   numPendingTests: number;
   numFailedTests: number;
+  testResults?: FileResult[];
 }
 
 let failed = false;
 
-for (const suite of SUITES) {
+for (const dir of SUITES) {
+  const cwd = path.join(ROOT, dir);
+  const onDisk = testFilesUnder(cwd);
+
   const run = spawnSync('npx', ['vitest', 'run', '--reporter=json'], {
-    cwd: path.join(ROOT, suite.dir),
+    cwd,
     encoding: 'utf8',
     env: process.env,
     maxBuffer: 64 * 1024 * 1024,
@@ -101,13 +157,56 @@ for (const suite of SUITES) {
 
   if (summary === null) {
     failed = true;
-    process.stdout.write(red(`  ${suite.dir}: could not read a result\n`));
+    process.stdout.write(red(`  ${dir}: could not read a result\n`));
     process.stdout.write(dim(`${(run.stderr || run.stdout).slice(0, 800)}\n`));
     continue;
   }
 
   const { numTotalTests: total, numPendingTests: skipped, numFailedTests: failures } = summary;
+
+  /** What the runner says it actually executed, by file, with its result count. */
+  const reported = new Map<string, number>();
+  for (const file of summary.testResults ?? []) {
+    reported.set(path.relative(cwd, file.name), (file.assertionResults ?? []).length);
+  }
+
   const problems: string[] = [];
+
+  if (onDisk.length < MIN_TEST_FILES) {
+    problems.push(
+      `found only ${onDisk.length} test file(s) on disk. The enumeration below `
+      + 'is the whole check; if it finds nothing it must fail rather than pass.',
+    );
+  }
+
+  /*
+   * THE CHECK. A file present on disk and absent from the run — or present with
+   * no results — is the failure this script exists for, and it is named.
+   */
+  const silent = onDisk.filter((f) => (reported.get(f) ?? 0) === 0);
+  if (silent.length > 0) {
+    problems.push(
+      `${silent.length} test file(s) produced NO result: ${silent.join(', ')}. `
+      + 'A file that throws at import runs nothing, skips nothing, and still '
+      + 'reports success — that is what this catches, and the file is named so '
+      + 'nobody has to diff a number to find it.',
+    );
+  }
+
+  /*
+   * AND THE GUARD ON THE GUARD. A file the runner executed that this script did
+   * not find means the enumeration has drifted from vitest's own `include`, so
+   * every assertion above is quietly weaker than it reads.
+   */
+  const unseen = [...reported.keys()].filter((f) => !onDisk.includes(f));
+  if (unseen.length > 0) {
+    problems.push(
+      `the runner executed ${unseen.length} file(s) this script did not find: `
+      + `${unseen.join(', ')}. The enumeration has drifted from vitest's include `
+      + 'pattern, so the check above is weaker than it looks.',
+    );
+  }
+
   if (skipped > 0) {
     problems.push(
       `${skipped} SKIPPED. A skip is a missing result, not a pass. Nothing in this `
@@ -115,27 +214,22 @@ for (const suite of SUITES) {
     );
   }
   if (failures > 0) problems.push(`${failures} failed`);
-  if (total !== suite.expected) {
-    problems.push(
-      `ran ${total} tests, expected ${suite.expected}. `
-      + (total < suite.expected
-        ? 'A suite that shrank silently is the failure this check exists for — a file '
-          + 'throwing at import runs nothing, skips nothing, and still reports success.'
-        : 'If you added tests, update the expected count in scripts/no-skips.mts.'),
-    );
-  }
 
   if (problems.length > 0) {
     failed = true;
-    process.stdout.write(red(`  ${suite.dir}\n`));
+    process.stdout.write(red(`  ${dir}\n`));
     for (const problem of problems) process.stdout.write(red(`      ${problem}\n`));
   } else {
-    process.stdout.write(`  ${suite.dir}: ${total} tests, 0 skipped\n`);
+    // The totals are REPORTED, never asserted: useful in a log, and nobody has
+    // to update them.
+    process.stdout.write(
+      `  ${dir}: ${onDisk.length} files, ${total} tests, 0 skipped\n`,
+    );
   }
 }
 
 if (failed) {
-  process.stdout.write(red('\n  SKIP/COUNT CHECK FAILED\n'));
+  process.stdout.write(red('\n  SKIP/COVERAGE CHECK FAILED\n'));
   process.exit(1);
 }
-process.stdout.write(dim('\n  every suite ran its full complement, nothing skipped\n'));
+process.stdout.write(dim('\n  every test file produced a result, and nothing skipped\n'));
