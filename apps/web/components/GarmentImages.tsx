@@ -325,6 +325,8 @@ export function GarmentImagePanel({
       /** Whose colour it is. The grid's header must not call the writer's ours. */
       colourFrom?: 'chosen' | 'specified' | null;
     };
+    /** EXTRA condition states — each a distinct physical garment. */
+    states?: { stateName: string; multiples: number; note: string | null }[];
     /** The renderable units this entry resolves to. See packages/llm/atomic. */
     atomic?: {
       kind: 'single' | 'disjunction' | 'conjunction' | 'collective' | 'hedge' | 'not-clothing';
@@ -668,6 +670,7 @@ export function GarmentImagePanel({
           // What a cell can actually draw from this entry. 12.7% are not one
           // garment, and a cell headed "purse or clutch" breaks the count.
           atomic: entry.atomic,
+          states: entry.states,
         }))}
         images={garmentImages}
         busy={busy}

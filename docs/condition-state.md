@@ -1,6 +1,8 @@
 # Condition state
 
-**Status: SPEC. Not built.** Written for review; build follows approval.
+**Status: APPROVED, BUILDING.** The four questions are answered in §8. §2 has
+been CORRECTED — the version reviewed described a budget model this codebase
+does not have.
 
 ---
 
@@ -89,40 +91,57 @@ in two places later.
 
 ## 2 · What it does to the budget — the number that stops being wrong
 
-Today: `garments × tier rate`. A garment is one line.
+### CORRECTION: the reviewed version of this section was wrong
 
-Proposed: **a garment costs the sum of its states' multiples**, and a state
-with no multiples costs nothing because it does not exist.
+It said "today: `garments × tier rate`". That is not what the code does.
+`costCostume` produces ONE line — `rate = rates.costume[tier]` — and the
+comment above it is explicit: *"THE GARMENTS ARE COUNTED, NOT COSTED."* A
+costume's price is its character's tier. Garment count moves no figure at all.
+
+This matters because the reviewed §2 asked for a change to a model that does
+not exist, and building it as written would have invented a per-garment rate
+nobody entered.
+
+### What actually changes
+
+A costume's rate covers **one complete costume: every garment, one state
+each**. That is what it has always meant, and it is why the default costs
+nothing new.
+
+An ADDITIONAL state-multiple is an additional physical item, so it earns its
+own line:
 
 ```
-wool overcoat
-  clean            × 1     1 × rate
-  blood stage one  × 2     2 × rate
-  burned           × 1     1 × rate
-                          ───────────
-                           4 × rate     ← today this line reads 1 × rate
+MARGIE · supporting                      rate
+  supporting costume            1 ×    250000     ← unchanged, always
+  + wool overcoat, blood stage one  2 ×  20833    ← 2 multiples of 1 extra state
+  + wool overcoat, burned           1 ×  20833
 ```
 
-**The default is one state, one multiple**, so every existing costume prices
-exactly as it does now until somebody adds a state. That is deliberate: the
-feature must not silently inflate every budget on the day it ships.
+**The extra-state rate is a garment's share of the costume rate** —
+`costumeRate / garmentCount` — because that is the only per-garment figure this
+production has actually entered. It invents no new rate-card field.
 
-Three things this must carry, all of which this codebase has scars about:
+**Q4 is unresolved and this is the conservative default.** The constant is
+named, and the question is written beside it verbatim for whoever can answer
+it. Same-rate is the safe error: a producer who budgets high and spends low is
+fine; the reverse is not.
 
-1. **The estimate says which it is.** A costume with states priced by states,
-   and one without priced as one-each, are different claims. The response
-   should carry the state count so a screen can say "4 garments, 7 physical
-   items" rather than presenting one number for both.
-2. **A state added after pricing changes the quote**, and the change should be
-   visible as a change rather than a new number appearing. The source's
-   complaint is exactly this — the conversation "frequently happens after the
-   jacket has been chosen and priced as one".
-3. **`estimateImageUsd` is untouched.** Image cost is per image; more states
-   means more images means more cost, which the existing per-cell quote
-   already handles. Nothing about condition changes the price *model* — only
-   how many things there are.
+### The property that must hold
 
----
+**A garment defaults to one state and one multiple, so it contributes ZERO
+extra state-multiples and no existing figure moves.** Asserted by running the
+budget before and after and comparing every number, not by reasoning about it.
+
+Two more things this carries:
+
+1. **The estimate says which it is.** "4 garments, 7 physical items" — never
+   one number standing for both. Adding them is the 267/644 defect and it
+   would land in a header again.
+2. **A state added after pricing changes the quote**, and the change is
+   visible as a change. The source's complaint is exactly this: the
+   conversation "frequently happens after the jacket has been chosen and priced
+   as one".
 
 ## 3 · What it does to the grid — not sixty-four cells
 
@@ -247,18 +266,66 @@ the first re-key orphans them the way `costume_key` orphaned 110 looks.
 
 ---
 
-## 8 · Open questions for review
+## 8 · The four questions, answered
 
-1. **Is a "multiple" a count, or its own rows?** A count is simpler and
-   probably right — but a stunt copy and a spare have different fates, and a
-   count cannot tell them apart. My inclination: a count now, with the note
-   that it is a count.
-2. **Does a state need its own image, or does one image serve?** Cost says
-   one; the source says a bloodied shirt is a different object. My inclination
-   is per-state images, generated on demand, because that is the same argument
-   the composed grid already won.
-3. **Vocabulary-backed state names, or free text?** §5.
-4. **Does the budget's tier apply per state?** A blood double of a principal's
-   coat is arguably not a principal-tier purchase. This is a rate-card
-   question and I do not have a view worth acting on — it needs a costume
-   director.
+### Q1 — A multiple is a COUNT, labelled as one · ANSWERED
+
+`multiples: 3` is honest. Three rows pretending to be separately tracked
+objects are not — a stunt copy and a spare have different fates, and nothing
+in the model would know which row was which.
+
+Promote to rows when somebody actually needs to check one in separately. That
+is a signal, not a guess.
+
+### Q2 — Each state gets its own image, generated on demand · ANSWERED
+
+Same argument the composed grid already won: a bloodied shirt is a different
+object, and one image standing for three states is a caption claiming
+something the picture does not show.
+
+On demand, so an unstated state costs nothing and a state nobody has
+generated is an empty cell rather than a charge.
+
+### Q3 — Vocabulary-backed, with an authored-addition path · ANSWERED
+
+Free text gives you `bloodstained` and `blood-stained` as two states with
+nothing able to tell they are one. That is the identity problem, which this
+codebase has now paid for five times.
+
+`blood stage one` not being in the 30-word list is an argument for the
+ADDITION PATH, not for free text. Exactly like colour: the vocabulary grows by
+an authored act, and a state name must come from it.
+
+### Q4 — NOT OURS. Built at the same rate, flagged · DEFERRED
+
+Neither of us should decide whether a blood double is a principal-tier
+purchase. It is deferred with a conservative default rather than blocking the
+build: **same rate as the hero garment**, as a single named constant, marked
+in the code as an unverified assumption.
+
+Same-rate is the safe error — a producer who budgets high and spends low is
+fine, the reverse is not — and it is one constant to change when an answer
+arrives.
+
+**The question, verbatim, for a costume designer:**
+
+> When a hero coat needs a blood double and a stunt copy, do those get costed
+> at the same rate as the hero garment, or lower — and does that differ
+> between a principal and a background player?
+
+It is written beside the constant in `apps/api/src/budget/states.ts` so it is
+found by whoever changes the number, not only by whoever reads this file.
+
+---
+
+## 9 · What is asserted
+
+- **No existing figure moves.** The budget is captured before and after and
+  every number compared. A garment defaults to one state and one multiple, so
+  it contributes zero extra state-multiples.
+- **The extraction cannot create a state.** Tested directly: the evidence path
+  writes nothing, and a state exists only after a human action.
+- **The grid stays one cell per garment**, and the item count is a separate
+  figure never added to the garment count.
+- **`garment_choices` needs no migration** — a chosen value is a design
+  decision shared across every state.

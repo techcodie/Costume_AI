@@ -393,6 +393,8 @@ export interface CostumeView {
      * for a hedge or a non-garment, one for a garment or a disjunction, two
      * for a collective.
      */
+    /** EXTRA condition states. Each is a distinct physical garment. */
+    states?: { stateName: string; multiples: number; note: string | null }[];
     atomic?: {
       kind: 'single' | 'disjunction' | 'conjunction' | 'collective' | 'hedge' | 'not-clothing';
       units: string[];

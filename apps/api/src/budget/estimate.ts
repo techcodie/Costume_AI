@@ -17,6 +17,7 @@
  * Same rule as an unknown model's cost being UNKNOWN rather than free.
  */
 import type { Costume, Garment } from './costumes.js';
+import { costStates, type GarmentState } from './states.js';
 import { COSTUME_TIERS, type CostumeTier } from './tiers.js';
 
 export interface RateCard {
@@ -63,6 +64,16 @@ export interface CostumeEstimate {
   garmentCount: number;
   /** How many the script left unspecified. A count, never money. */
   unspecifiedGarments: number;
+  /**
+   * PHYSICAL ITEMS — one per garment plus every extra state-multiple.
+   *
+   * A SEPARATE FIGURE from `garmentCount`, and never added to it. A costume of
+   * 12 garments with one blood double is 12 garments and 13 physical items;
+   * reporting 25 would be the 267/644 defect arriving in a header.
+   */
+  physicalItems: number;
+  /** How many EXTRA condition states this costume's garments carry. */
+  stateCount: number;
   /** Per-line so a reader can check the total rather than trust it. */
   lines: { label: string; units: number; rate: number; amount: number }[];
   subtotal: number;
@@ -207,12 +218,30 @@ export type BudgetResult = BudgetEstimate | CannotEstimate;
  */
 function costCostume(
   costume: Costume, tier: CostumeTier, rates: RateCard,
+  /**
+   * EXTRA CONDITION STATES for this costume's garments.
+   *
+   * Empty by default and empty for every costume nobody has touched, which is
+   * why adding this moved no existing figure: a garment with no stored state
+   * is one garment in one state, which is exactly what the costume rate has
+   * always covered.
+   */
+  states: readonly GarmentState[] = [],
 ): CostumeEstimate {
   const rate = rates.costume[tier];
   const lines: CostumeEstimate['lines'] = [
     { label: `${tier} costume`, units: 1, rate, amount: rate },
   ];
-  const subtotal = rate;
+  /*
+   * A CONDITION STATE IS A DISTINCT PHYSICAL GARMENT — a blood double is a
+   * second coat to buy. Its own lines, so a producer sees what the states cost
+   * rather than a total that moved for no visible reason.
+   */
+  const stateCost = costStates({
+    states, tier, rates, garmentCount: costume.garments.length,
+  });
+  lines.push(...stateCost.lines);
+  const subtotal = rate + stateCost.amount;
   // Integer arithmetic throughout: basis points, then floor. A budget that
   // disagrees with the sum of its own lines by a rounding cent is a budget
   // somebody spends an afternoon reconciling.
@@ -235,6 +264,13 @@ function costCostume(
     sceneCount: costume.sceneRowIds.length,
     garmentCount: described,
     unspecifiedGarments: costume.garments.length - described,
+    /*
+     * PHYSICAL ITEMS, A SEPARATE FIGURE. Never added to `garmentCount` — "4
+     * garments, 7 physical items" is two facts, and one number standing for
+     * both is the 267/644 defect arriving in a header again.
+     */
+    physicalItems: stateCost.physicalItems,
+    stateCount: states.length,
     lines,
     subtotal,
     buffer,
@@ -256,6 +292,13 @@ export function estimateBudget(
    * check by hand.
    */
   tierFor: (costume: Costume) => CostumeTier = () => 'incidental',
+  /**
+   * A costume's stored condition states.
+   *
+   * Defaults to NONE, so every existing caller — and every costume nobody has
+   * added a state to — prices exactly as it did before this parameter existed.
+   */
+  statesFor: (costume: Costume) => readonly GarmentState[] = () => [],
 ): BudgetResult {
   if (rates === null) {
     return {
@@ -286,7 +329,7 @@ export function estimateBudget(
    * a note to a designer rather than a hole in a total.
    */
   const notCosted: NotCosted[] = [...knownNotCosted];
-  const costed = costumes.map((c) => costCostume(c, tierFor(c), rates));
+  const costed = costumes.map((c) => costCostume(c, tierFor(c), rates, statesFor(c)));
   const subtotal = costed.reduce((sum, c) => sum + c.subtotal, 0);
   const buffer = costed.reduce((sum, c) => sum + c.buffer, 0);
   const total = subtotal + buffer;

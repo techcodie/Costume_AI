@@ -15,6 +15,7 @@ import { readLog } from '../breakdown/store.js';
 import type { Operation } from '../breakdown/types.js';
 import { deriveCostumes, type Costume, type UserBoundaries } from './costumes.js';
 import { estimateBudget, type BudgetResult, type NotCosted, type RateCard } from './estimate.js';
+import { statesFor } from '../images/states-store.js';
 import { shootTimeFor, type ShootTimeReport } from './shoot-time.js';
 import { garmentChoices, undecidedSlots } from './choices.js';
 import { tagsByScene } from '../breakdown/tags.js';
@@ -285,6 +286,9 @@ export async function budgetFor(
   const { scenes, log } = await loadBreakdown(tx, input.scriptId);
   const spans = deriveCostumes(scenes, await userBoundaries(tx, input.scriptId, scenes, log));
   const looks = new Map((await storedLooks(tx, input.scriptId)).map((l) => [l.costumeKey, l]));
+  // Keyed by costume, so a costume's extra states are one lookup rather than a
+  // query per row.
+  const states = await statesFor(tx, { scriptId: input.scriptId });
   // Garment choices come from the SAME log every other edit lives in.
   const choices = garmentChoices(log);
   const rateCard = await currentRateCard(tx, input.projectId);
@@ -422,7 +426,18 @@ export async function budgetFor(
 
   return {
     costumes: views,
-    budget: estimateBudget(costable, rateCard, notCosted, (c) => tierOf(c, cast)),
+    /*
+     * CONDITION STATES, read once and passed in.
+     *
+     * A costume with none — which is every costume until a human adds one —
+     * gets an empty array and prices exactly as it did before this existed.
+     * That is the property the before/after comparison asserts.
+     */
+    budget: estimateBudget(
+      costable, rateCard, notCosted,
+      (c) => tierOf(c, cast),
+      (c) => states.get(c.id) ?? [],
+    ),
     rateCard,
     scenes,
     cast,

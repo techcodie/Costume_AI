@@ -26,6 +26,7 @@ import { editGarmentImage, generateGarmentImage } from '../images/provider.js';
 import { swatchPng } from '../images/swatch.js';
 import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
 import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
+import { deleteState, StateNameRejected, statesFor, writeState } from '../images/states-store.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
 import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
@@ -1516,6 +1517,96 @@ export function registerScripts(
     }
   }));
 
+  /**
+   * PUT /v1/scripts/:id/states — create or update a condition state.
+   *
+   * ── A HUMAN ACT, AND THERE IS NO OTHER WAY IN ──
+   *
+   * A condition state is a distinct physical garment: a blood double is a
+   * second coat to buy. WHICH states a production builds is a design and
+   * budget decision worth real money, and the script does not contain it — so
+   * this route requires a user and the extraction has no path to it.
+   *
+   * The state NAME comes from the production's condition vocabulary. Free text
+   * would give `bloodstained` and `blood-stained` as two states with nothing
+   * able to tell they are one.
+   */
+  app.put('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; stateName?: unknown;
+      multiples?: unknown; note?: unknown;
+    };
+    if (typeof body.costumeKey !== 'string' || typeof body.item !== 'string'
+      || typeof body.stateName !== 'string') {
+      return reply.code(400).send({ error: 'costumeKey, item and stateName are required' });
+    }
+
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garment = findGarment(garmentsOf(look?.items), body.item);
+    if (garment === null) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'A state belongs to a garment the extraction found.',
+      });
+    }
+
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    const vocabulary = await vocabularyFor(tx, membership.orgId, { choosableOnly: true });
+    try {
+      await writeState(tx, {
+        orgId: membership.orgId,
+        scriptId,
+        costumeKey: body.costumeKey,
+        // KEYED ON THE ENTRY, like every choice — a state belongs to the
+        // garment record, and the record is what `aggregationKey` addresses.
+        aggregationKey: aggregationKey(garment.label),
+        stateName: body.stateName,
+        multiples: typeof body.multiples === 'number' ? body.multiples : 1,
+        note: typeof body.note === 'string' && body.note.trim() !== '' ? body.note : null,
+        createdBy: membership.userId,
+        permitted: vocabulary.condition,
+      });
+    } catch (error) {
+      if (error instanceof StateNameRejected) {
+        return reply.code(400).send({
+          error: 'state name not in the vocabulary',
+          detail: error.message,
+        });
+      }
+      throw error;
+    }
+    return reply.code(201).send({ scriptId, costumeKey: body.costumeKey, ok: true });
+  }));
+
+  /**
+   * DELETE /v1/scripts/:id/states — remove one. Deleting is a decision too.
+   */
+  app.delete('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const q = request.query as { costumeKey?: string; item?: string; stateName?: string };
+    if (typeof q.costumeKey !== 'string' || typeof q.item !== 'string'
+      || typeof q.stateName !== 'string') {
+      return reply.code(400).send({ error: 'costumeKey, item and stateName are required' });
+    }
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${q.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garment = findGarment(garmentsOf(look?.items), q.item);
+    if (garment === null) return reply.code(400).send({ error: 'no such garment in this costume' });
+    await deleteState(tx, {
+      scriptId, costumeKey: q.costumeKey,
+      aggregationKey: aggregationKey(garment.label), stateName: q.stateName,
+    });
+    return { scriptId, ok: true };
+  }));
+
   /** GET /v1/scripts/:id/images — what has been generated, and what it cost. */
   app.get('/v1/scripts/:id/images', orgRoute(async ({ tx, request, reply }) => {
     const scriptId = (request.params as { id: string }).id;
@@ -2722,6 +2813,10 @@ export function registerScripts(
       imagedItems.set(r.costume_key, at);
     }
 
+    // Read once for the response; a per-garment query would be one round trip
+    // per row across ~1045 garments.
+    const costumeStates = await statesFor(tx, { scriptId });
+
     const costumePalette = await paletteFor(tx, { projectId: script.project_id });
     const paletteHex = (word: string): string | null =>
       costumePalette?.colours.find(
@@ -2921,6 +3016,18 @@ export function registerScripts(
              * renders them again — which is how the plate found this and four
              * tables did not.
              */
+            /**
+             * ── THE CONDITION STATES OF THIS GARMENT ──
+             *
+             * Extra states only: every garment has an implicit default that is
+             * not stored, because storing it would make "nobody has touched
+             * this" indistinguishable from "somebody chose clean".
+             */
+            states: (costumeStates.get(c.id) ?? [])
+              .filter((st) => st.aggregationKey === aggregationKey(g.item))
+              .map((st) => ({
+                stateName: st.stateName, multiples: st.multiples, note: st.note,
+              })),
             atomic: (() => {
               const a = atomicEntry(g.item, {
                 // The extraction's OWN label outranks anything inferred.

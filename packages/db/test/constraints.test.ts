@@ -1561,6 +1561,28 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'costume_images_swatch_source_iff_swatch',
       /*
+       * 0042, all three audited. A condition state is a distinct physical
+       * garment, so every column these touch is NOT NULL and no test can
+       * yield UNKNOWN — and each is written so the NULL case is decided first
+       * by a total predicate anyway, per the rule 0039 taught.
+       *
+       * `..._multiples_positive` — `multiples` is NOT NULL with a default, so
+       *   `>= 1` is TRUE or FALSE. A zero would be a state that exists and
+       *   costs nothing, which is a state somebody should have deleted.
+       * `..._keys_are_derived` — both key columns are NOT NULL, and the check
+       *   leads with `IS NOT NULL` rather than relying on that. It refuses a
+       *   uuid-shaped `aggregation_key`, which is the stored-row-id failure
+       *   that orphaned 110 looks.
+       * `..._name_present` — `state_name` is NOT NULL, and `btrim(...) <> ''`
+       *   on a NOT NULL column is total. An empty name would read as
+       *   "default", which is exactly the state that is NOT stored.
+       *
+       * Each has a test above watching it REJECT a row.
+       */
+      'garment_states_multiples_positive',
+      'garment_states_keys_are_derived',
+      'garment_states_name_present',
+      /*
        * 0029, both audited. `..._garment_count_matches_scope` is an equality
        * between two total booleans — `scope` is NOT NULL and IS NOT NULL never
        * yields UNKNOWN. `..._garment_count_positive` tolerates the NULL

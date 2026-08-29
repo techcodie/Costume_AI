@@ -77,6 +77,11 @@ export interface GridItem {
   /** Whether generating this garment would propose attributes first. */
   proposing?: boolean;
   /**
+   * EXTRA condition states. Empty for a garment nobody has touched, which is
+   * one garment in one state — what the costume rate already covers.
+   */
+  states?: { stateName: string; multiples: number; note: string | null }[];
+  /**
    * WHAT A CELL CAN ACTUALLY DRAW FROM THIS ENTRY.
    *
    * The label above is the designer's phrasing; these are the renderable
@@ -103,6 +108,7 @@ interface Cell {
   alternatives: string[];
   /** Distinguishes the two cells of a collective. */
   ordinal: number;
+  states: { stateName: string; multiples: number; note: string | null }[];
 }
 
 export function GarmentGrid({
@@ -161,6 +167,7 @@ export function GarmentGrid({
           layer: g.layer,
           render: g.render,
           proposing: g.proposing,
+          states: g.states ?? [],
           kind: g.atomic?.kind ?? 'single',
           alternatives: g.atomic?.alternatives ?? [],
           ordinal: i,
@@ -198,6 +205,19 @@ export function GarmentGrid({
    * is currently rarer would invert as designers assign colours, and would
    * mean the same product marked OPPOSITE things on two screens.
    */
+  /*
+   * ── PHYSICAL ITEMS, A SEPARATE FIGURE ──
+   *
+   * One per cell for the implicit default state, plus every extra multiple.
+   * NEVER added to the garment count: "16 garments, 19 physical items" is two
+   * facts, and one number standing for both is the 267/644 defect arriving in
+   * a header again.
+   */
+  const physicalItems = ordered.reduce(
+    (n, g) => n + 1 + g.states.reduce((m, st) => m + Math.max(1, st.multiples), 0),
+    0,
+  );
+
   const fromChosen = ordered.filter(
     (g) => g.render?.path === 'swatch' && g.render.colourFrom === 'chosen',
   ).length;
@@ -219,6 +239,13 @@ export function GarmentGrid({
           <b>{ordered.length}</b> garment{ordered.length === 1 ? '' : 's'}
           {' · '}
           <span data-testid="grid-filled">{filled} generated</span>
+          {physicalItems === ordered.length ? null : (
+            <>
+              {' · '}
+              {/* SEPARATE, and it says what it counts. */}
+              <span data-testid="grid-physical-items">{physicalItems} physical items</span>
+            </>
+          )}
           {' · '}
           <span data-testid="grid-from-colour">
             {fromChosen} of {ordered.length} from a chosen colour
@@ -345,6 +372,20 @@ export function GarmentGrid({
                   — so the cell says which alternatives exist rather than
                   presenting the choice as settled.
                 */}
+                {/*
+                  ── STATES, ON THE CELL ──
+
+                  The grid stays ONE CELL PER GARMENT: sixteen garments in four
+                  states is not sixty-four cells, because most garments have one
+                  state and a wall of sixty-four thumbnails is not read. The
+                  states live in the detail; this says how many there are.
+                */}
+                {g.states.length === 0 ? null : (
+                  <span className="grid__states" data-testid="grid-states">
+                    {g.states.length + 1} states ·{' '}
+                    {1 + g.states.reduce((m, st) => m + Math.max(1, st.multiples), 0)} items
+                  </span>
+                )}
                 {g.kind === 'disjunction' ? (
                   <span className="grid__shape" data-testid="grid-shape" data-shape="disjunction">
                     or {g.alternatives.slice(1).join(', ')}
