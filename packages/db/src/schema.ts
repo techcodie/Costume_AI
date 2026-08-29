@@ -805,7 +805,7 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   check('measurement_specifications_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
   /**
    * `array_length` of an empty array is NULL, not 0 — `cardinality` is the
-   * NULL-safe way to ask "is this array empty" in Postgres. See 0054.
+   * NULL-safe way to ask "is this array empty" in Postgres. See 0055.
    */
   check('measurement_specifications_sizes_nonempty', sql`cardinality(${t.sizeLabels}) > 0`),
   /**
@@ -813,7 +813,7 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
    * exists. The NULL-position guard comes first because `x = ANY(arr)` with a
    * NULL element present and no real match is UNKNOWN rather than FALSE — a
    * stray NULL in the list would otherwise let an absent base slip in behind
-   * it. See 0054.
+   * it. See 0055.
    */
   check(
     'measurement_specifications_base_in_sizes',
