@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { apiFetch, readSession } from '../../../../../lib/proxy';
 
+/**
+ * Same proxy-hop timeout the analyse route documents at length — POST here
+ * generates images, which is the slowest thing this product does per request.
+ * See that route for why 60.
+ */
+export const maxDuration = 60;
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
