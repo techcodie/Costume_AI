@@ -3,6 +3,29 @@ import { NextResponse } from 'next/server';
 import { apiFetch, readSession } from '../../../../../lib/proxy';
 
 /**
+ * THE TIMEOUT THAT BITES IS ON THIS HOP, NOT ON THE API HOST.
+ *
+ * The browser calls this route; this route holds the connection open for the
+ * whole upstream call. So it is a serverless function on the WEB host that
+ * decides how long an analysis may take, and giving the API host a generous
+ * limit does nothing on its own — the proxy in front of it gives up first.
+ * Platform defaults here are on the order of ten seconds, which a model call
+ * clears only sometimes.
+ *
+ * 60 is deliberate rather than maximal: it is within the cap of the most
+ * restrictive tier these hosts offer, so raising it does not quietly require a
+ * paid plan to deploy at all. It buys the case docs/deploy-plan.md §1.8 says
+ * has to work live — single-scene Re-analyze, which is seconds.
+ *
+ * IT DOES NOT MAKE A WHOLE-SCRIPT RUN SURVIVE, and no value here would.
+ * `scope=all` on a feature-length script runs for minutes. When this hop gives
+ * up, the run does NOT stop — it continues on the API host and completes; the
+ * browser simply loses the response and shows an error. Pre-analyse out of
+ * band rather than relying on this number.
+ */
+export const maxDuration = 60;
+
+/**
  * What a run would cost, and over how many scenes — BEFORE it runs.
  *
  * `scope=missing` is the ungenerated and invalidated scenes; `scope=all` is
