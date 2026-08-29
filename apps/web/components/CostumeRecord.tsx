@@ -188,6 +188,226 @@ function AttributeEditor({
   );
 }
 
+/**
+ * A GARMENT'S EXTRA CONDITION STATES.
+ *
+ * ── WHY THIS IS NOT AN ATTRIBUTE EDITOR ──
+ *
+ * `condition` was deliberately left out of the attribute editors, and the note
+ * that used to be here said why: a rain-soaked coat is a SECOND COAT, sourced
+ * and budgeted separately, so a field on the garment would be wrong about the
+ * case it exists for — the clean one and the bloodied one exist at the same
+ * time, in different boxes.
+ *
+ * The note was correct and it was all there was. The table, the price model and
+ * the grid's marker all shipped while nothing on any screen could create a row,
+ * so the marker was a field that stayed empty forever and the budget line was
+ * unreachable. This is the act it was waiting for.
+ *
+ * ── AND THE NAME COMES FROM THE VOCABULARY, INCLUDING PHRASES ──
+ *
+ * `stateNames` is the FULL condition list, not the choosable one: a state name
+ * may be a phrase — `blood stage one` — and a phrase is never choosable as a
+ * garment attribute. Free text here would give `bloodstained` and
+ * `blood-stained` as two states with nothing able to tell they are one.
+ */
+function StateEditor({
+  scriptId, costumeKey, item, states, stateNames, onSaved,
+}: {
+  scriptId: string;
+  costumeKey: string;
+  item: string;
+  states: { stateName: string; multiples: number; note: string | null }[];
+  /** Every `condition` term, phrases included. Empty renders no editor. */
+  stateNames: string[];
+  onSaved: () => void;
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [multiples, setMultiples] = useState(1);
+  /** The authored-addition field. Its own state — never a list key. */
+  const [newName, setNewName] = useState('');
+
+  const add = async (stateName: string): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/states`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ costumeKey, item, stateName, multiples }),
+      });
+      if (!response.ok) {
+        const body = await response.json() as { error?: string; detail?: string };
+        setError(body.detail ?? body.error ?? 'the state was refused');
+        return;
+      }
+      onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (stateName: string): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      const query = new URLSearchParams({ costumeKey, item, stateName });
+      const response = await fetch(`/api/scripts/${scriptId}/states?${query.toString()}`,
+        { method: 'DELETE' });
+      if (!response.ok) {
+        const body = await response.json() as { error?: string };
+        setError(body.error ?? 'the state could not be removed');
+        return;
+      }
+      onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /**
+   * ADD A NAME THE PRODUCTION DOES NOT HAVE YET.
+   *
+   * The vocabulary is a table so that it can grow, and until there was a route
+   * it could not. A designer who needs `blood stage two` and cannot have it
+   * writes it in a note field instead, and then nothing can count it.
+   */
+  const addName = async (): Promise<void> => {
+    const word = newName.trim();
+    if (word === '') return;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/vocabulary', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ word, kind: 'condition' }),
+      });
+      if (!response.ok) {
+        const body = await response.json() as { error?: string };
+        // The REASON, not "invalid": a refusal that does not say why sends a
+        // designer to retype the same word.
+        setError(body.error ?? 'the term was refused');
+        return;
+      }
+      setNewName('');
+      onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="record__editor" data-testid="state-editor" data-item={item}>
+      <span className="record__editor-label">condition states</span>
+      {/*
+        ── THE DEFAULT IS NOT A ROW ──
+
+        Every garment is implicitly in one state, and that state is what the
+        costume rate already covers. Storing `clean` would make "nobody has
+        touched this" indistinguishable from "somebody chose clean", and it
+        would put a £0 line on a budget for a garment that is already paid for.
+      */}
+      {states.length === 0 ? (
+        <p className="record__condition-note" data-testid="state-none">
+          One state, which the costume rate already covers. A rain-soaked or
+          blood-stage copy is a second garment to source, and adding it here
+          adds it to the budget.
+        </p>
+      ) : (
+        <ul className="record__states" data-testid="state-list">
+          {states.map((s) => (
+            /* Keyed on the STORED name, which is not a field anybody is
+               typing — unlike the palette row that lost focus mid-word. */
+            <li key={s.stateName} className="record__state" data-testid="state-row"
+              data-state={s.stateName}
+            >
+              <span className="record__state-name">{s.stateName}</span>
+              {/* A COUNT, LABELLED AS ONE. Three rows pretending to be
+                  separately tracked objects would claim a distinction nothing
+                  here can make. */}
+              {s.multiples > 1 ? (
+                <span className="record__state-multiples" data-testid="state-multiples">
+                  ×{s.multiples}
+                </span>
+              ) : null}
+              <button
+                type="button" className="scene-card__action" data-testid="state-remove"
+                disabled={busy} onClick={() => { void remove(s.stateName); }}
+              >
+                remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error !== null ? (
+        <p className="sheet-bar__merge-error" role="alert" data-testid="state-error">{error}</p>
+      ) : null}
+      {!open ? (
+        <button
+          type="button" className="scene-card__action record__edit"
+          data-testid="state-add-open" onClick={() => setOpen(true)}
+        >
+          add a state
+        </button>
+      ) : (
+        <>
+          <label className="record__editor-label" htmlFor={`multiples-${costumeKey}-${item}`}>
+            how many of it
+          </label>
+          <input
+            id={`multiples-${costumeKey}-${item}`}
+            type="number" min={1} className="record__multiples"
+            data-testid="state-multiples-input"
+            value={multiples}
+            onChange={(e) => {
+              // FINITE, or it is not a count. An empty field parses to NaN,
+              // which reaches an integer column and 500s.
+              const n = Number.parseInt(e.target.value, 10);
+              setMultiples(Number.isFinite(n) && n >= 1 ? n : 1);
+            }}
+          />
+          <div className="record__words">
+            {stateNames.map((w) => (
+              <button
+                key={w}
+                type="button"
+                className="record__word"
+                data-testid="state-name" data-name={w}
+                disabled={busy || states.some((s) => s.stateName === w)}
+                onClick={() => { void add(w); }}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+          <div className="record__editor-actions">
+            <input
+              type="text" className="record__new-term" data-testid="state-new-name"
+              placeholder="a name this production uses"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+            <button
+              type="button" className="scene-card__action" data-testid="state-new-name-save"
+              disabled={busy || newName.trim() === ''}
+              onClick={() => { void addName(); }}
+            >
+              add the name
+            </button>
+            <button type="button" className="scene-card__action" onClick={() => setOpen(false)}>
+              cancel
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ChoiceEditor({
   scriptId, costumeKey, item, chosen, palette, onSaved, alwaysOpen,
 }: {
@@ -306,7 +526,7 @@ function ChoiceEditor({
 }
 
 export function CostumeRecord({
-  costume, scriptId, palette, vocabulary, onChoiceSaved,
+  costume, scriptId, palette, vocabulary, stateNames, onChoiceSaved,
 }: {
   costume: CostumeView;
   scriptId: string;
@@ -317,6 +537,12 @@ export function CostumeRecord({
    * production decision about a few colours, not the whole table.
    */
   vocabulary: Record<string, string[]> | null;
+  /**
+   * Every `condition` term, PHRASES INCLUDED — a different set from
+   * `vocabulary.condition`, which is choosable-only and therefore missing
+   * exactly the multi-word names states are usually called.
+   */
+  stateNames: string[];
   onChoiceSaved: () => void;
 }): React.ReactElement | null {
   /*
@@ -647,21 +873,27 @@ export function CostumeRecord({
                   ))
                 )}
                 {/*
-                  ── CONDITION IS ABSENT ON PURPOSE, AND SAYS SO ──
+                  ── CONDITION IS STILL NOT AN ATTRIBUTE, AND NOW IT IS REACHABLE ──
 
-                  A silent gap reads as an oversight, and the next person fills
-                  it in. In costume practice a condition state — clean, worn,
+                  This was a note explaining that condition is deliberately not
+                  a field here, because a condition state — clean, worn,
                   rain-soaked, blood stage one, burned — is a DISTINCT PHYSICAL
-                  GARMENT, sourced and budgeted separately. An attribute field
-                  now means holding it in two places later and migrating out of
-                  one.
+                  GARMENT, sourced and budgeted separately.
+
+                  The reasoning is unchanged; what changed is that the thing it
+                  pointed at now exists on this screen. A table, a price model
+                  and a grid marker with no way to create a row is a feature
+                  that reads as broken from every direction a user can see.
                 */}
-                {g.choiceState === 'not_applicable' ? null : (
-                  <p className="record__condition-note" data-testid="condition-not-editable">
-                    Condition is recorded where the script states it, and is not
-                    editable here — it is becoming a garment of its own rather than
-                    a field, because a rain-soaked coat is a second coat to source.
-                  </p>
+                {g.choiceState === 'not_applicable' || stateNames.length === 0 ? null : (
+                  <StateEditor
+                    scriptId={scriptId}
+                    costumeKey={costume.id}
+                    item={g.item}
+                    states={g.states ?? []}
+                    stateNames={stateNames}
+                    onSaved={onChoiceSaved}
+                  />
                 )}
                 {/*
                   ── WHICH PATH THIS GARMENT'S PICTURE WILL TAKE ──
