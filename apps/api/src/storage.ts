@@ -199,6 +199,13 @@ export async function ensureBucket(config: StorageConfig): Promise<void> {
 export interface Storage {
   /** A URL the BROWSER uses. The API never sees the bytes on this path. */
   presignUpload(orgId: string, projectId: string, sha256: string): PresignedUpload;
+  /**
+   * A URL the BROWSER reads from directly — an `<img src>`, not a fetch this
+   * process makes. Short-lived like every read here; that is fine for an
+   * image tag, which resolves the URL once on mount rather than holding it
+   * open, and a page reload gets a fresh one regardless.
+   */
+  presignDownload(storageKey: string): { url: string; expiresInSeconds: number };
   /** Fetch an object server-side, for parsing. */
   get(storageKey: string): Promise<Uint8Array>;
   /** Does the object exist, and how big is it? Used before committing to a parse. */
@@ -237,6 +244,13 @@ export function createS3Storage(config: StorageConfig): Storage {
         url: presign(config, 'PUT', storageKey, UPLOAD_URL_TTL_SECONDS),
         storageKey,
         expiresInSeconds: UPLOAD_URL_TTL_SECONDS,
+      };
+    },
+
+    presignDownload(storageKey) {
+      return {
+        url: presign(config, 'GET', storageKey, DOWNLOAD_URL_TTL_SECONDS),
+        expiresInSeconds: DOWNLOAD_URL_TTL_SECONDS,
       };
     },
 

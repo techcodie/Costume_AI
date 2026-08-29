@@ -80,6 +80,7 @@ beforeAll(async () => {
   // only the read was ever inside the transaction.
   const slow: Storage = {
     presignUpload: real.presignUpload.bind(real),
+    presignDownload: real.presignDownload.bind(real),
     head: real.head.bind(real),
     put: real.put.bind(real),
     get: async (key: string) => {

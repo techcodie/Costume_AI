@@ -49,6 +49,7 @@ let projectId = '';
 let scriptId = '';
 let sceneId = '';
 let userId = '';
+let characterId = '';
 
 /**
  * Assert the write was refused by ONE NAMED CONSTRAINT.
@@ -103,6 +104,10 @@ beforeAll(async () => {
       8, 'measured'
     ) returning id`;
   sceneId = sc?.id ?? '';
+  const [c] = await sql<{ id: string }[]>`
+    insert into characters (org_id, project_id, normalized, canonical_name)
+    values (${ORG}, ${projectId}, 'THE CAPTAIN', 'The Captain') returning id`;
+  characterId = c?.id ?? '';
 }, 60_000);
 
 afterAll(async () => { await sql?.end({ timeout: 5 }); });
@@ -1506,6 +1511,305 @@ describe('palette_colours: a colour, and the reason it is in the palette', () =>
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
+ * character_measurements — a body, in centimetres
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('character_measurements: eleven columns, all NULL-tolerant on purpose', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { preferred_unit: 'cm', height_cm: 180, chest_cm: null, ...over };
+    return sql`
+      insert into character_measurements (org_id, project_id, character_id, preferred_unit, height_cm, chest_cm)
+      values (${ORG}, ${projectId}, ${characterId}, ${row.preferred_unit as string},
+              ${row.height_cm as number | null}, ${row.chest_cm as number | null})`;
+  };
+
+  it('accepts a row with most fields left NULL', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** `preferred_unit` is NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a unit outside cm|in', async () => {
+    await expectCheckViolation('character_measurements_unit_valid', insert({ preferred_unit: 'ft' }));
+  });
+
+  /**
+   * Every one of the eleven disjuncts is written `col IS NULL OR col >= 0` —
+   * total regardless of whether the column holds a value, because `IS NULL`
+   * itself never yields UNKNOWN. A negative value on a column left NULL in
+   * every other test proves the one under test is the one that fires.
+   */
+  it('rejects a negative height', async () => {
+    await expectCheckViolation('character_measurements_nonnegative', insert({ height_cm: -1 }));
+  });
+
+  it('rejects a negative value on a column every other test leaves NULL', async () => {
+    await expectCheckViolation('character_measurements_nonnegative', insert({ chest_cm: -0.1 }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * costumes — one row per look
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('costumes: draft or approved, nothing else', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { name: 'Interrogation look', status: 'draft', ...over };
+    return sql`
+      insert into costumes (org_id, project_id, character_id, name, status)
+      values (${ORG}, ${projectId}, ${characterId}, ${row.name as string}, ${row.status as string})`;
+  };
+
+  it('accepts draft and approved', async () => {
+    await expect(insert({ status: 'draft' })()).resolves.toBeDefined();
+    await expect(insert({ status: 'approved' })()).resolves.toBeDefined();
+  });
+
+  /** `status` is NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a status outside draft|approved', async () => {
+    await expectCheckViolation('costumes_status_valid', insert({ status: 'locked' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * measurement_specifications — a size chart for one garment
+ *
+ * `sizes_nonempty` and `base_in_sizes` are the two constraints 0055 fixed:
+ * `array_length` of an empty array is NULL, not 0, so `> 0` on it was UNKNOWN
+ * — satisfied — and `x = ANY(arr)` with a NULL element present is UNKNOWN
+ * rather than FALSE when nothing matches. Both are audited here against the
+ * FIXED definitions; the tests below are what would have failed against 0049's
+ * originals.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('measurement_specifications: the size chart, and the base it grades from', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      name: 'Field jacket', size_labels: ['S', 'M', 'L'], base_size_label: 'M',
+      preferred_unit: 'cm', sketch_scale_cm_per_unit: 10, section: null,
+      simulation_body_kind: null, status: 'draft',
+      ...over,
+    };
+    return sql`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label, preferred_unit,
+         sketch_scale_cm_per_unit, section, simulation_body_kind, status)
+      values (${ORG}, ${projectId}, ${row.name as string},
+              ${sql.array(row.size_labels as (string | null)[])},
+              ${row.base_size_label as string}, ${row.preferred_unit as string},
+              ${row.sketch_scale_cm_per_unit as number}, ${row.section as string | null},
+              ${row.simulation_body_kind as string | null}, ${row.status as string})`;
+  };
+
+  it('accepts a well-formed size chart', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a unit outside cm|in', async () => {
+    await expectCheckViolation('measurement_specifications_unit_valid', insert({ preferred_unit: 'ft' }));
+  });
+
+  /**
+   * `sizes_nonempty`'s OWN HOLE cannot be isolated through a live insert on
+   * THIS table: `x = ANY(empty_array)` is FALSE, never UNKNOWN — an empty OR
+   * is FALSE by identity, with no element to go UNKNOWN over — so
+   * `base_in_sizes` independently refuses every empty-array row already, and
+   * Postgres reports whichever constraint it evaluates first. That is
+   * `base_in_sizes` here, so this test names it truthfully rather than the
+   * constraint the test's title would suggest.
+   *
+   * `sizes_nonempty`'s fix stands on its own regardless: the expression below
+   * proves the predicate itself, independent of `base_in_sizes`'s coverage.
+   */
+  it('rejects an empty size list (via base_in_sizes — see comment)', async () => {
+    await expectCheckViolation('measurement_specifications_base_in_sizes', () => sql`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Empty chart', ${sql.array([] as string[])}, 'M')`);
+  });
+
+  /**
+   * THE PREDICATE 0049's VERSION GOT WRONG, proved directly rather than
+   * through an insert — `array_length('{}', 1)` is NULL, not 0, so
+   * `NULL > 0` is UNKNOWN, which SATISFIES a CHECK. 0055's `cardinality` is a
+   * real 0 on an empty array, so this is FALSE, not UNKNOWN.
+   */
+  it('the fixed sizes_nonempty predicate is FALSE, not UNKNOWN, on an empty array', async () => {
+    const [row] = await sql<{ ok: boolean | null }[]>`
+      select cardinality(${sql.array([] as string[])}::text[]) > 0 as ok`;
+    expect(row?.ok).toBe(false);
+  });
+
+  it('rejects a base size not present in the list', async () => {
+    await expectCheckViolation('measurement_specifications_base_in_sizes',
+      insert({ base_size_label: 'XL' }));
+  });
+
+  /**
+   * THE OTHER ROW 0049's VERSION ADMITTED. `'XL' = ANY(ARRAY['S','M',NULL])`
+   * is UNKNOWN, not FALSE, once every real element has been ruled out — a
+   * base absent from the list slipped in behind a stray NULL entry. 0055
+   * refuses any NULL element outright before the membership test runs.
+   */
+  it('rejects a base absent from a list that also contains a NULL — the row 0049 let through', async () => {
+    await expectCheckViolation('measurement_specifications_base_in_sizes', () => sql`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Null-padded chart',
+              ${sql.array(['S', 'M', null] as (string | null)[])}, 'XL')`);
+  });
+
+  /** NOT NULL with a default, so `> 0` is never UNKNOWN. */
+  it('rejects a non-positive sketch scale', async () => {
+    await expectCheckViolation('measurement_specifications_scale_positive',
+      insert({ sketch_scale_cm_per_unit: 0 }));
+  });
+
+  it('accepts a NULL section, and rejects one outside upper|bottom', async () => {
+    await expect(insert({ section: null })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_section_valid', insert({ section: 'full' }));
+  });
+
+  it('accepts a NULL body kind, and rejects one outside man|woman|kid', async () => {
+    await expect(insert({ simulation_body_kind: null })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_body_kind_valid',
+      insert({ simulation_body_kind: 'unisex' }));
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a status outside draft|final', async () => {
+    await expectCheckViolation('measurement_specifications_status_valid', insert({ status: 'locked' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * pom_definitions — the reusable POM library
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('pom_definitions: body_region is a small fixed vocabulary, nullable', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { name: 'Across Shoulder', code: `across-shoulder-${Math.random()}`, body_region: null, ...over };
+    return sql`
+      insert into pom_definitions (org_id, name, code, body_region)
+      values (${ORG}, ${row.name as string}, ${row.code as string}, ${row.body_region as string | null})`;
+  };
+
+  it('accepts a NULL body region — most POMs are uncategorized', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** Explicitly NULL-tolerant: `body_region IS NULL OR ... IN (...)`. */
+  it('rejects a body region outside the fixed vocabulary', async () => {
+    await expectCheckViolation('pom_definitions_body_region_valid', insert({ body_region: 'elbow' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_poms — one measured point, and its optional sketch line
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_poms: a base value, and two points or none', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Trench coat', ${sql.array(['S', 'M', 'L'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      base_value_cm: 50, tolerance_cm: null, view: 'front',
+      start_x: null, start_y: null, end_x: null, end_y: null,
+      ...over,
+    };
+    return sql`
+      insert into specification_poms
+        (org_id, specification_id, base_value_cm, tolerance_cm, view, start_x, start_y, end_x, end_y)
+      values (${ORG}, ${specificationId}, ${row.base_value_cm as number}, ${row.tolerance_cm as number | null},
+              ${row.view as string}, ${row.start_x as number | null}, ${row.start_y as number | null},
+              ${row.end_x as number | null}, ${row.end_y as number | null})`;
+  };
+
+  it('accepts a POM with no sketch line at all', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a fully placed sketch line', async () => {
+    await expect(insert({ start_x: 1, start_y: 1, end_x: 4, end_y: 1 })()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so `>= 0` is never UNKNOWN. */
+  it('rejects a negative base value', async () => {
+    await expectCheckViolation('specification_poms_base_nonnegative', insert({ base_value_cm: -1 }));
+  });
+
+  /** Explicitly NULL-tolerant: `tolerance_cm IS NULL OR ... >= 0`. */
+  it('rejects a negative tolerance', async () => {
+    await expectCheckViolation('specification_poms_tolerance_nonnegative', insert({ tolerance_cm: -0.5 }));
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a view outside front|side|back', async () => {
+    await expectCheckViolation('specification_poms_view_valid', insert({ view: 'top' }));
+  });
+
+  it('rejects a sketch line placed at only one end', async () => {
+    await expectCheckViolation('specification_poms_coords_complete',
+      insert({ start_x: 1, start_y: 1, end_x: null, end_y: null }));
+  });
+
+  it('rejects a single missing coordinate out of four', async () => {
+    await expectCheckViolation('specification_poms_coords_complete',
+      insert({ start_x: 1, start_y: 1, end_x: 4, end_y: null }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_pom_values — one cell: this POM, at this size
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_pom_values: calculated or override, never negative', () => {
+  let specificationPomId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Grading test spec', ${sql.array(['S', 'M', 'L'])}, 'M') returning id`;
+    const [pom] = await sql<{ id: string }[]>`
+      insert into specification_poms (org_id, specification_id, base_value_cm)
+      values (${ORG}, ${spec?.id ?? ''}, 50) returning id`;
+    specificationPomId = pom?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { size_label: 'S', value_cm: 46, source: 'calculated', ...over };
+    return sql`
+      insert into specification_pom_values (org_id, specification_pom_id, size_label, value_cm, source)
+      values (${ORG}, ${specificationPomId}, ${row.size_label as string}, ${row.value_cm as number},
+              ${row.source as string})`;
+  };
+
+  it('accepts a calculated cell and an override', async () => {
+    await expect(insert({ size_label: 'S', source: 'calculated' })()).resolves.toBeDefined();
+    await expect(insert({ size_label: 'M', source: 'override' })()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a source outside calculated|override', async () => {
+    await expectCheckViolation('specification_pom_values_source_valid',
+      insert({ size_label: 'L', source: 'guessed' }));
+  });
+
+  /** NOT NULL, so `>= 0` is never UNKNOWN. */
+  it('rejects a negative value', async () => {
+    await expectCheckViolation('specification_pom_values_nonnegative',
+      insert({ size_label: 'L', value_cm: -2 }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
  * The coupling that holds the rest up
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -1840,6 +2144,44 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'scenes_status_valid',
       'scripts_source_format_valid',
       'scripts_status_valid',
+      /*
+       * 0047-0054, all eleven straightforward: every column any of them reads
+       * is NOT NULL (with a default, for the `IN (...)` vocabulary checks), or
+       * the constraint is already written NULL-tolerant (`col IS NULL OR ...`)
+       * regardless of nullability, same shape as 0028's iff-constraints. No
+       * hole in any of these eleven; tests above watch each REJECT a row.
+       */
+      'character_measurements_unit_valid',
+      'character_measurements_nonnegative',
+      'costumes_status_valid',
+      'measurement_specifications_unit_valid',
+      'measurement_specifications_scale_positive',
+      'measurement_specifications_section_valid',
+      'measurement_specifications_body_kind_valid',
+      'measurement_specifications_status_valid',
+      'pom_definitions_body_region_valid',
+      'specification_poms_base_nonnegative',
+      'specification_poms_tolerance_nonnegative',
+      'specification_poms_view_valid',
+      'specification_poms_coords_complete',
+      'specification_pom_values_source_valid',
+      'specification_pom_values_nonnegative',
+      /*
+       * 0055, both HAD a hole — 0049's originals are the two rows the tests
+       * above are named for finding.
+       *
+       * `measurement_specifications_sizes_nonempty` — `array_length` of an
+       *   empty array is NULL, not 0, so `NULL > 0` is UNKNOWN and an empty
+       *   chart was admitted. Fixed with `cardinality`, which is a real 0 on
+       *   an empty array.
+       * `measurement_specifications_base_in_sizes` — `x = ANY(arr)` with a
+       *   NULL element present and no real match is UNKNOWN, not FALSE, so a
+       *   base absent from the list slipped in behind a stray NULL. Fixed by
+       *   refusing any NULL element outright before the membership test,
+       *   same `array_position(..., NULL) IS NULL` guard 0032 already used.
+       */
+      'measurement_specifications_sizes_nonempty',
+      'measurement_specifications_base_in_sizes',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

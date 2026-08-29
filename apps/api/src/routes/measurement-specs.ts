@@ -1,0 +1,1049 @@
+/**
+ * Garment measurement specifications — POM, sizing, grading, tolerance.
+ *
+ * A DIFFERENT feature from `characters.ts`'s measurements endpoints, on
+ * purpose: those store a person's body; this stores a garment's pattern,
+ * at every size it is cut in. See the header comment on the schema tables
+ * in packages/db/src/schema.ts for the full reasoning — it is not repeated
+ * here.
+ *
+ * THE CALCULATION IS NEVER DONE TWICE. Every mutation that could invalidate a
+ * calculated cell — adding a POM, changing its base or grade, changing the
+ * spec's size range or base size — calls into measurement-grading.ts rather
+ * than recomputing inline. One place decides what a cell should read; this
+ * file only decides WHEN that place needs to run.
+ */
+import type { FastifyInstance } from 'fastify';
+
+import type { OrgRouteWrapper } from '../app.js';
+import type { OrgTx } from '../org-context.js';
+import {
+  distanceCm, nextMarkerLabels, recalculateAllPomsForSpecification, recalculatePomValues,
+  relabelSketchPoms,
+} from '../measurement-grading.js';
+import type { Storage } from '../storage.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_NAME = 200;
+const MAX_SIZE_LABEL = 20;
+const MAX_SIZES = 20;
+const UNIQUE_VIOLATION = '23505';
+const VIEWS = ['front', 'side', 'back'] as const;
+type SketchView = (typeof VIEWS)[number];
+/** Grid units, not cm — a generous canvas bound, not a garment-size limit. */
+const MAX_GRID = 500;
+
+function readString(raw: unknown, max = MAX_NAME): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed === '' ? null : trimmed.slice(0, max);
+}
+
+/** Ordered, deduplicated, bounded. Empty or oversized input is rejected outright. */
+function readSizeLabels(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_SIZES) return null;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') return null;
+    const trimmed = item.trim();
+    if (trimmed === '' || trimmed.length > MAX_SIZE_LABEL) return null;
+    if (seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out.length === 0 ? null : out;
+}
+
+function readRequiredNumber(raw: unknown, min: number, max: number): number | 'invalid' {
+  if (raw === undefined || raw === null || raw === '') return 'invalid';
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n) || n < min || n > max) return 'invalid';
+  return n;
+}
+
+/** Present-but-empty and absent both mean "not set". Only an unparseable
+ * present value is a client error — mirrors characters.ts's readNumeric. */
+function readOptionalNumber(
+  raw: unknown, min: number, max: number,
+): { ok: true; value: number | null } | { ok: false } {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, value: null };
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim());
+  if (!Number.isFinite(n) || n < min || n > max) return { ok: false };
+  return { ok: true, value: n };
+}
+
+function readView(raw: unknown): SketchView | 'invalid' {
+  if (raw === undefined) return 'front';
+  return typeof raw === 'string' && (VIEWS as readonly string[]).includes(raw) ? (raw as SketchView) : 'invalid';
+}
+
+const SECTIONS = ['upper', 'bottom'] as const;
+const BODY_KINDS = ['man', 'woman', 'kid'] as const;
+const STATUSES = ['draft', 'final'] as const;
+const BODY_REGIONS = ['neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh', 'length'] as const;
+
+/** `null` clears an optional enum field back to "ungrouped" — the same
+ * explicit-null-clears convention `readImageKey` already uses. */
+function readNullableEnum<T extends string>(raw: unknown, allowed: readonly T[]): T | null | 'invalid' {
+  if (raw === null || raw === undefined) return null;
+  return typeof raw === 'string' && (allowed as readonly string[]).includes(raw) ? (raw as T) : 'invalid';
+}
+
+/** A storage key the browser already uploaded to (`explicit null` clears it),
+ * not verified against the object store here — the same trust boundary
+ * `scripts.storage_key` already crosses: the API records what the browser
+ * says it uploaded to, and a route that needs the bytes finds out then. */
+function readImageKey(raw: unknown): string | null | 'invalid' {
+  if (raw === null) return null;
+  if (typeof raw !== 'string') return 'invalid';
+  const trimmed = raw.trim();
+  return trimmed === '' || trimmed.length > 500 ? 'invalid' : trimmed;
+}
+
+/** All four present and each a finite number in grid bounds, or all four
+ * absent — mirrors the `specification_poms_coords_complete` DB check so a
+ * partial set is rejected here with a field name rather than a raw
+ * constraint-violation 500. */
+function readCoordinates(
+  body: Record<string, unknown>,
+): { present: false } | { present: true; startX: number; startY: number; endX: number; endY: number } | 'invalid' {
+  const keys = ['startX', 'startY', 'endX', 'endY'] as const;
+  const providedCount = keys.filter((k) => body[k] !== undefined).length;
+  if (providedCount === 0) return { present: false };
+  if (providedCount !== keys.length) return 'invalid';
+
+  const values: Record<string, number> = {};
+  for (const key of keys) {
+    const n = readRequiredNumber(body[key], 0, MAX_GRID);
+    if (n === 'invalid') return 'invalid';
+    values[key] = n;
+  }
+  return { present: true, startX: values['startX'] ?? 0, startY: values['startY'] ?? 0, endX: values['endX'] ?? 0, endY: values['endY'] ?? 0 };
+}
+
+function slugify(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null
+    && (error as { code?: string }).code === UNIQUE_VIOLATION;
+}
+
+/* ── measurement categories: reusable, org-scoped labels ── */
+
+interface CategoryRow { id: string; name: string }
+interface PomDefinitionRow {
+  id: string; name: string; code: string; description: string | null;
+  categoryId: string | null; categoryName: string | null;
+  bodyRegion: string | null;
+}
+
+export function registerMeasurementSpecs(
+  app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage,
+): void {
+  /**
+   * The one field the printable production sheet needs that lives outside
+   * this file's own tables — the org's own name, "Production House Name" in
+   * the reference format. No dedicated orgs route existed anywhere in this
+   * codebase; adding a whole new route module for one read-only field would
+   * be more ceremony than the need, so it lives here, next to the other
+   * endpoint the print view calls. RLS already scopes `orgs` to the caller's
+   * own row — there is exactly one to read.
+   */
+  app.get('/v1/orgs/current', orgRoute(async ({ tx, membership }) => {
+    const rows = await tx<{ id: string; name: string }[]>`
+      select id, name from orgs where id = ${membership.orgId}::uuid`;
+    return rows[0] ?? { id: membership.orgId, name: 'Production House' };
+  }));
+
+  app.get('/v1/measurement-categories', orgRoute(async ({ tx }) => {
+    const rows = await tx<CategoryRow[]>`
+      select id, name from measurement_categories order by name asc`;
+    return { categories: rows };
+  }));
+
+  /** Idempotent create: the same name twice returns the existing row rather
+   * than erroring, so the frontend can "create if needed" without a lookup
+   * round trip first. */
+  app.post('/v1/measurement-categories', orgRoute(async ({ tx, membership, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const name = readString(body['name'], 80);
+    if (name === null) return reply.code(400).send({ error: 'name is required' });
+
+    const [row] = await tx<CategoryRow[]>`
+      insert into measurement_categories (org_id, name)
+      values (${membership.orgId}::uuid, ${name})
+      on conflict (org_id, name) do update set name = excluded.name
+      returning id, name`;
+    if (row === undefined) throw new Error('category insert returned no row');
+    return reply.code(201).send(row);
+  }));
+
+  /* ── POM library: reusable, org-scoped ── */
+
+  /** Ordered category-first so the frontend's picker can group in one pass
+   * without a second sort — nulls (uncategorized) last, then alphabetical
+   * within and across groups. */
+  app.get('/v1/pom-definitions', orgRoute(async ({ tx }) => {
+    const rows = await tx<PomDefinitionRow[]>`
+      select p.id, p.name, p.code, p.description, p.category_id as "categoryId", c.name as "categoryName",
+             p.body_region as "bodyRegion"
+      from pom_definitions p
+      left join measurement_categories c on c.id = p.category_id
+      order by c.name asc nulls last, p.name asc`;
+    return { poms: rows };
+  }));
+
+  /** Same find-or-create idempotency as categories, keyed on the normalised
+   * `code` rather than the display name — "Chest" and "chest " resolve to the
+   * same library entry, which is what makes a custom POM immediately reusable
+   * rather than a near-duplicate of one already there. `categoryId` and
+   * `bodyRegion` are both optional and, on conflict, only ever ADD a value to
+   * an unset row — neither ever blanks out one a previous call already set. */
+  app.post('/v1/pom-definitions', orgRoute(async ({ tx, membership, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const name = readString(body['name'], 80);
+    if (name === null) return reply.code(400).send({ error: 'name is required' });
+    const code = slugify(name);
+    if (code === '') return reply.code(400).send({ error: 'name must contain a letter or digit' });
+    const description = readString(body['description'], 300);
+    const categoryId = await resolveCategoryId(tx, body['categoryId']);
+    if (categoryId === 'invalid') return reply.code(400).send({ error: 'categoryId must be a uuid or null' });
+    if (categoryId === 'not-found') return reply.code(400).send({ error: 'categoryId does not name a category' });
+    const bodyRegion = readNullableEnum(body['bodyRegion'], BODY_REGIONS);
+    if (bodyRegion === 'invalid') return reply.code(400).send({ error: 'bodyRegion is not a recognised region' });
+
+    const [row] = await tx<PomDefinitionRow[]>`
+      with upserted as (
+        insert into pom_definitions (org_id, name, code, description, category_id, body_region)
+        values (${membership.orgId}::uuid, ${name}, ${code}, ${description}, ${categoryId}, ${bodyRegion})
+        on conflict (org_id, code) do update set
+          name = excluded.name,
+          category_id = coalesce(pom_definitions.category_id, excluded.category_id),
+          body_region = coalesce(pom_definitions.body_region, excluded.body_region)
+        returning id, name, code, description, category_id, body_region
+      )
+      select u.id, u.name, u.code, u.description, u.category_id as "categoryId", c.name as "categoryName",
+             u.body_region as "bodyRegion"
+      from upserted u left join measurement_categories c on c.id = u.category_id`;
+    if (row === undefined) throw new Error('pom definition insert returned no row');
+    return reply.code(201).send(row);
+  }));
+
+  /* ── specifications ── */
+
+  app.get('/v1/projects/:id/measurement-specifications', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const rows = await tx<SpecListRow[]>`
+      select s.id, s.name, s.size_labels, s.base_size_label, s.preferred_unit,
+             s.category_id, c.name as category_name,
+             s.character_id, ch.canonical_name as character_name,
+             s.scene_id, sc.slug as scene_slug,
+             s.location_note, s.section, s.simulation_body_kind, s.status,
+             (select count(*)::int from specification_poms p where p.specification_id = s.id) as pom_count,
+             s.updated_at
+      from measurement_specifications s
+      left join measurement_categories c on c.id = s.category_id
+      left join characters ch on ch.id = s.character_id
+      left join scenes sc on sc.id = s.scene_id
+      where s.project_id = ${projectId}::uuid
+      order by s.updated_at desc, s.id desc`;
+
+    return { projectId, specifications: rows.map(toSpecSummary) };
+  }));
+
+  app.post('/v1/projects/:id/measurement-specifications', orgRoute(async ({ tx, membership, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const name = readString(body['name']);
+    if (name === null) return reply.code(400).send({ error: 'name is required' });
+
+    const sizeLabels = readSizeLabels(body['sizeLabels']);
+    if (sizeLabels === null) {
+      return reply.code(400).send({
+        error: `sizeLabels must be 1-${MAX_SIZES} non-empty strings`,
+      });
+    }
+    const baseSizeLabel = readString(body['baseSizeLabel'], MAX_SIZE_LABEL);
+    if (baseSizeLabel === null || !sizeLabels.includes(baseSizeLabel)) {
+      return reply.code(400).send({ error: 'baseSizeLabel must be one of sizeLabels' });
+    }
+
+    const categoryId = await resolveCategoryId(tx, body['categoryId']);
+    if (categoryId === 'invalid') return reply.code(400).send({ error: 'categoryId must be a uuid or null' });
+    if (categoryId === 'not-found') return reply.code(400).send({ error: 'categoryId does not name a category' });
+
+    const characterId = await resolveCharacterId(tx, body['characterId'], projectId);
+    if (characterId === 'invalid') return reply.code(400).send({ error: 'characterId must be a uuid or null' });
+    if (characterId === 'not-found') {
+      return reply.code(400).send({ error: 'characterId does not name a character in this project' });
+    }
+
+    const sceneId = await resolveSceneId(tx, body['sceneId'], projectId);
+    if (sceneId === 'invalid') return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
+    if (sceneId === 'not-found') return reply.code(400).send({ error: 'sceneId does not name a scene in this project' });
+
+    const locationNote = readString(body['locationNote'], 200);
+
+    const section = readNullableEnum(body['section'], SECTIONS);
+    if (section === 'invalid') return reply.code(400).send({ error: "section must be 'upper', 'bottom', or null" });
+
+    const simulationBodyKind = readNullableEnum(body['simulationBodyKind'], BODY_KINDS);
+    if (simulationBodyKind === 'invalid') {
+      return reply.code(400).send({ error: "simulationBodyKind must be 'man', 'woman', 'kid', or null" });
+    }
+
+    let sketchScaleCmPerUnit = 10;
+    if (body['sketchScaleCmPerUnit'] !== undefined) {
+      const parsed = readRequiredNumber(body['sketchScaleCmPerUnit'], 0.01, 999);
+      if (parsed === 'invalid') {
+        return reply.code(400).send({ error: 'sketchScaleCmPerUnit must be a positive number' });
+      }
+      sketchScaleCmPerUnit = parsed;
+    }
+
+    const [row] = await tx<{ id: string }[]>`
+      insert into measurement_specifications (
+        org_id, project_id, category_id, character_id, scene_id, location_note, section,
+        simulation_body_kind, name, size_labels, base_size_label, sketch_scale_cm_per_unit
+      ) values (
+        ${membership.orgId}::uuid, ${projectId}::uuid, ${categoryId}, ${characterId}, ${sceneId},
+        ${locationNote}, ${section}, ${simulationBodyKind},
+        ${name}, ${tx.array(sizeLabels)}, ${baseSizeLabel}, ${sketchScaleCmPerUnit}
+      ) returning id`;
+    if (row === undefined) throw new Error('specification insert returned no row');
+
+    return reply.code(201).send(await loadSpecDetail(tx, row.id, storage));
+  }));
+
+  app.get('/v1/measurement-specifications/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    const detail = await loadSpecDetail(tx, id, storage);
+    if (detail === null) return reply.code(404).send({ error: 'specification not found' });
+    return detail;
+  }));
+
+  /**
+   * A size-range or base-size change invalidates every POM's calculated
+   * cells at once, so this is the one handler in the file that fans out to
+   * `recalculateAllPomsForSpecification` rather than a single POM's
+   * recalculation.
+   */
+  app.patch('/v1/measurement-specifications/:id', orgRoute(async ({ tx, membership, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+
+    const existing = await tx<{
+      id: string; project_id: string; size_labels: string[]; base_size_label: string;
+    }[]>`
+      select id, project_id, size_labels, base_size_label
+      from measurement_specifications where id = ${id}::uuid`;
+    const found = existing[0];
+    if (found === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    if (body['name'] !== undefined && readString(body['name']) === null) {
+      return reply.code(400).send({ error: 'name cannot be empty' });
+    }
+    if (body['preferredUnit'] !== undefined
+      && body['preferredUnit'] !== 'cm' && body['preferredUnit'] !== 'in') {
+      return reply.code(400).send({ error: "preferredUnit must be 'cm' or 'in'" });
+    }
+    /**
+     * Deliberately does NOT retroactively rescale existing sketch POMs. A
+     * measurement's `baseValueCm` is only recomputed from its coordinates at
+     * the moment it is created or DRAGGED — never because the spec's scale
+     * changed later. Cascading a scale correction through every existing
+     * point would silently move a number someone may have hand-corrected,
+     * which is exactly the "recalculation clobbers an edit" failure the
+     * override mechanism exists to prevent elsewhere. Only new measurements
+     * use a changed scale.
+     */
+    let sketchScaleCmPerUnit: number | 'unchanged' = 'unchanged';
+    if (body['sketchScaleCmPerUnit'] !== undefined) {
+      const parsed = readRequiredNumber(body['sketchScaleCmPerUnit'], 0.01, 999);
+      if (parsed === 'invalid') {
+        return reply.code(400).send({ error: 'sketchScaleCmPerUnit must be a positive number' });
+      }
+      sketchScaleCmPerUnit = parsed;
+    }
+
+    /** One PATCH field per view — set after the browser finishes a presigned
+     * upload (the same `/v1/projects/:id/uploads` scripts already use),
+     * `null` to remove a reference photo and fall back to the plain grid. */
+    let frontImageKey: string | null | 'unchanged' = 'unchanged';
+    if (body['frontImageKey'] !== undefined) {
+      frontImageKey = readImageKey(body['frontImageKey']);
+      if (frontImageKey === 'invalid') return reply.code(400).send({ error: 'frontImageKey must be a string or null' });
+    }
+    let sideImageKey: string | null | 'unchanged' = 'unchanged';
+    if (body['sideImageKey'] !== undefined) {
+      sideImageKey = readImageKey(body['sideImageKey']);
+      if (sideImageKey === 'invalid') return reply.code(400).send({ error: 'sideImageKey must be a string or null' });
+    }
+    let backImageKey: string | null | 'unchanged' = 'unchanged';
+    if (body['backImageKey'] !== undefined) {
+      backImageKey = readImageKey(body['backImageKey']);
+      if (backImageKey === 'invalid') return reply.code(400).send({ error: 'backImageKey must be a string or null' });
+    }
+
+    let sizeLabels = found.size_labels;
+    if (body['sizeLabels'] !== undefined) {
+      const parsed = readSizeLabels(body['sizeLabels']);
+      if (parsed === null) {
+        return reply.code(400).send({ error: `sizeLabels must be 1-${MAX_SIZES} non-empty strings` });
+      }
+      sizeLabels = parsed;
+    }
+
+    let baseSizeLabel = found.base_size_label;
+    if (body['baseSizeLabel'] !== undefined) {
+      const parsed = readString(body['baseSizeLabel'], MAX_SIZE_LABEL);
+      if (parsed === null) return reply.code(400).send({ error: 'baseSizeLabel cannot be empty' });
+      baseSizeLabel = parsed;
+    }
+    if (!sizeLabels.includes(baseSizeLabel)) {
+      return reply.code(400).send({ error: 'baseSizeLabel must be one of sizeLabels' });
+    }
+
+    let categoryId: string | null | 'unchanged' = 'unchanged';
+    if (body['categoryId'] !== undefined) {
+      categoryId = await resolveCategoryId(tx, body['categoryId']);
+      if (categoryId === 'invalid') return reply.code(400).send({ error: 'categoryId must be a uuid or null' });
+      if (categoryId === 'not-found') return reply.code(400).send({ error: 'categoryId does not name a category' });
+    }
+
+    let characterId: string | null | 'unchanged' = 'unchanged';
+    if (body['characterId'] !== undefined) {
+      characterId = await resolveCharacterId(tx, body['characterId'], found.project_id);
+      if (characterId === 'invalid') return reply.code(400).send({ error: 'characterId must be a uuid or null' });
+      if (characterId === 'not-found') {
+        return reply.code(400).send({ error: 'characterId does not name a character in this project' });
+      }
+    }
+
+    let sceneId: string | null | 'unchanged' = 'unchanged';
+    if (body['sceneId'] !== undefined) {
+      sceneId = await resolveSceneId(tx, body['sceneId'], found.project_id);
+      if (sceneId === 'invalid') return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
+      if (sceneId === 'not-found') return reply.code(400).send({ error: 'sceneId does not name a scene in this project' });
+    }
+
+    let locationNote: string | null | 'unchanged' = 'unchanged';
+    if (body['locationNote'] !== undefined) {
+      locationNote = readString(body['locationNote'], 200);
+    }
+
+    let section: (typeof SECTIONS)[number] | null | 'unchanged' | 'invalid' = 'unchanged';
+    if (body['section'] !== undefined) {
+      section = readNullableEnum(body['section'], SECTIONS);
+      if (section === 'invalid') return reply.code(400).send({ error: "section must be 'upper', 'bottom', or null" });
+    }
+
+    let simulationBodyKind: (typeof BODY_KINDS)[number] | null | 'unchanged' | 'invalid' = 'unchanged';
+    if (body['simulationBodyKind'] !== undefined) {
+      simulationBodyKind = readNullableEnum(body['simulationBodyKind'], BODY_KINDS);
+      if (simulationBodyKind === 'invalid') {
+        return reply.code(400).send({ error: "simulationBodyKind must be 'man', 'woman', 'kid', or null" });
+      }
+    }
+
+    let status: (typeof STATUSES)[number] | 'unchanged' = 'unchanged';
+    if (body['status'] !== undefined) {
+      if (typeof body['status'] !== 'string' || !(STATUSES as readonly string[]).includes(body['status'])) {
+        return reply.code(400).send({ error: "status must be 'draft' or 'final'" });
+      }
+      status = body['status'] as (typeof STATUSES)[number];
+    }
+
+    const rangeChanged = body['sizeLabels'] !== undefined || body['baseSizeLabel'] !== undefined;
+
+    await tx`
+      update measurement_specifications set
+        name = ${body['name'] === undefined ? tx`name` : readString(body['name'])},
+        category_id = ${categoryId === 'unchanged' ? tx`category_id` : categoryId},
+        character_id = ${characterId === 'unchanged' ? tx`character_id` : characterId},
+        scene_id = ${sceneId === 'unchanged' ? tx`scene_id` : sceneId},
+        location_note = ${locationNote === 'unchanged' ? tx`location_note` : locationNote},
+        section = ${section === 'unchanged' ? tx`section` : section},
+        simulation_body_kind = ${simulationBodyKind === 'unchanged' ? tx`simulation_body_kind` : simulationBodyKind},
+        status = ${status === 'unchanged' ? tx`status` : status},
+        size_labels = ${tx.array(sizeLabels)},
+        base_size_label = ${baseSizeLabel},
+        preferred_unit = ${body['preferredUnit'] === undefined ? tx`preferred_unit` : String(body['preferredUnit'])},
+        sketch_scale_cm_per_unit = ${sketchScaleCmPerUnit === 'unchanged' ? tx`sketch_scale_cm_per_unit` : sketchScaleCmPerUnit},
+        front_image_key = ${frontImageKey === 'unchanged' ? tx`front_image_key` : frontImageKey},
+        side_image_key = ${sideImageKey === 'unchanged' ? tx`side_image_key` : sideImageKey},
+        back_image_key = ${backImageKey === 'unchanged' ? tx`back_image_key` : backImageKey},
+        updated_at = now()
+      where id = ${id}::uuid`;
+
+    if (rangeChanged) {
+      await recalculateAllPomsForSpecification(tx, {
+        orgId: membership.orgId, specificationId: id, sizeLabels, baseSizeLabel,
+      });
+    }
+
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  app.delete('/v1/measurement-specifications/:id', orgRoute(async ({ tx, request, reply }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    const rows = await tx<{ id: string }[]>`
+      delete from measurement_specifications where id = ${id}::uuid returning id`;
+    if (rows[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    return reply.code(204).send(undefined);
+  }));
+
+  /* ── POM rows within a specification ── */
+
+  /**
+   * The primary creation path: two sketch points, nothing else. `baseValueCm`
+   * is DERIVED — grid distance between the points, times the spec's own
+   * scale — never asked for. Naming happens afterward, via PATCH: a POM
+   * created here has `pomDefinitionId: null` until the user assigns one,
+   * which is what makes "click, click, row appears, THEN name it" possible
+   * instead of a form gating the click.
+   */
+  app.post('/v1/measurement-specifications/:id/poms', orgRoute(async ({ tx, membership, request, reply }) => {
+    const specificationId = (request.params as { id: string }).id;
+    if (!UUID.test(specificationId)) {
+      return reply.code(400).send({ error: 'specification id must be a uuid' });
+    }
+    const spec = await tx<{
+      id: string; size_labels: string[]; base_size_label: string; sketch_scale_cm_per_unit: string;
+    }[]>`
+      select id, size_labels, base_size_label, sketch_scale_cm_per_unit
+      from measurement_specifications where id = ${specificationId}::uuid`;
+    const found = spec[0];
+    if (found === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    const view = readView(body['view']);
+    if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+
+    const coords = readCoordinates(body);
+    if (coords === 'invalid' || !coords.present) {
+      return reply.code(400).send({
+        error: 'startX, startY, endX and endY are all required — a measurement is two points',
+      });
+    }
+
+    const scale = Number(found.sketch_scale_cm_per_unit);
+    const baseValueCm = distanceCm(scale, coords.startX, coords.startY, coords.endX, coords.endY);
+    if (baseValueCm > 999) {
+      return reply.code(400).send({
+        error: 'that measurement is longer than this spec can store — check the two points',
+      });
+    }
+
+    const sketchCountRows = await tx<{ sketch_count: number }[]>`
+      select count(*)::int as sketch_count from specification_poms
+      where specification_id = ${specificationId}::uuid and start_label is not null`;
+    const labels = nextMarkerLabels(sketchCountRows[0]?.sketch_count ?? 0);
+
+    const [row] = await tx<{ id: string }[]>`
+      insert into specification_poms (
+        org_id, specification_id, base_value_cm, sort_order,
+        view, start_x, start_y, end_x, end_y, start_label, end_label
+      ) values (
+        ${membership.orgId}::uuid, ${specificationId}::uuid, ${baseValueCm},
+        (select coalesce(max(sort_order), -1) + 1 from specification_poms
+         where specification_id = ${specificationId}::uuid),
+        ${view}, ${coords.startX}, ${coords.startY}, ${coords.endX}, ${coords.endY},
+        ${labels.start}, ${labels.end}
+      ) returning id`;
+    if (row === undefined) throw new Error('specification pom insert returned no row');
+
+    await recalculatePomValues(tx, {
+      orgId: membership.orgId,
+      specificationPomId: row.id,
+      sizeLabels: found.size_labels,
+      baseSizeLabel: found.base_size_label,
+      baseValueCm,
+      gradeIncrementCm: null,
+    });
+
+    return reply.code(201).send(await loadPomRow(tx, row.id));
+  }));
+
+  app.patch(
+    '/v1/measurement-specifications/:specId/poms/:pomId',
+    orgRoute(async ({ tx, membership, request, reply }) => {
+      const { specId, pomId } = request.params as { specId: string; pomId: string };
+      if (!UUID.test(specId) || !UUID.test(pomId)) {
+        return reply.code(400).send({ error: 'ids must be uuids' });
+      }
+
+      const rows = await tx<{
+        id: string; base_value_cm: string; grade_increment_cm: string | null;
+        size_labels: string[]; base_size_label: string; sketch_scale_cm_per_unit: string;
+      }[]>`
+        select p.id, p.base_value_cm, p.grade_increment_cm,
+               s.size_labels, s.base_size_label, s.sketch_scale_cm_per_unit
+        from specification_poms p
+        join measurement_specifications s on s.id = p.specification_id
+        where p.id = ${pomId}::uuid and p.specification_id = ${specId}::uuid`;
+      const found = rows[0];
+      if (found === undefined) return reply.code(404).send({ error: 'specification pom not found' });
+
+      const body = (request.body ?? {}) as Record<string, unknown>;
+
+      /**
+       * Renaming — assigning or changing which POM definition this
+       * measurement represents. Independent of everything else below: it
+       * never touches base/grade/tolerance/coordinates, so naming a
+       * measurement and grading it are two separate autosaved edits, exactly
+       * like the rest of this row's fields.
+       */
+      let pomDefinitionUpdate: { set: true; value: string } | { set: false } = { set: false };
+      if (body['pomDefinitionId'] !== undefined || body['pomName'] !== undefined) {
+        const resolved = await resolvePomDefinitionId(tx, membership.orgId, body);
+        if (resolved === 'invalid') {
+          return reply.code(400).send({ error: 'pomDefinitionId or pomName is required to rename a measurement' });
+        }
+        if (resolved === 'not-found') {
+          return reply.code(400).send({ error: 'pomDefinitionId does not name a POM in this org' });
+        }
+        pomDefinitionUpdate = { set: true, value: resolved };
+        /**
+         * Checked HERE, before the UPDATE runs, rather than caught from the
+         * UPDATE's own unique-index violation. `tx` runs inside `sql.begin()`
+         * (see withOrgContext), and once ANY statement on that connection
+         * errors, Postgres marks the transaction aborted — every later
+         * statement fails the same way, including the commit `orgRoute`
+         * issues once this handler returns. Catching the violation here and
+         * returning a 409 does not recover from that: the transaction is
+         * still aborted, so the deferred reply never gets a chance to send
+         * before the commit itself fails, and the caller sees a 500 instead
+         * of the 409 this code returns. A pre-check is the only fix that
+         * keeps the transaction healthy either way.
+         */
+        const clash = await tx<{ id: string }[]>`
+          select id from specification_poms
+          where specification_id = ${specId}::uuid and pom_definition_id = ${resolved}::uuid
+            and id <> ${pomId}::uuid`;
+        if (clash[0] !== undefined) {
+          return reply.code(409).send({ error: 'this POM is already on the specification' });
+        }
+      }
+
+      /**
+       * Dragging an endpoint. Coordinates always WIN over an explicit
+       * `baseValueCm` in the same request — the two are different ways of
+       * saying where the measurement's length comes from, and the frontend
+       * only ever sends one or the other (a drag sends points, typing the
+       * Base field sends a number), never both.
+       */
+      const coords = readCoordinates(body);
+      if (coords === 'invalid') {
+        return reply.code(400).send({ error: 'startX, startY, endX and endY must all be provided together' });
+      }
+      let view: SketchView | 'unchanged' = 'unchanged';
+      if (body['view'] !== undefined) {
+        const parsed = readView(body['view']);
+        if (parsed === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+        view = parsed;
+      }
+
+      let baseValueCm = Number(found.base_value_cm);
+      if (coords.present) {
+        baseValueCm = distanceCm(
+          Number(found.sketch_scale_cm_per_unit), coords.startX, coords.startY, coords.endX, coords.endY,
+        );
+        if (baseValueCm > 999) {
+          return reply.code(400).send({ error: 'that measurement is longer than this spec can store' });
+        }
+      } else if (body['baseValueCm'] !== undefined) {
+        const parsed = readRequiredNumber(body['baseValueCm'], 0, 999);
+        if (parsed === 'invalid') {
+          return reply.code(400).send({ error: 'baseValueCm must be a number between 0 and 999' });
+        }
+        baseValueCm = parsed;
+      }
+      let gradeIncrementCm = found.grade_increment_cm === null ? null : Number(found.grade_increment_cm);
+      if (body['gradeIncrementCm'] !== undefined) {
+        const parsed = readOptionalNumber(body['gradeIncrementCm'], -100, 100);
+        if (!parsed.ok) {
+          return reply.code(400).send({ error: 'gradeIncrementCm must be a number between -100 and 100' });
+        }
+        gradeIncrementCm = parsed.value;
+      }
+      let toleranceUpdate: { set: true; value: number | null } | { set: false } = { set: false };
+      if (body['toleranceCm'] !== undefined) {
+        const parsed = readOptionalNumber(body['toleranceCm'], 0, 50);
+        if (!parsed.ok) return reply.code(400).send({ error: 'toleranceCm must be a number between 0 and 50' });
+        toleranceUpdate = { set: true, value: parsed.value };
+      }
+      if (body['notes'] !== undefined && typeof body['notes'] !== 'string') {
+        return reply.code(400).send({ error: 'notes must be a string' });
+      }
+
+      const recalcNeeded = coords.present || body['baseValueCm'] !== undefined || body['gradeIncrementCm'] !== undefined;
+
+      try {
+        await tx`
+          update specification_poms set
+            pom_definition_id = ${pomDefinitionUpdate.set ? pomDefinitionUpdate.value : tx`pom_definition_id`},
+            base_value_cm = ${baseValueCm},
+            grade_increment_cm = ${gradeIncrementCm},
+            tolerance_cm = ${toleranceUpdate.set ? toleranceUpdate.value : tx`tolerance_cm`},
+            notes = ${body['notes'] === undefined ? tx`notes` : readString(body['notes'], 500)},
+            sort_order = ${body['sortOrder'] === undefined ? tx`sort_order` : Number(body['sortOrder'])},
+            view = ${view === 'unchanged' ? tx`view` : view},
+            start_x = ${coords.present ? coords.startX : tx`start_x`},
+            start_y = ${coords.present ? coords.startY : tx`start_y`},
+            end_x = ${coords.present ? coords.endX : tx`end_x`},
+            end_y = ${coords.present ? coords.endY : tx`end_y`},
+            updated_at = now()
+          where id = ${pomId}::uuid`;
+      } catch (error) {
+        // Belt and braces: the pre-check above against `clash` is what actually
+        // keeps this path working (see its comment — a 409 returned from
+        // inside a caught unique-violation here would come back to the caller
+        // as a 500, because the transaction is already aborted by that point).
+        // This still names the constraint if the pre-check's own SELECT ever
+        // raced a concurrent write, rather than letting an unlabelled 500 out.
+        if (isUniqueViolation(error)) {
+          return reply.code(409).send({ error: 'this POM is already on the specification' });
+        }
+        throw error;
+      }
+
+      if (recalcNeeded) {
+        await recalculatePomValues(tx, {
+          orgId: membership.orgId,
+          specificationPomId: pomId,
+          sizeLabels: found.size_labels,
+          baseSizeLabel: found.base_size_label,
+          baseValueCm,
+          gradeIncrementCm,
+        });
+      }
+
+      return await loadPomRow(tx, pomId);
+    }),
+  );
+
+  app.delete(
+    '/v1/measurement-specifications/:specId/poms/:pomId',
+    orgRoute(async ({ tx, request, reply }) => {
+      const { specId, pomId } = request.params as { specId: string; pomId: string };
+      if (!UUID.test(specId) || !UUID.test(pomId)) {
+        return reply.code(400).send({ error: 'ids must be uuids' });
+      }
+      const rows = await tx<{ id: string }[]>`
+        delete from specification_poms
+        where id = ${pomId}::uuid and specification_id = ${specId}::uuid
+        returning id`;
+      if (rows[0] === undefined) return reply.code(404).send({ error: 'specification pom not found' });
+      // Close the gap: the queue re-sequences so a deleted "C-D" does not
+      // leave "A-B, E-F" behind it.
+      await relabelSketchPoms(tx, specId);
+      return reply.code(204).send(undefined);
+    }),
+  );
+
+  /**
+   * PATCH one cell — the autosave endpoint. `{ valueCm }` sets an override;
+   * `{ reset: true }` clears one and recomputes it from the POM's current
+   * base and grade. Nothing else on the row changes, which is what makes
+   * this safe to call on every debounced keystroke without touching the
+   * base/grade the user is not editing right now.
+   */
+  app.patch(
+    '/v1/measurement-specifications/:specId/poms/:pomId/values/:sizeLabel',
+    orgRoute(async ({ tx, membership, request, reply }) => {
+      const { specId, pomId, sizeLabel } = request.params as {
+        specId: string; pomId: string; sizeLabel: string;
+      };
+      if (!UUID.test(specId) || !UUID.test(pomId)) {
+        return reply.code(400).send({ error: 'ids must be uuids' });
+      }
+
+      const rows = await tx<{
+        id: string; base_value_cm: string; grade_increment_cm: string | null;
+        size_labels: string[]; base_size_label: string;
+      }[]>`
+        select p.id, p.base_value_cm, p.grade_increment_cm, s.size_labels, s.base_size_label
+        from specification_poms p
+        join measurement_specifications s on s.id = p.specification_id
+        where p.id = ${pomId}::uuid and p.specification_id = ${specId}::uuid`;
+      const found = rows[0];
+      if (found === undefined) return reply.code(404).send({ error: 'specification pom not found' });
+      if (!found.size_labels.includes(sizeLabel)) {
+        return reply.code(400).send({ error: 'sizeLabel is not part of this specification' });
+      }
+
+      const body = (request.body ?? {}) as Record<string, unknown>;
+
+      if (body['reset'] === true) {
+        // recalculatePomValues only ever writes 'calculated' rows and never
+        // touches an 'override' one — the whole point of this endpoint is to
+        // CLEAR the override FIRST, which a plain recalculation cannot do on
+        // its own.
+        await tx`
+          delete from specification_pom_values
+          where specification_pom_id = ${pomId}::uuid and size_label = ${sizeLabel} and source = 'override'`;
+        await recalculatePomValues(tx, {
+          orgId: membership.orgId,
+          specificationPomId: pomId,
+          sizeLabels: found.size_labels,
+          baseSizeLabel: found.base_size_label,
+          baseValueCm: Number(found.base_value_cm),
+          gradeIncrementCm: found.grade_increment_cm === null ? null : Number(found.grade_increment_cm),
+        });
+        const [cell] = await tx<CellRow[]>`
+          select size_label, value_cm, source from specification_pom_values
+          where specification_pom_id = ${pomId}::uuid and size_label = ${sizeLabel}`;
+        return cell === undefined ? reply.code(404).send({ error: 'value not found' }) : toCell(cell);
+      }
+
+      const value = readRequiredNumber(body['valueCm'], 0, 999);
+      if (value === 'invalid') return reply.code(400).send({ error: 'valueCm must be a number between 0 and 999' });
+
+      const [cell] = await tx<CellRow[]>`
+        insert into specification_pom_values (org_id, specification_pom_id, size_label, value_cm, source)
+        values (${membership.orgId}::uuid, ${pomId}::uuid, ${sizeLabel}, ${value}, 'override')
+        on conflict (specification_pom_id, size_label) do update set
+          value_cm = excluded.value_cm, source = 'override', updated_at = now()
+        returning size_label, value_cm, source`;
+      if (cell === undefined) throw new Error('value upsert returned no row');
+      return toCell(cell);
+    }),
+  );
+}
+
+/* ── shared loaders and mappers ── */
+
+interface SpecListRow {
+  id: string; name: string; size_labels: string[]; base_size_label: string; preferred_unit: string;
+  category_id: string | null; category_name: string | null;
+  character_id: string | null; character_name: string | null;
+  scene_id: string | null; scene_slug: string | null;
+  location_note: string | null; section: string | null; simulation_body_kind: string | null;
+  status: string;
+  pom_count: number; updated_at: Date | string;
+}
+
+function toSpecSummary(row: SpecListRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    sizeLabels: row.size_labels,
+    baseSizeLabel: row.base_size_label,
+    preferredUnit: row.preferred_unit,
+    categoryId: row.category_id,
+    categoryName: row.category_name,
+    characterId: row.character_id,
+    characterName: row.character_name,
+    sceneId: row.scene_id,
+    sceneSlug: row.scene_slug,
+    locationNote: row.location_note,
+    section: row.section,
+    simulationBodyKind: row.simulation_body_kind,
+    status: row.status,
+    pomCount: row.pom_count,
+    updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+  };
+}
+
+interface PomRow {
+  id: string; pom_definition_id: string | null; pom_name: string | null; pom_code: string | null;
+  pom_body_region: string | null;
+  base_value_cm: string; grade_increment_cm: string | null; tolerance_cm: string | null;
+  notes: string | null; sort_order: number;
+  view: string; start_x: string | null; start_y: string | null; end_x: string | null; end_y: string | null;
+  start_label: string | null; end_label: string | null;
+}
+interface CellRow { size_label: string; value_cm: string; source: string }
+
+function toCell(row: CellRow) {
+  return { sizeLabel: row.size_label, valueCm: Number(row.value_cm), source: row.source };
+}
+
+/** null only for `numeric` columns that are themselves nullable — a plain
+ * `Number(null)` would silently become 0, which is a real measurement. */
+function toNullableNumber(value: string | null): number | null {
+  return value === null ? null : Number(value);
+}
+
+async function loadPomRow(tx: OrgTx, pomId: string) {
+  const [pom] = await tx<PomRow[]>`
+    select p.id, p.pom_definition_id, d.name as pom_name, d.code as pom_code, d.body_region as pom_body_region,
+           p.base_value_cm, p.grade_increment_cm, p.tolerance_cm, p.notes, p.sort_order,
+           p.view, p.start_x, p.start_y, p.end_x, p.end_y, p.start_label, p.end_label
+    from specification_poms p
+    left join pom_definitions d on d.id = p.pom_definition_id
+    where p.id = ${pomId}::uuid`;
+  if (pom === undefined) return null;
+  const cells = await tx<CellRow[]>`
+    select size_label, value_cm, source from specification_pom_values
+    where specification_pom_id = ${pomId}::uuid`;
+  return {
+    id: pom.id,
+    pomDefinitionId: pom.pom_definition_id,
+    pomName: pom.pom_name,
+    pomCode: pom.pom_code,
+    pomBodyRegion: pom.pom_body_region,
+    baseValueCm: Number(pom.base_value_cm),
+    gradeIncrementCm: pom.grade_increment_cm === null ? null : Number(pom.grade_increment_cm),
+    toleranceCm: pom.tolerance_cm === null ? null : Number(pom.tolerance_cm),
+    notes: pom.notes,
+    sortOrder: pom.sort_order,
+    view: pom.view,
+    startX: toNullableNumber(pom.start_x),
+    startY: toNullableNumber(pom.start_y),
+    endX: toNullableNumber(pom.end_x),
+    endY: toNullableNumber(pom.end_y),
+    startLabel: pom.start_label,
+    endLabel: pom.end_label,
+    values: Object.fromEntries(cells.map((c) => [c.size_label, { valueCm: Number(c.value_cm), source: c.source }])),
+  };
+}
+
+/** Everything the specification editor needs in one round trip, same shape
+ * as `GET /v1/characters/:id` bundling measurements+costumes+appearances.
+ *
+ * Image URLs are computed HERE, at read time, never stored — a presigned
+ * URL carries its own expiry, and a URL saved in 2024 would already be dead
+ * by the time anyone reads this row. The column holds the key; this
+ * function is where the key becomes something a browser can load. */
+async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
+  const rows = await tx<{
+    id: string; project_id: string; name: string; size_labels: string[]; base_size_label: string;
+    preferred_unit: string; category_id: string | null; category_name: string | null;
+    character_id: string | null; character_name: string | null; sketch_scale_cm_per_unit: string;
+    front_image_key: string | null; side_image_key: string | null; back_image_key: string | null;
+    scene_id: string | null; scene_slug: string | null; scene_location: string | null;
+    location_note: string | null; section: string | null; simulation_body_kind: string | null;
+    status: string;
+  }[]>`
+    select s.id, s.project_id, s.name, s.size_labels, s.base_size_label, s.preferred_unit,
+           s.category_id, c.name as category_name, s.character_id, ch.canonical_name as character_name,
+           s.sketch_scale_cm_per_unit, s.front_image_key, s.side_image_key, s.back_image_key,
+           s.scene_id, sc.slug as scene_slug, sc.location as scene_location,
+           s.location_note, s.section, s.simulation_body_kind, s.status
+    from measurement_specifications s
+    left join measurement_categories c on c.id = s.category_id
+    left join characters ch on ch.id = s.character_id
+    left join scenes sc on sc.id = s.scene_id
+    where s.id = ${id}::uuid`;
+  const spec = rows[0];
+  if (spec === undefined) return null;
+
+  const pomRows = await tx<{ id: string }[]>`
+    select id from specification_poms where specification_id = ${id}::uuid order by sort_order asc, id asc`;
+  const poms = [];
+  for (const p of pomRows) {
+    const loaded = await loadPomRow(tx, p.id);
+    if (loaded !== null) poms.push(loaded);
+  }
+
+  const imageUrl = (key: string | null): string | null =>
+    key === null ? null : storage.presignDownload(key).url;
+
+  return {
+    id: spec.id,
+    projectId: spec.project_id,
+    name: spec.name,
+    sizeLabels: spec.size_labels,
+    baseSizeLabel: spec.base_size_label,
+    preferredUnit: spec.preferred_unit,
+    categoryId: spec.category_id,
+    categoryName: spec.category_name,
+    characterId: spec.character_id,
+    characterName: spec.character_name,
+    sceneId: spec.scene_id,
+    sceneSlug: spec.scene_slug,
+    sceneLocation: spec.scene_location,
+    locationNote: spec.location_note,
+    section: spec.section,
+    simulationBodyKind: spec.simulation_body_kind,
+    status: spec.status,
+    sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
+    frontImageUrl: imageUrl(spec.front_image_key),
+    sideImageUrl: imageUrl(spec.side_image_key),
+    backImageUrl: imageUrl(spec.back_image_key),
+    poms,
+  };
+}
+
+async function resolveCategoryId(
+  tx: OrgTx, raw: unknown,
+): Promise<string | null | 'invalid' | 'not-found'> {
+  if (raw === null || raw === '' || raw === undefined) return null;
+  if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
+  const rows = await tx<{ id: string }[]>`select id from measurement_categories where id = ${raw}::uuid`;
+  return rows[0] === undefined ? 'not-found' : raw;
+}
+
+async function resolveCharacterId(
+  tx: OrgTx, raw: unknown, projectId: string,
+): Promise<string | null | 'invalid' | 'not-found'> {
+  if (raw === null || raw === '' || raw === undefined) return null;
+  if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
+  const rows = await tx<{ id: string }[]>`
+    select id from characters where id = ${raw}::uuid and project_id = ${projectId}::uuid`;
+  return rows[0] === undefined ? 'not-found' : raw;
+}
+
+/** A scene belongs to a script, which belongs to the project — one join to
+ * confirm a scene picked in the UI is actually reachable from THIS project,
+ * the same trust boundary `resolveCharacterId` already checks for characters. */
+async function resolveSceneId(
+  tx: OrgTx, raw: unknown, projectId: string,
+): Promise<string | null | 'invalid' | 'not-found'> {
+  if (raw === null || raw === '' || raw === undefined) return null;
+  if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
+  const rows = await tx<{ id: string }[]>`
+    select sc.id from scenes sc
+    join scripts sp on sp.id = sc.script_id
+    where sc.id = ${raw}::uuid and sp.project_id = ${projectId}::uuid`;
+  return rows[0] === undefined ? 'not-found' : raw;
+}
+
+/**
+ * Either an existing library entry (by id, org-checked) or a new/reused one
+ * created by name — the "custom POM" path collapses into the same
+ * find-or-create `pom_definitions` write the standalone POST endpoint uses.
+ */
+async function resolvePomDefinitionId(
+  tx: OrgTx, orgId: string, body: Record<string, unknown>,
+): Promise<string | 'invalid' | 'not-found'> {
+  const explicitId = body['pomDefinitionId'];
+  if (typeof explicitId === 'string' && explicitId !== '') {
+    if (!UUID.test(explicitId)) return 'invalid';
+    const rows = await tx<{ id: string }[]>`select id from pom_definitions where id = ${explicitId}::uuid`;
+    return rows[0] === undefined ? 'not-found' : explicitId;
+  }
+
+  const name = readString(body['pomName'], 80);
+  if (name === null) return 'invalid';
+  const code = slugify(name);
+  if (code === '') return 'invalid';
+
+  const [row] = await tx<{ id: string }[]>`
+    insert into pom_definitions (org_id, name, code)
+    values (${orgId}::uuid, ${name}, ${code})
+    on conflict (org_id, code) do update set name = excluded.name
+    returning id`;
+  if (row === undefined) throw new Error('pom definition insert returned no row');
+  return row.id;
+}

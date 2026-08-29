@@ -1,0 +1,895 @@
+/**
+ * Garment measurement specifications — sketch-driven POMs, sizing, grading,
+ * tolerance, overrides — over HTTP, against a real Postgres.
+ *
+ * Same discipline as characters.test.ts: every route is asked the
+ * cross-tenant question directly, because "the policy exists" has already
+ * been shown once in this repository to be a different claim from "the
+ * policy applies" (0008 shipped with the pre-0003 predicate and rls.test.ts
+ * caught it).
+ *
+ * V2: a POM is created from two sketch points, not typed. `addPom()` below
+ * places a horizontal line whose length is exactly the requested
+ * centimetres at the spec's default 10cm/grid-unit scale — chosen so every
+ * pre-existing grading/override/tolerance test keeps asserting the same
+ * arithmetic it always did, over a different creation path. The grading
+ * tests are still the ones worth reading carefully: they prove the one
+ * invariant the whole feature depends on, that an override is never
+ * silently overwritten by a recalculation — now including one triggered by
+ * dragging a point, which is new in V2.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import postgres from 'postgres';
+
+import { migrate, resetSchema } from '@costume/db';
+
+import { buildServer } from '../src/app.js';
+import type { StorageConfig } from '../src/storage.js';
+import { APP_URL, OWNER_URL } from './db-url.js';
+
+const STORAGE: StorageConfig = {
+  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
+  region: 'us-east-1',
+  bucket: 'costume-test',
+  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
+  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
+};
+
+const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
+const ORG_A = 'e1e1e1e1-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const ORG_B = 'f1f1f1f1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+let app: FastifyInstance;
+const ids = { alice: '', bob: '', projectA: '', projectB: '', characterA: '', sceneA: '', sceneB: '' };
+
+async function seed(): Promise<void> {
+  const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const mk = async (orgId: string, name: string, email: string) => {
+      await owner`insert into orgs (id, org_id, name) values (${orgId}, ${orgId}, ${name})`;
+      const [user] = await owner<{ id: string }[]>`
+        insert into users (email) values (${email}) returning id`;
+      await owner`insert into memberships (org_id, user_id, role)
+                  values (${orgId}, ${user?.id ?? ''}, 'designer')`;
+      const [project] = await owner<{ id: string }[]>`
+        insert into projects (org_id, title) values (${orgId}, ${`${name} Feature`}) returning id`;
+      const [script] = await owner<{ id: string }[]>`
+        insert into scripts (org_id, project_id, sha256, source_format, parser_version)
+        values (${orgId}, ${project?.id ?? ''}, ${`${orgId.slice(0, 8)}${'0'.repeat(56)}`},
+                'fountain', 'test')
+        returning id`;
+      const [scene] = await owner<{ id: string }[]>`
+        insert into scenes (
+          org_id, project_id, script_id, scene_index, order_key, fingerprint,
+          slug_fingerprint, slug_occurrence, slug, location_parts, body,
+          boundary_rule_id
+        ) values (
+          ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, 0, 1000,
+          ${`fp-${orgId}`}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+          ${owner.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
+        ) returning id`;
+      return { userId: user?.id ?? '', projectId: project?.id ?? '', sceneId: scene?.id ?? '' };
+    };
+    const a = await mk(ORG_A, 'Gamma', 'alice-specs@gamma.test');
+    const b = await mk(ORG_B, 'Delta', 'bob-specs@delta.test');
+    ids.alice = a.userId; ids.projectA = a.projectId; ids.sceneA = a.sceneId;
+    ids.bob = b.userId; ids.projectB = b.projectId; ids.sceneB = b.sceneId;
+
+    const [character] = await owner<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+      values (${ORG_A}, ${ids.projectA}, 'VIKTORIA', 'VIKTORIA', 9, 9)
+      returning id`;
+    ids.characterA = character?.id ?? '';
+  } finally {
+    await owner.end({ timeout: 5 });
+  }
+}
+
+beforeAll(async () => {
+  await resetSchema(OWNER_URL);
+  await migrate(OWNER_URL);
+  await seed();
+  app = await buildServer({ databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: STORAGE });
+  await app.ready();
+}, 120_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+const token = (userId: string): string => app.jwt.sign({ sub: userId });
+const call = (
+  userId: string, orgId: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  url: string, payload?: unknown,
+) => app.inject({
+  method, url,
+  headers: { authorization: `Bearer ${token(userId)}`, 'x-org-id': orgId },
+  ...(payload === undefined ? {} : { payload: payload as object }),
+});
+const asAlice = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?: unknown) =>
+  call(ids.alice, ORG_A, m, url, p);
+const asBob = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?: unknown) =>
+  call(ids.bob, ORG_B, m, url, p);
+
+interface PomBody {
+  id: string; pomDefinitionId: string | null; pomName: string | null; pomCode: string | null;
+  baseValueCm: number; toleranceCm: number | null; view: string;
+  startX: number | null; startY: number | null; endX: number | null; endY: number | null;
+  startLabel: string | null; endLabel: string | null;
+  values: Record<string, { valueCm: number; source: string }>;
+}
+
+/** A fresh spec with a five-size range and M as base, for tests that need one already set up. */
+async function createSpec(sizeLabels = ['XS', 'S', 'M', 'L', 'XL'], baseSizeLabel = 'M') {
+  const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+    name: 'Bomber Jacket', sizeLabels, baseSizeLabel,
+  });
+  expect(response.statusCode).toBe(201);
+  return JSON.parse(response.body) as { id: string; sizeLabels: string[]; baseSizeLabel: string };
+}
+
+/**
+ * Places a horizontal sketch line whose length is exactly `baseValueCm` at
+ * the spec's default 10cm/grid-unit scale (endX = baseValueCm / 10, startY =
+ * endY = 0) — a real click-two-points creation, over coordinates chosen so
+ * every pre-existing arithmetic assertion still holds.
+ */
+async function addPom(specId: string, baseValueCm: number, gradeIncrementCm?: number) {
+  const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/poms`, {
+    startX: 0, startY: 0, endX: baseValueCm / 10, endY: 0,
+  });
+  expect(response.statusCode).toBe(201);
+  const pom = JSON.parse(response.body) as PomBody;
+  if (gradeIncrementCm === undefined) return pom;
+  const patched = await asAlice(
+    'PATCH', `/v1/measurement-specifications/${specId}/poms/${pom.id}`, { gradeIncrementCm },
+  );
+  return JSON.parse(patched.body) as PomBody;
+}
+
+async function namePom(specId: string, pomId: string, pomName: string) {
+  return asAlice('PATCH', `/v1/measurement-specifications/${specId}/poms/${pomId}`, { pomName });
+}
+
+describe('measurement categories', () => {
+  it('creates a category and lists it', async () => {
+    const created = await asAlice('POST', '/v1/measurement-categories', { name: 'Jackets & Coats' });
+    expect(created.statusCode).toBe(201);
+    const list = await asAlice('GET', '/v1/measurement-categories');
+    const body = JSON.parse(list.body) as { categories: { name: string }[] };
+    expect(body.categories.map((c) => c.name)).toContain('Jackets & Coats');
+  });
+
+  it('is idempotent on a repeated name rather than creating a duplicate', async () => {
+    await asAlice('POST', '/v1/measurement-categories', { name: 'Dresses' });
+    await asAlice('POST', '/v1/measurement-categories', { name: 'Dresses' });
+    const list = await asAlice('GET', '/v1/measurement-categories');
+    const body = JSON.parse(list.body) as { categories: { name: string }[] };
+    expect(body.categories.filter((c) => c.name === 'Dresses')).toHaveLength(1);
+  });
+
+  it('rejects an empty name', async () => {
+    const response = await asAlice('POST', '/v1/measurement-categories', { name: '  ' });
+    expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('pom definitions', () => {
+  it('creates a definition with a normalised code', async () => {
+    const response = await asAlice('POST', '/v1/pom-definitions', { name: 'Across Shoulder' });
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body) as { code: string };
+    expect(body.code).toBe('across_shoulder');
+  });
+
+  it('finds the existing definition by code rather than duplicating', async () => {
+    await asAlice('POST', '/v1/pom-definitions', { name: 'Neck' });
+    await asAlice('POST', '/v1/pom-definitions', { name: 'neck' });
+    const list = await asAlice('GET', '/v1/pom-definitions');
+    const body = JSON.parse(list.body) as { poms: { code: string }[] };
+    expect(body.poms.filter((p) => p.code === 'neck')).toHaveLength(1);
+  });
+
+  it('tags a definition with a category and returns its name in the list', async () => {
+    const category = await asAlice('POST', '/v1/measurement-categories', { name: 'Outerwear / Jackets / Coats' });
+    const categoryId = (JSON.parse(category.body) as { id: string }).id;
+
+    const created = await asAlice('POST', '/v1/pom-definitions', { name: 'Body Length', categoryId });
+    expect(created.statusCode).toBe(201);
+    const createdBody = JSON.parse(created.body) as { categoryId: string; categoryName: string };
+    expect(createdBody.categoryId).toBe(categoryId);
+    expect(createdBody.categoryName).toBe('Outerwear / Jackets / Coats');
+
+    const list = await asAlice('GET', '/v1/pom-definitions');
+    const body = JSON.parse(list.body) as { poms: { code: string; categoryName: string | null }[] };
+    const row = body.poms.find((p) => p.code === 'body_length');
+    expect(row?.categoryName).toBe('Outerwear / Jackets / Coats');
+  });
+
+  it('leaves an uncategorized definition uncategorized in the list', async () => {
+    await asAlice('POST', '/v1/pom-definitions', { name: 'Bicep Freeform' });
+    const list = await asAlice('GET', '/v1/pom-definitions');
+    const body = JSON.parse(list.body) as { poms: { code: string; categoryId: string | null; categoryName: string | null }[] };
+    const row = body.poms.find((p) => p.code === 'bicep_freeform');
+    expect(row?.categoryId).toBeNull();
+    expect(row?.categoryName).toBeNull();
+  });
+
+  it('rejects a categoryId that does not name a category', async () => {
+    const response = await asAlice('POST', '/v1/pom-definitions', {
+      name: 'Ghost Category POM', categoryId: '00000000-0000-4000-8000-000000000000',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('a later create without categoryId never blanks out one already set', async () => {
+    const category = await asAlice('POST', '/v1/measurement-categories', { name: 'Tops / Shirts / Knitwear' });
+    const categoryId = (JSON.parse(category.body) as { id: string }).id;
+    await asAlice('POST', '/v1/pom-definitions', { name: 'Sleeve Length', categoryId });
+
+    const again = await asAlice('POST', '/v1/pom-definitions', { name: 'Sleeve Length' });
+    const body = JSON.parse(again.body) as { categoryId: string | null };
+    expect(body.categoryId).toBe(categoryId);
+  });
+});
+
+describe('specifications', () => {
+  it('creates a specification with a size range, a base size, and a default scale', async () => {
+    const spec = await createSpec();
+    expect(spec.sizeLabels).toEqual(['XS', 'S', 'M', 'L', 'XL']);
+    expect(spec.baseSizeLabel).toBe('M');
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect((JSON.parse(read.body) as { sketchScaleCmPerUnit: number }).sketchScaleCmPerUnit).toBe(10);
+  });
+
+  it('accepts a custom sketch scale', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Small Scale Spec', sizeLabels: ['M'], baseSizeLabel: 'M', sketchScaleCmPerUnit: 5,
+    });
+    expect((JSON.parse(response.body) as { sketchScaleCmPerUnit: number }).sketchScaleCmPerUnit).toBe(5);
+  });
+
+  it('rejects a baseSizeLabel not present in sizeLabels', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Spec', sizeLabels: ['S', 'M', 'L'], baseSizeLabel: 'XL',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('rejects an empty sizeLabels array', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Spec', sizeLabels: [], baseSizeLabel: 'M',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('accepts a character link and a category, and returns their names', async () => {
+    const category = await asAlice('POST', '/v1/measurement-categories', { name: 'Tops' });
+    const categoryId = (JSON.parse(category.body) as { id: string }).id;
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Viktoria Shirt', sizeLabels: ['S', 'M', 'L'], baseSizeLabel: 'M',
+      categoryId, characterId: ids.characterA,
+    });
+    const body = JSON.parse(response.body) as { categoryName: string; characterName: string };
+    expect(body.categoryName).toBe('Tops');
+    expect(body.characterName).toBe('VIKTORIA');
+  });
+
+  it('refuses a characterId that is not in the project', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Spec', sizeLabels: ['M'], baseSizeLabel: 'M', characterId: crypto.randomUUID(),
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('lists specifications for a project, newest first', async () => {
+    const list = await asAlice('GET', `/v1/projects/${ids.projectA}/measurement-specifications`);
+    const body = JSON.parse(list.body) as { specifications: { id: string }[] };
+    expect(body.specifications.length).toBeGreaterThan(0);
+  });
+
+  it('patches the name and size range', async () => {
+    const spec = await createSpec();
+    const patched = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      name: 'Renamed Jacket',
+    });
+    expect((JSON.parse(patched.body) as { name: string }).name).toBe('Renamed Jacket');
+  });
+});
+
+describe('optional context: scene, location, character, section, body kind — none required', () => {
+  interface SpecDetail {
+    sceneId: string | null; sceneSlug: string | null; sceneLocation: string | null;
+    locationNote: string | null; characterId: string | null; section: string | null;
+    simulationBodyKind: string | null; status: string;
+  }
+
+  it('a spec with NO scene, character, location, or section still works standalone', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Standalone Spec', sizeLabels: ['M'], baseSizeLabel: 'M',
+    });
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body) as SpecDetail;
+    expect(body.sceneId).toBeNull();
+    expect(body.locationNote).toBeNull();
+    expect(body.characterId).toBeNull();
+    expect(body.section).toBeNull();
+    expect(body.simulationBodyKind).toBeNull();
+    expect(body.status).toBe('draft'); // default, unset explicitly
+  });
+
+  it('accepts a scene, a free-text location, a section and a body kind together, and joins the scene slug/location for display', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Scene-Linked Spec', sizeLabels: ['M'], baseSizeLabel: 'M',
+      sceneId: ids.sceneA, locationNote: 'Backlot Stage 4', section: 'upper', simulationBodyKind: 'woman',
+    });
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body) as SpecDetail;
+    expect(body.sceneId).toBe(ids.sceneA);
+    expect(body.sceneSlug).toBe('INT. WAR ROOM - NIGHT');
+    expect(body.sceneLocation).toBe('WAR ROOM');
+    expect(body.locationNote).toBe('Backlot Stage 4');
+    expect(body.section).toBe('upper');
+    expect(body.simulationBodyKind).toBe('woman');
+  });
+
+  it('locationNote works with NO scene at all — the supply-base case', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'No-Scene Location Spec', sizeLabels: ['M'], baseSizeLabel: 'M',
+      locationNote: 'Vendor warehouse, Bay 3',
+    });
+    const body = JSON.parse(response.body) as SpecDetail;
+    expect(body.sceneId).toBeNull();
+    expect(body.locationNote).toBe('Vendor warehouse, Bay 3');
+  });
+
+  it('rejects a scene that does not belong to this project', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Scene Spec', sizeLabels: ['M'], baseSizeLabel: 'M', sceneId: ids.sceneB,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("rejects a section that isn't upper or bottom", async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Section Spec', sizeLabels: ['M'], baseSizeLabel: 'M', section: 'sideways',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("rejects a simulationBodyKind that isn't man/woman/kid", async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Bad Body Kind Spec', sizeLabels: ['M'], baseSizeLabel: 'M', simulationBodyKind: 'robot',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('a character-associated spec with ONE size label is a character-specific measurement set, same engine', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Hero Costume', sizeLabels: ['Hero'], baseSizeLabel: 'Hero', characterId: ids.characterA,
+    });
+    expect(response.statusCode).toBe(201);
+    const spec = JSON.parse(response.body) as { id: string; sizeLabels: string[]; characterId: string };
+    expect(spec.sizeLabels).toEqual(['Hero']);
+
+    const pom = await addPom(spec.id, 42);
+    // No grade ever needed: a single-size range has nowhere else to grade to,
+    // so the base value IS the character's value — the exact "Chest A→B
+    // 42cm, no columns" shape, produced by the same grading code that also
+    // produces a five-column generic chart.
+    expect(pom.values['Hero']?.valueCm).toBe(42);
+  });
+
+  it('PATCH updates section/body kind/status independently without disturbing the others (unchanged sentinel)', async () => {
+    const spec = await createSpec();
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { section: 'bottom' });
+    const afterSection = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      simulationBodyKind: 'kid',
+    });
+    const body = JSON.parse(afterSection.body) as SpecDetail;
+    expect(body.section).toBe('bottom'); // survived the second, unrelated PATCH
+    expect(body.simulationBodyKind).toBe('kid');
+    expect(body.status).toBe('draft');
+
+    const finalized = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { status: 'final' });
+    expect((JSON.parse(finalized.body) as SpecDetail).status).toBe('final');
+  });
+
+  it('rejects an unrecognised status', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { status: 'archived' });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('PATCH can clear locationNote back to null explicitly', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Clearable Location', sizeLabels: ['M'], baseSizeLabel: 'M', locationNote: 'Set Once',
+    });
+    const spec = JSON.parse(response.body) as { id: string };
+    const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, { locationNote: null });
+    expect((JSON.parse(cleared.body) as SpecDetail).locationNote).toBeNull();
+  });
+});
+
+describe('pom body-region tagging for the simulation panel', () => {
+  it('tags a POM definition with a body region and returns it in both the library list and a named measurement', async () => {
+    const created = await asAlice('POST', '/v1/pom-definitions', { name: 'Chest Width', bodyRegion: 'chest' });
+    expect(created.statusCode).toBe(201);
+    expect((JSON.parse(created.body) as { bodyRegion: string }).bodyRegion).toBe('chest');
+
+    const list = await asAlice('GET', '/v1/pom-definitions');
+    const row = (JSON.parse(list.body) as { poms: { code: string; bodyRegion: string | null }[] }).poms
+      .find((p) => p.code === 'chest_width');
+    expect(row?.bodyRegion).toBe('chest');
+
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 100);
+    await namePom(spec.id, pom.id, 'Chest Width');
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    interface DetailPom { pomBodyRegion: string | null }
+    const readPom = (JSON.parse(read.body) as { poms: DetailPom[] }).poms[0];
+    expect(readPom?.pomBodyRegion).toBe('chest');
+  });
+
+  it('rejects an unrecognised bodyRegion', async () => {
+    const response = await asAlice('POST', '/v1/pom-definitions', { name: 'Odd POM', bodyRegion: 'elbow' });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('deletes a specification', async () => {
+    const spec = await createSpec();
+    const deleted = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}`);
+    expect(deleted.statusCode).toBe(204);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(read.statusCode).toBe(404);
+  });
+});
+
+describe('sketch measurements: creating a POM from two points', () => {
+  it('computes the distance from the two points and the spec scale', async () => {
+    const spec = await createSpec();
+    // 9.6 grid units * 10 cm/unit = 96cm.
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 9.6, endY: 0,
+    });
+    expect(response.statusCode).toBe(201);
+    const pom = JSON.parse(response.body) as PomBody;
+    expect(pom.baseValueCm).toBe(96);
+    expect(pom.pomDefinitionId).toBeNull();
+    expect(pom.pomName).toBeNull();
+  });
+
+  it('measures diagonally using real Pythagorean distance, not just the x-axis', async () => {
+    const spec = await createSpec();
+    // A 3-4-5 triangle in grid units: distance = 5 units = 50cm at the default scale.
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 3, endY: 4,
+    });
+    expect((JSON.parse(response.body) as PomBody).baseValueCm).toBe(50);
+  });
+
+  it('a custom scale changes the calculated distance', async () => {
+    const spec = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Half Scale', sizeLabels: ['M'], baseSizeLabel: 'M', sketchScaleCmPerUnit: 5,
+    });
+    const specId = (JSON.parse(spec.body) as { id: string }).id;
+    const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0,
+    });
+    expect((JSON.parse(response.body) as PomBody).baseValueCm).toBe(50); // 10 units * 5cm/unit
+  });
+
+  it('assigns sequential marker label pairs to successive measurements', async () => {
+    const spec = await createSpec();
+    const first = await addPom(spec.id, 40);
+    const second = await addPom(spec.id, 50);
+    expect([first.startLabel, first.endLabel]).toEqual(['A', 'B']);
+    expect([second.startLabel, second.endLabel]).toEqual(['C', 'D']);
+  });
+
+  it('defaults to the front view, and accepts side or back explicitly', async () => {
+    const spec = await createSpec();
+    const front = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 1, endY: 0,
+    });
+    expect((JSON.parse(front.body) as PomBody).view).toBe('front');
+
+    const side = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 1, endY: 0, view: 'side',
+    });
+    expect((JSON.parse(side.body) as PomBody).view).toBe('side');
+  });
+
+  it('rejects an unknown view', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 1, endY: 0, view: 'top',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('rejects a partial coordinate set — a measurement is two points or nothing', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('rejects a measurement longer than the spec can store', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 500, endY: 0,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('persists coordinates and labels across a read', async () => {
+    const spec = await createSpec();
+    const created = await addPom(spec.id, 96);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const body = JSON.parse(read.body) as { poms: PomBody[] };
+    const pom = body.poms.find((p) => p.id === created.id);
+    expect(pom?.startX).toBe(0);
+    expect(pom?.startY).toBe(0);
+    expect(pom?.endX).toBe(9.6);
+    expect(pom?.endY).toBe(0);
+    expect(pom?.startLabel).toBe('A');
+    expect(pom?.endLabel).toBe('B');
+  });
+});
+
+describe('naming a measurement after placing it', () => {
+  it('starts unnamed, and can be named afterward', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 96);
+    expect(pom.pomName).toBeNull();
+
+    const named = await namePom(spec.id, pom.id, 'Chest');
+    const body = JSON.parse(named.body) as PomBody;
+    expect(body.pomName).toBe('Chest');
+    expect(body.pomCode).toBe('chest');
+    // Naming does not disturb the sketch-derived value.
+    expect(body.baseValueCm).toBe(96);
+  });
+
+  it('can be renamed to a different definition later', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 60);
+    await namePom(spec.id, pom.id, 'Hem');
+    const renamed = await namePom(spec.id, pom.id, 'Waist');
+    expect((JSON.parse(renamed.body) as PomBody).pomCode).toBe('waist');
+  });
+
+  it('refuses naming two measurements in one spec the same POM', async () => {
+    const spec = await createSpec();
+    const first = await addPom(spec.id, 30);
+    const second = await addPom(spec.id, 31);
+    const firstNamed = await namePom(spec.id, first.id, 'Bicep');
+    expect(firstNamed.statusCode).toBe(200);
+    const secondNamed = await namePom(spec.id, second.id, 'Bicep');
+    expect(secondNamed.statusCode).toBe(409);
+  });
+});
+
+describe('grading', () => {
+  it('calculates every size from the base value and a uniform grade increment', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 96, 4);
+    expect(pom.values['XS']?.valueCm).toBe(88);
+    expect(pom.values['S']?.valueCm).toBe(92);
+    expect(pom.values['M']?.valueCm).toBe(96);
+    expect(pom.values['L']?.valueCm).toBe(100);
+    expect(pom.values['XL']?.valueCm).toBe(104);
+    for (const size of spec.sizeLabels) expect(pom.values[size]?.source).toBe('calculated');
+  });
+
+  it('supports a negative grade increment (a size that tapers upward)', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 40, -1);
+    expect(pom.values['XS']?.valueCm).toBe(42);
+    expect(pom.values['XL']?.valueCm).toBe(38);
+  });
+
+  it('defaults every size to the base value when no grade is given', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 60);
+    for (const size of spec.sizeLabels) expect(pom.values[size]?.valueCm).toBe(60);
+  });
+
+  it('recalculates every size when the grade changes', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 60, 2);
+    const patched = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { gradeIncrementCm: 3 },
+    );
+    const body = JSON.parse(patched.body) as { values: Record<string, { valueCm: number }> };
+    expect(body.values['XS']?.valueCm).toBe(54); // 60 - 3*2
+    expect(body.values['XL']?.valueCm).toBe(66); // 60 + 3*2
+  });
+});
+
+describe('dragging an endpoint', () => {
+  it('moving a point recomputes the base value and every non-overridden cell', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 96, 4);
+    const dragged = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      { startX: 0, startY: 0, endX: 10, endY: 0 }, // 10 units * 10cm/unit = 100cm
+    );
+    const body = JSON.parse(dragged.body) as PomBody;
+    expect(body.baseValueCm).toBe(100);
+    expect(body.endX).toBe(10);
+    expect(body.values['M']?.valueCm).toBe(100);
+    expect(body.values['L']?.valueCm).toBe(104); // 100 + 4
+  });
+
+  it('does not disturb an override on another size', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 96, 4);
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { valueCm: 999 });
+    const dragged = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      { startX: 0, startY: 0, endX: 10, endY: 0 },
+    );
+    const body = JSON.parse(dragged.body) as PomBody;
+    expect(body.values['L']?.valueCm).toBe(999);
+    expect(body.values['L']?.source).toBe('override');
+  });
+
+  it('rejects a partial coordinate update', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 96);
+    const response = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { startX: 1 },
+    );
+    expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('tolerance', () => {
+  it('stores tolerance separately from the calculated value', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 96, 4);
+    const patched = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { toleranceCm: 0.5 },
+    );
+    const body = JSON.parse(patched.body) as PomBody;
+    expect(body.toleranceCm).toBe(0.5);
+    // Tolerance never enters the arithmetic — the base size's cell is exactly the base value.
+    expect(body.values['M']?.valueCm).toBe(96);
+  });
+
+  it('rejects a negative tolerance', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 96);
+    const response = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { toleranceCm: -1 },
+    );
+    expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('overrides and autosave', () => {
+  it('a cell edit is stored as an override, distinct from a calculated cell', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 70, 3);
+    const response = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/M`, { valueCm: 71.5 },
+    );
+    const body = JSON.parse(response.body) as { valueCm: number; source: string };
+    expect(body.valueCm).toBe(71.5);
+    expect(body.source).toBe('override');
+  });
+
+  it('an override survives a grade change to the same POM', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 80, 2);
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { valueCm: 99 });
+    const patched = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { gradeIncrementCm: 5 },
+    );
+    const body = JSON.parse(patched.body) as { values: Record<string, { valueCm: number; source: string }> };
+    // L would recalculate to 90 under the new grade; the override must survive untouched.
+    expect(body.values['L']?.valueCm).toBe(99);
+    expect(body.values['L']?.source).toBe('override');
+    // A size nobody overrode DOES pick up the new grade.
+    expect(body.values['XL']?.source).toBe('calculated');
+  });
+
+  it('an override survives a spec-wide size-range recalculation', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 100, 4);
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/S`, { valueCm: 93 });
+    // Changing the whole size range forces a full recalculation.
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      sizeLabels: ['XS', 'S', 'M', 'L', 'XL', 'XXL'], baseSizeLabel: 'M',
+    });
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const body = JSON.parse(read.body) as { poms: PomBody[] };
+    const hip = body.poms.find((p) => p.id === pom.id);
+    expect(hip?.values['S']?.valueCm).toBe(93);
+    expect(hip?.values['S']?.source).toBe('override');
+    // The newly-added size is calculated fresh from base + grade.
+    expect(hip?.values['XXL']?.valueCm).toBe(112);
+    expect(hip?.values['XXL']?.source).toBe('calculated');
+  });
+
+  it('removing a size from the range deletes its cell, override or not', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 40, 1);
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/XL`, { valueCm: 50 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      sizeLabels: ['XS', 'S', 'M', 'L'], baseSizeLabel: 'M',
+    });
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const body = JSON.parse(read.body) as { poms: PomBody[] };
+    const neck = body.poms.find((p) => p.id === pom.id);
+    expect(neck?.values['XL']).toBeUndefined();
+  });
+
+  it('resetting an override recomputes it from the current base and grade', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 55, 2);
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { valueCm: 999 });
+    const reset = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/L`, { reset: true },
+    );
+    const body = JSON.parse(reset.body) as { valueCm: number; source: string };
+    expect(body.valueCm).toBe(57); // 55 + 2*1 (L is one step above base M)
+    expect(body.source).toBe('calculated');
+  });
+
+  it('rejects a value for a size outside the specification', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 80, 2);
+    const response = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/XXXL`, { valueCm: 90 },
+    );
+    expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('deleting a measurement', () => {
+  it('removes the POM and its size values', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 45, 1);
+    const deleted = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`);
+    expect(deleted.statusCode).toBe(204);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const body = JSON.parse(read.body) as { poms: PomBody[] };
+    expect(body.poms.some((p) => p.id === pom.id)).toBe(false);
+  });
+
+  it('404s deleting a POM that does not belong to the given specification', async () => {
+    const specA = await createSpec();
+    const specB = await createSpec();
+    const pom = await addPom(specA.id, 45);
+    const response = await asAlice('DELETE', `/v1/measurement-specifications/${specB.id}/poms/${pom.id}`);
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('re-sequences the marker labels of the survivors, closing the gap', async () => {
+    const spec = await createSpec();
+    const first = await addPom(spec.id, 40); // A-B
+    const second = await addPom(spec.id, 50); // C-D
+    const third = await addPom(spec.id, 60); // E-F
+    expect([second.startLabel, second.endLabel]).toEqual(['C', 'D']);
+    expect([third.startLabel, third.endLabel]).toEqual(['E', 'F']);
+
+    await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${first.id}`);
+
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const body = JSON.parse(read.body) as { poms: PomBody[] };
+    const survivorSecond = body.poms.find((p) => p.id === second.id);
+    const survivorThird = body.poms.find((p) => p.id === third.id);
+    // What was C-D is now A-B; what was E-F is now C-D. Neither POM's own
+    // measurement (base value) changed — only its position label did.
+    expect([survivorSecond?.startLabel, survivorSecond?.endLabel]).toEqual(['A', 'B']);
+    expect(survivorSecond?.baseValueCm).toBe(50);
+    expect([survivorThird?.startLabel, survivorThird?.endLabel]).toEqual(['C', 'D']);
+    expect(survivorThird?.baseValueCm).toBe(60);
+  });
+
+  it('a spec with no sketch measurements left starts the label sequence over at A-B', async () => {
+    const spec = await createSpec();
+    const only = await addPom(spec.id, 40);
+    await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${only.id}`);
+    const next = await addPom(spec.id, 70);
+    expect([next.startLabel, next.endLabel]).toEqual(['A', 'B']);
+  });
+});
+
+describe('reference photos', () => {
+  it('accepts a storage key per view and returns a presigned URL for it', async () => {
+    const spec = await createSpec();
+    const patched = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      frontImageKey: 'orgs/test-org/projects/test-project/deadbeef',
+    });
+    const body = JSON.parse(patched.body) as {
+      frontImageUrl: string | null; sideImageUrl: string | null; backImageUrl: string | null;
+    };
+    expect(body.frontImageUrl).not.toBeNull();
+    expect(typeof body.frontImageUrl).toBe('string');
+    // Setting one view's image never touches the others.
+    expect(body.sideImageUrl).toBeNull();
+    expect(body.backImageUrl).toBeNull();
+  });
+
+  it('clears an image by setting its key back to null', async () => {
+    const spec = await createSpec();
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      frontImageKey: 'orgs/test-org/projects/test-project/deadbeef',
+    });
+    const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      frontImageKey: null,
+    });
+    expect((JSON.parse(cleared.body) as { frontImageUrl: string | null }).frontImageUrl).toBeNull();
+  });
+
+  it('rejects an empty-string image key', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      frontImageKey: '',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('org identity for the printable sheet', () => {
+  it('returns the caller\'s own org name, never the other org\'s', async () => {
+    const alice = await asAlice('GET', '/v1/orgs/current');
+    expect(alice.statusCode).toBe(200);
+    const aliceBody = JSON.parse(alice.body) as { id: string; name: string };
+    expect(aliceBody.name).toBe('Gamma');
+
+    const bob = await asBob('GET', '/v1/orgs/current');
+    const bobBody = JSON.parse(bob.body) as { id: string; name: string };
+    expect(bobBody.name).toBe('Delta');
+    expect(bobBody.id).not.toBe(aliceBody.id);
+  });
+});
+
+describe('organization isolation', () => {
+  it('does not let one org read another org\'s specification', async () => {
+    const spec = await createSpec();
+    const response = await asBob('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('does not let one org place a sketch measurement on another org\'s specification', async () => {
+    const spec = await createSpec();
+    const response = await asBob('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 1, endY: 0,
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('does not let one org write measurement values onto another org\'s specification', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 45, 1);
+    const response = await asBob(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}/values/M`, { valueCm: 999 },
+    );
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('does not let one org see another org\'s categories or pom library', async () => {
+    await asAlice('POST', '/v1/measurement-categories', { name: 'Alpha Only Category' });
+    await asAlice('POST', '/v1/pom-definitions', { name: 'Alpha Only POM' });
+    const categories = await asBob('GET', '/v1/measurement-categories');
+    const poms = await asBob('GET', '/v1/pom-definitions');
+    const categoryBody = JSON.parse(categories.body) as { categories: { name: string }[] };
+    const pomBody = JSON.parse(poms.body) as { poms: { name: string }[] };
+    expect(categoryBody.categories.some((c) => c.name === 'Alpha Only Category')).toBe(false);
+    expect(pomBody.poms.some((p) => p.name === 'Alpha Only POM')).toBe(false);
+  });
+
+  it('404s creating a specification under another org\'s project', async () => {
+    const response = await asBob('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Should Not Exist', sizeLabels: ['M'], baseSizeLabel: 'M',
+    });
+    expect(response.statusCode).toBe(404);
+  });
+});

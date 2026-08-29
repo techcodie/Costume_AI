@@ -449,7 +449,10 @@ test.describe('navigation', () => {
 
     // All of them visible. Hiding them would make the product look like a
     // one-trick parser; a dead link would cost trust in the part that works.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(14);
+    // Sixteen, not fourteen: Characters (/characters) and Cast & Mood (/cast)
+    // are kept as two separate items, and so are Budgeting and Costume
+    // Workspace — see Sidebar.tsx's own header comment on why.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(16);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -523,8 +526,21 @@ test.describe('navigation', () => {
       Math.abs(await top() - before),
       'the sidebar moved with the page',
     ).toBeLessThanOrEqual(1);
-    // And every item is still reachable without scrolling back up.
+    /*
+     * And every item is still reachable WITHOUT SCROLLING THE PAGE BACK UP —
+     * which is the property this test is actually about. `.nav__groups` scrolls
+     * internally (`overflow-y: auto`) once its own content outgrows the
+     * viewport, which sixteen items now does; `scrollIntoViewIfNeeded` reaches
+     * `nav-settings` the same way a person would, entirely inside that
+     * internal scroll, with the outer page untouched.
+     */
+    await page.getByTestId('nav-settings').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('nav-settings')).toBeInViewport();
+    // The outer page did not move to get there.
+    expect(
+      Math.abs(await top() - before),
+      'the sidebar moved with the page while reaching the last item',
+    ).toBeLessThanOrEqual(1);
   });
 });
 

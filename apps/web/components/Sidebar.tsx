@@ -1,7 +1,7 @@
 /**
- * Navigation. Thirteen items visible, one of them real.
+ * Navigation. Sixteen items visible, nine of them real.
  *
- * Keeping the unbuilt twelve visible is deliberate: a costume director seeing
+ * Keeping the unbuilt seven visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
  * like a one-trick parser. But a visible item must never be a dead link — one
  * click into a broken page and the working part stops being trusted.
@@ -17,13 +17,29 @@
  *      real data behind a locked door.
  *
  *   2. The six workspace tabs — Students, Marketplace, Movie Merch, Graphic
- *      Designers, Budget Calc, Designer. Thirteen disabled items read as a
- *      roadmap; nineteen read as vapourware.
+ *      Designers, Budget Calc, Designer. Seven disabled items read as a
+ *      roadmap; thirteen read as vapourware.
  *
  *   3. The AI PIPELINE panel: "Scene → characters → emotions → garments →
  *      budget → tailors. Six steps, fully automated." One step works. That is
  *      the same over-claim as a mood badge with nothing behind it, so it is
  *      replaced below with what is actually running.
+ *
+ * ── CHARACTERS vs CAST, AND BUDGETING vs COSTUME WORKSPACE ──
+ *
+ * Two pairs below look like duplicates and are not:
+ *
+ *   `characters` (/characters) is the roster — measurements, costume editor,
+ *   the sizes a person actually wears. `cast` (/cast) is mood tagging — a
+ *   different concern that happens to also start from the same cast list.
+ *   Two different pages, two different jobs, two nav items.
+ *
+ *   `budget` (Budgeting) and `costume` (Costume Workspace) both currently
+ *   point at /costume: BudgetPanel is a section INSIDE CostumeWorkspace, not
+ *   a page of its own. Kept as two nav entries anyway — "where do I go to see
+ *   the money" and "where do I go to build a look" are different questions a
+ *   costume director asks, even when today's answer to both is the same URL.
+ *   If budget ever gets its own route, only this href changes.
  */
 import Link from 'next/link';
 
@@ -42,8 +58,9 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'projects', icon: '▣', name: 'Productions', href: '/projects' },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
       { key: 'content-studio', icon: '✨', name: 'Content Studio' },
-      { key: 'characters', icon: '♙', name: 'Cast & Mood', href: '/cast' },
-      { key: 'sizes', icon: '📏', name: 'Sizes & Measurements' },
+      { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
+      { key: 'cast', icon: '🎭', name: 'Cast & Mood', href: '/cast' },
+      { key: 'sizes', icon: '📏', name: 'Sizes & Measurements', href: '/measurements' },
     ],
   },
   {
@@ -51,7 +68,8 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: 'houses', icon: '▤', name: 'Production Houses' },
       { key: 'content', icon: '▥', name: 'Content Types' },
-      { key: 'costume', icon: '₹', name: 'Costume Workspace', href: '/costume' },
+      { key: 'budget', icon: '₹', name: 'Budgeting', href: '/costume' },
+      { key: 'costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network' },
     ],
   },
@@ -126,7 +144,8 @@ export function Sidebar({ active }: { active: string }): React.ReactElement {
           </div>
           <div className="nav__status-body">
             <b>Parsing is live</b> — scenes, page ranges, eighths and speaking cast, deterministic
-            and with no model involved. Mood, costume briefs and budget are not yet running.
+            and with no model involved. Costumes and measurements are entered by hand.
+            Mood, AI costume briefs and budget are not yet running.
           </div>
         </div>
       </nav>

@@ -578,6 +578,106 @@ export interface Script {
   error: unknown;
 }
 
+/* ── the cast, its measurements, and the costumes built on it ── */
+
+/**
+ * One entry in the project roster.
+ *
+ * Every one of these was written by the PARSER on upload, from character cues.
+ * There is no endpoint that creates a character and this type has no
+ * constructor shape, deliberately: a hand-typed cast list is a second source of
+ * truth that will disagree with the script, and the parser's is the one with a
+ * corpus behind it.
+ */
+export interface Character {
+  id: string;
+  canonicalName: string;
+  normalized: string;
+  sceneCount: number;
+  speakingSceneCount: number;
+  /** Every printed spelling the parser saw. Not resolved — that is the LLM's job. */
+  aliases: string[];
+  costumeCount: number;
+  /** A boolean, not the numbers: the roster only asks whether anyone was measured. */
+  hasMeasurements: boolean;
+}
+
+/** Where a character appears, with the presence flag from the join row. */
+export interface CharacterAppearance {
+  sceneId: string;
+  scriptId: string;
+  index: number;
+  displayNumber: string | null;
+  slug: string;
+  speaking: boolean;
+  /** False when every appearance is (V.O.) — heard, not seen, needs no costume. */
+  physicallyPresent: boolean;
+}
+
+/**
+ * EVERY LENGTH IS CENTIMETRES. The `in` toggle is a display conversion in
+ * lib/units.ts and nothing outside a form input ever holds inches.
+ */
+export interface CharacterMeasurements {
+  characterId: string;
+  heightCm: number | null;
+  weightKg: number | null;
+  bodyType: string | null;
+  chestCm: number | null;
+  waistCm: number | null;
+  hipsCm: number | null;
+  shoulderWidthCm: number | null;
+  sleeveLengthCm: number | null;
+  inseamCm: number | null;
+  neckCm: number | null;
+  armLengthCm: number | null;
+  thighCm: number | null;
+  /** Free text: "9 US", "42 EU". Not a linear unit, so not converted. */
+  shoeSize: string | null;
+  preferredUnit: 'cm' | 'in';
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface CostumeConfig {
+  colors: { primary: string | null; secondary: string | null; accent: string | null };
+  fabric: { material: string | null; custom: string | null };
+  components: {
+    top: string | null; bottom: string | null;
+    outerwear: string | null; footwear: string | null;
+  };
+  accessories: string[];
+}
+
+export interface Costume {
+  id: string;
+  name: string;
+  /** "Casual", "Formal" — a variation is a sibling row, not a nested thing. */
+  variationLabel: string | null;
+  status: 'draft' | 'approved';
+  /** Optional: a costume can be a general look with no single scene. */
+  sceneId: string | null;
+  config: CostumeConfig;
+}
+
+/** The character detail response — everything the editor needs in one trip. */
+export interface CharacterDetail extends Character {
+  projectId: string;
+  projectTitle: string;
+  /** Null when nobody has been measured. A different fact from "no such character". */
+  measurements: CharacterMeasurements | null;
+  costumes: Costume[];
+  appearances: CharacterAppearance[];
+}
+
+/** The shape the editor holds before anything is saved. */
+export const EMPTY_COSTUME_CONFIG: CostumeConfig = {
+  colors: { primary: null, secondary: null, accent: null },
+  fabric: { material: null, custom: null },
+  components: { top: null, bottom: null, outerwear: null, footwear: null },
+  accessories: [],
+};
+
 /** Every ParseError the API can return. Each has its own remedy panel. */
 export type ParseErrorCode =
   | 'UNSUPPORTED_FORMAT'
@@ -611,6 +711,168 @@ export async function sha256(file: Blob): Promise<string> {
  */
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
+}
+
+/* ── garment measurement specifications: POM, sizing, grading, tolerance ──
+ *
+ * A DIFFERENT concept from CharacterMeasurements above. That is a body: what
+ * a person measures. This is a garment: what a jacket measures, at every
+ * size it is cut in. See packages/db/src/schema.ts for the full reasoning.
+ */
+
+export interface MeasurementCategory {
+  id: string;
+  name: string;
+}
+
+/** A fixed, small vocabulary — the schematic body-simulation panel only
+ * knows how to resize these regions. See BodySimulationPanel.tsx. */
+export type BodyRegion =
+  | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh' | 'length';
+
+export type SimulationBodyKind = 'man' | 'woman' | 'kid';
+export type SpecificationSection = 'upper' | 'bottom';
+export type SpecificationStatus = 'draft' | 'final';
+
+export interface PomDefinition {
+  id: string;
+  name: string;
+  code: string;
+  description: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  /** Which body-simulation region this POM drives, if tagged. Null is
+   * common and fine — the simulation falls back to matching the POM's name. */
+  bodyRegion: BodyRegion | null;
+}
+
+/** A calculated cell is safe to overwrite whenever the base or grade changes;
+ * an override never is — this is the field that says which a cell is. */
+export type PomValueSource = 'calculated' | 'override';
+
+export interface PomCellValue {
+  valueCm: number;
+  source: PomValueSource;
+}
+
+/** Which technical view a measurement was taken on. All three render the
+ * same neutral scaled grid today — see MeasurementCanvas — the column exists
+ * so a real front/side/back illustration can replace it without a migration. */
+export type SketchView = 'front' | 'side' | 'back';
+
+/**
+ * One measured point within a specification — a table row, AND (when it
+ * carries sketch coordinates) a line on the measurement canvas. The same
+ * record either way: `pomDefinitionId`/`pomName`/`pomCode` are null until
+ * the user names the measurement, which happens AFTER it is placed, not
+ * before — the click pair is what creates the row.
+ */
+export interface SpecificationPom {
+  id: string;
+  pomDefinitionId: string | null;
+  pomName: string | null;
+  pomCode: string | null;
+  /** The value AT the specification's base size. Derived from the sketch
+   * points and the spec's scale when the POM has coordinates; a plain typed
+   * number otherwise — the two are indistinguishable once stored. */
+  baseValueCm: number;
+  /** Delta applied per size step outward from the base, in both directions.
+   * Null means ungraded — every size reads as the base value. */
+  gradeIncrementCm: number | null;
+  /** A manufacturing allowance, never blended into the calculated value. */
+  toleranceCm: number | null;
+  notes: string | null;
+  sortOrder: number;
+  /** Keyed by size label — every size the specification currently lists. */
+  values: Record<string, PomCellValue>;
+
+  /** Which technical view this measurement's points live on. */
+  view: SketchView;
+  /** Grid units, not pixels — meaningful across a canvas resize or a future
+   * illustration swap. All four null together means "not placed on the
+   * sketch" (nothing creates a POM that way today, but nothing should have
+   * to assume otherwise). */
+  startX: number | null;
+  startY: number | null;
+  endX: number | null;
+  endY: number | null;
+  /** Assigned once at creation ("A"/"B") and frozen — never re-derived from
+   * position, so deleting one measurement never relabels another. */
+  startLabel: string | null;
+  endLabel: string | null;
+  /** The body region of the POM this row is named after, if tagged — read
+   * straight through from `pom_definitions.body_region` at fetch time. */
+  pomBodyRegion: BodyRegion | null;
+}
+
+/**
+ * Every field below `characterId` is OPTIONAL CONTEXT, never required by the
+ * core measurement engine — a spec with none of them set is a complete,
+ * standalone size chart. See the schema's own comment on
+ * `measurement_specifications` for why `sceneId` and `locationNote` are
+ * independent of each other rather than one deriving the other.
+ */
+interface SpecificationContext {
+  sceneId: string | null;
+  sceneSlug: string | null;
+  sceneLocation: string | null;
+  locationNote: string | null;
+  section: SpecificationSection | null;
+  simulationBodyKind: SimulationBodyKind | null;
+  status: SpecificationStatus;
+}
+
+export interface MeasurementSpecificationSummary extends SpecificationContext {
+  id: string;
+  name: string;
+  sizeLabels: string[];
+  baseSizeLabel: string;
+  preferredUnit: 'cm' | 'in';
+  categoryId: string | null;
+  categoryName: string | null;
+  characterId: string | null;
+  characterName: string | null;
+  pomCount: number;
+  updatedAt: string;
+}
+
+export interface MeasurementSpecificationDetail extends SpecificationContext {
+  id: string;
+  projectId: string;
+  name: string;
+  sizeLabels: string[];
+  baseSizeLabel: string;
+  preferredUnit: 'cm' | 'in';
+  categoryId: string | null;
+  categoryName: string | null;
+  characterId: string | null;
+  characterName: string | null;
+  /** Grid units → centimetres for this spec's measurement canvas. */
+  sketchScaleCmPerUnit: number;
+  /** A presigned, short-lived read URL for each view's reference photo — null
+   * when none has been uploaded, in which case the canvas draws its neutral
+   * grid instead. Recomputed on every read; never cached across requests. */
+  frontImageUrl: string | null;
+  sideImageUrl: string | null;
+  backImageUrl: string | null;
+  poms: SpecificationPom[];
+}
+
+/** The fields the optional Script → Scene picker needs — a thin slice of the
+ * much larger rows `/v1/projects/:id/scripts` and `/v1/scripts/:id/scenes`
+ * actually return. A project can hold more than one script (each upload is a
+ * new draft, not a replacement — see scripts.ts's own comment on why scenes
+ * are scoped to ONE script rather than unioned across a project), which is
+ * why this is a two-step picker rather than one flat scene list. */
+export interface ScriptSummary {
+  id: string;
+  filename: string | null;
+  status: string;
+}
+export interface SceneSummary {
+  id: string;
+  slug: string;
+  location: string | null;
 }
 
 /**

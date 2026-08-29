@@ -22,6 +22,9 @@ import {
   type OrgTx,
 } from './org-context.js';
 import { recordUsage, type UsageRecord } from './spend/usage.js';
+import { registerCharacters } from './routes/characters.js';
+import { registerCostumes } from './routes/costumes.js';
+import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import {
@@ -412,6 +415,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   registerProjects(app, orgRoute);
   registerScripts(app, orgRoute, storage);
+  registerCharacters(app, orgRoute);
+  registerCostumes(app, orgRoute);
+  registerMeasurementSpecs(app, orgRoute, storage);
 
   return app;
 }

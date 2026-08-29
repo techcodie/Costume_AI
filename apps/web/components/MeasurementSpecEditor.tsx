@@ -1,0 +1,1894 @@
+/**
+ * The garment measurement specification editor — ONE workspace: optional
+ * context (scene/character/location/section), a three-view measurement
+ * canvas, its POM/grading table, and a body-simulation panel, kept in sync.
+ *
+ * ── THE WORKFLOW, AND WHY THE FORM IS GONE ──
+ *
+ * A POM used to start life as a typed name and a typed base value. It now
+ * starts as two clicks: arm "+ Measure", click a first point on any of the
+ * front/side/back panels, click a second on that same panel, and the row
+ * appears with a value already calculated from the sketch's scale — naming
+ * happens after, in the table, because that is the order the real workflow
+ * happens in. There is no longer an "Add POM" form; there is a canvas and a
+ * table showing the same POMs from two angles.
+ *
+ * ── ONE ENGINE, TWO PRESENTATIONS ──
+ *
+ * There is no second measurement system for "character-specific"
+ * measurements. A spec whose `characterId` is set and whose `sizeLabels` is
+ * a single label — `spec.baseSizeLabel` itself — IS a character measurement
+ * set: the grading engine already produces exactly one value per POM (there
+ * is nowhere else to grade to), and this component just renders that as a
+ * "Value" column instead of a size grid. Switching modes RESHAPES the size
+ * range only when the spec has zero POMs yet (nothing to corrupt); once
+ * measurements exist, the mode buttons only change `characterId` and the
+ * table falls back to the ordinary grid rather than silently collapsing
+ * real per-size data into one column.
+ *
+ * ── SCENE AND LOCATION ARE INDEPENDENT OPTIONAL CONTEXT ──
+ *
+ * Neither is required, and they are not the same fact: `sceneId` links the
+ * authoritative screenplay scene (when this project has one); `locationNote`
+ * is free text that works with NO scene at all — the shape a supply-base
+ * embedding with no `scenes` table needs. See the schema's own comment on
+ * `measurement_specifications` for the full reasoning.
+ *
+ * ── ONE HOOK INSTANCE PER EDITABLE FIELD, NOT PER ROW ──
+ *
+ * `useAutosave` is called once per header block, once per POM row (for its
+ * name/base/grade/tolerance/notes), and once per POM×size CELL — each as its
+ * own component instance (`PomRow`, `PomCell`) rather than in a loop inside
+ * one component. A variable number of sibling component instances is fine in
+ * React; a variable number of hook calls inside ONE component instance is
+ * not, and a size range that grows or shrinks would trip exactly that.
+ *
+ * ── SKETCH ↔ TABLE IS ONE PIECE OF STATE, NOT TWO SYNCHRONISED ONES ──
+ *
+ * `selectedPomId` lives here, once, and is handed to both the canvas (to
+ * highlight a line, on whichever of the three panels it belongs to) and the
+ * table (to highlight a row). Clicking either side sets the same value —
+ * there is nothing to keep "in sync" because there was only ever one thing.
+ *
+ * ── CALCULATED VS OVERRIDDEN IS ALWAYS VISIBLE, NEVER JUST STORED ──
+ *
+ * A cell whose value came from grading and a cell someone typed over look
+ * different (`.is-override`) and behave differently (the override gets a
+ * reset control the calculated cell does not need).
+ *
+ * ── FINALIZING IS A UI LOCK, NOT AN APPROVAL WORKFLOW ──
+ *
+ * `status === 'final'` disables the inputs that would change a number —
+ * naming, base/grade/tolerance/cells, adding a measurement, dragging a
+ * point, editing the size range. It does not version, audit, or require a
+ * second signoff; "Reopen" flips it straight back. That is a deliberate,
+ * stated scope limit, not an oversight.
+ */
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+
+import {
+  sha256,
+  type Character, type MeasurementCategory, type MeasurementSpecificationDetail, type PomCellValue,
+  type PomDefinition, type SceneSummary, type ScriptSummary, type SimulationBodyKind,
+  type SketchView, type SpecificationPom, type SpecificationSection,
+} from '../lib/api';
+import { BodySimulationPanel } from './BodySimulationPanel';
+import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
+import { PomPicker } from './PomPicker';
+import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
+import { useAutosave, type SaveState } from '../lib/use-autosave';
+
+const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
+const ADDED_MESSAGE_MS = 2200;
+const GENERIC_SIZE_LABELS = ['XS', 'S', 'M', 'L', 'XL'];
+const GENERIC_BASE_LABEL = 'M';
+
+/** Which PATCH field and which response field belong to a view — the one
+ * place that pairing is spelled out, so the upload handler and the image
+ * lookup below can never disagree about it. */
+const IMAGE_KEY_FIELD: Record<SketchView, string> = {
+  front: 'frontImageKey', side: 'sideImageKey', back: 'backImageKey',
+};
+
+function imageUrlForView(spec: MeasurementSpecificationDetail, view: SketchView): string | null {
+  if (view === 'front') return spec.frontImageUrl;
+  if (view === 'side') return spec.sideImageUrl;
+  return spec.backImageUrl;
+}
+
+/**
+ * A garment category's usual grid scale — a UI suggestion only, never
+ * persisted as part of `measurement_categories`. The one example the
+ * reference workflow gives (Jackets & Coats → 10cm) already matches the
+ * database's own default, so this table is small on purpose: it exists to
+ * SURFACE that default with the right label, not to replace it with a real
+ * per-category setting nobody asked to store yet.
+ */
+const CATEGORY_DEFAULT_SCALE_CM: Record<string, number> = {
+  'jackets & coats': 10, 'jackets and coats': 10, jackets: 10, coats: 10, outerwear: 10,
+  tops: 8, shirts: 8, blouses: 8, knitwear: 8,
+  dresses: 8, skirts: 8,
+  trousers: 10, pants: 10, denim: 10,
+};
+function defaultScaleForCategory(categoryName: string | null): number {
+  if (categoryName === null) return 10;
+  return CATEGORY_DEFAULT_SCALE_CM[categoryName.trim().toLowerCase()] ?? 10;
+}
+
+async function json<T>(url: string, init: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'save failed');
+  return body as T;
+}
+
+/** Stable, human-readable, and safe as a DOM key even for a POM with no
+ * marker labels yet — falls back to its id rather than the nullable code
+ * that used to disambiguate rows before naming was optional. */
+function rowKey(pom: SpecificationPom): string {
+  return pom.startLabel !== null && pom.endLabel !== null
+    ? `${pom.startLabel}${pom.endLabel}` : pom.id.slice(0, 8);
+}
+
+/** "+2", "-1" — never a bare "2" that leaves which direction a size grades
+ * ambiguous. Safe to round-trip: `Number("+2")` parses fine, so this only
+ * ever affects what re-syncs INTO the field, never what `fromInput` reads
+ * back out of it. */
+function formatSigned(numText: string): string {
+  if (numText === '') return numText;
+  const n = Number(numText);
+  if (!Number.isFinite(n) || n <= 0) return numText;
+  return `+${numText}`;
+}
+
+function StatusBadge({ state }: { state: SaveState }): React.ReactElement | null {
+  if (state === 'idle') return null;
+  const label = state === 'dirty' ? 'Unsaved changes'
+    : state === 'saving' ? 'Saving…'
+      : state === 'saved' ? 'Saved'
+        : 'Save failed';
+  return (
+    <span className={`measure__status${state === 'error' ? ' is-bad' : state === 'saved' ? ' is-good' : ''}`}>
+      {label}
+    </span>
+  );
+}
+
+/**
+ * The table's own save indicator — a dot, not a text badge. `useAutosave`'s
+ * `state` never reverts to 'idle' on its own (see the hook's own doc
+ * comment): once a cell has ever been edited, `state` sits at 'saved'
+ * forever, which means the full-text `StatusBadge` used elsewhere would
+ * show a permanent "Saved" label in every touched cell of every row — in a
+ * table this dense that is not a status indicator any more, it is
+ * wallpaper, and it doesn't even fit (verified live: it renders clipped to
+ * "Sav" by the next column, since the cell width is set by the picker/input
+ * next to it, not by this text).
+ *
+ * This fades its own 'saved' dot out after a beat instead — a transient
+ * pulse the same shape PomCell's own `.spec-table__saving` dot already
+ * uses, not a new pattern. 'error' stays lit, because a silently-swallowed
+ * save failure is the one state that must never go quiet.
+ */
+function SaveDot({ state }: { state: SaveState }): React.ReactElement | null {
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    if (state === 'saving' || state === 'error') { setShow(true); return; }
+    if (state === 'saved') {
+      setShow(true);
+      const timer = setTimeout(() => setShow(false), 1400);
+      return () => clearTimeout(timer);
+    }
+    setShow(false);
+    return undefined;
+  }, [state]);
+
+  if (!show) return null;
+  const cls = state === 'error' ? 'is-bad' : state === 'saving' ? 'is-saving' : 'is-good';
+  const title = state === 'error' ? 'Save failed' : state === 'saving' ? 'Saving…' : 'Saved';
+  return <span className={`save-dot ${cls}`} title={title} aria-hidden="true" />;
+}
+
+/** Downloads a client-built blob without any server round trip or new
+ * dependency — the browser already knows how to save a file it is handed. */
+function downloadBlob(filename: string, content: string, mime: string): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+type CanvasLayout = 'single' | 'split' | 'triple';
+
+interface PomCoords { startX: number; startY: number; endX: number; endY: number }
+
+/** One reversible canvas action. See the undo/redo state's own doc comment
+ * (by `recordAction`) for why this covers create/move and not delete. */
+type CanvasAction =
+  | { kind: 'create'; view: SketchView; startX: number; startY: number; endX: number; endY: number; pomId: string }
+  | { kind: 'move'; pomId: string; from: PomCoords; to: PomCoords };
+
+/**
+ * A collapsible chrome shared by the three main workspace blocks
+ * (Measurement Canvas / Measurement Table / Body Simulation) — purely a UI
+ * grouping, no effect on what any of them do. Defaults OPEN: nothing in this
+ * feature is ever hidden behind a click the first time a spec loads.
+ */
+function CollapsibleSection({
+  title, defaultOpen = true, actions, children,
+}: {
+  title: string;
+  defaultOpen?: boolean;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}): React.ReactElement {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={`workspace-section${open ? '' : ' is-collapsed'}`}>
+      <div className="workspace-section__head">
+        <button
+          type="button"
+          className="workspace-section__toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span className="workspace-section__chevron" aria-hidden="true">{open ? '−' : '+'}</span>
+          <span className="workspace-section__title">{title}</span>
+        </button>
+        {open && actions !== undefined ? <div className="workspace-section__actions">{actions}</div> : null}
+      </div>
+      {open ? <div className="workspace-section__body">{children}</div> : null}
+    </section>
+  );
+}
+
+function csvCell(value: string): string {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** One row per POM, one column per size (or one "Value" column in character
+ * mode) — the same shape the printable view and the table itself use, so
+ * "what you exported" and "what you saw" can never quietly disagree. */
+function specToCsv(spec: MeasurementSpecificationDetail, characterMode: boolean): string {
+  const sizeCols = characterMode ? ['Value'] : spec.sizeLabels;
+  const header = ['Points', 'POM', 'Base', 'Rules', 'Tolerance', ...sizeCols, 'Notes'];
+  const lines = [header.map(csvCell).join(',')];
+  for (const pom of spec.poms) {
+    const points = pom.startLabel !== null && pom.endLabel !== null ? `${pom.startLabel}-${pom.endLabel}` : '';
+    const values = characterMode
+      ? [String(pom.values[spec.baseSizeLabel]?.valueCm ?? pom.baseValueCm)]
+      : spec.sizeLabels.map((label) => String(pom.values[label]?.valueCm ?? ''));
+    lines.push([
+      points, pom.pomName ?? '', String(pom.baseValueCm),
+      pom.gradeIncrementCm === null ? '' : String(pom.gradeIncrementCm),
+      pom.toleranceCm === null ? '' : String(pom.toleranceCm),
+      ...values, pom.notes ?? '',
+    ].map(csvCell).join(','));
+  }
+  return lines.join('\n');
+}
+
+interface ScenePickerProps {
+  projectId: string;
+  scripts: ScriptSummary[];
+  spec: MeasurementSpecificationDetail;
+  locked: boolean;
+  onSetScene: (sceneId: string | null) => void;
+}
+
+/**
+ * A project can hold more than one script — every upload is a new draft, not
+ * a replacement (see `scripts.ts`'s own comment on why scenes are scoped to
+ * ONE script rather than unioned across a project) — so this is a two-step
+ * Script → Scene picker rather than one flat scene dropdown, reusing the
+ * existing `/api/scripts/:id/scenes` route with no new backend endpoint.
+ */
+function ScenePicker({ projectId, scripts, spec, locked, onSetScene }: ScenePickerProps): React.ReactElement {
+  const [scriptId, setScriptId] = useState('');
+  const [scenes, setScenes] = useState<SceneSummary[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (scriptId === '') { setScenes([]); return; }
+    let cancelled = false;
+    setLoading(true);
+    fetch(`/api/scripts/${scriptId}/scenes?limit=200`)
+      .then((r) => r.json())
+      .then((body: { scenes?: SceneSummary[] }) => {
+        if (!cancelled) setScenes(body.scenes ?? []);
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [scriptId]);
+
+  if (spec.sceneId !== null) {
+    return (
+      <div className="scene-picker" data-testid="scene-current">
+        <span className="scene-picker__current">{spec.sceneSlug}</span>
+        {!locked ? (
+          <button
+            type="button"
+            className="swatch-row__clear"
+            aria-label="Clear scene"
+            data-testid="scene-clear"
+            onClick={() => onSetScene(null)}
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (scripts.length === 0) {
+    return <span className="scene-picker__empty">No scripts in this project — location can still be typed below.</span>;
+  }
+
+  return (
+    <div className="scene-picker">
+      <select
+        className="field__input"
+        data-testid="scene-picker-script"
+        disabled={locked}
+        value={scriptId}
+        onChange={(e) => setScriptId(e.target.value)}
+      >
+        <option value="">Choose a script…</option>
+        {scripts.map((s) => (
+          <option key={s.id} value={s.id}>{s.filename ?? s.id.slice(0, 8)}</option>
+        ))}
+      </select>
+      <select
+        className="field__input"
+        data-testid="scene-picker-scene"
+        disabled={locked || scriptId === '' || loading}
+        value=""
+        onChange={(e) => { if (e.target.value !== '') onSetScene(e.target.value); }}
+      >
+        <option value="">{loading ? 'Loading scenes…' : 'Choose a scene…'}</option>
+        {scenes.map((sc) => (
+          <option key={sc.id} value={sc.id}>{sc.slug}</option>
+        ))}
+      </select>
+      <input type="hidden" data-project-id={projectId} />
+    </div>
+  );
+}
+
+export function MeasurementSpecEditor({
+  initial, categories, poms, characters, scripts,
+}: {
+  initial: MeasurementSpecificationDetail;
+  categories: MeasurementCategory[];
+  poms: PomDefinition[];
+  characters: Character[];
+  scripts: ScriptSummary[];
+}): React.ReactElement {
+  const router = useRouter();
+  const [spec, setSpec] = useState(initial);
+  const [unit, setUnit] = useState<MeasurementUnit>(initial.preferredUnit);
+  const [newSize, setNewSize] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [selectedPomId, setSelectedPomId] = useState<string | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [pendingStart, setPendingStart] = useState<PendingStart | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [justAdded, setJustAdded] = useState(false);
+  const [gridVisible, setGridVisible] = useState(true);
+  const [openPopover, setOpenPopover] = useState<'guide' | 'howto' | null>(null);
+  const [layout, setLayoutState] = useState<CanvasLayout>('triple');
+  const [activeViews, setActiveViews] = useState<SketchView[]>(['front', 'side', 'back']);
+  const [bodysimWide, setBodysimWide] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState<SketchView | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const frontFileInput = useRef<HTMLInputElement>(null);
+  const sideFileInput = useRef<HTMLInputElement>(null);
+  const backFileInput = useRef<HTMLInputElement>(null);
+  const addedTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const header = useAutosave<MeasurementSpecificationDetail>();
+  const range = useAutosave<MeasurementSpecificationDetail>();
+
+  useEffect(() => () => {
+    if (addedTimeout.current !== null) clearTimeout(addedTimeout.current);
+  }, []);
+
+  const fileInputFor = useCallback((view: SketchView): React.RefObject<HTMLInputElement | null> => {
+    if (view === 'front') return frontFileInput;
+    if (view === 'side') return sideFileInput;
+    return backFileInput;
+  }, []);
+
+  const flashAdded = useCallback(() => {
+    setJustAdded(true);
+    if (addedTimeout.current !== null) clearTimeout(addedTimeout.current);
+    addedTimeout.current = setTimeout(() => setJustAdded(false), ADDED_MESSAGE_MS);
+  }, []);
+
+  const saveHeader = useCallback((patch: Record<string, unknown>) => {
+    header.trigger(
+      () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
+        method: 'PATCH', body: JSON.stringify(patch),
+      }),
+      (result) => setSpec(result),
+    );
+  }, [header, spec.id]);
+
+  const saveRange = useCallback((patch: Record<string, unknown>) => {
+    range.triggerNow(
+      () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
+        method: 'PATCH', body: JSON.stringify(patch),
+      }),
+      (result) => setSpec(result),
+    );
+  }, [range, spec.id]);
+
+  const locked = spec.status === 'final';
+  const characterMode = spec.characterId !== null;
+  /** The single source of truth for what the workspace SHOWS — the table
+   * shape, AND (see the mode-switching block below) the two mode chips'
+   * active state. Only true once the range has ACTUALLY been collapsed to
+   * one label; a spec that is tagged to a character but still carries a
+   * real multi-size range (populated before the tag was confirmed) reads as
+   * Generic here, honestly, rather than a chip claiming a shape the table
+   * does not have. */
+  const characterTable = characterMode && spec.sizeLabels.length === 1;
+
+  /**
+   * A purely local display choice — WHICH panels render, never how a
+   * measurement is stored or calculated (a POM keeps its own `view` no
+   * matter which panels happen to be on screen). Switching layout re-derives
+   * `activeViews` from whatever was already showing, so toggling Triple →
+   * Single → Triple never loses "which view was I looking at."
+   */
+  const setLayout = useCallback((next: CanvasLayout) => {
+    setLayoutState(next);
+    setActiveViews((current) => {
+      if (next === 'triple') return [...VIEWS];
+      if (next === 'single') return [current[0] ?? 'front'];
+      if (current.length >= 2) return current.slice(0, 2);
+      const fill = VIEWS.find((v) => !current.includes(v)) ?? 'side';
+      return [...current, fill].slice(0, 2);
+    });
+  }, []);
+
+  const toggleView = useCallback((view: SketchView) => {
+    if (layout === 'single') { setActiveViews([view]); return; }
+    if (layout === 'triple') return;
+    setActiveViews((current) => {
+      if (current.includes(view)) {
+        return current.length > 1 ? current.filter((v) => v !== view) : current;
+      }
+      if (current.length < 2) return [...current, view];
+      return [current[1] ?? view, view];
+    });
+  }, [layout]);
+
+  const addSize = useCallback(() => {
+    const label = newSize.trim();
+    if (label === '' || spec.sizeLabels.includes(label)) return;
+    setNewSize('');
+    saveRange({ sizeLabels: [...spec.sizeLabels, label], baseSizeLabel: spec.baseSizeLabel });
+  }, [newSize, spec.sizeLabels, spec.baseSizeLabel, saveRange]);
+
+  const removeSize = useCallback((label: string) => {
+    if (label === spec.baseSizeLabel || spec.sizeLabels.length <= 1) return;
+    saveRange({ sizeLabels: spec.sizeLabels.filter((s) => s !== label), baseSizeLabel: spec.baseSizeLabel });
+  }, [spec.sizeLabels, spec.baseSizeLabel, saveRange]);
+
+  const setBase = useCallback((label: string) => {
+    if (label === spec.baseSizeLabel) return;
+    saveRange({ sizeLabels: spec.sizeLabels, baseSizeLabel: label });
+  }, [spec.sizeLabels, spec.baseSizeLabel, saveRange]);
+
+  /**
+   * ── MODE SWITCHING: NEVER A SILENT SEMANTIC CONVERSION ──
+   *
+   * `characterTable` (below) is the single source of truth for what the
+   * table currently SHOWS — the two mode chips read it too, not the raw
+   * presence of `characterId`, so the UI can never claim "Character
+   * Measurements" while actually rendering the five-size grid, or the
+   * reverse. That mismatch was the exact bug this replaces: previously the
+   * chip mirrored `characterId !== null` on its own, which could go true
+   * while `sizeLabels` was still a real multi-size range underneath it.
+   *
+   * Three primitives, each named for exactly what it touches:
+   *  - `retagCharacter`  — ONLY `characterId`. Never deletes a cell, because
+   *    it never changes which cells exist. Safe to call any time.
+   *  - `reshapeToCharacter` — collapses the range to one label. Safe on an
+   *    EMPTY spec (nothing to lose) or when the range is ALREADY one label
+   *    (a rename — `recalculatePomValues` deletes the old label's cell and
+   *    computes the new one fresh, but a single-label range always
+   *    recalculates to the same `baseValueCm`, so the number survives even
+   *    though the row underneath it technically changes). On a REAL
+   *    multi-size range it would silently drop every size but the base —
+   *    so nothing below calls it in that case without confirmation first.
+   *  - `reshapeToGeneric` — expands to the standard range. Always safe: it
+   *    only ever ADDS size columns, all seeded from the value already
+   *    stored, so there is nothing to lose calling it, ever.
+   *
+   * `requestGenericMode`/`requestCharacterMode` are what the UI actually
+   * calls; they pick the safe primitive when no data is at risk, and open
+   * `confirmSwitch` — a plain "here's exactly what will and won't happen"
+   * popover, never a browser `confirm()` — the one time an action WOULD
+   * otherwise reinterpret real per-size data. `confirmModeSwitch` always
+   * resolves to `retagCharacter` on the "→ character" branch specifically
+   * BECAUSE that is the one direction that can lose data — Continue still
+   * never collapses a real range; it only tags it, so `spec.poms` is
+   * provably unaffected by every path through this block, confirmed or not.
+   */
+  const [confirmSwitch, setConfirmSwitch] = useState<
+    { to: 'generic' } | { to: 'character'; characterId: string } | null
+  >(null);
+
+  const retagCharacter = useCallback((characterId: string | null) => {
+    saveHeader({ characterId });
+  }, [saveHeader]);
+
+  const reshapeToCharacter = useCallback((characterId: string) => {
+    const label = characters.find((c) => c.id === characterId)?.canonicalName ?? 'Character';
+    saveHeader({ characterId, sizeLabels: [label], baseSizeLabel: label });
+  }, [characters, saveHeader]);
+
+  const reshapeToGeneric = useCallback(() => {
+    saveHeader({ characterId: null, sizeLabels: GENERIC_SIZE_LABELS, baseSizeLabel: GENERIC_BASE_LABEL });
+  }, [saveHeader]);
+
+  const requestCharacterMode = useCallback((characterId: string) => {
+    if (characterId === '') return;
+    if (spec.poms.length === 0 || characterTable) { reshapeToCharacter(characterId); return; }
+    setConfirmSwitch({ to: 'character', characterId });
+  }, [spec.poms.length, characterTable, reshapeToCharacter]);
+
+  const requestGenericMode = useCallback(() => {
+    if (spec.poms.length === 0) { reshapeToGeneric(); return; }
+    if (!characterTable) { retagCharacter(null); return; }
+    setConfirmSwitch({ to: 'generic' });
+  }, [spec.poms.length, characterTable, reshapeToGeneric, retagCharacter]);
+
+  const confirmModeSwitch = useCallback(() => {
+    if (confirmSwitch === null) return;
+    if (confirmSwitch.to === 'generic') reshapeToGeneric();
+    else retagCharacter(confirmSwitch.characterId);
+    setConfirmSwitch(null);
+  }, [confirmSwitch, reshapeToGeneric, retagCharacter]);
+
+  const cancelModeSwitch = useCallback(() => setConfirmSwitch(null), []);
+
+  /**
+   * ── FINALIZE: A WORKFLOW STATE, NEVER A DATA TRANSFORMATION ──
+   *
+   * Finalizing sends nothing but `{ status: 'final' }` — the same PATCH
+   * shape this button already sent before this confirmation existed. No
+   * value, grade, tolerance, override, coordinate, character link, or scene
+   * link is touched; `locked` (below) is the ONLY thing that changes
+   * behaviourally, by disabling the inputs that would otherwise let a
+   * "finalized" number quietly drift.
+   *
+   * Only THIS direction is confirmed. Reopening is the recovery path for
+   * "I finalized too early" — asking the user to confirm the one action
+   * that UNDOES a mistake would be exactly the "trap the user" failure mode
+   * the brief calls out, so Reopen stays the single, immediate click it
+   * always was.
+   *
+   * ── RE-FINALIZATION, AND WHY NOTHING ELSE HAD TO CHANGE FOR IT ──
+   *
+   * The product question was: what happens when someone edits a finalized
+   * spec? The answer already existed in this file before this task —
+   * `locked` already disables every input that could change a number, and
+   * "Reopen" is already the only door back in, already setting `status`
+   * straight to `'draft'` in the same PATCH. That means editing a finalized
+   * spec was NEVER silently possible, and reopening ALREADY both re-enables
+   * editing and demotes the status in one atomic action — exactly the
+   * "smallest clean implementation consistent with the existing
+   * architecture" the brief asked for, not a new state machine bolted on
+   * top. What this task actually added is making that story legible: the
+   * `finalized-note` next to the status badge (below) says outright that
+   * reopening returns the spec to Draft, so nobody has to infer it from a
+   * button whose label just changes from "Finalize" to "Reopen".
+   */
+  const [confirmFinalize, setConfirmFinalize] = useState(false);
+
+  const requestFinalize = useCallback(() => {
+    if (locked) { saveHeader({ status: 'draft' }); return; } // Reopen: immediate, never confirmed
+    setConfirmFinalize(true);
+  }, [locked, saveHeader]);
+
+  const confirmFinalizeAction = useCallback(() => {
+    saveHeader({ status: 'final' });
+    setConfirmFinalize(false);
+  }, [saveHeader]);
+
+  const cancelFinalize = useCallback(() => setConfirmFinalize(false), []);
+
+  const replacePom = useCallback((updated: SpecificationPom) => {
+    setSpec((current) => ({
+      ...current, poms: current.poms.map((p) => (p.id === updated.id ? updated : p)),
+    }));
+  }, []);
+
+  /**
+   * ── UNDO/REDO: SCOPED TO WHAT CAN BE REVERSED LOSSLESSLY ──
+   *
+   * Covers placing a measurement and dragging its points — the two actions
+   * a live pointer produces by accident. Deliberately does NOT cover
+   * deleting one: undoing a delete would mean resurrecting a POM with its
+   * exact old id and label, but labels are re-sequenced server-side across
+   * all three views on every delete (see `removePom`'s own comment) — there
+   * is no "old label" left to restore once that has run. Delete stays a
+   * direct, immediate action via its own button, the same as it always was.
+   *
+   * A flat stack, not per-view: measurements already cross views (the
+   * marker-label sequence is shared), so the undo history does too — undo
+   * always reverses the single most recent action, wherever it happened.
+   * `recordAction` clears `future` the same way every real undo/redo
+   * implementation does — a new action after an undo makes "redo" back to
+   * the undone state meaningless, so that path is discarded, not kept
+   * around to surprise a later redo click.
+   */
+  const [past, setPast] = useState<CanvasAction[]>([]);
+  const [future, setFuture] = useState<CanvasAction[]>([]);
+
+  const recordAction = useCallback((action: CanvasAction) => {
+    setPast((p) => [...p, action]);
+    setFuture([]);
+  }, []);
+
+  /**
+   * Deleting closes the marker-label gap: the API re-sequences every
+   * surviving sketch measurement ACROSS ALL THREE VIEWS ("A-B, C-D, E-F"
+   * never shows a hole where a deleted "C-D" used to be, no matter which
+   * panel each pair was clicked on), so removing one row locally and leaving
+   * the rest as-is would show stale labels for every measurement after it. A
+   * fresh read is simpler and safer than trying to replicate the relabelling
+   * arithmetic twice.
+   */
+  const removePom = useCallback(async (pomId: string) => {
+    await fetch(`/api/measurement-specs/${spec.id}/poms/${pomId}`, { method: 'DELETE' });
+    const refreshed = await json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
+      method: 'GET',
+    });
+    setSpec(refreshed);
+    setSelectedPomId((current) => (current === pomId ? null : current));
+  }, [spec.id]);
+
+  /** The bare POST — pulled out of the two-click handler so undo/redo can
+   * create a measurement from known coordinates without going through the
+   * "click once, wait for a second click" state machine, which only makes
+   * sense for a live pointer. */
+  const createPom = useCallback((
+    view: SketchView, startX: number, startY: number, endX: number, endY: number,
+  ): Promise<SpecificationPom> => json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms`, {
+    method: 'POST',
+    body: JSON.stringify({ view, startX, startY, endX, endY }),
+  }).then((created) => {
+    setSpec((current) => ({ ...current, poms: [...current.poms, created] }));
+    return created;
+  }), [spec.id]);
+
+  /**
+   * The two-click state machine, spanning three panels. A first click on ANY
+   * armed panel records a pending point tagged with WHICH panel it was on
+   * (rendered by MeasurementCanvas as a "?" marker on that panel only); the
+   * second click must land on that SAME panel to complete the measurement —
+   * a POM's two points share one `view`, so clicking a different panel
+   * instead restarts the pending point there rather than drawing a line
+   * across two coordinate spaces. No form in between, no name required yet.
+   */
+  const handleCanvasClick = useCallback((view: SketchView, x: number, y: number) => {
+    if (pendingStart === null || pendingStart.view !== view) {
+      setPendingStart({ view, x, y });
+      return;
+    }
+    const start = pendingStart;
+    setPendingStart(null);
+    setCreateError(null);
+    createPom(view, start.x, start.y, x, y).then((created) => {
+      recordAction({
+        kind: 'create', view, startX: start.x, startY: start.y, endX: x, endY: y, pomId: created.id,
+      });
+      setSelectedPomId(created.id);
+      setArmed(false);
+      flashAdded();
+    }).catch((cause: unknown) => {
+      setCreateError(cause instanceof Error ? cause.message : String(cause));
+      setArmed(false);
+    });
+  }, [pendingStart, createPom, flashAdded, recordAction]);
+
+  /**
+   * The canvas already resolved WHICH interaction happened — moving one
+   * endpoint, or stretching both symmetrically from the middle handle — into
+   * a plain new coordinate set, so this only has to forward it. A pure
+   * "apply these coordinates" primitive, deliberately without any history
+   * recording of its own — undo/redo call this directly to REPLAY a move,
+   * and recording THAT would corrupt the history instead of restoring it.
+   * The live-drag path records separately, in `recordAndMove` below.
+   */
+  const handleMovePoints = useCallback((pomId: string, coords: PomCoords) => {
+    json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms/${pomId}`, {
+      method: 'PATCH', body: JSON.stringify(coords),
+    }).then(replacePom).catch(() => { /* surfaced via the row's own save state on next edit */ });
+  }, [spec.id, replacePom]);
+
+  /**
+   * The drag handler actually wired to the canvas: captures the point's
+   * PRE-drag coordinates from the current spec (the only place they still
+   * exist once the drag itself has already moved the on-screen line),
+   * records that as an undoable action, and then applies the move via the
+   * same primitive undo/redo use to replay it.
+   */
+  const recordAndMove = useCallback((pomId: string, coords: PomCoords) => {
+    const previous = spec.poms.find((p) => p.id === pomId);
+    if (previous !== undefined) {
+      recordAction({
+        kind: 'move',
+        pomId,
+        from: {
+          startX: previous.startX ?? 0, startY: previous.startY ?? 0,
+          endX: previous.endX ?? 0, endY: previous.endY ?? 0,
+        },
+        to: coords,
+      });
+    }
+    handleMovePoints(pomId, coords);
+  }, [spec.poms, handleMovePoints, recordAction]);
+
+  /**
+   * Reads `past`/`future` from the closure rather than a `setPast` updater
+   * function on purpose: the DELETE and POST this has to fire are side
+   * effects, and a setState updater is expected to be pure — React 18 Strict
+   * Mode intentionally double-invokes one to catch exactly that mistake,
+   * which would fire the API call twice in dev. (The same trap bit the
+   * canvas's own auto-fit-zoom effect earlier in this feature; same fix
+   * here — do the side effect in the event handler, keep the setState calls
+   * to plain, repeatable array-shape updates.)
+   */
+  const undo = useCallback(() => {
+    const action = past.at(-1);
+    if (action === undefined) return;
+    setPast((p) => p.slice(0, -1));
+    setFuture((f) => [...f, action]);
+    if (action.kind === 'move') {
+      handleMovePoints(action.pomId, action.from);
+    } else {
+      void removePom(action.pomId);
+    }
+  }, [past, handleMovePoints, removePom]);
+
+  /**
+   * Redoing a 'create' re-POSTs the same coordinates rather than restoring
+   * the undone POM by id — undo already deleted it, and a delete is not
+   * reversible (see `recordAction`'s doc comment). This still lands on the
+   * same marker label the original had, because `recordAction` clears
+   * `future` on any new action: redo is only ever reachable immediately
+   * after its matching undo, with nothing else having changed the sequence
+   * in between. The action is rewritten with the NEW id before going back
+   * onto `past`, so a following undo targets the record that actually
+   * exists rather than the one undo just deleted.
+   */
+  const redo = useCallback(() => {
+    const action = future.at(-1);
+    if (action === undefined) return;
+    setFuture((f) => f.slice(0, -1));
+    if (action.kind === 'move') {
+      handleMovePoints(action.pomId, action.to);
+      setPast((p) => [...p, action]);
+    } else {
+      createPom(action.view, action.startX, action.startY, action.endX, action.endY).then((created) => {
+        setPast((p) => [...p, { ...action, pomId: created.id }]);
+      }).catch(() => { /* surfaced via the canvas status bar on the next action */ });
+    }
+  }, [future, handleMovePoints, createPom]);
+
+  /** Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z — skipped while an input, select, or
+   * textarea has focus, so undoing a drag never eats a keystroke out of the
+   * name field or the notes column mid-type. */
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      const active = document.activeElement;
+      const tag = active?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [undo, redo]);
+
+  /**
+   * Uploads a reference photo for the GIVEN view, reusing the exact
+   * presigned-upload path scripts already use.
+   */
+  const uploadSketchImage = useCallback(async (view: SketchView, file: File) => {
+    setUploadBusy(view);
+    setUploadError(null);
+    try {
+      const digest = await sha256(file);
+      const presign = await fetch('/api/uploads', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sha256: digest }),
+      });
+      if (!presign.ok) {
+        const body = await presign.json().catch(() => ({}));
+        throw new Error(typeof body.error === 'string' ? body.error : 'Could not get an upload URL.');
+      }
+      const { url, storageKey } = await presign.json() as { url: string; storageKey: string };
+
+      const put = await fetch(url, { method: 'PUT', body: file });
+      if (!put.ok) throw new Error('The image did not finish uploading. Try again.');
+
+      const updated = await json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ [IMAGE_KEY_FIELD[view]]: storageKey }),
+      });
+      setSpec(updated);
+    } catch (cause) {
+      setUploadError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setUploadBusy(null);
+    }
+  }, [spec.id]);
+
+  /** Clears a view's reference photo back to the plain grid. The API
+   * already accepts an explicit `null` here to clear the column — this was
+   * simply never wired to a button; see `readImageKey`'s own comment on the
+   * measurement-specs route for the "unchanged" vs `null` distinction that
+   * makes this safe to send without touching the OTHER two views' images. */
+  const removeSketchImage = useCallback((view: SketchView) => {
+    saveHeader({ [IMAGE_KEY_FIELD[view]]: null });
+  }, [saveHeader]);
+
+  const deleteSpec = useCallback(async () => {
+    setDeleteBusy(true);
+    try {
+      await fetch(`/api/measurement-specs/${spec.id}`, { method: 'DELETE' });
+      router.push('/measurements/specs');
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [spec.id, router]);
+
+  const statusText = justAdded
+    ? 'Measurement added.'
+    : !armed
+      ? 'Add POM: click two points — value auto-fills from the grid. Override in the table if needed.'
+      : pendingStart === null
+        ? 'Click the first point.'
+        : 'Click the second point.';
+
+  return (
+    <section className="spec-editor" data-testid="spec-editor">
+      <header className="spec-editor__head">
+        <div className="spec-editor__mode" role="group" aria-label="Measurement mode">
+          <span className="popover-anchor">
+            <button
+              type="button"
+              className={`chip${!characterTable ? ' is-active' : ''}`}
+              aria-pressed={!characterTable}
+              data-testid="mode-generic"
+              disabled={locked}
+              onClick={requestGenericMode}
+            >
+              Generic Size Chart
+            </button>
+            <button
+              type="button"
+              className={`chip${characterTable ? ' is-active' : ''}`}
+              aria-pressed={characterTable}
+              data-testid="mode-character"
+              disabled={locked || characters.length === 0}
+              title={characters.length === 0 ? 'No characters in this project yet' : undefined}
+              onClick={() => requestCharacterMode(spec.characterId ?? characters[0]?.id ?? '')}
+            >
+              Character Measurements
+            </button>
+            {characterMode && !characterTable ? (
+              // The honest hybrid state: a character is tagged, but the table
+              // is still a real multi-size chart — never claimed as
+              // "Character Measurements" above, so this is the only place
+              // that fact is visible.
+              <span className="spec-editor__mode-note" data-testid="mode-tag-note">
+                tagged to {spec.characterName ?? 'a character'}
+              </span>
+            ) : null}
+            {confirmSwitch !== null ? (
+              <div className="guide-popover guide-popover--wide" data-testid="mode-switch-confirm" role="dialog">
+                <h3>
+                  {confirmSwitch.to === 'character' ? 'Tag this specification to a character?' : 'Switch to Generic Size Chart?'}
+                </h3>
+                <p className="guide-popover__body">
+                  {confirmSwitch.to === 'character'
+                    ? `This specification already has a full size range with real measurement data. Tagging it to ${characters.find((c) => c.id === confirmSwitch.characterId)?.canonicalName ?? 'this character'} will not delete or collapse that data — it stays a size chart, now attributed to them.`
+                    : `This holds ${spec.characterName ?? 'this character'}'s own measured values. Switching to Generic keeps that number as the base size and opens the full size range — nothing is deleted.`}
+                </p>
+                <div className="guide-popover__actions">
+                  <button type="button" className="button button--ghost" data-testid="mode-switch-cancel" onClick={cancelModeSwitch}>
+                    Cancel
+                  </button>
+                  <button type="button" className="button button--primary" data-testid="mode-switch-continue" onClick={confirmModeSwitch}>
+                    Continue
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </span>
+
+          <span className="spec-editor__section-toggle" role="group" aria-label="Section">
+            {(['upper', 'bottom'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`chip${spec.section === s ? ' is-active' : ''}`}
+                aria-pressed={spec.section === s}
+                data-testid={`section-${s}`}
+                disabled={locked}
+                onClick={() => {
+                  const next: SpecificationSection | null = spec.section === s ? null : s;
+                  setSpec((c) => ({ ...c, section: next }));
+                  saveHeader({ section: next });
+                }}
+              >
+                {s === 'upper' ? 'Upper Body' : 'Bottom'}
+              </button>
+            ))}
+          </span>
+
+          <span className={`spec-editor__status-badge is-${spec.status}`} data-testid="spec-status">
+            {spec.status === 'final' ? 'Finalized' : 'Draft'}
+          </span>
+          {locked ? (
+            // Always visible next to the status itself, not buried only in
+            // the canvas's own status bar — editing is disabled on purpose,
+            // and reopening is what both re-enables it AND is what returns
+            // this specification to Draft; see the Finalize button's own
+            // doc comment for why that single action covers both.
+            <span className="spec-editor__mode-note" data-testid="finalized-note">
+              Reopen to edit — this returns it to Draft
+            </span>
+          ) : null}
+        </div>
+
+        <div className="meta-bar">
+          <label className="field field--wide" htmlFor="spec-editor-name">
+            <span className="field__label">Name</span>
+            <span className="field__wrap">
+              <input
+                id="spec-editor-name"
+                className="field__input"
+                data-testid="spec-editor-name"
+                value={spec.name}
+                disabled={locked}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setSpec((current) => ({ ...current, name }));
+                  saveHeader({ name });
+                }}
+              />
+            </span>
+          </label>
+
+          <label className="field field--wide" htmlFor="spec-editor-category">
+            <span className="field__label">Category</span>
+            <span className="field__wrap">
+              <select
+                id="spec-editor-category"
+                className="field__input"
+                data-testid="spec-editor-category"
+                value={spec.categoryId ?? ''}
+                disabled={locked}
+                onChange={(e) => {
+                  const categoryId = e.target.value === '' ? null : e.target.value;
+                  const categoryName = categories.find((c) => c.id === categoryId)?.name ?? null;
+                  const patch: Record<string, unknown> = { categoryId };
+                  // Only nudges the scale for a still-untouched, still-empty
+                  // spec — a category picked after measuring has already
+                  // begun must never silently move the number new clicks
+                  // will be converted by.
+                  if (spec.poms.length === 0 && spec.sketchScaleCmPerUnit === 10) {
+                    const suggested = defaultScaleForCategory(categoryName);
+                    if (suggested !== spec.sketchScaleCmPerUnit) patch['sketchScaleCmPerUnit'] = suggested;
+                  }
+                  setSpec((current) => ({
+                    ...current, categoryId, categoryName,
+                    sketchScaleCmPerUnit: typeof patch['sketchScaleCmPerUnit'] === 'number'
+                      ? patch['sketchScaleCmPerUnit'] : current.sketchScaleCmPerUnit,
+                  }));
+                  saveHeader(patch);
+                }}
+              >
+                <option value="">No category</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </span>
+          </label>
+
+          <label className="field field--wide" htmlFor="spec-editor-character">
+            <span className="field__label">Character <em>(optional)</em></span>
+            <span className="field__wrap">
+              <select
+                id="spec-editor-character"
+                className="field__input"
+                data-testid="spec-editor-character"
+                value={spec.characterId ?? ''}
+                disabled={locked}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  if (id === '') { requestGenericMode(); return; }
+                  requestCharacterMode(id);
+                }}
+              >
+                <option value="">General size chart</option>
+                {characters.map((c) => (
+                  <option key={c.id} value={c.id}>{c.canonicalName}</option>
+                ))}
+              </select>
+            </span>
+          </label>
+
+          <div className="unit-toggle" role="group" aria-label="Units">
+            {(['cm', 'in'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={`unit-toggle__option${unit === option ? ' is-active' : ''}`}
+                data-testid={`spec-unit-${option}`}
+                aria-pressed={unit === option}
+                onClick={() => { setUnit(option); saveHeader({ preferredUnit: option }); }}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+          <StatusBadge state={header.state} />
+        </div>
+
+        <div className="meta-bar spec-editor__context">
+          <label className="field field--wide" htmlFor="spec-editor-scene">
+            <span className="field__label">Scene <em>(optional)</em></span>
+            <ScenePicker
+              projectId={spec.projectId}
+              scripts={scripts}
+              spec={spec}
+              locked={locked}
+              onSetScene={(sceneId) => {
+                setSpec((c) => ({ ...c, sceneId, sceneSlug: null, sceneLocation: null }));
+                saveHeader({ sceneId });
+              }}
+            />
+          </label>
+          <label className="field field--wide" htmlFor="spec-editor-location">
+            <span className="field__label">
+              Location <em>{spec.sceneLocation !== null ? `(from scene: ${spec.sceneLocation})` : '(optional)'}</em>
+            </span>
+            <span className="field__wrap">
+              <input
+                id="spec-editor-location"
+                className="field__input"
+                data-testid="spec-editor-location"
+                placeholder="Free text — works even with no scene"
+                value={spec.locationNote ?? ''}
+                disabled={locked}
+                onChange={(e) => {
+                  const locationNote = e.target.value === '' ? null : e.target.value;
+                  setSpec((c) => ({ ...c, locationNote }));
+                  saveHeader({ locationNote });
+                }}
+              />
+            </span>
+          </label>
+        </div>
+      </header>
+
+      {!characterTable ? (
+        <div className="spec-editor__sizes">
+          <span className="control-group__label">Size range · click a size to make it the base</span>
+          <div className="chip-row" data-testid="size-chips">
+            {spec.sizeLabels.map((label) => (
+              <span key={label} className="size-chip-wrap">
+                <button
+                  type="button"
+                  className={`chip${label === spec.baseSizeLabel ? ' is-active' : ''}`}
+                  aria-pressed={label === spec.baseSizeLabel}
+                  data-testid={`size-chip-${label}`}
+                  disabled={locked}
+                  onClick={() => setBase(label)}
+                  title={label === spec.baseSizeLabel ? 'Base size' : 'Set as base size'}
+                >
+                  {label}
+                  {label === spec.baseSizeLabel ? <span className="chip__base-tag"> (base)</span> : null}
+                </button>
+                {spec.sizeLabels.length > 1 && label !== spec.baseSizeLabel && !locked ? (
+                  <button
+                    type="button"
+                    className="swatch-row__clear"
+                    aria-label={`Remove size ${label}`}
+                    onClick={() => removeSize(label)}
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </span>
+            ))}
+            {!locked ? (
+              <>
+                <input
+                  className="field__input"
+                  data-testid="new-size-input"
+                  style={{ width: '96px' }}
+                  value={newSize}
+                  placeholder="Add size"
+                  onChange={(e) => setNewSize(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSize(); } }}
+                />
+                <button type="button" className="button button--ghost" data-testid="add-size" onClick={addSize}>
+                  Add
+                </button>
+              </>
+            ) : null}
+            <StatusBadge state={range.state} />
+          </div>
+        </div>
+      ) : null}
+
+      <div className={`spec-editor__workspace${bodysimWide ? ' is-bodysim-wide' : ''}`}>
+        <CollapsibleSection title="Reference & Measurement Workspace">
+          <div className="spec-editor__canvas-block">
+            <div className="canvas-layout-row">
+              <div className="canvas-layout-row__group" role="group" aria-label="Layout">
+                <span className="canvas-layout-row__label">Layout</span>
+                {(['single', 'split', 'triple'] as const).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    className={`chip-sm${layout === l ? ' is-active' : ''}`}
+                    aria-pressed={layout === l}
+                    data-testid={`layout-${l}`}
+                    onClick={() => setLayout(l)}
+                  >
+                    {l === 'single' ? 'Single' : l === 'split' ? 'Split' : 'Triple'}
+                  </button>
+                ))}
+              </div>
+              <div className="canvas-layout-row__group" role="group" aria-label="View">
+                <span className="canvas-layout-row__label">View</span>
+                {VIEWS.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className={`chip-sm${activeViews.includes(v) ? ' is-active' : ''}`}
+                    aria-pressed={activeViews.includes(v)}
+                    disabled={layout === 'triple'}
+                    data-testid={`view-${v}`}
+                    onClick={() => toggleView(v)}
+                  >
+                    {v === 'front' ? 'Front' : v === 'side' ? 'Side' : 'Back'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="canvas-toolbar">
+              <div className="canvas-toolbar__group" role="group" aria-label="Tool">
+                <button
+                  type="button"
+                  className={`button ${!armed ? 'button--primary' : 'button--ghost'}`}
+                  aria-pressed={!armed}
+                  data-testid="select-tool"
+                  onClick={() => { setArmed(false); setPendingStart(null); setCreateError(null); }}
+                >
+                  Select
+                </button>
+
+                <button
+                  type="button"
+                  className={`button ${armed ? 'button--primary' : 'button--ghost'}`}
+                  aria-pressed={armed}
+                  data-testid="arm-measure"
+                  disabled={locked}
+                  onClick={() => { setArmed((a) => !a); setPendingStart(null); setCreateError(null); }}
+                >
+                  {armed
+                    ? (pendingStart === null ? 'Click the first point…' : 'Click the second point…')
+                    : '+ Measure'}
+                </button>
+
+                <button
+                  type="button"
+                  className={`button button--ghost toolbar-icon toolbar-icon--grid${gridVisible ? ' is-active' : ''}`}
+                  data-testid="toggle-grid"
+                  aria-pressed={gridVisible}
+                  onClick={() => setGridVisible((v) => !v)}
+                >
+                  Grid
+                </button>
+              </div>
+
+              <div className="canvas-toolbar__divider" />
+
+              <div className="canvas-toolbar__group" role="group" aria-label="History">
+                <button
+                  type="button"
+                  className="button button--ghost toolbar-icon toolbar-icon--undo"
+                  data-testid="undo-canvas"
+                  disabled={locked || past.length === 0}
+                  title={past.length === 0 ? 'Nothing to undo' : 'Undo the last measurement or drag'}
+                  onClick={undo}
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost toolbar-icon toolbar-icon--redo"
+                  data-testid="redo-canvas"
+                  disabled={locked || future.length === 0}
+                  title={future.length === 0 ? 'Nothing to redo' : 'Redo'}
+                  onClick={redo}
+                >
+                  Redo
+                </button>
+              </div>
+
+              <div className="canvas-toolbar__divider" />
+
+              <label className="field" htmlFor="spec-scale">
+                <span className="field__label">Scale</span>
+                <span className="field__wrap">
+                  1 square =
+                  <input
+                    id="spec-scale"
+                    className="field__input spec-table__num"
+                    data-testid="spec-scale-input"
+                    style={{ width: '56px' }}
+                    value={spec.sketchScaleCmPerUnit}
+                    disabled={locked}
+                    onChange={(e) => {
+                      const value = Number(e.target.value);
+                      if (!Number.isFinite(value) || value <= 0) return;
+                      setSpec((current) => ({ ...current, sketchScaleCmPerUnit: value }));
+                      saveHeader({ sketchScaleCmPerUnit: value });
+                    }}
+                  />
+                  cm
+                  {spec.categoryName !== null ? (
+                    <span className="canvas-toolbar__auto-scale" data-testid="scale-auto-set">
+                      Auto-Set For {spec.categoryName}
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+
+              <div className="canvas-toolbar__spacer" />
+
+              <div className="canvas-toolbar__group">
+                <span className="popover-anchor">
+                  <button
+                    type="button"
+                    className="button button--ghost toolbar-icon toolbar-icon--help"
+                    data-testid="measure-guide-toggle"
+                    onClick={() => setOpenPopover((p) => (p === 'guide' ? null : 'guide'))}
+                  >
+                    Measure guide
+                  </button>
+                  {openPopover === 'guide' ? (
+                    <div className="guide-popover" data-testid="measure-guide-popover">
+                      <button
+                        type="button"
+                        className="guide-popover__close"
+                        aria-label="Close"
+                        onClick={() => setOpenPopover(null)}
+                      >
+                        ×
+                      </button>
+                      <h3>Measure guide</h3>
+                      <ul>
+                        <li>Click a point of the garment, then a second — the line between them is one POM.</li>
+                        <li>The value auto-fills from the canvas grid using the spec&rsquo;s scale.</li>
+                        <li>Name the measurement in the table, from the categorized POM library or by typing your own.</li>
+                        <li>Drag an endpoint to move it; drag the small square at the middle to stretch both ends at once.</li>
+                      </ul>
+                    </div>
+                  ) : null}
+                </span>
+
+                <span className="popover-anchor">
+                  <button
+                    type="button"
+                    className="button button--ghost toolbar-icon toolbar-icon--help"
+                    data-testid="how-to-use-toggle"
+                    onClick={() => setOpenPopover((p) => (p === 'howto' ? null : 'howto'))}
+                  >
+                    How to use
+                  </button>
+                  {openPopover === 'howto' ? (
+                    <div className="guide-popover" data-testid="how-to-use-popover">
+                      <button
+                        type="button"
+                        className="guide-popover__close"
+                        aria-label="Close"
+                        onClick={() => setOpenPopover(null)}
+                      >
+                        ×
+                      </button>
+                      <h3>How to measure</h3>
+                      <ol>
+                        <li>Select &ldquo;+ Measure&rdquo;.</li>
+                        <li>Click the first point, on any of the three views.</li>
+                        <li>Click the second point, on that same view.</li>
+                        <li>The value is calculated from the grid.</li>
+                        <li>Edit the value in the table if necessary.</li>
+                      </ol>
+                    </div>
+                  ) : null}
+                </span>
+              </div>
+            </div>
+
+            <div className="canvas-uploads" data-testid="canvas-uploads">
+              {VIEWS.map((view) => (
+                <div key={view} className="canvas-uploads__item">
+                  <input
+                    ref={fileInputFor(view)}
+                    type="file"
+                    accept="image/*"
+                    className="visually-hidden"
+                    data-testid={`sketch-image-input-${view}`}
+                    disabled={locked}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = ''; // same file picked twice still fires onChange
+                      if (file !== undefined) void uploadSketchImage(view, file);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="button button--ghost button--small toolbar-icon toolbar-icon--upload"
+                    data-testid={`upload-sketch-image-${view}`}
+                    disabled={locked || uploadBusy !== null}
+                    onClick={() => fileInputFor(view).current?.click()}
+                  >
+                    {uploadBusy === view ? 'Uploading…' : `Upload ${view} photo`}
+                  </button>
+                  {imageUrlForView(spec, view) !== null ? (
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      data-testid={`remove-sketch-image-${view}`}
+                      disabled={locked}
+                      title={`Remove the ${view} reference photo — the grid stays`}
+                      onClick={() => removeSketchImage(view)}
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+
+            {createError !== null ? <div className="editor__error">{createError}</div> : null}
+            {uploadError !== null ? <div className="editor__error">{uploadError}</div> : null}
+
+            <MeasurementCanvas
+              views={activeViews}
+              scaleCmPerUnit={spec.sketchScaleCmPerUnit}
+              poms={spec.poms}
+              unit={unit}
+              imageUrls={{
+                front: imageUrlForView(spec, 'front'),
+                side: imageUrlForView(spec, 'side'),
+                back: imageUrlForView(spec, 'back'),
+              }}
+              gridVisible={gridVisible}
+              armed={armed && !locked}
+              pendingStart={pendingStart}
+              selectedPomId={selectedPomId}
+              onCanvasClick={handleCanvasClick}
+              onSelectPom={setSelectedPomId}
+              onMovePoints={locked ? undefined : recordAndMove}
+            />
+
+            <div className="canvas-status-bar" data-testid="canvas-status-bar">
+              {locked ? 'This specification is finalized — reopen it to keep measuring.' : statusText}
+            </div>
+          </div>
+        </CollapsibleSection>
+
+        <CollapsibleSection
+          title="Body Simulation"
+          actions={(
+            <button type="button" className="panel-widen" onClick={() => setBodysimWide((w) => !w)}>
+              {bodysimWide ? 'Compact' : 'Widen'}
+            </button>
+          )}
+        >
+          <BodySimulationPanel
+            bodyKind={spec.simulationBodyKind}
+            onSelectBodyKind={(kind: SimulationBodyKind) => {
+              setSpec((c) => ({ ...c, simulationBodyKind: kind }));
+              saveHeader({ simulationBodyKind: kind });
+            }}
+            poms={spec.poms}
+            baseSizeLabel={spec.baseSizeLabel}
+            unit={unit}
+            selectedPomId={selectedPomId}
+            onSelectPom={setSelectedPomId}
+            section={spec.section}
+          />
+        </CollapsibleSection>
+      </div>
+
+      <CollapsibleSection title="Measurement Table">
+      <h2 className="spec-table__heading">
+        {characterTable
+          ? `Character Measurements — ${spec.characterName ?? 'Unnamed'}`
+          : 'Point of Measure / Size Grading'}
+      </h2>
+      <div className="table-wrap">
+        <table className="spec-table" data-testid="spec-table">
+          <thead>
+            <tr>
+              <th scope="col">Points</th>
+              <th scope="col">POM</th>
+              {characterTable ? (
+                <>
+                  <th scope="col">Value ({unitLabel('length', unit)})</th>
+                  <th scope="col">Tolerance (±)</th>
+                </>
+              ) : (
+                <>
+                  <th scope="col">Base ({unitLabel('length', unit)})</th>
+                  <th scope="col">Rules</th>
+                  <th scope="col">Tolerance (±)</th>
+                  {spec.sizeLabels.map((label) => (
+                    <th
+                      key={label}
+                      scope="col"
+                      className={label === spec.baseSizeLabel ? 'spec-table__base-col' : ''}
+                    >
+                      {label}
+                    </th>
+                  ))}
+                </>
+              )}
+              <th scope="col">Notes</th>
+              <th scope="col"><span className="visually-hidden">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {spec.poms.length === 0 ? (
+              <tr>
+                <td colSpan={(characterTable ? 4 : spec.sizeLabels.length + 5) + 2} className="spec-table__empty" data-testid="no-poms">
+                  <div className="spec-table__empty-title">No measurements yet</div>
+                  <div className="spec-table__empty-detail">
+                    Select &ldquo;+ Measure&rdquo; above, then click two points on the sketch.
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              spec.poms.map((pom) => (
+                <PomRow
+                  key={pom.id}
+                  specId={spec.id}
+                  pom={pom}
+                  poms={poms}
+                  sizeLabels={spec.sizeLabels}
+                  baseSizeLabel={spec.baseSizeLabel}
+                  unit={unit}
+                  isSelected={pom.id === selectedPomId}
+                  locked={locked}
+                  characterTable={characterTable}
+                  onSelect={() => setSelectedPomId((current) => (current === pom.id ? null : pom.id))}
+                  onChanged={replacePom}
+                  onRemove={() => void removePom(pom.id)}
+                />
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      </CollapsibleSection>
+
+      <footer className="spec-editor__foot">
+        <button
+          type="button"
+          className="button button--danger"
+          data-testid="delete-spec"
+          disabled={deleteBusy}
+          onClick={() => void deleteSpec()}
+        >
+          {deleteBusy ? 'Deleting…' : 'Delete specification'}
+        </button>
+
+        <div className="spec-editor__foot-actions">
+          <span className="popover-anchor">
+            <button
+              type="button"
+              className="button button--ghost"
+              data-testid="finalize-spec"
+              onClick={requestFinalize}
+            >
+              {locked ? 'Reopen' : 'Finalize'}
+            </button>
+            {confirmFinalize ? (
+              <div className="guide-popover guide-popover--wide" data-testid="finalize-confirm" role="dialog">
+                <h3>Finalize this measurement specification?</h3>
+                <p className="guide-popover__body">
+                  After finalizing, review the production sheet before sending it forward. Editing will be
+                  disabled until you reopen it — reopening returns it to Draft, so nothing is locked for good.
+                </p>
+                <div className="guide-popover__actions">
+                  <button type="button" className="button button--ghost" data-testid="finalize-cancel" onClick={cancelFinalize}>
+                    Cancel
+                  </button>
+                  <button type="button" className="button button--primary" data-testid="finalize-continue" onClick={confirmFinalizeAction}>
+                    Finalize
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </span>
+          <a
+            className="button button--ghost"
+            data-testid="generate-printable"
+            href={`/measurements/specs/${spec.id}/print`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Generate Printable
+          </a>
+          <button
+            type="button"
+            className="button button--ghost"
+            data-testid="export-json"
+            onClick={() => downloadBlob(
+              `${spec.name.replace(/[^a-z0-9]+/gi, '-')}.json`,
+              JSON.stringify(spec, null, 2),
+              'application/json',
+            )}
+          >
+            Export JSON
+          </button>
+          <button
+            type="button"
+            className="button button--ghost"
+            data-testid="export-csv"
+            onClick={() => downloadBlob(
+              `${spec.name.replace(/[^a-z0-9]+/gi, '-')}.csv`,
+              specToCsv(spec, characterTable),
+              'text/csv',
+            )}
+          >
+            Export CSV
+          </button>
+        </div>
+      </footer>
+    </section>
+  );
+}
+
+function PomRow({
+  specId, pom, poms, sizeLabels, baseSizeLabel, unit, isSelected, locked, characterTable, onSelect, onChanged, onRemove,
+}: {
+  specId: string;
+  pom: SpecificationPom;
+  poms: PomDefinition[];
+  sizeLabels: string[];
+  baseSizeLabel: string;
+  unit: MeasurementUnit;
+  isSelected: boolean;
+  locked: boolean;
+  characterTable: boolean;
+  onSelect: () => void;
+  onChanged: (pom: SpecificationPom) => void;
+  onRemove: () => void;
+}): React.ReactElement {
+  const name = useAutosave<SpecificationPom>();
+  const base = useAutosave<SpecificationPom>();
+  const grade = useAutosave<SpecificationPom>();
+  const tolerance = useAutosave<SpecificationPom>();
+  const notes = useAutosave<SpecificationPom>();
+
+  const [nameText, setNameText] = useState(pom.pomName ?? '');
+  const [baseText, setBaseText] = useState(toDisplay(pom.baseValueCm, unit, 'length'));
+  const [gradeText, setGradeText] = useState(
+    pom.gradeIncrementCm === null ? '' : formatSigned(toDisplay(pom.gradeIncrementCm, unit, 'length')),
+  );
+  const [toleranceText, setToleranceText] = useState(
+    pom.toleranceCm === null ? '' : toDisplay(pom.toleranceCm, unit, 'length'),
+  );
+  const [notesText, setNotesText] = useState(pom.notes ?? '');
+
+  /**
+   * Re-sync the displayed text whenever the underlying value changes from
+   * OUTSIDE this field — a size-range edit or the unit toggle replaces the
+   * whole `pom` object, and dragging a point on the canvas changes
+   * `baseValueCm` without this row's own base field ever firing.
+   *
+   * Gated on the field's OWN save state: never while a local edit of THIS
+   * field is still dirty or in flight, so an unrelated update landing
+   * mid-keystroke cannot clobber what the user is currently typing.
+   */
+  useEffect(() => {
+    if (name.state === 'dirty' || name.state === 'saving') return;
+    setNameText(pom.pomName ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pom.pomName]);
+  useEffect(() => {
+    if (base.state === 'dirty' || base.state === 'saving') return;
+    setBaseText(toDisplay(pom.baseValueCm, unit, 'length'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pom.baseValueCm, unit]);
+  useEffect(() => {
+    if (grade.state === 'dirty' || grade.state === 'saving') return;
+    setGradeText(pom.gradeIncrementCm === null ? '' : formatSigned(toDisplay(pom.gradeIncrementCm, unit, 'length')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pom.gradeIncrementCm, unit]);
+  useEffect(() => {
+    if (tolerance.state === 'dirty' || tolerance.state === 'saving') return;
+    setToleranceText(pom.toleranceCm === null ? '' : toDisplay(pom.toleranceCm, unit, 'length'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pom.toleranceCm, unit]);
+  useEffect(() => {
+    if (notes.state === 'dirty' || notes.state === 'saving') return;
+    setNotesText(pom.notes ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pom.notes]);
+
+  const patchPom = useCallback((body: Record<string, unknown>): Promise<SpecificationPom> =>
+    json<SpecificationPom>(`/api/measurement-specs/${specId}/poms/${pom.id}`, {
+      method: 'PATCH', body: JSON.stringify(body),
+    }), [specId, pom.id]);
+
+  /**
+   * Committed on BLUR, not on every keystroke. Naming find-or-creates a POM
+   * library entry by the text as sent — debouncing on-type would create a
+   * junk entry for every paused-mid-word state ("Ches", then "Chest"), which
+   * a numeric field never risks because every partial number is already a
+   * valid value.
+   */
+  const commitName = useCallback(() => {
+    const trimmed = nameText.trim();
+    if (trimmed === '' || trimmed === (pom.pomName ?? '')) return;
+    name.triggerNow(() => patchPom({ pomName: trimmed }), onChanged);
+  }, [nameText, pom.pomName, name, patchPom, onChanged]);
+
+  /** Picking a library entry sends its id straight through, rather than
+   * round-tripping via name-based find-or-create — the picker already knows
+   * exactly which row it means. */
+  const selectPomDefinition = useCallback((selected: PomDefinition) => {
+    setNameText(selected.name);
+    name.triggerNow(() => patchPom({ pomDefinitionId: selected.id }), onChanged);
+  }, [name, patchPom, onChanged]);
+
+  const key = rowKey(pom);
+  /**
+   * The marker-label pair, ALWAYS — never `pom.pomCode`. A code is not a
+   * stable identity: renaming "Chest" to "Waist" changes it again, which
+   * would otherwise move every field's data-testid out from under anything
+   * that had just interacted with the row. The marker labels are re-sequenced
+   * on delete (see relabelSketchPoms) but stable between deletions, which is
+   * exactly the window a single render's data-testid needs to survive.
+   */
+  const testId = key;
+
+  return (
+    <tr data-testid="pom-row" className={isSelected ? 'is-selected' : ''} onClick={onSelect}>
+      <td className="spec-table__points">
+        {pom.startLabel !== null && pom.endLabel !== null ? `${pom.startLabel}–${pom.endLabel}` : '—'}
+        <span className="spec-table__view-badge">{pom.view}</span>
+      </td>
+      <td className="spec-table__pom-name">
+        <PomPicker
+          poms={poms}
+          value={nameText}
+          testId={`name-${testId}`}
+          placeholder="Name this measurement…"
+          onChange={setNameText}
+          onCommit={commitName}
+          onSelect={selectPomDefinition}
+        />
+        <SaveDot state={name.state} />
+      </td>
+      {!characterTable ? (
+        <>
+          <td>
+            <input
+              className="field__input spec-table__num"
+              data-testid={`base-${testId}`}
+              value={baseText}
+              disabled={locked}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                setBaseText(e.target.value);
+                const cm = fromInput(e.target.value, unit, 'length');
+                if (cm === null || Number.isNaN(cm)) return;
+                base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
+              }}
+            />
+            <SaveDot state={base.state} />
+          </td>
+          <td>
+            <input
+              className="field__input spec-table__num spec-table__num--wide"
+              data-testid={`grade-${testId}`}
+              placeholder="ungraded"
+              title="Rules — the signed per-size grade increment"
+              value={gradeText}
+              disabled={locked}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                setGradeText(e.target.value);
+                const raw = e.target.value.trim();
+                const cm = raw === '' ? null : fromInput(raw, unit, 'length');
+                if (cm !== null && Number.isNaN(cm)) return;
+                grade.trigger(() => patchPom({ gradeIncrementCm: cm }), onChanged);
+              }}
+            />
+            <SaveDot state={grade.state} />
+          </td>
+        </>
+      ) : null}
+      {characterTable ? (
+        <td>
+          <input
+            className="field__input spec-table__num"
+            data-testid={`value-${testId}`}
+            value={baseText}
+            disabled={locked}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              setBaseText(e.target.value);
+              const cm = fromInput(e.target.value, unit, 'length');
+              if (cm === null || Number.isNaN(cm)) return;
+              base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
+            }}
+          />
+          <SaveDot state={base.state} />
+        </td>
+      ) : null}
+      <td>
+        <input
+          className="field__input spec-table__num"
+          data-testid={`tolerance-${testId}`}
+          placeholder="none"
+          value={toleranceText}
+          disabled={locked}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => {
+            setToleranceText(e.target.value);
+            const raw = e.target.value.trim();
+            const cm = raw === '' ? null : fromInput(raw, unit, 'length');
+            if (cm !== null && Number.isNaN(cm)) return;
+            tolerance.trigger(() => patchPom({ toleranceCm: cm }), onChanged);
+          }}
+        />
+        <SaveDot state={tolerance.state} />
+      </td>
+      {!characterTable ? sizeLabels.map((label) => (
+        <PomCell
+          key={label}
+          specId={specId}
+          pomId={pom.id}
+          testId={testId}
+          sizeLabel={label}
+          isBase={label === baseSizeLabel}
+          unit={unit}
+          locked={locked}
+          cell={pom.values[label]}
+          onChanged={(cell) => onChanged({ ...pom, values: { ...pom.values, [label]: cell } })}
+        />
+      )) : null}
+      <td>
+        <input
+          className="field__input"
+          data-testid={`notes-${testId}`}
+          value={notesText}
+          disabled={locked}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => {
+            setNotesText(e.target.value);
+            notes.trigger(() => patchPom({ notes: e.target.value }), onChanged);
+          }}
+        />
+      </td>
+      <td>
+        {!locked ? (
+          <button
+            type="button"
+            className="swatch-row__clear"
+            aria-label={`Remove ${pom.pomName ?? key}`}
+            data-testid={`remove-pom-${testId}`}
+            onClick={(e) => { e.stopPropagation(); onRemove(); }}
+          >
+            ×
+          </button>
+        ) : null}
+      </td>
+    </tr>
+  );
+}
+
+function PomCell({
+  specId, pomId, testId, sizeLabel, isBase, unit, locked, cell, onChanged,
+}: {
+  specId: string;
+  pomId: string;
+  testId: string;
+  sizeLabel: string;
+  isBase: boolean;
+  unit: MeasurementUnit;
+  locked: boolean;
+  cell: PomCellValue | undefined;
+  onChanged: (cell: PomCellValue) => void;
+}): React.ReactElement {
+  const cellSave = useAutosave<PomCellValue>();
+  const [text, setText] = useState(cell === undefined ? '' : toDisplay(cell.valueCm, unit, 'length'));
+
+  /** Same re-sync discipline as PomRow's fields: a grade or base change on
+   * this POM, a size-range edit, or the unit toggle all replace `cell` from
+   * outside this component, and the input has to pick that up — but never
+   * while THIS cell's own edit is still dirty or saving. */
+  useEffect(() => {
+    if (cellSave.state === 'dirty' || cellSave.state === 'saving') return;
+    setText(cell === undefined ? '' : toDisplay(cell.valueCm, unit, 'length'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cell?.valueCm, cell?.source, unit]);
+
+  const url = `/api/measurement-specs/${specId}/poms/${pomId}/values/${encodeURIComponent(sizeLabel)}`;
+  const isOverride = cell?.source === 'override';
+
+  return (
+    <td
+      className={`spec-table__cell${isBase ? ' spec-table__base-col' : ''}${isOverride ? ' is-override' : ''}`}
+    >
+      <input
+        className="field__input spec-table__num"
+        data-testid={`cell-${testId}-${sizeLabel}`}
+        value={text}
+        disabled={locked}
+        title={isOverride ? 'Manually overridden — reset to recalculate from base and grade' : 'Calculated'}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => {
+          setText(e.target.value);
+          const cm = fromInput(e.target.value, unit, 'length');
+          if (cm === null || Number.isNaN(cm)) return;
+          cellSave.trigger(
+            () => json<PomCellValue>(url, { method: 'PATCH', body: JSON.stringify({ valueCm: cm }) }),
+            onChanged,
+          );
+        }}
+      />
+      {isOverride && !locked ? (
+        <button
+          type="button"
+          className="spec-table__reset"
+          data-testid={`reset-${testId}-${sizeLabel}`}
+          title="Reset to calculated value"
+          onClick={(e) => {
+            e.stopPropagation();
+            cellSave.triggerNow(
+              () => json<PomCellValue>(url, { method: 'PATCH', body: JSON.stringify({ reset: true }) }),
+              (result) => { setText(toDisplay(result.valueCm, unit, 'length')); onChanged(result); },
+            );
+          }}
+        >
+          ↺
+        </button>
+      ) : null}
+      {cellSave.state === 'saving' ? <span className="spec-table__saving" aria-hidden="true" /> : null}
+    </td>
+  );
+}

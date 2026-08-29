@@ -20,7 +20,8 @@ test.describe('what a person can now reach', () => {
 
     for (const [key, href] of [
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
-      ['costume', '/costume'], ['characters', '/cast'], ['projects', '/projects'],
+      ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
+      ['projects', '/projects'],
     ] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');

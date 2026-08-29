@@ -1,0 +1,495 @@
+/**
+ * The measurement canvas — click two points, get a line, get a POM.
+ *
+ * ── THREE VIEWS, ONE WORKSPACE ──
+ *
+ * Front, side and back render SIMULTANEOUSLY, side by side, as three
+ * independent panels sharing one tool state: "armed", the in-progress
+ * pending point, the selected POM, grid visibility and zoom all live in the
+ * PARENT (see MeasurementSpecEditor) and are handed to every panel alike, so
+ * a measurement can start on any panel and the marker-label sequence — owned
+ * entirely by the API, see `nextMarkerLabels` — never resets per panel. Each
+ * panel still only ever draws the POMs whose `view` matches it; a POM's two
+ * points live in exactly one panel's coordinate space, never split across
+ * two, which is what keeps `specification_poms` a single `view` column
+ * rather than one per point.
+ *
+ * ── THE GRID IS THE FALLBACK, NOT THE FEATURE ──
+ *
+ * No sketch, illustration, or reference asset ships with this repository —
+ * checked across every branch's full history, not just the working tree —
+ * so a neutral, honestly-scaled grid is what renders until a real reference
+ * photo exists. `imageUrls[view]` is that photo: once a view has one, it
+ * becomes that panel's background and the grid drops to a faint scale
+ * reference over it rather than disappearing outright — the two points a
+ * user clicks still resolve to grid units either way, so uploading a photo
+ * changes nothing about how a measurement is calculated.
+ *
+ * ── THE SWAPPABLE BOUNDARY (see docs on MeasurementSpecEditor) ──
+ *
+ * This component knows pixels, grid units, and how to turn a click or a drag
+ * into the latter. It does not know what a POM is, whether a value is
+ * calculated or overridden, or how grading works — all of that lives in the
+ * parent and the API. A future illustration editor replaces what this file
+ * draws and keeps everything else in the feature unchanged, which is the
+ * whole point of drawing the line here instead of in the editor.
+ *
+ * Coordinates in and out are GRID UNITS, never pixels — pixels are a
+ * property of this one rendering; grid units are a property of the garment,
+ * via the spec's scale, and survive a resize, an image upload, a zoom level,
+ * or a future replacement of this canvas entirely. Zoom changes each panel's
+ * RENDERED pixel size only; `toGrid` reads the panel's own live bounding box
+ * on every click, so a click always lands on the same grid square regardless
+ * of what the current zoom happens to be.
+ */
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { SketchView, SpecificationPom } from '../lib/api';
+import { toDisplay, type MeasurementUnit } from '../lib/units';
+
+/** Smaller than a single-panel canvas would use — three panels share the
+ * workspace's width, so the per-unit pixel size has to leave room for all
+ * three rather than filling it alone. Zoom scales up from this baseline. */
+const BASE_PX_PER_UNIT = 9;
+const PANEL_GAP_PX = 16;
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 2.5;
+const ZOOM_STEP = 0.15;
+/** Fit's own ceiling, lower than MAX_ZOOM: fitting a single tall (40×56)
+ * panel to available WIDTH alone, with no height budget in the calculation,
+ * pushes the ratio toward MAX_ZOOM long before the panel looks reasonable —
+ * enough to fill freed-up space without turning one panel into an oversized
+ * poster. A user reaching for +/- past this is a deliberate choice; Fit
+ * (manual or automatic, on a layout change) never makes that choice for them. */
+const MAX_FIT_ZOOM = 1.7;
+
+export interface PendingPoint {
+  x: number;
+  y: number;
+}
+
+type DragTarget = 'start' | 'end' | 'middle';
+
+interface DragState {
+  pomId: string;
+  view: SketchView;
+  which: DragTarget;
+  /** Captured once at pointerdown — the SAME two points for the whole
+   * gesture, so a "stretch from the middle" has a fixed origin to stretch
+   * away from rather than one that redefines itself every pointermove. */
+  origStart: PendingPoint;
+  origEnd: PendingPoint;
+}
+
+/**
+ * Where a POM's two endpoints should render right now: the live drag
+ * preview when it is the one being dragged, its stored coordinates
+ * otherwise. Centralised so the line, the markers, and the label all agree.
+ */
+function resolvePoints(
+  pom: SpecificationPom, dragging: DragState | null, preview: { start: PendingPoint; end: PendingPoint } | null,
+): { start: PendingPoint; end: PendingPoint } {
+  if (dragging !== null && dragging.pomId === pom.id && preview !== null) return preview;
+  return {
+    start: { x: pom.startX ?? 0, y: pom.startY ?? 0 },
+    end: { x: pom.endX ?? 0, y: pom.endY ?? 0 },
+  };
+}
+
+/** A start/end drag moves that one point and leaves the other fixed. A
+ * middle drag STRETCHES symmetrically about the gesture's FIXED center,
+ * along the ORIGINAL axis only — dragging the handle off that axis does not
+ * rotate the line, it only changes how far out the projection reaches, so a
+ * measurement stays exactly as angled as the two original clicks made it. */
+function computeStretch(
+  drag: DragState, cursor: PendingPoint,
+): { start: PendingPoint; end: PendingPoint } {
+  if (drag.which === 'start') return { start: cursor, end: drag.origEnd };
+  if (drag.which === 'end') return { start: drag.origStart, end: cursor };
+
+  const cx = (drag.origStart.x + drag.origEnd.x) / 2;
+  const cy = (drag.origStart.y + drag.origEnd.y) / 2;
+  const dx = drag.origEnd.x - drag.origStart.x;
+  const dy = drag.origEnd.y - drag.origStart.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const t = (cursor.x - cx) * ux + (cursor.y - cy) * uy;
+  return {
+    start: { x: round1(cx - ux * t), y: round1(cy - uy * t) },
+    end: { x: round1(cx + ux * t), y: round1(cy + uy * t) },
+  };
+}
+
+export interface PendingStart extends PendingPoint {
+  view: SketchView;
+}
+
+export function MeasurementCanvas({
+  views, scaleCmPerUnit, gridWidth = 40, gridHeight = 56, poms, unit, imageUrls, gridVisible,
+  armed, pendingStart, selectedPomId,
+  onCanvasClick, onSelectPom, onMovePoints,
+}: {
+  views: readonly SketchView[];
+  scaleCmPerUnit: number;
+  gridWidth?: number;
+  gridHeight?: number;
+  /** All POMs in the specification — each panel filters to its own view and
+   * the ones that actually have coordinates. */
+  poms: SpecificationPom[];
+  unit: MeasurementUnit;
+  /** A presigned URL for each view's uploaded reference photo, or null for
+   * the plain grid. Never fetched or cached by this component — the parent
+   * hands over whatever the API most recently returned. */
+  imageUrls: Record<SketchView, string | null>;
+  /** The toolbar's "Grid" toggle lives in the parent alongside Scale/Measure
+   * guide/How to use — one row, per the reference — so this is a controlled
+   * prop rather than state owned here, the same pattern `armed` already uses. */
+  gridVisible: boolean;
+  /** "Measure" mode is active — the next click places a point, on whichever
+   * panel it lands on. */
+  armed: boolean;
+  /** The first point of an in-progress measurement, tagged with which panel
+   * it was placed on — the second click must land on that SAME panel to
+   * complete the measurement (a POM's two points share one coordinate
+   * space); a click on a different panel starts a new pending point there
+   * instead. Owned by the parent: this component only renders it. */
+  pendingStart: PendingStart | null;
+  selectedPomId: string | null;
+  onCanvasClick: (view: SketchView, gridX: number, gridY: number) => void;
+  onSelectPom: (id: string | null) => void;
+  /** Optional: moving an existing measurement's points. Omit to disable
+   * dragging entirely without touching anything else — the click-two-points
+   * path never depends on this. Always receives the FULL new coordinate
+   * set, whichever handle moved, so the caller never has to know which one. */
+  onMovePoints?: (pomId: string, coords: { startX: number; startY: number; endX: number; endY: number }) => void;
+}): React.ReactElement {
+  const [dragging, setDragging] = useState<DragState | null>(null);
+  const [dragPreview, setDragPreview] = useState<{ start: PendingPoint; end: PendingPoint } | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Capped at MAX_ZOOM, not 1 — these panels are plain SVG, so scaling past
+   * "natural" size costs nothing in sharpness. A single active panel should
+   * fill the space it was just given rather than sit at a fixed pixel size
+   * with the freed-up width left empty, which is the whole point of Single
+   * and Split layouts existing.
+   */
+  const fitZoom = useCallback(() => {
+    const available = rowRef.current?.clientWidth;
+    if (available === undefined || available <= 0) { setZoom(1); return; }
+    const natural = views.length * gridWidth * BASE_PX_PER_UNIT + (views.length - 1) * PANEL_GAP_PX;
+    setZoom(clamp(round2(available / natural), MIN_ZOOM, MAX_FIT_ZOOM));
+  }, [views.length, gridWidth]);
+
+  const pxPerUnit = BASE_PX_PER_UNIT * zoom;
+
+  /**
+   * A single visible panel would otherwise sit at the same small pixel size
+   * three panels share, leaving the freed-up width as dead space — so
+   * switching the view/layout control re-fits automatically. This only ever
+   * changes `zoom`, the same pure display multiplier the Fit button already
+   * sets; it never touches a stored coordinate.
+   *
+   * Compares against the LAST SEEN count rather than a "have I mounted yet"
+   * flag on purpose: React 18 Strict Mode (dev only) double-invokes an
+   * effect on its very first run — mount, run, cleanup, run again — so a
+   * mount-flag guard still lets the second of those two invocations through,
+   * quietly dropping the INITIAL zoom to whatever fitZoom computes instead of
+   * the plain 100% default. Comparing counts is immune to that: both
+   * invocations of the initial run see the same `views.length` the ref was
+   * seeded with, so neither fires — only a REAL change after that does.
+   */
+  const lastViewCount = useRef(views.length);
+  useEffect(() => {
+    if (lastViewCount.current === views.length) return;
+    lastViewCount.current = views.length;
+    fitZoom();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [views.length]);
+
+  return (
+    <div className="canvas-block">
+      <div className="canvas-row" ref={rowRef} data-testid="canvas-row">
+        {views.map((view) => (
+          <ViewPanel
+            key={view}
+            view={view}
+            gridWidth={gridWidth}
+            gridHeight={gridHeight}
+            pxPerUnit={pxPerUnit}
+            scaleCmPerUnit={scaleCmPerUnit}
+            poms={poms}
+            unit={unit}
+            imageUrl={imageUrls[view]}
+            gridVisible={gridVisible}
+            armed={armed}
+            pendingStart={pendingStart}
+            selectedPomId={selectedPomId}
+            dragging={dragging}
+            dragPreview={dragPreview}
+            onCanvasClick={onCanvasClick}
+            onSelectPom={onSelectPom}
+            onMovePoints={onMovePoints}
+            setDragging={setDragging}
+            setDragPreview={setDragPreview}
+          />
+        ))}
+      </div>
+
+      <div className="canvas-zoom" data-testid="canvas-zoom">
+        <button
+          type="button"
+          className="canvas-zoom__btn"
+          data-testid="zoom-out"
+          aria-label="Zoom out"
+          onClick={() => setZoom((z) => clamp(round2(z - ZOOM_STEP), MIN_ZOOM, MAX_ZOOM))}
+        >
+          −
+        </button>
+        <span className="canvas-zoom__pct" data-testid="zoom-pct">{Math.round(zoom * 100)}%</span>
+        <button
+          type="button"
+          className="canvas-zoom__btn"
+          data-testid="zoom-in"
+          aria-label="Zoom in"
+          onClick={() => setZoom((z) => clamp(round2(z + ZOOM_STEP), MIN_ZOOM, MAX_ZOOM))}
+        >
+          +
+        </button>
+        <button type="button" className="canvas-zoom__fit" data-testid="zoom-fit" onClick={fitZoom}>
+          Fit
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ViewPanel({
+  view, gridWidth, gridHeight, pxPerUnit, scaleCmPerUnit, poms, unit, imageUrl, gridVisible,
+  armed, pendingStart, selectedPomId, dragging, dragPreview,
+  onCanvasClick, onSelectPom, onMovePoints, setDragging, setDragPreview,
+}: {
+  view: SketchView;
+  gridWidth: number;
+  gridHeight: number;
+  pxPerUnit: number;
+  scaleCmPerUnit: number;
+  poms: SpecificationPom[];
+  unit: MeasurementUnit;
+  imageUrl: string | null;
+  gridVisible: boolean;
+  armed: boolean;
+  pendingStart: PendingStart | null;
+  selectedPomId: string | null;
+  dragging: DragState | null;
+  dragPreview: { start: PendingPoint; end: PendingPoint } | null;
+  onCanvasClick: (view: SketchView, gridX: number, gridY: number) => void;
+  onSelectPom: (id: string | null) => void;
+  onMovePoints?: (pomId: string, coords: { startX: number; startY: number; endX: number; endY: number }) => void;
+  setDragging: (d: DragState | null) => void;
+  setDragPreview: (p: { start: PendingPoint; end: PendingPoint } | null) => void;
+}): React.ReactElement {
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  const toGrid = useCallback((clientX: number, clientY: number): PendingPoint => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (rect === undefined || rect.width === 0 || rect.height === 0) return { x: 0, y: 0 };
+    const x = clamp(((clientX - rect.left) / rect.width) * gridWidth, 0, gridWidth);
+    const y = clamp(((clientY - rect.top) / rect.height) * gridHeight, 0, gridHeight);
+    return { x: round1(x), y: round1(y) };
+  }, [gridWidth, gridHeight]);
+
+  const handleBackgroundClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
+    if (!armed || dragging !== null) return;
+    const point = toGrid(e.clientX, e.clientY);
+    onCanvasClick(view, point.x, point.y);
+  }, [armed, dragging, toGrid, onCanvasClick, view]);
+
+  const startDrag = useCallback((pom: SpecificationPom, which: DragTarget) => (e: React.PointerEvent) => {
+    if (onMovePoints === undefined || armed) return;
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture(e.pointerId);
+    const origStart = { x: pom.startX ?? 0, y: pom.startY ?? 0 };
+    const origEnd = { x: pom.endX ?? 0, y: pom.endY ?? 0 };
+    const state: DragState = { pomId: pom.id, view, which, origStart, origEnd };
+    setDragging(state);
+    setDragPreview(computeStretch(state, toGrid(e.clientX, e.clientY)));
+  }, [onMovePoints, armed, toGrid, view, setDragging, setDragPreview]);
+
+  const moveDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragging === null || dragging.view !== view) return;
+    setDragPreview(computeStretch(dragging, toGrid(e.clientX, e.clientY)));
+  }, [dragging, toGrid, view, setDragPreview]);
+
+  const endDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragging === null || dragging.view !== view) return;
+    const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
+    onMovePoints?.(dragging.pomId, {
+      startX: next.start.x, startY: next.start.y, endX: next.end.x, endY: next.end.y,
+    });
+    setDragging(null);
+    setDragPreview(null);
+  }, [dragging, toGrid, onMovePoints, view, setDragging, setDragPreview]);
+
+  const visible = poms.filter((p) => p.view === view && p.startX !== null && p.startY !== null
+    && p.endX !== null && p.endY !== null);
+  const pending = pendingStart !== null && pendingStart.view === view ? pendingStart : null;
+
+  return (
+    <div className={`canvas-panel${pending !== null ? ' is-active-view' : ''}`}>
+      <div className="canvas-panel__label">{view}</div>
+      <svg
+        ref={svgRef}
+        className={`measurement-canvas${armed ? ' is-armed' : ''}`}
+        viewBox={`0 0 ${gridWidth} ${gridHeight}`}
+        width={gridWidth * pxPerUnit}
+        height={gridHeight * pxPerUnit}
+        onClick={handleBackgroundClick}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        data-testid={`measurement-canvas-${view}`}
+        data-view={view}
+      >
+        {imageUrl !== null ? (
+          // preserveAspectRatio="none": the photo fills the same grid the
+          // clicks are measured against, so a point clicked at the photo's
+          // visual edge lands at the canvas's actual edge in grid units.
+          // eslint-disable-next-line jsx-a11y/alt-text
+          <image
+            href={imageUrl}
+            x={0} y={0} width={gridWidth} height={gridHeight}
+            preserveAspectRatio="none"
+            data-testid={`canvas-reference-image-${view}`}
+          />
+        ) : null}
+        {gridVisible ? <Grid width={gridWidth} height={gridHeight} faint={imageUrl !== null} /> : null}
+
+        {visible.map((pom) => {
+          const isSelected = pom.id === selectedPomId;
+          const { start, end } = resolvePoints(pom, dragging, dragPreview);
+          const label = pom.pomName ?? `${pom.startLabel}-${pom.endLabel}`;
+          const isDraggingThis = dragging?.pomId === pom.id;
+          const displayCm = isDraggingThis
+            ? Math.hypot(end.x - start.x, end.y - start.y) * scaleCmPerUnit
+            : pom.baseValueCm;
+          const midX = (start.x + end.x) / 2;
+          const midY = (start.y + end.y) / 2;
+
+          return (
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+            <g
+              key={pom.id}
+              className={`measurement-line${isSelected ? ' is-selected' : ''}`}
+              data-testid={`sketch-measurement-${pom.startLabel}-${pom.endLabel}`}
+              onClick={(e) => {
+                // While armed, a click ANYWHERE places the next point — even
+                // one that lands on an existing marker. Selecting old
+                // geometry instead of placing a new point is the wrong
+                // behaviour for the one thing "armed" mode exists to do, so
+                // this handler steps aside and lets the click reach the
+                // canvas background handler instead.
+                if (armed) return;
+                e.stopPropagation();
+                onSelectPom(isSelected ? null : pom.id);
+              }}
+            >
+              <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} className="measurement-line__stroke" />
+              <text
+                x={midX}
+                y={midY - 0.8}
+                className="measurement-line__label"
+                textAnchor="middle"
+              >
+                {label} · {toDisplay(round2(displayCm), unit, 'length')}{unit}
+              </text>
+              <MarkerPoint
+                x={start.x} y={start.y} letter={pom.startLabel ?? '?'}
+                onPointerDown={startDrag(pom, 'start')} draggable={onMovePoints !== undefined}
+              />
+              <MarkerPoint
+                x={end.x} y={end.y} letter={pom.endLabel ?? '?'}
+                onPointerDown={startDrag(pom, 'end')} draggable={onMovePoints !== undefined}
+              />
+              {onMovePoints !== undefined ? (
+                <MiddleHandle
+                  x={midX} y={midY}
+                  testId={`measurement-middle-${pom.startLabel}-${pom.endLabel}`}
+                  onPointerDown={startDrag(pom, 'middle')}
+                />
+              ) : null}
+            </g>
+          );
+        })}
+
+        {pending !== null ? (
+          <MarkerPoint x={pending.x} y={pending.y} letter="?" pending />
+        ) : null}
+      </svg>
+
+      <div className="canvas-scale" data-testid={`canvas-scale-${view}`}>
+        1 square = {scaleCmPerUnit}cm
+      </div>
+    </div>
+  );
+}
+
+function Grid({ width, height, faint }: { width: number; height: number; faint: boolean }): React.ReactElement {
+  const thin: React.ReactElement[] = [];
+  for (let x = 0; x <= width; x += 1) {
+    thin.push(<line key={`v${x}`} x1={x} y1={0} x2={x} y2={height} className={x % 5 === 0 ? 'grid-line--bold' : 'grid-line'} />);
+  }
+  for (let y = 0; y <= height; y += 1) {
+    thin.push(<line key={`h${y}`} x1={0} y1={y} x2={width} y2={y} className={y % 5 === 0 ? 'grid-line--bold' : 'grid-line'} />);
+  }
+  return <g className={faint ? 'canvas-grid is-faint' : 'canvas-grid'}>{thin}</g>;
+}
+
+function MarkerPoint({
+  x, y, letter, pending, draggable, onPointerDown,
+}: {
+  x: number; y: number; letter: string; pending?: boolean; draggable?: boolean;
+  onPointerDown?: (e: React.PointerEvent) => void;
+}): React.ReactElement {
+  return (
+    <g
+      className={`measurement-marker${pending === true ? ' is-pending' : ''}${draggable === true ? ' is-draggable' : ''}`}
+      onPointerDown={onPointerDown}
+    >
+      <circle cx={x} cy={y} r={0.9} />
+      <text x={x} y={y - 1.3} textAnchor="middle">{letter}</text>
+    </g>
+  );
+}
+
+/** The stretch-from-center handle — a small square at the midpoint,
+ * deliberately distinct from the round A/B markers so the two behaviours
+ * (move one end vs. stretch both symmetrically) never look interchangeable. */
+function MiddleHandle({
+  x, y, testId, onPointerDown,
+}: {
+  x: number; y: number; testId: string;
+  onPointerDown: (e: React.PointerEvent) => void;
+}): React.ReactElement {
+  return (
+    <rect
+      className="measurement-middle-handle"
+      data-testid={testId}
+      x={x - 0.6} y={y - 0.6} width={1.2} height={1.2}
+      onPointerDown={onPointerDown}
+    />
+  );
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
+}
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}

@@ -52,6 +52,10 @@
   --size-body: 13px;
   --size-body-lg: 13.5px;
   --size-title: 17px;
+  /* SIZE.ledger in tokens.ts. Declared here because the character header's
+     figures are the same "one important number" treatment the prototype's
+     ledger cells had, and a var() fallback would have hidden the omission. */
+  --size-ledger: 18px;
   --size-h3: 19px;
   --size-h2: 22px;
 
@@ -664,6 +668,948 @@ html, body {
 .stale-banner__error { margin: var(--space-md) 0 0; font-size: var(--size-meta); color: var(--warn-ink); }
 .stale-banner .button { white-space: nowrap; }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * CHARACTERS, MEASUREMENTS AND COSTUMES
+ *
+ * Every value below references a token declared at the top of this file. No
+ * new colour, size or spacing step is introduced — the point of the token
+ * block is that a second screen extends the language rather than starting
+ * another one beside it.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+.link { color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent; }
+.link:hover { border-bottom-color: var(--accent); }
+.link--back {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .5px;
+  color: var(--ink-tertiary); display: inline-block; margin-bottom: var(--space-md);
+}
+.link--back:hover { color: var(--accent); }
+
+.button--danger {
+  background: var(--surface); color: var(--warn-ink); font-weight: 500;
+  border: 1px solid rgba(143, 53, 32, .35); box-shadow: none;
+}
+.button--danger:hover { border-color: var(--warn-ink); background: var(--warn-bg); }
+.button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+.section__title {
+  font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink);
+  margin: 0 0 var(--space-sm);
+}
+.section__detail {
+  font-size: var(--size-body-lg); color: var(--ink-tertiary); margin: 0 0 var(--space-lg);
+  max-width: 70ch; line-height: 1.6;
+}
+
+/* ── roster ─────────────────────────────────────────────────────────────── */
+
+.roster {
+  display: grid; gap: var(--space-lg); margin-top: var(--space-lg);
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+}
+.roster-card {
+  display: flex; flex-direction: column; gap: var(--space-md);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-xl); text-decoration: none; color: inherit;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.roster-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px -12px rgba(120, 98, 62, .55);
+}
+.roster-card__name {
+  font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink);
+  margin: 0; line-height: 1.15; word-break: break-word;
+}
+.roster-card__status-badge {
+  display: inline-block; margin-left: var(--space-sm); vertical-align: middle;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px;
+  color: var(--good-ink); background: var(--good-bg); border: 1px solid var(--good-ink);
+  border-radius: var(--radius); padding: 1px var(--space-sm);
+}
+.roster-card__facts { display: flex; gap: var(--space-xl); margin: 0; }
+.roster-card__fact dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.roster-card__fact dd {
+  font-family: var(--font-mono); font-size: var(--size-body-lg); color: var(--ink);
+  margin: 2px 0 0;
+}
+.roster-card__aliases { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.roster-card__alias {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  border: 1px solid var(--rule); border-radius: var(--radius-sharp); padding: 1px 5px;
+}
+/* Monospace and unfilled, like the mood slot: "not measured" is a hole, not a
+   badge, because a filled pill reads as a state somebody set. */
+.roster-card__measure {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .5px;
+  color: var(--rule-faint); margin-top: auto; padding-top: var(--space-md);
+  border-top: 1px solid var(--rule); font-style: italic;
+}
+.roster-card__measure.is-recorded { color: var(--good-ink); font-style: normal; }
+
+/* ── character detail head ──────────────────────────────────────────────── */
+
+.character-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--space-3xl); flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-2xl) var(--space-3xl); margin-bottom: var(--space-xl);
+}
+.character-head__name {
+  font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
+  margin: 0; line-height: 1.1;
+}
+.character-head__aliases {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  margin-top: var(--space-sm);
+}
+.character-head__facts { display: flex; gap: var(--space-3xl); margin: 0; }
+.character-head__fact dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.character-head__fact dd {
+  font-family: var(--font-mono); font-size: var(--size-ledger); color: var(--ink);
+  margin: var(--space-sm) 0 0;
+}
+
+/* ── shared form field ──────────────────────────────────────────────────── */
+
+.field--wide { width: 100%; }
+.field__wrap { display: flex; align-items: center; gap: var(--space-sm); }
+.field__input {
+  flex: 1; min-width: 0;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-md) var(--space-lg); font-size: var(--size-body-lg); color: var(--ink);
+  font-family: var(--font-sans);
+  box-shadow: inset 0 1px 2px rgba(120, 98, 62, .08);
+}
+.field__input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.field__input--area { font-family: var(--font-sans); line-height: 1.5; resize: vertical; }
+.field__suffix {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  width: 22px; flex: 0 0 22px;
+}
+.field.is-bad .field__input { border-color: var(--warn-ink); background: var(--warn-bg); }
+.field__problem { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink); }
+
+/* ── measurements ───────────────────────────────────────────────────────── */
+
+.measure {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-2xl) var(--space-3xl); margin-bottom: var(--space-xl);
+}
+.measure__head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: var(--space-xl); flex-wrap: wrap;
+}
+.measure__group { margin-top: var(--space-xl); }
+.measure__group-label {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .75px;
+  color: var(--ink-tertiary); padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--rule); margin-bottom: var(--space-lg);
+}
+.measure__grid {
+  display: grid; gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+.measure__foot {
+  display: flex; align-items: center; gap: var(--space-lg);
+  margin-top: var(--space-2xl); padding-top: var(--space-lg);
+  border-top: 1px solid var(--rule); flex-wrap: wrap;
+}
+.measure__status {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  letter-spacing: .5px;
+}
+.measure__status.is-good { color: var(--good-ink); }
+.measure__status.is-bad { color: var(--warn-ink); }
+
+/* Display only — everything is stored in centimetres either way. */
+.unit-toggle {
+  display: flex; border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  overflow: hidden; background: var(--inset);
+}
+.unit-toggle__option {
+  border: none; background: transparent; cursor: pointer; padding: var(--space-sm) var(--space-lg);
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.unit-toggle__option.is-active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+/* ── costume editor ─────────────────────────────────────────────────────── */
+
+.editor {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-2xl) var(--space-3xl); margin-bottom: var(--space-xl);
+}
+.editor__head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: var(--space-xl); flex-wrap: wrap; margin-bottom: var(--space-lg);
+}
+.editor__error {
+  background: var(--warn-bg); border: 1px solid rgba(143, 53, 32, .3);
+  border-left: 3px solid var(--warn-ink); border-radius: var(--radius);
+  padding: var(--space-lg) var(--space-xl); margin-bottom: var(--space-lg);
+  color: var(--warn-ink); font-size: var(--size-body-lg);
+}
+/* Three panes on a designer's screen, stacked on anything narrow. The centre
+   pane is the specification; it is never an illustration. */
+.editor__panes {
+  display: grid; gap: var(--space-xl);
+  grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) minmax(280px, 1.4fr);
+  align-items: start;
+}
+@media (max-width: 1180px) { .editor__panes { grid-template-columns: 1fr; } }
+
+.editor__list { display: flex; flex-direction: column; gap: var(--space-sm); }
+.editor__empty {
+  font-size: var(--size-body-lg); color: var(--ink-tertiary); line-height: 1.6;
+  font-style: italic; margin: 0 0 var(--space-lg);
+}
+.editor__item {
+  display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-lg); font-family: var(--font-sans); color: var(--ink-body);
+}
+.editor__item:hover { border-color: var(--accent); }
+.editor__item.is-active { border-color: var(--accent); border-left-width: 3px; background: var(--surface); }
+.editor__item-name { font-size: var(--size-body-lg); color: var(--ink); font-weight: 600; }
+.editor__item-variation { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.editor__item-status {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); margin-top: var(--space-xs);
+}
+.editor__item-status.is-approved { color: var(--good-ink); }
+
+.editor__presets { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--rule); }
+.editor__presets-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); margin-bottom: var(--space-md);
+}
+.editor__presets .chip { margin: 0 var(--space-sm) var(--space-sm) 0; }
+
+.editor__blank {
+  grid-column: 2 / -1; color: var(--ink-tertiary); font-size: var(--size-body-lg);
+  font-style: italic; padding: var(--space-3xl); text-align: center;
+  border: 1px dashed var(--rule-soft); border-radius: var(--radius);
+}
+
+.editor__preview {
+  background: var(--panel); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-xl); position: sticky; top: var(--space-xl);
+}
+.preview__eyebrow {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); margin-bottom: var(--space-md);
+}
+.preview__name {
+  font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink);
+  margin: 0 0 var(--space-xs); line-height: 1.2;
+}
+.preview__variation { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--accent); }
+.preview__colors { display: flex; flex-direction: column; gap: var(--space-md); margin: var(--space-lg) 0; }
+.preview__color { display: flex; align-items: center; gap: var(--space-md); }
+.preview__chip {
+  width: 26px; height: 26px; flex: 0 0 26px; border-radius: var(--radius);
+  border: 1px solid var(--rule-faint);
+}
+/* An unset colour is a hatched hole, never a grey square — a grey square reads
+   as "grey", which is an answer nobody gave. */
+.preview__chip.is-empty {
+  background: repeating-linear-gradient(45deg, var(--inset), var(--inset) 3px, var(--rule) 3px, var(--rule) 6px);
+}
+.preview__color-label { font-size: var(--size-meta); color: var(--ink-body); flex: 1; }
+.preview__color-hex { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.preview__facts { margin: var(--space-lg) 0 0; display: flex; flex-direction: column; gap: var(--space-md); }
+.preview__fact { display: flex; gap: var(--space-md); align-items: baseline; }
+.preview__fact dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); text-transform: uppercase; width: 76px; flex: 0 0 76px;
+}
+.preview__fact dd { margin: 0; font-size: var(--size-body-lg); color: var(--ink); min-width: 0; }
+.preview__unset { color: var(--rule-faint); font-style: italic; }
+.preview__accessories {
+  display: flex; flex-wrap: wrap; gap: var(--space-sm);
+  margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--rule);
+}
+.preview__accessory {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-body);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); padding: 2px 6px;
+}
+
+.editor__controls { display: flex; flex-direction: column; gap: var(--space-lg); }
+.control-group { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
+.control-group__label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); margin-bottom: var(--space-md);
+}
+.editor__foot {
+  display: flex; gap: var(--space-md); align-items: center; flex-wrap: wrap;
+  border-top: 1px solid var(--rule); padding-top: var(--space-lg);
+}
+
+.swatch-row { display: flex; align-items: center; gap: var(--space-md); margin-bottom: var(--space-md); flex-wrap: wrap; }
+.swatch-row__label { font-size: var(--size-meta); color: var(--ink-body); width: 72px; flex: 0 0 72px; }
+.swatch-row__swatches { display: flex; gap: var(--space-sm); flex-wrap: wrap; align-items: center; }
+.swatch {
+  width: 20px; height: 20px; padding: 0; cursor: pointer; border-radius: var(--radius);
+  border: 1px solid var(--rule-faint);
+}
+.swatch.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.swatch--custom { width: 26px; background: none; }
+.swatch-row__clear {
+  border: none; background: none; cursor: pointer; font-family: var(--font-mono);
+  font-size: var(--size-micro); color: var(--ink-tertiary); text-decoration: underline;
+}
+.swatch-row__clear:hover { color: var(--accent); }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.chip {
+  cursor: pointer; background: var(--inset); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-sm) var(--space-lg);
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip.is-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.chip:disabled { opacity: .45; cursor: not-allowed; }
+.chip--removable { font-family: var(--font-mono); font-size: var(--size-micro); }
+
+.accessory-row { display: flex; gap: var(--space-md); margin-bottom: var(--space-md); }
+.accessory-row .field__input { flex: 1; }
+
+/* ── appearances ────────────────────────────────────────────────────────── */
+
+.appearances {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-2xl) var(--space-3xl); margin-bottom: var(--space-xl);
+}
+.appearances__list { list-style: none; margin: 0; padding: 0; }
+.appearances__item {
+  display: flex; align-items: baseline; gap: var(--space-lg);
+  padding: var(--space-md) 0; border-bottom: 1px solid var(--rule);
+}
+.appearances__number {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  width: 52px; flex: 0 0 52px;
+}
+.appearances__slug { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); flex: 1; min-width: 0; }
+.appearances__voice, .appearances__silent {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); border: 1px solid var(--rule); border-radius: var(--radius-sharp);
+  padding: 1px 5px;
+}
+
+/* ── sizes table ────────────────────────────────────────────────────────── */
+
+/* Its own scroll container: a wide table must never make the PAGE scroll
+   sideways. */
+.table-wrap { overflow-x: auto; margin-top: var(--space-lg); }
+.sizes {
+  width: 100%; border-collapse: collapse; background: var(--surface);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.sizes th, .sizes td {
+  text-align: left; padding: var(--space-lg) var(--space-xl);
+  border-bottom: 1px solid var(--rule); font-size: var(--size-body-lg);
+  white-space: nowrap;
+}
+.sizes thead th {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 500;
+  background: var(--inset);
+}
+.sizes tbody tr:last-child th, .sizes tbody tr:last-child td { border-bottom: none; }
+.sizes__name { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); font-weight: 400; }
+.sizes__num { font-family: var(--font-mono); color: var(--ink); }
+.sizes__unit { font-size: var(--size-micro); color: var(--ink-tertiary); margin-left: 2px; }
+.sizes__unset { color: var(--rule-faint); }
+.sizes__action { text-align: right; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * Garment measurement specifications — POM, sizing, grading, tolerance.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+.spec-form {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-xl); margin-top: var(--space-lg);
+}
+.spec-form__grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-lg); align-items: end;
+}
+.spec-form__actions { display: flex; gap: var(--space-md); margin-top: var(--space-xl); }
+
+/* ── the editor shell: one calm property bar, not a wall of boxed fields ── */
+
+.spec-editor__head { margin-bottom: var(--space-2xl); }
+.spec-editor__mode {
+  display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;
+  margin-bottom: var(--space-lg);
+}
+.spec-editor__section-toggle {
+  display: flex; gap: var(--space-sm); margin-left: var(--space-lg);
+  padding-left: var(--space-lg); border-left: 1px solid var(--rule);
+}
+.spec-editor__status-badge {
+  margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1.2px;
+  text-transform: uppercase; padding: 3px var(--space-lg); border-radius: 999px; border: 1px solid var(--rule-soft);
+  color: var(--ink-tertiary); background: var(--surface);
+}
+.spec-editor__status-badge.is-final { color: var(--good-ink); background: var(--good-bg); border-color: var(--good-ink); }
+
+/* A quiet property bar: label above value, an underline instead of a boxed
+ * input, vertical hairlines instead of a card per field. Same underlying
+ * .field__input elements — this only changes what surrounds them, scoped so
+ * every other page keeping the boxed style is untouched. */
+.meta-bar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2xl) var(--space-3xl);
+  padding: var(--space-lg) 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+}
+.meta-bar + .meta-bar { border-top: none; padding-top: 0; }
+/*
+ * `.field--wide` is a PRE-EXISTING global rule (`width: 100%`) written for
+ * the old one-per-row grid this bar replaced. Nothing in the markup ever
+ * carried a `meta-bar__field` class for a scoped rule to key off, so that
+ * global 100% quietly won on every field here — every one of Name/Category/
+ * Character/Scene/Location rendered on its own full-width line, which is
+ * the single biggest reason this bar read as a stacked FORM instead of a
+ * compact property row. Overriding the descendant directly (not adding a
+ * new class the markup doesn't have) is the fix, and it's the reason a
+ * visual pass like this one has to be checked against the RUNNING page,
+ * not just read as JSX+CSS in isolation.
+ */
+.meta-bar .field--wide { width: auto; flex: 1 1 200px; }
+.meta-bar .field__label { font-size: 10px; margin-bottom: var(--space-sm); display: block; }
+.meta-bar .field__label em { font-style: normal; opacity: .68; }
+.meta-bar .field__input {
+  background: transparent; border: none; border-bottom: 1px solid var(--rule-soft);
+  border-radius: 0; padding: var(--space-xs) 0; box-shadow: none; font-size: var(--size-body-lg);
+}
+.meta-bar .field__input:focus { outline: none; border-bottom: 1px solid var(--accent); }
+.meta-bar .field__wrap { gap: var(--space-xs); }
+.meta-bar .unit-toggle { align-self: center; }
+
+.spec-editor__context.meta-bar .scene-picker__empty { padding-bottom: var(--space-xs); }
+.scene-picker { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; min-height: 30px; }
+.scene-picker__current {
+  font-family: var(--font-mono); font-size: var(--size-meta); background: var(--inset);
+  padding: var(--space-sm) var(--space-md); border-radius: var(--radius); border: 1px solid var(--rule);
+}
+.scene-picker__empty { font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; }
+.scene-picker select.field__input { border-bottom: 1px solid var(--rule-soft); }
+
+/* ── collapsible workspace sections: Measurement Canvas / Table / Body Sim ── */
+
+.workspace-section { margin: var(--space-xl) 0; }
+.workspace-section__head {
+  display: flex; align-items: center; gap: var(--space-md);
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-strong);
+}
+.workspace-section__toggle {
+  display: flex; align-items: center; gap: var(--space-md);
+  border: none; background: none; cursor: pointer; padding: 0; margin: 0;
+}
+.workspace-section__chevron {
+  width: 18px; height: 18px; flex: 0 0 18px; display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 13px; line-height: 1; color: var(--ink-tertiary);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); background: var(--surface);
+}
+.workspace-section__toggle:hover .workspace-section__chevron { border-color: var(--accent); color: var(--accent); }
+.workspace-section__title {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: 1px; text-transform: uppercase;
+  font-weight: 600; color: var(--ink-body);
+}
+.workspace-section__actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-sm); }
+.workspace-section__body { padding-top: var(--space-lg); }
+.workspace-section.is-collapsed .workspace-section__head { border-bottom-color: var(--rule); }
+.panel-widen {
+  height: 22px; padding: 0 var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink-tertiary); font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .5px; cursor: pointer;
+}
+.panel-widen:hover { border-color: var(--accent); color: var(--accent); }
+
+.spec-editor__workspace {
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-2xl); align-items: start;
+}
+.spec-editor__workspace.is-bodysim-wide { grid-template-columns: minmax(0, 1fr) 440px; }
+@media (max-width: 960px) { .spec-editor__workspace, .spec-editor__workspace.is-bodysim-wide { grid-template-columns: 1fr; } }
+
+.spec-editor__foot {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md);
+  margin-top: var(--space-2xl); padding-top: var(--space-lg); border-top: 1px solid var(--rule);
+}
+.spec-editor__foot-actions { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+.spec-editor__sizes {
+  margin: var(--space-xl) 0 var(--space-3xl); padding: var(--space-lg) 0; border-bottom: 1px solid var(--rule);
+}
+/* Name reads first and identifies the whole spec — it earns more of the row
+ * than Category/Character, which are supporting facts. Falls back to equal
+ * widths in a browser without :has(), which still looks correct. */
+.meta-bar .field--wide:has(#spec-editor-name) { flex: 1.6 1 260px; }
+.spec-editor__sizes .chip-row { align-items: center; }
+.size-chip-wrap { display: inline-flex; align-items: center; gap: 2px; }
+.chip__base-tag { font-family: var(--font-mono); font-size: 10px; opacity: .85; }
+
+/* ── view / layout control, above the canvas ── */
+.canvas-layout-row {
+  display: flex; align-items: center; gap: var(--space-2xl); flex-wrap: wrap;
+  margin-bottom: var(--space-md);
+}
+.canvas-layout-row__group { display: flex; align-items: center; gap: var(--space-sm); }
+.canvas-layout-row__label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .8px; text-transform: uppercase;
+  color: var(--ink-tertiary); margin-right: var(--space-xs);
+}
+.chip-sm {
+  cursor: pointer; background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: 3px var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px; color: var(--ink-tertiary);
+}
+.chip-sm:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.chip-sm.is-active { background: var(--ink-secondary); border-color: var(--ink-secondary); color: var(--on-accent); font-weight: 600; }
+.chip-sm:disabled { opacity: .4; cursor: not-allowed; }
+
+/* A wide, editable table: base/grade/tolerance columns, one column per size,
+ * then notes. Horizontal scroll rather than shrinking cells past legibility —
+ * a production spec commonly runs eight or more sizes. Hairline row rules
+ * only, no column grid — a spec sheet reads by row, not by cell walls. */
+.spec-table {
+  width: 100%; border-collapse: collapse; background: var(--surface);
+}
+.spec-table th, .spec-table td {
+  text-align: left; padding: var(--space-md) var(--space-lg);
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--size-body); white-space: nowrap; vertical-align: middle;
+}
+.spec-table thead th {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 600;
+  background: var(--surface); position: sticky; top: 0;
+  border-bottom: 2px solid var(--ink-secondary);
+}
+.spec-table tbody tr:last-child td { border-bottom: none; }
+.spec-table tbody tr:hover { background: var(--inset); }
+.spec-table tbody tr.is-selected:hover { background: var(--panel); }
+.spec-table__pom-name { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
+.spec-table__num {
+  width: 72px; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums;
+}
+.spec-table__empty { color: var(--ink-tertiary); text-align: left; padding: var(--space-2xl) var(--space-lg); }
+.spec-table__empty-title { font-family: var(--font-serif); font-size: var(--size-title); color: var(--ink); margin-bottom: var(--space-xs); }
+.spec-table__empty-detail { font-size: var(--size-body); color: var(--ink-tertiary); }
+
+/* The base size column reads as the anchor every other column grades from. */
+.spec-table__base-col { background: var(--panel); }
+th.spec-table__base-col { background: var(--rule-strong); }
+
+/* A cell someone typed over, distinct from a calculated one on sight — the
+ * spec's own requirement that override vs. calculated stays UNDERSTANDABLE,
+ * not just correct in the database. */
+.spec-table__cell.is-override { background: var(--warn-bg); }
+.spec-table__cell.is-override .spec-table__num { color: var(--warn-ink); font-weight: 600; }
+.spec-table__reset {
+  border: none; background: none; cursor: pointer; color: var(--ink-tertiary);
+  font-size: var(--size-body); margin-left: 2px; padding: 0 2px;
+}
+.spec-table__reset:hover { color: var(--accent); }
+.spec-table__saving {
+  display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--accent); margin-left: var(--space-sm);
+  animation: pulse 1.2s infinite;
+}
+
+/* A dot, not a text badge — see SaveDot's own doc comment for why a
+ * permanent "Saved" label in a dense table cell is a bug, not a feature. */
+.save-dot {
+  display: inline-block; width: 5px; height: 5px; border-radius: 50%;
+  margin-left: var(--space-sm); background: var(--ink-tertiary); vertical-align: middle;
+}
+.save-dot.is-saving { background: var(--accent); animation: pulse 1.2s infinite; }
+.save-dot.is-good { background: var(--good-ink); }
+.save-dot.is-bad { background: var(--warn-ink); width: 6px; height: 6px; }
+
+/* "ungraded" is 8 characters — wider than the plain numeric columns need,
+ * so its placeholder was rendering clipped at the shared 72px width. */
+.spec-table__num--wide { width: 92px; }
+
+/* ── the measurement canvas: click two points, get a line ── */
+
+.spec-editor__canvas-block {
+  background: var(--panel); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-lg) var(--space-xl);
+}
+.canvas-toolbar {
+  display: flex; align-items: center; gap: var(--space-lg); margin-bottom: var(--space-lg); flex-wrap: wrap;
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+}
+.canvas-toolbar__group { display: flex; align-items: center; gap: var(--space-sm); }
+.canvas-toolbar__divider { width: 1px; align-self: stretch; min-height: 22px; background: var(--rule-soft); }
+.canvas-toolbar__spacer { flex: 1 1 auto; min-width: var(--space-lg); }
+.canvas-toolbar__auto-scale {
+  font-family: var(--font-mono); font-size: 10px; color: var(--ink-tertiary);
+  white-space: nowrap; margin-left: var(--space-sm); letter-spacing: .3px;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: 999px;
+  padding: 2px var(--space-md);
+}
+.canvas-toolbar .field__wrap { gap: var(--space-xs); }
+.canvas-toolbar .field__input.spec-table__num { width: 44px; }
+.button--small { height: 26px; padding: 0 var(--space-md); font-size: var(--size-meta); }
+.button--ghost.is-active { border-color: var(--accent); color: var(--accent); background: var(--warn-bg); }
+.toolbar-icon::before { margin-right: var(--space-sm); opacity: .75; }
+.toolbar-icon--grid::before { content: '▦'; }
+.toolbar-icon--help::before { content: '?'; font-weight: 700; }
+.toolbar-icon--upload::before { content: '↑'; font-weight: 700; }
+.toolbar-icon--undo::before { content: '↶'; font-weight: 700; }
+.toolbar-icon--redo::before { content: '↷'; font-weight: 700; }
+
+/* A small text-only help panel anchored under its toggle button — enough for
+ * a short "how to" without pulling in a modal system for four bullet points. */
+.popover-anchor { position: relative; }
+.guide-popover {
+  position: absolute; top: calc(100% + var(--space-sm)); left: 0; z-index: 5;
+  width: 260px; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  box-shadow: 0 10px 24px -12px rgba(28, 24, 20, .35); padding: var(--space-lg);
+}
+.guide-popover h3 { margin: 0 0 var(--space-md); font-size: var(--size-body-lg); }
+.guide-popover ul, .guide-popover ol { margin: 0; padding-left: var(--space-xl); font-size: var(--size-body); color: var(--ink-body); }
+.guide-popover li { margin-bottom: var(--space-sm); }
+.guide-popover__close {
+  position: absolute; top: var(--space-sm); right: var(--space-sm); border: none; background: none;
+  cursor: pointer; color: var(--ink-tertiary); font-size: var(--size-title); line-height: 1; padding: 0 var(--space-sm);
+}
+.guide-popover__close:hover { color: var(--accent); }
+.guide-popover--wide { width: 300px; }
+.guide-popover__body { margin: 0 0 var(--space-md); font-size: var(--size-body); color: var(--ink-body); }
+.guide-popover__actions { display: flex; gap: var(--space-sm); justify-content: flex-end; }
+
+/* The honest "tagged but not reshaped" hint next to the mode chips — same
+ * quiet pill language the canvas toolbar's auto-scale note already uses. */
+.spec-editor__mode-note {
+  font-family: var(--font-mono); font-size: 10px; color: var(--ink-tertiary);
+  white-space: nowrap; margin-left: var(--space-sm); letter-spacing: .3px;
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: 999px;
+  padding: 2px var(--space-lg);
+}
+
+.canvas-uploads { display: flex; gap: var(--space-lg); flex-wrap: wrap; margin-bottom: var(--space-md); }
+.canvas-uploads__item { display: flex; align-items: center; gap: var(--space-xs); }
+.canvas-uploads .button { color: var(--ink-tertiary); }
+
+/* Three panels, one workspace — front/side/back side by side per the
+ * reference, wide enough that each is actually useful to click on. The row
+ * scrolls rather than shrinks below a usable width when zoomed in.
+ *
+ * NOT centered: `justify-content: center` on overflowing flex content pushes
+ * its start into negative scroll territory that `overflow-x: auto` cannot
+ * reach (no negative scrollLeft), which silently clips the FRONT panel off
+ * the left edge — found live, clicks on it were being intercepted by `.main`
+ * because the SVG's paint position no longer matched where it could be hit.
+ * Left-packed avoids that class of bug entirely; the auto-fit zoom (see
+ * MeasurementCanvas) is what actually keeps a single panel from stranding
+ * empty space, not centering. */
+.canvas-row {
+  display: flex; align-items: flex-start; gap: var(--space-xl);
+  overflow-x: auto; padding: var(--space-sm) var(--space-xs) var(--space-md);
+}
+.canvas-panel {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm); flex: 0 0 auto;
+  padding: var(--space-xs); border-radius: var(--radius); transition: box-shadow .15s ease;
+}
+.canvas-panel.is-active-view { box-shadow: 0 0 0 1px var(--accent); }
+.canvas-panel__label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 1.2px;
+  text-transform: uppercase; color: var(--on-accent); font-weight: 700;
+  background: var(--ink-secondary); padding: 2px var(--space-md); border-radius: 999px;
+}
+.canvas-panel.is-active-view .canvas-panel__label { background: var(--accent); }
+.measurement-canvas {
+  background: var(--surface); border-radius: var(--radius); box-shadow: 0 1px 0 var(--rule-strong);
+  display: block; cursor: default;
+}
+.measurement-canvas.is-armed { cursor: crosshair; box-shadow: 0 0 0 1px var(--accent); }
+.canvas-scale {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+
+.canvas-zoom { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--space-md); justify-content: flex-end; }
+.canvas-zoom__btn {
+  width: 26px; height: 26px; border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink-body); cursor: pointer; font-size: var(--size-body-lg); line-height: 1;
+}
+.canvas-zoom__btn:hover { border-color: var(--accent); color: var(--accent); }
+.canvas-zoom__pct {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  min-width: 38px; text-align: center;
+}
+.canvas-zoom__fit {
+  height: 26px; padding: 0 var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink-body); cursor: pointer; font-size: var(--size-meta);
+}
+.canvas-zoom__fit:hover { border-color: var(--accent); color: var(--accent); }
+
+/* The persistent bottom status line — always present, its text tracking the
+ * measure tool's own state (idle / first point / second point / just added).
+ * The leading dot is a ::before pseudo-element — decorative only, so it never
+ * becomes part of the exact status strings the tests match against. */
+.canvas-status-bar {
+  margin-top: var(--space-md); padding: var(--space-sm) var(--space-lg);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-align: center; letter-spacing: .3px;
+}
+.canvas-status-bar::before { content: '●'; margin-right: var(--space-sm); font-size: 8px; vertical-align: 1px; opacity: .6; }
+
+.spec-table__heading {
+  font-family: var(--font-serif); font-size: var(--size-h3); color: var(--ink);
+  margin: 0 0 var(--space-lg);
+}
+
+/* ── the printable production sheet: a route, not a modal — Cmd/Ctrl+P IS
+ * the export pipeline, so this only needs to look right on paper too. ── */
+.print-sheet {
+  max-width: 780px; margin: 0 auto; padding: var(--space-3xl) var(--space-xl);
+  background: var(--surface); color: var(--ink);
+  font-family: var(--font-sans); font-size: var(--size-body);
+}
+.print-sheet__toolbar { margin-bottom: var(--space-xl); }
+.print-sheet__header { border-bottom: 2px solid var(--ink); padding-bottom: var(--space-lg); margin-bottom: var(--space-xl); }
+.print-sheet__org {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1.5px;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.print-sheet__title { font-size: var(--size-h2); margin: var(--space-sm) 0 var(--space-lg); }
+.print-sheet__meta {
+  display: grid; grid-template-columns: max-content 1fr; gap: var(--space-xs) var(--space-lg);
+  font-size: var(--size-meta); margin: 0;
+}
+.print-sheet__meta dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__meta dd { margin: 0; }
+.print-sheet__section-title {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: 1px; text-transform: uppercase;
+  margin: var(--space-xl) 0 var(--space-md);
+}
+.print-sheet__table { width: 100%; border-collapse: collapse; }
+.print-sheet__table th, .print-sheet__table td {
+  border: 1px solid var(--rule); padding: var(--space-sm) var(--space-md); text-align: left; font-size: var(--size-meta);
+}
+.print-sheet__table thead th { background: var(--inset); font-weight: 700; }
+.print-sheet__footer { margin-top: var(--space-3xl); font-size: var(--size-micro); color: var(--ink-tertiary); text-align: center; }
+
+@media print {
+  .no-print { display: none !important; }
+  .print-sheet { max-width: none; padding: 0; }
+  body { background: #fff; }
+}
+
+/* ── body simulation: a schematic placeholder, not a mannequin asset ──
+ * A production-fashion croquis: smooth curved torso, tapered rounded-capsule
+ * limbs with real joints, feet, on-figure measurement callouts with leader
+ * lines, and a Front/Side toggle — see BodySimulationPanel.tsx's own header
+ * comment for the geometry approach. */
+.bodysim {
+  background: linear-gradient(180deg, var(--surface), var(--panel));
+  border-radius: var(--radius); padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.bodysim__head { display: flex; flex-direction: column; gap: 2px; }
+.bodysim__title {
+  margin: 0; font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 700;
+  letter-spacing: .3px; text-transform: uppercase; color: var(--ink-body);
+}
+.bodysim__controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
+.bodysim__kind-row, .bodysim__view-row {
+  display: flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--radius);
+}
+.bodysim__kind, .bodysim__view {
+  cursor: pointer; border: none; background: none; border-radius: var(--radius-sharp);
+  padding: var(--space-sm) var(--space-lg); font-family: var(--font-sans); font-size: var(--size-meta);
+  font-weight: 600; color: var(--ink-tertiary); white-space: nowrap;
+}
+.bodysim__kind:hover, .bodysim__view:hover { color: var(--ink); }
+.bodysim__kind.is-active, .bodysim__view.is-active {
+  background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
+}
+
+.bodysim__stage { position: relative; width: 100%; max-width: 260px; margin: 0 auto; }
+.bodysim__figure, .bodysim__annotations {
+  width: 100%; display: block; grid-area: 1 / 1;
+}
+.bodysim__stage { display: grid; }
+.bodysim__annotations { pointer-events: none; }
+.bodysim__callout { pointer-events: auto; }
+/* Widening the panel used to leave the figure exactly the same size, with
+   the extra width just sitting empty — the stage now grows with the panel,
+   and the legend below picks up a third column so the extra room is
+   actually used rather than becoming dead space. */
+.is-bodysim-wide .bodysim__stage { max-width: 380px; }
+.is-bodysim-wide .bodysim__legend { grid-template-columns: repeat(3, 1fr); }
+
+.bodysim__head, .bodysim__neck, .bodysim__torso,
+.bodysim__thigh, .bodysim__calf, .bodysim__foot,
+.bodysim__upper-arm, .bodysim__forearm, .bodysim__hand {
+  stroke: var(--ink-muted); stroke-width: 1.6;
+}
+.bodysim__torso { stroke-linejoin: round; transition: fill .15s ease; }
+.bodysim__torso.is-selected, .bodysim__neck.is-selected {
+  stroke: var(--accent); stroke-width: 2.4;
+}
+.bodysim__torso-shade { pointer-events: none; }
+.bodysim__torso-shine, .bodysim__head-shine { pointer-events: none; opacity: .85; }
+.bodysim__hand { fill: var(--panel); }
+.bodysim__ground { fill: var(--ink-tertiary); opacity: .14; }
+
+.bodysim__callout-card {
+  fill: var(--surface); fill-opacity: .82; stroke: var(--rule-soft); stroke-width: .5;
+}
+.bodysim__callout.is-selected .bodysim__callout-card { stroke: var(--accent); fill-opacity: .95; }
+.bodysim__leader { stroke: var(--rule-strong); stroke-width: 1; stroke-dasharray: 2 2; }
+.bodysim__leader-dot { fill: var(--rule-strong); }
+/* The universal "this region responded" cue — invisible at rest, a plain
+   accent ring around the region's own anchor point when selected. This is
+   the ONLY highlight mechanism shoulder/waist/hip/sleeve/thigh/inseam/length
+   have (they either share the torso path or have no dedicated path at all),
+   so it has to work identically for all nine regions on its own. */
+.bodysim__region-ring { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: 0; transition: opacity .15s ease; }
+.bodysim__callout.is-selected .bodysim__region-ring { opacity: .8; }
+.bodysim__callout-label {
+  font-family: var(--font-mono); font-size: 7.5px; letter-spacing: .2px; fill: var(--ink-tertiary);
+  text-transform: uppercase;
+}
+.bodysim__callout-value { font-family: var(--font-mono); font-size: 8.5px; font-weight: 700; fill: var(--ink-tertiary); }
+.bodysim__callout.is-selected .bodysim__leader { stroke: var(--accent); stroke-dasharray: none; }
+.bodysim__callout.is-selected .bodysim__leader-dot { fill: var(--accent); r: 3; }
+.bodysim__callout.is-selected .bodysim__callout-value { fill: var(--accent); }
+/* Every callout row starts with driven regions carrying the accent already,
+   via a plain fill override on the value/dot below rather than needing a
+   is-driven modifier on every element — RegionAnnotations only ever renders
+   driven regions, so plain text here already means "measured". */
+.bodysim__callout .bodysim__callout-value { fill: var(--accent); }
+.bodysim__callout .bodysim__leader-dot { fill: var(--accent); opacity: .55; }
+.bodysim__callout .bodysim__leader { stroke: var(--accent); stroke-opacity: .4; }
+/* Upper Body / Bottom context: DE-EMPHASIZES the other group's callout —
+   deliberately not a blunt opacity fade (that read as disabled UI in
+   review). It falls back to the same neutral ink tone an unmeasured region
+   already uses, at a moderate, still-legible opacity — present, readable,
+   just clearly not what the current context is about. Selecting a dimmed
+   region still snaps it to full accent strength immediately. */
+.bodysim__callout { transition: opacity .15s ease, filter .15s ease; }
+.bodysim__callout.is-dimmed { opacity: .62; filter: grayscale(.65); }
+.bodysim__callout.is-dimmed.is-selected { opacity: 1; filter: none; }
+
+.bodysim__summary { display: flex; gap: var(--space-lg); justify-content: center; }
+.bodysim__stat {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); letter-spacing: .3px;
+  text-transform: uppercase;
+}
+.bodysim__stat strong { display: block; font-size: 15px; font-family: var(--font-sans); color: var(--ink-body); letter-spacing: 0; }
+.bodysim__stat--measured strong { color: var(--accent); }
+
+.bodysim__status {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); letter-spacing: .2px;
+}
+.bodysim__status-note { color: var(--ink-tertiary); }
+.bodysim__disclaimer {
+  font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; margin: 0;
+  text-align: center; line-height: 1.5;
+}
+.bodysim__legend {
+  list-style: none; margin: 0; padding: var(--space-md) 0 0; border-top: 1px solid var(--rule-soft);
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+}
+.bodysim__legend li {
+  display: flex; align-items: center; gap: var(--space-sm); padding: 3px 4px; border-radius: var(--radius-sharp);
+  transition: opacity .15s ease, background .15s ease;
+}
+.bodysim__legend-dot {
+  width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%;
+  background: transparent; border: 1.4px solid var(--rule-strong);
+}
+.bodysim__legend .bodysim__legend-label { color: var(--ink-body); flex: 1; }
+.bodysim__legend .bodysim__legend-value { color: var(--ink-tertiary); white-space: nowrap; }
+.bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); border-color: var(--accent); }
+.bodysim__legend li.is-driven .bodysim__legend-value { color: var(--accent); font-weight: 600; }
+.bodysim__legend li.is-dimmed { opacity: .55; }
+.bodysim__legend li.is-selected { background: var(--inset); }
+.bodysim__legend li.is-selected .bodysim__legend-label { color: var(--accent); font-weight: 600; }
+
+/* ── the categorized POM picker ── */
+.pom-picker { position: relative; display: inline-block; width: 100%; }
+.pom-picker__menu {
+  position: absolute; top: calc(100% + 2px); left: 0; z-index: 6;
+  width: max-content; min-width: 220px; max-width: 320px; max-height: 320px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+  box-shadow: 0 10px 24px -12px rgba(28, 24, 20, .35); padding: var(--space-sm) 0;
+}
+.pom-picker__group-label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .6px; text-transform: uppercase;
+  color: var(--ink-tertiary); padding: var(--space-sm) var(--space-lg) 2px;
+}
+.pom-picker__item {
+  display: block; width: 100%; text-align: left; border: none; background: none; cursor: pointer;
+  padding: var(--space-sm) var(--space-lg);
+}
+.pom-picker__item:hover { background: var(--panel); }
+.pom-picker__item-name { display: block; font-family: var(--font-serif); font-size: var(--size-body); color: var(--ink); }
+.pom-picker__item-desc { display: block; font-size: var(--size-micro); color: var(--ink-tertiary); }
+.pom-picker__empty { padding: var(--space-md) var(--space-lg); font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; }
+
+.grid-line { stroke: var(--rule); stroke-width: .04; }
+.grid-line--bold { stroke: var(--rule-strong); stroke-width: .07; }
+/* Once a reference photo is the background, the grid steps back to a scale
+ * cue rather than competing with it for attention — still enough to read
+ * the squares against, never the loudest thing on the canvas. */
+.canvas-grid.is-faint .grid-line { stroke-opacity: .35; }
+.canvas-grid.is-faint .grid-line--bold { stroke-opacity: .55; }
+
+.measurement-line { cursor: pointer; }
+.measurement-line__stroke { stroke: var(--ink-tertiary); stroke-width: .18; }
+.measurement-line.is-selected .measurement-line__stroke { stroke: var(--accent); stroke-width: .26; }
+.measurement-line__label {
+  font-family: var(--font-mono); font-size: 1.3px; fill: var(--ink-body);
+}
+.measurement-line.is-selected .measurement-line__label { fill: var(--accent); font-weight: 600; }
+
+.measurement-marker circle { fill: var(--surface); stroke: var(--ink-tertiary); stroke-width: .12; }
+.measurement-marker text {
+  font-family: var(--font-mono); font-size: 1.6px; font-weight: 600; fill: var(--ink); text-anchor: middle;
+}
+.measurement-line.is-selected .measurement-marker circle { stroke: var(--accent); }
+.measurement-marker.is-pending circle { fill: var(--accent); stroke: var(--accent); }
+.measurement-marker.is-pending text { fill: var(--accent); }
+.measurement-marker.is-draggable { cursor: grab; }
+.measurement-marker.is-draggable:active { cursor: grabbing; }
+
+/* The stretch-from-center handle. A small square, deliberately unlike the
+ * round A/B markers — the shape difference is the only cue that dragging
+ * this one behaves differently (both ends move; the center does not).
+ * Visible at rest, not just on hover: a handle nobody can discover without
+ * already knowing to hover for it is a handle that does not exist. */
+.measurement-middle-handle {
+  fill: var(--surface); stroke: var(--ink-tertiary); stroke-width: .1; cursor: grab;
+  opacity: .55;
+}
+.measurement-line:hover .measurement-middle-handle,
+.measurement-line.is-selected .measurement-middle-handle { opacity: 1; }
+.measurement-line.is-selected .measurement-middle-handle { stroke: var(--accent); }
+.measurement-middle-handle:active { cursor: grabbing; }
+
+/* ── table additions for the sketch-driven POM row ── */
+
+.spec-table tbody tr { cursor: pointer; }
+.spec-table tbody tr.is-selected { background: var(--panel); }
+.spec-table tbody tr.is-selected .spec-table__pom-name { color: var(--accent); }
+.spec-table__points {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  display: flex; flex-direction: column; gap: 2px; white-space: nowrap;
+}
+.spec-table__view-badge {
+  text-transform: uppercase; letter-spacing: .5px; font-size: 10px; color: var(--ink-tertiary);
+}
 /* A DECLINE is an answer and must not look like an absence. Same muted weight
    as "not analysed" so it does not shout, but a distinct word and a rule above
    it so the two are never read as the same state. */
