@@ -9,8 +9,21 @@ S3-compatible object storage. No auth service — the dev-login shim is gated so
 that a demo has to be asked for explicitly and production still refuses by
 default.
 
-**Status: not executed.** Nothing here has been provisioned or run. The code
-changes in §1 are described, not made.
+**Status: not provisioned.** Nothing here has been deployed — no account, no
+database, no bucket, no host. There is no URL.
+
+**Some of §1 is now built**, so "described, not made" no longer covers it:
+
+| Item | State |
+|---|---|
+| §1.1 `DEMO_MODE` | **done** — both flags required, truth table pinned by test |
+| §1.4 lazy `.local/` ledger path | **done** — import no longer needs the workspace marker |
+| §1.8 `maxDuration` | **done** — 60s on analyse, looks and images |
+| Open item 1, the cost ceiling | **done** — see that entry; it landed before this note |
+| §1.5 `S3_ENDPOINT` in `dev.mts` | not done — still derived from `MINIO_PORT` |
+| §3 shared password middleware | not done — no `apps/web/middleware.ts` |
+
+Everything in §2 and §4–§6 is unchanged: provisioning, and it is all still ahead.
 
 ---
 
@@ -298,25 +311,41 @@ managed provider permits `CREATE ROLE`) and stage 4 (whether §1.4 bites).
 
 ## Open items
 
-1. **The per-run cost ceiling is not enforced on the server path.** This is a
-   bug in its own right, not a deployment concern.
+1. ~~**The per-run cost ceiling is not enforced on the server path.**~~
+   **RESOLVED.** This entry described `assertUnderCeiling()` having exactly one
+   caller — the eval CLI — with nothing bounding spend on the server. That is no
+   longer true, and the entry stayed behind after the work landed. It is
+   corrected here rather than deleted, because a reader who acts on the old text
+   goes looking for a bug that is not there.
 
-   `assertUnderCeiling()` in `packages/llm/src/spend.ts` has exactly one caller,
-   `packages/llm/test/eval/run.ts` — the CLI. On the server path:
+   What actually shipped, verified in the source:
 
-   - `apps/api/src/analyse.ts` calls `provider.extract()` without
-     `onBatchComplete`, so nothing checks cumulative spend between batches.
-   - `MAX_COST_PER_SCRIPT_USD` is checked **after** the run completes and only
-     sets `job.error`. It stops nothing.
-   - `apps/api/src/budget/looks.ts` loops `LOOK_DRAWS` draws per costume through
-     `completeJson` with no ceiling at all.
+   - `apps/api/src/analyse.ts` passes
+     `onBatchComplete: () => assertScriptUnderCeiling(startUsd, alreadySpent, ceiling)`
+     to `provider.extract()`, so cumulative spend is checked BETWEEN BATCHES.
+   - `apps/api/src/budget/looks.ts` calls `assertLookRunUnderCeiling(startUsd, ceiling)`
+     inside the draw loop, with `lookRunCeiling(costumes.length)` scaling the
+     allowance with the work rather than using a flat figure.
+   - Both routes catch and answer **409 with the spend so far** —
+     `ScriptCostCeiling` and `LookCostCeiling`, each carrying `spentUsd` and
+     `ceilingUsd`, so the caller gets the number instead of being sent to the
+     logs for it.
+   - `apps/api/test/budget.test.ts` watches both guards REJECT, not merely
+     exist: `toThrow(LookCostCeiling)`, `toThrow(ScriptCostCeiling)`, and the
+     two fields the 409 carries.
 
-   A guard whose only caller is a CLI is the shape this codebase already has a
-   name for: still in the code, still reads as protection in review, and applies
-   to nothing that ships. Fix is roughly twenty lines — `resetUsage()` before a
-   run, `onBatchComplete: () => assertUnderCeiling(ceiling)` on the extract call,
-   the same pair around the draw loop, and a `CostCeilingExceeded` catch in both
-   routes returning 409 with the spend so far.
+   Two deliberate departures from what this entry originally proposed, both
+   improvements worth recording:
+
+   - **Purpose-specific error classes** rather than one shared
+     `CostCeilingExceeded`. The two ceilings mean different things and their
+     routes answer with different `detail` text.
+   - **A delta from a captured start**, not `resetUsage()` before each run.
+     `currentUsage()` is a PROCESS-WIDE accumulator, so resetting it would
+     corrupt any concurrent run's accounting. Measuring a delta instead means a
+     concurrent run inflates the figure and aborts EARLY — the safe direction
+     for a spend guard, and stated in the code rather than left to be
+     discovered.
 
 2. **Doc and code drift**, found while reading and not yet corrected:
    `apps/web/lib/tokens.ts` `COPY.generatorSubtitle` renders the claim that the
