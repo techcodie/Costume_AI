@@ -1,8 +1,8 @@
--- TWO CONSTRAINTS 0047 WROTE WERE SATISFIED BY UNKNOWN.
+-- TWO CONSTRAINTS 0048 WROTE WERE SATISFIED BY UNKNOWN.
 --
 -- ── HOLE ONE: "nonempty" admitted the empty array ──
 --
--- 0047 wrote:
+-- 0048 wrote:
 --
 --     CHECK (array_length("size_labels", 1) > 0)
 --
@@ -21,7 +21,7 @@
 --
 -- ── HOLE TWO: "base is one of the sizes" admitted a base absent from the list ──
 --
--- 0047 wrote:
+-- 0048 wrote:
 --
 --     CHECK ("base_size_label" = any("size_labels"))
 --

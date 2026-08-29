@@ -7,7 +7,7 @@
 -- practice, not a new inconsistency; `migrate.ts` applies files by filename
 -- order regardless of the journal.
 --
--- RLS for these two tables is deliberately NOT here — see 0046, which follows
+-- RLS for these two tables is deliberately NOT here — see 0047, which follows
 -- the hand-written pattern in 0001_rls.sql. rls.test.ts enumerates every
 -- table in pg_class directly, so a table created without a policy fails that
 -- test the moment it exists.

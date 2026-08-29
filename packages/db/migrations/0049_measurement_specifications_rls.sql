@@ -1,4 +1,4 @@
--- RLS for the five garment-specification tables added in 0047.
+-- RLS for the five garment-specification tables added in 0048.
 --
 -- Same predicate as everywhere else since 0003: `org_id = app.current_org()`,
 -- FORCE (not just ENABLE) so the owning role cannot bypass its own policy, and

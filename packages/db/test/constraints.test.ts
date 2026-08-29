@@ -1538,11 +1538,11 @@ describe('costumes: draft or approved, nothing else', () => {
 /* ────────────────────────────────────────────────────────────────────────────
  * measurement_specifications — a size chart for one garment
  *
- * `sizes_nonempty` and `base_in_sizes` are the two constraints 0053 fixed:
+ * `sizes_nonempty` and `base_in_sizes` are the two constraints 0054 fixed:
  * `array_length` of an empty array is NULL, not 0, so `> 0` on it was UNKNOWN
  * — satisfied — and `x = ANY(arr)` with a NULL element present is UNKNOWN
  * rather than FALSE when nothing matches. Both are audited here against the
- * FIXED definitions; the tests below are what would have failed against 0047's
+ * FIXED definitions; the tests below are what would have failed against 0048's
  * originals.
  * ──────────────────────────────────────────────────────────────────────────*/
 
@@ -1594,9 +1594,9 @@ describe('measurement_specifications: the size chart, and the base it grades fro
   });
 
   /**
-   * THE PREDICATE 0047's VERSION GOT WRONG, proved directly rather than
+   * THE PREDICATE 0048's VERSION GOT WRONG, proved directly rather than
    * through an insert — `array_length('{}', 1)` is NULL, not 0, so
-   * `NULL > 0` is UNKNOWN, which SATISFIES a CHECK. 0053's `cardinality` is a
+   * `NULL > 0` is UNKNOWN, which SATISFIES a CHECK. 0054's `cardinality` is a
    * real 0 on an empty array, so this is FALSE, not UNKNOWN.
    */
   it('the fixed sizes_nonempty predicate is FALSE, not UNKNOWN, on an empty array', async () => {
@@ -1611,12 +1611,12 @@ describe('measurement_specifications: the size chart, and the base it grades fro
   });
 
   /**
-   * THE OTHER ROW 0047's VERSION ADMITTED. `'XL' = ANY(ARRAY['S','M',NULL])`
+   * THE OTHER ROW 0048's VERSION ADMITTED. `'XL' = ANY(ARRAY['S','M',NULL])`
    * is UNKNOWN, not FALSE, once every real element has been ruled out — a
-   * base absent from the list slipped in behind a stray NULL entry. 0053
+   * base absent from the list slipped in behind a stray NULL entry. 0054
    * refuses any NULL element outright before the membership test runs.
    */
-  it('rejects a base absent from a list that also contains a NULL — the row 0047 let through', async () => {
+  it('rejects a base absent from a list that also contains a NULL — the row 0048 let through', async () => {
     await expectCheckViolation('measurement_specifications_base_in_sizes', () => sql`
       insert into measurement_specifications
         (org_id, project_id, name, size_labels, base_size_label)
@@ -2100,7 +2100,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'scripts_source_format_valid',
       'scripts_status_valid',
       /*
-       * 0045-0052, all eleven straightforward: every column any of them reads
+       * 0046-0053, all eleven straightforward: every column any of them reads
        * is NOT NULL (with a default, for the `IN (...)` vocabulary checks), or
        * the constraint is already written NULL-tolerant (`col IS NULL OR ...`)
        * regardless of nullability, same shape as 0028's iff-constraints. No
@@ -2122,7 +2122,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'specification_pom_values_source_valid',
       'specification_pom_values_nonnegative',
       /*
-       * 0053, both HAD a hole — 0047's originals are the two rows the tests
+       * 0054, both HAD a hole — 0048's originals are the two rows the tests
        * above are named for finding.
        *
        * `measurement_specifications_sizes_nonempty` — `array_length` of an
