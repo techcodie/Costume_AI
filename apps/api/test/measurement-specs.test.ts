@@ -25,16 +25,10 @@ import postgres from 'postgres';
 import { migrate, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
-import type { StorageConfig } from '../src/storage.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
+import { TEST_STORAGE } from './s3-url.js';
 
-const STORAGE: StorageConfig = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  region: 'us-east-1',
-  bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-};
+const STORAGE = TEST_STORAGE;
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG_A = 'e1e1e1e1-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

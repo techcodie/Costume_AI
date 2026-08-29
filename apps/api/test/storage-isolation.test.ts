@@ -60,16 +60,25 @@ describe('object-storage isolation', () => {
   });
 
   /**
-   * THE COUNT, STATED. Fourteen files built this by hand; every one of them now
-   * goes through the helper, and this says how many so a silent drop to zero —
-   * a rename, a deleted import — fails rather than passing quietly.
+   * THE COUNT, STATED — and it has already grown.
+   *
+   * Fourteen files built this config by hand when the helper was written. Two
+   * more arrived in the same week from the other contributor, before the helper
+   * had reached them: `characters.test.ts` and `measurement-specs.test.ts`, each
+   * a fresh copy of the same five lines with `costume-test` typed again. That
+   * is the fifteenth and sixteenth copies, in hours — which is the argument for
+   * the helper, made by events rather than by this comment.
+   *
+   * A floor rather than an equality: files are added often and a test that
+   * fails on growth would be deleted. What it catches is a silent DROP — a
+   * rename, a deleted import, a merge that resolved the wrong way.
    */
   it('has every storage-using file on the helper', () => {
     const onHelper = SOURCES.filter((s) => /from '\.\/s3-url\.js'/.test(s.text));
     expect(
       onHelper.length,
-      `only ${onHelper.length} files take storage from the helper; there were 14`,
-    ).toBeGreaterThanOrEqual(14);
+      `only ${onHelper.length} files take storage from the helper; there were 16`,
+    ).toBeGreaterThanOrEqual(16);
   });
 
   it('lets no test file read an S3 variable for itself', () => {
