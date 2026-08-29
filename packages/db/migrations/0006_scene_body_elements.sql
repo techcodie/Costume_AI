@@ -18,7 +18,7 @@
 --   2. Keep what the parser decided.
 --
 -- So the classification is persisted here, per scene, in document order.
--- `[{ "type": "character", "text": "WADE" }, …]` — ElementType from
+-- `[{ "type": "character", "text": "VESNA" }, …]` — ElementType from
 -- @costume/screenplay-parser, verbatim.
 --
 -- This also retires half of an exclusion: `Scene.lineStart`/`lineEnd` are still

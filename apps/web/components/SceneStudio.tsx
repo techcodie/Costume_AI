@@ -20,20 +20,44 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { COPY } from '../lib/tokens';
 import {
   newIdempotencyKey, sha256,
-  type ApiFailure, type Scene, type Script,
+  type AnalysisEstimate, type ApiFailure, type BudgetResponse, type CostumeView,
+  type ElementCategory, type LookEstimate, type Scene, type SceneTag,
+  type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
 import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
+import { PropagationOffer, TagBar } from './TagBar';
+import { SpendMeter } from './SpendMeter';
 import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
+
+/**
+ * A load that failed. THROWN, so a caller cannot carry on by doing nothing.
+ *
+ * `rendered` says whether the failure already put a full panel on screen. When
+ * it did, a caller that catches this must not ALSO raise a banner — two
+ * descriptions of one failure read as two failures.
+ */
+class LoadFailed extends Error {
+  readonly rendered: boolean;
+  constructor(message: string, rendered = false) {
+    super(message);
+    this.name = 'LoadFailed';
+    this.rendered = rendered;
+  }
+}
+
+/** How a read that did not complete is held, so it cannot be mistaken for data. */
+type ReadState = 'idle' | 'loaded' | 'failed';
 
 export function SceneStudio({
   initialScript, initialScenes, initialDrafts,
@@ -42,12 +66,91 @@ export function SceneStudio({
   initialScenes: Scene[];
   initialDrafts: Draft[];
 }): React.ReactElement {
+  const router = useRouter();
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>(initialDrafts);
   const [selectedId, setSelectedId] = useState<string | null>(initialScenes[0]?.id ?? null);
+
+  /**
+   * MERGE MODE. Null when the board is in normal mode.
+   *
+   * The checked set is scene IDS in the order the user ticked them; document
+   * order is imposed when the request is sent, because the API's targets are
+   * ordered and a selection made right-to-left must not become a different
+   * operation from the same one made left-to-right.
+   */
+  const [merging, setMerging] = useState<string[] | null>(null);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [mergeBusy, setMergeBusy] = useState(false);
+
+  /** The add-scene form, or null when it is closed. */
+  const [adding, setAdding] = useState<{ slug: string; body: string } | null>(null);
+  const [addPreview, setAddPreview] = useState<{ displayNumber: string | null } | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  /**
+   * THE PAGE'S ERROR SURFACE, and the reason it exists.
+   *
+   * `addError` renders only inside the add-scene form. A failed APPROVE — a
+   * different button, elsewhere entirely — set it, and it had nowhere to
+   * appear: the failure was detected, recorded, and invisible. An error needs a
+   * home that is not one specific form.
+   */
+  const [notice, setNotice] = useState<string | null>(null);
+  const [opBusy, setOpBusy] = useState(false);
+
+  /** What Analyze would do, fetched before it can be pressed. */
+  const [estimate, setEstimate] = useState<AnalysisEstimate | null>(null);
+  const [analyseScope, setAnalyseScope] = useState<'missing' | 'all'>('missing');
+  const [analysing, setAnalysing] = useState(false);
+  const [analyseError, setAnalyseError] = useState<string | null>(null);
+
+  /* ── breakdown element tagging ────────────────────────────────────────
+   *
+   * TAGGED, NOT DETECTED. No convention exists for marking a musical number and
+   * every scheduling tool treats these categories as manual, so the mechanism
+   * is a person highlighting a span and picking a category. See §7.
+   */
+  const [categories, setCategories] = useState<ElementCategory[]>([]);
+  const [tagsByScene, setTagsByScene] = useState<Record<string, SceneTag[]>>({});
+  const [selection, setSelection] = useState<string | null>(null);
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagOffer, setTagOffer] =
+    useState<{ category: string; text: string; sceneIds: string[] } | null>(null);
+
+  /*
+   * WHY A READ NEEDS THREE STATES AND NOT TWO.
+   *
+   * A read that failed is not a read that found nothing, and the difference has
+   * to survive into the render or a dropped request becomes a statement about
+   * the production. See CostumeWorkspace.tsx, which applies the same rule to
+   * the budget it now owns.
+   */
+  const [tagsState, setTagsState] = useState<ReadState>('idle');
+
+  /**
+   * Has React attached its handlers yet?
+   *
+   * THIS EXISTS BECAUSE THE FILE INPUT IS A LIE UNTIL IT DOES. The input is
+   * server-rendered, so it is in the DOM and selectable immediately — but
+   * setting a file on it dispatches a `change` event, and before hydration
+   * there is no `onChange` listening. The event fires into nothing. The page
+   * then sits in EMPTY forever, and the symptom is not a slow upload but an
+   * upload that never happened: `scene-count` NEVER APPEARS, timing out at
+   * whatever ceiling the caller set.
+   *
+   * That intermittent cost four sightings across local runs and CI before it
+   * was diagnosed, precisely because "never appears" reads like a slow parse
+   * and invites a longer timeout, which cannot help.
+   *
+   * A test asserting on `data-hydrated` is asserting the real precondition
+   * rather than sleeping and hoping. It is exported to the DOM rather than kept
+   * internal so the check is available without reaching into React.
+   */
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -66,6 +169,55 @@ export function SceneStudio({
 
   /** Does this script number its scenes at all? See SceneCard.showNumbers. */
   const showNumbers = scenes.some((s) => s.displayNumber !== null);
+
+  /** Scenes the user invented. Counted apart from the script's own. */
+  const addedCount = useMemo(
+    () => scenes.filter((s) => s.origin === 'added').length,
+    [scenes],
+  );
+  const approvedCount = useMemo(
+    () => scenes.filter((s) => s.approvedAt !== null).length,
+    [scenes],
+  );
+
+  /**
+   * WHICH SCENES CAN JOIN THE CURRENT SELECTION.
+   *
+   * Only adjacent scenes merge, so with something already ticked the only
+   * candidates are the two scenes bracketing the run. Computed here rather
+   * than in the card because adjacency is a property of the whole list and a
+   * card cannot see its neighbours.
+   *
+   * This is a CONVENIENCE, not the rule. The rule lives in the API, which
+   * refuses a non-adjacent merge by simulating it against the breakdown. If
+   * these two ever disagree the API wins and says why — which is the failure
+   * mode worth having, rather than a client that quietly permits something the
+   * server will reject.
+   */
+  const mergeBlocked = useCallback((scene: Scene): string | null => {
+    if (merging === null || merging.length === 0) return null;
+    if (merging.includes(scene.id)) return null;
+    const positions = merging
+      .map((id) => scenes.findIndex((s) => s.id === id))
+      .filter((i) => i >= 0)
+      .sort((a, b) => a - b);
+    const lo = positions[0] ?? 0;
+    const hi = positions[positions.length - 1] ?? 0;
+    const at = scenes.findIndex((s) => s.id === scene.id);
+    if (at === lo - 1 || at === hi + 1) return null;
+    return 'not adjacent to the selection';
+  }, [merging, scenes]);
+
+  const toggleMerge = useCallback((scene: Scene) => {
+    setMergeError(null);
+    setMerging((current) => {
+      if (current === null) return current;
+      if (current.includes(scene.id)) return current.filter((id) => id !== scene.id);
+      if (mergeBlocked(scene) !== null) return current;
+      return [...current, scene.id];
+    });
+  }, [mergeBlocked]);
+
 
   /**
    * Left and right move between scenes.
@@ -168,10 +320,18 @@ export function SceneStudio({
       // drafts — 84 from the first upload plus 1 from the second, while the
       // header read "1 scenes" from the script row. There is no longer an
       // endpoint that can express that question.
+      // The load already put a failure on screen if it failed. Carrying on to
+      // `ready` would replace that with an empty page claiming success.
+      // Throws on failure, so `ready` below is unreachable when it fails. That
+      // is the whole point of the throw: the old boolean had to be READ.
       await loadScript(body.scriptId);
       setDrafts(await fetch('/api/drafts').then((r) => r.json()).then((d) => d.scripts ?? []));
       setPhase('ready');
     } catch (error) {
+      // A LoadFailed has already put its own panel on screen with the server's
+      // wording. Relabelling it NETWORK here would replace a specific message
+      // with a vaguer one.
+      if (error instanceof LoadFailed) { if (!error.rendered) setNotice(error.message); return; }
       // Network-level failure. Still a state with a remedy, never a blank page.
       setFailure({
         status: 0,
@@ -183,21 +343,380 @@ export function SceneStudio({
     }
   }, []);
 
-  /** Load one script and its own scenes. The only path that sets both. */
-  const loadScript = useCallback(async (scriptId: string) => {
-    const [detail, list] = await Promise.all([
-      fetch(`/api/scripts/${scriptId}`).then((r) => r.json()),
-      fetch(`/api/scripts/${scriptId}/scenes?limit=500`).then((r) => r.json()),
-    ]);
+  /**
+   * Load one script and its own scenes. The only path that sets both.
+   *
+   * ── AN ERROR BODY IS NOT A SCRIPT ──
+   *
+   * This called `.json()` without looking at `r.ok`, so a 404's `{error: …}`
+   * was stored as the script. Everything downstream then read fields that were
+   * not there: `script.id` became `undefined` — visible in the network log as a
+   * request to `/api/scripts/undefined/analyse` — and `ProfileStrip`'s
+   * `profile === null` guard did not catch `undefined`, so it dereferenced it
+   * and React replaced the entire page with "Application error: a client-side
+   * exception has occurred".
+   *
+   * THAT IS THE INTERMITTENT. It failed roughly one run in seven for weeks and
+   * was assumed to be a flaky selector, because the only symptom the suite
+   * reported was `getByTestId('scene-count')` never appearing — which is what a
+   * crashed page looks like from the outside. The trace kept on the first
+   * failure after `preserveOutput: 'failures-only'` landed had the whole chain
+   * in it: `/api/dev-login` 404, scenes 404, then the TypeError.
+   *
+   * The trigger is a race — the worker asks before the dev-login shim is
+   * ready — and it will recur. What must not recur is a failed fetch becoming
+   * state. A 404 is now a FAILURE with a remedy on screen, which is the same
+   * treatment every other request in this file already gets.
+   *
+   * ── AND IT RETURNS WHETHER IT LOADED, WHICH THE FIRST VERSION DID NOT ──
+   *
+   * That fix introduced a second bug and the instrument caught it. Both callers
+   * did `await loadScript(...)` and then `setPhase('ready')`. The early return
+   * above RESOLVES rather than throwing, so on a failed fetch the caller
+   * carried on and overwrote the error phase with `ready` — while `script` had
+   * never been set.
+   *
+   * That is `phase=ready` with `NO SCRIPT LOADED`, the state the e2e diagnostic
+   * named and the one nothing in the state machine should be able to produce.
+   * A function that can fail without throwing has to say so in its return type,
+   * or every caller silently assumes it succeeded.
+   */
+  const loadScript = useCallback(async (scriptId: string): Promise<void> => {
+    /*
+     * IT THROWS. It used to return `Promise<boolean>`, which was itself a fix
+     * for an early return that resolved — and FOUR OF ITS SIX CALLERS dropped
+     * the boolean without a word. A return type documents failure; it does not
+     * enforce handling, and TypeScript will not complain about a discarded one.
+     *
+     * A throw is enforced by control flow instead: a caller that does not
+     * handle it does not reach the line after it. See docs/parser-design.md §3.
+     */
+    let detailResponse: Response;
+    let listResponse: Response;
+    try {
+      [detailResponse, listResponse] = await Promise.all([
+        fetch(`/api/scripts/${scriptId}`),
+        fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
+      ]);
+    } catch (error) {
+      // The request never completed. Distinct from a refusal, and the message
+      // has to say so — "not found" would be a claim about the script.
+      throw new LoadFailed(
+        `This script could not be reloaded: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!detailResponse.ok || !listResponse.ok) {
+      const bad = detailResponse.ok ? listResponse : detailResponse;
+      const body = (await bad.json().catch(() => ({}))) as {
+        error?: unknown; message?: unknown;
+      };
+      const message = typeof body.message === 'string'
+        ? body.message
+        : `Could not load this script (${bad.status}).`;
+      setFailure({
+        status: bad.status,
+        code: typeof body.error === 'string' ? body.error : 'LOAD_FAILED',
+        message,
+        retryable: true,
+      });
+      setPhase('error');
+      // Thrown as well as rendered. The panel covers the case where this IS the
+      // whole operation; the throw covers every caller that had more to do
+      // afterwards and would otherwise have carried on.
+      throw new LoadFailed(message, true);
+    }
+    const [detail, list] = await Promise.all([detailResponse.json(), listResponse.json()]);
     setScript(detail);
     setScenes(list.scenes ?? []);
     setSelectedId(list.scenes?.[0]?.id ?? null);
   }, []);
 
+  /**
+   * Append the merge, then reload from the server.
+   *
+   * The new breakdown is READ BACK rather than computed here. A client that
+   * applies the merge locally is a second implementation of the merge rules,
+   * free to disagree with the one that renders on the next load — and the
+   * disagreement would look like a bug in the parser.
+   */
+  const confirmMerge = useCallback(async () => {
+    if (script === null || merging === null || merging.length < 2) return;
+    setMergeBusy(true);
+    setMergeError(null);
+    // Document order, whatever order they were ticked in.
+    const ordered = scenes.filter((s) => merging.includes(s.id)).map((s) => s.id);
+    try {
+      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'merge', sceneIds: ordered }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setMergeError(
+          typeof payload.message === 'string' ? payload.message
+            : typeof payload.error === 'string' ? payload.error
+              : `merge refused (${response.status})`,
+        );
+        return;
+      }
+      await loadScript(script.id);
+      setMerging(null);
+    } catch (error) {
+      setMergeError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setMergeBusy(false);
+    }
+  }, [script, merging, scenes, loadScript]);
+
+  /**
+   * Append an operation and read the breakdown back.
+   *
+   * The refusal string is the API's own. Writing a friendlier one here would
+   * be a second explanation of a rule this code does not implement, free to
+   * drift from the one that actually refused.
+   */
+  const runOperation = useCallback(async (payload: Record<string, unknown>): Promise<boolean> => {
+    if (script === null) return false;
+    setOpBusy(true);
+    try {
+      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = typeof out.message === 'string' ? out.message
+          : typeof out.error === 'string' ? out.error
+            : `refused (${response.status})`;
+        // BOTH. The inline one is where a user working in the add form is
+        // looking; the page-level one is the only place a failed approve — a
+        // different control entirely — can appear at all.
+        setAddError(message);
+        setNotice(message);
+        return false;
+      }
+      /*
+       * A FAILED RELOAD IS STILL A FAILURE. The write landed; the read-back did
+       * not, so the screen and the database now disagree and the screen is the
+       * one being acted on. This used to be an unchecked `await`.
+       */
+      await loadScript(script.id);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setAddError(message);
+      // A LoadFailed that already rendered a full panel does not also get a
+      // banner — two descriptions of one failure read as two failures.
+      if (!(error instanceof LoadFailed && error.rendered)) setNotice(message);
+      return false;
+    } finally {
+      setOpBusy(false);
+    }
+  }, [script, loadScript]);
+
+  /**
+   * The number the added scene would get, from the SERVER.
+   *
+   * Fetched rather than computed: "take the anchor's number and append A" is
+   * the numbering rule reimplemented in a second place, and it gives the wrong
+   * answer in exactly the case worth previewing — when 47A already exists.
+   */
+  useEffect(() => {
+    if (script === null || adding === null) { setAddPreview(null); return; }
+    let live = true;
+    const anchor = selectedId ?? '';
+    void fetch(`/api/scripts/${script.id}/operations/preview?afterSceneId=${encodeURIComponent(anchor)}`)
+      .then((r) => r.json())
+      .then((body) => { if (live) setAddPreview(body); })
+      .catch(() => { if (live) setAddPreview(null); });
+    return () => { live = false; };
+  }, [script, adding !== null, selectedId]);
+
+  /**
+   * WHAT ANALYZE WOULD DO, fetched whenever the breakdown changes.
+   *
+   * The count and the cost are on screen BEFORE the button can be pressed. A
+   * figure that only appears above some threshold teaches people that no
+   * figure means free, so this shows a cent as readily as a dollar.
+   */
+  useEffect(() => {
+    if (script === null) { setEstimate(null); return; }
+    let live = true;
+    void fetch(`/api/scripts/${script.id}/analyse?scope=${analyseScope}`)
+      .then((r) => r.json())
+      .then((body) => { if (live && typeof body?.scenes === 'number') setEstimate(body); })
+      .catch(() => { if (live) setEstimate(null); });
+    return () => { live = false; };
+  }, [script, scenes, analyseScope]);
+
+  /**
+   * Emit a costume boundary operation, then quote what re-asking would cost.
+   *
+   * The looks are NOT re-asked automatically. A split changes which costumes
+   * exist, so their outfits are stale — but spending on that without being
+   * asked is the thing the analyse gate exists to prevent, and a split is
+   * exactly when somebody is experimenting.
+   */
+  const analyse = useCallback(async (
+    scope: 'missing' | 'all' | 'scene', sceneKey?: string,
+  ): Promise<boolean> => {
+    // Returns whether it landed, because the SEAM caller navigates on success
+    // and must not navigate on a refusal. Read at that one call site; a
+    // per-scene re-analysis has nowhere to go and ignores it deliberately.
+    if (script === null) return false;
+    setAnalysing(true);
+    setAnalyseError(null);
+    try {
+      const url = `/api/scripts/${script.id}/analyse?scope=${scope}`
+        + (sceneKey === undefined ? '' : `&scene=${encodeURIComponent(sceneKey)}`);
+      const response = await fetch(url, { method: 'POST' });
+      const out = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setAnalyseError(
+          typeof out.detail === 'string' ? out.detail
+            : typeof out.error === 'string' ? out.error
+              : `analysis refused (${response.status})`,
+        );
+        return false;
+      }
+      await loadScript(script.id);
+      return true;
+    } catch (error) {
+      setAnalyseError(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      setAnalysing(false);
+    }
+  }, [script, loadScript]);
+
   /** Switching drafts. The old one is not touched — it is still there to return to. */
   const pickDraft = useCallback((scriptId: string) => {
-    void loadScript(scriptId).then(() => setPhase('ready'));
+    // `ready` is set only on the success path; a throw skips it, and the
+    // failure panel loadScript raised is what remains on screen.
+    void loadScript(scriptId)
+      .then(() => { setPhase('ready'); })
+      .catch((error: unknown) => {
+        if (error instanceof LoadFailed && error.rendered) return;
+        setNotice(error instanceof Error ? error.message : String(error));
+      });
   }, [loadScript]);
+
+  /** The vocabulary. Fetched once — it is data and it does not change per script. */
+  useEffect(() => {
+    void fetch('/api/element-categories')
+      .then((r) => (r.ok ? r.json() : { categories: [] }))
+      .then((d) => setCategories(d.categories ?? []))
+      .catch(() => setCategories([]));
+  }, []);
+
+  const loadTags = useCallback(async (scriptId: string) => {
+    /*
+     * AN UNREAD TAG LIST IS NOT AN EMPTY ONE.
+     *
+     * This returned void on `!ok`, leaving the previous map in place — usually
+     * empty — so a scene that IS tagged rendered as untagged. The user then
+     * applies the tag again and the append-only log gains a duplicate. A failed
+     * READ causing a WRITE is the worst version of this shape.
+     */
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/tags`);
+      if (!response.ok) { setTagsState('failed'); return; }
+      const body = await response.json() as { tags?: { sceneId: string; tags: SceneTag[] }[] };
+      const next: Record<string, SceneTag[]> = {};
+      for (const row of body.tags ?? []) next[row.sceneId] = row.tags;
+      setTagsByScene(next);
+      setTagsState('loaded');
+    } catch {
+      setTagsState('failed');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (script === null) return;
+    void loadTags(script.id);
+  }, [script, loadTags]);
+
+  /**
+   * Tag the selection, then OFFER the other occurrences.
+   *
+   * The offer writes nothing. Automatic propagation would be a detector wearing
+   * a tag's clothes — it would put elements into a count nobody looked at,
+   * which is the one thing this mechanism exists to prevent.
+   */
+  const tagSelection = useCallback(async (category: string, text: string) => {
+    if (script === null || selected === null) return;
+    setTagBusy(true);
+    try {
+      const ok = await runOperation({ kind: 'tag', category, text, sceneId: selected.id });
+      if (!ok) return;
+      await loadTags(script.id);
+      setSelection(null);
+      const found = await fetch(
+        `/api/scripts/${script.id}/tags/propagate`
+        + `?category=${encodeURIComponent(category)}&text=${encodeURIComponent(text)}`,
+      ).then((r) => (r.ok ? r.json() : { sceneIds: [] })).catch(() => ({ sceneIds: [] }));
+      const sceneIds = (found.sceneIds ?? []) as string[];
+      if (sceneIds.length > 0) setTagOffer({ category, text, sceneIds });
+    } finally {
+      setTagBusy(false);
+    }
+  }, [script, selected, runOperation, loadTags]);
+
+  const untagSelection = useCallback(async (category: string, text: string) => {
+    if (script === null || selected === null) return;
+    setTagBusy(true);
+    try {
+      if (await runOperation({ kind: 'untag', category, text, sceneId: selected.id })) {
+        await loadTags(script.id);
+      }
+    } finally {
+      setTagBusy(false);
+    }
+  }, [script, selected, runOperation, loadTags]);
+
+  /** Accepting the offer writes ONE operation per scene, each marked propagated. */
+  const acceptPropagation = useCallback(async () => {
+    if (script === null || tagOffer === null) return;
+    setTagBusy(true);
+    try {
+      /*
+       * COUNT WHAT LANDED. This awaited `runOperation` once per scene, DISCARDED
+       * every result, and then cleared the offer as though all of them had been
+       * written. Seven offered, three written, offer gone, and nothing on screen
+       * distinguishes that from success.
+       *
+       * It stops at the first failure rather than pressing on: the failures in
+       * a propagation are overwhelmingly one cause — a refused operation, a
+       * dropped connection — so continuing would produce N copies of one message
+       * and N more chances to half-apply.
+       */
+      let applied = 0;
+      for (const sceneId of tagOffer.sceneIds) {
+        const ok = await runOperation({
+          kind: 'tag', category: tagOffer.category, text: tagOffer.text,
+          sceneId, propagated: true,
+        });
+        if (!ok) break;
+        applied += 1;
+      }
+      await loadTags(script.id);
+      if (applied === tagOffer.sceneIds.length) {
+        setTagOffer(null);
+      } else {
+        // The offer STAYS, holding the scenes that did not get it, so the
+        // remedy is to press it again rather than to work out what happened.
+        setTagOffer({ ...tagOffer, sceneIds: tagOffer.sceneIds.slice(applied) });
+        setNotice(
+          `Tagged ${applied} of ${tagOffer.sceneIds.length} scenes. `
+          + `${tagOffer.sceneIds.length - applied} were not tagged and are still offered.`,
+        );
+      }
+    } finally {
+      setTagBusy(false);
+    }
+  }, [script, tagOffer, runOperation, loadTags]);
 
   const onFile = useCallback((file: File) => {
     // One key per user action, minted HERE.
@@ -207,7 +726,21 @@ export function SceneStudio({
   }, [send]);
 
   return (
-    <div className="studio">
+    /*
+      `data-phase` EXISTS FOR THE TEST SUITE, and it earns its place.
+
+      When `scene-count` does not appear, every state looks the same from
+      outside: "element(s) not found". That is what made the e2e intermittent
+      unreadable for weeks — a crashed page, an error panel, an un-hydrated page
+      and a slow parse all produce the identical failure message, and the suite
+      cannot tell you which it met. Publishing the state machine costs one
+      attribute and turns the next failure into a sentence.
+    */
+    <div
+      className="studio"
+      data-hydrated={hydrated ? 'true' : 'false'}
+      data-phase={phase}
+    >
       <section className="generator" data-testid="generator">
         {phase === 'uploading' || phase === 'parsing' ? (
           <div className="generator__progress" aria-hidden="true" />
@@ -274,6 +807,26 @@ export function SceneStudio({
         </section>
       ) : null}
 
+      {/*
+        THE PAGE'S ERROR SURFACE. Above everything, outside every panel and
+        every form, and dismissible — because the failure it reports is often
+        about a control that is nowhere near it.
+      */}
+      {notice !== null ? (
+        <div className="page-error" role="alert" data-testid="page-error">
+          <span className="page-error__mark" aria-hidden="true">⚠</span>
+          <p>{notice}</p>
+          <button
+            type="button"
+            className="page-error__dismiss"
+            data-testid="page-error-dismiss"
+            onClick={() => setNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
       {phase === 'error' && failure !== null ? (
         <ParseErrorPanel
           failure={failure}
@@ -310,10 +863,21 @@ export function SceneStudio({
               parserVersion={script.parserVersion}
               currentParserVersion={script.currentParserVersion}
               onReparsed={() => {
-                void loadScript(script.id).then(async () => {
-                  setDrafts(await fetch('/api/drafts').then((r) => r.json())
-                    .then((d) => d.scripts ?? []));
-                });
+                // A re-parse that succeeded and then failed to reload leaves the
+                // OLD breakdown on screen under a banner saying it was replaced.
+                // Silence there is the most misleading of the six.
+                void loadScript(script.id)
+                  .then(async () => {
+                    setDrafts(await fetch('/api/drafts').then((r) => r.json())
+                      .then((d) => d.scripts ?? []));
+                  })
+                  .catch((error: unknown) => {
+                    if (error instanceof LoadFailed && error.rendered) return;
+                    setNotice(
+                      'The re-parse finished, but the new breakdown could not be loaded. '
+                      + 'What is shown below is the PREVIOUS parse. Reload the page.',
+                    );
+                  });
               }}
             />
           ) : null}
@@ -337,11 +901,153 @@ export function SceneStudio({
                 from the script row — two different sources that must always
                 agree. When they disagreed, the contact sheet was showing every
                 draft in the project at once. */}
+            {/* THE COUNT IS HONEST ABOUT WHAT IT IS COUNTING.
+                "112 scenes" after you added one is a claim about the script
+                that the script does not support. The added ones are counted
+                separately, in the same breath. */}
             <span className="sheet-bar__count" data-testid="scene-count">
-              {scenes.length} scenes
+              {scenes.length - addedCount} scenes
+              {addedCount > 0 ? (
+                <span className="sheet-bar__added" data-testid="scene-count-added">
+                  {' '}+ {addedCount} added by you
+                </span>
+              ) : null}
             </span>
             <span className="sheet-bar__rule" />
+
+            {/* MERGE MODE. The board's only edit affordance today.
+                The count above is the POST-MERGE count — it is read from the
+                scenes actually rendered, so it cannot disagree with them. */}
+            {merging === null ? (
+              <>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="merge-start"
+                  onClick={() => { setMergeError(null); setMerging([]); }}
+                >
+                  Merge Scenes
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="add-start"
+                  disabled={selected === null}
+                  title={selected === null ? 'Select the scene it follows first' : undefined}
+                  onClick={() => { setAddError(null); setAdding({ slug: '', body: '' }); }}
+                >
+                  + Add Scene
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="sheet-bar__merge-hint" data-testid="merge-hint">
+                  {merging.length === 0
+                    ? 'Select two or more adjacent scenes'
+                    : `${merging.length} selected`}
+                </span>
+                <button
+                  type="button"
+                  className="button button--sm"
+                  data-testid="merge-confirm"
+                  disabled={merging.length < 2 || mergeBusy}
+                  onClick={() => { void confirmMerge(); }}
+                >
+                  {mergeBusy ? 'Merging…' : 'Confirm Merge'}
+                </button>
+                {/* Exits WITHOUT applying. Nothing has been written until
+                    Confirm, so there is nothing to roll back. */}
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="merge-cancel"
+                  disabled={mergeBusy}
+                  onClick={() => { setMerging(null); setMergeError(null); }}
+                >
+                  Cancel Merge
+                </button>
+              </>
+            )}
           </div>
+
+          {/* The API's own words for why it refused. Not a second explanation
+              written here, which could drift from the rule that ran. */}
+          {mergeError !== null ? (
+            <p className="sheet-bar__merge-error" data-testid="merge-error" role="alert">
+              {mergeError}
+            </p>
+          ) : null}
+
+          {/* ADD SCENE. Slugline and body, nothing else — everything a parser
+              would derive is not derivable for a scene that is not in the
+              script, and the form must not invite anyone to type it. */}
+          {adding !== null && selected !== null ? (
+            <form
+              className="add-form"
+              data-testid="add-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runOperation({
+                  kind: 'add',
+                  afterSceneId: selected.id,
+                  slug: adding.slug,
+                  body: adding.body,
+                }).then((ok) => { if (ok) setAdding(null); });
+              }}
+            >
+              <div className="add-form__head">
+                <span className="add-form__title">
+                  New scene after {selected.displayNumber ?? selected.slug}
+                </span>
+                {/* THE NUMBER IT WILL GET, before committing. This is the part
+                    a user checks, and checking it afterwards means undoing. */}
+                <span className="add-form__number" data-testid="add-preview-number">
+                  {addPreview === null
+                    ? 'numbering…'
+                    : addPreview.displayNumber === null
+                      ? 'no number — this script numbers nothing'
+                      : `will be ${addPreview.displayNumber}`}
+                </span>
+              </div>
+              <input
+                className="add-form__slug"
+                data-testid="add-slug"
+                placeholder="INT. GENERATOR ROOM - NIGHT"
+                value={adding.slug}
+                onChange={(e) => setAdding({ ...adding, slug: e.target.value })}
+                required
+              />
+              <textarea
+                className="add-form__body"
+                data-testid="add-body"
+                placeholder="What happens in the scene."
+                rows={4}
+                value={adding.body}
+                onChange={(e) => setAdding({ ...adding, body: e.target.value })}
+              />
+              <div className="add-form__actions">
+                <button type="submit" className="button button--sm" data-testid="add-confirm" disabled={opBusy}>
+                  {opBusy ? 'Adding…' : 'Add Scene'}
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--sm"
+                  data-testid="add-cancel"
+                  onClick={() => { setAdding(null); setAddError(null); }}
+                >
+                  Cancel
+                </button>
+                <span className="add-form__note">
+                  Not in the script: no pages, no length, no cast.
+                </span>
+              </div>
+              {addError !== null ? (
+                <p className="sheet-bar__merge-error" data-testid="add-error" role="alert">{addError}</p>
+              ) : null}
+            </form>
+          ) : null}
+
+          <MetadataStrip scenes={scenes} />
 
           <WarningStrip warnings={script.warnings} />
 
@@ -350,14 +1056,292 @@ export function SceneStudio({
             selectedId={selectedId}
             onSelect={select}
             showNumbers={showNumbers}
+            {...(merging !== null ? {} : {
+              actions: {
+                busy: opBusy || analysing,
+                onApprove: (scene: Scene) => {
+                  void runOperation({ kind: 'approve', sceneId: scene.id });
+                },
+                onReanalyse: (scene: Scene) => { void analyse('scene', scene.id); },
+              },
+            })}
+            {...(merging === null ? {} : {
+              merge: {
+                isChecked: (scene: Scene) => merging.includes(scene.id),
+                blockedReason: mergeBlocked,
+                onToggle: toggleMerge,
+              },
+            })}
           />
+
+          {/*
+            THE WARDROBE MOVED. It is /costume now — see CostumeWorkspace.tsx
+            for the line between the two pages and why it is also a provenance
+            line. A link rather than a duplicate panel: two renderings of one
+            budget would eventually disagree.
+          */}
+          <a className="workspace-link" href="/costume" data-testid="to-costume">
+            Costumes, rates and the budget →
+          </a>
 
           <div ref={panelRef}>
             {selected !== null ? (
-              <ScenePanel scene={selected} previous={previous} hasSceneNumbers={showNumbers} />
+              <ScenePanel
+                scene={selected}
+                previous={previous}
+                hasSceneNumbers={showNumbers}
+                onSelectText={setSelection}
+                tagBar={(
+                  <>
+                    {/*
+                      AN UNREAD TAG LIST IS NOT AN EMPTY ONE. Without this, a
+                      scene that IS tagged renders as untagged, the user applies
+                      the tag again, and the append-only log gains a duplicate —
+                      a failed READ producing a WRITE.
+                    */}
+                    {tagsState === 'failed' ? (
+                      <p className="tags-unavailable" role="alert" data-testid="tags-unavailable">
+                        Tags could not be loaded, so this scene&apos;s tags are UNKNOWN — not
+                        none. Do not re-apply one from here: it would be recorded twice.
+                        Reload the page.
+                      </p>
+                    ) : null}
+                    <TagBar
+                      selection={selection}
+                      categories={categories}
+                      tags={tagsByScene[selected.id] ?? []}
+                      busy={tagBusy || opBusy}
+                      onTag={(c, t) => { void tagSelection(c, t); }}
+                      onUntag={(c, t) => { void untagSelection(c, t); }}
+                      onClearSelection={() => setSelection(null)}
+                    />
+                    <PropagationOffer
+                      offer={tagOffer}
+                      busy={tagBusy || opBusy}
+                      onAccept={() => { void acceptPropagation(); }}
+                      onDismiss={() => setTagOffer(null)}
+                    />
+                  </>
+                )}
+              />
             ) : null}
           </div>
+
+          {/*
+            THE ANALYZE GATE — AND IT IS THE SEAM BETWEEN THE TWO WORKSPACES.
+            
+            It sits LAST on this page on purpose. The flow is: parse, separate
+            and correct the scenes, and only then ask for the costume design.
+            What it will cover and what it will cost are on screen before the
+            button can be pressed.
+            
+            It belongs to neither workspace and to the boundary between them.
+            It is a per-scene operation in what it TOUCHES, which argued for
+            Scene Studio, and a spend decision in what it COSTS, which argued
+            for the costume page. The seam is the one place both are true, and
+            putting it there resolves the tension instead of splitting it.
+            
+            So on success it does not stay here: the metadata it just produced
+            is what the costume workspace reads, and that is where the user now
+            has something to do.
+          */}
+          {/* What has been spent, beside the button that spends. */}
+          <SpendMeter />
+
+          <AnalyzeBar
+            estimate={estimate}
+            scope={analyseScope}
+            onScope={setAnalyseScope}
+            busy={analysing}
+            error={analyseError}
+            approved={approvedCount}
+            total={scenes.length}
+            onRun={() => {
+              void analyse(analyseScope).then((ok) => {
+                if (ok) router.push('/costume');
+              });
+            }}
+          />
         </>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What the metadata on screen IS, in one line.
+ *
+ * Derived from the scenes already loaded rather than fetched separately —
+ * two views of one thing is how the header once said 1 scene while the contact
+ * sheet showed 85.
+ *
+ * Three things it must never fail to say: whether anything was generated at
+ * all, whether it came from a FAKE provider, and whether it is stale against
+ * the parser or prompt now running. The last is reported, never resolved.
+ */
+function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | null {
+  const withMeta = scenes.filter((s) => s.metadata !== null);
+  if (scenes.length === 0) return null;
+  if (withMeta.length === 0) {
+    return (
+      <div className="meta-strip" data-testid="metadata-strip" data-state="none">
+        <span>No costume metadata generated for this draft.</span>
+      </div>
+    );
+  }
+  const first = withMeta[0]!.metadata!;
+  const providers = [...new Set(withMeta.map((s) => s.metadata!.provider))];
+  const prompts = [...new Set(withMeta.map((s) => s.metadata!.promptVersion))];
+  const parsers = [...new Set(withMeta.map((s) => s.metadata!.parserVersion ?? 'unknown'))];
+  const cost = withMeta.reduce<number | null>((sum, s) => {
+    const c = s.metadata!.costUsd;
+    // null is UNKNOWN, and unknown poisons a total rather than counting as 0.
+    return sum === null || c === null ? null : sum + Number(c);
+  }, 0);
+  const fake = providers.includes('fake');
+  /*
+   * ALL fake is a different fact from SOME fake.
+   *
+   * The fake provider charges nothing and there is nothing left to find out, so
+   * "cost unknown" beside it is false in the direction that matters: UNKNOWN
+   * means nobody looked, and it reads as broken rather than as free. Where the
+   * scenes are a MIX, the real ones did cost something we have no price for,
+   * and unknown is then the honest word.
+   */
+  const allFake = providers.length === 1 && fake;
+
+  return (
+    <div
+      className={`meta-strip${fake ? ' is-fake' : ''}`}
+      data-testid="metadata-strip"
+      data-state={fake ? 'fake' : 'generated'}
+    >
+      {fake ? (
+        <span className="meta-strip__fake" data-testid="metadata-fake">
+          ⚠ FAKE PROVIDER — none of this was written by a model
+        </span>
+      ) : null}
+      <span><b>{withMeta.length}</b> of {scenes.length} scenes analysed</span>
+      <span>{providers.join(', ')} / {first.model}</span>
+      <span>prompt <b>{prompts.join(', ')}</b></span>
+      <span>parser <b>{parsers.join(', ')}</b></span>
+      <span data-testid="metadata-cost">
+        {allFake ? 'no spend — the fake provider charges nothing and writes nothing'
+          : cost === null ? 'cost unknown'
+            : <>cost <b>${cost.toFixed(4)}</b></>}
+      </span>
+      {prompts.length > 1 ? (
+        <span className="meta-strip__stale" data-testid="metadata-stale-prompt">
+          ⚠ mixed prompt versions
+        </span>
+      ) : null}
+      {parsers.length > 1 ? (
+        <span className="meta-strip__stale" data-testid="metadata-stale-parser">
+          ⚠ generated against more than one parser version — boundaries may have moved
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The analyze gate.
+ *
+ * ── WHY THE COST IS ALWAYS SHOWN, EVEN AT A CENT ──
+ *
+ * A figure that appears only above some threshold teaches a reader that no
+ * figure means free. It does not: it means nobody looked. So the projection is
+ * rendered whenever there is one, at four decimal places, and `null` is
+ * rendered as UNKNOWN rather than as zero — the same rule the spend ledger and
+ * `--max-cost` follow.
+ *
+ * ── AND WHY `missing` IS THE DEFAULT ──
+ *
+ * After a merge or an add, the affected scenes have no metadata. Regenerating
+ * all 112 briefs to pick up two is money nobody agreed to spend, so the narrow
+ * scope is the default and the wide one has to be chosen.
+ */
+function AnalyzeBar({
+  estimate, scope, onScope, busy, error, approved, total, onRun,
+}: {
+  estimate: AnalysisEstimate | null;
+  scope: 'missing' | 'all';
+  onScope: (s: 'missing' | 'all') => void;
+  busy: boolean;
+  error: string | null;
+  approved: number;
+  total: number;
+  onRun: () => void;
+}): React.ReactElement | null {
+  if (estimate === null) return null;
+  const generated = estimate.totalScenes - estimate.missingScenes;
+  const nothingToDo = estimate.scenes === 0;
+
+  return (
+    <div className="analyze-bar" data-testid="analyze-bar">
+      <div className="analyze-bar__state">
+        <span className="analyze-bar__generated" data-testid="analyze-generated">
+          {generated} of {estimate.totalScenes} analysed
+        </span>
+        {/* A director working 112 scenes needs to see what is left at a glance. */}
+        <span className="analyze-bar__approved" data-testid="analyze-approved">
+          {approved} of {total} approved
+        </span>
+      </div>
+
+      <div className="analyze-bar__scope">
+        <label>
+          <input
+            type="radio"
+            name="analyse-scope"
+            checked={scope === 'missing'}
+            onChange={() => onScope('missing')}
+            data-testid="scope-missing"
+          />
+          {' '}not yet analysed ({estimate.missingScenes})
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="analyse-scope"
+            checked={scope === 'all'}
+            onChange={() => onScope('all')}
+            data-testid="scope-all"
+          />
+          {' '}everything again ({estimate.totalScenes})
+        </label>
+      </div>
+
+      <div className="analyze-bar__cost" data-testid="analyze-cost">
+        <b>{estimate.scenes}</b> scene{estimate.scenes === 1 ? '' : 's'}
+        {' · '}
+        {estimate.isFake ? (
+          /* A fake run spends nothing AND produces nothing worth reading.
+             $0.0000 alone would read as "the model is free". */
+          <span className="analyze-bar__fake" data-testid="analyze-fake">
+            FAKE provider — no spend, and nothing written by a model
+          </span>
+        ) : estimate.costUsd === null ? (
+          <span title="No price on file for this model">cost UNKNOWN</span>
+        ) : (
+          <>est. <b>${estimate.costUsd.toFixed(4)}</b></>
+        )}
+        <span className="analyze-bar__model"> {estimate.provider}/{estimate.model}</span>
+      </div>
+
+      <button
+        type="button"
+        className="button button--sm"
+        data-testid="analyze-run"
+        disabled={busy || nothingToDo}
+        title={nothingToDo ? 'Every scene in this breakdown already has metadata' : undefined}
+        onClick={onRun}
+      >
+        {busy ? 'Analysing…' : 'Analyze'}
+      </button>
+
+      {error !== null ? (
+        <p className="sheet-bar__merge-error" data-testid="analyze-error" role="alert">{error}</p>
       ) : null}
     </div>
   );

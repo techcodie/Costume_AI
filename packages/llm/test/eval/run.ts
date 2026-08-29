@@ -128,6 +128,15 @@ export interface SceneScore {
   outputTokens: number;
   /** Null when the model is not in a pricing table. See ProviderResult.costUsd. */
   costUsd: number | null;
+  /**
+   * The model's ENTIRE answer for this scene, persisted with the run.
+   *
+   * Not used in scoring. Kept because the question you will want to ask of a
+   * run is the one you had not thought of when you wrote it out — and buying
+   * twenty runs and keeping two arrays per scene is how a free diagnostic
+   * becomes a paid one.
+   */
+  extraction: Partial<CostumeExtraction> | null;
 }
 
 /** Cue comparison is mechanical: case and punctuation only. No aliasing. */
@@ -584,6 +593,8 @@ export async function scoreExtractor(extractor: Extractor, only?: Set<string>): 
       // ?? null, never ?? 0 — an extractor that reported no usage has not
       // told us the run was free, it has told us nothing.
       costUsd: usage?.costUsd ?? null,
+      // The whole answer, not just the fields we score. See the write-out.
+      extraction,
     });
   }
   return {
@@ -1683,9 +1694,29 @@ export async function runCli(argv: string[]): Promise<number> {
     path.join(RESULTS_DIR, `${providerName}-${promptVersion}.json`),
     `${JSON.stringify(stored, null, 2)}\n`,
   );
-  // Per-scene deltas, for diagnosing WHAT KIND of precision error this is.
-  // "Two of three are invented" is not actionable; "it promotes people
-  // mentioned in passing" is a prompt change.
+  /**
+   * Per-scene deltas AND THE WHOLE EXTRACTION, for diagnosing WHAT KIND of
+   * error this is. "Two of three are invented" is not actionable; "it promotes
+   * people mentioned in passing" is a prompt change.
+   *
+   * ── WHY THE FULL EXTRACTION IS KEPT, NOT JUST THE DELTA ──
+   *
+   * Twenty paid runs were scored, reported and discarded down to two arrays
+   * per scene. Then a single hand-inspected response showed the model
+   * returning `present_characters: []` for a scene and writing "Edie is
+   * dressed for outdoor activity…" in `costume_brief` — it had found the
+   * character and filed her in the wrong field.
+   *
+   * That is the difference between "the model cannot do this" and "the model
+   * can do this and we are reading the wrong slot", which are different
+   * problems with different fixes. Answering it across every run should have
+   * cost nothing, and instead cost a fresh set of API calls, because the
+   * evidence had been thrown away at write time.
+   *
+   * Storage is a few hundred KB per run. Re-running is money and time, and the
+   * question you need the data for is by definition one you had not thought of
+   * when you wrote the run out.
+   */
   await writeFile(
     path.join(RESULTS_DIR, `${providerName}-${promptVersion}-deltas.json`),
     `${JSON.stringify(
@@ -1693,6 +1724,9 @@ export async function runCli(argv: string[]): Promise<number> {
         id: s.id, cohort: s.cohort,
         expectedDelta: s.expectedDelta, predictedDelta: s.predictedDelta,
         expectedMood: s.expectedMood, predictedMood: s.predictedMood,
+        // The model's whole answer for this scene, so a later question can be
+        // asked of it without buying the run again.
+        extraction: s.extraction ?? null,
       })),
       null, 2,
     )}\n`,

@@ -62,6 +62,45 @@ export async function seed(url: string): Promise<{ created: boolean }> {
       values (${DEV.projectId}, ${DEV.orgId}, ${DEV.projectTitle}, 'Dev Atelier', 'Feature Film')
       on conflict (id) do nothing`;
 
+    /*
+     * AN EXAMPLE RATE CARD, MARKED AS ONE.
+     *
+     * The budget panel cannot show a figure without rates, and filling seven
+     * fields before seeing whether the feature works at all is a step that gets
+     * skipped rather than done. So the dev project starts with plausible
+     * numbers — and `source: 'seed'` travels with them so no surface can
+     * present them as the production's own.
+     *
+     * This does NOT weaken the rule it sits beside. Nothing falls back to these
+     * figures: a project without a row still reads CANNOT ESTIMATE. This is one
+     * row in one development project, editable like any other — saving over it
+     * appends version 2 with source 'user', and from then on they are yours.
+     *
+     * Amounts are integer MINOR UNITS (paise), PER COSTUME. ₹60,000 for a
+     * principal's costume, ₹25,000 supporting, ₹8,000 for a day player, 15%
+     * contingency, ₹40,00,000 wardrobe. Chosen to be the right ORDER OF
+     * MAGNITUDE for a mid-budget Indian feature and nothing more precise than
+     * that — they are an example, not a quote, and `source: 'seed'` says so on
+     * every screen that renders money from them.
+     *
+     * `principal_count` is 3. It is the one figure here that is not even an
+     * order-of-magnitude guess — the script cannot supply it and neither can
+     * this seed. It exists so the dev stack renders something; a production
+     * enters its own with the rates.
+     */
+    await sql`
+      insert into rate_cards (
+        org_id, project_id, version, currency,
+        costume_principal, costume_supporting, costume_incidental, principal_count,
+        buffer_bps, total_budget, source
+      )
+      values (
+        ${DEV.orgId}, ${DEV.projectId}, 1, 'INR',
+        6000000, 2500000, 800000, 3,
+        1500, 400000000, 'seed'
+      )
+      on conflict (project_id, version) do nothing`;
+
     const after = await sql<{ n: string }[]>`select count(*)::text as n from orgs`;
     return { created: before[0]?.n !== after[0]?.n };
   } finally {

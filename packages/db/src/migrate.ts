@@ -73,20 +73,69 @@ export async function migrate(url: string): Promise<string[]> {
     for (const file of files) {
       if (done.has(file)) continue;
       const body = await readFile(path.join(MIGRATIONS_DIR, file), 'utf8');
-      await client.begin(async (tx) => {
-        for (const statement of body.split('--> statement-breakpoint')) {
-          const trimmed = statement.trim();
-          if (trimmed === '') continue;
-          await tx.unsafe(trimmed);
-        }
-        await tx.unsafe(`insert into ${LEDGER} (name) values ($1)`, [file]);
-      });
+      try {
+        await client.begin(async (tx) => {
+          for (const statement of body.split('--> statement-breakpoint')) {
+            const trimmed = statement.trim();
+            if (trimmed === '') continue;
+            await tx.unsafe(trimmed);
+          }
+          await tx.unsafe(`insert into ${LEDGER} (name) values ($1)`, [file]);
+        });
+      } catch (error) {
+        throw new MigrationFailed(file, error);
+      }
       applied.push(file);
     }
   } finally {
     await client.end({ timeout: 5 });
   }
   return applied;
+}
+
+/**
+ * A migration that failed, WITH the cause named rather than the symptom.
+ *
+ * The message this exists for: applying a migration by hand — with `psql`,
+ * during development — leaves the database changed and the LEDGER UNCHANGED.
+ * The next boot then re-runs it and Postgres says `relation "x" already
+ * exists`, which is true, unhelpful, and points at the object rather than at
+ * the ledger. That cost one restart to diagnose here; it would cost somebody
+ * without the context an hour, because the obvious reading — "the migration is
+ * wrong" — sends you to the SQL file, which is fine.
+ *
+ * So the two states are named and so is the fix for each. Same rule as the
+ * database preflight: a failure must say what is wrong and what to run, never
+ * leave a stack trace to be interpreted.
+ */
+export class MigrationFailed extends Error {
+  constructor(readonly file: string, readonly cause: unknown) {
+    const code = (cause as { code?: string } | null)?.code;
+    const detail = cause instanceof Error ? cause.message : String(cause);
+
+    /* 42P07 duplicate_table · 42701 duplicate_column · 42710 duplicate_object */
+    const alreadyThere = code === '42P07' || code === '42701' || code === '42710';
+
+    super(
+      `\n  MIGRATION FAILED: ${file}\n\n`
+      + `  ${detail}\n\n`
+      + (alreadyThere
+        ? '  THE OBJECT ALREADY EXISTS, which almost always means this migration was\n'
+          + '  applied to the database BY HAND and never recorded in the ledger. The\n'
+          + '  database is ahead of costume_meta.migrations.\n\n'
+          + '  Two ways out, and they are not equivalent:\n\n'
+          + `    RECORD IT  — if the file really is applied and you want to keep the data:\n`
+          + `        insert into costume_meta.migrations (name) values ('${file}');\n\n`
+          + '    UNDO IT    — if it was applied partially or you can lose the data:\n'
+          + '        drop the objects it creates, then run again.\n\n'
+          + '  Do not edit the migration to add IF NOT EXISTS. That makes every future\n'
+          + '  run silently skip work and the ledger stops meaning anything.'
+        : '  The migration ran inside a transaction and was ROLLED BACK, so the database\n'
+          + '  is unchanged and the ledger does not name this file. Fix the SQL and run\n'
+          + '  again.'),
+    );
+    this.name = 'MigrationFailed';
+  }
 }
 
 /** Drop and recreate public. Tests only — it is not conditional on anything. */

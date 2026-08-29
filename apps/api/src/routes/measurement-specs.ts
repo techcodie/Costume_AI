@@ -507,7 +507,7 @@ export function registerMeasurementSpecs(
     const rows = await tx<{ id: string }[]>`
       delete from measurement_specifications where id = ${id}::uuid returning id`;
     if (rows[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
-    return reply.code(204).send();
+    return reply.code(204).send(undefined);
   }));
 
   /* ── POM rows within a specification ── */
@@ -622,6 +622,26 @@ export function registerMeasurementSpecs(
           return reply.code(400).send({ error: 'pomDefinitionId does not name a POM in this org' });
         }
         pomDefinitionUpdate = { set: true, value: resolved };
+        /**
+         * Checked HERE, before the UPDATE runs, rather than caught from the
+         * UPDATE's own unique-index violation. `tx` runs inside `sql.begin()`
+         * (see withOrgContext), and once ANY statement on that connection
+         * errors, Postgres marks the transaction aborted — every later
+         * statement fails the same way, including the commit `orgRoute`
+         * issues once this handler returns. Catching the violation here and
+         * returning a 409 does not recover from that: the transaction is
+         * still aborted, so the deferred reply never gets a chance to send
+         * before the commit itself fails, and the caller sees a 500 instead
+         * of the 409 this code returns. A pre-check is the only fix that
+         * keeps the transaction healthy either way.
+         */
+        const clash = await tx<{ id: string }[]>`
+          select id from specification_poms
+          where specification_id = ${specId}::uuid and pom_definition_id = ${resolved}::uuid
+            and id <> ${pomId}::uuid`;
+        if (clash[0] !== undefined) {
+          return reply.code(409).send({ error: 'this POM is already on the specification' });
+        }
       }
 
       /**
@@ -694,9 +714,12 @@ export function registerMeasurementSpecs(
             updated_at = now()
           where id = ${pomId}::uuid`;
       } catch (error) {
-        // Renaming to a POM definition another row in this spec already has
-        // hits the same unique index the POST-creation path guards — the
-        // 409 has to be caught here too, not just there.
+        // Belt and braces: the pre-check above against `clash` is what actually
+        // keeps this path working (see its comment — a 409 returned from
+        // inside a caught unique-violation here would come back to the caller
+        // as a 500, because the transaction is already aborted by that point).
+        // This still names the constraint if the pre-check's own SELECT ever
+        // raced a concurrent write, rather than letting an unlabelled 500 out.
         if (isUniqueViolation(error)) {
           return reply.code(409).send({ error: 'this POM is already on the specification' });
         }
@@ -733,7 +756,7 @@ export function registerMeasurementSpecs(
       // Close the gap: the queue re-sequences so a deleted "C-D" does not
       // leave "A-B, E-F" behind it.
       await relabelSketchPoms(tx, specId);
-      return reply.code(204).send();
+      return reply.code(204).send(undefined);
     }),
   );
 

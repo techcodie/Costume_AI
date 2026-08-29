@@ -120,8 +120,17 @@ export function ParseErrorPanel({
   const needsPassword =
     failure.code === 'PDF_PASSWORD_REQUIRED' || failure.code === 'PDF_PASSWORD_INCORRECT';
 
+  // `data-status` is published for the same reason `data-code` is: when this
+  // panel appears in CI, the HTTP status is the difference between "the object
+  // was not readable" and "the parser refused the file", and the rendered copy
+  // deliberately says neither.
   return (
-    <section className="panel panel--error" data-testid="parse-error" data-code={failure.code}>
+    <section
+      className="panel panel--error"
+      data-testid="parse-error"
+      data-code={failure.code}
+      data-status={failure.status}
+    >
       <div className="panel__eyebrow">
         <span className="panel__eyebrow-mark" aria-hidden="true">⊘</span>
         NOT PARSED · {failure.code}
@@ -158,7 +167,7 @@ export function ParseErrorPanel({
           support conversation needs the exact text the server sent. */}
       <details className="panel__raw">
         <summary>What the parser said</summary>
-        <p>{failure.message}</p>
+        <p data-testid="error-server-message">{failure.message}</p>
       </details>
     </section>
   );

@@ -11,6 +11,7 @@ import type { EvalSceneInput } from '../eval-types.js';
 import type { ExtractionOutcome, ExtractOptions, ProviderName, ProviderResult } from '../provider.js';
 
 import { normaliseExtraction, parseBatch, parseExtraction, type WireBatchItem } from '../schema.js';
+import { checkContent } from '../content-validity.js';
 import type { CostumeExtraction } from '../eval-types.js';
 
 /**
@@ -134,6 +135,8 @@ export interface BatchRunResult extends ProviderResult {
   cleanup: CleanupCounts;
   /** Batches that came back with every required field empty. See below. */
   degenerateBatches: number;
+  /** Extractions that were the right SHAPE and the wrong CONTENT. */
+  contentRepairs: number;
   /** Scene index -> why the PROVIDER failed. Never merged with model quality. */
   providerErrors: Map<number, string>;
   /** Refs that came back missing or duplicated. A provider failure. */
@@ -187,6 +190,7 @@ export async function runBatched(
   const refFailures: string[] = [];
   const cleanup: CleanupCounts = { rosterRepeats: 0, duplicates: 0 };
   let degenerateBatches = 0;
+  let contentRepairs = 0;
   let inputTokens = 0;
   let outputTokens = 0;
 
@@ -224,13 +228,29 @@ export async function runBatched(
     if (!batched) {
       const parsed = parseExtraction(result.json);
       const only = slice[0];
-      data[start] = parsed.ok
-        ? {
-            ok: true,
-            value: stripUnwantedDelta(parsed.value, only?.speakingCharacters ?? [], cleanup),
-            attempts: 1,
-          }
-        : { ok: false, errors: parsed.errors, attempts: 1, text: JSON.stringify(result.json).slice(0, 400) };
+      if (!parsed.ok) {
+        data[start] = {
+          ok: false, errors: parsed.errors, attempts: 1,
+          text: JSON.stringify(result.json).slice(0, 400),
+        };
+        return;
+      }
+      const single = stripUnwantedDelta(parsed.value, only?.speakingCharacters ?? [], cleanup);
+      const singleContent = checkContent(single);
+      if (!singleContent.ok) {
+        // Already at batch size 1, so there is no smaller call to retry with.
+        // Recorded as a failure rather than written: a scene reporting
+        // UNGENERATED is honest; a stored brief we know is wrong is not.
+        contentRepairs += 1;
+        data[start] = {
+          ok: false,
+          errors: singleContent.violations.map((v) => `content: ${v.field} ${v.detail}`),
+          attempts: 1,
+          text: JSON.stringify(single).slice(0, 400),
+        };
+        return;
+      }
+      data[start] = { ok: true, value: single, attempts: 1 };
       return;
     }
 
@@ -300,11 +320,35 @@ export async function runBatched(
         continue;
       }
       const { scene_ref: _ref, ...rest } = item;
-      data[start + i] = {
-        ok: true,
-        value: stripUnwantedDelta(normaliseExtraction(rest), input.speakingCharacters, cleanup),
-        attempts: 1,
-      };
+      const value = stripUnwantedDelta(
+        normaliseExtraction(rest), input.speakingCharacters, cleanup,
+      );
+      /**
+       * CONTENT VALIDITY IS A GATE, NOT A SCORE.
+       *
+       * A brief that names another scene is the wrong shape of wrong: correct
+       * types, plausible prose, describing something else. Counting it and
+       * storing it anyway would put a specific, confident, wrong costume note
+       * in front of a costume director.
+       *
+       * So it takes the SAME road a schema failure takes — repair the scene
+       * alone, and if that also fails, record a failure rather than write it.
+       * The repair is at batch size 1 by construction, which is exactly the
+       * condition under which cross-scene contamination does not occur.
+       *
+       * THIS ALSO MAKES BATCH SIZE SELF-POLICING. Raising it later to save
+       * money reintroduces contamination, and the gate catches it on the next
+       * run rather than a document nobody reads catching it in review.
+       */
+      const content = checkContent(value);
+      if (!content.ok) {
+        contentRepairs += 1;
+        data[start + i] = await repairOne(
+          { ref, input }, options, call, providerErrors, start + i,
+        );
+        continue;
+      }
+      data[start + i] = { ok: true, value, attempts: 1 };
     }
   }
 
@@ -324,6 +368,7 @@ export async function runBatched(
     refFailures,
     cleanup,
     degenerateBatches,
+    contentRepairs,
     batchSize,
   };
 }
@@ -347,12 +392,25 @@ async function repairOne(
     return { ok: false, errors: [retry.providerError], attempts: 2, text: '' };
   }
   const parsed = parseExtraction(retry.json);
-  return parsed.ok
-    ? { ok: true, value: parsed.value, attempts: 2 }
-    : {
-        ok: false,
-        errors: parsed.errors,
-        attempts: 2,
-        text: JSON.stringify(retry.json).slice(0, 400),
-      };
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      errors: parsed.errors,
+      attempts: 2,
+      text: JSON.stringify(retry.json).slice(0, 400),
+    };
+  }
+  // The gate applies to the repair too. A retry that comes back still naming
+  // another scene has not been repaired, and writing it because it was the
+  // second attempt would defeat the whole point.
+  const content = checkContent(parsed.value);
+  if (!content.ok) {
+    return {
+      ok: false,
+      errors: content.violations.map((v) => `content: ${v.field} ${v.detail}`),
+      attempts: 2,
+      text: JSON.stringify(parsed.value).slice(0, 400),
+    };
+  }
+  return { ok: true, value: parsed.value, attempts: 2 };
 }

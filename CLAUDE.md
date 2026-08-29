@@ -1,6 +1,13 @@
 # CLAUDE.md — Costume AI
 
-Drop this file at the repo root. Claude Code reads it automatically on every prompt, so none of it needs repeating in individual prompts.
+Claude Code reads this file automatically on every prompt, so none of it needs repeating in individual prompts.
+
+**Two people work in this repo.** This file used to be written in the first person, where every "I" meant the repo owner. It no longer is, because a second developer's Claude Code would read those as being about whoever was typing. Rules are now marked:
+
+- **[EVERYONE]** — applies to whoever is at the keyboard. Most rules are these.
+- **[OWNER]** — a rule about **Ritik (@SE7EN2028)** specifically, by name. If you are not Ritik, these still tell you the shape of the project, but the authority named in them is his and not yours.
+
+Where a rule says "ask", it means ask **the human in your session**, unless it names Ritik explicitly — then it means Ritik, and a message in your session is not a substitute.
 
 ---
 
@@ -8,7 +15,7 @@ Drop this file at the repo root. Claude Code reads it automatically on every pro
 
 An AI-assisted script breakdown and costume design platform for film/TV pre-production. Full product spec lives in `docs/architecture.md` — read it when a task touches system design.
 
-**Current focus: the Scene Generator only.** Specifically the deterministic screenplay parser. Nothing else is in scope until the parser is green against the corpus.
+**One page is built: Scene Studio, at `/scene`.** Everything else in the product is designed and unbuilt. The approved prototype is committed at `design/` with a README naming every page and its status; `apps/web/README.md` is the frontend briefing.
 
 ## The one rule that governs everything
 
@@ -16,46 +23,411 @@ An AI-assisted script breakdown and costume design platform for film/TV pre-prod
 
 If a parsing problem looks like it could be solved by asking a model, that is the wrong instinct — solve it with a deterministic rule. Scene boundaries, scene numbers, page ranges, and speaking-character extraction are **never** the LLM's job. A costume director who finds one missing scene stops trusting the tool permanently.
 
-The LLM's only job (later, not now) is mood, costume briefs, non-speaking character presence, and alias resolution.
+The LLM's only job is mood, costume briefs, and alias resolution. Non-speaking character presence was attempted and is **parked** with evidence — see `docs/parser-design.md` §7. Do not restart it, and do not build UI that assumes it.
+
+This rule binds a page as hard as it binds the parser. A screen that presents a deterministic breakdown as "AI-generated" makes the same claim the prototype made, and the prototype was wrong about it.
+
+---
+
+## Who owns what
+
+| Area | Owner | Rule |
+|---|---|---|
+| `packages/**` — parser, LLM, db schema and migrations | **Ritik** | Changes here are his call. Read them freely; propose, don't merge. |
+| Scene Studio: `apps/web/app/scene/`, `apps/web/components/SceneStudio.tsx`, `SceneCard`, `SceneStrip`, `ScenePanel` | **Ritik** | Same. |
+| `apps/api/**` | **Ritik**, but a new endpoint for a new page is a normal request | Ask before changing an existing route's shape. |
+| Every other page in `design/` | **the second developer** | Yours end to end: route, components, styling, tests. |
+| `docs/parser-design.md`, `test/corpus/**` | **Ritik** | See the corpus rule below. |
+
+**Shared surfaces — a change to either needs saying out loud first, not a note in the PR after the fact:**
+
+1. **`apps/web/lib/tokens.ts`** and its mirrored `:root` block in `apps/web/app/globals.css`. Adding a token is usually fine. Changing what an existing one means is not a solo decision — it moves every screen at once.
+2. **`apps/web/components/`**. Adding a component is fine. Changing the props or behaviour of one somebody else renders is not.
+
+`apps/web/components/Sidebar.tsx` is shared by definition — it is how a new page becomes reachable. Flip an item from disabled to enabled in the same commit that makes the route real, never before.
+
+---
 
 ## Standing rules
 
-- **Never modify files under `test/corpus/expected/`** unless I explicitly say the expected output is wrong. That directory is the source of truth; making a test pass by editing its expectation is the one unforgivable move here.
+### [EVERYONE]
+
+- **Never modify files under `test/corpus/expected/`** without **both**: (a) Ritik has explicitly said the expected output is wrong, and (b) the change lands with an entry in `packages/screenplay-parser/test/corpus/CHANGELOG.md` saying what moved and why. That directory is the source of truth; making a test pass by editing its expectation is the one unforgivable move here. A silent expectation edit is indistinguishable from a fixed bug in the diff and permanently so in the history. The same applies to `packages/llm/test/eval/` and its CHANGELOG.
+- **Never commit a real screenplay.** `packages/screenplay-parser/test/real/` and `packages/llm/test/eval/real*/` are for client scripts held under NDA. They are gitignored, they live outside the tree at `~/costume-scripts/`, and they are read where they live — never copied in. Leaking one is a breach of contract, not a ticket. **Never add a negation to `.gitignore` to commit a script file**; the answer is no. Shareable fixtures go in `test/corpus/` and are anonymised first. When reporting on real material, use `--redact`.
+- **A script leaks through PROSE, not just through files — and nothing automated catches that.** "Don't commit a screenplay" is a rule about files. It is not the rule that gets broken. On 2026-08-17 an audit of all 34 commits found material from the test screenplays in seven tracked places, and **not one of them was a script file**:
+
+  | where | what was in it |
+  |---|---|
+  | seven **commit messages** | two script titles, a real date, three character names |
+  | a **unit test** (`supers.test.ts`) | a scene beat reproduced near-verbatim — the date, two cues, the protagonist, a line of dialogue |
+  | **code comments** (`classify.ts`, `pseudonymise.ts`) | a protagonist, and a real proper noun used as the example of the bug it fixed |
+  | a **migration comment** (`0006`) | the other script's protagonist, as the JSON example |
+  | **CLI help text** (`moods.mts`, `label-moods.mts`) | a real title, in a `--script` usage example |
+  | a **persisted eval result** | model output describing wardrobe and action, scene by scene |
+
+  Every one arrived the same way: not by copying a script in, but by writing something *derived from* one out, at the moment it was most convenient — reproducing a bug, illustrating a shape, reporting a measurement.
+
+  **So the rule is not only about files.** Real script material — titles, character names, dialogue, action lines, slugs, dates, settings — must not appear in a commit message, a code comment, a test fixture or test name, CLI help or usage text, a migration comment, a doc, or a persisted result. Use the anonymised corpus vocabulary (`VESNA`, `DRAGUTIN MILOSAVLJEVIC`, `NOVEMBER 3, 1991`) or a placeholder (`SCRIPT-A`, `<name>`), and use `--redact` when reporting.
+
+  **THE DECOY SUITE DOES NOT COVER THIS AND CANNOT.** The planted decoys test one thing: whether a *file* dropped in a *directory* gets staged. Green decoys mean the directories are closed. They say nothing about a name in a commit message, and no ignore rule ever could — `.gitignore` matches paths, and this material has no path. Do not read a green decoy run as "no script material in the repo"; it is not measuring that.
+
+  **And this is why it still matters now that the pressure is off.** The two scripts audited turned out to be publicly available, so nothing here was a contract breach. **The gap that let it happen is unchanged.** Real client screenplays under NDA are the actual product of this system — the first one arrives and every one of those seven habits is still there, still convenient, and still invisible to the decoys. The audit method is `docs/parser-design.md` §11: ground truth from the parse rather than from memory, six-word shingles rather than keyword search, and commit messages searched as content. Run it before a client script has been anywhere near this repo, not after.
+- **Never print, echo, `cat` or log a key value.** Check for a variable by NAME. When you must identify a key, redact to the last four characters.
+- **NEVER ADDRESS A ROW BY POSITION. ADDRESS IT BY IDENTITY.** A list you did
+  not sort is a list somebody else sorts, and the day they change the order
+  your code keeps working and starts being wrong.
+
+  This has now been found twice, on unrelated surfaces, and neither looked like
+  the other at the time:
+
+  | where | the positional assumption | what it cost |
+  |---|---|---|
+  | CI | "my run is the top row" | a wrong green: run 27 was read off a row belonging to another commit |
+  | the costume table | "the API's array index is the row index" | a test seeded one costume and clicked a different one |
+
+  The second was found by a test failing for a confusing reason, which is luck.
+  Nothing announces this class: the code is correct until an ordering somewhere
+  else changes, and then it is silently correct-looking and wrong.
+
+  So: **match on the thing itself.** A commit SHA, not a row number. A costume
+  key, not `nth(i)`. A scene fingerprint, not a scenes-table index. If the only
+  handle you have is a position, get an identity first — and if a surface makes
+  that impossible, that is the bug.
+
+  **A THIRD SHAPE: A LIST KEYED BY ITS OWN MUTABLE CONTENT.** Same rule, and it
+  does not look like the other two.
+
+  A palette editor keyed its rows `${i}-${hex ?? word}`. For a row with no hex —
+  every row of a palette proposed from the script, and every row added by hand —
+  the key WAS the word being typed. One keystroke changed the key, React
+  unmounted the row and mounted a new one, and the input lost focus. The second
+  character went nowhere.
+
+  Two things worth carrying from it:
+
+  - **It bit only some rows.** An image-extracted row keyed on its hex, which
+    does not change while you type. So it looked intermittent, and "works for
+    me" was true for whoever had reached it the other way.
+  - **A test that types ONE character passes against it.** Verified by
+    reverting the key: the field held `"o"` of `"oxblood"`. Any test of a text
+    field must type more than one character, or it asserts nothing about the
+    thing most likely to be broken.
+
+  The fix is the fix everywhere else: **mint an identity that does not change
+  when the content does.** A client-side row id, never stored, is not a
+  duplicate of the database key — the database key is `(palette, word)`, which
+  is correct there precisely because a stored word is not being typed.
+
+  The tell is any of `[0]`, `.first()`, `nth(`, `top of the list`, `most
+  recent`, an index carried from one query to another where the thing being
+  indexed is free to reorder, **or a React `key` built from a field the user
+  can edit**.
+
+  **A FOURTH SHAPE, AND IT FAILS THE OTHER WAY ROUND: A TEST THAT MATCHES ON
+  SCRIPT TEXT.** The three above are production code that keeps working and
+  starts being wrong. This one is a *test*, and its symptom is the inverse —
+  **it fails on CORRECT data**. That matters because the reflex when a test
+  goes red is to suspect the code, and here the code is fine.
+
+  Both sightings came from writing the book, minutes apart:
+
+  | the assertion | why it looked right | why it is wrong |
+  |---|---|---|
+  | `page N must not contain the first line of page N+1` | a line should not be on two pages | the line was `ALEXEI`. A **character cue recurs** — it is on both pages legitimately, and the book was correct |
+  | find the open scene by its rendered **slug** | a slug names the scene | `INT. WAR ROOM - DAY` appears twice in one fixture. The match can land on the wrong scene, so it passes while the page shows something else |
+
+  Note the two fail differently and neither is safe: the first goes red on
+  correct data, the second goes **green on wrong data**. Same root cause.
+
+  **A screenplay is the worst possible source of identities.** Cues repeat by
+  design — that is what a cue IS. Sluglines repeat whenever a story returns to
+  a location. Dialogue repeats. Transitions are a closed set of about six
+  strings. So *no* span of script text identifies anything, and the more
+  natural the assertion reads in English, the more likely it is one of these.
+
+  **Assert on identity, or on a count.** A scene id, a `data-scene`
+  attribute, a `p:`/`m:`/`a:` key. Where no identity is to hand, a **count**
+  is usually the honest form of the same claim: "page N renders the number of
+  lines the parser put on it" catches lines moving across a break and cannot
+  be fooled by the script repeating itself. Add the attribute if the DOM does
+  not expose one — that is a smaller change than an assertion nobody can
+  trust.
+
+- **A FRESH ORG IS A DISTINCT TEST SURFACE. TEST AGAINST ONE.**
+
+  Two defects have now surfaced only there, and both were invisible against a
+  warm database — which is every database anybody develops on, because it stops
+  being fresh after the first request.
+
+  | where | what a warm database hid |
+  |---|---|
+  | `seedVocabulary` | it inserted 236 rows ONE STATEMENT AT A TIME, inside the request that triggers the first seed. Slow enough to time out a browser fetch. On a warm org it returns early and does nothing, so it was fast and correct everywhere it was tried |
+  | the same seed, later | it copied the DETECTION lexicon into the CHOICE table with `choosable` defaulting to true, so a fresh org's picker offered `muted` and `dark` as colours. Migration 0038 had already cleaned the rows that existed, so the dev database looked right |
+
+  Note the second one especially: **a migration fixed the data and the code kept
+  re-creating it.** Cleaning what exists and fixing what writes are two jobs,
+  and doing the first makes the second invisible on the machine you are looking
+  at.
+
+  **The tell is anything that runs at ORG CREATION or at FIRST USE, and anything
+  that DEFAULTS a column.** A default is a value written by code you did not
+  edit, in rows you did not look at. Specifically:
+
+  - a seed, a backfill, or a lazy "if empty then populate"
+  - `DEFAULT` in a migration that adds a column, where a write path also sets it
+  - anything guarded by "has this org got any yet"
+
+  The e2e suite runs against its own database and creates an org per test, so it
+  IS the fresh surface — which is why both defects were caught there and neither
+  was caught by hand. **When a change touches any of the above, the check is
+  running the e2e suite, not clicking through localhost.**
+
+- **A CHECK IS SATISFIED BY TRUE *AND BY UNKNOWN*. PUT `IS NOT NULL` FIRST.**
+
+  SQL is three-valued, and `CHECK` admits a row unless the expression is
+  FALSE. So any comparison touching a nullable column has a hole in it: the
+  NULL case goes UNKNOWN, UNKNOWN is not FALSE, and the row the constraint was
+  written to refuse goes in. **The constraint looks correct and enforces
+  nothing** — which is why this needs a rule rather than care.
+
+  Three sightings, all different-looking:
+
+  | where | the expression | what got in |
+  |---|---|---|
+  | 0028's iff | a comparison against a nullable `item` | would have admitted a garment image with no item |
+  | the operation log | `array_to_string(...)` over a nullable array | the NULL skipped the check entirely |
+  | 0039's swatch hex | `render_path = 'swatch' AND swatch_hex ~ '^#...'` | `TRUE AND UNKNOWN` = UNKNOWN — a swatch render with **no hex**, the one row it existed to refuse |
+
+  The third was written and caught **the same day**, by
+  `packages/db/test/constraints.test.ts` refusing to let a new CHECK exist
+  until somebody had audited it. That is the only reason it is not live. Do
+  not read that as the problem being rare; read it as the guard being the only
+  thing standing between this mistake and production, three times running.
+
+  **The rule.** A CHECK touching a nullable column decides the NULL case
+  FIRST, with a total predicate:
+
+  ```sql
+  -- WRONG: NULL hex gives TRUE AND UNKNOWN = UNKNOWN, and the row is admitted.
+  CHECK (path = 'swatch' AND hex ~ '^#[0-9a-f]{6}$')
+
+  -- RIGHT: IS NOT NULL is total, so FALSE AND UNKNOWN = FALSE, and it is refused.
+  CHECK (path = 'swatch' AND hex IS NOT NULL AND hex ~ '^#[0-9a-f]{6}$')
+  ```
+
+  Where NULL is legitimately allowed, say so as its own arm (`col IS NULL OR
+  ...`) rather than letting it fall through — an explicitly permitted NULL and
+  an accidentally admitted one read identically in a diff, and only one of
+  them is intended.
+
+  **AND THE TEST ASSERTS THE REFUSAL, NOT THE EXISTENCE.** A test that queries
+  `pg_constraint` and finds the row passes against every one of the three
+  above: the constraint existed in all of them, it just did not fire. The only
+  assertion that means anything is an INSERT of the offending row that comes
+  back rejected, naming the constraint that rejected it — naming it, because
+  two rounds here were lost to a test tripping a neighbouring constraint and
+  reporting a pass for the wrong reason.
+
+- **THROW WHEN CONTINUING PRODUCES A CONFIDENT FALSEHOOD. COUNT WHEN CONTINUING
+  PRODUCES A TRUE BUT PARTIAL ANSWER.**
+
+  Both of these come up as "this cannot happen" — a guard on a condition the
+  current code cannot reach. The question is never how likely it is. It is
+  **what the output says if it happens anyway**, and the two answers are
+  opposite.
+
+  | where | what continuing produces | so it |
+  |---|---|---|
+  | a scene character absent from the parser's own roster (`persist.ts`) | a breakdown that is CONFIDENTLY WRONG about the cast — the character silently is not in the scene, on a screen whose entire value is that the cast is complete | **throws** |
+  | a costume whose span resolves to no scenes (`runLooks`) | no row, and the costume reads as "not described" — which is TRUE. Aborting the whole run over one un-askable costume trades a real answer for none | **counts** |
+
+  **A counter is for a condition that legitimately happens.** Using one for an
+  impossible condition buries a broken invariant in a number nobody reads.
+  **A throw is for output nobody should act on.** Using one for a partial
+  answer throws away the part that was fine.
+
+  Two corollaries, both of which have bitten:
+
+  - **A skip that is neither thrown nor counted is the worst of the three.**
+    `if (x.length === 0) continue` made a dead span vanish: no row, no counter,
+    and a summary still reporting `costumes: N`. A run where every span was
+    dead read as a successful run of N costumes.
+  - **The same applies to a value you cannot store.** A proposed attribute
+    outside the vocabulary used to be dropped, leaving the garment looking
+    un-proposed while the renderer picked a colour anyway. It is now a recorded
+    state with the rejected word in it, because "we asked and could not keep
+    the answer" and "nobody has asked" send a person to different places.
+
+  Where the degraded outcome is still honest and useful, count it and **put the
+  count on the interface, not in a log** — the caller is what decides whether a
+  run meant anything.
+
+- **NEVER STORE A REFERENCE TO A ROW THAT CAN BE REGENERATED. STORE AN IDENTITY
+  THAT SURVIVES REGENERATION.**
+
+  The sibling of the rule above, and the same mistake along the time axis
+  rather than the ordering one. A position breaks when somebody re-sorts; a row
+  id breaks when somebody re-parses. `scenes` rows are deleted and re-inserted
+  on every re-parse, so a stored `scenes.id` is a reference with a shelf life
+  and nothing marks its expiry.
+
+  This has now been found twice, in adjacent columns of the same table:
+
+  | where | what was stored | what it cost |
+  |---|---|---|
+  | `costume_looks.costume_key` | a hash **over** scene row uuids | every costume's identity changed on re-parse. 110 stored looks, 56 derived costumes, intersection **zero**. 8,979 garment items and $0.4408 of spend unreachable, and unrecoverable — the old rows were gone |
+  | `costume_looks.scene_keys` | the scene row uuids themselves | **0 of 304** resolved after one re-parse. Nothing failed |
+
+  The second survived the first's repair. That fix read the uuids, converted
+  them to derived keys, hashed those — and wrote the *unconverted* ones back
+  into the column beside it. **A fix that converts on the way out does not fix
+  what is written on the way in.**
+
+  **The tell:** a uuid column, or a `text[]` of uuid-shaped strings, pointing at
+  anything a re-parse rebuilds. Check the FK too — `ON DELETE CASCADE` deletes
+  your rows, `ON DELETE SET NULL` empties the column, and both are silent.
+
+  **The symptom is the dangerous part, and it is why this needs a rule rather
+  than care.** It does not error. Every consumer is written as
+
+  ```
+  keys.map((k) => byKey.get(k)).filter((s) => s !== undefined)
+  ```
+
+  so an unresolvable key is not a failure, it is an **absence**. A four-scene
+  span becomes a one-scene span, or an empty one. Downstream that is a shorter
+  prompt, a lower cost projection, or a model answering about less script than
+  it was meant to see — and **empty is indistinguishable from a real short
+  answer**. Nothing anywhere says a reference went stale.
+
+  **The fix that works is already in the codebase**: the `p:` / `m:` / `a:`
+  scheme. Same database, same re-parse, same twelve-minute window —
+  `scene_analyses.breakdown_key` on `p:<fingerprint>` resolved **194 of 194**
+  while the row uuids resolved 0 of 304. The operation log came through for the
+  same reason: it anchors on fingerprints, not ids.
+
+  So: derive, and **make the column refuse anything else** — a CHECK on the key
+  vocabulary, so the next writer cannot reintroduce it without reading this.
+  Where a value genuinely cannot be resolved, mark it (`u:<old value>`) rather
+  than dropping it. "This span had a scene we can no longer name" and "this
+  span had fewer scenes" are different facts, and only one of them is the model
+  being terse.
+
+- **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
+
+  **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**
+
+  The required procedure, in order:
+
+  1. `gh run list --commit <sha> --json databaseId,status,conclusion,headSha` — or the API equivalent, `/repos/:owner/:repo/commits/<sha>/check-runs`. Both key on the SHA. If `gh` is unauthenticated, `gh auth login` first; the repo is private, so an unauthenticated API call returns 404 and **404 is not a result**.
+  2. Read `conclusion` as a value. Not a colour, not an icon, not a row position.
+  3. **If `status` is not `completed`, the answer is "not yet".** It is never the previous run's conclusion.
+  4. Quote the SHA next to the conclusion in the report, so the reader can check the pairing you claim.
+
+  **Fallback when `gh` is not authenticated** (it currently is not; `gh auth login` is interactive and only Ritik can run it). Open `https://github.com/techcodie/Costume_AI/actions?query=branch%3Amain` and read the ACCESSIBILITY TREE, not a screenshot. Each row exposes two adjacent links:
+
+  ```
+  link "failed: Run 27 of CI. Neutral detector, and the prior was NOT the cause"
+  link "a1b97fc"          <- the SHA for THAT row
+  ```
+
+  The conclusion is the first word of the run's own label and the SHA is the link beside it. **Match the SHA to the commit you pushed before reading the conclusion** — that pairing is the entire check, and skipping it is how the wrong report happened. A row whose label begins `in progress` or `queued` means "not yet".
+
+  **The failure this exists to prevent, which has happened here.** On 2026-08-18 a report read "a1b97fc pushed — CI #27: success". Run 27 was attached to a1b97fc and had **failed**. The run number was extrapolated from the previous commit's and the conclusion was assumed from a run of greens; the Actions page was never opened for that push. A wrong green is indistinguishable from a right one, so every earlier report becomes suspect too.
+
+  Two adjacent failure modes, both of which have occurred or nearly occurred:
+
+  - **Top-of-list is not your commit.** The list is newest-first by start time, and your run may be queued while somebody else's — or your own previous — sits above it wearing a green tick.
+  - **A green for the parent is not a green for the child.** The parent passing is the thing that makes a child's failure surprising, which is exactly when it gets misread.
+
+  If CI cannot be read at all, say so explicitly and name what would unblock it. Never infer a result, never extrapolate a run number, and never describe unverified work as done.
+- **Run the suite you are about to claim passed.** A commit message saying "39 e2e — all pass" when the e2e suite was last run one commit earlier is a false statement, and it was the same push that produced the wrong CI report above. If a suite is too slow to run every time, say which ones you ran and which you did not, rather than repeating a number from memory.
+- **EVERY NUMBER IN A REPORT COMES FROM A COMMAND RUN IN THIS TURN, or is explicitly labelled as carried forward from an earlier one.**
+
+  When claiming a suite passed, **paste the runner's own output line** rather than the count:
+
+  ```
+  Tests  114 passed (114)          <- vitest said this, in this turn
+  39 passed (48.7s)                <- playwright said this, in this turn
+  ```
+
+  not "114 api tests pass", which is a sentence I can write without running anything.
+
+  **A fabricated number is easy; fabricated output is not.** That asymmetry is the whole mechanism — copying a line means the line existed, and a line that did not exist has to be invented character by character, which is a thing you notice yourself doing.
+
+  This covers the surface the SHA rule does not. The push that produced the wrong CI report also carried "39 e2e — all pass" forward from the previous commit: same lapse, different place, and the SHA procedure would not have caught it because no CI claim was involved. The rule generalises past test counts — a cost figure, a scene count, a token estimate, a timing. If it is a number and it is in a report, either a command produced it in this turn or the report says where it came from.
+
+  Carrying a number forward is legitimate and often sensible. Doing it silently is not. Say "unchanged since <sha>" or "not re-run this turn".
+- **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
+- **A SECOND CONCURRENT SESSION GETS ITS OWN GIT WORKTREE, created before it starts.** Two sessions sharing one checkout will commit to whichever branch the other one left checked out, and neither of them will notice at the time.
+
+  **The first symptom is `Everything up-to-date` on a push that should have moved something.** That is not a no-op — it means the commits went somewhere else. It happened here: two commits meant for `main` landed on the other session's feature branch, on top of that session's work, and were only found because the push reported nothing to do.
+
+  Recovery is not hard but it is not free either: a worktree on the intended branch, `git cherry-pick`, a diff to prove the transplanted tree is identical, and then a decision about the duplicated commits on the branch they were wrongly added to — which cannot be resolved by rewriting that branch if the other session might have it checked out.
+
+  ```
+  git worktree add ../costume-ai-<purpose> <branch>
+  ```
+
+  The cost of the worktree is one command and a `pnpm install`. **Never switch the shared checkout to unblock yourself** — the other session's dev server is serving from those files, and changing the branch under it recompiles the app they are looking at.
+- **When the human in your session asserts something about the state of the disk — a file edited, a key present, a service running, a commit pushed — VERIFY IT before relying on it.** Check by name, not by trust, and say what you found.
+
+  Nobody is in a position to observe your disk from a chat window. A stated fact about it is a reported *intention*, and an intention that did not land looks identical to one that did. It has already happened twice in one session here: a key was said to be added when the `.env` was untouched, and a push was said to have landed when `origin/main` was four commits behind. Neither was a lie and neither had an exotic cause. **Treat claims about the environment as hypotheses with a high prior, not as observations.** Claims about intent, priorities and what someone wants are different — those they *are* in a position to know, and they are not what this rule is about.
+
+  Verification costs one command and it never costs a key.
 - Never add a dependency without saying why in your summary. Prefer zero-dependency implementations for anything in `packages/screenplay-parser/src/`.
 - TypeScript strict mode, no `any`, no non-null assertions (`!`). If types get awkward, that's usually the design telling you something.
 - Every function that implements a screenplay-format rule gets a comment citing the rule (e.g. `// Scene numbers may be suffixed A-Z on inserted scenes: 47, 47A, 47B`).
 - When you finish a task, run the verification command in the prompt and paste real output. Do not claim something passes without running it.
-- **NEVER PUSH unless I explicitly say to.** Commit freely — as often as the work warrants. Pushing is mine. `git push` is not a step you take on your own initiative, ever, including when everything is green and the work is obviously finished.
-- **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install.
+- If you're unsure about a screenplay formatting convention, say so and ask. Don't guess at industry conventions — wrong guesses here are expensive and invisible.
+- **Never render an invented number, and never render a placeholder that looks like data.** A count is a claim. The prototype's `Projects 12` and its stock-photo scene cards are the failure mode; `apps/web/README.md` has the full list.
 
-  **How these two resolve, because they otherwise read as a contradiction:** the completion bar spans my approval rather than competing with it.
+### [OWNER] — rules about Ritik specifically
+
+- **NEVER PUSH unless Ritik explicitly says to.** Commit freely — as often as the work warrants. Pushing is his. `git push` is not a step taken on your own initiative, ever, including when everything is green and the work is obviously finished.
+
+  **How this and the CI rule resolve, because they otherwise read as a contradiction:** the completion bar spans his approval rather than competing with it.
 
   1. Do the work. Commit it. Verify locally and report — say plainly that it is committed, not pushed, and that CI has therefore not run.
-  2. **Stop.** Waiting on me is the correct end state for that turn, not an unfinished one. Do not push to satisfy the CI rule; the CI rule does not authorise a push.
-  3. When I say push: push, wait for the run, read the result, paste it. Until that is green the task is still in progress — the bar is unchanged, it just starts after my go-ahead.
+  2. **Stop.** Waiting is the correct end state for that turn, not an unfinished one. Do not push to satisfy the CI rule; the CI rule does not authorise a push.
+  3. When he says push: push, wait for the run, read the result, paste it. Until that is green the task is still in progress — the bar is unchanged, it just starts after the go-ahead.
 
-  If CI cannot be read at all (no `gh` auth, a private repo, an API that 404s), say so explicitly and name what would unblock it. Never infer a result, and never describe unverified work as done.
-- **A test that stands down when a dependency is missing is worse than no test.** It reports success while verifying nothing, and the report is what people act on. No `skip`, `skipIf`, or `runIf` on a missing key, service, or file — fail loudly with a message naming what is needed and how to start it. Where a conditional legitimately reduces what a run checked, PRINT that it did, with the count.
-- If you're unsure about a screenplay formatting convention, say so and ask. Don't guess at industry conventions — wrong guesses here are expensive and invisible.
-- **When I assert something about the state of your environment — a file edited, a key present, a service running, a commit pushed — VERIFY IT before relying on it.** Check by name, not by trust, and say what you found.
+  **If you are not Ritik:** push your own branch freely — that is what branches are for, and it is what makes CI run at all. What you never do on your own initiative is push to `main`, and branch protection should make that impossible anyway. Never force-push a branch someone else has reviewed.
+- Commits in this repo are authored solely by `SE7EN2028` on Ritik's machine. **Do not append `Co-Authored-By: Claude`** to any commit here.
+- Ritik's local Postgres lives on **5433**, so he runs `POSTGRES_PORT=5433 pnpm dev`. That is his machine, not a project requirement. Do not put it in a script or a README as though it were.
 
-  I am not in a position to observe that disk. When I state its contents as fact I am reporting an intention, and an intention that did not land looks identical to one that did, from where I'm sitting. It has already happened twice in one session: I said a key was added when the `.env` was untouched, and I said a push had landed when `origin/main` was four commits behind.
+---
 
-  Neither was a lie and neither had an exotic cause — no second machine, no stale cache. I asserted a state I had no way to observe. **Treat my claims about the environment as hypotheses with a high prior, not as observations.** Claims about intent, priorities and what I want are different; those I *am* in a position to know, and they are not what this rule is about.
+## Branches and pull requests
 
-  The failure mode this prevents is the expensive one: proceeding on an assumption that quietly does not hold, and reporting success for work that never happened. Verification costs one command and it never costs a key — check for the variable by NAME, never print, echo, cat or log a value.
+**Nobody commits to `main` directly any more, including Ritik.** Every piece of work gets a branch off `main` named `<area>/<short-description>` — `web/characters-page`, `parser/super-demotion`, `docs/second-dev-onboarding` — pushed to the fork and opened as a pull request into `main`. CI must be green on the PR head before merge, and a PR that touches a shared surface (`apps/web/lib/tokens.ts`, `apps/web/globals.css`, `apps/web/components/`, anything under `packages/`) needs Ritik's review specifically; a PR confined to one unbuilt page does not, though it still needs green CI. Squash-merge, keep the branch name in the commit subject's scope, and delete the branch after merge. This convention exists because straight-to-`main` worked for one person and silently stops working for two: the first time two people push unrelated work to the same branch, the loser of the race discovers it as a conflict in something they never touched.
+
+### Branch protection
+
+**`docs/repo-setup.md` is the single source for this** — the ruleset to click, both CI job names to select, why an unselected check is only advisory, and squash-only merges. It lives there rather than here because a collaborator needs to be able to grep for it without reading an agent instruction file, and two copies of a settings table drift.
+
+Claude does not change GitHub settings; a person clicks them.
+
+---
 
 ## Repo layout
 
 ```
 apps/
-  api/                    Fastify API (not started)
-  web/                    Next.js frontend (not started)
+  api/                    Fastify API — RUNNING. Routes in src/routes/, RLS via org-context.ts
+  web/                    Next.js frontend — ONE PAGE BUILT (/scene). Read apps/web/README.md first.
 packages/
-  screenplay-parser/      ← all current work happens here
-  db/                     Drizzle schema (not started)
+  screenplay-parser/      The deterministic parser. The product.
+  llm/                    Mood + costume-brief extraction. Providers: anthropic, openai, fake.
+  db/                     Drizzle schema + SQL migrations. RLS is on and NOBYPASSRLS.
+design/                   The approved HTML prototype, committed unchanged. See design/README.md.
 docs/
   architecture.md         Full system design + build plan
+  parser-design.md        Methods, scars, and what is parked and why. §3 §4 §7 §9 §11 are load-bearing.
+  repo-setup.md           Branches, PRs, and the branch-protection settings. Read before your first PR.
+scripts/
+  dev.mts                 `pnpm dev` — cold machine to scene cards, one command
+  seed.mts, moods.mts, label-moods.mts
 ```
 
 ## Working style
@@ -63,7 +435,9 @@ docs/
 - Small, reviewable changes. One prompt = one coherent unit of work.
 - Tests before implementation where the prompt says so — the corpus harness exists specifically so we can't fool ourselves.
 - Explain trade-offs briefly in your summary; don't write essays in code comments.
-- If a task turns out to be bigger than the prompt implies, stop and tell me rather than half-doing it.
+- If a task turns out to be bigger than the prompt implies, stop and say so rather than half-doing it.
+- Before changing a tuning constant, compute the physical quantity it implies and check it is possible. Three real bugs here were found that way and none of them looked like the thing they were. `docs/parser-design.md` §9.
+- **Never change a global tuning constant to accommodate a fixture. Fix the fixture.**
 
 ## Domain glossary
 
@@ -73,8 +447,11 @@ docs/
 | **Secondary slugline** | `LATER`, `BACK TO SCENE`, `INTERCUT` — looks like a heading, **does not** start a new scene |
 | **Character cue** | All-caps name above dialogue, at ~3.7" margin |
 | **Extension** | `(V.O.)`, `(O.S.)`, `(CONT'D)` after a cue. `(V.O.)` = not physically present |
+| **Super** | On-screen text nobody speaks — a superimposed date, a name plate, a sign. Looks exactly like a character cue and is not one. |
 | **Eighths** | Industry unit of scene length. A page = 8/8. Scene length reported as e.g. `3 2/8` |
 | **Scene number** | Locked at shooting schedule. Inserted scenes get letters: 47, 47A, 47B. **Never auto-renumber.** |
 | **Dual dialogue** | Two characters speaking simultaneously, printed side by side in two columns |
 | **Shooting script** | Has locked scene numbers in both margins, revision marks, colored pages |
 | **Spec script** | No scene numbers. Most of what we'll get early on. |
+| **Scene key** | A scene's identity across the whole product: `p:<fingerprint>` parsed, `m:<hash>` merged, `a:<seq>` added. All three DERIVED, all three survive a re-parse. **Never mint one.** Tags, analyses, costume spans and the log all key on these — a page that invents its own makes them attach to the wrong scenes, silently. See `apps/web/README.md`. |
+| **Declined mood** | The model looked and said none of the seven apply. Stored as `mood_declined`, deliberately distinct from "not analysed". ~25% of real scenes. |

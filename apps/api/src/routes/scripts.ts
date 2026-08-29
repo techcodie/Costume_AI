@@ -15,43 +15,50 @@ import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import { isParseError, mapParseError } from '../parse-errors.js';
 import { insertScenes, parseAndPersist } from '../persist.js';
+import { historyFor } from '../history/history.js';
+import { spendFor } from '../spend/usage.js';
+import { previewReparse } from '../reparse-preview.js';
+import {
+  assertUnderImageCeiling, COSTUME_IMAGE_CEILING_USD, ImageSpendCeiling, IMAGE_MODEL,
+  imageStorageKey, promptFor, SCRIPT_IMAGE_CEILING_USD,
+} from '../images/garment-image.js';
+import { editGarmentImage, generateGarmentImage } from '../images/provider.js';
+import { swatchPng } from '../images/swatch.js';
+import { pathForGarment, pathForPlate, withoutColour } from '../images/render-path.js';
+import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
+import { deleteState, StateNameRejected, statesFor, writeState } from '../images/states-store.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
-import { StorageObjectMissingError, type Storage } from '../storage.js';
+import type { Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
-
-/**
- * Everything the scene card renders, in one query.
- *
- * The cast comes back as an aggregated JSON array rather than a second round
- * trip per scene: a 134-scene feature would otherwise be 135 queries, and the
- * costume-relevant fact — who is PHYSICALLY PRESENT versus heard only — is on
- * the join row, so it has to come from here.
- *
- * `mood_tag` and `mood_label` are joined from the CURRENT analysis and will be
- * null for every scene today: nothing has analysed anything. The columns are
- * selected anyway so the shape does not change on the day they light up.
- */
-function sceneColumns(tx: OrgTx) {
-  return tx`
-  s.id, s.script_id, s.scene_index, s.display_number, s.slug, s.int_ext, s.location,
-  s.time_of_day, s.time_of_day_raw, s.time_of_day_inherited,
-  s.page_start, s.page_end, s.printed_page_start, s.printed_page_end,
-  s.eighths, s.eighths_source, s.omitted, s.scene_kind, s.intercut_with,
-  s.revision_marked, s.boundary_rule_id, s.location_parts,
-  -- The scene TEXT and the parser's classification of it. The detail panel is
-  -- where a costume director actually reads the scene, and until it existed
-  -- there was nowhere to do that at all.
-  s.body, s.body_elements,
-  (select coalesce(json_agg(json_build_object(
-       'cue', sc.cue, 'speaking', sc.speaking,
-       'physicallyPresent', sc.physically_present, 'extensions', sc.extensions
-     ) order by sc.first_line_index nulls last, sc.cue), '[]'::json)
-   from scene_characters sc where sc.scene_id = s.id) as characters,
-  (select a.mood_tag from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as mood_tag,
-  (select a.mood_label from scene_analyses a
-   where a.scene_id = s.id and a.is_current limit 1) as mood_label`;
-}
+import {
+  AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, ScriptCostCeiling,
+  targetsFrom, type AnalysisScope,
+} from '../analyse.js';
+import { applyOperations } from '../breakdown/apply.js';
+import { appendOperation, readLog } from '../breakdown/store.js';
+import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
+import { rosterFrom } from '../cast/roster.js';
+import { premisesByCostume } from '../budget/premises.js';
+import { specifiedAttributes } from '../images/attributes.js';
+import { numberedGarmentList, wholeCostumePromptFor } from '../images/costume-image.js';
+import { proposeChoices } from '../images/choose.js';
+import { choicesFor, storeEdited, storeProposed } from '../images/choices-store.js';
+import { ATTRIBUTE_KINDS, type SpecifiedAttribute } from '../images/attributes.js';
+import { seedVocabulary, vocabularyFor } from '../images/vocabulary.js';
+import {
+  conflictsWithPalette, defaultPaletteFrom, paletteFor, PaletteRejected, writePalette,
+} from '../images/palette.js';
+import {
+  estimateImageUsd, estimateProposalUsd, IMAGE_PRICE, PROPOSAL_COST_FIT, quoteFor, TOKEN_MODEL,
+} from '../images/estimate.js';
+import { budgetFor } from '../budget/service.js';
+import { summaryFor } from '../summary/service.js';
+import { propagationCandidates, tagsByScene } from '../breakdown/tags.js';
+import { LookCostCeiling, projectLooks, runLooks } from '../budget/looks.js';
+import type { Operation, OperationBody, SceneRef } from '../breakdown/types.js';
+import {
+  aggregationKey, atomicEntry, defaultProviderName, getProvider, ProviderUnavailableError,
+} from '@costume/llm';
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -145,7 +152,9 @@ export function registerScripts(
    * Idempotency-Key required. Two clicks 40ms apart on hotel wifi must not
    * produce two breakdowns and two bills.
    */
-  app.post('/v1/projects/:id/scripts', orgRoute(async ({ tx, membership, request, reply }) => {
+  app.post('/v1/projects/:id/scripts', orgRoute(async ({
+    tx, membership, request, reply, bytes, bytesUnreadable,
+  }) => {
     const projectId = (request.params as { id: string }).id;
     if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
 
@@ -210,20 +219,26 @@ export function registerScripts(
       return reply.code(200).send(payload);
     }
 
-    let bytes: Uint8Array;
-    try {
-      bytes = await storage.get(body.storageKey);
-    } catch (error) {
-      if (error instanceof StorageObjectMissingError) {
-        return reply.code(409).send({
-          error: 'the uploaded object is not readable',
-          detail:
-            'The upload may not have completed, or the presigned URL expired before it ' +
-            'finished. Request a new upload URL and send the file again.',
-        });
-      }
-      throw error;
+    /*
+     * FETCHED BEFORE THIS TRANSACTION OPENED. See OrgRouteOptions in app.ts.
+     *
+     * Reported HERE, at exactly the point the old `storage.get` sat, so every
+     * check above still answers first. The preload deliberately does not send
+     * this itself — doing so turned a missing Idempotency-Key from 400 into
+     * 409.
+     */
+    if (bytesUnreadable === true) {
+      return reply.code(409).send({
+        error: 'the uploaded object is not readable',
+        detail:
+          'The upload may not have completed, or the presigned URL expired before it ' +
+          'finished. Request a new upload URL and send the file again.',
+      });
     }
+    // Undefined after all of the above means the preload found no key, which
+    // the validation has already excluded. Loud rather than a quiet re-fetch:
+    // re-fetching would put the S3 call back inside the transaction silently.
+    if (bytes === undefined) throw new Error('bytes were not preloaded for a validated upload');
 
     // The client TELLS us a hash; storage does not. Verifying here is what
     // makes de-duplication by sha256 safe — otherwise a client could claim any
@@ -247,6 +262,7 @@ export function registerScripts(
         mime: body.mime ?? null,
         bytes,
         password: body.password,
+        createdBy: membership.userId,
       });
 
       const payload = {
@@ -270,6 +286,19 @@ export function registerScripts(
       }
       throw error;
     }
+  }, {
+    /*
+     * THE FILE IS FETCHED BEFORE THE TRANSACTION OPENS. The key is in the
+     * request body, so this costs no query — the short transaction runs and
+     * commits without touching a table.
+     */
+    preloadBytes: {
+      key: async ({ request }) => {
+        const body = (request.body ?? {}) as CreateScriptBody;
+        return typeof body.storageKey === 'string' && body.storageKey !== ''
+          ? body.storageKey : null;
+      },
+    },
   }));
 
   /**
@@ -280,7 +309,9 @@ export function registerScripts(
    * a second script row — and what changes is that the same script can be parsed
    * again, which is what makes a parser fix reach a breakdown that predates it.
    */
-  app.patch('/v1/scripts/:id/reparse', orgRoute(async ({ tx, membership, request, reply }) => {
+  app.patch('/v1/scripts/:id/reparse', orgRoute(async ({
+    tx, membership, request, reply, bytes, bytesUnreadable,
+  }) => {
     const scriptId = (request.params as { id: string }).id;
     if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
 
@@ -297,18 +328,18 @@ export function registerScripts(
       });
     }
 
-    let bytes: Uint8Array;
-    try {
-      bytes = await storage.get(script.storage_key);
-    } catch (error) {
-      if (error instanceof StorageObjectMissingError) {
-        return reply.code(409).send({
-          error: 'the stored file is not readable',
-          detail: 'The object is missing from storage. Upload the script again.',
-        });
-      }
-      throw error;
+    /*
+     * FETCHED BEFORE THIS TRANSACTION OPENED, from a key read in a short one
+     * of its own. Every check above still runs here, inside the transaction
+     * that will do the replacing — the preload decided only WHICH object.
+     */
+    if (bytesUnreadable === true) {
+      return reply.code(409).send({
+        error: 'the stored file is not readable',
+        detail: 'The object is missing from storage. Upload the script again.',
+      });
     }
+    if (bytes === undefined) throw new Error('bytes were not preloaded for a re-parse');
 
     const body = (request.body ?? {}) as { password?: string };
     try {
@@ -319,15 +350,131 @@ export function registerScripts(
         storageKey: script.storage_key,
         bytes,
         password: body.password,
+        createdBy: membership.userId,
         insertScenes,
       });
-      return reply.code(200).send(outcome);
+      /*
+       * WHAT WAS CHECKED, AND WHAT WAS NOT.
+       *
+       * This route returned `conflicts: []` and nothing else, and that zero was
+       * read as covering the whole operation. It never was: it reports
+       * OPERATIONS that failed to reapply. A re-parse that reported no
+       * conflicts also deleted ~500 scene analyses — 196 scenes of paid model
+       * output — and no field on the response was wrong, because no field was
+       * about that.
+       *
+       * A success signal scoped to one subsystem will be read as covering
+       * everything unless it says what it covers. So the response now names
+       * both, and where it cannot report on something it says so rather than
+       * printing a zero next to silence.
+       */
+      const [after] = await tx<{
+      analyses: string; tagged: string;
+      orphaned_garment_images: string; orphaned_costume_plates: string;
+      orphaned_images_usd: string; orphaned_choices: string;
+    }[]>`
+        select
+          (select count(*)::text from scene_analyses
+            where script_id = ${scriptId}::uuid and is_current) as analyses,
+          (select count(*)::text from breakdown_operations
+            where script_id = ${scriptId}::uuid and kind = 'tag') as tagged,
+          /*
+           * ── WHAT THIS RE-PARSE ORPHANED, COUNTED ──
+           *
+           * Two garment images were found orphaned from their costumes and
+           * there was no before-figure to say whether this re-parse had done
+           * it. The honest report was "I cannot prove it", which is correct
+           * and is not a place to stay: a number nobody records is a number
+           * nobody can baseline next time.
+           *
+           * Counted per SCOPE, because a plate and a garment shot are
+           * different money — a plate is the expensive one — and a single
+           * total would hide which.
+           */
+          (select count(*)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid and ci.scope = 'garment'
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_garment_images,
+          (select count(*)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid and ci.scope = 'costume'
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_costume_plates,
+          (select coalesce(sum(ci.cost_usd), 0)::text from costume_images ci
+            where ci.script_id = ${scriptId}::uuid
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_images_usd,
+          (select count(*)::text from garment_choices gc
+            where gc.script_id = ${scriptId}::uuid
+              and not exists (select 1 from costume_looks cl
+                where cl.is_current and cl.costume_key = gc.costume_key)) as orphaned_choices`;
+      return reply.code(200).send({
+        ...outcome,
+        checked: {
+          operations: 'every entry in the log was replayed; conflicts lists any that could not be',
+          analyses: `${after?.analyses ?? '0'} current after the re-parse`,
+          /*
+           * A CHECKED NUMBER, NOT A NOTE. Reported whether or not it is zero,
+           * so the next re-parse has a before-figure to compare against — the
+           * thing that was missing when two orphaned images turned up with no
+           * way to say who had orphaned them.
+           */
+          orphanedImages:
+            `${after?.orphaned_garment_images ?? '0'} garment, `
+            + `${after?.orphaned_costume_plates ?? '0'} plate, `
+            + `$${Number(after?.orphaned_images_usd ?? 0).toFixed(4)} spent on them`,
+          orphanedChoices: `${after?.orphaned_choices ?? '0'} design decisions with no current costume`,
+        },
+        notChecked: [
+          /*
+           * THIS LINE USED TO SAY costume looks were "keyed on the script, not
+           * on scene rows, so a re-parse does not touch them". That was FALSE,
+           * and it was false in the most expensive way: an asserted safety
+           * property, printed in the API's own response, over a mechanism that
+           * did not have it.
+           *
+           * A look keys on `costume_key`, which was a hash of scene ROW UUIDS.
+           * One re-parse replaced the rows and orphaned every look on both
+           * scripts — 110 and 70 current looks, intersection zero.
+           *
+           * Same failure as 0021, one level of indirection down, and for the
+           * same reason: a comment claiming the key was derived is why nobody
+           * checked whether it was. The key is now hashed over the derived
+           * breakdown keys, so this line reports what it can still miss rather
+           * than promising what it cannot.
+           */
+          'whether a look still DESCRIBES its costume — a costume whose extent is unchanged '
+          + 'keeps its key and its look, and nothing here compares the garments to the scenes',
+          'whether an analysis still DESCRIBES its scene — a scene whose body changed keeps its '
+          + 'analysis and nothing here compares the two',
+        ],
+      });
     } catch (error) {
       // Thrown, not returned: the transaction must roll back so a failed
       // re-parse leaves the EXISTING breakdown intact rather than deleting it.
       if (isParseError(error)) throw new ParseFailure(error);
       throw error;
     }
+  }, {
+    /*
+     * The key lives in the DATABASE here, so this preload does query — in a
+     * short transaction that commits before the S3 request begins. That is the
+     * trade: two brief transactions instead of one long one holding a
+     * connection across a network call.
+     *
+     * Nothing is trusted across the gap. The handler re-reads this same row
+     * inside its own transaction and re-checks that it exists and has a stored
+     * file; a script deleted in between gets the handler's 404 and these bytes
+     * are discarded.
+     */
+    preloadBytes: {
+      key: async ({ tx, request }) => {
+        const scriptId = (request.params as { id: string }).id;
+        if (!UUID.test(scriptId)) return null;
+        const rows = await tx<{ storage_key: string | null }[]>`
+          select storage_key from scripts where id = ${scriptId}::uuid`;
+        return rows[0]?.storage_key ?? null;
+      },
+    },
   }));
 
   /** GET /v1/scripts/:id — status, counts, parse_profile, warnings. */
@@ -402,6 +549,1247 @@ export function registerScripts(
   }));
 
   /**
+   * GET /v1/scripts/:id/reparse/preview — what a re-parse WOULD do.
+   *
+   * The most destructive action in the product was the only one with no
+   * preview. Shares `matchScenes` with the real thing, so the two cannot
+   * disagree, and writes nothing.
+   *
+   * Same `preloadBytes` as the re-parse itself: the stored file is fetched
+   * before the transaction opens, because parsing needs the bytes and an S3
+   * read must not hold a pooled connection.
+   */
+  app.get('/v1/scripts/:id/reparse/preview', orgRoute(async ({
+    tx, request, reply, bytes, bytesUnreadable,
+  }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ storage_key: string | null }[]>`
+      select storage_key from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+    if (script.storage_key === null || script.storage_key === '') {
+      return reply.code(409).send({
+        error: 'this script has no stored file',
+        detail: 'It was created before the file was retained, so there is nothing to re-read.',
+      });
+    }
+    if (bytesUnreadable === true) {
+      return reply.code(409).send({
+        error: 'the stored file is not readable',
+        detail: 'The object is missing from storage. Upload the script again.',
+      });
+    }
+    if (bytes === undefined) throw new Error('bytes were not preloaded for a re-parse preview');
+
+    try {
+      const preview = await previewReparse(tx, { scriptId, bytes });
+      if (preview === null) return reply.code(404).send({ error: 'script not found' });
+      return preview;
+    } catch (error) {
+      // A file that no longer parses is exactly what a preview should surface,
+      // and it is the strongest possible reason not to press the button.
+      if (isParseError(error)) throw new ParseFailure(error);
+      throw error;
+    }
+  }, {
+    preloadBytes: {
+      key: async ({ tx, request }) => {
+        const scriptId = (request.params as { id: string }).id;
+        if (!UUID.test(scriptId)) return null;
+        const rows = await tx<{ storage_key: string | null }[]>`
+          select storage_key from scripts where id = ${scriptId}::uuid`;
+        return rows[0]?.storage_key ?? null;
+      },
+    },
+  }));
+
+  /**
+   * POST /v1/scripts/:id/images — ONE GARMENT, ONE IMAGE.
+   *
+   * Per garment, never per costume: a costume holds 13.1 garments on average
+   * and a single "make the costume" button would spend ~$0.70 a press.
+   *
+   * The prompt is built from `item` ALONE — not the brief, not `worn`. The
+   * spike measured what positional context does to a render: asked for a badge
+   * described by where it sits, the model drew the shirt.
+   */
+  /**
+   * GET /v1/scripts/:id/images/prompt — WHAT WE WOULD ASK FOR.
+   *
+   * Its own endpoint rather than a field on the budget response, and the
+   * reason is size: the costume page already ships 151KB, and attaching a
+   * prompt to every garment would add roughly 283KB for 644 garments — text
+   * nobody reads unless they open an editor. Fetched when that editor opens.
+   *
+   * It is the SERVER'S template, so the box a user edits starts from exactly
+   * what would otherwise be sent. Rebuilding the template in the browser would
+   * be a second copy of the one thing this feature must not have two of.
+   *
+   * Costs nothing and generates nothing.
+   */
+  app.get('/v1/scripts/:id/images/prompt', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const query = request.query as { costumeKey?: string; item?: string };
+    if (typeof query.item !== 'string' || query.item.trim() === '') {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+    if (typeof query.costumeKey !== 'string' || query.costumeKey.trim() === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+
+    /*
+     * SAME GATE AS GENERATION. Not because this spends — it does not — but
+     * because a prompt for a garment nobody extracted is a prompt for a
+     * garment that does not exist, and handing one out invites a POST that
+     * would be refused a moment later.
+     */
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${query.costumeKey}
+      order by created_at desc limit 1`;
+    /*
+     * MATCHED ON A UNIT, not the raw entry. The grid asks about `purse`,
+     * which is what its cell shows; the stored entry reads `purse or clutch`.
+     * Comparing against the raw string would 400 a garment that is on screen.
+     */
+    const promptGarments = garmentsOf(look?.items);
+    if (look === undefined || findGarment(promptGarments, query.item) === null) {
+      return reply.code(400).send({ error: 'no such garment in this costume' });
+    }
+
+    return { item: query.item, prompt: promptFor(query.item), maxLength: 4000 };
+  }));
+
+  app.post('/v1/scripts/:id/images', orgRoute(async ({
+    tx, membership, request, reply, recordUsage,
+  }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; prompt?: unknown; scope?: unknown;
+    };
+    if (typeof body.costumeKey !== 'string' || body.costumeKey.trim() === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+    /*
+     * SCOPE decides what `item` means, and the two are validated together
+     * because the database enforces the same equivalence. Rejecting here as
+     * well means a caller gets a sentence rather than a constraint name.
+     */
+    const scope = body.scope === undefined ? 'garment' : body.scope;
+    if (scope !== 'garment' && scope !== 'costume') {
+      return reply.code(400).send({ error: 'scope must be garment or costume' });
+    }
+    if (scope === 'garment' && (typeof body.item !== 'string' || body.item.trim() === '')) {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+    if (scope === 'costume' && body.item !== undefined) {
+      return reply.code(400).send({
+        error: 'a costume-scope image names no item',
+        detail: 'It is of the whole costume. Send scope garment to render one garment.',
+      });
+    }
+
+    /*
+     * AN EDITED PROMPT — free text on its way to a paid endpoint.
+     *
+     * Validated here and constrained again by the database, because a limit
+     * enforced only in a route is a limit the next caller does not have. 4000
+     * characters: roughly three times the longest text we generate, enough for
+     * a costume director to add real direction, and about 1000 input tokens —
+     * half a cent — so what an edit can add to one request is bounded.
+     *
+     * It changes NOTHING about the money path below. The ceiling check runs
+     * before this is read and does not consult it; an edited prompt is billed,
+     * counted and refused exactly like a generated one. There is deliberately
+     * no branch that skips a check for a user-supplied prompt, because that is
+     * the branch somebody would find.
+     */
+    const PROMPT_MAX = 4000;
+    const edited = typeof body.prompt === 'string' ? body.prompt.trim() : null;
+    if (edited !== null && edited === '') {
+      return reply.code(400).send({
+        error: 'prompt is empty',
+        detail: 'Send no prompt to use the generated one. An empty string is not an edit.',
+      });
+    }
+    if (edited !== null && edited.length > PROMPT_MAX) {
+      return reply.code(400).send({
+        error: 'prompt too long',
+        detail: `A prompt may be at most ${PROMPT_MAX} characters; this one is `
+          + `${edited.length}. The generated prompt is about 440.`,
+      });
+    }
+
+    /*
+     * THE GARMENT MUST EXIST IN THE STORED LOOK.
+     *
+     * Free text would let a client spend $0.05 rendering a garment nobody
+     * extracted — the model-invents-an-entity failure arriving through a
+     * different door, this time with a card attached.
+     */
+    const [look] = await tx<{ items: { item: string; layer?: string; note?: string | null }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey}
+        and is_current
+      order by created_at desc limit 1`;
+    if (look === undefined) {
+      return reply.code(400).send({
+        error: 'no look for this costume',
+        detail: 'Images are generated only from an extraction that exists.',
+      });
+    }
+    /*
+     * ── THE PATH THAT SPENDS, ON UNITS ──
+     *
+     * `garments[].label` is the designer's phrasing and 12.7% of entries are
+     * not one garment. Prompting with the raw string ordered "a single purse
+     * or clutch" — one image of two bags — while the grid counted one. The
+     * prompt now takes `promptSubject`, which is the unit.
+     */
+    const garments = garmentsOf(look.items);
+    if (scope === 'garment' && findGarment(garments, typeof body.item === 'string' ? body.item : '') === null) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'Images are generated only for garments the extraction returned.',
+      });
+    }
+    /*
+     * A COSTUME WITH NO GARMENTS HAS NO WHOLE TO RENDER. Refused rather than
+     * sent as an empty list, which would produce a plate of nothing and charge
+     * for it.
+     */
+    if (scope === 'costume' && garments.length === 0) {
+      return reply.code(400).send({
+        error: 'this costume has no garments',
+        detail: 'Run the look extraction first; there is nothing to render.',
+      });
+    }
+
+    /*
+     * THE CEILINGS, CHECKED BEFORE SPENDING. §3 — a guard whose only caller is
+     * a test harness is a guard that does not exist, and this project has
+     * already shipped one of those on money.
+     */
+    const [spend] = await tx<{
+      costume_usd: string | null; costume_n: string;
+      script_usd: string | null; script_n: string;
+    }[]>`
+      select
+        (select sum(cost_usd) from costume_images
+          where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey})::text
+          as costume_usd,
+        (select count(*) from costume_images
+          where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey})::text
+          as costume_n,
+        (select sum(cost_usd) from costume_images
+          where script_id = ${scriptId}::uuid)::text as script_usd,
+        (select count(*) from costume_images
+          where script_id = ${scriptId}::uuid)::text as script_n`;
+    try {
+      assertUnderImageCeiling({
+        costumeSpentUsd: Number(spend?.costume_usd ?? 0),
+        scriptSpentUsd: Number(spend?.script_usd ?? 0),
+        costumeGenerated: Number(spend?.costume_n ?? 0),
+        scriptGenerated: Number(spend?.script_n ?? 0),
+      });
+    } catch (error) {
+      if (!(error instanceof ImageSpendCeiling)) throw error;
+      // 409 WITH THE FIGURES. "It failed" would send somebody to the logs for
+      // numbers the response already has.
+      return reply.code(409).send({
+        error: 'image_ceiling_reached',
+        scope: error.scope,
+        message: error.message,
+        spentUsd: error.spentUsd,
+        ceilingUsd: error.ceilingUsd,
+        generated: error.generated,
+      });
+    }
+
+    /*
+     * WHAT WAS SENT IS WHAT IS STORED.
+     *
+     * The same string goes to the provider and into `costume_images.prompt`,
+     * so the stored prompt stays true to the image it produced. An image
+     * cannot decline to assert; the only checkable claim about what the
+     * renderer chose is the text it was actually given, and storing the
+     * GENERATED text beside an image made from an EDITED one would make that
+     * claim false in the one place it is recorded.
+     */
+    /*
+     * THE LIST TRAVELS WITH THE IMAGE, AND THE COUNT COMES OFF THE LIST.
+     *
+     * Recorded at generation time from the SAME ordered list the prompt was
+     * built from, so the numbers a screen shows and the numbers the plate was
+     * asked for cannot come apart. A list derived later from a look that has
+     * since been re-extracted would name garments this plate never contained —
+     * and re-extraction can change the ORDER on its own, by moving a garment's
+     * layer, without changing membership at all.
+     *
+     * `garmentCount` is `named.length` rather than `garments.length` so the two
+     * stored columns come from one expression. They are equal by construction
+     * here and by CHECK constraint in the table; the constraint is what holds
+     * when a second writer appears.
+     */
+    const named = scope === 'costume'
+      // The LABEL here: this list is read by a person checking a plate, and
+      // the designer's own phrasing is what they will recognise.
+      ? numberedGarmentList(garments.map((g) => ({ item: g.label, layer: g.layer })))
+      : null;
+    const garmentCount = named === null ? null : named.length;
+
+    /*
+     * ── ONE BUTTON: GENERATING PROPOSES FIRST ──
+     *
+     * A garment the script says nothing about still has to be drawn in SOME
+     * colour, and today the renderer picks it — silently, differently in each
+     * scope, with no record that a choice was made. So the choice is made here
+     * and written down before the image is asked for.
+     *
+     * FOLDED INTO GENERATE RATHER THAN ITS OWN ACTION, and not fired on opening
+     * a workspace. A proposal on page load spends money on NAVIGATION, and
+     * nothing else in this product does: images are a button, the analyse gate
+     * is a button, the look run is a button with a projection in front of it.
+     * Twenty clicks looking for the right costume would buy twenty proposals.
+     *
+     * It runs BEFORE the image, so §2.1 holds: the choice exists as text, in
+     * the record, before any picture exists to read it off.
+     *
+     * The garments needing one are those with NO row at all. A row with
+     * `chosen: []` is a designer having removed everything, and re-proposing
+     * over that would be the same discarding this path exists to avoid.
+     */
+    const existingChoices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    const wantChoice = garments
+      .filter((g) => scope === 'costume'
+        || g.label === body.item || g.units.includes(typeof body.item === 'string' ? body.item : ''))
+      /*
+       * KEYED ON THE ENTRY, asked about the UNIT.
+       *
+       * A choice belongs to the entry — one row per garment record, which is
+       * what `garment_choices` is keyed on — but the question put to the
+       * proposer names the thing that will be drawn. Asking about "purse or
+       * clutch" invites an answer about two bags.
+       */
+      .map((g) => ({
+        key: aggregationKey(g.label), item: promptSubject(g), note: g.note ?? null,
+      }))
+      .filter((g) => !existingChoices.has(g.key));
+
+    let proposal: Awaited<ReturnType<typeof proposeChoices>> | null = null;
+    if (wantChoice.length > 0) {
+      // No-op once seeded. Here rather than at org creation so an org made
+      // before this existed gets a vocabulary the first time it needs one.
+      await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+      proposal = await proposeChoices(tx, {
+        orgId: membership.orgId,
+        // The project, so the proposer can narrow its colour enum to the
+        // palette when one exists. Undefined would silently mean "no palette".
+        projectId: script.project_id,
+        model: getProvider(defaultProviderName()).modelFor({ promptVersion: PROMPT_VERSION }),
+        garments: wantChoice,
+      });
+      /*
+       * A FAILED PROPOSAL DOES NOT STOP THE IMAGE. The garment simply has no
+       * chosen attributes, which is exactly the state it was in a moment ago —
+       * the image path has always worked without them. Failing the request
+       * instead would take a working feature away over an optional one.
+       */
+      if (proposal.providerError === null && proposal.outcomes.length > 0) {
+        await storeProposed(tx, {
+          orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+          outcomes: proposal.outcomes,
+        });
+      }
+      if (proposal.costUsd !== null && proposal.costUsd > 0) {
+        await recordUsage({
+          kind: 'attribute_choice',
+          inputTokens: proposal.inputTokens,
+          outputTokens: proposal.outputTokens,
+          costUsd: proposal.costUsd,
+        });
+      }
+    }
+
+    /*
+     * Re-read, so the prompt carries what was just written AND anything a
+     * designer edited earlier. Rebuilding from `proposal` alone would miss the
+     * edited rows, which are the ones that must never be overridden.
+     */
+    const choices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    const chosenFor = (item: string): SpecifiedAttribute[] =>
+      choices.get(aggregationKey(item))?.chosen ?? [];
+
+    /*
+     * ── SWATCH OR WORD, DECIDED ONCE ──
+     *
+     * The palette is read for the whole costume rather than per garment, and
+     * the decision comes from `pathForGarment` — the same function the quote
+     * uses, so what a user was told and what they are billed cannot diverge.
+     *
+     * A PLATE IS ALWAYS THE WORD PATH. One garment, one swatch: a sheet has no
+     * single colour to attach, and nothing afterwards could say which garment
+     * a swatch was meant for.
+     */
+    const palette = await paletteFor(tx, { projectId: script.project_id });
+    /*
+     * NO PALETTE IS A REAL STATE, not an error. A project that has not set one
+     * still generates images; every colour then resolves through the
+     * representative table instead of through a designer's stored hex.
+     */
+    const storedHex = (word: string): string | null =>
+      palette?.colours.find(
+        (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
+      )?.hex ?? null;
+
+    /*
+     * ── THE SUBJECT OF THE PROMPT IS THE UNIT ──
+     *
+     * `body.item` is whatever the client sent, which for a grid cell IS a
+     * unit. Resolving it through the loader means a client that sent the raw
+     * label still gets a drawable subject, and an entry with no unit — a
+     * hedge, a non-garment — is refused rather than ordered.
+     */
+    const asked = typeof body.item === 'string' ? body.item : '';
+    const chosenGarment = findGarment(garments, asked);
+    if (scope === 'garment' && chosenGarment !== null && chosenGarment.unit === null) {
+      return reply.code(400).send({
+        error: 'this entry is not one garment',
+        detail: `"${chosenGarment.label}" is ${chosenGarment.kind === 'hedge'
+          ? 'a question the breakdown was not sure about'
+          : 'not something worn'}, so there is nothing to draw. Nothing has been charged.`,
+      });
+    }
+    const item = chosenGarment === null ? asked : promptSubject(chosenGarment);
+    const decision = scope === 'costume'
+      ? pathForPlate()
+      : pathForGarment({
+        chosen: chosenFor(item),
+        // READ, NEVER WRITTEN. Nothing below turns this into a choice row.
+        specified: specifiedAttributes(item),
+        storedHex,
+      });
+
+    /*
+     * ON THE SWATCH PATH THE COLOUR COMES OUT OF THE TEXT.
+     *
+     * Not tidying: the measured prompt withheld the colour word, and that is
+     * what produced dE 7.62. Naming the colour AND attaching a swatch is an
+     * unmeasured variant, and it is the variant where the text's own prior
+     * (`emerald` read as bottle green) could pull against the reference.
+     */
+    /*
+     * ── ONLY A *CHOSEN* COLOUR COMES OUT OF THE TEXT ──
+     *
+     * On the swatch path the colour is carried by the image, so naming it
+     * again is the unmeasured variant where the text's prior could pull
+     * against the reference. That reasoning applies to a CHOSEN colour, which
+     * lives in the attribute block and can be removed.
+     *
+     * A SPECIFIED colour cannot be removed and must not be: it is part of the
+     * item's own name — `navy wool overcoat` — so taking it out would change
+     * which garment was asked for. It also does not need removing, because
+     * the swatch is drawn from the representative for that exact word. The
+     * text and the image cannot disagree when one is derived from the other.
+     */
+    const prompt = edited ?? (scope === 'costume'
+      ? wholeCostumePromptFor(garments.map((g) => ({
+        // ASKED FOR BY UNIT, chosen-for by ENTRY. The plate orders things that
+        // can be drawn; the choices belong to the record they came from.
+        item: promptSubject(g), layer: g.layer, chosen: chosenFor(g.label),
+      })))
+      : promptFor(
+        item,
+        decision.path === 'swatch' && decision.colourFrom === 'chosen'
+          ? withoutColour(chosenFor(item))
+          : chosenFor(item),
+        decision.path === 'swatch',
+      ));
+    const promptSource = edited === null ? 'generated' : 'user_edited';
+
+    /*
+     * THE SWATCH IS DRAWN HERE, FROM THE STORED WORD, AT REQUEST TIME.
+     * Never uploaded by the browser and never cached: the bytes the model sees
+     * are derived from the record on every call, so they cannot drift from it.
+     */
+    const swatch = decision.path === 'swatch' && decision.hex !== null
+      ? swatchPng(decision.hex)
+      : null;
+    const image = swatch === null
+      ? await generateGarmentImage(prompt)
+      : await editGarmentImage(prompt, {
+        bytes: swatch, filename: 'swatch.png', contentType: 'image/png',
+      });
+    if (image === null) {
+      return reply.code(502).send({
+        error: 'image_provider_failed',
+        detail: 'The provider returned no image. Nothing has been stored or charged here — '
+          + 'check the spend meter, which records what actually left.',
+      });
+    }
+
+    /*
+     * THE RECEIPT FIRST. §4 — the money left when the model answered, and a
+     * usage row inside this transaction would roll back with a failed store.
+     */
+    await recordUsage({
+      kind: 'image',
+      inputTokens: image.inputTokens,
+      outputTokens: image.outputTokens,
+      costUsd: image.costUsd,
+    });
+
+    const storageKey = imageStorageKey(membership.orgId, scriptId, prompt);
+    await storage.put(storageKey, image.bytes, 'image/png');
+
+    const [row] = await tx<{ id: string; created_at: string }[]>`
+      insert into costume_images (
+        org_id, project_id, script_id, costume_key, item, storage_key,
+        width, height, provider, model, prompt, prompt_source, scope, garment_count, garments,
+        input_tokens, output_tokens, cost_usd, created_by,
+        render_path, swatch_hex, swatch_source
+      ) values (
+        ${membership.orgId}::uuid, ${script.project_id}::uuid, ${scriptId}::uuid,
+        ${body.costumeKey}, ${scope === 'costume' ? null : (body.item as string)}, ${storageKey},
+        1024, 1024, 'openai', ${IMAGE_MODEL}, ${prompt}, ${promptSource}, ${scope},
+        ${garmentCount}, ${named === null ? null : tx.json(named)},
+        ${image.inputTokens}, ${image.outputTokens}, ${image.costUsd},
+        ${membership.userId}::uuid,
+        ${swatch === null ? 'word' : 'swatch'}, ${swatch === null ? null : decision.hex},
+        ${swatch === null ? null : decision.hexFrom}
+      ) returning id, to_json(created_at)#>>'{}' as created_at`;
+
+    return reply.code(201).send({
+      id: row?.id,
+      /*
+       * ── THE PROVENANCE TRAVELS WITH THE NEW IMAGE ──
+       *
+       * Without these the client appends a row carrying neither, and the
+       * detail then says "generated before we recorded how the colour was
+       * supplied" about an image whose render path was in fact recorded one
+       * statement ago. A false claim about our own record, on the screen whose
+       * job is provenance.
+       */
+      scope,
+      renderPath: swatch === null ? 'word' : 'swatch',
+      swatchHex: swatch === null ? null : decision.hex,
+      swatchSource: swatch === null ? null : decision.hexFrom,
+      costumeKey: body.costumeKey,
+      item: body.item,
+      /*
+       * THE PROMPT TRAVELS WITH THE IMAGE, ALWAYS.
+       *
+       * §9: an image cannot decline to assert. Everything in it beyond this
+       * text was chosen by the renderer and not by the script, and that
+       * sentence is only checkable if the request is shown beside the result.
+       */
+      prompt,
+      costUsd: image.costUsd,
+      createdAt: row?.created_at ?? null,
+    });
+  }));
+
+  /**
+   * GET /v1/scripts/:id/cast — THE ROSTER FOR THIS SCRIPT, WITH THE CUES.
+   *
+   * `character_aliases` has been written on every parse since the beginning and
+   * read by NOTHING. The comment in persist.ts says the rows exist so "a human
+   * needs to audit a merge later" — and there was no surface on which to do it.
+   *
+   * Alias resolution is one of exactly two jobs the LLM is allowed, and its
+   * evidence was invisible. This is the evidence.
+   *
+   * ── SCRIPT SCOPE MEANS SCRIPT SCOPE ──
+   *
+   * This selected `where c.project_id = ...` and returned every character in
+   * the project, under a route named for a script and a page header naming a
+   * file. The summary said 27 speaking cast; this said 55; both were honest
+   * about different questions. Two unrelated screenplays in one project made
+   * it visible — one script with three drafts would have hidden it forever,
+   * because project scope and script scope would have agreed by coincidence.
+   *
+   * The roster now comes from the BREAKDOWN, via the derivation `summarise`
+   * uses, so the two numbers cannot differ. `characters` stays project-level:
+   * a character surviving across drafts is what that table is for, and the
+   * alias rows it carries are the whole reason this endpoint exists. It is
+   * consulted for EVIDENCE and never for counts — `speaking_scene_count` is
+   * written by whichever parse ran last and held a mixture of both scripts'
+   * figures on this very project.
+   */
+  app.get('/v1/scripts/:id/cast', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const { scenes } = await loadBreakdown(tx, scriptId);
+    const roster = rosterFrom(scenes);
+
+    /*
+     * Alias evidence, keyed by normalized name. A LEFT JOIN in spirit: a cue in
+     * this draft with no `characters` row still appears on the page, carrying
+     * no aliases. Dropping it would make the roster shorter than the breakdown
+     * it describes, which is the failure this endpoint just had, inverted.
+     */
+    const evidence = await tx<{
+      id: string; normalized: string; canonical_name: string;
+      is_from_cast_input: boolean; aliases: string[] | null; sources: string[] | null;
+    }[]>`
+      select c.id, c.normalized, c.canonical_name, c.is_from_cast_input,
+             array_agg(a.alias order by a.alias) filter (where a.alias is not null) as aliases,
+             array_agg(distinct a.source) filter (where a.source is not null) as sources
+      from characters c
+      left join character_aliases a on a.character_id = c.id
+      where c.project_id = ${script.project_id}::uuid
+      group by c.id`;
+    const byNormalized = new Map(evidence.map((r) => [r.normalized.trim().toUpperCase(), r]));
+
+    /*
+     * Most-seen first, ties by first appearance, then by name. Every key is an
+     * exact integer from the parse, so the order is total and identical on
+     * every run — a sort leaving ties to the engine would reorder the page
+     * between requests for no reason anybody could point at.
+     */
+    const ordered = [...roster.values()].sort(
+      (a, b) => b.speakingScenes - a.speakingScenes
+        || b.scenes - a.scenes
+        || a.firstAt - b.firstAt
+        || a.normalized.localeCompare(b.normalized),
+    );
+
+    return {
+      scriptId,
+      cast: ordered.map((entry) => {
+        const row = byNormalized.get(entry.normalized);
+        return {
+          /** Null when this draft names somebody the project roster does not. */
+          id: row?.id ?? null,
+          name: row?.canonical_name ?? entry.normalized,
+          normalized: entry.normalized,
+          /** Counted over THIS SCRIPT'S breakdown, never read off a column. */
+          sceneCount: entry.scenes,
+          speakingSceneCount: entry.speakingScenes,
+          fromCastInput: row?.is_from_cast_input ?? false,
+          /*
+           * THE LITERAL CUES THE PARSER SAW IN THIS DRAFT. Not the model's
+           * opinion of who they are — these are what is printed above the
+           * dialogue, which is what a person needs to check a merge.
+           */
+          cues: entry.cues,
+          /*
+           * PROJECT-LEVEL alias rows, kept separate from `cues` above. One is
+           * what this draft prints; the other is what something asserted about
+           * the project. Conflating them makes a model's guess look like a
+           * parse.
+           */
+          aliases: row?.aliases ?? [],
+          sources: row?.sources ?? [],
+        };
+      }),
+      /*
+       * NOTHING HERE IS EDITABLE YET, and saying so beats a page that looks
+       * like it accepts corrections and drops them.
+       */
+      editable: false,
+    };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/moods — WHAT THE MODEL ASSIGNED AND WHAT IT DECLINED.
+   *
+   * `pnpm moods` and `pnpm label-moods` were CLI-only, so nobody but a
+   * developer could assess mood quality — and mood is model output shown to
+   * users. Declined is its own state, deliberately distinct from "not
+   * analysed", and this is the only place the three are counted together.
+   */
+  app.get('/v1/scripts/:id/moods', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; scene_count: number | null }[]>`
+      select id, scene_count from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const rows = await tx<{ mood_tag: string | null; declined: boolean; n: string }[]>`
+      select mood_tag, mood_declined as declined, count(*)::text as n
+      from scene_analyses
+      where script_id = ${scriptId}::uuid and is_current
+      group by mood_tag, mood_declined
+      order by count(*) desc`;
+
+    const analysed = rows.reduce((n, r) => n + Number(r.n), 0);
+    const declined = rows.filter((r) => r.declined).reduce((n, r) => n + Number(r.n), 0);
+    const scenes = script.scene_count ?? 0;
+
+    return {
+      scenes,
+      analysed,
+      /*
+       * THREE STATES, NEVER TWO. Declined is the model looking and saying none
+       * of the seven apply — about a quarter of real scenes — and folding it
+       * into "no mood" would read as a failure rather than an answer.
+       */
+      declined,
+      assigned: analysed - declined,
+      notAnalysed: Math.max(scenes - analysed, 0),
+      byTag: rows
+        .filter((r) => !r.declined && r.mood_tag !== null)
+        .map((r) => ({ tag: r.mood_tag ?? '', scenes: Number(r.n) })),
+    };
+  }));
+
+  /**
+   * GET /v1/images/:id — THE BYTES.
+   *
+   * Served from OUR storage, not redirected to the provider: one of the two
+   * viable providers hands back time-limited URLs, and an image somebody paid
+   * $0.05 for must not expire. RLS scopes the row, so a caller cannot read
+   * another org's image by guessing a uuid.
+   */
+  app.get('/v1/images/:id', orgRoute(async ({ tx, request, reply }) => {
+    const imageId = (request.params as { id: string }).id;
+    if (!UUID.test(imageId)) return reply.code(400).send({ error: 'image id must be a uuid' });
+    const [row] = await tx<{ storage_key: string }[]>`
+      select storage_key from costume_images where id = ${imageId}::uuid`;
+    // 404 rather than 403 — another org's image does not exist to this caller.
+    if (row === undefined) return reply.code(404).send({ error: 'image not found' });
+
+    try {
+      const bytes = await storage.get(row.storage_key);
+      return reply
+        .header('content-type', 'image/png')
+        // Immutable: a generated image never changes. A re-generation is a new
+        // row with a new id, so nothing served here can go stale.
+        .header('cache-control', 'private, max-age=31536000, immutable')
+        .send(Buffer.from(bytes));
+    } catch {
+      return reply.code(409).send({
+        error: 'the image is not readable',
+        detail: 'The row exists and the bytes are missing from storage. This image was '
+          + 'paid for; the record of that spend is on the spend meter.',
+      });
+    }
+  }));
+
+  /**
+   * PUT /v1/scripts/:id/choices — a designer's decision about one garment.
+   *
+   * ── WHY THERE IS NO EDITOR FOR `specified` ──
+   *
+   * If the script's attributes are wrong, the EXTRACTION is wrong and the fix
+   * is upstream. An editor here would let a correction to the record be
+   * recorded as something the writer wrote, which is the one confusion this
+   * whole design exists to prevent.
+   *
+   * ── AND WHY AN EDIT IS NEVER OVERWRITTEN BY A PROPOSAL ──
+   *
+   * `storeEdited` sets `user_edited`, and the proposal path refuses to write
+   * over that. A background re-proposal quietly replacing a designer's decision
+   * would be indistinguishable, afterwards, from the model having agreed with
+   * them.
+   */
+  app.put('/v1/scripts/:id/choices', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; chosen?: unknown;
+    };
+    if (typeof body.costumeKey !== 'string' || body.costumeKey === '') {
+      return reply.code(400).send({ error: 'costumeKey is required' });
+    }
+    if (typeof body.item !== 'string' || body.item.trim() === '') {
+      return reply.code(400).send({ error: 'item is required' });
+    }
+    if (!Array.isArray(body.chosen)) {
+      return reply.code(400).send({
+        error: 'chosen must be an array',
+        detail: 'An empty array is a designer removing every attribute, which is a '
+          + 'decision. Omitting the field is not — send [] to clear.',
+      });
+    }
+
+    /*
+     * THE GARMENT MUST EXIST IN THE STORED LOOK, same rule as the image route.
+     * Free text would let a choice be recorded against a garment nobody
+     * extracted, and it would then reach a prompt.
+     */
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garments = garmentsOf(look?.items);
+    if (findGarment(garments, typeof body.item === 'string' ? body.item : '') === null) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'A choice is recorded only for a garment the extraction returned.',
+      });
+    }
+
+    /*
+     * EVERY WORD MUST BE IN THE VOCABULARY.
+     *
+     * The same check the proposer's schema enforces, applied to a human. A
+     * designer adding a term does it through the vocabulary, as a recorded act
+     * with an author — never as a side effect of using it here, which would
+     * make the table a log of whatever was typed.
+     */
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    // CHOICE, so choosable only — a designer must not be able to store `muted`
+    // as a colour through the editor either.
+    const vocabulary = await vocabularyFor(tx, membership.orgId, { choosableOnly: true });
+    const chosen: SpecifiedAttribute[] = [];
+    const seenKinds = new Set<string>();
+    for (const raw of body.chosen as unknown[]) {
+      const entry = raw as { kind?: unknown; word?: unknown };
+      const kind = typeof entry.kind === 'string' ? entry.kind : '';
+      const word = typeof entry.word === 'string' ? entry.word.trim().toLowerCase() : '';
+      if (!ATTRIBUTE_KINDS.includes(kind as never)) {
+        return reply.code(400).send({ error: `unknown attribute kind "${kind}"` });
+      }
+      if (!vocabulary[kind as (typeof ATTRIBUTE_KINDS)[number]].includes(word)) {
+        return reply.code(400).send({
+          error: `"${word}" is not in the vocabulary`,
+          detail: 'Add the term first. A term entering the vocabulary as a side effect '
+            + 'of being used is how a controlled vocabulary stops being one.',
+        });
+      }
+      // AT MOST ONE PER KIND. Two colours for one coat is two decisions in a
+      // field with room for one, and the prompt would state both.
+      if (seenKinds.has(kind)) {
+        return reply.code(400).send({ error: `two values for ${kind}` });
+      }
+      seenKinds.add(kind);
+      chosen.push({ kind: kind as (typeof ATTRIBUTE_KINDS)[number], word });
+    }
+
+    await storeEdited(tx, {
+      orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+      aggregationKey: aggregationKey(body.item), chosen,
+    });
+    return reply.code(200).send({ chosen, chosenSource: 'user_edited' });
+  }));
+
+  /**
+   * GET /v1/scripts/:id/palette — the production's colours, the default this
+   * script would propose, and the garments that fall outside.
+   *
+   * ── ALL THREE ON ONE RESPONSE, DELIBERATELY ──
+   *
+   * They are one question — "what are this film's colours, and does the script
+   * agree" — and a screen answering it from three requests would be three
+   * views of one thing, which is how the header once said 1 scene while the
+   * contact sheet showed 84.
+   *
+   * `conflicts` is a NOTE, never an action. Nothing recolours, nothing warns,
+   * nothing gates. The script says what it says; the palette is ours; the
+   * tension between them is information for a person — and only we can compute
+   * it, because only we kept script-stated and designer-chosen apart.
+   */
+  app.get('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id::text from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const looks = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks where script_id = ${scriptId}::uuid and is_current`;
+    /*
+     * THE LABEL, deliberately: the palette counts colours the WRITER used, and
+     * those words live in the designer's phrasing. `defaultPaletteFrom` reads
+     * `specifiedAttributes` off the text, and a unit has had its alternatives
+     * stripped — so counting units would drop colours the script actually
+     * named.
+     */
+    const garments = garmentsOf(looks.flatMap((l) => l.items ?? []))
+      .map((g) => ({ item: g.label }));
+
+    /*
+     * A WRITE ON A READ, AND THE REASON IT IS ACCEPTABLE HERE.
+     *
+     * The vocabulary was seeded only on write paths, so an org that had never
+     * saved a palette or generated an image had an EMPTY one — and the picker
+     * showed a designer nothing to choose from on the screen whose whole job is
+     * choosing. Found by the picker's own test: 0 swatches.
+     *
+     * `seedVocabulary` is idempotent and is a one-time copy of a hardcoded
+     * constant into a per-org table. It is not a decision, it does not depend
+     * on the request, and skipping it leaves a control that offers nothing. The
+     * alternative — falling back to the lexicon on read — would mean the picker
+     * offering words the table does not hold, which is the distinction the
+     * table exists to draw.
+     */
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+
+    const palette = await paletteFor(tx, { projectId: script.project_id });
+    return {
+      palette,
+      /**
+       * WHAT THIS SCRIPT WOULD PROPOSE, whether or not a palette exists.
+       *
+       * Offered even when one does, because a designer comparing their palette
+       * against the script's own counts is exactly the comparison this is for.
+       */
+      suggested: defaultPaletteFrom(garments),
+      /** Empty array when there is no palette — nothing to fall outside of. */
+      conflicts: palette === null ? [] : conflictsWithPalette(garments, palette),
+      garmentsConsidered: garments.length,
+      /*
+       * EVERY COLOUR TERM THIS PRODUCTION MAY USE.
+       *
+       * Served so the picker's grid IS the vocabulary rather than a hardcoded
+       * list beside it — a designer who adds `oxblood` gets a swatch for it,
+       * and no screen can offer a word the rest of the system would refuse.
+       */
+      /**
+       * ── EVERY CHOOSABLE KIND, NOT JUST COLOUR ──
+       *
+       * This served `.colour` alone while colour was the only editable
+       * attribute. Material, pattern, era and fit are chosen from the same
+       * controlled table, so the whole record travels and each editor takes
+       * its own kind out of it — rather than four more round trips, or four
+       * hardcoded lists beside a table that grows.
+       *
+       * `choosableOnly` stays, and is the reason `muted` and `dark` cannot
+       * reappear in a picker: the detection lexicon leaking into the choice UI
+       * is the defect that flag exists for.
+       */
+      vocabulary: await vocabularyFor(tx, membership.orgId, { choosableOnly: true }),
+    };
+  }));
+
+  /**
+   * PUT /v1/scripts/:id/palette — set the production's colours.
+   *
+   * On the SCRIPT for routing convenience and stored against the PROJECT,
+   * because draft 4 of the same film is the same production. A palette that
+   * reset on re-upload is a palette nobody maintains.
+   */
+  app.put('/v1/scripts/:id/palette', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ project_id: string }[]>`
+      select project_id::text from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const body = (request.body ?? {}) as { name?: unknown; colours?: unknown };
+    if (typeof body.name !== 'string' || body.name.trim() === '') {
+      return reply.code(400).send({ error: 'a palette needs a name' });
+    }
+    if (!Array.isArray(body.colours) || body.colours.length === 0) {
+      return reply.code(400).send({
+        error: 'a palette needs at least one colour',
+        detail: 'An empty palette would leave the proposer nothing to choose from, '
+          + 'which is worse than no palette at all — that falls back to the full '
+          + 'vocabulary.',
+      });
+    }
+
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    try {
+      const palette = await writePalette(tx, {
+        orgId: membership.orgId,
+        projectId: script.project_id,
+        createdBy: membership.userId,
+        name: body.name.trim(),
+        colours: (body.colours as unknown[]).map((raw) => {
+          const c = raw as { word?: unknown; hex?: unknown; role?: unknown; reason?: unknown };
+          return {
+            word: typeof c.word === 'string' ? c.word : '',
+            hex: typeof c.hex === 'string' ? c.hex : null,
+            role: c.role === 'neutral' ? 'neutral' as const : 'key' as const,
+            reason: typeof c.reason === 'string' ? c.reason : '',
+          };
+        }),
+      });
+      return reply.code(200).send({ palette });
+    } catch (error) {
+      if (error instanceof PaletteRejected) {
+        return reply.code(400).send({ error: error.message, word: error.word });
+      }
+      throw error;
+    }
+  }));
+
+  /**
+   * PUT /v1/scripts/:id/states — create or update a condition state.
+   *
+   * ── A HUMAN ACT, AND THERE IS NO OTHER WAY IN ──
+   *
+   * A condition state is a distinct physical garment: a blood double is a
+   * second coat to buy. WHICH states a production builds is a design and
+   * budget decision worth real money, and the script does not contain it — so
+   * this route requires a user and the extraction has no path to it.
+   *
+   * The state NAME comes from the production's condition vocabulary. Free text
+   * would give `bloodstained` and `blood-stained` as two states with nothing
+   * able to tell they are one.
+   */
+  app.put('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply, membership }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const body = (request.body ?? {}) as {
+      costumeKey?: unknown; item?: unknown; stateName?: unknown;
+      multiples?: unknown; note?: unknown;
+    };
+    if (typeof body.costumeKey !== 'string' || typeof body.item !== 'string'
+      || typeof body.stateName !== 'string') {
+      return reply.code(400).send({ error: 'costumeKey, item and stateName are required' });
+    }
+
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${body.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garment = findGarment(garmentsOf(look?.items), body.item);
+    if (garment === null) {
+      return reply.code(400).send({
+        error: 'no such garment in this costume',
+        detail: 'A state belongs to a garment the extraction found.',
+      });
+    }
+
+    await seedVocabulary(tx, { orgId: membership.orgId, addedBy: membership.userId });
+    const vocabulary = await vocabularyFor(tx, membership.orgId, { choosableOnly: true });
+    try {
+      await writeState(tx, {
+        orgId: membership.orgId,
+        scriptId,
+        costumeKey: body.costumeKey,
+        // KEYED ON THE ENTRY, like every choice — a state belongs to the
+        // garment record, and the record is what `aggregationKey` addresses.
+        aggregationKey: aggregationKey(garment.label),
+        stateName: body.stateName,
+        /*
+         * FINITE, or it is not a count. `typeof NaN === 'number'`, and
+         * `Math.max(1, Math.floor(NaN))` is NaN — which reaches an integer
+         * column and 500s where every other bad input here gets a 400.
+         */
+        multiples: Number.isFinite(body.multiples) ? Number(body.multiples) : 1,
+        note: typeof body.note === 'string' && body.note.trim() !== '' ? body.note : null,
+        createdBy: membership.userId,
+        permitted: vocabulary.condition,
+      });
+    } catch (error) {
+      if (error instanceof StateNameRejected) {
+        return reply.code(400).send({
+          error: 'state name not in the vocabulary',
+          detail: error.message,
+        });
+      }
+      throw error;
+    }
+    return reply.code(201).send({ scriptId, costumeKey: body.costumeKey, ok: true });
+  }));
+
+  /**
+   * DELETE /v1/scripts/:id/states — remove one. Deleting is a decision too.
+   */
+  app.delete('/v1/scripts/:id/states', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const q = request.query as { costumeKey?: string; item?: string; stateName?: string };
+    if (typeof q.costumeKey !== 'string' || typeof q.item !== 'string'
+      || typeof q.stateName !== 'string') {
+      return reply.code(400).send({ error: 'costumeKey, item and stateName are required' });
+    }
+    const [look] = await tx<{ items: { item: string }[] }[]>`
+      select items from costume_looks
+      where script_id = ${scriptId}::uuid and costume_key = ${q.costumeKey} and is_current
+      order by created_at desc limit 1`;
+    const garment = findGarment(garmentsOf(look?.items), q.item);
+    if (garment === null) return reply.code(400).send({ error: 'no such garment in this costume' });
+    await deleteState(tx, {
+      scriptId, costumeKey: q.costumeKey,
+      aggregationKey: aggregationKey(garment.label), stateName: q.stateName,
+    });
+    return { scriptId, ok: true };
+  }));
+
+  /** GET /v1/scripts/:id/images — what has been generated, and what it cost. */
+  app.get('/v1/scripts/:id/images', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const rows = await tx<{
+      id: string; costume_key: string; item: string | null; prompt: string;
+      prompt_source: string; scope: string; garment_count: number | null;
+      garments: string[] | null;
+      render_path: string | null; swatch_hex: string | null;
+      cost_usd: string | null; created_at: string;
+    }[]>`
+      select id, costume_key, item, prompt, prompt_source, scope, garment_count, garments,
+             render_path, swatch_hex,
+             cost_usd::text,
+             to_json(created_at)#>>'{}' as created_at
+      from costume_images where script_id = ${scriptId}::uuid
+      order by created_at desc`;
+    return {
+      images: rows.map((r) => ({
+        id: r.id,
+        costumeKey: r.costume_key,
+        /** Null on a costume-scope image, which is not of an item. */
+        item: r.item,
+        prompt: r.prompt,
+        /**
+         * WHO WROTE THE PROMPT. `user_edited` means the costume record no
+         * longer describes this image, and the screen says so rather than
+         * leaving a user to infer it from a picture that does not match.
+         */
+        promptSource: r.prompt_source,
+        scope: r.scope,
+        /**
+         * HOW MANY GARMENTS THE PLATE WAS ASKED FOR. Null on a garment image.
+         *
+         * The screen shows it beside a costume plate so "whole" is checkable
+         * rather than asserted — a reader can count the frame against it.
+         */
+        garmentCount: r.garment_count,
+        /**
+         * WHICH GARMENTS, in the order the prompt numbered them.
+         *
+         * The count on its own is not enough to check a plate. A reader who
+         * counts twelve shapes against a caption saying twelve has learned
+         * nothing about whether they are the twelve that were asked for, and
+         * the one invention found by scoring was a plate of twelve against a
+         * list of eleven — findable only by reading the list.
+         *
+         * Null on a garment image, whose one item is already in `item`.
+         */
+        garments: r.garments,
+        /**
+         * ── HOW THE COLOUR GOT INTO THIS PICTURE ──
+         *
+         * `swatch` means a flat colour was posted with the request and the
+         * garment was rendered from it; `word` means the colour was named in
+         * the prompt. Measured, the two land at mean dE 7.62 and 41.76, and
+         * they produce pictures that look equally finished — so "is this the
+         * accurate render or the word render" is a question somebody WILL ask
+         * of an image nobody remembers generating.
+         *
+         * NULL means the image predates the swatch path. Deliberately not
+         * backfilled: labelling it would assert something nobody measured.
+         */
+        renderPath: r.render_path,
+        /** The colour actually drawn, so the picture can be reproduced. */
+        swatchHex: r.swatch_hex,
+        costUsd: r.cost_usd === null ? null : Number(r.cost_usd),
+        createdAt: r.created_at,
+      })),
+      ceilings: {
+        costumeUsd: COSTUME_IMAGE_CEILING_USD,
+        scriptUsd: SCRIPT_IMAGE_CEILING_USD,
+      },
+      /*
+       * THE COST FIT, so a screen can quote a figure it did not invent.
+       *
+       * Coefficients rather than a computed number: the garment count is known
+       * to the client and a round trip per hover would be absurd. One source
+       * for the numbers, and the residual travels with them so a screen can
+       * show a band instead of a point.
+       */
+      /*
+       * THE PRICE AND THE TOKEN MODEL, SEPARATELY.
+       *
+       * The price is exact — zero residual over fourteen images. What is
+       * estimated is how many input tokens the prompt will carry, and the
+       * conditions that estimate rests on travel with it so a screen can
+       * qualify a quote rather than state one confidently.
+       */
+      /*
+       * THE QUOTES THEMSELVES, not the coefficients to compute them from.
+       *
+       * Coefficients invite a second implementation, and a review found the
+       * browser had already built one — so the exact cost model stopped one
+       * layer short of the screen and the number a user read came from a copy
+       * that could drift. There is nothing here for a client to compute.
+       *
+       * Four cases because the screen has four buttons' worth of state, and
+       * every one is derived from the same function. `proposing` is how many
+       * garments a request would propose for, which is a count the server has.
+       */
+      /*
+       * ── THE SWATCH IS IN THESE FIGURES, AND IT ROUNDS UP ──
+       *
+       * A garment with a chosen colour renders through `/v1/images/edits` with
+       * a swatch attached, which adds about 1030 input tokens and nearly
+       * doubles the price. These three quotes are GENERIC — they do not know
+       * which garment — so whether a swatch applies cannot be decided here.
+       *
+       * `fresh` and `decided` therefore quote the SWATCH price. A garment with
+       * chosen attributes usually has a colour among them, and proposing
+       * almost always produces one. Where it does not, this over-quotes by
+       * about half a cent; the opposite error is a user quoted the cheap path
+       * and billed the dear one, which is the cost-estimate defect this file
+       * already carries two scars from. `bare` has nothing chosen at all, so
+       * there is no colour and no swatch, and it quotes the word path exactly.
+       */
+      quotes: {
+        garment: {
+          fresh: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: true,
+            proposing: 1, rendersFromSwatch: true,
+          }),
+          decided: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: true,
+            proposing: 0, rendersFromSwatch: true,
+          }),
+          bare: quoteFor({
+            scope: 'garment', garmentCount: 1, hasAttributeBlock: false,
+            proposing: 0, rendersFromSwatch: false,
+          }),
+        },
+      },
+      imagePrice: IMAGE_PRICE,
+      tokenModel: TOKEN_MODEL,
+      /*
+       * AND WHAT PROPOSING COSTS, because the generate button now spends on
+       * two things. A quote naming one of them is a figure a user budgets
+       * against and is wrong.
+       */
+      proposalFit: PROPOSAL_COST_FIT,
+    };
+  }));
+
+  /**
+   * GET /v1/spend — WHAT THIS ORGANISATION HAS ACTUALLY SPENT.
+   *
+   * Org-scoped rather than script-scoped: money is spent by an account, and
+   * "what has this cost me" is not a question about one screenplay.
+   *
+   * Until this existed the only record of any charge was a JSONL file on one
+   * developer's machine. A user saw an estimate before every run and could
+   * never see a total.
+   */
+  app.get('/v1/spend', orgRoute(async ({ tx }) => spendFor(tx)));
+
+  /**
+   * GET /v1/scripts/:id/history — what has been done to this breakdown.
+   *
+   * TWO HISTORIES, and this is the one for EDITS. The other is
+   * `GET /v1/projects/:id/scripts` — the drafts in a project, where a revision
+   * of the screenplay is a new script row rather than a change to this one.
+   * They are deliberately separate endpoints: "somebody merged two scenes" and
+   * "somebody sent a new draft" are different events with different
+   * consequences, and a single merged feed would invite reverting the first
+   * kind and the second kind with the same button.
+   *
+   * A re-parse appears HERE, because it happens to this breakdown.
+   */
+  app.get('/v1/scripts/:id/history', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const history = await historyFor(tx, scriptId);
+    if (history === null) return reply.code(404).send({ error: 'script not found' });
+    return history;
+  }));
+
+  /**
    * GET /v1/scripts/:id/scenes — the scenes OF ONE SCRIPT.
    *
    * This replaced a project-scoped route, and the replacement is a correctness
@@ -438,82 +1826,1414 @@ export function registerScripts(
       select id from scripts where id = ${scriptId}::uuid`;
     if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
 
-    // Ordered by order_key — the USER's order, the one they rearranged — not
-    // scene_index, which is where the parser found them.
-    const rows = cursor === null
-      ? await tx<SceneRow[]>`
-          select ${sceneColumns(tx)}
-          from scenes s
-          where script_id = ${scriptId}::uuid
-          order by order_key asc, id asc
-          limit ${limit + 1}`
-      : await tx<SceneRow[]>`
-          select ${sceneColumns(tx)}
-          from scenes s
-          where script_id = ${scriptId}::uuid
-            and (order_key, id) > (
-              select order_key, id from scenes where id = ${cursor.id}::uuid
-            )
-          order by order_key asc, id asc
-          limit ${limit + 1}`;
+    /**
+     * THE WHOLE SCRIPT IS LOADED, THE LOG IS APPLIED, AND THE RESULT IS
+     * PAGINATED — in that order, and the order is the point.
+     *
+     * Applying operations to a PAGE would be wrong in a way nobody would see
+     * for months: a merge whose constituents straddle the page boundary has
+     * one scene in this page and one in the next, so page 1 reports
+     * `not_adjacent` and page 2 reports `scene_not_found`. Two different wrong
+     * answers to one question, both plausible, neither an error.
+     *
+     * The cost is a full scan per request. At 112 scenes for a feature and
+     * ~1,500 for a series that is nothing; when it stops being nothing the fix
+     * is a materialised breakdown, not a page-wise apply.
+     *
+     * Ordered by order_key — the USER's order — not scene_index, which is
+     * where the parser found them.
+     */
+    const breakdown = await loadBreakdown(tx, scriptId);
 
-    const page = rows.slice(0, limit);
+    // A cursor names a scene in the BREAKDOWN, which may be a merged scene.
+    // Merged ids are derived from their constituents, so a cursor stays valid
+    // across a re-parse that did not change those scenes.
+    let from = 0;
+    if (cursor !== null) {
+      const at = breakdown.scenes.findIndex((s) => s.id === cursor.id);
+      if (at === -1) {
+        return reply.code(400).send({
+          error: 'cursor does not name a scene in this breakdown',
+          detail: 'The breakdown changed under the cursor — most likely a merge. Restart the listing.',
+        });
+      }
+      from = at + 1;
+    }
+    const page = breakdown.scenes.slice(from, from + limit);
     const last = page[page.length - 1];
+    const hasMore = from + limit < breakdown.scenes.length;
+
+    /**
+     * PER-SCRIPT METADATA SUMMARY, on the same response.
+     *
+     * Computed over the WHOLE script rather than the page, because "does this
+     * script have metadata" is a property of the script and a paginated answer
+     * to it would change with the page size. That is the scene-count bug's
+     * shape: one question, two answers, depending where you looked.
+     */
+    const [summary] = await tx<{
+      generated: number; total: number; cost: string | null;
+      providers: string[]; prompt_versions: string[]; parser_versions: (string | null)[];
+    }[]>`
+      select
+        count(a.id)::int as generated,
+        (select count(*)::int from scenes where script_id = ${scriptId}::uuid) as total,
+        sum(a.cost_usd) as cost,
+        coalesce(array_agg(distinct a.provider) filter (where a.provider is not null), '{}') as providers,
+        coalesce(array_agg(distinct a.prompt_version) filter (where a.prompt_version is not null), '{}') as prompt_versions,
+        coalesce(array_agg(distinct a.parser_version), '{}') as parser_versions
+      from scenes s
+      /*
+       * JOINED ON THE FINGERPRINT, NOT ON scene_id.
+       *
+       * scene_analyses.scene_id is ON DELETE SET NULL, so a re-parse empties
+       * every one of them. This join then matched nothing and the endpoint
+       * reported generated 0 and cost null — measured on the dev database,
+       * 0 against 196 analyses that exist and cost $0.0298.
+       *
+       * A zero that means "no work done" over work that WAS done and billed is
+       * the worst direction for this figure to fail in: a screen reading it
+       * offers to re-run analysis somebody has already paid for.
+       *
+       * The p: fingerprint form is the identity the operation log already
+       * trusts and the one loadBreakdown joins on. Same key, one place.
+       */
+      left join scene_analyses a
+        on a.breakdown_key = 'p:' || s.fingerprint
+       and a.script_id = s.script_id
+       and a.is_current
+      where s.script_id = ${scriptId}::uuid`;
+
+    const scriptRow = await tx<{ parser_version: string }[]>`
+      select parser_version from scripts where id = ${scriptId}::uuid`;
+    const currentParser = scriptRow[0]?.parser_version ?? null;
+    const parserVersions = (summary?.parser_versions ?? []).filter((v): v is string => v !== null);
+    const promptVersions = summary?.prompt_versions ?? [];
+
     return {
       scriptId,
-      scenes: page.map(toScene),
-      nextCursor:
-        rows.length > limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
+      scenes: page,
+      nextCursor: hasMore && last !== undefined ? encodeCursor({ id: last.id }) : null,
+      /**
+       * THE EDIT LAYER, reported alongside the scenes it produced.
+       *
+       * `conflicts` is entries in the log that could not be applied to this
+       * parse — a merge whose scenes were cut or moved apart in a revision.
+       * They are reported, never dropped: a merge that silently vanishes is a
+       * costume director's work disappearing with no event to point at.
+       */
+      operations: {
+        total: breakdown.operations,
+        applied: breakdown.applied,
+        conflicts: breakdown.conflicts,
+      },
+      /**
+       * Everything the UI needs to say WHAT it is showing and whether to
+       * believe it. Staleness is a COMPARISON reported here rather than an
+       * assumption made in the client — the lesson from a PARSER_VERSION that
+       * never moved and therefore asserted freshness it did not have.
+       */
+      metadataSummary: {
+        exists: breakdown.scenes.some((s) => s.metadata !== null),
+        /**
+         * Counted over the BREAKDOWN, not over the scene rows.
+         *
+         * A merged scene has no metadata — its constituents' briefs describe
+         * something that no longer exists — so a SQL count of analysis rows
+         * would say "112 of 111 analysed". One question, one answer, and it
+         * comes from the same array the contact sheet renders.
+         */
+        scenesWithMetadata: breakdown.scenes.filter((s) => s.metadata !== null).length,
+        scenesTotal: breakdown.scenes.length,
+        /** null is UNKNOWN cost, never zero. See ProviderResult.costUsd. */
+        costUsd: summary?.cost === null || summary?.cost === undefined ? null : Number(summary.cost),
+        providers: summary?.providers ?? [],
+        promptVersions,
+        parserVersions,
+        currentPromptVersion: PROMPT_VERSION,
+        currentParserVersion: currentParser,
+        /**
+         * PROVENANCE: an older prompt produced these.
+         *
+         * Renamed from `stalePrompt` alongside `staleParser`, and found by
+         * going looking for the class rather than waiting for it — it is the
+         * direct sibling of the flag that was fixed one commit earlier and it
+         * was left behind, which is the §4 failure this repo had just written
+         * a rule about.
+         *
+         * "Stale" is a conclusion — re-run this — drawn from provenance alone.
+         * A prompt version moving does mean the answer would differ if asked
+         * again, which makes it more defensible than the parser case; whether
+         * that difference is worth re-paying for depends on what changed
+         * between the two prompts, and this value cannot know that.
+         */
+        olderPrompt: promptVersions.some((v) => v !== PROMPT_VERSION),
+        /**
+         * PROVENANCE ONLY: an older parser produced these.
+         *
+         * Renamed from `staleParser`, which asserted a conclusion the value
+         * cannot support. A parser version moving does not mean any boundary
+         * moved — the 0.4.0 -> 0.5.0 bump changed the eighths denominator and
+         * matched every scene on both scripts by fingerprint. See the field
+         * comments in summary/summary.ts.
+         *
+         * Whether the analysed TEXT has changed is a different question with a
+         * different answer, and the summary reports it as
+         * `describingChangedScenes`.
+         */
+        olderParser:
+          currentParser !== null && parserVersions.some((v) => v !== currentParser),
+        /** A FAKE run must never be mistaken for a real one, anywhere. */
+        anyFake: (summary?.providers ?? []).includes('fake'),
+      },
     };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/operations -> the edit log, oldest first.
+   *
+   * The log is the audit trail: who merged what, when, and what was undone.
+   * Undone entries are RETURNED, not filtered — "they merged 9 and 10 and then
+   * changed their mind" is the fact this table exists to keep.
+   */
+  app.get('/v1/scripts/:id/operations', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+    return { scriptId, operations: await readLog(tx, scriptId) };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/operations/preview?afterSceneId=…
+   *
+   * THE NUMBER AN ADDED SCENE WOULD GET, before committing to it. 47A is the
+   * part a user checks, and checking it after the fact means undoing.
+   *
+   * Answered by SIMULATING the add against the current breakdown, so the
+   * preview is produced by the same code that will produce the real thing. A
+   * client-side "take the number and append A" would be a second
+   * implementation of the numbering rule, free to disagree — and it would
+   * disagree exactly when 47A already exists, which is the case worth
+   * previewing.
+   */
+  app.get('/v1/scripts/:id/operations/preview', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const rows = await tx<SceneRow[]>`
+      select ${sceneColumns(tx)}
+      from scenes s where script_id = ${scriptId}::uuid
+      order by order_key asc, id asc`;
+    if (rows.length === 0) return reply.code(404).send({ error: 'script not found' });
+
+    const parsedScenes = rows.map(toScene);
+    const log = await readLog(tx, scriptId);
+    const current = applyOperations(parsedScenes, log);
+    const nextSeq = log.reduce((m, o) => Math.max(m, o.seq), 0) + 1;
+
+    const afterSceneId = (request.query as { afterSceneId?: string }).afterSceneId;
+    let after: SceneRef | null = null;
+    if (afterSceneId !== undefined && afterSceneId !== '') {
+      const anchor = current.scenes.find((s) => s.id === afterSceneId);
+      if (anchor === undefined) return reply.code(400).send({ error: 'scene not in this breakdown' });
+      if (anchor.origin === 'added') {
+        return reply.code(409).send({
+          error: 'anchor_not_parsed',
+          message: 'A scene can only be added after a scene the parser found.',
+        });
+      }
+      const parts = anchor.isMerged && anchor.mergedFrom !== null ? anchor.mergedFrom : [anchor];
+      const last = parts[parts.length - 1];
+      if (last === undefined) return reply.code(400).send({ error: 'anchor has no parsed scenes' });
+      after = {
+        fingerprint: last.fingerprint, slugFingerprint: last.slugFingerprint,
+        slugOccurrence: last.slugOccurrence, index: last.index,
+        displayNumber: last.displayNumber, slug: last.slug,
+      };
+    }
+
+    const trial = applyOperations(parsedScenes, [...log, {
+      seq: nextSeq,
+      body: { kind: 'add', after, slug: 'PREVIEW', body: '' },
+      createdBy: null,
+      createdAt: new Date().toISOString(),
+    }]);
+    const refused = trial.conflicts.find((c) => c.seq === nextSeq);
+    if (refused !== undefined) {
+      return reply.code(409).send({ error: refused.code, message: refused.message });
+    }
+    const preview = trial.scenes.find((s) => s.addedBySeq === nextSeq);
+    return {
+      /** Null on a spec script, which numbers nothing. Not an error. */
+      displayNumber: preview?.displayNumber ?? null,
+      sceneCount: trial.scenes.length,
+    };
+  }));
+
+  /**
+   * POST /v1/scripts/:id/operations -> append one entry.
+   *
+   * Body is `{ kind: "merge", sceneIds: [...] }` or `{ kind: "undo", undoes: n }`.
+   *
+   * ── THE CLIENT SENDS IDS; THE LOG STORES REFS ──
+   *
+   * Scene ids are what the client has on screen, and they are per-parse. The
+   * translation to re-parse-stable refs happens here, at the edge, once.
+   *
+   * ── A REFUSED MERGE IS NOT WRITTEN ──
+   *
+   * The operation is applied to a COPY of the current breakdown first. If that
+   * produces a conflict, the request is refused with the conflict's own message
+   * and nothing is appended: the log is for decisions that took effect, and a
+   * log full of entries that never applied is a log nobody can read.
+   *
+   * Validating by simulation rather than by a second set of checks is
+   * deliberate. A hand-written "are these adjacent" here would be a second
+   * implementation of the rule, free to disagree with the one that actually
+   * renders — and the disagreement would show up as a merge the API accepted
+   * and the breakdown then refused to perform.
+   */
+  app.post('/v1/scripts/:id/operations', orgRoute(async ({ tx, membership, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+
+    const script = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    const scriptRow = script[0];
+    if (scriptRow === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const input = request.body as { kind?: unknown; sceneIds?: unknown; undoes?: unknown } | null;
+    if (input === null || typeof input !== 'object') {
+      return reply.code(400).send({ error: 'body must be an object' });
+    }
+
+    const rows = await tx<SceneRow[]>`
+      select ${sceneColumns(tx)}
+      from scenes s
+      where script_id = ${scriptId}::uuid
+      order by order_key asc, id asc`;
+    const parsedScenes = rows.map(toScene);
+    const log = await readLog(tx, scriptId);
+    const current = applyOperations(parsedScenes, log);
+    const nextSeq = log.reduce((m, o) => Math.max(m, o.seq), 0) + 1;
+
+    let body: OperationBody;
+
+    if (input.kind === 'merge') {
+      const ids = input.sceneIds;
+      if (!Array.isArray(ids) || ids.some((v) => typeof v !== 'string')) {
+        return reply.code(400).send({ error: 'sceneIds must be an array of strings' });
+      }
+      if (ids.length < 2) {
+        return reply.code(400).send({
+          error: 'a merge needs at least two scenes',
+          detail: `received ${ids.length}`,
+        });
+      }
+
+      /*
+       * Flatten to PARSED refs.
+       *
+       * A selected scene may already be merged, in which case its id is
+       * synthetic and has no row. Its constituents already carry their refs, so
+       * they are expanded here and the log never names a synthetic id — which
+       * is what keeps every entry readable without replaying the ones before it.
+       */
+      const targets: SceneRef[] = [];
+      const unknown: string[] = [];
+      for (const id of ids as string[]) {
+        const found = current.scenes.find((s) => s.id === id);
+        if (found === undefined) { unknown.push(id); continue; }
+        if (found.isMerged && found.mergedFrom !== null) {
+          for (const c of found.mergedFrom) {
+            targets.push({
+              fingerprint: c.fingerprint,
+              slugFingerprint: c.slugFingerprint,
+              slugOccurrence: c.slugOccurrence,
+              index: c.index,
+              displayNumber: c.displayNumber,
+              slug: c.slug,
+            });
+          }
+        } else {
+          targets.push({
+            fingerprint: found.fingerprint,
+            slugFingerprint: found.slugFingerprint,
+            slugOccurrence: found.slugOccurrence,
+            index: found.index,
+            displayNumber: found.displayNumber,
+            slug: found.slug,
+          });
+        }
+      }
+      if (unknown.length > 0) {
+        return reply.code(400).send({
+          error: 'scene not in this breakdown',
+          detail: `unknown scene id(s): ${unknown.join(", ")}`,
+        });
+      }
+      body = { kind: 'merge', targets };
+    } else if (input.kind === 'add') {
+      const { afterSceneId, slug, body: text } = input as {
+        afterSceneId?: unknown; slug?: unknown; body?: unknown;
+      };
+      if (typeof slug !== 'string' || slug.trim() === '') {
+        return reply.code(400).send({ error: 'slug is required' });
+      }
+      if (typeof text !== 'string') {
+        return reply.code(400).send({ error: 'body must be a string' });
+      }
+      // null anchors at the very top — the one position no scene can name.
+      let after: SceneRef | null = null;
+      if (afterSceneId !== null && afterSceneId !== undefined) {
+        if (typeof afterSceneId !== 'string') {
+          return reply.code(400).send({ error: 'afterSceneId must be a string or null' });
+        }
+        const anchor = current.scenes.find((s) => s.id === afterSceneId);
+        if (anchor === undefined) {
+          return reply.code(400).send({ error: 'scene not in this breakdown', detail: afterSceneId });
+        }
+        // An added scene has no parsed identity to anchor to, so it cannot be
+        // an anchor itself. Refused with a reason rather than accepted and
+        // then failing to replay.
+        if (anchor.origin === 'added') {
+          return reply.code(409).send({
+            error: 'anchor_not_parsed',
+            message:
+              'A scene can only be added after a scene the parser found. '
+              + 'Anchor it to the parsed scene before this one.',
+          });
+        }
+        const parts = anchor.isMerged && anchor.mergedFrom !== null
+          ? anchor.mergedFrom
+          : [anchor];
+        const last = parts[parts.length - 1];
+        if (last === undefined) {
+          return reply.code(400).send({ error: 'anchor has no parsed scenes' });
+        }
+        after = {
+          fingerprint: last.fingerprint,
+          slugFingerprint: last.slugFingerprint,
+          slugOccurrence: last.slugOccurrence,
+          index: last.index,
+          displayNumber: last.displayNumber,
+          slug: last.slug,
+        };
+      }
+      body = { kind: 'add', after, slug: slug.trim(), body: text };
+    } else if (input.kind === 'approve') {
+      const { sceneId } = input as { sceneId?: unknown };
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required' });
+      }
+      const target = current.scenes.find((s) => s.id === sceneId);
+      if (target === undefined) {
+        return reply.code(400).send({ error: 'scene not in this breakdown', detail: sceneId });
+      }
+      if (target.origin === 'added') {
+        return reply.code(409).send({
+          error: 'cannot_approve_added',
+          message:
+            'An added scene has no parsed identity to record an approval against yet. '
+            + 'Approving one is not built.',
+        });
+      }
+      /*
+       * THE EXACT CONSTITUENT SET, not the scene id.
+       *
+       * This is what makes an approval fail to survive a later merge without
+       * any code saying so: the entry names {9}, the merged scene is {9, 10},
+       * and set equality does the rest.
+       */
+      const parts = target.isMerged && target.mergedFrom !== null ? target.mergedFrom : [target];
+      body = {
+        kind: 'approve',
+        targets: parts.map((c) => ({
+          fingerprint: c.fingerprint,
+          slugFingerprint: c.slugFingerprint,
+          slugOccurrence: c.slugOccurrence,
+          index: c.index,
+          displayNumber: c.displayNumber,
+          slug: c.slug,
+        })),
+      };
+    } else if (input.kind === 'tag' || input.kind === 'untag') {
+      /*
+       * A BREAKDOWN ELEMENT, TAGGED BY A PERSON.
+       *
+       * Not detected, and there is nothing to detect: no standard convention
+       * exists for marking a musical number, and every scheduling tool in the
+       * industry treats these categories as manual. The software propagates and
+       * records; it never decides what an element is. See §7.
+       *
+       * The category is validated against `element_categories` rather than a
+       * list in this file, because the vocabulary is DATA — a fourteenth
+       * category is a row, and a hard-coded check here would quietly make it a
+       * deploy.
+       */
+      const { category, sceneId, text, propagated } = input as {
+        category?: unknown; sceneId?: unknown; text?: unknown; propagated?: unknown;
+      };
+      if (typeof category !== 'string' || category.trim() === '') {
+        return reply.code(400).send({ error: 'category is required' });
+      }
+      const [known] = await tx<{ key: string; enabled: boolean }[]>`
+        select key, enabled from element_categories where key = ${category}`;
+      if (known === undefined) {
+        return reply.code(400).send({ error: 'unknown element category', detail: category });
+      }
+      if (!known.enabled) {
+        // Visible and unselectable, the same rule the sidebar follows for
+        // unbuilt pages. Nothing pretends to work.
+        return reply.code(409).send({
+          error: 'category not enabled',
+          detail: `${category} is in the vocabulary but not built yet.`,
+        });
+      }
+      if (typeof text !== 'string' || text.trim() === '') {
+        // The span is the EVIDENCE. A tag with no text is a count with nothing
+        // behind it, which is the thing this whole mechanism exists to avoid.
+        return reply.code(400).send({
+          error: 'text is required',
+          detail: 'A tag records what was highlighted. Without it the count has no evidence.',
+        });
+      }
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required' });
+      }
+      const scene = current.scenes.find((s) => s.id === sceneId);
+      if (scene === undefined) {
+        return reply.code(400).send({ error: 'scene not in this breakdown', detail: sceneId });
+      }
+      const parts = scene.isMerged && scene.mergedFrom !== null ? scene.mergedFrom : [scene];
+      const first = parts[0];
+      if (first === undefined) {
+        return reply.code(400).send({ error: 'scene has no parsed identity' });
+      }
+      body = {
+        kind: input.kind,
+        category,
+        text: text.trim(),
+        ...(input.kind === 'tag' && propagated === true ? { propagated: true } : {}),
+        at: {
+          fingerprint: first.fingerprint, slugFingerprint: first.slugFingerprint,
+          slugOccurrence: first.slugOccurrence, index: first.index,
+          displayNumber: first.displayNumber, slug: first.slug,
+        },
+      } as OperationBody;
+    } else if (input.kind === 'choose_garment') {
+      /*
+       * WHICH GARMENT, when the script offers a choice for one slot.
+       *
+       * Validated against the stored look rather than accepted as free text:
+       * `chosen` must be the item itself or one of the alternatives the model
+       * actually returned. An unvalidated choice would let a client write a
+       * garment nobody extracted, which is the model-invents-a-character
+       * failure arriving through a different door.
+       */
+      const { costumeKey, item, chosen } = input as {
+        costumeKey?: unknown; item?: unknown; chosen?: unknown;
+      };
+      if (typeof costumeKey !== 'string' || costumeKey.trim() === '') {
+        return reply.code(400).send({ error: 'costumeKey is required' });
+      }
+      if (typeof item !== 'string' || item.trim() === '') {
+        return reply.code(400).send({ error: 'item is required' });
+      }
+      if (typeof chosen !== 'string' || chosen.trim() === '') {
+        return reply.code(400).send({ error: 'chosen is required' });
+      }
+      const [look] = await tx<{ items: { item: string; alternatives?: string[] }[] }[]>`
+        select items from costume_looks
+        where script_id = ${scriptId}::uuid and costume_key = ${costumeKey}
+        order by created_at desc limit 1`;
+      /*
+       * THROUGH THE LOADER, so a client that names the UNIT — which is what a
+       * grid cell shows — finds the entry it belongs to. Matching the raw
+       * string would refuse `purse` for an entry reading `purse or clutch`.
+       */
+      const slot = findGarment(garmentsOf(look?.items), item);
+      if (slot === null) {
+        return reply.code(400).send({
+          error: 'no such garment in this costume',
+          detail: `${costumeKey} has no entry "${item}"`,
+        });
+      }
+      /*
+       * The LABEL heads the offer, because choosing between alternatives is a
+       * decision about the entry as written — and the alternatives are the
+       * designer's own words, not derived units.
+       */
+      const offered = [slot.label, ...slot.alternatives].filter(
+        (v, i, all) => all.indexOf(v) === i,
+      );
+      if (!offered.includes(chosen)) {
+        return reply.code(400).send({
+          error: 'that garment was not offered for this slot',
+          detail: `the script offers: ${offered.join(', ')}`,
+        });
+      }
+      body = { kind: 'choose_garment', costumeKey, item, chosen };
+    } else if (input.kind === 'costume_split' || input.kind === 'costume_join') {
+      /*
+       * A DIRECTOR'S CORRECTION TO A DERIVED BOUNDARY.
+       *
+       * Anchored on the character and a scene REF rather than a costume id: a
+       * costume id contains a scene row id, and row ids do not survive a
+       * re-parse. This way the correction replays onto the next draft like
+       * every other operation.
+       */
+      const { character, sceneId } = input as { character?: unknown; sceneId?: unknown };
+      if (typeof character !== 'string' || character.trim() === '') {
+        return reply.code(400).send({ error: 'character is required' });
+      }
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required' });
+      }
+      const scene = current.scenes.find((s) => s.id === sceneId);
+      if (scene === undefined) {
+        return reply.code(400).send({ error: 'scene not in this breakdown', detail: sceneId });
+      }
+      if (scene.origin === 'added') {
+        return reply.code(409).send({
+          error: 'anchor_not_parsed',
+          message: 'A costume boundary can only be anchored to a scene the parser found.',
+        });
+      }
+      const parts = scene.isMerged && scene.mergedFrom !== null ? scene.mergedFrom : [scene];
+      const first = parts[0];
+      if (first === undefined) return reply.code(400).send({ error: 'scene has no parsed identity' });
+      body = {
+        kind: input.kind,
+        character: character.trim().toUpperCase(),
+        at: {
+          fingerprint: first.fingerprint, slugFingerprint: first.slugFingerprint,
+          slugOccurrence: first.slugOccurrence, index: first.index,
+          displayNumber: first.displayNumber, slug: first.slug,
+        },
+      };
+    } else if (input.kind === 'undo') {
+      const undoes = input.undoes;
+      if (typeof undoes !== 'number' || !Number.isInteger(undoes) || undoes < 1) {
+        return reply.code(400).send({ error: 'undoes must be a positive integer seq' });
+      }
+      body = { kind: 'undo', undoes };
+    } else {
+      return reply.code(400).send({
+        error: 'unsupported operation kind',
+        detail:
+          'merge, undo, add, approve, tag, untag, choose_garment, costume_split and '
+          + 'costume_join are implemented; override is declared but not built',
+      });
+    }
+
+    // Simulate before writing.
+    const candidate: Operation = {
+      seq: nextSeq, body, createdBy: membership.userId, createdAt: new Date().toISOString(),
+    };
+    const trial = applyOperations(parsedScenes, [...log, candidate]);
+    const refused = trial.conflicts.find((c) => c.seq === nextSeq);
+    if (refused !== undefined) {
+      // 409, not 400: the request is well formed and would have been valid
+      // against a different breakdown. The reason is the conflict's own
+      // message, so the UI never has to invent one.
+      return reply.code(409).send({
+        error: refused.code,
+        message: refused.message,
+        targets: refused.targets,
+      });
+    }
+
+    const appended = await appendOperation(
+      tx,
+      {
+        orgId: membership.orgId,
+        projectId: scriptRow.project_id,
+        scriptId,
+        userId: membership.userId,
+      },
+      body,
+    );
+
+    return reply.code(201).send({
+      operation: appended,
+      /** The counts the header shows, so the client need not refetch to update. */
+      sceneCount: trial.scenes.length,
+      previousSceneCount: current.scenes.length,
+      conflicts: trial.conflicts,
+    });
+  }));
+
+  /**
+   * GET  /v1/scripts/:id/looks?costumes=a,b  -> what re-asking would cost
+   * POST /v1/scripts/:id/looks?costumes=a,b  -> ask, and write the answers
+   *
+   * `costumes` restricts to specific keys. After a split only the sub-spans
+   * need asking, and re-asking all 35 to pick up two is money nobody agreed to
+   * spend — the same rule as the analyse gate's default scope.
+   */
+  app.get('/v1/scripts/:id/looks', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const providerName = defaultProviderName();
+    const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
+    const raw = (request.query as { costumes?: string }).costumes;
+    const only = raw === undefined || raw === '' ? undefined : raw.split(',');
+    return {
+      scriptId,
+      provider: providerName,
+      model,
+      ...(await projectLooks(tx, { scriptId, model, ...(only === undefined ? {} : { only }) })),
+      /** A fake run spends nothing and writes nothing worth reading. */
+      isFake: providerName === 'fake',
+    };
+  }));
+
+  app.post('/v1/scripts/:id/looks', orgRoute(async ({
+    tx, membership, request, reply, recordUsage,
+  }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const providerName = defaultProviderName();
+    if (providerName === 'fake') {
+      // Refused rather than run: a fake look writes an empty outfit over a real
+      // one, and the costume would silently drop out of the total.
+      return reply.code(409).send({
+        error: 'fake_provider',
+        message:
+          'The fake provider writes empty outfits, which would replace real ones and '
+          + 'silently drop those costumes from the total. Set LLM_PROVIDER to run this.',
+      });
+    }
+    const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
+    const raw = (request.query as { costumes?: string }).costumes;
+    const only = raw === undefined || raw === '' ? undefined : raw.split(',');
+    try {
+      const run = await runLooks(tx, {
+        orgId: membership.orgId, scriptId, model,
+        ...(only === undefined ? {} : { only }),
+      });
+      /*
+       * RECORDED EVEN THOUGH runLooks ALSO WRITES cost_usd ON EACH ROW.
+       *
+       * Not duplication — the two answer different questions. The rows say what
+       * each costume's outfit cost; this says what left the account, and it
+       * survives a rollback that would take the rows with it.
+       */
+      await recordUsage({
+        kind: 'look',
+        inputTokens: run.inputTokens ?? null,
+        outputTokens: run.outputTokens ?? null,
+        costUsd: run.costUsd,
+      });
+      return reply.code(202).send({ run });
+    } catch (error) {
+      /*
+       * 409 WITH THE SPEND, not a 500. The run stopped on purpose and the
+       * caller needs the figure to decide what to do — "it failed" would send
+       * somebody to the logs for a number the response already had.
+       */
+      if (error instanceof LookCostCeiling) {
+        return reply.code(409).send({
+          error: 'look run stopped at its cost ceiling',
+          spentUsd: error.spentUsd,
+          ceilingUsd: error.ceilingUsd,
+          detail:
+            'The run was drawing far more than this work has been measured to cost, so it '
+            + 'was stopped between draws. Nothing further was spent.',
+        });
+      }
+      if (error instanceof ProviderUnavailableError) {
+        return reply.code(503).send({ error: 'provider unavailable', detail: error.message });
+      }
+      throw error;
+    }
+  }));
+
+  /**
+   * GET /v1/element-categories — the tagging vocabulary.
+   *
+   * DATA, not code. Thirteen rows with one enabled; the disabled ones are
+   * returned too, because the UI shows them greyed out so a user can see where
+   * the product is going. Filtering them server-side would make that a lie by
+   * omission.
+   */
+  app.get('/v1/element-categories', orgRoute(async ({ tx }) => {
+    const rows = await tx<{
+      key: string; label: string; description: string; sort: number; enabled: boolean;
+    }[]>`
+      select key, label, description, sort, enabled
+      from element_categories order by sort`;
+    return { categories: rows };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/tags — every element a PERSON has tagged.
+   *
+   * Replayed from the operation log, so it survives a re-parse and reflects
+   * undos. Nothing here was detected.
+   */
+  app.get('/v1/scripts/:id/tags', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const { scenes, log } = await loadBreakdown(tx, scriptId);
+    const byScene = tagsByScene(log, scenes);
+    return {
+      scriptId,
+      tags: [...byScene].map(([sceneId, list]) => ({ sceneId, tags: list })),
+    };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/tags/propagate?category=&text= — WHERE ELSE this text
+   * occurs. An OFFER. It writes nothing.
+   *
+   * A GET on purpose: a route that proposes must not be able to change
+   * anything, and the method says so before the handler does.
+   */
+  app.get('/v1/scripts/:id/tags/propagate', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const q = request.query as { category?: string; text?: string };
+    if (typeof q.category !== 'string' || typeof q.text !== 'string' || q.text.trim() === '') {
+      return reply.code(400).send({ error: 'category and text are required' });
+    }
+    const { scenes, log } = await loadBreakdown(tx, scriptId);
+    const byScene = tagsByScene(log, scenes);
+    const sceneIds = propagationCandidates(q.text, q.category, scenes, byScene);
+    return { scriptId, category: q.category, text: q.text, sceneIds };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/summary — the one-page production summary.
+   *
+   * EVERY FIGURE IS A COUNT AND THE PARSER COUNTS IT. No provider is called
+   * here and none ever should be: scenes, characters, locations, pages,
+   * eighths, INT/EXT and DAY/NIGHT are arithmetic over a parse, and a page
+   * labelled AI-generated hands away the only property that makes a summary
+   * worth reading. See design/README.md, claim 3.
+   */
+  /**
+   * GET /v1/scripts/:id/stages — WHERE THIS SCRIPT HAS GOT TO.
+   *
+   * ── STATE, NOT A SEQUENCE ──
+   *
+   * Every stage is reachable at any time and this says which have been
+   * reached, not which step somebody is "on". The work is not linear: a
+   * costume director sets a palette, works a character, comes back and changes
+   * the palette, and reworks. A wizard would tell them they are going
+   * backwards while they are doing the job correctly.
+   *
+   * ── DERIVED ON READ, NEVER STORED ──
+   *
+   * There is deliberately no `current_step` column. A stored counter would be
+   * a second copy of what these tables already say, and it would drift the
+   * first moment somebody deletes a palette or re-parses — the same class as a
+   * stored scene id, one axis over. Every field below is a count over data
+   * that already exists, so it cannot disagree with the thing it describes.
+   *
+   * ── AND NOTHING HERE LOCKS ──
+   *
+   * No stage is a gate, nothing is "finalised", and no count is a target. A
+   * script with images and no palette is a perfectly ordinary state and this
+   * reports it without complaint.
+   */
+  app.get('/v1/scripts/:id/stages', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const [counts] = await tx<{
+      scenes: string; analyses: string; palette_colours: string;
+      looks: string; chosen: string; images: string;
+    }[]>`
+      select
+        (select count(*) from scenes where script_id = ${scriptId}::uuid)::text as scenes,
+        (select count(*) from scene_analyses where script_id = ${scriptId}::uuid)::text as analyses,
+        (select count(*) from palette_colours pc
+           join palettes p on p.id = pc.palette_id
+          where p.project_id = ${script.project_id}::uuid)::text as palette_colours,
+        (select count(*) from costume_looks
+          where script_id = ${scriptId}::uuid and is_current)::text as looks,
+        (select count(*) from garment_choices
+          where script_id = ${scriptId}::uuid
+            and jsonb_array_length(chosen) > 0)::text as chosen,
+        (select count(*) from costume_images where script_id = ${scriptId}::uuid)::text as images`;
+
+    const n = (v: string | undefined): number => Number(v ?? '0');
+    /*
+     * The order is the order the work USUALLY happens in, which is what makes
+     * "next" a useful suggestion. It is not an order anything enforces.
+     */
+    const stages = [
+      {
+        key: 'parsed',
+        label: 'Script read',
+        done: n(counts?.scenes) > 0,
+        detail: `${n(counts?.scenes)} scenes`,
+      },
+      {
+        key: 'analysed',
+        label: 'Scenes analysed',
+        done: n(counts?.analyses) > 0,
+        detail: `${n(counts?.analyses)} analysed`,
+      },
+      {
+        key: 'palette',
+        label: 'Palette set',
+        done: n(counts?.palette_colours) > 0,
+        detail: `${n(counts?.palette_colours)} colours`,
+      },
+      {
+        key: 'wardrobe',
+        label: 'Wardrobe extracted',
+        done: n(counts?.looks) > 0,
+        detail: `${n(counts?.looks)} costumes`,
+      },
+      {
+        key: 'choices',
+        label: 'Attributes chosen',
+        done: n(counts?.chosen) > 0,
+        detail: `${n(counts?.chosen)} garments`,
+      },
+      {
+        key: 'images',
+        label: 'References generated',
+        done: n(counts?.images) > 0,
+        detail: `${n(counts?.images)} images`,
+      },
+    ];
+
+    return {
+      scriptId,
+      stages,
+      /*
+       * A SUGGESTION, NOT A POSITION. The first stage not yet reached, which is
+       * where somebody starting fresh would usually go. Null when everything
+       * has been reached — and that is not "finished", it is "nothing obvious
+       * to suggest".
+       */
+      suggested: stages.find((s) => !s.done)?.key ?? null,
+      /*
+       * Said on the interface rather than in a comment, because a progress
+       * display is exactly where people expect a gate to exist.
+       */
+      note: 'Nothing here locks. Every stage stays open, in any order, and a '
+        + 'count is a fact rather than a target.',
+    };
+  }));
+
+  app.get('/v1/scripts/:id/summary', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const summary = await summaryFor(tx, { scriptId, projectId: script.project_id });
+    if (summary === null) return reply.code(404).send({ error: 'script not found' });
+    return { summary };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/budget
+   *
+   * Costumes, their looks, and the arithmetic — ONE endpoint, because "what
+   * does this wardrobe cost" is one question. A separate /costumes would be a
+   * second answer to it, which is how the header once said 1 scene while the
+   * contact sheet showed 85.
+   *
+   * With no rate card the budget comes back `cannot_estimate`. That is a
+   * state the UI renders, not an error: the production has entered no rates
+   * and there is nothing honest to put in the column.
+   */
+  app.get('/v1/scripts/:id/budget', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    // ONE breakdown per request. This used to load a second one purely to
+    // label the split control, which doubled the scan on every scene load.
+    const { costumes, budget, rateCard, scenes } = await budgetFor(tx, {
+      scriptId, projectId: script.project_id,
+    });
+    const sceneByKey = new Map(scenes.map((s) => [s.id, s]));
+    // Set operation over the parse. No model, no cost — see premises.ts.
+    const premises = premisesByCostume(costumes, scenes);
+
+    /*
+     * DESIGN DECISIONS, read once for the whole script.
+     *
+     * Keyed by costume and then by aggregation key, because that is the
+     * identity a choice is stored against — the item string is what a
+     * re-extraction changes.
+     */
+    const choiceRows = await tx<{
+      costume_key: string; aggregation_key: string;
+      chosen: SpecifiedAttribute[] | null; chosen_source: string | null;
+      state: string; reason: string | null; repairs: number | null;
+    }[]>`
+      select costume_key, aggregation_key, chosen, chosen_source, state, reason, repairs
+      from garment_choices where script_id = ${scriptId}::uuid`;
+    /*
+     * The palette once for the whole response, not once per garment. Six
+     * hundred garments would otherwise be six hundred lookups of a table with
+     * nine rows in it.
+     */
+    /*
+     * Spent per costume, so the grid can show what is LEFT before somebody
+     * starts rather than only when the ceiling refuses. One query for the
+     * response; a per-costume lookup would be one round trip per row.
+     */
+    const spendRows = await tx<{ costume_key: string; spent: string }[]>`
+      select costume_key, coalesce(sum(cost_usd), 0)::text as spent
+      from costume_images where script_id = ${scriptId}::uuid
+      group by costume_key`;
+    const spentByCostume = new Map(spendRows.map((r) => [r.costume_key, Number(r.spent)]));
+
+    /*
+     * WHICH GARMENTS ALREADY HAVE AN IMAGE, so "to fill the rest" prices the
+     * rest. Garment scope only — a costume plate is not an image OF an item.
+     */
+    const imagedRows = await tx<{ costume_key: string; item: string }[]>`
+      select distinct costume_key, item from costume_images
+      where script_id = ${scriptId}::uuid and scope = 'garment' and item is not null`;
+    const imagedItems = new Map<string, Set<string>>();
+    for (const r of imagedRows) {
+      const at = imagedItems.get(r.costume_key) ?? new Set<string>();
+      at.add(r.item);
+      imagedItems.set(r.costume_key, at);
+    }
+
+    // Read once for the response; a per-garment query would be one round trip
+    // per row across ~1045 garments.
+    const costumeStates = await statesFor(tx, { scriptId });
+
+    const costumePalette = await paletteFor(tx, { projectId: script.project_id });
+    const paletteHex = (word: string): string | null =>
+      costumePalette?.colours.find(
+        (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
+      )?.hex ?? null;
+
+    const choiceFor = (costumeKey: string, item: string) => choiceRows.find(
+      (r) => r.costume_key === costumeKey && r.aggregation_key === aggregationKey(item),
+    );
+    return {
+      scriptId,
+      /** Null means CANNOT ESTIMATE. The client must not substitute defaults. */
+      rateCard,
+      budget,
+      costumes: costumes.map((c, i, all) => ({
+        id: c.id,
+        character: c.character,
+        sceneRowIds: c.sceneRowIds,
+        /**
+         * WHERE this costume is worn, and how firm that count is.
+         *
+         * Premises — what a production secures — not setups. A long span
+         * covering many places is the visible symptom of an over-merged
+         * costume, which is the error this derivation makes most often.
+         */
+        premises: premises.get(c.id) ?? { names: [], places: [], couldCollapseTo: 0 },
+        /** Enough to label a split control without a second request. */
+        scenes: c.sceneRowIds.map((k) => {
+          const scene = sceneByKey.get(k);
+          return {
+            key: k,
+            displayNumber: scene?.displayNumber ?? null,
+            slug: scene?.slug ?? '',
+          };
+        }),
+        /**
+         * The costume immediately before this one for the SAME character, when
+         * there is one. Join is only meaningful between adjacent spans, and
+         * working that out in the client would be a second implementation of
+         * what "adjacent" means.
+         */
+        /**
+         * WHAT GENERATING WOULD COST, RENDERED HERE.
+         *
+         * Per costume, because the figure depends on this costume's garment
+         * count and on how many of its garments still need proposing — both of
+         * which the server has and the client would otherwise recompute.
+         *
+         * A review found the browser had built its own copy of the cost model,
+         * so the exact one (residual zero over fourteen images) stopped a layer
+         * short of the screen. Returning the string leaves nothing to compute
+         * and therefore nothing to drift.
+         */
+        quotes: (() => {
+          const gs = c.garments ?? [];
+          const proposing = gs.filter((g) => {
+            const choice = choiceFor(c.id, g.item);
+            return choice?.chosen === undefined || choice?.chosen === null;
+          }).length;
+          const hasBlock = proposing > 0
+            || gs.some((g) => specifiedAttributes(g.item).length > 0)
+            || gs.some((g) => (choiceFor(c.id, g.item)?.chosen ?? []).length > 0);
+          return {
+            costume: quoteFor({
+              scope: 'costume', garmentCount: gs.length, hasAttributeBlock: hasBlock, proposing,
+              // A PLATE IS ALWAYS THE WORD PATH. One garment, one swatch — a
+              // sheet of garments has no single colour to attach, so no swatch
+              // is sent and none is charged for. See pathForPlate().
+              rendersFromSwatch: false,
+            }),
+            /*
+             * ── WHAT FILLING THE WHOLE GRID WOULD COST ──
+             *
+             * Summed HERE, per garment, using each garment's OWN path — not an
+             * average times a count. Half of them may render from a swatch at
+             * nearly double the price, and an average would be a figure that is
+             * right about nobody.
+             *
+             * Sixteen clicks feel like sixteen small decisions precisely
+             * because nobody sums them. This is the sum, so the decision is
+             * made with the total visible rather than at the boundary where a
+             * ceiling refuses.
+             *
+             * The per-cell quote at click time is still the one that governs a
+             * spend. This is orientation, not the price of anything.
+             */
+            fillAll: (() => {
+              /*
+               * ── ONLY WHAT IS NOT ALREADY THERE ──
+               *
+               * The header reads "to fill the rest", so pricing garments that
+               * already have an image quotes a cost for filling nothing — and
+               * the count beside it makes the disagreement visible on the same
+               * line.
+               */
+              const done = imagedItems.get(c.id) ?? new Set<string>();
+              const usd = gs.filter((g) => !done.has(g.item)).reduce((total, g) => {
+                const choice = choiceFor(c.id, g.item);
+                const chosen = choice?.chosen ?? [];
+                const specified = specifiedAttributes(g.item);
+                const d = pathForGarment({ chosen, specified, storedHex: paletteHex });
+                /*
+                 * ── A GARMENT WITH NO CHOICE ROW IS QUOTED AT THE SWATCH PRICE ──
+                 *
+                 * Generating one PROPOSES attributes first, re-reads them, and
+                 * only then picks the path — so a proposal that returns a
+                 * colour renders from a swatch at nearly double. Pricing it as
+                 * `word` because it has no colour YET is quoting the cheap path
+                 * and billing the dear one, which is the defect this file
+                 * already carries two scars from. The generic per-garment
+                 * quotes round up for the same reason.
+                 */
+                const willPropose = choice?.chosen === undefined || choice.chosen === null;
+                return total + estimateImageUsd({
+                  scope: 'garment',
+                  garmentCount: 1,
+                  hasAttributeBlock: specified.length > 0 || chosen.length > 0 || willPropose,
+                  rendersFromSwatch: d.path === 'swatch' || willPropose,
+                }).usd
+                  // The proposal is part of what a fill spends, and `quoteFor`
+                  // includes it — leaving it out here would make the header and
+                  // the buttons disagree about the same garments.
+                  + (willPropose ? estimateProposalUsd(1) : 0);
+              }, 0);
+              return `$${usd.toFixed(4)}`;
+            })(),
+            /** Spent on THIS costume's images so far, against its ceiling. */
+            spentUsd: Number(spentByCostume.get(c.id) ?? 0),
+            ceilingUsd: COSTUME_IMAGE_CEILING_USD,
+            /** How many of this costume's garments generating would propose for. */
+            proposing,
+          };
+        })(),
+        joinableWith: (() => {
+          const previous = all.slice(0, i).reverse()
+            .find((other) => other.character === c.character);
+          return previous === undefined ? null : previous.id;
+        })(),
+        sceneCount: c.sceneRowIds.length,
+        startedBy: c.startedBy,
+        source: c.source,
+        /*
+         * THE RECORD, WITH WHAT THE SCRIPT SPECIFIED MADE EXPLICIT.
+         *
+         * `specified` is attached here rather than computed in the browser so
+         * ONE lexicon answers everywhere — the summary a user reads, the
+         * prompt built from it, and the test that enforces the prompt invents
+         * nothing all consult the same list. Two copies of that vocabulary
+         * would let a word be absent from the summary, present in the prompt,
+         * and invisible to the check.
+         *
+         * It carries the words, not a sentence. A rendered summary cannot
+         * drift from data it is rendered FROM; a summary stored as prose
+         * beside the data can, and would be the thing that eventually
+         * disagreed with the garment it describes.
+         */
+        garments: c.garments.map((g) => {
+          const choice = choiceFor(c.id, g.item);
+          return {
+            ...g,
+            /**
+             * WHAT THE SCRIPT SAYS. Derived, immutable, no write path.
+             */
+            specified: specifiedAttributes(g.item),
+            /**
+             * WHAT WE DECIDED. A SEPARATE KEY, ALWAYS.
+             *
+             * Never merged into `specified`, and there is deliberately no
+             * convenience field holding both. The merge is the failure this
+             * shape exists to prevent, and it does not arrive as a decision —
+             * it arrives six months on as "so the UI doesn't have to
+             * concatenate", in a commit that reads as tidying.
+             *
+             * `null` means nobody has proposed anything; `[]` means a designer
+             * looked and removed everything. Different facts about who has
+             * been here.
+             */
+            chosen: choice?.chosen ?? null,
+            /** `proposed` or `user_edited`. Null when nothing is chosen. */
+            chosenSource: choice?.chosen_source ?? null,
+            /** `not_applicable` when the entry does not denote one garment. */
+            choiceState: choice?.state ?? 'chosen',
+            choiceReason: choice?.reason ?? null,
+            /** Repairs the proposal needed. Null when nothing was proposed. */
+            choiceRepairs: choice?.repairs ?? null,
+            /**
+             * ── WHAT A GRID CAN ACTUALLY DRAW FROM THIS ENTRY ──
+             *
+             * The label is the designer's phrasing and is never rewritten. The
+             * UNITS are what a cell counts, and there are 0, 1 or 2 of them:
+             * "purse or clutch" is one bag whose identity is undecided,
+             * "sweat clothes" is an outfit, and "furnace manual or tools?" is
+             * a question nobody can draw.
+             *
+             * Derived here rather than filtered at display, because a display
+             * filter leaves the bad rows in the store and the next surface
+             * renders them again — which is how the plate found this and four
+             * tables did not.
+             */
+            /**
+             * ── THE CONDITION STATES OF THIS GARMENT ──
+             *
+             * Extra states only: every garment has an implicit default that is
+             * not stored, because storing it would make "nobody has touched
+             * this" indistinguishable from "somebody chose clean".
+             */
+            states: (costumeStates.get(c.id) ?? [])
+              .filter((st) => st.aggregationKey === aggregationKey(g.item))
+              .map((st) => ({
+                stateName: st.stateName, multiples: st.multiples, note: st.note,
+              })),
+            atomic: (() => {
+              const a = atomicEntry(g.item, {
+                // The extraction's OWN label outranks anything inferred.
+                categoryLabelled: choice?.state === 'not_applicable',
+              });
+              return {
+                kind: a.kind, units: a.units, alternatives: a.alternatives,
+              };
+            })(),
+            /**
+             * ── HOW THIS GARMENT'S COLOUR WOULD REACH THE MODEL ──
+             *
+             * Decided HERE, by the same function the generate route and the
+             * quote use, because the hex resolution is server-side: a client
+             * recomputing it would be a second copy of the decision and the
+             * two would eventually disagree about what a picture cost.
+             *
+             * It is on the response so a screen can show WHICH of the two a
+             * garment is getting. Measured, they are not close — mean dE 7.62
+             * against 41.76 — so two garments rendering through different
+             * paths should not look identical before you click.
+             */
+            render: (() => {
+              const d = pathForGarment({
+                chosen: choice?.chosen ?? [],
+                // The script's own words, READ for rendering and written
+                // nowhere. `chosen` above is untouched by this.
+                specified: specifiedAttributes(g.item),
+                storedHex: paletteHex,
+              });
+              return {
+                path: d.path, reason: d.reason, colourWord: d.word, hex: d.hex,
+                colourFrom: d.colourFrom, hexFrom: d.hexFrom,
+              };
+            })(),
+          };
+        }),
+        /** The model's own number. Kept for provenance; ranks nothing. */
+        confidence: c.confidence,
+        /**
+         * AGREEMENT ACROSS DRAWS — the confidence the panel actually shows.
+         *
+         * Computed from our own repeated calls rather than reported by the
+         * thing being measured. Null means asked once, never 1.0.
+         */
+        agreement: c.agreement,
+        lookStatus: c.look?.status ?? null,
+        notes: c.look?.notes ?? null,
+        /**
+         * Accepted, but not on every draw.
+         *
+         * `refused 1 of 3` is a different claim from a clean answer and from a
+         * refusal: the model produced something the validator would not take,
+         * and the figure on screen came from another sample of the same
+         * question. The costume is still costed, so it is not in `notCosted` —
+         * this is the only place that fact can be said.
+         */
+        unstable: c.unstable,
+      })),
+    };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/analyse/estimate?scope=missing|all
+   *
+   * WHAT IT WOULD COST, BEFORE IT RUNS. Same estimator and same price table as
+   * the real call — a second projection would drift from what is billed, and
+   * the drift would only show up on the invoice.
+   *
+   * Returns costUsd: null for a provider we hold no prices for, never zero.
+   * Unknown cost is not free cost; the ledger and --max-cost follow the same
+   * rule and this must not be the one place that rounds it down.
+   */
+  app.get('/v1/scripts/:id/analyse/estimate', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const q = request.query as { scope?: string; scene?: string };
+    const scope: AnalysisScope =
+      q.scope === 'all' ? 'all' : q.scope === 'scene' ? 'scene' : 'missing';
+    const providerName = defaultProviderName();
+    const model = getProvider(providerName).modelFor({ promptVersion: PROMPT_VERSION });
+
+    /*
+     * ONE breakdown, both scopes derived from it.
+     *
+     * This used to call analysisTargets twice in a Promise.all, and each call
+     * computed a whole breakdown — so answering "what would this cost" scanned
+     * every scene twice, concurrently, on every scene load.
+     */
+    const { scenes: breakdownScenes } = await loadBreakdown(tx, scriptId);
+    const all = targetsFrom(breakdownScenes, 'all');
+    const missing = targetsFrom(breakdownScenes, 'missing');
+    const targets = scope === 'all' ? all
+      : scope === 'scene' ? targetsFrom(breakdownScenes, 'scene', q.scene)
+        : missing;
+    return {
+      scriptId,
+      scope,
+      provider: providerName,
+      model,
+      /** Both counts, so the UI can offer the choice without a second call. */
+      missingScenes: missing.length,
+      totalScenes: all.length,
+      ...projectCost(targets, model),
+      /**
+       * A FAKE provider spends nothing and produces nothing worth reading. Said
+       * here so the button can say it too, rather than showing $0.0000 and
+       * letting a user conclude the model is free.
+       */
+      isFake: providerName === 'fake',
+    };
+  }));
+
+  /**
+   * POST /v1/scripts/:id/analyse -> 202 with the job.
+   *
+   * Synchronous today: a 112-scene script is ~14 calls and under a minute, and
+   * the response returns when the work is done. GET polls for a client that
+   * disconnects. BullMQ when concurrency is real, not before.
+   */
+  app.post('/v1/scripts/:id/analyse', orgRoute(async ({ tx, request, reply, recordUsage }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+
+    const script = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script[0] === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    /*
+     * `missing` by default, and `all` only when asked for by name.
+     *
+     * Regenerating 112 briefs to pick up the two a merge invalidated is money
+     * nobody agreed to spend, so the default is the narrow one and the wide
+     * one has to be typed.
+     */
+    const q = request.query as { scope?: string; scene?: string };
+    if (q.scope !== undefined && !['all', 'missing', 'scene'].includes(q.scope)) {
+      return reply.code(400).send({ error: 'scope must be "all", "missing" or "scene"' });
+    }
+    const scope: AnalysisScope =
+      q.scope === 'all' ? 'all' : q.scope === 'scene' ? 'scene' : 'missing';
+    if (scope === 'scene' && (q.scene === undefined || q.scene === '')) {
+      return reply.code(400).send({ error: 'scope=scene requires a scene key' });
+    }
+    const providerName = defaultProviderName();
+
+    try {
+      const job = await analyseScript(tx, {
+        orgId: (request.headers['x-org-id'] as string), scriptId, providerName, scope,
+        ...(q.scene === undefined ? {} : { sceneKey: q.scene }),
+        // The receipt, on its own connection. See spend/usage.ts.
+        onSpend: (usage) => recordUsage({ kind: 'analysis', ...usage }),
+      });
+      return reply.code(202).send({ job });
+    } catch (error) {
+      if (error instanceof AlreadyAnalysed) {
+        // 409, WITH the cost so far, so a UI can say "a run is already going"
+        // instead of starting a second one to find out.
+        return reply.code(409).send({
+          error: 'analysis already running',
+          costUsd: error.costUsd,
+          detail: 'A run is already in flight for this script. Wait for it to finish.',
+        });
+      }
+      /*
+       * 409 WITH THE SPEND. Fires two ways: before the run, when the script is
+       * already over its allowance and nothing is spent at all; and between
+       * batches, when this run crossed what was left of it.
+       */
+      if (error instanceof ScriptCostCeiling) {
+        return reply.code(409).send({
+          error: 'analysis stopped at the per-script cost ceiling',
+          spentUsd: error.spentUsd,
+          ceilingUsd: error.ceilingUsd,
+          detail:
+            'This script has spent its allowance. The run was stopped between scenes; '
+            + 'whatever had been written is kept.',
+        });
+      }
+      if (error instanceof ProviderUnavailableError) {
+        return reply.code(503).send({ error: 'provider unavailable', detail: error.message });
+      }
+      throw error;
+    }
+  }));
+
+  /** GET /v1/scripts/:id/analyse — poll. In-memory, so null after a restart. */
+  app.get('/v1/scripts/:id/analyse', orgRoute(async ({ request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const job = jobFor(scriptId);
+    if (job === null) return reply.code(404).send({ error: 'no job for this script' });
+    return { job };
   }));
 }
 
 /** One row to the shape the client renders. */
-function toScene(s: SceneRow) {
-  return {
-    id: s.id,
-    scriptId: s.script_id,
-    index: s.scene_index,
-    displayNumber: s.display_number,
-    slug: s.slug,
-    intExt: s.int_ext,
-    location: s.location,
-    // EVERY segment, not just the first. Grouping every scene at STATE
-    // HOSPITAL is how a breakdown is scheduled, and a rejoined
-    // "ADMINISTRATION - THIRD FLOOR" cannot be re-split — a segment is free
-    // to contain a hyphen of its own.
-    locationParts: s.location_parts ?? [],
-    timeOfDay: s.time_of_day,
-    // Exactly as printed. "MAGIC HOUR" is a costume decision in a way
-    // "DUSK" is not, and normalisation is lossy in precisely that way.
-    timeOfDayRaw: s.time_of_day_raw,
-    // An inherited value is only as good as the chain behind it.
-    timeOfDayInherited: s.time_of_day_inherited,
-    pageStart: s.page_start,
-    pageEnd: s.page_end,
-    printedPageStart: s.printed_page_start,
-    printedPageEnd: s.printed_page_end,
-    eighths: s.eighths,
-    // Never sent without its source. An estimate presented as a measurement
-    // is a day of shooting nobody costed.
-    eighthsSource: s.eighths_source,
-    omitted: s.omitted,
-    sceneKind: s.scene_kind,
-    // An intercut's characters are NOT all at the heading's location.
-    intercutWith: s.intercut_with ?? [],
-    revisionMarked: s.revision_marked,
-    boundaryRuleId: s.boundary_rule_id,
-    // Speaking vs physically present: a (V.O.) character needs no costume,
-    // and a flat count cannot say so.
-    characters: s.characters ?? [],
-    body: s.body,
-    bodyElements: s.body_elements ?? [],
-    // Null for every scene today. Nothing has analysed anything.
-    moodTag: s.mood_tag,
-    moodLabel: s.mood_label,
-  };
-}
-
 interface ScriptListRow {
   id: string;
   filename: string | null;
@@ -570,32 +3290,3 @@ interface ScriptRow {
   error: unknown;
 }
 
-interface SceneRow {
-  id: string;
-  script_id: string;
-  scene_index: number;
-  display_number: string | null;
-  slug: string;
-  int_ext: string | null;
-  location: string | null;
-  time_of_day: string | null;
-  time_of_day_raw: string | null;
-  time_of_day_inherited: boolean;
-  page_start: number | null;
-  page_end: number | null;
-  printed_page_start: string | null;
-  printed_page_end: string | null;
-  eighths: number | null;
-  eighths_source: string | null;
-  omitted: boolean;
-  scene_kind: string;
-  intercut_with: string[] | null;
-  revision_marked: boolean;
-  boundary_rule_id: string;
-  location_parts: string[] | null;
-  body: string;
-  body_elements: { type: string; text: string }[] | null;
-  characters: { cue: string; speaking: boolean; physicallyPresent: boolean; extensions: string[] }[];
-  mood_tag: string | null;
-  mood_label: string | null;
-}

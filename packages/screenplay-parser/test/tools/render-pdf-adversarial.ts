@@ -827,3 +827,153 @@ export async function renderLeftMarginNumberedPdf(outPath: string): Promise<void
     stream.on('error', reject);
   });
 }
+
+/**
+ * A4 AT 17.25pt LEADING, WITH SCENES LONG ENOUGH TO MEASURE.
+ *
+ * ANONYMISED. Every character and location is invented; the GEOMETRY is copied
+ * from a real A4 export, because the geometry is the whole point:
+ *
+ *   - A4, 595.92 x 842.88pt, not US Letter
+ *   - 9.75pt type on 17.25pt leading — 42 lines to a page, not 55
+ *
+ * ── WHY THIS EXISTS WHEN pdf-orphaned-wraps ALREADY HAS THIS PAPER ──
+ *
+ * Because that one cannot test what this one tests. Eighths are compared with
+ * a tolerance of +/- 1, and on a scene of one or two eighths a 31% error in
+ * the denominator rounds away entirely. Measured: forcing the wrong page size
+ * across the whole corpus failed exactly ONE fixture, the only one whose
+ * scenes run to 9, 5 and 6 eighths. `pdf-standard`'s run 2, 1, 1, 2 and it
+ * passed while being measured against a page it was never printed on.
+ *
+ * A short-scene fixture cannot catch a denominator error however carefully its
+ * expectation is written. So the scenes here are authored long — 45 printed
+ * lines is the floor at which the two denominators differ by more than the
+ * tolerance, and these run well past it.
+ *
+ * ── AND WHY IT REPORTS ITS OWN GEOMETRY ──
+ *
+ * The expected eighths for this fixture are derived from what was RENDERED —
+ * the page height, the leading, and the rows each scene was authored to
+ * occupy — never from what the parser reads back. An expectation taken from
+ * the code under test asserts only that the code agrees with itself.
+ *
+ * So this returns the occupied-row spans it drew, and the generator prints
+ * them. The number in `expected/` comes from that side of the round trip.
+ */
+export interface RenderedSceneExtent {
+  slug: string;
+  /** Per page touched: the first and last row index this scene drew on it. */
+  spans: { page: number; firstRow: number; lastRow: number }[];
+}
+
+export async function renderA4LongScenesPdf(
+  outPath: string,
+): Promise<{ scenes: RenderedSceneExtent[]; pageCount: number }> {
+  const A4_WIDTH = 595.92;
+  const A4_HEIGHT = 842.88;
+  const LEADING = 17.25;
+  const SIZE = 9.75;
+  const BODY = 189.3;
+  const DIALOGUE = 249.0;
+  const CHARACTER = 318.0;
+  const TOP = 68.2;
+  const LINES_PER_PAGE = 42;
+
+  const doc = new PDFDocument({ ...baseDocOptions(), size: [A4_WIDTH, A4_HEIGHT] });
+  const stream = createWriteStream(outPath);
+  doc.pipe(stream);
+
+  let page = 0;
+  let row = 0;
+  const newPage = (): void => {
+    doc.addPage({ size: [A4_WIDTH, A4_HEIGHT], margin: 0 });
+    doc.font('Courier').fontSize(SIZE);
+    page += 1;
+    row = 0;
+  };
+  newPage();
+
+  /** Rows actually DRAWN on, per page, for the scene being written. */
+  let current: RenderedSceneExtent | null = null;
+  const extents: RenderedSceneExtent[] = [];
+
+  const note = (): void => {
+    if (current === null) return;
+    const last = current.spans[current.spans.length - 1];
+    if (last !== undefined && last.page === page) last.lastRow = row;
+    else current.spans.push({ page, firstRow: row, lastRow: row });
+  };
+
+  const at = (text: string, x: number): void => {
+    doc.text(text, x, TOP + row * LEADING, { lineBreak: false });
+    note();
+    row += 1;
+    if (row >= LINES_PER_PAGE) newPage();
+  };
+  const blank = (): void => {
+    row += 1;
+    if (row >= LINES_PER_PAGE) newPage();
+  };
+
+  const heading = (slug: string): void => {
+    blank();
+    current = { slug, spans: [] };
+    extents.push(current);
+    at(slug, BODY);
+    blank();
+  };
+  const action = (lines: string[]): void => {
+    for (const line of lines) at(line, BODY);
+    blank();
+  };
+  const speech = (cue: string, lines: string[]): void => {
+    at(cue, CHARACTER);
+    for (const line of lines) at(line, DIALOGUE);
+    blank();
+  };
+
+  /** Filler that reads like blocking, so the fixture is a screenplay. */
+  const beat = (n: number, seed: string): string[] =>
+    Array.from({ length: n }, (_, i) => `${seed} The line holds for a count of ${i + 1}.`);
+
+  heading('INT. TELEGRAPH OFFICE - NIGHT');
+  action(beat(9, 'VESNA sets the key down.'));
+  speech('VESNA', ['Nothing has come through since the second watch.']);
+  action(beat(9, 'She checks the tape.'));
+  speech('DRAGUTIN MILOSAVLJEVIC', ['Then we wait until it does.']);
+  action(beat(10, 'The room settles.'));
+  speech('VESNA', ['We waited last night as well.']);
+  action(beat(9, 'The lamp gutters and steadies.'));
+
+  heading('EXT. RAIL YARD - DAWN');
+  action(beat(11, 'Frost on the couplings.'));
+  speech('DRAGUTIN MILOSAVLJEVIC', ['Count them again.']);
+  action(beat(12, 'A whistle somewhere behind the sheds.'));
+  speech('VESNA', ['Eleven, the same as before.']);
+  action(beat(11, 'Nobody moves to the platform.'));
+
+  // MORNING, not LATER: a relative time is unresolvable by design and would
+  // add a warning this fixture is not about.
+  heading('INT. TELEGRAPH OFFICE - MORNING');
+  action(beat(12, 'The tape has run out.'));
+  speech('VESNA', ['It stopped at the fourth line.']);
+  action(beat(12, 'She threads a fresh reel.'));
+  speech('DRAGUTIN MILOSAVLJEVIC', ['Read me the fourth line.']);
+  action(beat(11, 'The key stays silent.'));
+
+  heading('EXT. RIVER ROAD - DAY');
+  action(beat(14, 'The road runs flat beside the water.'));
+  speech('VESNA', ['They will have gone by the bridge.']);
+  action(beat(15, 'A cart track, and nothing on it.'));
+
+  doc.end();
+  await new Promise<void>((resolve, reject) => {
+    stream.on('finish', () => resolve());
+    stream.on('error', reject);
+  });
+
+  // pageCount is a property of the ARTEFACT, not of the parse — the corpus
+  // rules name it as the one figure legitimately authored from this side.
+  return { scenes: extents, pageCount: page };
+}

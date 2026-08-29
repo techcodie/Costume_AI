@@ -17,6 +17,7 @@ import {
   renderAdversarialPdf,
   renderDualDialoguePdf,
   renderOrphanedWrapPdf,
+  renderA4LongScenesPdf,
   renderLeftMarginNumberedPdf,
   renderShootingScriptPdf,
   renderEncryptedPdf,
@@ -152,6 +153,38 @@ async function main(): Promise<void> {
   await renderShootingScriptPdf(path.join(SCRIPTS, 'pdf-shooting-script.pdf'));
   await renderOrphanedWrapPdf(path.join(SCRIPTS, 'pdf-orphaned-wraps.pdf'));
   await renderLeftMarginNumberedPdf(path.join(SCRIPTS, 'pdf-left-margin-numbered.pdf'));
+
+  /*
+   * A4 WITH LONG SCENES — and it PRINTS ITS OWN GROUND TRUTH.
+   *
+   * The expected eighths for this fixture are derived from the render side:
+   * page height, leading, and the rows each scene was authored to occupy. Not
+   * from parsing it back, which would assert only that the parser agrees with
+   * itself — the one move the corpus rules forbid.
+   *
+   * `occupiedLines` in scenes.ts sums, per page, (last drawn row - first drawn
+   * row + 1). The same arithmetic is done here on the rows the renderer
+   * actually drew, so the two are independent computations of one quantity.
+   */
+  const a4 = await renderA4LongScenesPdf(path.join(SCRIPTS, 'pdf-a4-long-scenes.pdf'));
+  const extents = a4.scenes;
+  const A4_LINES_PER_PAGE = 42;
+  process.stdout.write('\npdf-a4-long-scenes — eighths DERIVED FROM THE RENDER\n');
+  process.stdout.write(
+    `  A4 842.88pt at 17.25pt leading = ${A4_LINES_PER_PAGE} lines/page`
+    + `, ${a4.pageCount} pages rendered\n`,
+  );
+  for (const scene of extents) {
+    const occupied = scene.spans.reduce((n, s) => n + (s.lastRow - s.firstRow + 1), 0);
+    const eighths = Math.max(1, Math.round((occupied / A4_LINES_PER_PAGE) * 8));
+    const wrong = Math.max(1, Math.round((occupied / 55) * 8));
+    process.stdout.write(
+      `  ${scene.slug.padEnd(38)} occupied ${String(occupied).padStart(3)} rows`
+      + ` -> ${String(eighths).padStart(2)}/8   (against a 55-line page: ${wrong}/8`
+      + `, off by ${Math.abs(eighths - wrong)})\n`,
+    );
+  }
+  process.stdout.write('\n');
 
   const fontExists = await access(DEVANAGARI_FONT).then(
     () => true,

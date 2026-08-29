@@ -10,19 +10,56 @@
  * Removing it is what makes room for the eighths, the page range, the presence
  * flags and the scene kind — every one of which is real, measured, and exists
  * because a specific failure forced it into being.
+ *
+ * ── THIS CARD SHOWS PARSER OUTPUT ONLY. NO MOOD, NO SETTING. ──
+ *
+ * The mood slot used to live here and has been removed, because the flow
+ * changed underneath it: parse -> the user reviews and edits the scene list ->
+ * THEN the model runs. At the point this card is on screen the LLM has not run
+ * and cannot have run, so a mood slot here could only ever say "not analysed"
+ * — a permanently empty field that teaches a reader to ignore it.
+ *
+ * The prototype shows mood on these cards because it depicts a LATER state of
+ * the same screen. Pulling it forward into a step that precedes the model is
+ * the same over-claim as labelling a deterministic breakdown "AI-generated".
+ * Mood and setting come back when there is a screen that follows the model;
+ * ScenePanel still renders them for a scene that has been analysed.
  */
-import { MOOD, type MoodTag } from '../lib/tokens';
 import type { Scene } from '../lib/api';
 import {
-  SCENE_KIND_LABEL, formatEighths, formatPages, formatSetting, formatTimeOfDay, splitCast,
+  SCENE_KIND_LABEL, formatEighths, formatPages, formatTimeOfDay, splitCast,
 } from '../lib/format';
+import { SceneQuickLook } from './SceneQuickLook';
 
 export function SceneCard({
-  scene, selected, onSelect, showNumbers,
+  scene, selected, onSelect, showNumbers, merge, actions,
 }: {
   scene: Scene;
   selected: boolean;
   onSelect: () => void;
+  /**
+   * Merge mode, or undefined when the board is in normal mode.
+   *
+   * `blockedReason` is non-null when this card CANNOT join the current
+   * selection. It is rendered, not hidden: a card that silently refuses to
+   * tick is indistinguishable from a broken one, and the reason ("not adjacent
+   * to the selection") is the whole answer.
+   */
+  merge?: {
+    checked: boolean;
+    blockedReason: string | null;
+    onToggle: () => void;
+  };
+  /**
+   * Per-card actions, or undefined in merge mode where the card is a checkbox
+   * and nothing else. Approving is a per-scene decision, so it belongs on the
+   * scene rather than in a toolbar that acts on whatever is selected.
+   */
+  actions?: {
+    busy: boolean;
+    onApprove: () => void;
+    onReanalyse: () => void;
+  };
   /**
    * Does this SCRIPT number its scenes at all?
    *
@@ -38,7 +75,6 @@ export function SceneCard({
     return <OmittedCard scene={scene} selected={selected} onSelect={onSelect} />;
   }
 
-  const setting = formatSetting(scene);
   const time = formatTimeOfDay(scene);
   const pages = formatPages(scene);
   const eighths = formatEighths(scene.eighths);
@@ -47,13 +83,65 @@ export function SceneCard({
 
   return (
     <article
-      className={`scene-card${selected ? ' is-selected' : ''}`}
+      className={
+        `scene-card${selected ? ' is-selected' : ''}`
+        + `${merge === undefined ? '' : ' is-merge-mode'}`
+        + `${merge?.checked === true ? ' is-checked' : ''}`
+        + `${merge !== undefined && merge.blockedReason !== null ? ' is-blocked' : ''}`
+        + `${scene.isMerged ? ' is-merged' : ''}`
+        + `${scene.origin === 'added' ? ' is-added' : ''}`
+        + `${scene.approvedAt === null ? '' : ' is-approved'}`
+      }
       data-testid="scene-card"
       data-scene-id={scene.id}
       data-omitted="false"
-      onClick={onSelect}
+      data-merged={scene.isMerged ? 'true' : 'false'}
+      data-origin={scene.origin}
+      data-approved={scene.approvedAt === null ? 'false' : 'true'}
+      {...(merge === undefined ? {} : {
+        'data-checked': merge.checked ? 'true' : 'false',
+        'data-blocked': merge.blockedReason === null ? 'false' : 'true',
+      })}
+      onClick={merge === undefined ? onSelect : merge.onToggle}
     >
+      {merge !== undefined ? (
+        <label className="scene-card__check" data-testid="merge-check">
+          <input
+            type="checkbox"
+            checked={merge.checked}
+            disabled={merge.blockedReason !== null}
+            onChange={merge.onToggle}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={`Select scene ${scene.displayNumber ?? scene.index + 1} for merging`}
+          />
+          {/* The refusal is SPOKEN. A tick that does nothing looks broken. */}
+          {merge.blockedReason !== null ? (
+            <span className="scene-card__blocked" data-testid="merge-blocked">
+              {merge.blockedReason}
+            </span>
+          ) : null}
+        </label>
+      ) : null}
+
       <header className="scene-card__top">
+        {/* ADDED SCENES ARE NOT THE SCRIPT. A user's invented sequence and a
+            scene the parser found are different kinds of fact, and a card that
+            renders them alike is claiming the script says something it does
+            not. Marked before the number, which is the first thing read. */}
+        {scene.origin === 'added' ? (
+          <span className="scene-card__added" data-testid="scene-added" title="Added by hand — not in the script">
+            ADDED
+          </span>
+        ) : null}
+        {scene.approvedAt !== null ? (
+          <span
+            className="scene-card__approved"
+            data-testid="scene-approved"
+            title={`Approved ${scene.approvedAt}`}
+          >
+            ✓
+          </span>
+        ) : null}
         {/* AS PRINTED. 47, 47A. Never invented, never renumbered — the sequence
             is locked at the shooting schedule and every department references
             it. */}
@@ -95,13 +183,6 @@ export function SceneCard({
       ) : null}
 
       <dl className="scene-card__facts">
-        {setting !== null ? (
-          <div className="scene-card__fact">
-            <dt>Setting</dt>
-            <dd>{setting}</dd>
-          </div>
-        ) : null}
-
         {time !== null ? (
           <div className="scene-card__fact">
             <dt>Time</dt>
@@ -123,6 +204,20 @@ export function SceneCard({
           <div className="scene-card__fact">
             <dt>{pages.printed ? 'Page' : 'Page (physical)'}</dt>
             <dd data-testid="scene-pages">{pages.text}</dd>
+          </div>
+        ) : null}
+
+        {/* NOT IN THE SCRIPT, so there is no length to state. "unmeasurable"
+            is not a missing value to be filled in later by the parser — the
+            parser will never have anything to measure. Rendered as its own
+            row rather than omitted, because a silently absent Length row
+            reads as "we forgot" and this is a fact about the scene. */}
+        {scene.eighthsSource === 'unmeasurable' ? (
+          <div className="scene-card__fact">
+            <dt>Length</dt>
+            <dd data-testid="scene-eighths" className="scene-card__unmeasurable">
+              not in the script
+            </dd>
           </div>
         ) : null}
 
@@ -166,39 +261,61 @@ export function SceneCard({
         ))}
       </div>
 
-      <MoodSlot moodTag={scene.moodTag} moodLabel={scene.moodLabel} />
-    </article>
-  );
-}
+      {actions !== undefined ? (
+        <div className="scene-card__actions" onClick={(e) => e.stopPropagation()}>
+          {/* Approving is idempotent from the user's side but not from the
+              log's — a second approval is a second entry with a later
+              timestamp, which is a fact worth keeping, so the control simply
+              disappears once approved rather than toggling. */}
+          {scene.approvedAt === null ? (
+            <button
+              type="button"
+              className="scene-card__action"
+              data-testid="approve"
+              disabled={actions.busy}
+              onClick={actions.onApprove}
+            >
+              Approve
+            </button>
+          ) : (
+            <span className="scene-card__action is-done" data-testid="approved-at">
+              approved
+            </span>
+          )}
+          {/* Re-analyze: one scene, and the cost of one scene. Only offered
+              where there is something to replace. */}
+          {scene.metadata !== null ? (
+            <button
+              type="button"
+              className="scene-card__action"
+              data-testid="reanalyse"
+              disabled={actions.busy}
+              onClick={actions.onReanalyse}
+            >
+              Re-analyze
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
-/**
- * The mood slot, EMPTY.
- *
- * Nothing has analysed anything: scene_analyses has no rows, and no provider
- * has quota. So this renders "not analysed" and reserves the space.
- *
- * Rendered as coloured monospace TEXT and never as a filled chip — the
- * prototype's best decision, kept deliberately. A chip needs a background
- * colour even when empty, and a grey chip reads as an answer. Bare text leaves
- * a visible hole, which is the honest shape of "we do not know yet".
- */
-function MoodSlot({ moodTag, moodLabel }: { moodTag: string | null; moodLabel: string | null }) {
-  if (moodTag === null || !(moodTag in MOOD)) {
-    return (
-      <div className="scene-card__mood is-empty" data-testid="scene-mood" data-mood="none">
-        not analysed
-      </div>
-    );
-  }
-  return (
-    <div
-      className="scene-card__mood"
-      data-testid="scene-mood"
-      data-mood={moodTag}
-      style={{ color: MOOD[moodTag as MoodTag] }}
-    >
-      {moodLabel ?? moodTag}
-    </div>
+      {/* WHAT WENT INTO THIS SCENE, when it is a merge. The number alone
+          ("9M") does not say which scenes it covers, and that is exactly what
+          a costume director checking a call sheet needs. */}
+      {scene.isMerged && scene.mergedFrom !== null ? (
+        <p className="scene-card__merged" data-testid="scene-merged-from">
+          <span className="scene-card__merged-label">Merged:</span>{' '}
+          {scene.mergedFrom.map((c) => c.location ?? c.slug).join(' + ')}
+          {/* Adjacent in the document, not on the page. The pages between hold
+              something the parser gave to neither, so the range is wider than
+              the content. Said out loud rather than left in the range. */}
+          {scene.pageContiguous === false ? (
+            <span className="scene-card__pagegap" data-testid="scene-page-gap">
+              {' '}· pages not contiguous
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+    </article>
   );
 }
 

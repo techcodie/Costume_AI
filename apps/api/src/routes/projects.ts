@@ -10,6 +10,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import { currentRateCard } from '../budget/service.js';
 
 /**
  * CURSOR, never OFFSET (architecture.md §5.3). An OFFSET scan re-reads every
@@ -92,6 +93,161 @@ function iso(value: Date | string): string {
 }
 
 export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+
+  /**
+   * GET /v1/projects/:id/rate-card -> the current rates, or null.
+   *
+   * NULL IS THE ANSWER, not an error and not an empty card. A production that
+   * has entered no rates cannot be costed, and returning zeros or defaults here
+   * would produce entirely plausible figures from numbers nobody supplied.
+   */
+  app.get('/v1/projects/:id/rate-card', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const [project] = await tx<{ id: string }[]>`
+      select id from projects where id = ${projectId}::uuid`;
+    if (project === undefined) return reply.code(404).send({ error: 'project not found' });
+    const rateCard = await currentRateCard(tx, projectId);
+    return {
+      projectId,
+      rateCard,
+      /** Said explicitly so a client cannot read null as "zero rates". */
+      canEstimate: rateCard !== null,
+    };
+  }));
+
+  /**
+   * PUT /v1/projects/:id/rate-card -> 201 with the NEW VERSION.
+   *
+   * Append-only: this never updates a row. A rate that changed must not
+   * retroactively rewrite an estimate somebody has already circulated, so a
+   * new version supersedes and every estimate names the version it used.
+   *
+   * Amounts are integer MINOR UNITS — paise, cents. Rejected if fractional: a
+   * budget in floating point loses lines that nobody can trace back.
+   */
+  app.put('/v1/projects/:id/rate-card', orgRoute(async ({ tx, membership, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const [project] = await tx<{ id: string }[]>`
+      select id from projects where id = ${projectId}::uuid`;
+    if (project === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const body = request.body as Record<string, unknown> | null;
+    if (body === null || typeof body !== 'object') {
+      return reply.code(400).send({ error: 'body must be an object' });
+    }
+
+    const currency = body['currency'];
+    if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) {
+      return reply.code(400).send({
+        error: 'currency must be a three-letter ISO 4217 code',
+        detail: 'Not defaulted deliberately — a guessed currency reads as authoritative.',
+      });
+    }
+
+    /*
+     * PER COSTUME, BY TIER. Not per garment.
+     *
+     * The garment rates priced the model's itemisation, which covers about half
+     * an outfit and so understated the wardrobe by that much on every run. The
+     * money now comes from the parser's cast structure times these figures.
+     */
+    const MONEY = ['costumePrincipal', 'costumeSupporting', 'costumeIncidental'] as const;
+    const amounts: Record<string, number> = {};
+    for (const field of MONEY) {
+      const value = body[field];
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+        return reply.code(400).send({
+          error: `${field} must be a non-negative integer in minor units`,
+          detail: 'Paise or cents. Zero is legitimate; fractional is not.',
+        });
+      }
+      amounts[field] = value;
+    }
+
+    /*
+     * HOW MANY LEADS. Entered, because the script cannot say.
+     *
+     * The measured distribution of scenes per character has one gap — the lead —
+     * and a smooth tail below it, so any principal boundary under that is a
+     * number somebody chose. Zero is legitimate and means no principals named.
+     */
+    const principalCount = body['principalCount'];
+    if (typeof principalCount !== 'number' || !Number.isInteger(principalCount)
+      || principalCount < 0) {
+      return reply.code(400).send({
+        error: 'principalCount must be a non-negative integer',
+        detail:
+          'How many characters this production counts as principals. The top N by scenes '
+          + 'appeared in. Not defaulted: the script has no natural boundary below the lead.',
+      });
+    }
+
+    const bufferBps = body['bufferBps'];
+    if (typeof bufferBps !== 'number' || !Number.isInteger(bufferBps)
+      || bufferBps < 0 || bufferBps > 10000) {
+      return reply.code(400).send({ error: 'bufferBps must be an integer 0..10000 (1500 = 15%)' });
+    }
+    /*
+     * SHOOTING PACE, in PAGES per day — what a 1st AD says — stored as eighths.
+     *
+     * Optional and NULLABLE, unlike every other rate here: no pace means the
+     * page renders CANNOT ESTIMATE, and 0 pages a day is a division rather than
+     * a slow shoot. Explicit null clears it; omitted leaves it unset.
+     */
+    const pagesPerDay = body['pagesPerDay'];
+    let shootEighthsPerDay: number | null = null;
+    if (pagesPerDay !== null && pagesPerDay !== undefined) {
+      if (typeof pagesPerDay !== 'number' || !Number.isFinite(pagesPerDay) || pagesPerDay <= 0) {
+        return reply.code(400).send({
+          error: 'pagesPerDay must be a positive number, or null',
+          detail:
+            'How many script pages this production expects to shoot in a day — a 1st AD\'s '
+            + 'own unit. Stored in eighths, so 4 becomes 32. Zero is not a slow shoot, it is '
+            + 'a division by zero, and nothing is defaulted.',
+        });
+      }
+      const eighths = Math.round(pagesPerDay * 8);
+      if (eighths < 1) {
+        return reply.code(400).send({
+          error: 'pagesPerDay is below the smallest measurable amount',
+          detail: 'An eighth of a page is the finest unit a breakdown carries.',
+        });
+      }
+      shootEighthsPerDay = eighths;
+    }
+
+    const totalBudget = body['totalBudget'];
+    if (totalBudget !== null && totalBudget !== undefined
+      && (typeof totalBudget !== 'number' || !Number.isInteger(totalBudget) || totalBudget < 0)) {
+      return reply.code(400).send({ error: 'totalBudget must be a non-negative integer or null' });
+    }
+
+    // Version allocated inside the statement, so two submissions collide on the
+    // unique constraint rather than both reading the same max.
+    const [row] = await tx<{ version: number }[]>`
+      insert into rate_cards (
+        org_id, project_id, version, currency,
+        costume_principal, costume_supporting, costume_incidental, principal_count,
+        buffer_bps, total_budget, shoot_eighths_per_day, created_by
+      )
+      select ${membership.orgId}::uuid, ${projectId}::uuid,
+             coalesce(max(version), 0) + 1, ${currency},
+             ${amounts['costumePrincipal'] ?? 0}, ${amounts['costumeSupporting'] ?? 0},
+             ${amounts['costumeIncidental'] ?? 0}, ${principalCount},
+             ${bufferBps}, ${(totalBudget as number | null | undefined) ?? null},
+             ${shootEighthsPerDay}, ${membership.userId}::uuid
+      from rate_cards where project_id = ${projectId}::uuid
+      returning version`;
+    if (row === undefined) throw new Error('rate card insert returned no row');
+
+    return reply.code(201).send({
+      projectId,
+      version: row.version,
+      rateCard: await currentRateCard(tx, projectId),
+    });
+  }));
   app.get('/v1/projects', orgRoute(async ({ tx, membership, request, reply }) => {
     const query = request.query as { cursor?: string; limit?: string };
 

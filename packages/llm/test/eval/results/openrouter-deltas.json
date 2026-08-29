@@ -463,8 +463,8 @@
     "cohort": "real",
     "expected": [],
     "predicted": [
-      "/TROOPERS (state troopers, one holding a German shepherd)/",
-      "/ASA TREWOOD (trooper, named in dialogue)/"
+      "/TROOPERS ([redacted: NDA])/",
+      "/ASA TREWOOD ([redacted: NDA])/"
     ]
   },
   {
@@ -498,7 +498,7 @@
     "cohort": "real",
     "expected": [],
     "predicted": [
-      "/YELVERTON CRANWORTH (70, father, opens door in long underwear, stained woolen trousers, slippers)/"
+      "/YELVERTON CRANWORTH ([redacted: NDA])/"
     ]
   },
   {

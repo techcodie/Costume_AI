@@ -164,7 +164,7 @@ export function harvestNames(fullText: string, map: PseudonymMap): void {
     if (beside) found.add(token.toUpperCase());
   }
   // Pass 2: RECURRING proper nouns that never sit beside a known name —
-  // company names, signage, place names. "LaRiviere Co." leaked straight
+  // company names, signage, place names. "DeVries Co." leaked straight
   // through an adjacency-only sweep because its neighbour is "Co".
   //
   // The signal is appearing mid-sentence: an ordinary word capitalised at the
@@ -251,7 +251,7 @@ export function applyPseudonyms(text: string, map: PseudonymMap): string {
     // to be a name. The earlier disaster came from short common words like
     // "GOT" entering the map from a sign and then eating every lowercase
     // "got" in the film; the map no longer admits those, and case-exact
-    // matching missed camel-cased names like "LaRiviere" entirely.
+    // matching missed camel-cased names like "DeVries" entirely.
     const distinctive = original.length >= 4 && !COMMON_WORDS.has(original.toLowerCase());
     if (distinctive) {
       out = out.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), (match) =>

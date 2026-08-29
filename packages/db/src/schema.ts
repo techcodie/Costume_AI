@@ -25,6 +25,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -35,6 +36,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -221,10 +223,12 @@ export const scenes = pgTable('scenes', {
    * Scene.fingerprint — hash of normalised slug + normalised body.
    *
    * THE JOIN KEY FOR REVISION DIFFING, and the reason a production keeps using
-   * the tool past draft two. When draft 4 arrives, `user_overrides` is
-   * reattached by: fingerprint, then (slug_fingerprint, slug_occurrence), then
-   * position. `scene_index` cannot do this — inserting one scene on page 10
-   * shifts every index after it.
+   * the tool past draft two. When draft 4 arrives, every entry in
+   * `breakdown_operations` is reattached by: fingerprint, then
+   * (slug_fingerprint, slug_occurrence). `scene_index` cannot do this —
+   * inserting one scene on page 10 shifts every index after it — and the
+   * operation log deliberately stops at those two rather than falling back to
+   * position, because a positional mis-match there merges scenes nobody chose.
    */
   fingerprint: text('fingerprint').notNull(),
   /** Scene.slugFingerprint — hash of the slug alone. Survives body rewrites. NOT unique. */
@@ -345,6 +349,18 @@ export const scenes = pgTable('scenes', {
 
   /** Scene.body — raw scene text excluding the slugline. What `fingerprint` hashes. */
   body: text('body').notNull(),
+  /**
+   * The scene's text WITH the parser's own line classification, in document
+   * order: `[{ "type": "character", "text": "VESNA" }, …]`, ElementType from
+   * @costume/screenplay-parser verbatim. See migration 0006.
+   *
+   * `body` above is raw text — fine for hashing a fingerprint, useless for
+   * reading, because a screenplay's meaning is carried by typography. The only
+   * alternative was guessing cue-from-dialogue-from-action in the UI by line
+   * width and capitalisation, which "mostly works on a screenplay" and is the
+   * instinct this codebase exists to refuse. The parser already knows.
+   */
+  bodyElements: jsonb('body_elements').notNull().default(sql`'[]'::jsonb`),
   /** Scene.charStart / charEnd — offsets into scripts.normalized_text. */
   charStart: integer('char_start'),
   charEnd: integer('char_end'),
@@ -370,11 +386,8 @@ export const scenes = pgTable('scenes', {
    * Without it, every new draft destroys days of approvals and hand-edits — and
    * revisions are the norm in pre-production, not the exception.
    */
-  userOverrides: jsonb('user_overrides').notNull().default(sql`'{}'::jsonb`),
 
   /** parsed | manual | merged. How this row came to exist. */
-  origin: text('origin').notNull().default('parsed'),
-  mergedFrom: uuid('merged_from').array(),
   status: text('status').notNull().default('draft'),
 
   createdAt,
@@ -400,7 +413,6 @@ export const scenes = pgTable('scenes', {
   ),
   /** Scene.eighths documents a minimum of 1: every scene occupies at least one eighth. */
   check('scenes_eighths_min', sql`${t.eighths} is null or ${t.eighths} >= 1`),
-  check('scenes_origin_valid', sql`${t.origin} in ('parsed','manual','merged')`),
   check(
     'scenes_status_valid',
     sql`${t.status} in ('draft','analyzed','approved','pending','failed')`,
@@ -434,7 +446,6 @@ export const characters = pgTable('characters', {
   normalized: text('normalized').notNull(),
   canonicalName: text('canonical_name').notNull(),
   isFromCastInput: boolean('is_from_cast_input').notNull().default(false),
-  firstSceneId: uuid('first_scene_id').references(() => scenes.id, { onDelete: 'set null' }),
   /** CharacterRosterEntry.sceneCount / speakingSceneCount. */
   sceneCount: integer('scene_count').notNull().default(0),
   speakingSceneCount: integer('speaking_scene_count').notNull().default(0),
@@ -792,11 +803,21 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   index('measurement_specifications_org_idx').on(t.orgId),
   index('measurement_specifications_project_idx').on(t.projectId),
   check('measurement_specifications_unit_valid', sql`${t.preferredUnit} in ('cm','in')`),
-  check('measurement_specifications_sizes_nonempty', sql`array_length(${t.sizeLabels}, 1) > 0`),
-  /** The invariant that actually matters: the base has to be a size that exists. */
+  /**
+   * `array_length` of an empty array is NULL, not 0 — `cardinality` is the
+   * NULL-safe way to ask "is this array empty" in Postgres. See 0053.
+   */
+  check('measurement_specifications_sizes_nonempty', sql`cardinality(${t.sizeLabels}) > 0`),
+  /**
+   * The invariant that actually matters: the base has to be a size that
+   * exists. The NULL-position guard comes first because `x = ANY(arr)` with a
+   * NULL element present and no real match is UNKNOWN rather than FALSE — a
+   * stray NULL in the list would otherwise let an absent base slip in behind
+   * it. See 0053.
+   */
   check(
     'measurement_specifications_base_in_sizes',
-    sql`${t.baseSizeLabel} = any(${t.sizeLabels})`,
+    sql`array_position(${t.sizeLabels}, NULL) is null and ${t.baseSizeLabel} = any(${t.sizeLabels})`,
   ),
   check('measurement_specifications_scale_positive', sql`${t.sketchScaleCmPerUnit} > 0`),
   check('measurement_specifications_section_valid', sql`${t.section} is null or ${t.section} in ('upper','bottom')`),
@@ -959,7 +980,37 @@ export const MOOD_TAGS = [
 export const sceneAnalyses = pgTable('scene_analyses', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
-  sceneId: uuid('scene_id').notNull().references(() => scenes.id, { onDelete: 'cascade' }),
+  /**
+   * A CONVENIENCE JOIN to the scene's text, and nothing load-bearing.
+   *
+   * NULL when the breakdown scene is merged or added and has no row (0011) —
+   * and also, since 0021, whenever a re-parse has replaced the row it pointed
+   * at. **ON DELETE SET NULL, not cascade.** Deleting the text an analysis was
+   * made from is not a reason to delete the analysis; the cascade cost ~500
+   * rows of paid model output in a single re-parse. Identity lives in
+   * `breakdownKey`, which is re-attached on the next read.
+   */
+  /** Not denormalisation: `a:5` is the fifth entry OF ONE SCRIPT's log. */
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  /**
+   * Identity of the scene in the APPLIED BREAKDOWN — `p:<fingerprint>` for a
+   * parsed scene, `m:<hash>` for a merged one, `a:<seq>` for an added one. All
+   * three are derived and survive a re-parse.
+   *
+   * The parsed form used to be the `scenes` row uuid, which does NOT survive
+   * one, while this comment claimed all three did. The commonest case was the
+   * unstable one and the comment is why nobody looked again. See 0021.
+   */
+  breakdownKey: text('breakdown_key').notNull(),
+
+  /**
+   * Per-character garments with a complexity tier and a sourcing judgement.
+   *
+   * NEVER a price — there is no money column here and there will not be one.
+   * The model identifies and judges; code multiplies by `rate_cards`. The
+   * content validator rejects an extraction carrying a currency in any field.
+   */
+  garments: jsonb('garments').notNull().default(sql`'[]'::jsonb`),
 
   /** Attribution. "Why was this scene tagged ROMANTIC three months ago" is a real question. */
   provider: text('provider').notNull(),
@@ -977,6 +1028,21 @@ export const sceneAnalyses = pgTable('scene_analyses', {
 
   // ── extractionSchema, field for field ──
   /** present_characters — the DELTA only: physically present and NOT in the parser's roster. */
+  /**
+   * ⚠ STORED BUT NOT DISPLAYED, AND MEASURED TO BE UNRELIABLE.
+   *
+   * Non-speaking presence is PARKED — see docs/parser-design.md §7 for the
+   * evidence. Four prompt approaches measured against 17 hand-audited delta
+   * characters: best recall ~16%, and every lever that raised recall bought
+   * invented characters. The deterministic compose idea was measured before
+   * being built and ceilings at 47% on real scripts, because a screenplay
+   * capitalises a name on FIRST APPEARANCE ONLY.
+   *
+   * The model's answer is written here anyway — storing it costs nothing, and
+   * a stronger model later needs something to compare against. NOTHING
+   * RENDERS IT. Silent presence ships as a manual affordance: the costume
+   * director adds the character.
+   */
   presentCharacters: text('present_characters').array().notNull().default(sql`'{}'::text[]`),
   backgroundCount: integer('background_count').notNull().default(0),
   settingType: text('setting_type'),
@@ -988,6 +1054,15 @@ export const sceneAnalyses = pgTable('scene_analyses', {
   moodTag: text('mood_tag'),
   moodLabel: text('mood_label'),
   moodConfidence: numeric('mood_confidence', { precision: 4, scale: 3 }),
+  /**
+   * TRUE when the model returned the "none" SENTINEL — a real answer.
+   *
+   * Distinct from `mood_tag IS NULL` with this false, which means nothing
+   * came back. The sentinel exists to keep DECLINED and BROKEN apart, and
+   * normalising it to a bare null destroyed that one layer below where the
+   * distinction was created. See migration 0008.
+   */
+  moodDeclined: boolean('mood_declined').notNull().default(false),
   /**
    * False when the scene has no content to have a mood about — an OMITTED slot.
    * Distinct from `mood_tag is null`, which can also mean the model declined.
@@ -1018,13 +1093,66 @@ export const sceneAnalyses = pgTable('scene_analyses', {
    */
   isCurrent: boolean('is_current').notNull().default(true),
   status: text('status').notNull().default('ok'),
+  /**
+   * The PARSER version the scene had when this was generated.
+   *
+   * A re-parse can move boundaries, and metadata then describes a scene id
+   * whose content has changed. Nothing else in this row would say so. NULL
+   * means UNKNOWN — written before this column existed — which is NOT the
+   * same as current and must never be back-filled to today's value. See
+   * migration 0007.
+   */
+  parserVersion: text('parser_version'),
+  /** Exposed to the API as `generated_at`. */
   createdAt,
 }, (t) => [
   index('scene_analyses_org_idx').on(t.orgId),
-  index('scene_analyses_scene_idx').on(t.sceneId),
+  index('scene_analyses_script_key_idx').on(t.scriptId, t.breakdownKey),
+  /**
+   * ONE CURRENT ANALYSIS PER BREAKDOWN SCENE.
+   *
+   * Keyed on (script, breakdown key) rather than scene_id: a partial unique
+   * index does not constrain NULLs, and scene_id is NULL for every merged and
+   * added scene — so on the old index those would have accumulated silent
+   * duplicates and the UI would have rendered whichever the planner returned.
+   */
   uniqueIndex('scene_analyses_one_current')
-    .on(t.sceneId)
+    .on(t.scriptId, t.breakdownKey)
     .where(sql`${t.isCurrent}`),
+  /**
+   * A parsed analysis names its row; a synthetic one must not.
+   *
+   * Written NULL-safe: `scene_id IS NULL` is a boolean and never unknown, so
+   * this cannot be satisfied by UNKNOWN the way `body->>'kind' = kind` was.
+   */
+  // jsonb_typeof first: a CHECK passes on NULL, so a scalar body would slip a
+  // bare type comparison. Same lesson as breakdown_operations — see §3.
+  check('scene_analyses_garments_is_array', sql`jsonb_typeof(${t.garments}) = 'array'`),
+  /**
+   * THE KEY'S SHAPE IS A FACT ABOUT THE KEY — see migration 0022.
+   *
+   * The previous version of this CHECK required a parsed analysis's key to be
+   * the `scenes` row uuid, which is the exact property that made analyses die
+   * on a re-parse. The rule and the defect were the same sentence.
+   *
+   * It deliberately says nothing about `scene_id`, which is now nullable: a
+   * CHECK over a nullable column is satisfied by UNKNOWN, and this schema has
+   * been bitten by that twice.
+   *
+   * THIS MUST MATCH 0022 BY HAND. The migrations here are hand-written and
+   * drizzle's snapshot journal stopped at 0000, so `drizzle-kit generate` is
+   * not a drift detector — pointed at this file it emits a full CREATE for
+   * every table, including columns the budget restructure removed. Nothing
+   * mechanical is checking that this declaration and the database agree, and
+   * this one had drifted: it required a parsed key to be the row uuid, months
+   * after 0022 stopped requiring that.
+   */
+  check(
+    'scene_analyses_key_shape',
+    sql`${t.breakdownKey} ~ '^p:[0-9a-f]{16,64}$'
+        or ${t.breakdownKey} ~ '^m:[0-9a-f]{8,64}$'
+        or ${t.breakdownKey} ~ '^a:[0-9]+$'`,
+  ),
   check(
     'scene_analyses_mood_tag_valid',
     sql`${t.moodTag} is null or ${t.moodTag} in ('intense','action','romantic','tense','peaceful','melancholic','laughter')`,
@@ -1075,10 +1203,181 @@ export const usageEvents = pgTable('usage_events', {
   index('usage_events_org_ts_idx').on(t.orgId, t.ts),
 ]);
 
+/**
+ * Every parse and re-parse of a script, with the parser version either side.
+ * Append-only. See migration 0023.
+ *
+ * The SECOND history, deliberately not in `breakdown_operations`. That log is
+ * edits REPLAYED ONTO a parse and every entry must mean something to
+ * `apply()`; a re-parse is the thing they are replayed onto, not an edit. The
+ * revision page interleaves the two by time — they are presented together and
+ * stored apart.
+ *
+ * NOT BACKFILLED. A re-parsed script no longer knows which version first
+ * parsed it, so a synthesised row would confidently name the wrong one. An
+ * empty list means NOT RECORDED, never "nothing happened", and the page says
+ * so rather than rendering a blank panel.
+ */
+export const scriptParseEvents = pgTable('script_parse_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  /** NULL on a first parse — no previous version, as distinct from unrecorded. */
+  parserVersionBefore: text('parser_version_before'),
+  parserVersionAfter: text('parser_version_after').notNull(),
+  sceneCountBefore: integer('scene_count_before'),
+  sceneCountAfter: integer('scene_count_after').notNull(),
+  /** The ReparseOutcome verbatim. A report to render, never a fact to filter on. */
+  outcome: jsonb('outcome').notNull().default(sql`'{}'::jsonb`),
+  /** Null under the dev login shim, which has no real user behind it. */
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('script_parse_events_script_time_idx').on(t.scriptId, t.createdAt),
+  check('script_parse_events_kind_valid', sql`${t.kind} in ('parse', 'reparse')`),
+  // Implications, not a disjunction of equalities: the latter also rejects an
+  // unknown KIND, which `kind_valid` is for, and two constraints that can
+  // refuse the same row make the reported constraint name a coin toss. `kind`
+  // is NOT NULL so `<>` is never UNKNOWN. See 0023.
+  check('script_parse_events_before_matches_kind', sql`
+    (${t.kind} <> 'parse'
+      or (${t.parserVersionBefore} is null and ${t.sceneCountBefore} is null))
+    and (${t.kind} <> 'reparse'
+      or (${t.parserVersionBefore} is not null and ${t.sceneCountBefore} is not null))`),
+  check('script_parse_events_outcome_is_object', sql`jsonb_typeof(${t.outcome}) = 'object'`),
+  check('script_parse_events_counts_non_negative', sql`
+    ${t.sceneCountAfter} >= 0
+    and (${t.sceneCountBefore} is null or ${t.sceneCountBefore} >= 0)`),
+]);
+
+/**
+ * Append-only log of user edits, applied over the parse when a breakdown is
+ * read. The parse itself is never modified — see migration 0009 for why, and
+ * apps/api/src/breakdown/ for the apply path.
+ *
+ * `scenes.origin`, `merged_from` and `user_overrides` — the earlier design, in
+ * which an edit was a mutation of the row — were DROPPED in migration 0010.
+ * This table is the only edit mechanism. If you are looking for "which scenes
+ * did this come from", it is `mergedFrom` on the applied breakdown, derived
+ * from the log; there is no column.
+ */
+export const breakdownOperations = pgTable('breakdown_operations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+  /** Dense, 1-based, per script. The order entries APPLY in, not created_at. */
+  seq: integer('seq').notNull(),
+  kind: text('kind').notNull(),
+  body: jsonb('body').notNull(),
+  /** Null under the dev login shim, which has no real user behind it. */
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('breakdown_operations_script_seq_idx').on(t.scriptId, t.seq),
+  unique('breakdown_operations_seq_unique').on(t.scriptId, t.seq),
+  // `add`, `approve` and `override` are named now so they can ship without a
+  // migration. Reaching one in apply() is a reported conflict, not a skip.
+  check(
+    'breakdown_operations_kind_valid',
+    sql`${t.kind} in ('merge','undo','add','approve','override','costume_split',
+        'costume_join','tag','untag','choose_garment')`,
+  ),
+  // jsonb_typeof first: a CHECK passes on NULL, so comparing ->>'kind' alone
+  // is no constraint at all when the body is a scalar. See migration 0009.
+  check('breakdown_operations_body_is_object', sql`jsonb_typeof(${t.body}) = 'object'`),
+  check(
+    'breakdown_operations_body_kind_agrees',
+    sql`${t.body}->>'kind' is not null and ${t.body}->>'kind' = ${t.kind}`,
+  ),
+  check('breakdown_operations_seq_positive', sql`${t.seq} >= 1`),
+]);
+
+/**
+ * THE PRODUCTION'S OWN RATES. The only table in this schema that holds money.
+ *
+ * Append-only and versioned: a changed rate must not silently rewrite an
+ * estimate somebody has already circulated, so an estimate names the version
+ * it was computed against. No row means CANNOT ESTIMATE — never zero, and
+ * never somebody else's defaults.
+ *
+ * Amounts are integer MINOR UNITS (paise, cents). A budget in floating point
+ * accumulates error that nobody can trace back to a line.
+ */
+export const rateCards = pgTable('rate_cards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  /** ISO 4217, deliberately NOT defaulted — a guessed currency reads as fact. */
+  currency: text('currency').notNull(),
+  /*
+   * PER COSTUME, BY TIER — not per garment.
+   *
+   * The garment rates these replaced priced the MODEL'S ITEMISATION, which
+   * covers about half an outfit, and so understated the wardrobe by that much
+   * on every run. The money now comes from the parser's cast structure times
+   * these figures, which is why the tier names are structural and not
+   * descriptive of difficulty.
+   *
+   * Minor units, always. Paise or cents, never a float.
+   */
+  costumePrincipal: bigint('costume_principal', { mode: 'number' }).notNull().default(0),
+  costumeSupporting: bigint('costume_supporting', { mode: 'number' }).notNull().default(0),
+  costumeIncidental: bigint('costume_incidental', { mode: 'number' }).notNull().default(0),
+  /**
+   * How many characters this production counts as principals. ENTERED, because
+   * the script cannot say: the measured distribution of scenes per character
+   * has one gap at the lead and a smooth tail below it, so any boundary under
+   * that is a number somebody chose. 0 is legitimate and means none named.
+   */
+  principalCount: integer('principal_count').notNull().default(0),
+  /**
+   * SHOOTING PACE, in EIGHTHS per day. The UI asks for pages per day, which is
+   * what a 1st AD says, and multiplies by eight.
+   *
+   * NULLABLE ON PURPOSE, unlike every other rate here. 0 pages a day is not a
+   * slow shoot, it is a division by zero — so a default would make "nobody has
+   * said" indistinguishable from an answer. NULL renders as CANNOT ESTIMATE.
+   */
+  shootEighthsPerDay: integer('shoot_eighths_per_day'),
+  /** Basis points. 1500 = 15%. */
+  bufferBps: integer('buffer_bps').notNull(),
+  totalBudget: bigint('total_budget', { mode: 'number' }),
+  /**
+   * `user` = the production entered these. `seed` = an example the dev seed
+   * put here, plausible but nobody's actual rates.
+   *
+   * NOT a fallback. A project with no row still reads CANNOT ESTIMATE; this
+   * only says whose numbers a row holds, so a surface showing money from it
+   * can say where the money came from.
+   */
+  source: text('source').notNull().default('user'),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt,
+}, (t) => [
+  index('rate_cards_project_version_idx').on(t.projectId, t.version),
+  unique('rate_cards_version_unique').on(t.projectId, t.version),
+  check('rate_cards_version_positive', sql`${t.version} >= 1`),
+  check('rate_cards_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('rate_cards_rates_non_negative', sql`
+    ${t.costumePrincipal} >= 0 and ${t.costumeSupporting} >= 0
+    and ${t.costumeIncidental} >= 0`),
+  check('rate_cards_principal_count_non_negative', sql`${t.principalCount} >= 0`),
+  check('rate_cards_shoot_rate_positive',
+    sql`${t.shootEighthsPerDay} is null or ${t.shootEighthsPerDay} > 0`),
+  check('rate_cards_buffer_range', sql`${t.bufferBps} >= 0 and ${t.bufferBps} <= 10000`),
+  check('rate_cards_source_valid', sql`${t.source} in ('user', 'seed')`),
+  check('rate_cards_total_budget_non_negative',
+    sql`${t.totalBudget} is null or ${t.totalBudget} >= 0`),
+]);
+
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, characterMeasurements, costumes,
   measurementCategories, pomDefinitions, measurementSpecifications,
   specificationPoms, specificationPomValues,
-  sceneAnalyses, jobsAudit, usageEvents,
+  sceneAnalyses, jobsAudit, usageEvents, breakdownOperations, rateCards, scriptParseEvents,
 ] as const;

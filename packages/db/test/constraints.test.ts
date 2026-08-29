@@ -1,0 +1,2105 @@
+/**
+ * EVERY CHECK CONSTRAINT, PROVED TO REJECT SOMETHING.
+ *
+ * ── THE MECHANISM THIS SUITE EXISTS FOR ──
+ *
+ * In SQL a CHECK is satisfied by TRUE **and by UNKNOWN**. It fails only on
+ * FALSE. So any constraint whose expression can evaluate to NULL is not a
+ * constraint on those rows — it is a comment that looks like one.
+ *
+ * That is not hypothetical here. `breakdown_operations` shipped with
+ *
+ *     CHECK (body->>'kind' = kind)
+ *
+ * which reads as "the payload agrees with the column". A driver json-encoded
+ * the payload one time too many, the column stored the scalar string
+ * `"{\"kind\":\"merge\"}"` instead of an object, `body->>'kind'` returned NULL,
+ * `NULL = 'merge'` is NULL, and the row was accepted. The apply path then
+ * reported an operation of kind "undefined". The constraint had never rejected
+ * anything and nothing said so.
+ *
+ * ── WHY A TEST AND NOT A READING ──
+ *
+ * A constraint nobody has watched reject a row is a constraint nobody has
+ * tested. Reading the DDL is exactly how the above passed review twice. Every
+ * test below inserts the row the constraint is supposed to refuse and asserts
+ * the refusal comes from THAT constraint by name — not merely that something
+ * threw, which would pass on a typo in the column list.
+ *
+ * ── AND THE COUPLING NOBODY WOULD NOTICE ──
+ *
+ * Several constraints here are sound only because a NOT NULL on a different
+ * line holds them up. `CHECK (NOT (mood_declined AND mood_tag IS NOT NULL))`
+ * is airtight while `mood_declined` is NOT NULL and silently permits the
+ * contradictory row the moment it is not. The last block pins that: it asserts
+ * those columns are still NOT NULL, so relaxing one fails here rather than in
+ * production.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import postgres from 'postgres';
+
+import { migrate, resetSchema } from '../src/migrate.js';
+import { initialOrderKeys } from '../src/order-key.js';
+import { OWNER_URL } from './db-url.js';
+
+const ORG = '33333333-3333-4333-8333-333333333333';
+
+let sql: postgres.Sql;
+let projectId = '';
+let scriptId = '';
+let sceneId = '';
+let userId = '';
+let characterId = '';
+
+/**
+ * Assert the write was refused by ONE NAMED CONSTRAINT.
+ *
+ * SQLSTATE 23514 is check_violation; `constraint_name` says which. Matching on
+ * the message text would pass when a different constraint fired, which is the
+ * same class of false green this file is about.
+ */
+async function expectCheckViolation(name: string, run: () => Promise<unknown>): Promise<void> {
+  let caught: unknown;
+  try {
+    await run();
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught, `the row was ACCEPTED — ${name} did not reject it`).toBeDefined();
+  const e = caught as { code?: string; constraint_name?: string; message?: string };
+  expect(
+    e.code,
+    `expected a check violation from ${name}, got ${e.code}: ${e.message}`,
+  ).toBe('23514');
+  expect(e.constraint_name, `refused, but by a different constraint`).toBe(name);
+}
+
+beforeAll(async () => {
+  await resetSchema(OWNER_URL);
+  await migrate(OWNER_URL);
+  sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  // FORCE ROW LEVEL SECURITY applies to the owner too, so the org context is
+  // required even here. app.current_org() RAISES when unset — it never returns
+  // NULL, which is the reason RLS does not have this file's problem.
+  await sql`select set_config('app.current_org', ${ORG}, false)`;
+  await sql`insert into orgs (id, org_id, name) values (${ORG}, ${ORG}, 'Constraint Co')`;
+  const [u] = await sql<{ id: string }[]>`
+    insert into users (email) values ('constraints@test') returning id`;
+  userId = u?.id ?? '';
+  const [p] = await sql<{ id: string }[]>`
+    insert into projects (org_id, title) values (${ORG}, 'Checks') returning id`;
+  projectId = p?.id ?? '';
+  const [s] = await sql<{ id: string }[]>`
+    insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
+    values (${ORG}, ${projectId}, 'sha-checks', 'text', '1.0.0', 3) returning id`;
+  scriptId = s?.id ?? '';
+  const [sc] = await sql<{ id: string }[]>`
+    insert into scenes (
+      org_id, project_id, script_id, scene_index, order_key, fingerprint,
+      slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id,
+      eighths, eighths_source
+    ) values (
+      ${ORG}, ${projectId}, ${scriptId}, 0, ${initialOrderKeys(1)[0] ?? '1'}, 'fp-0',
+      'sfp-0', 0, 'INT. ROOM - NIGHT', ${sql.array(['ROOM'])}, 'body', 'slug.intext.v1',
+      8, 'measured'
+    ) returning id`;
+  sceneId = sc?.id ?? '';
+  const [c] = await sql<{ id: string }[]>`
+    insert into characters (org_id, project_id, normalized, canonical_name)
+    values (${ORG}, ${projectId}, 'THE CAPTAIN', 'The Captain') returning id`;
+  characterId = c?.id ?? '';
+}, 60_000);
+
+afterAll(async () => { await sql?.end({ timeout: 5 }); });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The constraint that had the hole
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('breakdown_operations: the body must agree with the column', () => {
+  const insert = (kind: string, body: unknown) => () => sql`
+    insert into breakdown_operations (org_id, project_id, script_id, seq, kind, body)
+    values (${ORG}, ${projectId}, ${scriptId}, ${Math.floor(Math.random() * 1e6) + 1},
+            ${kind}, ${sql.json(body as never)})`;
+
+  it('accepts a well-formed entry', async () => {
+    await expect(insert('merge', { kind: 'merge', targets: [] })()).resolves.toBeDefined();
+  });
+
+  /**
+   * THE EXACT ROW THAT GOT IN. A double-encoded payload is a jsonb STRING, so
+   * `body->>'kind'` is NULL and the old `= kind` comparison was UNKNOWN.
+   */
+  it('rejects a double-encoded payload — the row that slipped through before', async () => {
+    await expectCheckViolation('breakdown_operations_body_is_object', insert(
+      'merge', JSON.stringify({ kind: 'merge', targets: [] }),
+    ));
+  });
+
+  /**
+   * A JSON null, not an SQL NULL. The driver sends SQL NULL for a JS null and
+   * that is caught by NOT NULL — a different constraint answering a different
+   * question. `'null'::jsonb` is the value that is present, well-formed, and
+   * still not an object.
+   */
+  it('rejects a JSON null body, which is present but not an object', async () => {
+    await expectCheckViolation('breakdown_operations_body_is_object', () => sql`
+      insert into breakdown_operations (org_id, project_id, script_id, seq, kind, body)
+      values (${ORG}, ${projectId}, ${scriptId}, 900001, 'merge', 'null'::jsonb)`);
+  });
+
+  it('rejects an object with no kind at all', async () => {
+    await expectCheckViolation('breakdown_operations_body_kind_agrees', insert(
+      'merge', { targets: [] },
+    ));
+  });
+
+  it('rejects a body whose kind disagrees with the column', async () => {
+    await expectCheckViolation('breakdown_operations_body_kind_agrees', insert(
+      'merge', { kind: 'undo', undoes: 1 },
+    ));
+  });
+
+  it('rejects an unknown kind', async () => {
+    await expectCheckViolation('breakdown_operations_kind_valid', insert(
+      'obliterate', { kind: 'obliterate' },
+    ));
+  });
+
+  it('rejects seq 0 — the log is 1-based and dense', async () => {
+    await expectCheckViolation('breakdown_operations_seq_positive', () => sql`
+      insert into breakdown_operations (org_id, project_id, script_id, seq, kind, body)
+      values (${ORG}, ${projectId}, ${scriptId}, 0, 'merge',
+              ${sql.json({ kind: 'merge', targets: [] } as never)})`);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * costume_images — the most expensive rows in the schema
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('costume_images: an image costs $0.05 and its row must be intact', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      costume_key: 'c:alpha', item: 'wool overcoat', storage_key: 'k/1',
+      width: 1024, height: 1024, prompt: 'a wool overcoat, flat', cost_usd: 0.0532,
+      scope: 'garment', prompt_source: 'generated', garment_count: null,
+      garments: null,
+      /*
+       * NULL by default, which is what a row generated before the swatch path
+       * carries. A test exercising the render-path constraints overrides them;
+       * every other test in this file gets the pre-existing shape and is
+       * unaffected — which is the point of defaulting them here rather than
+       * threading them through forty call sites.
+       */
+      render_path: null, swatch_hex: null, swatch_source: null,
+      ...over,
+    };
+    return sql`
+      insert into costume_images (org_id, project_id, script_id, costume_key, item,
+                                 storage_key, width, height, provider, model, prompt,
+                                 cost_usd, scope, prompt_source, garment_count, garments,
+                                 render_path, swatch_hex, swatch_source)
+      values (${ORG}, ${projectId}, ${scriptId}, ${row.costume_key as string},
+              ${row.item as string | null}, ${row.storage_key as string},
+              ${row.width as number}, ${row.height as number}, 'openai', 'gpt-image-2',
+              ${row.prompt as string}, ${row.cost_usd as number | null},
+              ${row.scope as string}, ${row.prompt_source as string},
+              ${row.garment_count as number | null},
+              ${row.garments === null ? null : sql.json(row.garments as never)},
+              ${row.render_path as string | null}, ${row.swatch_hex as string | null},
+              ${row.swatch_source as string | null})`;
+  };
+
+  /**
+   * A costume plate's stored list, and its count taken from that list.
+   *
+   * Spread into an insert so the row under test is valid on every OTHER
+   * constraint and the one being exercised is the one that fires. Two earlier
+   * sessions here were spent on a constraint test tripping a neighbour.
+   */
+  const plate = (garments: string[]) => ({
+    scope: 'costume', item: null, garments, garment_count: garments.length,
+  });
+
+  it('accepts a well-formed image', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /**
+   * NULL cost is UNKNOWN — a model with no price on file — and must be allowed.
+   * Zero would be a claim that the image was free.
+   */
+  it('accepts a NULL cost, which is UNKNOWN and not zero', async () => {
+    await expect(insert({ cost_usd: null, storage_key: 'k/2' })()).resolves.toBeDefined();
+  });
+
+  /*
+   * ── SCOPE AND ITEM MUST AGREE, IN BOTH DIRECTIONS ──
+   *
+   * `item` had to become nullable so a whole-costume image could exist, and a
+   * nullable column beside a scope column is the classic shape that permits an
+   * impossible row. Both halves are asserted because a one-directional check
+   * would pass while still admitting one of them.
+   *
+   * These assert that the INSERT FAILS. A test that the constraint EXISTS —
+   * querying pg_constraint, or reading the migration — proves the DDL ran, not
+   * that the database refuses the row, and those are different claims. This
+   * schema already has a finding about a CHECK satisfied by UNKNOWN that
+   * existed, looked right, and rejected nothing.
+   */
+  it('accepts a costume-scope image with no item', async () => {
+    await expect(
+      insert({ ...plate(['shirt', 'coat', 'boots']), storage_key: 'k/scope-ok' })(),
+    ).resolves.toBeDefined();
+  });
+
+  /*
+   * THE COUNT IS A PROPERTY OF THE REQUEST, not of whatever the look says
+   * later. Both directions, because a one-way check would admit one of them:
+   * a costume plate with no count is unlabelled, and a garment image with one
+   * is counting something nobody asked for.
+   */
+  it('REJECTS a costume-scope image with no garment count', async () => {
+    // The LIST is supplied so the row is valid on the list constraints and
+    // this is the only thing wrong with it.
+    await expectCheckViolation('costume_images_garment_count_matches_scope',
+      insert({
+        scope: 'costume', item: null, garments: ['shirt'], garment_count: null,
+        storage_key: 'k/gc-a',
+      }));
+  });
+
+  it('REJECTS a garment-scope image that carries a count', async () => {
+    await expectCheckViolation('costume_images_garment_count_matches_scope',
+      insert({ garment_count: 3, storage_key: 'k/gc-b' }));
+  });
+
+  it('rejects a costume plate of zero garments', async () => {
+    await expectCheckViolation('costume_images_garment_count_positive',
+      insert({ ...plate([]), storage_key: 'k/gc-c' }));
+  });
+
+  /*
+   * ── THE LIST, WHICH IS WHAT MAKES A PLATE CHECKABLE ──
+   *
+   * The count on its own is not a check. A reader counting twelve shapes under
+   * a caption saying twelve has learned nothing about whether they are the
+   * twelve that were asked for — and the one invention found by scoring eight
+   * plates was twelve rendered against eleven listed, visible only by reading
+   * the list. These assert that the list cannot go missing, cannot appear
+   * where it means nothing, and cannot disagree with the count beside it.
+   */
+  it('REJECTS a costume-scope image with no garment list', async () => {
+    // Count supplied, so `garment_count_matches_scope` is satisfied and the
+    // list constraint is the one under test.
+    await expectCheckViolation('costume_images_garments_matches_scope',
+      insert({
+        scope: 'costume', item: null, garments: null, garment_count: 3,
+        storage_key: 'k/gl-a',
+      }));
+  });
+
+  it('REJECTS a garment-scope image that carries a list', async () => {
+    // A garment image is OF the one item already in `item`. A one-element list
+    // there would be a second copy of it, and two copies of one fact are two
+    // facts that eventually disagree.
+    await expectCheckViolation('costume_images_garments_matches_scope',
+      insert({ garments: ['wool overcoat'], storage_key: 'k/gl-b' }));
+  });
+
+  it('REJECTS a count that disagrees with the list beside it', async () => {
+    /*
+     * THE FAILURE THIS EXISTS FOR, exactly. A caption reading "12 garments"
+     * over a list of eleven is the shape of the bug the list was added to
+     * expose — and it would be OUR bug wearing the renderer's clothes.
+     */
+    await expectCheckViolation('costume_images_garments_length_matches_count',
+      insert({
+        scope: 'costume', item: null, garments: ['shirt', 'coat'], garment_count: 3,
+        storage_key: 'k/gl-c',
+      }));
+  });
+
+  it('REJECTS a list that is not an array', async () => {
+    // `jsonb_array_length` raises on a non-array rather than returning NULL,
+    // so the type is asserted on its own instead of relying on the length
+    // constraint to error by accident.
+    await expectCheckViolation('costume_images_garments_is_array',
+      insert({
+        scope: 'costume', item: null, garments: { shirt: true }, garment_count: 1,
+        storage_key: 'k/gl-d',
+      }));
+  });
+
+  it('REJECTS a garment-scope image with no item', async () => {
+    await expectCheckViolation('costume_images_item_matches_scope',
+      insert({ scope: 'garment', item: null, storage_key: 'k/scope-a' }));
+  });
+
+  it('REJECTS a costume-scope image that names an item', async () => {
+    // The count AND the list are valid here on purpose: without either, the
+    // row trips a neighbouring constraint first and this test passes while
+    // proving nothing about the one it names. That has now happened twice —
+    // once on 0029's count and again on 0030's list — and both times the only
+    // reason it was caught is that the harness reports WHICH constraint
+    // refused rather than only that something did.
+    await expectCheckViolation('costume_images_item_matches_scope',
+      insert({
+        ...plate(['shirt', 'coat', 'boots', 'cap']),
+        item: 'wool overcoat', storage_key: 'k/scope-b',
+      }));
+  });
+
+  it('rejects a scope outside the vocabulary', async () => {
+    /*
+     * ISOLATED. An unknown scope is neither 'garment' nor 'costume', so both
+     * iff-constraints demand NULL on their side — item AND garment_count.
+     * With either set, the row is refused by one of those instead and this
+     * test would report a pass for the wrong reason. Two rounds of exactly
+     * that is why the harness names the constraint that actually fired.
+     */
+    await expectCheckViolation('costume_images_scope_valid',
+      insert({ scope: 'outfit', item: null, garment_count: null, storage_key: 'k/scope-c' }));
+  });
+
+  it('rejects a prompt_source outside the vocabulary', async () => {
+    await expectCheckViolation('costume_images_prompt_source_valid',
+      insert({ prompt_source: 'invented', storage_key: 'k/src-a' }));
+  });
+
+  it('accepts both prompt sources', async () => {
+    await expect(insert({ prompt_source: 'generated', storage_key: 'k/src-b' })())
+      .resolves.toBeDefined();
+    await expect(insert({ prompt_source: 'user_edited', storage_key: 'k/src-c' })())
+      .resolves.toBeDefined();
+  });
+
+  /*
+   * THE CAP IS THE DATABASE'S, not only the API's. An edited prompt is free
+   * text bound for a paid endpoint, and a limit enforced solely in a route is
+   * a limit that a second caller does not have.
+   */
+  it('rejects a prompt past the 4000-character cap', async () => {
+    await expectCheckViolation('costume_images_prompt_length',
+      insert({ prompt: 'x'.repeat(4001), storage_key: 'k/len-a' }));
+  });
+
+  /*
+   * ── THE RENDER PATH, AND THE NULL HOLE THAT WAS IN IT ──
+   *
+   * 0039 wrote the swatch constraint as
+   * `(render_path = 'swatch' AND swatch_hex ~ '...') OR ...`, which for the
+   * row it most needed to refuse — a swatch render with no hex — evaluates to
+   * `TRUE AND UNKNOWN` = UNKNOWN, and a CHECK is satisfied by UNKNOWN. The row
+   * went in. 0040 puts `IS NOT NULL` first, so the arm is FALSE rather than
+   * UNKNOWN.
+   *
+   * These tests watch it REJECT, which is the part that proves the reasoning
+   * instead of restating it.
+   */
+  it('rejects a render_path outside the vocabulary', async () => {
+    await expectCheckViolation('costume_images_render_path_known',
+      insert({ render_path: 'guessed', storage_key: 'k/path-a' }));
+  });
+
+  it('rejects a swatch render with no hex — the UNKNOWN hole 0039 had', async () => {
+    await expectCheckViolation('costume_images_swatch_hex_iff_swatch',
+      insert({ render_path: 'swatch', swatch_hex: null, storage_key: 'k/path-b' }));
+  });
+
+  it('rejects a swatch render whose hex is not a hex', async () => {
+    await expectCheckViolation('costume_images_swatch_hex_iff_swatch',
+      insert({ render_path: 'swatch', swatch_hex: 'navy', storage_key: 'k/path-c' }));
+  });
+
+  it('rejects a word render carrying a hex it never used', async () => {
+    await expectCheckViolation('costume_images_swatch_hex_iff_swatch',
+      insert({ render_path: 'word', swatch_hex: '#722f37', storage_key: 'k/path-d' }));
+  });
+
+  it('accepts both paths written correctly, and a row that predates them', async () => {
+    await expect(insert({
+      // 0041 requires a swatch render to say where its hex came from.
+      render_path: 'swatch', swatch_hex: '#722f37', swatch_source: 'palette',
+      storage_key: 'k/path-e',
+    })()).resolves.toBeDefined();
+    await expect(insert({
+      render_path: 'word', swatch_hex: null, storage_key: 'k/path-f',
+    })()).resolves.toBeDefined();
+    /*
+     * NULL is a real answer: rows generated before the swatch path existed are
+     * deliberately not backfilled, because labelling them would assert
+     * something about how they were drawn that nobody measured.
+     */
+    await expect(insert({
+      render_path: null, swatch_hex: null, swatch_source: null, storage_key: 'k/path-g',
+    })()).resolves.toBeDefined();
+  });
+
+  /*
+   * ── WHERE THE HEX CAME FROM, AND THE SAME NULL DISCIPLINE ──
+   *
+   * Written after the rule, so `IS NOT NULL` comes first and the permitted
+   * NULL is its own arm. These watch it REJECT, which is the only assertion
+   * that distinguishes a working constraint from one that merely exists.
+   */
+  it('rejects a swatch render that does not say where its hex came from', async () => {
+    await expectCheckViolation('costume_images_swatch_source_iff_swatch',
+      insert({
+        render_path: 'swatch', swatch_hex: '#722f37', swatch_source: null,
+        storage_key: 'k/src-x',
+      }));
+  });
+
+  it('rejects a swatch source outside the vocabulary', async () => {
+    await expectCheckViolation('costume_images_swatch_source_iff_swatch',
+      insert({
+        render_path: 'swatch', swatch_hex: '#722f37', swatch_source: 'guessed',
+        storage_key: 'k/src-y',
+      }));
+  });
+
+  it('rejects a word render claiming a swatch source', async () => {
+    await expectCheckViolation('costume_images_swatch_source_iff_swatch',
+      insert({
+        render_path: 'word', swatch_hex: null, swatch_source: 'palette',
+        storage_key: 'k/src-z',
+      }));
+  });
+
+  it('accepts both swatch sources', async () => {
+    for (const [i, source] of ['palette', 'representative'].entries()) {
+      await expect(insert({
+        render_path: 'swatch', swatch_hex: '#50c878', swatch_source: source,
+        storage_key: `k/src-ok-${i}`,
+      })()).resolves.toBeDefined();
+    }
+  });
+
+  it('accepts a prompt exactly at the cap', async () => {
+    await expect(insert({ prompt: 'x'.repeat(4000), storage_key: 'k/len-b' })())
+      .resolves.toBeDefined();
+  });
+
+  it('rejects a negative cost', async () => {
+    await expectCheckViolation('costume_images_cost_non_negative',
+      insert({ cost_usd: -0.01, storage_key: 'k/3' }));
+  });
+
+  it('rejects zero dimensions — an image with no pixels is not an image', async () => {
+    await expectCheckViolation('costume_images_dimensions_positive',
+      insert({ width: 0, storage_key: 'k/4' }));
+  });
+
+  /**
+   * THE PROMPT IS THE BOUNDARY between what the script said and what the
+   * renderer chose. A row without it is an image nobody can account for, and
+   * §9 is the whole reason the column exists.
+   */
+  it('rejects a blank prompt, because the prompt is the provenance', async () => {
+    await expectCheckViolation('costume_images_keys_present',
+      insert({ prompt: '   ', storage_key: 'k/5' }));
+  });
+
+  it('rejects a blank storage key — bytes nobody can find were still paid for', async () => {
+    await expectCheckViolation('costume_images_keys_present',
+      insert({ storage_key: '' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * script_parse_events — the OTHER history, and its kind/nullability pact
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('script_parse_events: a first parse and a re-parse are different rows', () => {
+  const event = (
+    kind: string,
+    before: { version: string | null; scenes: number | null },
+    after: { version: string; scenes: number },
+    outcome: unknown = {},
+  ) => () => sql`
+    insert into script_parse_events (
+      org_id, project_id, script_id, kind,
+      parser_version_before, parser_version_after,
+      scene_count_before, scene_count_after, outcome
+    ) values (
+      ${ORG}, ${projectId}, ${scriptId}, ${kind},
+      ${before.version}, ${after.version},
+      ${before.scenes}, ${after.scenes}, ${sql.json(outcome as never)})`;
+
+  it('accepts a first parse, which has nothing before it', async () => {
+    await expect(
+      event('parse', { version: null, scenes: null }, { version: '0.4.0', scenes: 15 })(),
+    ).resolves.toBeDefined();
+  });
+
+  it('accepts a re-parse carrying both sides', async () => {
+    await expect(
+      event('reparse', { version: '0.3.0', scenes: 14 }, { version: '0.4.0', scenes: 15 })(),
+    ).resolves.toBeDefined();
+  });
+
+  it('rejects an unknown kind', async () => {
+    await expectCheckViolation('script_parse_events_kind_valid', event(
+      'rewrite', { version: null, scenes: null }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  /**
+   * THE PACT THE CHECK EXISTS FOR. A `parse` that claims a previous version is
+   * describing a re-parse while calling itself a first parse, and the page
+   * would render "0.3.0 → 0.4.0" under a heading saying nothing came before.
+   */
+  it('rejects a first parse that claims a version before it', async () => {
+    await expectCheckViolation('script_parse_events_before_matches_kind', event(
+      'parse', { version: '0.3.0', scenes: 14 }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  it('rejects a re-parse with no version before it', async () => {
+    await expectCheckViolation('script_parse_events_before_matches_kind', event(
+      'reparse', { version: null, scenes: null }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  /**
+   * HALF A PAIR IS THE INTERESTING CASE. Version present, count absent — the
+   * naive spelling of this constraint compares `parser_version_before` alone
+   * and lets this through, and the page then shows a scene delta computed from
+   * a NULL.
+   */
+  it('rejects a re-parse carrying a version but no scene count', async () => {
+    await expectCheckViolation('script_parse_events_before_matches_kind', event(
+      'reparse', { version: '0.3.0', scenes: null }, { version: '0.4.0', scenes: 15 },
+    ));
+  });
+
+  it('rejects a JSON null outcome, which is present but not an object', async () => {
+    await expectCheckViolation('script_parse_events_outcome_is_object', () => sql`
+      insert into script_parse_events (
+        org_id, project_id, script_id, kind, parser_version_after, scene_count_after, outcome
+      ) values (${ORG}, ${projectId}, ${scriptId}, 'parse', '0.4.0', 15, 'null'::jsonb)`);
+  });
+
+  it('rejects a negative scene count', async () => {
+    await expectCheckViolation('script_parse_events_counts_non_negative', event(
+      'parse', { version: null, scenes: null }, { version: '0.4.0', scenes: -1 },
+    ));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The mood invariant — three states, and no incoherent fourth
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('scene_analyses: the three mood states stay three', () => {
+  // is_current: false throughout. `scene_analyses_one_current` is a partial
+  // unique index over the CURRENT row, and this block inserts many analyses
+  // for one scene — colliding on it would report a unique violation where the
+  // test is asserting a CHECK violation, which is a green test for the wrong
+  // reason in the accept cases and a misleading failure in the reject ones.
+  let h = 0;
+  const analysis = (over: Record<string, unknown>) => () => {
+    h += 1;
+    return sql`
+      insert into scene_analyses ${sql({
+      org_id: ORG,
+      /*
+       * KEYED ON THE BREAKDOWN SCENE, NOT THE ROW.
+       *
+       * 0011 said that and then made a parsed scene's key the row uuid, which
+       * is not a breakdown identity — it dies on the next re-parse, and it took
+       * ~500 analyses with it. 0021/0022 made the parsed form `p:<fingerprint>`
+       * so all three forms mean what the sentence always claimed.
+       */
+      script_id: scriptId,
+      breakdown_key: `p:${h.toString(16).padStart(32, '0')}`,
+      provider: 'fake',
+      model: 'fake-1',
+      prompt_version: 'v3',
+      input_hash: `h-${h}`,
+      is_current: false,
+      ...over,
+    } as never)}`;
+  };
+
+  it('accepts an assigned mood', async () => {
+    await expect(analysis({ mood_tag: 'tense' })()).resolves.toBeDefined();
+  });
+
+  it('accepts a DECLINED mood — an answer, not an absence', async () => {
+    await expect(analysis({ mood_declined: true })()).resolves.toBeDefined();
+  });
+
+  it('accepts nothing at all — the analysis failed', async () => {
+    await expect(analysis({})()).resolves.toBeDefined();
+  });
+
+  // The incoherent fourth state: the model both declined AND named a mood.
+  it('rejects declining and assigning at once', async () => {
+    await expectCheckViolation(
+      'scene_analyses_mood_declined_exclusive',
+      analysis({ mood_declined: true, mood_tag: 'tense' }),
+    );
+  });
+
+  it('rejects a mood on a scene marked not-applicable', async () => {
+    await expectCheckViolation(
+      'scene_analyses_mood_applicable',
+      analysis({ mood_applicable: false, mood_tag: 'tense' }),
+    );
+  });
+
+  it('rejects a mood outside the closed set of seven', async () => {
+    await expectCheckViolation('scene_analyses_mood_tag_valid', analysis({ mood_tag: 'wistful' }));
+  });
+
+  /**
+   * THE KEY IS ONE OF THREE DERIVED FORMS, all of which survive a re-parse.
+   *
+   * This constraint used to require a parsed analysis's key to EQUAL its row
+   * uuid — which is precisely the property that killed ~500 analyses in one
+   * re-parse, because a re-parse makes new rows. The rule and the defect were
+   * the same sentence, so the code fix could not land until the rule moved.
+   *
+   * It now says nothing about `scene_id`, deliberately: that column is nullable
+   * and a CHECK over a nullable column is satisfied by UNKNOWN, which is the
+   * hole this whole file exists for.
+   */
+  it('rejects a key in none of the three forms', async () => {
+    await expectCheckViolation(
+      'scene_analyses_key_shape',
+      analysis({ breakdown_key: 'something-else' }),
+    );
+  });
+
+  it('rejects a bare row uuid — the form that did not survive a re-parse', async () => {
+    await expectCheckViolation(
+      'scene_analyses_key_shape',
+      analysis({ breakdown_key: '11111111-2222-4333-8444-555555555555' }),
+    );
+  });
+
+  it('rejects a p: key that is not a hex fingerprint', async () => {
+    await expectCheckViolation(
+      'scene_analyses_key_shape',
+      analysis({ breakdown_key: 'p:not-a-hash' }),
+    );
+  });
+
+  it('accepts a parsed scene keyed on its fingerprint', async () => {
+    await expect(
+      analysis({ breakdown_key: `p:${'a1b2c3d4'.repeat(4)}` })(),
+    ).resolves.toBeDefined();
+  });
+
+  /*
+   * THE KEY IS THE ONLY IDENTITY, and since 0033 it is the only one stored.
+   *
+   * `scene_id` used to sit beside it as a "convenience join". It was ON DELETE
+   * SET NULL, so a re-parse emptied every one — and the endpoint that joined
+   * through it then reported no analyses and no cost over 196 that existed and
+   * had been paid for. The column is gone; these rows are what an analysis
+   * looks like with nothing but its derived key.
+   */
+  it('accepts a parsed key whose scene row is gone', async () => {
+    await expect(
+      analysis({ breakdown_key: `p:${'f0e1d2c3'.repeat(4)}` })(),
+    ).resolves.toBeDefined();
+  });
+
+  it('accepts a merged scene: an m: key', async () => {
+    await expect(analysis({ breakdown_key: 'm:deadbeef' })()).resolves.toBeDefined();
+  });
+
+  it('accepts an added scene: an a: key', async () => {
+    await expect(analysis({ breakdown_key: 'a:7' })()).resolves.toBeDefined();
+  });
+
+  /* jsonb_typeof first, for the same reason as breakdown_operations.body. */
+  it('rejects garments that are not an array', async () => {
+    await expectCheckViolation(
+      'scene_analyses_garments_is_array',
+      analysis({ garments: sql.json({ character: 'WYN' } as never) }),
+    );
+  });
+
+  it('accepts an empty garments array', async () => {
+    await expect(analysis({ garments: sql.json([] as never) })()).resolves.toBeDefined();
+  });
+
+  it('rejects a confidence outside 0..1', async () => {
+    await expectCheckViolation(
+      'scene_analyses_confidence_range',
+      analysis({ mood_tag: 'tense', mood_confidence: 1.5 }),
+    );
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Scenes — the measurement invariants
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('scenes: a length always carries its provenance', () => {
+  let n = 100;
+  const scene = (over: Record<string, unknown>) => () => {
+    n += 1;
+    return sql`
+      insert into scenes ${sql({
+      org_id: ORG,
+      project_id: projectId,
+      script_id: scriptId,
+      scene_index: n,
+      order_key: String(n),
+      fingerprint: `fp-${n}`,
+      slug_fingerprint: `sfp-${n}`,
+      slug_occurrence: 0,
+      slug: 'INT. ROOM - DAY',
+      location_parts: ['ROOM'],
+      body: 'b',
+      boundary_rule_id: 'slug.intext.v1',
+      ...over,
+    } as never)}`;
+  };
+
+  // An estimate presented as a measurement is a day of shooting nobody costed,
+  // so a length without its source must be impossible rather than discouraged.
+  it('rejects eighths with no source', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_needs_source',
+      scene({ eighths: 8, eighths_source: null }),
+    );
+  });
+
+  it('rejects a source with no eighths', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_needs_source',
+      scene({ eighths: null, eighths_source: 'measured' }),
+    );
+  });
+
+  it('rejects an invented eighths source', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_source_valid',
+      scene({ eighths: 8, eighths_source: 'guessed' }),
+    );
+  });
+
+  it('rejects zero eighths — every scene occupies at least one', async () => {
+    await expectCheckViolation(
+      'scenes_eighths_min',
+      scene({ eighths: 0, eighths_source: 'measured' }),
+    );
+  });
+
+  it('rejects an int_ext outside the five normalised values', async () => {
+    await expectCheckViolation('scenes_int_ext_valid', scene({ int_ext: 'INSIDE' }));
+  });
+
+  it('rejects an unknown scene kind', async () => {
+    await expectCheckViolation('scenes_kind_valid', scene({ scene_kind: 'flashback' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * Org scoping
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('rate_cards: the only table that holds money', () => {
+  let v = 0;
+  const card = (over: Record<string, unknown>) => () => {
+    v += 1;
+    return sql`insert into rate_cards ${sql({
+      org_id: ORG, project_id: projectId, version: v, currency: 'INR',
+      costume_principal: 6000, costume_supporting: 2500, costume_incidental: 800,
+      principal_count: 3,
+      buffer_bps: 1500, total_budget: 1000000, ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed card', async () => {
+    await expect(card({})()).resolves.toBeDefined();
+  });
+
+  // A guessed currency reads as authoritative. It must look like ISO 4217 or
+  // not be stored at all.
+  it('rejects a currency that is not three capitals', async () => {
+    await expectCheckViolation('rate_cards_currency_shape', card({ currency: 'rupees' }));
+  });
+
+  it('rejects a negative rate — zero is legitimate, negative is a typo', async () => {
+    await expectCheckViolation('rate_cards_rates_non_negative', card({ costume_supporting: -1 }));
+  });
+
+  /*
+   * HOW MANY PRINCIPALS IS ENTERED, so it is a number a person can typo. Zero
+   * is a real answer — no principals named, everyone recurring is supporting —
+   * and negative is not an assignment anybody can read.
+   */
+  it('rejects a negative principal count', async () => {
+    await expectCheckViolation(
+      'rate_cards_principal_count_non_negative', card({ principal_count: -1 }),
+    );
+  });
+
+  it('accepts zero principals, which means none are named', async () => {
+    await expect(card({ principal_count: 0 })()).resolves.toBeDefined();
+  });
+
+  it('rejects a buffer over 100%', async () => {
+    await expectCheckViolation('rate_cards_buffer_range', card({ buffer_bps: 10001 }));
+  });
+
+  it('rejects a negative total budget', async () => {
+    await expectCheckViolation('rate_cards_total_budget_non_negative', card({ total_budget: -5 }));
+  });
+
+  it('rejects version 0 — versions are 1-based and dense', async () => {
+    await expectCheckViolation('rate_cards_version_positive', card({ version: 0 }));
+  });
+
+  /*
+   * A seeded card produces plausible figures nobody entered. That is only
+   * tolerable while every surface can say whose figures they are, so the
+   * provenance is a closed set rather than free text.
+   */
+  it('rejects a source outside user|seed', async () => {
+    await expectCheckViolation('rate_cards_source_valid', card({ source: 'imported' }));
+  });
+
+  it('defaults to user — a card arriving through the API is somebody own figures', async () => {
+    await expect(card({})()).resolves.toBeDefined();
+    const [row] = await sql<{ source: string }[]>`
+      select source from rate_cards where project_id = ${projectId}::uuid order by version desc limit 1`;
+    expect(row?.source).toBe('user');
+  });
+});
+
+describe('costume_looks: one outfit per span', () => {
+  let n = 0;
+  const look = (over: Record<string, unknown>) => () => {
+    n += 1;
+    return sql`insert into costume_looks ${sql({
+      org_id: ORG, script_id: scriptId, costume_key: `c:WYN:${n}`, character: 'WYN',
+      // A DERIVED key, because the column now refuses anything else. `s1` was
+      // a row-id-shaped placeholder, which is the shape the constraint exists
+      // to reject — the fixture was modelling the bug.
+      scene_keys: sql.array(['p:fp-0']), items: sql.json([] as never), provider: 'openai',
+      model: 'gpt-5-nano', prompt_version: 'look-v1', ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed look', async () => {
+    await expect(look({})()).resolves.toBeDefined();
+  });
+
+  // jsonb_typeof first, same NULL lesson as everywhere else in this file.
+  it('rejects items that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_items_is_array', look({ items: sql.json({ item: 'coat' } as never) }),
+    );
+  });
+
+  it('rejects an unknown status', async () => {
+    await expectCheckViolation('costume_looks_status_valid', look({ status: 'maybe' }));
+  });
+
+  it('rejects a confidence outside 0..1', async () => {
+    await expectCheckViolation('costume_looks_confidence_range', look({ confidence: 2 }));
+  });
+
+  // Truncation is REPORTED, so the count must be a real count.
+  it('rejects a negative truncation count', async () => {
+    await expectCheckViolation(
+      'costume_looks_truncated_non_negative', look({ truncated_chars: -1 }),
+    );
+  });
+
+  /*
+   * A REFUSAL WITHOUT ITS REASON IS A COUNT, NOT AN ANSWER.
+   *
+   * Same jsonb_typeof-first shape as `items`: an object here would satisfy a
+   * naive `violations ? 0` test and then break every reader expecting a list.
+   */
+  it('rejects violations that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_violations_is_array',
+      look({ violations: sql.json({ code: 'outfit_joined_items' } as never) }),
+    );
+  });
+
+  /*
+   * A PAIR THAT CANNOT BE READ IS WORSE THAN A WRONG NUMBER.
+   *
+   * "refused 4 of 3" is not a bad measurement, it is one nobody can interpret,
+   * and a panel showing it has no correct thing to say. The constraint is on
+   * the RELATION between the two columns, which is the only place it can be.
+   */
+  it('rejects more refusals than draws', async () => {
+    await expectCheckViolation(
+      'costume_looks_refused_draws_in_range', look({ draws: 3, refused_draws: 4 }),
+    );
+  });
+
+  it('rejects a negative refusal count', async () => {
+    await expectCheckViolation(
+      'costume_looks_refused_draws_in_range', look({ draws: 3, refused_draws: -1 }),
+    );
+  });
+
+  it('rejects an answer that was never asked for', async () => {
+    await expectCheckViolation('costume_looks_draws_positive', look({ draws: 0 }));
+  });
+
+  it('rejects more accepted draws than draws', async () => {
+    await expectCheckViolation(
+      'costume_looks_accepted_draws_in_range', look({ draws: 5, accepted_draws: 6 }),
+    );
+  });
+
+  /*
+   * AGREEMENT IS A RATIO AND MUST BE ONE. A value outside 0..1 is not a weak
+   * measurement, it is an arithmetic error, and it would render as a confidence
+   * of 340% next to somebody's budget.
+   */
+  it('rejects an agreement outside 0..1', async () => {
+    await expectCheckViolation('costume_looks_agreement_range', look({ agreement: 1.5 }));
+  });
+
+  /*
+   * NULL IS "NOT MEASURED", and it must pass. A look asked once has no
+   * agreement — one draw agreeing with itself is not agreement — and storing
+   * 1.0 there would claim the strongest possible evidence for the weakest case.
+   */
+  it('accepts a NULL agreement, which is what "asked once" means', async () => {
+    await expect(look({ agreement: null })()).resolves.toBeDefined();
+  });
+
+  /*
+   * ── SCENE KEYS ARE DERIVED, AND A ROW UUID CAN NEVER BE WRITTEN AGAIN ──
+   *
+   * This column held `scene.id`. A re-parse replaces every scene row, so after
+   * one, 0 of 304 stored keys resolved to a scene — while `scene_analyses`,
+   * keyed on `p:<fingerprint>`, came through the same re-parse at 194 of 194.
+   *
+   * It never errored. Every consumer does `.map(get).filter(defined)`, so an
+   * unresolvable key is simply absent and a four-scene span silently becomes a
+   * one-scene span. That is the reason the constraint is here rather than a
+   * comment: the failure mode is a shorter prompt, not an exception.
+   */
+  it('accepts every derived prefix, and a marked unresolvable entry', async () => {
+    await expect(look({
+      scene_keys: sql.array(['p:abc123', 'm:def456', 'a:7', 'u:some-old-value']),
+    })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a scene row uuid — the defect, refused at the table', async () => {
+    await expectCheckViolation(
+      'costume_looks_scene_keys_are_derived',
+      look({ scene_keys: sql.array(['3f2504e0-4f89-41d3-9a0c-0305e82c3301']) }),
+    );
+  });
+
+  it('REJECTS one bad entry among good ones', async () => {
+    /*
+     * The case a POSITIVE regex would pass. `~` means "matches somewhere", so
+     * `'^[pmau]:'` over the joined array is satisfied by a single good element
+     * in an array of bad ones. The constraint is written negatively for this
+     * row specifically.
+     */
+    await expectCheckViolation(
+      'costume_looks_scene_keys_are_derived',
+      look({ scene_keys: sql.array(['p:abc123', '3f2504e0-4f89-41d3-9a0c-0305e82c3301']) }),
+    );
+  });
+
+  it('REJECTS a NULL element, which array_to_string would have skipped', async () => {
+    /*
+     * `array_to_string` DROPS NULLs, so `{p:abc, NULL}` joins to `p:abc` and
+     * passes the regex. `scene_keys` being NOT NULL says nothing about its
+     * elements. The second conjunct is the only thing that refuses this row.
+     */
+    await expectCheckViolation(
+      'costume_looks_scene_keys_are_derived',
+      look({ scene_keys: sql.array(['p:abc123', null]) }),
+    );
+  });
+
+  it('accepts an empty array, which a bare regex would have rejected', async () => {
+    // The joined empty array is the empty string, where the negative lookahead
+    // matches at position 0. A costume with no scenes is refused elsewhere and
+    // this constraint does not relitigate it.
+    await expect(look({ scene_keys: sql.array([]) })()).resolves.toBeDefined();
+  });
+
+  it('rejects draw_items that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_draw_items_is_array',
+      look({ draw_items: sql.json({ item: 'coat' } as never) }),
+    );
+  });
+
+  /*
+   * ── WHY EACH DRAW WAS REFUSED ──
+   *
+   * `violations` holds the first draw's, and only when zero were accepted, so
+   * on 91 stored looks it is `[]` while `refused_draws` sums to 47. The count
+   * was kept and the cause was discarded. `draw_violations` is positional
+   * against `draw_items`, which is the only reason entry i means anything.
+   */
+  it('rejects draw_violations that are not an array', async () => {
+    await expectCheckViolation(
+      'costume_looks_draw_violations_is_array',
+      look({ draws: 1, draw_violations: sql.json({ code: 'x' } as never) }),
+    );
+  });
+
+  it('rejects a violations array that does not have one entry per draw', async () => {
+    /*
+     * THE ARRAY IS POSITIONAL AND THAT IS THE WHOLE OF ITS MEANING. A length
+     * that disagrees with `draws` means entry i no longer describes draw i,
+     * and nothing downstream would notice — it would simply attribute one
+     * draw's refusal to another.
+     */
+    await expectCheckViolation(
+      'costume_looks_draw_violations_one_per_draw',
+      look({ draws: 5, draw_violations: sql.json([[], []] as never) }),
+    );
+  });
+
+  it('accepts one entry per draw, empty for the draws that passed', async () => {
+    // An accepted draw contributes `[]` rather than being omitted. Compacting
+    // the list is exactly how the positions would come apart.
+    await expect(look({
+      draws: 3,
+      draw_violations: sql.json([[], [{ code: 'outfit_duplicate_item', field: 'items[1]', detail: 'x' }], []] as never),
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts NULL, which means the row predates the column', async () => {
+    /*
+     * NOT BACKFILLED FROM A REPLAY. Replaying `checkLook` over `draw_items`
+     * recovers the items-based violations and can never recover a
+     * `currency_leak` in a draw's notes, because per-draw notes are not
+     * stored. Storing that reconstruction here would make an items-only
+     * figure indistinguishable from a real recording.
+     */
+    await expect(look({ draw_violations: null })()).resolves.toBeDefined();
+  });
+
+  it('defaults to an empty array, so a reader never meets NULL', async () => {
+    n += 1;
+    const key = `c:WYN:default:${n}`;
+    await sql`insert into costume_looks ${sql({
+      org_id: ORG, script_id: scriptId, costume_key: key, character: 'WYN',
+      // A DERIVED key, because the column now refuses anything else. `s1` was
+      // a row-id-shaped placeholder, which is the shape the constraint exists
+      // to reject — the fixture was modelling the bug.
+      scene_keys: sql.array(['p:fp-0']), items: sql.json([] as never), provider: 'openai',
+      model: 'gpt-5-nano', prompt_version: 'look-v1',
+    } as never)}`;
+    const [row] = await sql<{ violations: unknown[] }[]>`
+      select violations from costume_looks where costume_key = ${key}`;
+    expect(row?.violations).toEqual([]);
+  });
+});
+
+/**
+ * THE ELEMENT VOCABULARY IS DATA, and the constraints protect the shape rather
+ * than the membership.
+ *
+ * Thirteen categories exist in the industry and one is enabled. A CHECK on the
+ * LIST would make the fourteenth a migration, which is the wrong unit of change
+ * for something whose membership is somebody else's decision.
+ */
+describe('element_categories: a vocabulary, not an enum', () => {
+  let n = 0;
+  const category = (over: Record<string, unknown>) => () => {
+    n += 1;
+    return sql`insert into element_categories ${sql({
+      key: `test_${n}`, label: 'Test', description: 'A test row.', sort: 900 + n, ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed category', async () => {
+    await expect(category({})()).resolves.toBeDefined();
+  });
+
+  /*
+   * The key is a stable identifier an operation body stores. Allowing spaces or
+   * capitals would make `Set Dressing` and `set_dressing` two categories that
+   * render identically, and a tag written against one would not count under the
+   * other.
+   */
+  it('rejects a key that is not a lower_snake identifier', async () => {
+    await expectCheckViolation('element_categories_key_shape', category({ key: 'Set Dressing' }));
+  });
+
+  // Digits are allowed: `vfx_2d` is a category somebody will want.
+  it('accepts a digit in a key', async () => {
+    await expect(category({ key: `test_vfx_2d_${n}` })()).resolves.toBeDefined();
+  });
+
+  it('rejects a non-positive sort', async () => {
+    await expectCheckViolation('element_categories_sort_positive', category({ sort: 0 }));
+  });
+
+  // Unbuilt categories are VISIBLE AND UNSELECTABLE, the same rule the sidebar
+  // follows for unbuilt pages. Nothing pretends to work.
+  it('ships thirteen categories with exactly one enabled', async () => {
+    const [row] = await sql<{ total: string; on: string }[]>`
+      select count(*)::text as total,
+             count(*) filter (where enabled)::text as on
+      from element_categories where key !~ '^test_'`;
+    expect(row?.total).toBe('13');
+    expect(row?.on).toBe('1');
+  });
+
+  it('the enabled one is music', async () => {
+    const [row] = await sql<{ key: string }[]>`
+      select key from element_categories where enabled and key !~ '^test_'`;
+    expect(row?.key).toBe('music');
+  });
+});
+
+describe('org scoping is not a CHECK, and that is why it has no hole', () => {
+  it('orgs.org_id must equal the id it points at', async () => {
+    await expectCheckViolation('orgs_org_id_is_self', () => sql`
+      insert into orgs (id, org_id, name)
+      values ('44444444-4444-4444-8444-444444444444',
+              '55555555-5555-4555-8555-555555555555', 'Mismatched')`);
+  });
+
+  /**
+   * RLS AND CHECK DISAGREE ABOUT UNKNOWN, IN OPPOSITE DIRECTIONS.
+   *
+   * A CHECK permits a row whose expression is UNKNOWN. An RLS policy DENIES a
+   * row whose expression is not TRUE. So the isolation guarantee does not have
+   * the failure this file documents — and `app.current_org()` raises rather
+   * than returning NULL when the context is unset, so the predicate cannot go
+   * unknown in the first place. Both facts are asserted rather than assumed.
+   */
+  it('the org function RAISES when unset — it never yields NULL', async () => {
+    const bare = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      await expect(bare`select app.current_org()`).rejects.toThrow(/organisation context/i);
+    } finally {
+      await bare.end({ timeout: 5 });
+    }
+  });
+
+  it('every org_id column is NOT NULL, so no policy predicate can go unknown', async () => {
+    const nullable = await sql<{ table_name: string }[]>`
+      select table_name from information_schema.columns
+      where table_schema = 'public' and column_name = 'org_id' and is_nullable = 'YES'`;
+    expect(nullable.map((r) => r.table_name)).toEqual([]);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0034 — specified is the script's, chosen is ours
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('attribute_vocabulary: a term never arrives by accident', () => {
+  let v = 0;
+  const term = (over: Record<string, unknown> = {}) => () => {
+    v += 1;
+    return sql`insert into attribute_vocabulary ${sql({
+      org_id: ORG, word: `word${v}`, kind: 'colour', added_by: userId, source: 'designer',
+      ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed term', async () => {
+    await expect(term()()).resolves.toBeDefined();
+  });
+
+  it('rejects a kind outside the six', async () => {
+    await expectCheckViolation('attribute_vocabulary_kind_valid', term({ kind: 'vibe' }));
+  });
+
+  it('rejects a source outside seed|designer', async () => {
+    // The two are different facts and neither is inferable from `added_by`
+    // happening to be a service account.
+    await expectCheckViolation('attribute_vocabulary_source_valid', term({ source: 'model' }));
+  });
+
+  it('rejects a term with a space, which could never be matched', async () => {
+    /*
+     * The matcher splits on anything that is not a letter, digit or intra-word
+     * hyphen. A multi-word term would sit in the vocabulary looking available
+     * and never match anything — offered, unusable, and silent about it.
+     */
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({ word: 'oxblood red' }));
+  });
+
+  it('rejects an uppercase term, because matching is lowercase', async () => {
+    await expectCheckViolation('attribute_vocabulary_word_shape', term({ word: 'Oxblood' }));
+  });
+
+  it('accepts a hyphenated term — off-white and knee-length are single words', async () => {
+    await expect(term({ word: 'oxblood-dark' })()).resolves.toBeDefined();
+  });
+});
+
+describe('garment_choices: a decision, and who made it', () => {
+  let c = 0;
+  const choice = (over: Record<string, unknown> = {}) => () => {
+    c += 1;
+    return sql`insert into garment_choices ${sql({
+      org_id: ORG, script_id: scriptId, costume_key: `c:CH:${c}`, aggregation_key: 'shirt',
+      chosen: sql.json([{ kind: 'colour', word: 'cream' }] as never),
+      chosen_source: 'proposed', state: 'chosen',
+      ...over,
+    } as never)}`;
+  };
+
+  it('accepts a well-formed choice', async () => {
+    await expect(choice()()).resolves.toBeDefined();
+  });
+
+  it('accepts NOT YET PROPOSED — no value, no source', async () => {
+    // NULL is nobody has been here. Distinct from `[]`, below.
+    await expect(choice({ chosen: null, chosen_source: null })()).resolves.toBeDefined();
+  });
+
+  it('accepts CLEARED — an empty array with a source', async () => {
+    /*
+     * A designer looked and removed everything. Both render no attribute block
+     * and they are different facts about who has been here, which is why the
+     * schema holds both.
+     */
+    await expect(choice({ chosen: sql.json([] as never) })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a value with no source — a decision whose author is unknown', async () => {
+    await expectCheckViolation(
+      'garment_choices_source_matches_chosen', choice({ chosen_source: null }),
+    );
+  });
+
+  it('REJECTS a source with no value, which describes nothing', async () => {
+    await expectCheckViolation(
+      'garment_choices_source_matches_chosen', choice({ chosen: null }),
+    );
+  });
+
+  it('rejects a source outside proposed|user_edited', async () => {
+    await expectCheckViolation(
+      'garment_choices_source_valid', choice({ chosen_source: 'guessed' }),
+    );
+  });
+
+  it('rejects a chosen value that is not an array', async () => {
+    await expectCheckViolation(
+      'garment_choices_chosen_is_array',
+      choice({ chosen: sql.json({ kind: 'colour' } as never) }),
+    );
+  });
+
+  it('rejects an unknown state', async () => {
+    // A reason is supplied because any state other than `chosen` now requires
+    // one — without it the row trips the neighbouring constraint first and
+    // this test passes while proving nothing about the one it names.
+    await expectCheckViolation('garment_choices_state_valid', choice({
+      state: 'maybe', reason: 'because', chosen: null, chosen_source: null,
+    }));
+  });
+
+  it('REJECTS not_applicable with no reason — the state without it is a shrug', async () => {
+    /*
+     * "This entry names more than one garment" is a finding a designer can act
+     * on. The bare state is not.
+     */
+    await expectCheckViolation('garment_choices_reason_matches_state', choice({
+      state: 'not_applicable', chosen: null, chosen_source: null, reason: null,
+    }));
+  });
+
+  it('REJECTS a reason on a normal choice', async () => {
+    await expectCheckViolation(
+      'garment_choices_reason_matches_state', choice({ reason: 'because' }),
+    );
+  });
+
+  it('REJECTS not_applicable that also carries a chosen value', async () => {
+    // A record claiming an attribute for a garment it has just said cannot
+    // hold one.
+    await expectCheckViolation('garment_choices_valueless_states_have_no_value', choice({
+      state: 'not_applicable', reason: 'more than one garment',
+    }));
+  });
+
+  it('REJECTS an empty-batch row that carries a value', async () => {
+    // `proposal_empty` means nothing was chosen for anything in that call. A
+    // value on it would be a record contradicting its own state.
+    await expectCheckViolation('garment_choices_valueless_states_have_no_value', choice({
+      state: 'proposal_empty', reason: 'the model chose nothing',
+    }));
+  });
+
+  it('accepts an empty-batch row with no value and a reason', async () => {
+    await expect(choice({
+      state: 'proposal_empty', reason: 'the model chose nothing for any garment',
+      chosen: null, chosen_source: null, repairs: 0,
+    })()).resolves.toBeDefined();
+  });
+
+  /*
+   * ── A REJECTED PROPOSAL KEEPS ITS USABLE HALF ──
+   *
+   * `proposal_rejected` deliberately does NOT forbid a value. The model asks
+   * for `wool` and `chartreuse`; we hold one. Throwing `wool` away because its
+   * neighbour failed would be a new silent partial inside the mechanism built
+   * to end silent partials.
+   */
+  it('accepts a rejected proposal that kept part of its answer', async () => {
+    await expect(choice({
+      state: 'proposal_rejected', reason: 'the model asked for colour:chartreuse',
+      chosen_source: 'proposed', repairs: 2,
+    })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a rejected proposal with no reason — nobody could act on it', async () => {
+    await expectCheckViolation('garment_choices_reason_matches_state', choice({
+      state: 'proposal_rejected', reason: null,
+    }));
+  });
+
+  it('rejects more repairs than the cap allows', async () => {
+    /*
+     * The cap is 2 and the column holds it. A row saying 5 means a caller
+     * looped past the cap, and the RATE is the finding the cap exists for —
+     * a retry loop that hides its own rate turns "the prompt is wrong" into
+     * "the feature is slow".
+     */
+    await expectCheckViolation('garment_choices_repairs_in_range', choice({ repairs: 5 }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 0037 — the production's colours, and why each one is there
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('palette_colours: a colour, and the reason it is in the palette', () => {
+  let paletteId = '';
+  let p = 0;
+
+  const colour = (over: Record<string, unknown> = {}) => () => {
+    p += 1;
+    return sql`insert into palette_colours ${sql({
+      org_id: ORG, palette_id: paletteId, word: `word${p}`, hex: '#112233',
+      role: 'key', reason: 'because the precinct is blue', sort: p,
+      ...over,
+    } as never)}`;
+  };
+
+  beforeAll(async () => {
+    const [row] = await sql<{ id: string }[]>`
+      insert into palettes (org_id, project_id, name, created_by)
+      values (${ORG}, ${projectId}::uuid, 'Test palette', ${userId}::uuid)
+      returning id::text`;
+    paletteId = row?.id ?? '';
+  });
+
+  it('accepts a well-formed colour', async () => {
+    await expect(colour()()).resolves.toBeDefined();
+  });
+
+  it('accepts a colour with no hex — a script-derived palette has no swatches', async () => {
+    // The hex is display only. A palette proposed from the script's own
+    // colours has words with nothing behind them, and that is complete.
+    await expect(colour({ hex: null })()).resolves.toBeDefined();
+  });
+
+  it('REJECTS a blank reason, which NOT NULL alone would have allowed', async () => {
+    /*
+     * The load-bearing constraint. The craft holds that WHY a colour was chosen
+     * carries more than which, and `''` is how a required field becomes
+     * optional in practice — the same shape as a CHECK satisfied by UNKNOWN,
+     * arriving through a different door.
+     */
+    await expectCheckViolation('palette_colours_reason_not_blank', colour({ reason: '   ' }));
+  });
+
+  it('rejects a role outside key|neutral', async () => {
+    await expectCheckViolation('palette_colours_role_valid', colour({ role: 'accent' }));
+  });
+
+  it('rejects a word that could never be matched', async () => {
+    // A palette colour IS a vocabulary word, so it must be matchable as one.
+    await expectCheckViolation('palette_colours_word_shape', colour({ word: 'Oxblood Red' }));
+  });
+
+  it('rejects a malformed hex', async () => {
+    await expectCheckViolation('palette_colours_hex_shape', colour({ hex: 'blue' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * character_measurements — a body, in centimetres
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('character_measurements: eleven columns, all NULL-tolerant on purpose', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { preferred_unit: 'cm', height_cm: 180, chest_cm: null, ...over };
+    return sql`
+      insert into character_measurements (org_id, project_id, character_id, preferred_unit, height_cm, chest_cm)
+      values (${ORG}, ${projectId}, ${characterId}, ${row.preferred_unit as string},
+              ${row.height_cm as number | null}, ${row.chest_cm as number | null})`;
+  };
+
+  it('accepts a row with most fields left NULL', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** `preferred_unit` is NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a unit outside cm|in', async () => {
+    await expectCheckViolation('character_measurements_unit_valid', insert({ preferred_unit: 'ft' }));
+  });
+
+  /**
+   * Every one of the eleven disjuncts is written `col IS NULL OR col >= 0` —
+   * total regardless of whether the column holds a value, because `IS NULL`
+   * itself never yields UNKNOWN. A negative value on a column left NULL in
+   * every other test proves the one under test is the one that fires.
+   */
+  it('rejects a negative height', async () => {
+    await expectCheckViolation('character_measurements_nonnegative', insert({ height_cm: -1 }));
+  });
+
+  it('rejects a negative value on a column every other test leaves NULL', async () => {
+    await expectCheckViolation('character_measurements_nonnegative', insert({ chest_cm: -0.1 }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * costumes — one row per look
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('costumes: draft or approved, nothing else', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { name: 'Interrogation look', status: 'draft', ...over };
+    return sql`
+      insert into costumes (org_id, project_id, character_id, name, status)
+      values (${ORG}, ${projectId}, ${characterId}, ${row.name as string}, ${row.status as string})`;
+  };
+
+  it('accepts draft and approved', async () => {
+    await expect(insert({ status: 'draft' })()).resolves.toBeDefined();
+    await expect(insert({ status: 'approved' })()).resolves.toBeDefined();
+  });
+
+  /** `status` is NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a status outside draft|approved', async () => {
+    await expectCheckViolation('costumes_status_valid', insert({ status: 'locked' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * measurement_specifications — a size chart for one garment
+ *
+ * `sizes_nonempty` and `base_in_sizes` are the two constraints 0053 fixed:
+ * `array_length` of an empty array is NULL, not 0, so `> 0` on it was UNKNOWN
+ * — satisfied — and `x = ANY(arr)` with a NULL element present is UNKNOWN
+ * rather than FALSE when nothing matches. Both are audited here against the
+ * FIXED definitions; the tests below are what would have failed against 0047's
+ * originals.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('measurement_specifications: the size chart, and the base it grades from', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      name: 'Field jacket', size_labels: ['S', 'M', 'L'], base_size_label: 'M',
+      preferred_unit: 'cm', sketch_scale_cm_per_unit: 10, section: null,
+      simulation_body_kind: null, status: 'draft',
+      ...over,
+    };
+    return sql`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label, preferred_unit,
+         sketch_scale_cm_per_unit, section, simulation_body_kind, status)
+      values (${ORG}, ${projectId}, ${row.name as string},
+              ${sql.array(row.size_labels as (string | null)[])},
+              ${row.base_size_label as string}, ${row.preferred_unit as string},
+              ${row.sketch_scale_cm_per_unit as number}, ${row.section as string | null},
+              ${row.simulation_body_kind as string | null}, ${row.status as string})`;
+  };
+
+  it('accepts a well-formed size chart', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a unit outside cm|in', async () => {
+    await expectCheckViolation('measurement_specifications_unit_valid', insert({ preferred_unit: 'ft' }));
+  });
+
+  /**
+   * `sizes_nonempty`'s OWN HOLE cannot be isolated through a live insert on
+   * THIS table: `x = ANY(empty_array)` is FALSE, never UNKNOWN — an empty OR
+   * is FALSE by identity, with no element to go UNKNOWN over — so
+   * `base_in_sizes` independently refuses every empty-array row already, and
+   * Postgres reports whichever constraint it evaluates first. That is
+   * `base_in_sizes` here, so this test names it truthfully rather than the
+   * constraint the test's title would suggest.
+   *
+   * `sizes_nonempty`'s fix stands on its own regardless: the expression below
+   * proves the predicate itself, independent of `base_in_sizes`'s coverage.
+   */
+  it('rejects an empty size list (via base_in_sizes — see comment)', async () => {
+    await expectCheckViolation('measurement_specifications_base_in_sizes', () => sql`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Empty chart', ${sql.array([] as string[])}, 'M')`);
+  });
+
+  /**
+   * THE PREDICATE 0047's VERSION GOT WRONG, proved directly rather than
+   * through an insert — `array_length('{}', 1)` is NULL, not 0, so
+   * `NULL > 0` is UNKNOWN, which SATISFIES a CHECK. 0053's `cardinality` is a
+   * real 0 on an empty array, so this is FALSE, not UNKNOWN.
+   */
+  it('the fixed sizes_nonempty predicate is FALSE, not UNKNOWN, on an empty array', async () => {
+    const [row] = await sql<{ ok: boolean | null }[]>`
+      select cardinality(${sql.array([] as string[])}::text[]) > 0 as ok`;
+    expect(row?.ok).toBe(false);
+  });
+
+  it('rejects a base size not present in the list', async () => {
+    await expectCheckViolation('measurement_specifications_base_in_sizes',
+      insert({ base_size_label: 'XL' }));
+  });
+
+  /**
+   * THE OTHER ROW 0047's VERSION ADMITTED. `'XL' = ANY(ARRAY['S','M',NULL])`
+   * is UNKNOWN, not FALSE, once every real element has been ruled out — a
+   * base absent from the list slipped in behind a stray NULL entry. 0053
+   * refuses any NULL element outright before the membership test runs.
+   */
+  it('rejects a base absent from a list that also contains a NULL — the row 0047 let through', async () => {
+    await expectCheckViolation('measurement_specifications_base_in_sizes', () => sql`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Null-padded chart',
+              ${sql.array(['S', 'M', null] as (string | null)[])}, 'XL')`);
+  });
+
+  /** NOT NULL with a default, so `> 0` is never UNKNOWN. */
+  it('rejects a non-positive sketch scale', async () => {
+    await expectCheckViolation('measurement_specifications_scale_positive',
+      insert({ sketch_scale_cm_per_unit: 0 }));
+  });
+
+  it('accepts a NULL section, and rejects one outside upper|bottom', async () => {
+    await expect(insert({ section: null })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_section_valid', insert({ section: 'full' }));
+  });
+
+  it('accepts a NULL body kind, and rejects one outside man|woman|kid', async () => {
+    await expect(insert({ simulation_body_kind: null })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_body_kind_valid',
+      insert({ simulation_body_kind: 'unisex' }));
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a status outside draft|final', async () => {
+    await expectCheckViolation('measurement_specifications_status_valid', insert({ status: 'locked' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * pom_definitions — the reusable POM library
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('pom_definitions: body_region is a small fixed vocabulary, nullable', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { name: 'Across Shoulder', code: `across-shoulder-${Math.random()}`, body_region: null, ...over };
+    return sql`
+      insert into pom_definitions (org_id, name, code, body_region)
+      values (${ORG}, ${row.name as string}, ${row.code as string}, ${row.body_region as string | null})`;
+  };
+
+  it('accepts a NULL body region — most POMs are uncategorized', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** Explicitly NULL-tolerant: `body_region IS NULL OR ... IN (...)`. */
+  it('rejects a body region outside the fixed vocabulary', async () => {
+    await expectCheckViolation('pom_definitions_body_region_valid', insert({ body_region: 'elbow' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_poms — one measured point, and its optional sketch line
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_poms: a base value, and two points or none', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Trench coat', ${sql.array(['S', 'M', 'L'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      base_value_cm: 50, tolerance_cm: null, view: 'front',
+      start_x: null, start_y: null, end_x: null, end_y: null,
+      ...over,
+    };
+    return sql`
+      insert into specification_poms
+        (org_id, specification_id, base_value_cm, tolerance_cm, view, start_x, start_y, end_x, end_y)
+      values (${ORG}, ${specificationId}, ${row.base_value_cm as number}, ${row.tolerance_cm as number | null},
+              ${row.view as string}, ${row.start_x as number | null}, ${row.start_y as number | null},
+              ${row.end_x as number | null}, ${row.end_y as number | null})`;
+  };
+
+  it('accepts a POM with no sketch line at all', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a fully placed sketch line', async () => {
+    await expect(insert({ start_x: 1, start_y: 1, end_x: 4, end_y: 1 })()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so `>= 0` is never UNKNOWN. */
+  it('rejects a negative base value', async () => {
+    await expectCheckViolation('specification_poms_base_nonnegative', insert({ base_value_cm: -1 }));
+  });
+
+  /** Explicitly NULL-tolerant: `tolerance_cm IS NULL OR ... >= 0`. */
+  it('rejects a negative tolerance', async () => {
+    await expectCheckViolation('specification_poms_tolerance_nonnegative', insert({ tolerance_cm: -0.5 }));
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a view outside front|side|back', async () => {
+    await expectCheckViolation('specification_poms_view_valid', insert({ view: 'top' }));
+  });
+
+  it('rejects a sketch line placed at only one end', async () => {
+    await expectCheckViolation('specification_poms_coords_complete',
+      insert({ start_x: 1, start_y: 1, end_x: null, end_y: null }));
+  });
+
+  it('rejects a single missing coordinate out of four', async () => {
+    await expectCheckViolation('specification_poms_coords_complete',
+      insert({ start_x: 1, start_y: 1, end_x: 4, end_y: null }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_pom_values — one cell: this POM, at this size
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_pom_values: calculated or override, never negative', () => {
+  let specificationPomId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Grading test spec', ${sql.array(['S', 'M', 'L'])}, 'M') returning id`;
+    const [pom] = await sql<{ id: string }[]>`
+      insert into specification_poms (org_id, specification_id, base_value_cm)
+      values (${ORG}, ${spec?.id ?? ''}, 50) returning id`;
+    specificationPomId = pom?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { size_label: 'S', value_cm: 46, source: 'calculated', ...over };
+    return sql`
+      insert into specification_pom_values (org_id, specification_pom_id, size_label, value_cm, source)
+      values (${ORG}, ${specificationPomId}, ${row.size_label as string}, ${row.value_cm as number},
+              ${row.source as string})`;
+  };
+
+  it('accepts a calculated cell and an override', async () => {
+    await expect(insert({ size_label: 'S', source: 'calculated' })()).resolves.toBeDefined();
+    await expect(insert({ size_label: 'M', source: 'override' })()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
+  it('rejects a source outside calculated|override', async () => {
+    await expectCheckViolation('specification_pom_values_source_valid',
+      insert({ size_label: 'L', source: 'guessed' }));
+  });
+
+  /** NOT NULL, so `>= 0` is never UNKNOWN. */
+  it('rejects a negative value', async () => {
+    await expectCheckViolation('specification_pom_values_nonnegative',
+      insert({ size_label: 'L', value_cm: -2 }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * The coupling that holds the rest up
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('the NOT NULLs these constraints silently depend on', () => {
+  /**
+   * Each of these constraints is written as plain boolean logic over a column.
+   * That is only sound while the column cannot be NULL: `NOT (mood_declined AND
+   * mood_tag IS NOT NULL)` is UNKNOWN — and therefore satisfied — the moment
+   * `mood_declined` is NULL.
+   *
+   * Dropping one of these NOT NULLs would not fail any existing test and would
+   * not change any query plan. It would quietly turn a guarantee into a
+   * suggestion. This is the test that notices.
+   */
+  const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
+    ['scene_analyses', 'mood_declined', 'scene_analyses_mood_declined_exclusive'],
+    ['scene_analyses', 'mood_applicable', 'scene_analyses_mood_applicable'],
+    ['scene_analyses', 'status', 'scene_analyses_status_valid'],
+    ['scene_analyses', 'breakdown_key', 'scene_analyses_key_shape'],
+    ['scene_analyses', 'script_id', 'scene_analyses_key_shape'],
+    ['scene_analyses', 'garments', 'scene_analyses_garments_is_array'],
+    ['rate_cards', 'currency', 'rate_cards_currency_shape'],
+    ['rate_cards', 'buffer_bps', 'rate_cards_buffer_range'],
+    ['rate_cards', 'version', 'rate_cards_version_positive'],
+    ['rate_cards', 'source', 'rate_cards_source_valid'],
+    ['rate_cards', 'principal_count', 'rate_cards_principal_count_non_negative'],
+    ['scenes', 'scene_kind', 'scenes_kind_valid'],
+    ['scenes', 'status', 'scenes_status_valid'],
+    ['scripts', 'status', 'scripts_status_valid'],
+    ['scripts', 'source_format', 'scripts_source_format_valid'],
+    ['memberships', 'role', 'memberships_role_valid'],
+    ['scene_characters', 'source', 'scene_characters_source_valid'],
+    ['character_aliases', 'source', 'character_aliases_source_valid'],
+    ['breakdown_operations', 'kind', 'breakdown_operations_kind_valid'],
+    ['breakdown_operations', 'body', 'breakdown_operations_body_is_object'],
+    ['breakdown_operations', 'seq', 'breakdown_operations_seq_positive'],
+    ['costume_images', 'prompt', 'costume_images_keys_present'],
+    ['costume_images', 'storage_key', 'costume_images_keys_present'],
+    ['costume_images', 'width', 'costume_images_dimensions_positive'],
+    ['script_parse_events', 'kind', 'script_parse_events_kind_valid'],
+    ['script_parse_events', 'kind', 'script_parse_events_before_matches_kind'],
+    ['script_parse_events', 'parser_version_after', 'script_parse_events_before_matches_kind'],
+    ['script_parse_events', 'scene_count_after', 'script_parse_events_counts_non_negative'],
+    ['script_parse_events', 'outcome', 'script_parse_events_outcome_is_object'],
+    ['costume_looks', 'violations', 'costume_looks_violations_is_array'],
+    ['costume_looks', 'draws', 'costume_looks_draws_positive'],
+    ['costume_looks', 'refused_draws', 'costume_looks_refused_draws_in_range'],
+    ['costume_looks', 'accepted_draws', 'costume_looks_accepted_draws_in_range'],
+    ['costume_looks', 'draw_items', 'costume_looks_draw_items_is_array'],
+    // `draw_violations` is deliberately absent: it is NULLABLE, because NULL
+    // means "not recorded". Its constraints tolerate that explicitly rather
+    // than depending on a NOT NULL that does not exist.
+    ['costume_looks', 'draws', 'costume_looks_draw_violations_one_per_draw'],
+    ['costume_looks', 'scene_keys', 'costume_looks_scene_keys_are_derived'],
+  ];
+
+  it.each(LOAD_BEARING)(
+    '%s.%s stays NOT NULL — %s is only sound because it is',
+    async (table, column) => {
+      const [row] = await sql<{ is_nullable: string }[]>`
+        select is_nullable from information_schema.columns
+        where table_schema = 'public' and table_name = ${table} and column_name = ${column}`;
+      expect(row?.is_nullable, `${table}.${column} is missing`).toBe('NO');
+    },
+  );
+
+  /**
+   * A NEW CHECK OVER A NULLABLE COLUMN IS THE BUG THIS FILE IS ABOUT.
+   *
+   * Enumerated rather than pattern-matched: parsing constraint expressions to
+   * decide "can this go unknown" is a job for a person, and the list is the
+   * record of that person having looked. Adding a constraint without deciding
+   * fails here, which is the prompt to decide.
+   */
+  it('every CHECK in the schema has been audited for the NULL hole', async () => {
+    const AUDITED = new Set([
+      'breakdown_operations_body_is_object',
+      'rate_cards_shoot_rate_positive',
+      'costume_images_dimensions_positive',
+      'costume_images_cost_non_negative',
+      'costume_images_keys_present',
+      /*
+       * 0028, all four audited for the NULL hole:
+       *
+       * `costume_images_scope_valid` and `..._prompt_source_valid` — both
+       *   columns are NOT NULL with a default, so `IN (...)` is never UNKNOWN.
+       * `costume_images_item_matches_scope` — an equality between two total
+       *   booleans. `scope` is NOT NULL so the left side is TRUE or FALSE, and
+       *   `IS NOT NULL` never yields UNKNOWN. This is the one that would have
+       *   been a hole written the obvious way: `scope <> 'garment' OR item IS
+       *   NOT NULL` is fine, but `item = item` or any comparison against a
+       *   nullable `item` would have gone UNKNOWN and admitted the row.
+       * `costume_images_prompt_length` — `prompt` is NOT NULL, so `length()`
+       *   cannot return NULL.
+       *
+       * Each has a test above that watches it REJECT a row, which is the part
+       * that proves the reasoning rather than restating it.
+       */
+      'costume_images_scope_valid',
+      'costume_images_prompt_source_valid',
+      'costume_images_item_matches_scope',
+      'costume_images_prompt_length',
+      /*
+       * 0039/0040, both audited.
+       *
+       * `costume_images_render_path_known` — `render_path IS NULL OR
+       *   render_path IN (...)`. NULL is caught by the first arm, which is
+       *   TRUE, so the disjunction is TRUE. A non-NULL value makes `IN` over
+       *   non-null literals TRUE or FALSE, never UNKNOWN. No hole; NULL is
+       *   permitted deliberately, for rows predating the column.
+       *
+       * `costume_images_swatch_hex_iff_swatch` — HAD A HOLE, fixed by 0040.
+       *   As first written, a swatch render with a NULL hex gave
+       *   `TRUE AND UNKNOWN` = UNKNOWN, and UNKNOWN satisfies a CHECK, so the
+       *   one row it existed to refuse was admitted. Now `IS NOT NULL` is
+       *   evaluated first: `FALSE AND UNKNOWN` is FALSE, so the arm is FALSE
+       *   and the row is refused. Four tests above watch it reject.
+       */
+      'costume_images_render_path_known',
+      'costume_images_swatch_hex_iff_swatch',
+      /*
+       * 0041, audited and written to the rule 0039 taught: `render_path IS
+       * NULL` is decided first and is total, the permitted NULL is its own
+       * arm, and the swatch arm proves `swatch_source IS NOT NULL` before
+       * comparing it — so a missing source is FALSE rather than UNKNOWN.
+       */
+      'costume_images_swatch_source_iff_swatch',
+      /*
+       * 0042, all three audited. A condition state is a distinct physical
+       * garment, so every column these touch is NOT NULL and no test can
+       * yield UNKNOWN — and each is written so the NULL case is decided first
+       * by a total predicate anyway, per the rule 0039 taught.
+       *
+       * `..._multiples_positive` — `multiples` is NOT NULL with a default, so
+       *   `>= 1` is TRUE or FALSE. A zero would be a state that exists and
+       *   costs nothing, which is a state somebody should have deleted.
+       * `..._keys_are_derived` — both key columns are NOT NULL, and the check
+       *   leads with `IS NOT NULL` rather than relying on that. It refuses a
+       *   uuid-shaped `aggregation_key`, which is the stored-row-id failure
+       *   that orphaned 110 looks.
+       * `..._name_present` — `state_name` is NOT NULL, and `btrim(...) <> ''`
+       *   on a NOT NULL column is total. An empty name would read as
+       *   "default", which is exactly the state that is NOT stored.
+       *
+       * Each has a test above watching it REJECT a row.
+       */
+      'garment_states_multiples_positive',
+      'garment_states_keys_are_derived',
+      'garment_states_name_present',
+      /*
+       * 0029, both audited. `..._garment_count_matches_scope` is an equality
+       * between two total booleans — `scope` is NOT NULL and IS NOT NULL never
+       * yields UNKNOWN. `..._garment_count_positive` tolerates the NULL
+       * EXPLICITLY rather than leaning on its neighbour to have excluded it:
+       * two constraints that only work as a pair are two constraints one of
+       * which can be dropped without anything failing.
+       */
+      'costume_images_garment_count_matches_scope',
+      'costume_images_garment_count_positive',
+      /*
+       * 0030, all three audited.
+       *
+       * `..._garments_matches_scope` — an equality between two total booleans,
+       *   the same shape as its two predecessors: `scope` is NOT NULL and
+       *   `IS NOT NULL` never yields UNKNOWN.
+       * `..._garments_is_array` — `jsonb_typeof` on a NULL input returns NULL,
+       *   so the NULL is tolerated EXPLICITLY on the left of the OR rather
+       *   than left to short-circuit. Written the obvious way
+       *   (`jsonb_typeof("garments") = 'array'`) this would have been a hole:
+       *   NULL = 'array' is UNKNOWN, and UNKNOWN satisfies a CHECK.
+       * `..._garments_length_matches_count` — both NULLs tolerated explicitly
+       *   for the same reason. It deliberately does NOT also assert that the
+       *   two are present together; the two scope constraints already do that
+       *   totally and in both directions, and a third voice would only make
+       *   which-constraint-fires a coin flip.
+       *
+       * Each has a test above watching it REJECT a row.
+       */
+      'costume_images_garments_matches_scope',
+      'costume_images_garments_is_array',
+      'costume_images_garments_length_matches_count',
+      'script_parse_events_kind_valid',
+      'script_parse_events_before_matches_kind',
+      'script_parse_events_outcome_is_object',
+      'script_parse_events_counts_non_negative',
+      'costume_looks_confidence_range',
+      'costume_looks_items_is_array',
+      'costume_looks_status_valid',
+      'costume_looks_truncated_non_negative',
+      'costume_looks_violations_is_array',
+      'costume_looks_draws_positive',
+      'costume_looks_refused_draws_in_range',
+      'costume_looks_accepted_draws_in_range',
+      'costume_looks_agreement_range',
+      'costume_looks_draw_items_is_array',
+      /*
+       * 0031, both audited.
+       *
+       * `..._draw_violations_is_array` — `jsonb_typeof(NULL)` is NULL and
+       *   `NULL = 'array'` is UNKNOWN, which SATISFIES a CHECK. The NULL is
+       *   tolerated explicitly on the left of the OR rather than left to
+       *   short-circuit, so the column's nullability is not load-bearing on
+       *   an accident.
+       * `..._draw_violations_one_per_draw` — same NULL tolerance, and `draws`
+       *   is NOT NULL so the comparison itself cannot go UNKNOWN.
+       *
+       * Unlike its neighbours this column IS nullable, deliberately: NULL
+       * means the row predates the column, and a replay backfill would be
+       * items-only while looking like a real recording.
+       */
+      'costume_looks_draw_violations_is_array',
+      'costume_looks_draw_violations_one_per_draw',
+      /*
+       * 0032, audited. `..._scene_keys_are_derived` is a regex over the joined
+       * array plus an `array_position(..., NULL) IS NULL` guard, and BOTH
+       * halves exist because of a NULL hole:
+       *
+       *   - `array_to_string` SKIPS NULL elements, so `{p:abc, NULL}` joins to
+       *     `p:abc` and satisfies the regex. `scene_keys` is NOT NULL, which
+       *     says nothing about its elements. The guard is the only refusal.
+       *   - The empty array joins to the empty string, where the negative
+       *     lookahead matches — so `cardinality = 0` is allowed explicitly
+       *     rather than by accident.
+       *
+       * Neither branch can yield UNKNOWN: `cardinality`, `array_to_string` and
+       * `array_position` are all total over a NOT NULL array.
+       */
+      'costume_looks_scene_keys_are_derived',
+      /*
+       * 0034, all nine audited.
+       *
+       * attribute_vocabulary — `kind` and `source` are NOT NULL with a default,
+       *   so `IN (...)` is never UNKNOWN. `word` is NOT NULL, so the regex is
+       *   never UNKNOWN either.
+       * garment_choices — `state` is NOT NULL, so both `IN (...)` and the two
+       *   equalities against it are total. `..._source_matches_chosen` and
+       *   `..._reason_matches_state` are equalities between two total booleans;
+       *   `IS NOT NULL` never yields UNKNOWN. `..._chosen_is_array` and
+       *   `..._source_valid` tolerate their NULL explicitly on the left of an
+       *   OR rather than relying on short-circuit, because `jsonb_typeof(NULL)`
+       *   is NULL and `NULL IN (...)` is UNKNOWN — both of which SATISFY a
+       *   CHECK. `..._not_applicable_has_no_chosen` is `state <> ... OR chosen
+       *   IS NULL`, and `state` being NOT NULL is what keeps the left side
+       *   total.
+       *
+       * Each has a test above watching it REJECT a row.
+       */
+      'attribute_vocabulary_kind_valid',
+      'attribute_vocabulary_source_valid',
+      'attribute_vocabulary_word_shape',
+      'garment_choices_state_valid',
+      'garment_choices_source_matches_chosen',
+      'garment_choices_source_valid',
+      'garment_choices_chosen_is_array',
+      'garment_choices_reason_matches_state',
+      'garment_choices_valueless_states_have_no_value',
+      /*
+       * 0037, all four audited.
+       *
+       * `..._role_valid` and `..._word_shape` — both columns are NOT NULL, so
+       *   `IN (...)` and the regex are never UNKNOWN.
+       * `..._reason_not_blank` — `reason` is NOT NULL, so `length(btrim(...))`
+       *   is never NULL. This one exists BECAUSE NOT NULL is not enough: it is
+       *   satisfied by `''`, which is how a required field silently becomes
+       *   optional.
+       * `..._hex_shape` — `hex` IS nullable, and a regex against NULL yields
+       *   UNKNOWN, which SATISFIES a CHECK. The NULL is tolerated explicitly on
+       *   the left of the OR rather than left to short-circuit.
+       */
+      'palette_colours_role_valid',
+      'palette_colours_word_shape',
+      'palette_colours_reason_not_blank',
+      'palette_colours_hex_shape',
+      'garment_choices_repairs_in_range',
+      'element_categories_key_shape',
+      'element_categories_sort_positive',
+      'rate_cards_buffer_range',
+      'rate_cards_currency_shape',
+      'rate_cards_rates_non_negative',
+      'rate_cards_source_valid',
+      'rate_cards_principal_count_non_negative',
+      'rate_cards_total_budget_non_negative',
+      'rate_cards_version_positive',
+      'scene_analyses_garments_is_array',
+      'breakdown_operations_body_kind_agrees',
+      'breakdown_operations_kind_valid',
+      'breakdown_operations_seq_positive',
+      'character_aliases_source_valid',
+      'memberships_role_valid',
+      'orgs_org_id_is_self',
+      'rate_cards_buffer_range',
+      'rate_cards_currency_shape',
+      'rate_cards_rates_non_negative',
+      'rate_cards_source_valid',
+      'rate_cards_principal_count_non_negative',
+      'rate_cards_total_budget_non_negative',
+      'rate_cards_version_positive',
+      'scene_analyses_confidence_range',
+      'scene_analyses_garments_is_array',
+      'scene_analyses_mood_applicable',
+      'scene_analyses_mood_declined_exclusive',
+      'scene_analyses_key_shape',
+      'scene_analyses_mood_tag_valid',
+      'scene_analyses_status_valid',
+      'scene_characters_prominence_valid',
+      'scene_characters_source_valid',
+      'scenes_eighths_min',
+      'scenes_eighths_needs_source',
+      'scenes_eighths_source_valid',
+      'scenes_int_ext_valid',
+      'scenes_kind_valid',
+      'scenes_status_valid',
+      'scripts_source_format_valid',
+      'scripts_status_valid',
+      /*
+       * 0045-0052, all eleven straightforward: every column any of them reads
+       * is NOT NULL (with a default, for the `IN (...)` vocabulary checks), or
+       * the constraint is already written NULL-tolerant (`col IS NULL OR ...`)
+       * regardless of nullability, same shape as 0028's iff-constraints. No
+       * hole in any of these eleven; tests above watch each REJECT a row.
+       */
+      'character_measurements_unit_valid',
+      'character_measurements_nonnegative',
+      'costumes_status_valid',
+      'measurement_specifications_unit_valid',
+      'measurement_specifications_scale_positive',
+      'measurement_specifications_section_valid',
+      'measurement_specifications_body_kind_valid',
+      'measurement_specifications_status_valid',
+      'pom_definitions_body_region_valid',
+      'specification_poms_base_nonnegative',
+      'specification_poms_tolerance_nonnegative',
+      'specification_poms_view_valid',
+      'specification_poms_coords_complete',
+      'specification_pom_values_source_valid',
+      'specification_pom_values_nonnegative',
+      /*
+       * 0053, both HAD a hole — 0047's originals are the two rows the tests
+       * above are named for finding.
+       *
+       * `measurement_specifications_sizes_nonempty` — `array_length` of an
+       *   empty array is NULL, not 0, so `NULL > 0` is UNKNOWN and an empty
+       *   chart was admitted. Fixed with `cardinality`, which is a real 0 on
+       *   an empty array.
+       * `measurement_specifications_base_in_sizes` — `x = ANY(arr)` with a
+       *   NULL element present and no real match is UNKNOWN, not FALSE, so a
+       *   base absent from the list slipped in behind a stray NULL. Fixed by
+       *   refusing any NULL element outright before the membership test,
+       *   same `array_position(..., NULL) IS NULL` guard 0032 already used.
+       */
+      'measurement_specifications_sizes_nonempty',
+      'measurement_specifications_base_in_sizes',
+    ]);
+    const live = await sql<{ conname: string }[]>`
+      select conname from pg_constraint
+      where contype = 'c' and connamespace = 'public'::regnamespace
+      order by conname`;
+    const unaudited = live.map((r) => r.conname).filter((n) => !AUDITED.has(n));
+    expect(
+      unaudited,
+      'New CHECK constraint(s). Decide whether the expression can evaluate to '
+      + 'NULL — a CHECK is satisfied by UNKNOWN, not only by TRUE — then add it '
+      + 'to AUDITED with a test that watches it reject a row. See docs/parser-design.md §3.',
+    ).toEqual([]);
+  });
+});

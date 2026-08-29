@@ -17,6 +17,7 @@ import {
 } from '@costume/screenplay-parser';
 
 import type { OrgTx } from './org-context.js';
+import { recordParseEvent } from './history/events.js';
 
 /**
  * Initial spacing between scenes. WIDE.
@@ -80,6 +81,8 @@ export async function parseAndPersist(
      */
     sha256: string;
     password?: string | undefined;
+    /** Who uploaded it. Null under the dev login shim, which has no real user. */
+    createdBy?: string | null | undefined;
   },
 ): Promise<{ result: ParseResult; persisted: PersistedScript }> {
   // Outside the transaction's control flow but inside its lifetime: a ParseError
@@ -126,6 +129,24 @@ export async function parseAndPersist(
     carry: new Map(),
   });
 
+  /*
+   * THE FIRST ENTRY IN THIS SCRIPT'S HISTORY, written here so a re-parse is
+   * not the only parse anybody can see. `null` on both `before` fields is the
+   * fact that nothing came before — the CHECK ties that to kind 'parse', so
+   * the two cannot drift.
+   */
+  await recordParseEvent(tx, {
+    orgId: input.orgId,
+    projectId: input.projectId,
+    scriptId,
+    parserVersionBefore: null,
+    parserVersionAfter: result.parserVersion,
+    sceneCountBefore: null,
+    sceneCountAfter: result.scenes.length,
+    outcome: {},
+    createdBy: input.createdBy ?? null,
+  });
+
   return {
     result,
     persisted: {
@@ -141,7 +162,7 @@ export async function parseAndPersist(
  * Write the roster and the scenes. Shared by the first parse and by a RE-PARSE.
  *
  * `carry` is how a re-parse preserves user edits: keyed on the index of the new
- * scene, holding the `user_overrides` and `status` of whichever old scene it
+ * scene, holding the `status` of whichever old scene it
  * matched. Empty on a first parse, and the code path is identical either way —
  * deliberately, so the preservation logic cannot rot in a branch nobody
  * exercises. See reparse.ts for the match order.
@@ -154,7 +175,7 @@ export async function insertScenes(
     scriptId: string;
     result: ParseResult;
     lines: ClassifiedLine[];
-    carry: Map<number, { overrides: Record<string, unknown>; status: string }>;
+    carry: Map<number, { status: string }>;
   },
 ): Promise<void> {
   const { result, scriptId } = args;
@@ -198,7 +219,27 @@ export async function insertScenes(
     );
     for (const character of scene.characters) {
       const characterId = characterIdByNormalized.get(character.normalized);
-      if (characterId === undefined) continue;
+      /*
+       * LOUD, NOT SKIPPED — and this one is an invariant, not a lookup.
+       *
+       * `characterIdByNormalized` is built from `result.characters`, the
+       * parser's own roster, a few lines above. A scene character absent from
+       * it means the parser emitted a cue it did not put in its own cast, and
+       * the previous `continue` dropped that link silently: the character
+       * simply would not appear in the scene, on a screen whose whole value is
+       * that the cast is complete.
+       *
+       * Counted rather than thrown would be the wrong remedy here. A counter
+       * is for a condition that legitimately happens; this one cannot happen
+       * unless the parser is inconsistent with itself, and a run that continues
+       * past that produces a breakdown nobody should act on.
+       */
+      if (characterId === undefined) {
+        throw new Error(
+          `scene character "${character.normalized}" is not in the parser's own roster `
+          + '— the breakdown would be missing a cast link, silently',
+        );
+      }
       await tx`
         insert into scene_characters (
           org_id, scene_id, character_id, cue, speaking, physically_present,
@@ -223,7 +264,7 @@ async function insertScene(
   scene: Scene,
   lines: ClassifiedLine[],
   /** Edits carried from the scene this one matched on a re-parse. */
-  carried: { overrides: Record<string, unknown>; status: string } | null,
+  carried: { status: string } | null,
 ): Promise<string> {
   /**
    * The parser's own classification for this scene's lines, kept.
@@ -241,7 +282,20 @@ async function insertScene(
   const bodyElements = lines
     .slice(scene.lineStart, scene.lineEnd + 1)
     .filter((l) => l.type !== 'slugline' && l.type !== 'page_furniture' && l.text.trim() !== '')
-    .map((l) => ({ type: l.type, text: l.text }));
+    /*
+     * THE PAGE TRAVELS WITH THE LINE.
+     *
+     * `PositionedLine.page` is the parser's own 1-based page number, and this
+     * mapping used to discard it. Nothing downstream could then say where
+     * inside a scene a page ends — a scene carries `pageStart`/`pageEnd`, which
+     * is the range, not the break.
+     *
+     * That mattered the moment anything wanted to render the script paginated:
+     * the only alternatives were CSS overflow or recomputing lines-per-page in
+     * a second place, and a second page model disagrees with the eighths the
+     * first one produced. One field, carried, removes the choice.
+     */
+    .map((l) => ({ type: l.type, text: l.text, page: l.page }));
 
   const [row] = await tx<{ id: string }[]>`
     insert into scenes (
@@ -252,7 +306,7 @@ async function insertScene(
       page_start, page_start_offset, page_end, page_end_offset,
       printed_page_start, printed_page_end,
       eighths, eighths_source, body, body_elements, char_start, char_end,
-      boundary_rule_id, confidence, origin, user_overrides, status
+      boundary_rule_id, confidence, status
     ) values (
       ${input.orgId}::uuid, ${input.projectId}::uuid, ${scriptId}::uuid,
       ${scene.index}, ${(index + 1) * ORDER_KEY_SPACING}, ${scene.displayNumber},
@@ -267,8 +321,7 @@ async function insertScene(
       ${scene.eighths}, ${scene.eighthsSource}, ${scene.body},
       ${tx.json(bodyElements as never)},
       ${scene.charStart}, ${scene.charEnd},
-      ${scene.boundaryRuleId}, ${scene.confidence}, 'parsed',
-      ${tx.json((carried?.overrides ?? {}) as never)},
+      ${scene.boundaryRuleId}, ${scene.confidence},
       ${carried?.status ?? 'draft'}
     ) returning id`;
   const id = row?.id;

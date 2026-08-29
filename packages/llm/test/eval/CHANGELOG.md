@@ -9,6 +9,53 @@ edited again by anything but a human**.
 
 ---
 
+## 2026-08-17
+
+### `results/openrouter-deltas.json` — three predicted strings redacted
+
+| | |
+|---|---|
+| **Ruled by** | Repo owner, on discovering the file before a second developer clones |
+| **Measured values changed** | **None.** |
+
+**WHAT WAS REMOVED.** Three entries in the `real-*` cohort carried, alongside
+their pseudonymised character names, a parenthetical describing what the
+character was wearing and doing on screen. Those parentheticals are lifted from
+a client screenplay held under NDA. Each was replaced with the fixed marker
+`([redacted: NDA])`, keeping the surrounding `/NAME (…)/` shape:
+
+| id | field | now reads |
+|---|---|---|
+| `real-028` | `predicted` | `/TROOPERS ([redacted: NDA])/` |
+| `real-028` | `predicted` | `/ASA TREWOOD ([redacted: NDA])/` |
+| `real-045` | `predicted` | `/YELVERTON CRANWORTH ([redacted: NDA])/` |
+
+The **names are pseudonyms and were left alone** — they are what the file is
+measuring. Only the descriptions went.
+
+**WHY THIS IS NOT A REWRITTEN MEASUREMENT.** A recorded run is not something we
+edit, so the redaction was constrained to prove it changed no number:
+
+- 81 entries before, 81 after; every `id` in the same order.
+- Every non-list field byte-identical.
+- Every list the same length — so every delta count, and therefore every
+  precision, recall and F-score computed from this file, is unmoved.
+- The multiset of numbers in the file differs by exactly one token: `70`, a
+  character's age inside a redacted description. That is script content, not a
+  measurement.
+
+Verified by diffing the two parses rather than by reading, because reading is
+how you miss one.
+
+**AND IT IS GONE FROM HISTORY.** Redacting the tip would have left the original
+in every clone. The blob was purged with `git filter-repo` on the same day. Six
+other tracked files carried the same class of material and were scrubbed in the
+same pass — that sweep, and the method that found it, is
+`docs/parser-design.md` §11 rather than here, since only this file is a scored
+artefact.
+
+---
+
 ## 2026-08-15
 
 ### `custom-kitchen-end` — `present_characters`

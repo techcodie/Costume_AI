@@ -86,6 +86,49 @@ export const WIRE_MOOD_VALUES = [...MOOD_TAGS, MOOD_NONE] as const;
  * The single source of truth. Both provider payloads are generated from it and
  * every response is parsed through it.
  */
+/**
+ * How hard a garment is to obtain, as a TIER rather than a figure.
+ *
+ * Four tiers because that is what a rate card can price without pretending to
+ * more precision than a reading of a screenplay supports. A model asked for a
+ * number would produce one; asked which of four, it is making a judgement it
+ * can actually defend.
+ */
+export const GARMENT_COMPLEXITY = ['simple', 'standard', 'complex', 'specialist'] as const;
+
+/**
+ * Rent it, make it, or either.
+ *
+ * `either` is a real answer and the honest default for most contemporary
+ * clothing. Forcing a binary here would turn "an ordinary shirt" into a
+ * fabrication decision the script does not support.
+ */
+export const GARMENT_SOURCING = ['rent', 'make', 'either'] as const;
+
+export const garmentSchema = z.object({
+  character: z
+    .string()
+    .describe('The character wearing it, exactly as the cue is printed in the script.'),
+  item: z
+    .string()
+    .describe('The garment, as few words as possible: "wool overcoat", "state trooper uniform".'),
+  complexity: z
+    .enum(GARMENT_COMPLEXITY)
+    .describe(
+      'simple: everyday clothing, off the shelf. standard: needs fitting or ageing. '
+        + 'complex: period, uniform, or built to a design. specialist: stunt, effects, '
+        + 'or a hero piece needing duplicates.',
+    ),
+  sourcing: z
+    .enum(GARMENT_SOURCING)
+    .describe(
+      'rent: exists to hire. make: must be built. either: ordinary enough that the '
+        + 'production can decide. Say "either" when the script does not settle it.',
+    ),
+});
+
+export type WireGarment = z.infer<typeof garmentSchema>;
+
 export const extractionSchema = z.object({
   present_characters: z
     .array(z.string())
@@ -140,6 +183,29 @@ export const extractionSchema = z.object({
   mood_confidence: z
     .number()
     .describe('How confident you are in mood_tag, 0 to 1.'),
+  /**
+   * WHAT IS WORN, ITEM BY ITEM — AND NEVER WHAT IT COSTS.
+   *
+   * The model identifies garments and judges how hard each is to obtain. Code
+   * multiplies those against the production's own rate card. That division is
+   * the whole basis of the budget feature: every figure on a panel has to be
+   * an arithmetic step somebody can point at, and a number the model invented
+   * is a guess wearing a decimal point.
+   *
+   * `complexity` is a TIER, not a price. `sourcing` is a judgement about
+   * availability, not a quote. Neither carries a currency and the content
+   * validator rejects the whole extraction if one appears — see
+   * `currency_leak` in content-validity.ts, which was written before this
+   * field existed precisely so the first attempt fails loudly.
+   */
+  garments: z
+    .array(garmentSchema)
+    .describe(
+      'Every distinct garment worn by a named character in this scene. Empty '
+        + 'array when the scene describes no wardrobe. NEVER include a price, a '
+        + 'currency, or any figure in money — that is computed elsewhere from '
+        + "the production's own rates.",
+    ),
 });
 
 export type WireExtraction = z.infer<typeof extractionSchema>;
@@ -180,7 +246,15 @@ export function parseBatch(
 
 /** Sentinels back to nulls, so nothing above this layer knows they existed. */
 export function normaliseExtraction(wire: WireExtraction): CostumeExtraction {
-  const tag = wire.mood_tag === MOOD_NONE ? null : wire.mood_tag;
+  /**
+   * The sentinel becomes a null tag AND a declined FLAG.
+   *
+   * Mapping it to null alone threw away the distinction the sentinel exists to
+   * carry — a decline and a failure became the same value, one layer below
+   * where the difference was created. See CostumeExtraction.mood_declined.
+   */
+  const declined = wire.mood_tag === MOOD_NONE;
+  const tag = declined ? null : (wire.mood_tag as Exclude<typeof wire.mood_tag, typeof MOOD_NONE>);
   return {
     present_characters: wire.present_characters,
     background_count: wire.background_count,
@@ -189,8 +263,10 @@ export function normaliseExtraction(wire: WireExtraction): CostumeExtraction {
     continuity_notes: wire.continuity_notes,
     costume_brief: wire.costume_brief,
     mood_tag: tag,
+    mood_declined: declined,
     mood_label: wire.mood_label.trim() === '' ? null : wire.mood_label,
     mood_confidence: wire.mood_confidence,
+    garments: wire.garments ?? [],
   };
 }
 

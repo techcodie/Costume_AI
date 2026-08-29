@@ -1,0 +1,108 @@
+/**
+ * WHAT HAS BEEN SPENT, shown where spending happens.
+ *
+ * Until this existed the only record of any charge was
+ * `.local/spend-ledger.jsonl` — a file on one developer's machine. A user saw
+ * an estimate before every run and could never see a total. The ceiling
+ * protected them; the receipt did not exist for them.
+ *
+ * It renders beside the buttons that spend, not on a settings page, because the
+ * moment the figure is worth knowing is the moment before pressing.
+ *
+ * ── THREE STATES, AND ZERO IS NOT THE DEFAULT ──
+ *
+ *   nothing recorded   "nothing spent yet", which is a true statement about a
+ *                      ledger that exists and is empty
+ *   a total            the figure, with what it covers
+ *   UNKNOWN charges    a model with no price on file billed something nobody
+ *                      can price. Reported ALONGSIDE the total rather than
+ *                      folded into it — see spend/usage.ts
+ *
+ * ── AND THE UNACCOUNTED LINE ──
+ *
+ * The API reports the total spent beside the total recorded on domain rows. A
+ * gap means money was spent whose work did not land: §4, a write that fails
+ * after the model ran has already spent it, and this project has lost $0.0168
+ * that way. That gap has never been visible anywhere. It is shown when it is
+ * non-zero and hidden when it is not, because a permanently-zero field teaches
+ * a reader to ignore it.
+ */
+'use client';
+
+import { useEffect, useState } from 'react';
+
+export interface SpendTotal {
+  totalUsd: number | null;
+  unpricedEvents: number;
+  byKind: { kind: string; events: number; usd: number | null }[];
+  recordedOnRowsUsd: number | null;
+  unaccountedUsd: number | null;
+  since: string | null;
+}
+
+const KIND: Record<string, string> = {
+  analysis: 'scene analysis',
+  look: 'costume looks',
+  image: 'images',
+};
+
+export function SpendMeter(): React.ReactElement | null {
+  const [spend, setSpend] = useState<SpendTotal | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void fetch('/api/spend')
+      .then((r) => (r.ok ? r.json() as Promise<SpendTotal> : Promise.reject(new Error(String(r.status)))))
+      .then((body) => { if (live) { setSpend(body); setFailed(false); } })
+      // A failed read is not "nothing spent". Same rule as the budget panel.
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, []);
+
+  if (failed) {
+    return (
+      <p className="spend spend--failed" data-testid="spend-unavailable">
+        Spend to date could not be loaded — this is a failed request, not a total of zero.
+      </p>
+    );
+  }
+  if (spend === null) return null;
+
+  return (
+    <div className="spend" data-testid="spend-meter">
+      <span className="spend__label">SPENT TO DATE</span>
+      {spend.totalUsd === null ? (
+        <span className="spend__total" data-testid="spend-total">
+          nothing spent yet
+        </span>
+      ) : (
+        <span className="spend__total" data-testid="spend-total">
+          ${spend.totalUsd.toFixed(4)}
+        </span>
+      )}
+      {spend.byKind.length > 0 ? (
+        <span className="spend__breakdown">
+          {spend.byKind.map((k) => (
+            <span key={k.kind}>
+              {k.events} {KIND[k.kind] ?? k.kind}
+              {k.usd === null ? ' · cost UNKNOWN' : ` · $${k.usd.toFixed(4)}`}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {spend.unpricedEvents > 0 ? (
+        <span className="spend__unknown" data-testid="spend-unpriced">
+          ⚠ {spend.unpricedEvents} charge{spend.unpricedEvents === 1 ? '' : 's'} could not be
+          priced — a model with no price on file. The total above is LOWER than what was billed.
+        </span>
+      ) : null}
+      {spend.unaccountedUsd !== null && spend.unaccountedUsd > 0 ? (
+        <span className="spend__unknown" data-testid="spend-unaccounted">
+          ⚠ ${spend.unaccountedUsd.toFixed(4)} was spent on work that did not save. The money
+          leaves when the model answers, not when the write commits.
+        </span>
+      ) : null}
+    </div>
+  );
+}

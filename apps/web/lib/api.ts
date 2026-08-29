@@ -47,7 +47,15 @@ export const API_BASE = process.env['API_BASE_URL'] ?? 'http://localhost:3001';
 
 /* ── the shapes the API actually returns ── */
 
-export type EighthsSource = 'measured' | 'estimated';
+/**
+ * `unmeasurable` belongs to ADDED scenes only.
+ *
+ * Not estimated and certainly not zero: the scene is not in the document, so
+ * its length is unknowable until somebody writes the pages. Estimated and
+ * measured must never be confused, and folding "cannot be measured" into
+ * either is the same error one step further on.
+ */
+export type EighthsSource = 'measured' | 'estimated' | 'unmeasurable';
 export type SceneKind = 'standard' | 'montage' | 'series_of_shots' | 'intercut';
 
 export interface SceneCharacter {
@@ -79,6 +87,20 @@ export interface BodyElement {
     | 'action' | 'character' | 'super' | 'dialogue' | 'parenthetical'
     | 'transition' | 'shot' | 'unknown';
   text: string;
+  /**
+   * THE PARSER'S OWN 1-BASED PAGE NUMBER.
+   *
+   * The only page model in this product. A screen that paginates must break
+   * where this changes and nowhere else — CSS overflow or a lines-per-page sum
+   * in the browser would be a SECOND model, and it would disagree with the
+   * eighths the first one produced. The book's page 3 has to be the script's
+   * page 3.
+   *
+   * Optional because rows written before it was carried do not have it. A
+   * consumer that finds it missing must say the script needs re-parsing rather
+   * than invent a break.
+   */
+  page?: number;
 }
 
 export interface Scene {
@@ -116,6 +138,405 @@ export interface Scene {
   /** Null until something analyses it. Nothing does yet. */
   moodTag: string | null;
   moodLabel: string | null;
+  /** The generated row, or NULL where nothing has been generated. */
+  metadata: SceneMetadata | null;
+
+  /* ── the edit layer ──────────────────────────────────────────────────── */
+
+  /**
+   * Content identity, stable across a re-parse.
+   *
+   * Sent so the client can reason about the same scene the operation log
+   * reasons about. The client never puts these in a request — it sends scene
+   * ids and the API translates — but a UI that cannot tell whether two
+   * breakdowns are showing the same scene is a UI that has to guess.
+   */
+  fingerprint: string;
+  slugFingerprint: string;
+  slugOccurrence: number;
+
+  /**
+   * Where this scene came from.
+   *
+   * `added` scenes are NOT in the script. They must be distinguishable from
+   * parsed ones everywhere they appear — a user's invented stunt sequence and
+   * a scene the parser found are different kinds of fact.
+   */
+  origin: 'parsed' | 'merged' | 'added';
+  /** The log entry that added it. */
+  addedBySeq: number | null;
+  /**
+   * When this exact scene was signed off, or null.
+   *
+   * Attaches to a precise constituent set, so a merged scene is never born
+   * approved — the approval named the scenes that went in, not the one that
+   * came out.
+   */
+  approvedAt: string | null;
+  /** True when this scene is the result of a merge operation. */
+  isMerged: boolean;
+  /** What went into it, in document order. Null when not merged. */
+  mergedFrom: Constituent[] | null;
+  /** The log entry that produced it. */
+  mergedBySeq: number | null;
+  /**
+   * FALSE when the constituents do not sit on contiguous pages. The merge is
+   * allowed — they are adjacent in the DOCUMENT — but the page range is then
+   * wider than the content, so the card says so rather than implying pages it
+   * does not cover. Null when not merged.
+   */
+  pageContiguous: boolean | null;
+  /**
+   * The scene HAD metadata and the merge invalidated it. Distinct from never
+   * having been generated: only one of the two means the model needs re-running.
+   */
+  metadataInvalidated: boolean;
+}
+
+/** One scene that went into a merge. */
+export interface Constituent {
+  fingerprint: string;
+  slugFingerprint: string;
+  slugOccurrence: number;
+  index: number;
+  displayNumber: string | null;
+  slug: string;
+  location: string | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  eighths: number | null;
+}
+
+/** One entry in the edit log. */
+export interface Operation {
+  seq: number;
+  body: { kind: string; [k: string]: unknown };
+  createdBy: string | null;
+  createdAt: string;
+}
+
+/**
+ * A log entry that could not be applied to the current parse.
+ *
+ * Reported, never dropped — a merge that silently vanishes after a revision is
+ * a costume director's work disappearing with no event to point at.
+ */
+export interface OperationConflict {
+  seq: number;
+  code: string;
+  message: string;
+}
+
+/**
+ * What an analysis run would cover and cost, before it runs.
+ *
+ * `costUsd` is null for a provider we hold no prices for — UNKNOWN, never
+ * zero, the same rule the ledger follows. `isFake` is separate because a fake
+ * run genuinely costs nothing AND produces nothing worth reading, and $0.0000
+ * on its own would teach a user that the model is free.
+ */
+export interface AnalysisEstimate {
+  scriptId: string;
+  scope: 'missing' | 'all';
+  provider: string;
+  model: string;
+  missingScenes: number;
+  totalScenes: number;
+  scenes: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+  isFake: boolean;
+}
+
+/* ── budget ─────────────────────────────────────────────────────────────── */
+
+export interface BudgetLine {
+  label: string; units: number; rate: number; amount: number;
+}
+export type CostumeTier = 'principal' | 'supporting' | 'incidental';
+export interface CostumeEstimate {
+  costumeId: string; character: string;
+  /** From the parser's cast structure. Never from the model. */
+  tier: CostumeTier;
+  sceneCount: number;
+  /** DESCRIPTION, not a cost input: how many garments the draws agreed on. */
+  garmentCount: number;
+  /** How many the script left unspecified. A count, never money. */
+  unspecifiedGarments: number;
+  lines: BudgetLine[]; subtotal: number; buffer: number; total: number;
+}
+export interface CostumeView {
+  id: string; character: string; sceneRowIds: string[]; sceneCount: number;
+  /**
+   * WHAT GENERATING WOULD COST, RENDERED BY THE SERVER.
+   *
+   * A string, not coefficients. Coefficients invite a second implementation —
+   * the browser had built one, so the exact cost model stopped a layer short of
+   * the screen. Nothing here computes a price.
+   */
+  quotes?: {
+    costume: string;
+    proposing: number;
+    /** Summed per garment on the server, each with its own render path. */
+    fillAll?: string;
+    /** Spent on this costume's images, and its ceiling. */
+    spentUsd?: number;
+    ceilingUsd?: number;
+  };
+  /** Enough to label a split control without a second request. */
+  scenes: { key: string; displayNumber: string | null; slug: string }[];
+  /**
+   * WHERE it is worn. Premises — what a production secures — not setups.
+   *
+   * `couldCollapseTo` is the floor if every suspected alias inside the span is
+   * one place; equal to `names.length` when nothing here is in dispute.
+   */
+  premises: {
+    names: string[];
+    /**
+     * The same places, numbered PROJECT-WIDE — `#2` is the same place on every
+     * row — each carrying the numbers of any place it might actually be.
+     *
+     * Optional because a response written before the numbering existed does
+     * not have it; a consumer that finds it missing falls back to the count.
+     */
+    places?: { name: string; number: number; mayBeSameAs: number[] }[];
+    couldCollapseTo: number;
+  };
+  /** The previous costume for the same character, when there is one. */
+  joinableWith: string | null;
+  startedBy: string; source: 'derived' | 'user';
+  garments: {
+    character: string; item: string; complexity: string; sourcing: string;
+  /** Closed vocabulary: base|mid|outer|accessory|footwear|headwear|unspecified. */
+  layer?: string;
+    /** Conditional: the model said so, or the draws did not agree. */
+    contingent?: boolean;
+    /** Named in `support` of `draws` ACCEPTED draws. Null when asked once. */
+    support?: number | null;
+    /**
+     * How many draws the validator ACCEPTED — not how many were asked.
+     *
+     * The asked count lives on the costume's `unstable` badge and is always
+     * five. Two fields called `draws`, meaning different things, on one
+     * costume: the surfaces now name which they mean.
+     */
+    draws?: number;
+    /**
+     * What was in the parentheses of the item name, once it was cleaned out.
+     * `cigarette (prop)` becomes `cigarette` with a note of `prop`.
+     */
+    note?: string;
+    /**
+     * WHAT THE SCRIPT SPECIFIED about this garment, from the SERVER's lexicon.
+     *
+     * Attached by the API rather than derived here so one vocabulary answers
+     * everywhere — the summary a user reads, the prompt built from it, and the
+     * test that enforces the prompt invents nothing.
+     *
+     * Empty is the common case and is a FACT, not a gap: eleven of the twenty
+     * spike garments specify no attribute at all.
+     */
+    specified?: { kind: string; word: string }[];
+    /**
+     * WHAT WE CHOSE. A SEPARATE FIELD, ALWAYS.
+     *
+     * Never merged with `specified`, and there is deliberately no field holding
+     * both — see apps/api/test/chosen-is-never-specified.test.ts, which fails
+     * the moment one appears.
+     *
+     * `null` is nobody has proposed anything; `[]` is a designer cleared it.
+     */
+    chosen?: { kind: string; word: string }[] | null;
+    chosenSource?: 'proposed' | 'user_edited' | null;
+    /**
+     * `proposal_rejected` is "we asked and could not keep the answer", which is
+     * NOT the same as nothing having been proposed. The difference is what a
+     * designer does next: one is a button, the other is the vocabulary.
+     */
+    choiceState?: 'chosen' | 'not_applicable' | 'proposal_rejected' | 'proposal_empty';
+    choiceReason?: string | null;
+    /** Repairs the proposal needed. Null when nothing was proposed. */
+    choiceRepairs?: number | null;
+    /**
+     * HOW THIS GARMENT'S COLOUR WILL REACH THE MODEL.
+     *
+     * Decided by the server, because resolving a word to a hex is server-side
+     * and a client recomputing it would be a second copy of the decision. The
+     * two paths are not close — mean dE 7.62 against 41.76 — so a screen must
+     * be able to show which one a garment is getting.
+     */
+    render?: {
+      path: 'swatch' | 'word';
+      reason:
+        | 'chosen-colour'
+        | 'specified-colour'
+        | 'no-colour-anywhere'
+        | 'unresolvable-colour'
+        | 'plate';
+      colourWord: string | null;
+      hex: string | null;
+      /** Whether the word was a design decision or the writer's own. */
+      colourFrom: 'chosen' | 'specified' | null;
+      /**
+       * Whether the hex was picked by a person (`palette`) or is our standing
+       * interpretation of the word (`representative`). Consistently applied,
+       * and still ours — worth saying rather than presenting as a choice.
+       */
+      hexFrom: 'palette' | 'representative' | null;
+    };
+    /**
+     * WHAT A GRID CAN DRAW FROM THIS ENTRY.
+     *
+     * The label stays the designer's; the units are what a cell counts. Zero
+     * for a hedge or a non-garment, one for a garment or a disjunction, two
+     * for a collective.
+     */
+    /** EXTRA condition states. Each is a distinct physical garment. */
+    states?: { stateName: string; multiples: number; note: string | null }[];
+    atomic?: {
+      kind: 'single' | 'disjunction' | 'conjunction' | 'collective' | 'hedge' | 'not-clothing';
+      units: string[];
+      alternatives: string[];
+    };
+  }[];
+  /**
+   * AGREEMENT ACROSS DRAWS, 0..1. Computed from our own repeated calls, not
+   * reported by the model. Null means asked once — never 1.0.
+   */
+  agreement: number | null;
+  /**
+   * Accepted, but not on every draw. `refused 1 of 3` means the figure came
+   * from a different sample of the same question — worth showing, and not the
+   * same thing as a refusal.
+   */
+  unstable: { draws: number; refusedDraws: number } | null;
+  /** How much the SCRIPT says. Low is the worklist, not a defect. */
+  confidence: number | null;
+  lookStatus: 'ok' | 'failed' | 'invalid' | null;
+  notes: string | null;
+}
+export interface RateCard {
+  version: number; currency: string;
+  /** Cost of ONE COSTUME at each tier, minor units. Not per garment. */
+  costume: { principal: number; supporting: number; incidental: number };
+  /** How many characters this production counts as principals. Entered. */
+  principalCount: number;
+  bufferBps: number; totalBudget: number | null;
+  /**
+   * Shooting pace in EIGHTHS per day. Null means nobody set one, which reads as
+   * CANNOT ESTIMATE. The form shows and accepts PAGES — divide by eight — because
+   * pages per day is the unit a 1st AD works in.
+   */
+  shootEighthsPerDay: number | null;
+  /** `seed` = an example, not this production's figures. */
+  source: 'user' | 'seed';
+}
+/**
+ * Every figure is an ESTIMATE and the envelope says so in the DATA.
+ *
+ * There is no "spent so far" and there cannot be — nothing in this system
+ * knows what anyone paid.
+ */
+export type BudgetResponse = {
+  scriptId: string;
+  rateCard: RateCard | null;
+  costumes: CostumeView[];
+  budget:
+    | {
+      kind: 'estimate'; status: 'ok'; currency: string; rateCardVersion: number;
+      rateCardSource: 'user' | 'seed';
+      costumes: CostumeEstimate[]; subtotal: number; buffer: number; total: number;
+      totalBudget: number | null; remaining: number | null;
+      perScene: { sceneKey: string; kind: 'allocation'; amount: number }[];
+      /** Costumes NOT in the total, with the reason. Never silently absent. */
+      notCosted: {
+        costumeId: string; character: string; sceneCount: number;
+        reason: 'not_described' | 'look_invalid' | 'look_failed' | 'all_contingent';
+        /**
+         * What was wrong, in the refusing code's own words. Null when there is
+         * nothing to say — `not_described` needs no elaboration, and a refusal
+         * predating the stored reason says so rather than guessing one.
+         */
+        detail: string | null;
+      }[];
+      /** How many costumes the total covers. Now: all of them. */
+      costumesCosted: number;
+      /** Garments the script left unspecified. A COUNT — there is no money. */
+      unspecifiedGarments: number;
+      /** Where the money is, by tier. The total, decomposed once. */
+      byTier: { tier: CostumeTier; costumes: number; total: number }[];
+    }
+    | {
+      kind: 'estimate'; status: 'cannot_estimate'; reason: string; detail: string;
+      costumes: number; garments: number;
+    };
+};
+
+/** What re-asking a set of costumes would cost, before it runs. */
+export interface LookEstimate {
+  scriptId: string; provider: string; model: string;
+  costumes: number;
+  /** Each costume is asked this many times. The projection already includes it. */
+  draws: number;
+  inputTokens: number; outputTokens: number;
+  costUsd: number | null; isFake: boolean;
+}
+
+export interface OperationsSummary {
+  total: number;
+  applied: number;
+  conflicts: OperationConflict[];
+}
+
+/**
+ * What the model produced for one scene.
+ *
+ * `present_characters` is DELIBERATELY ABSENT. It is stored and measured
+ * unreliable — see docs/parser-design.md §7 — and the API does not send it, so
+ * it cannot be rendered by accident.
+ */
+export interface SceneMetadata {
+  moodTag: string | null;
+  /**
+   * TRUE when the model DECLINED — "this scene has no content to have a mood
+   * about". A real answer, and a different thing from no metadata at all.
+   */
+  moodDeclined: boolean;
+  moodLabel: string | null;
+  moodConfidence: number | null;
+  settingType: string | null;
+  weather: string | null;
+  backgroundCount: number;
+  continuityNotes: string[];
+  costumeBrief: string | null;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  parserVersion: string | null;
+  costUsd: number | null;
+  status: string;
+  generatedAt: string;
+}
+
+/** Per-script rollup, so the header can say WHAT it is showing. */
+export interface MetadataSummary {
+  exists: boolean;
+  scenesWithMetadata: number;
+  scenesTotal: number;
+  costUsd: number | null;
+  providers: string[];
+  promptVersions: string[];
+  parserVersions: string[];
+  currentPromptVersion: string;
+  currentParserVersion: string | null;
+  /** PROVENANCE: an older prompt produced these. Not a verdict. */
+  olderPrompt: boolean;
+  /** PROVENANCE: an older parser produced these. Not a reason to re-analyse. */
+  olderParser: boolean;
+  /** A fake run must never be mistaken for a real one. */
+  anyFake: boolean;
 }
 
 export interface ParseWarning {
@@ -174,7 +595,6 @@ export interface Character {
   normalized: string;
   sceneCount: number;
   speakingSceneCount: number;
-  firstSceneId: string | null;
   /** Every printed spelling the parser saw. Not resolved — that is the LLM's job. */
   aliases: string[];
   costumeCount: number;
@@ -453,4 +873,121 @@ export interface SceneSummary {
   id: string;
   slug: string;
   location: string | null;
+}
+
+/**
+ * The one-page production summary. EVERY FIGURE IS A COUNT.
+ *
+ * `null` means UNKNOWN and never 0 — a count with no evidence behind it is not
+ * a count of zero, and the reason travels with the absence so a renderer
+ * cannot show the gap without it.
+ */
+export interface SuspectedAlias {
+  premises: string[];
+  sharedTokens: string[];
+  /** How many premises use the rarest shared token. 2 means a proper noun. */
+  rarity: number;
+}
+
+export interface ShootTimeReport {
+  eighthsPerDay: number | null;
+  pagesPerDay: number | null;
+  /**
+   * PER SCENE — days, source and the Music flag with its reason.
+   *
+   * The API has returned this since the feature was built and the client type
+   * did not carry it, so nothing could render it: a feature named "shoot time
+   * per scene" delivering only totals. See docs/reachability.md.
+   */
+  scenes: {
+    key: string; slug: string;
+    eighths: number | null; eighthsSource: string | null;
+    days: number | null; unreliable: boolean; reason: string | null;
+  }[];
+  totals: {
+    days: number | null; flaggedDays: number | null;
+    unestimated: number; flagged: number;
+  };
+  byPremises: {
+    premises: string; scenes: number; days: number | null; flagged: number;
+    /** ALWAYS null. A production decision, absent from the screenplay. */
+    shootingLocation: string | null;
+    shootingLocationReason: string;
+  }[];
+  /** Non-null means no pace was set, and the page must say so. */
+  cannotEstimate: string | null;
+}
+
+export interface ProductionSummary {
+  scriptId: string;
+  filename: string | null;
+  breakdown: {
+    source: 'parse' | 'edited';
+    operations: number; merged: number; added: number; approved: number; conflicts: number;
+  };
+  scenes: { total: number; omitted: number };
+  cast: { speaking: number };
+  locations: {
+    premises: number; setups: number; withSubArea: number; bothIntAndExt: number;
+    suspectedAliases: SuspectedAlias[];
+  };
+  pages: { physical: number | null; printed: { first: string; last: string } | null };
+  eighths: {
+    total: number | null; measured: number; estimated: number;
+    unmeasurable: number; unknown: number;
+  };
+  intExt: { int: number; ext: number; other: number };
+  timeOfDay: { day: number; night: number; other: number; none: number };
+  costumes: { total: number; principal: number; supporting: number; incidental: number };
+  /** Eighths x the production's pace. Its own object: it needs an outside input. */
+  shootTime: ShootTimeReport;
+  /**
+   * A count of what a PERSON TAGGED, or null for UNKNOWN.
+   *
+   * Never detected — no convention exists to detect, and every breakdown tool
+   * treats Music as a manual category. Null means nobody has tagged one yet,
+   * which is UNKNOWN rather than 0.
+   */
+  songs: { count: number | null; taggedScenes: number; reason: string };
+  /** The ONLY model-derived figures. Kept apart so a renderer cannot mix them in. */
+  analysis: {
+    scenesAnalysed: number; scenesTotal: number;
+    providers: string[]; promptVersions: string[]; parserVersions: string[];
+    fake: boolean; currentParserVersion: string; mixedPrompts: boolean;
+    /** CONTENT: analyses whose scene text has changed since. This is the alarm. */
+    describingChangedScenes: number;
+    /** PROVENANCE: an older parser produced some of these. Informational. */
+    olderParser: boolean;
+  };
+}
+
+/**
+ * The tagging vocabulary. DATA, not code — a fourteenth category is a row.
+ *
+ * Disabled categories are returned and rendered greyed out, the same rule the
+ * sidebar follows for unbuilt pages: the shape of the product reads, and
+ * nothing pretends to work.
+ */
+export interface ElementCategory {
+  key: string;
+  label: string;
+  description: string;
+  sort: number;
+  enabled: boolean;
+}
+
+/**
+ * One breakdown element, TAGGED BY A PERSON.
+ *
+ * `text` is what they highlighted. It is the evidence behind the count and the
+ * thing propagation matches on — a count with no evidence is worth nothing,
+ * the same rule as the costume support counts.
+ */
+export interface SceneTag {
+  category: string;
+  text: string;
+  /** True when it came from confirming a propagation offer, not a fresh tag. */
+  propagated: boolean;
+  /** The log entry that applied it. */
+  seq: number;
 }

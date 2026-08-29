@@ -14,6 +14,62 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-08-21
+
+### `pdf-a4-long-scenes.json` — NEW, and the eighths were derived from the RENDER
+
+An addition, which this file says it does not track. Recorded anyway, for one
+reason: **the values assert arithmetic, and where arithmetic came from is the
+only thing that makes it evidence.** Six months on, "were these read back from
+the parser" is exactly the question somebody will need answered, and the answer
+has to be findable without re-deriving it.
+
+| | |
+|---|---|
+| **Fixture** | `pdf-a4-long-scenes.pdf` — A4 595.92 x 842.88pt, 9.75pt on 17.25pt leading |
+| **Field** | per-scene `eighths`: `10`, `8`, `9`, `7` |
+| **Derived from** | **the render side** — page height, leading, and the rows each scene was authored to occupy |
+| **NOT derived from** | the parser's read-back |
+| **Approved by** | Repo owner, explicitly, in the prompt of 2026-08-21, with the derivation side named as the constraint |
+
+**The arithmetic, checkable without running anything.** Lines per page is
+`round((842.88 - 144) / 17.25) + 1 = 42`. Each scene's occupied rows are counted
+by the renderer as it draws them and printed by
+`test/tools/make-pdf-fixtures.ts`; `eighths = round(occupied / 42 * 8)` gives
+50 -> 10, 43 -> 8, 45 -> 9, 35 -> 7.
+
+The parser, run afterwards, agrees on all four. **That agreement is the result,
+not the source.** Two independent computations of one quantity landing on the
+same number is evidence; copying one into the other's expectation would have
+asserted only that the code is self-consistent.
+
+**Why the fixture exists.** Eighths are compared with a tolerance of +/- 1, and
+on a scene of one or two eighths a 31% error in the denominator rounds away.
+Forcing a wrong lines-per-page across the whole corpus failed exactly one of
+eighteen PDF fixtures. These four scenes differ from their 55-line counterparts
+by 2, 2, 2 and 3.
+
+### `pdf-orphaned-wraps.json` and `pdf-shooting-script.json` — approved, DECLINED
+
+Populating `eighths` on both was explicitly approved in the same prompt. It was
+not done, and the measurement is the reason:
+
+| fixture | eighths today | `+/- 1` accepts | under the wrong denominator |
+|---|---|---|---|
+| `pdf-shooting-script` | thirteen scenes of `1` | 0 to 2 | `1` |
+| `pdf-orphaned-wraps` | 2, 3, 2, 2 | 1 to 3 | 1, 2, 1, 1 |
+
+Every value stays inside the tolerance, so the assertions **could not fail on
+the error class they would appear to cover.** That is the hazard this corpus
+already documents in the other direction — a hand-guessed value certifying
+arithmetic nobody verified — and a powerless value is the same thing wearing a
+verified number.
+
+Giving them power means lengthening their scenes, which changes what they are
+fixtures for: margin recovery from an orphan column, and a heading flattened
+into its scene number. Both are worth keeping as they are. **Reported rather
+than done, so the decision is the owner's.**
+
 ## 2026-08-12
 
 ### `fdx-standard.json` — scene 11 (`INT. RADIO ROOM - NIGHT`), `characters`

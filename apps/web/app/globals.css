@@ -97,10 +97,36 @@ html, body {
 
 /* ── navigation ─────────────────────────────────────────────────────────── */
 
+/*
+ * THE SIDEBAR STAYS PUT WHILE THE PAGE SCROLLS.
+ *
+ * It used to scroll away with the content. Two things were needed and only one
+ * is obvious:
+ *
+ *   `position: sticky; top: 0` is the obvious half.
+ *
+ *   `align-self: flex-start` is the half that makes it work. `.shell` is a flex
+ *   row, so its children STRETCH to the full content height by default — the
+ *   nav was already as tall as the page, and an element that tall has nowhere
+ *   to stick to. Without this line the sticky does nothing at all and looks
+ *   like a browser quirk.
+ *
+ * `height: 100vh` then bounds it to the viewport, and `.nav__groups` already
+ * carries `overflow-y: auto`, so a nav longer than the screen scrolls inside
+ * itself rather than pushing the page.
+ *
+ * `sticky` also establishes a containing block, so the `::after` edge below
+ * still positions against the nav.
+ */
 .nav {
   width: var(--nav-width); flex: 0 0 var(--nav-width);
   background: var(--nav-ground); color: var(--nav-text);
-  display: flex; flex-direction: column; position: relative;
+  display: flex; flex-direction: column;
+  position: sticky; top: 0; align-self: flex-start;
+  height: 100vh;
+  /* dvh where supported: mobile browser chrome makes 100vh overshoot, which
+     would hide the bottom nav items behind the address bar. */
+  height: 100dvh;
   box-shadow: 14px 0 40px -26px rgba(60, 44, 24, .55);
 }
 .nav::after {
@@ -348,6 +374,8 @@ html, body {
 /* ── scene card ─────────────────────────────────────────────────────────── */
 
 .scene-card {
+  /* Positioning context for the merge checkbox, which sits over the card. */
+  position: relative;
   height: 100%; background: var(--surface); border-radius: var(--radius);
   box-shadow: inset 0 0 0 1px var(--rule-strong);
   padding: var(--space-md) var(--space-lg) var(--space-lg);
@@ -1582,3 +1610,1792 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .spec-table__view-badge {
   text-transform: uppercase; letter-spacing: .5px; font-size: 10px; color: var(--ink-tertiary);
 }
+/* A DECLINE is an answer and must not look like an absence. Same muted weight
+   as "not analysed" so it does not shout, but a distinct word and a rule above
+   it so the two are never read as the same state. */
+.scene-card__mood.is-declined {
+  color: var(--ink-tertiary); font-style: normal;
+  border-top: 1px dashed var(--rule); padding-top: 2px;
+}
+
+/* ── generated metadata, in the panel ─────────────────────────────────── */
+.brief { margin: 0; font-size: var(--size-body-lg); line-height: 1.55; color: var(--ink); }
+.brief__empty { font-style: italic; color: var(--ink-tertiary); }
+.meta-provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin-top: var(--space-md); line-height: 1.6;
+}
+.meta-strip {
+  display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap;
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg);
+}
+.meta-strip b { color: var(--ink); font-weight: 600; }
+.meta-strip__stale { color: var(--warn-ink); }
+/* FAKE must be unmissable. Not a footnote, not a muted chip — the loudest
+   treatment in the file, because reading a fake brief as real is the one
+   failure this cannot recover from. */
+.meta-strip.is-fake {
+  background: var(--warn-bg); border-color: var(--warn-ink); border-width: 2px;
+  color: var(--warn-ink);
+}
+.meta-strip.is-fake b { color: var(--warn-ink); }
+.meta-strip__fake {
+  font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+}
+
+/* ── merge mode ─────────────────────────────────────────────────────────────
+ *
+ * The board's first edit affordance. Interaction follows the approved
+ * prototype; the visual layer is this product's own and will change when the
+ * design catches up — nothing here encodes a decision that is expensive to
+ * revisit.
+ */
+.button--sm { height: 26px; padding: 0 var(--space-lg); font-size: var(--size-meta); }
+.button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+.sheet-bar__merge-hint {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  letter-spacing: .5px;
+}
+/* The API's own refusal, in the accent used for every other warning. */
+.sheet-bar__merge-error {
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  font-size: var(--size-meta); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp);
+}
+
+.scene-card.is-merge-mode { cursor: pointer; }
+.scene-card.is-checked { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(185, 60, 38, .18); }
+/*
+ * A blocked card is dimmed but NOT hidden and NOT removed. It still shows its
+ * scene number and slug: the reason it cannot be picked is that it is not
+ * adjacent, and that is only legible if the scenes between it and the
+ * selection are still on screen.
+ */
+.scene-card.is-blocked { opacity: .4; cursor: not-allowed; }
+.scene-card__check {
+  position: absolute; top: var(--space-md); right: var(--space-md);
+  display: flex; align-items: center; gap: var(--space-sm); z-index: 1;
+}
+.scene-card__check input { accent-color: var(--accent); cursor: pointer; }
+.scene-card__check input:disabled { cursor: not-allowed; }
+/* The refusal is spoken. A tick that does nothing reads as a broken control. */
+.scene-card__blocked {
+  font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-tertiary);
+  max-width: 96px; line-height: 1.2;
+}
+
+/* A merged scene is visibly a different kind of thing from a parsed one. */
+.scene-card.is-merged { border-left: 2px solid var(--accent); }
+.scene-card__merged {
+  margin: var(--space-sm) 0 0; font-family: var(--font-mono);
+  font-size: var(--size-micro); color: var(--ink-tertiary); line-height: 1.35;
+}
+.scene-card__merged-label { color: var(--accent); font-weight: 500; }
+/* Adjacent in the document, not on the page — so the range is wider than the
+   content. Stated, never left for a reader to infer from the numbers. */
+.scene-card__pagegap { color: var(--warn-ink); }
+
+/* ── added and approved scenes ──────────────────────────────────────────────
+ *
+ * An added scene is not the script. It carries a hard label rather than a
+ * subtle tint, because the distinction it is making — this is a person's
+ * assertion, not something the parser read — is the one this product exists
+ * to keep straight.
+ */
+.scene-card.is-added {
+  border-left: 2px dashed var(--accent);
+  background: repeating-linear-gradient(
+    -45deg, var(--surface), var(--surface) 10px, var(--inset) 10px, var(--inset) 20px
+  );
+}
+.scene-card__added {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .8px; color: var(--on-accent); background: var(--accent);
+  padding: 1px 4px; border-radius: var(--radius-sharp);
+}
+/* Not a length we have yet — a length that cannot exist. */
+.scene-card__unmeasurable { color: var(--ink-tertiary); font-style: italic; }
+
+.scene-card.is-approved { box-shadow: inset 0 0 0 1px var(--good-ink); }
+.scene-card__approved {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
+  color: var(--good-ink);
+}
+
+/* ── add form, analyze gate, per-card actions ───────────────────────────────
+ *
+ * Interaction over polish, deliberately: a designer sees this tomorrow and the
+ * visual layer changes. Nothing here encodes a decision that is expensive to
+ * revisit; every value is a token.
+ */
+.add-form {
+  display: flex; flex-direction: column; gap: var(--space-md);
+  padding: var(--space-lg); margin-bottom: var(--space-lg);
+  background: var(--inset); border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.add-form__head { display: flex; align-items: baseline; gap: var(--space-lg); }
+.add-form__title { font-size: var(--size-body); color: var(--ink); font-weight: 600; }
+/* The number it will get. The part a user checks before committing. */
+.add-form__number {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--accent);
+}
+.add-form__slug {
+  font-family: var(--font-mono); font-size: var(--size-body); padding: var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  background: var(--surface); color: var(--ink); text-transform: uppercase;
+}
+.add-form__body {
+  font-family: var(--font-sans); font-size: var(--size-body); padding: var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  background: var(--surface); color: var(--ink-body); resize: vertical;
+}
+.add-form__actions { display: flex; align-items: center; gap: var(--space-lg); }
+.add-form__note {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.analyze-bar {
+  display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap;
+  padding: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg);
+  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius);
+  font-size: var(--size-meta);
+}
+.analyze-bar__state { display: flex; gap: var(--space-lg); font-family: var(--font-mono); }
+.analyze-bar__generated { color: var(--ink-muted); }
+.analyze-bar__approved { color: var(--good-ink); }
+.analyze-bar__scope { display: flex; gap: var(--space-lg); color: var(--ink-body); }
+.analyze-bar__scope label { display: flex; align-items: center; gap: var(--space-xs); cursor: pointer; }
+.analyze-bar__scope input { accent-color: var(--accent); }
+.analyze-bar__cost {
+  font-family: var(--font-mono); color: var(--ink); margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.analyze-bar__model { color: var(--ink-tertiary); }
+/* A fake run costs nothing and is worth nothing. Both, in one string. */
+.analyze-bar__fake { color: var(--warn-ink); font-weight: 700; }
+
+.scene-card__actions {
+  display: flex; gap: var(--space-md); margin-top: auto; padding-top: var(--space-sm);
+}
+.scene-card__action {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  background: none; border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  color: var(--ink-tertiary); padding: 1px 5px; cursor: pointer;
+}
+.scene-card__action:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.scene-card__action:disabled { opacity: .4; cursor: not-allowed; }
+.scene-card__action.is-done { border-color: transparent; color: var(--good-ink); cursor: default; }
+
+.sheet-bar__added { color: var(--accent); }
+
+/* ── quick-look ─────────────────────────────────────────────────────────────
+ *
+ * Hover OR focus. Hidden by default and revealed by the card's own state, so
+ * there is no JS timer to get wrong and nothing to tear down on unmount when
+ * the strip virtualises a card away mid-hover.
+ */
+.ql {
+  position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
+  width: 320px; max-height: 340px; z-index: 40;
+  display: none; flex-direction: column; gap: var(--space-sm);
+  padding: var(--space-lg); background: var(--surface);
+  border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  box-shadow: 0 18px 40px -18px rgba(60, 44, 24, .55);
+  cursor: default; text-align: left;
+}
+/*
+  THE SAME RENDERER, SHOWN INLINE RATHER THAN ON HOVER.
+
+  `.ql` is a tooltip: absolutely positioned, `display: none` until its parent
+  is hovered. The costume workspace needs the identical scene rendering as a
+  block on the page, and writing a second renderer for it is how two views of
+  one scene start disagreeing about what a scene says.
+
+  So the container un-tooltips it. Only positioning and visibility are
+  overridden — every rule about how a slugline, a cue or an action line looks
+  is inherited, which is the entire point of reusing it.
+*/
+.ql-inline .ql {
+  position: static; transform: none; display: flex;
+  width: auto; max-width: 46rem; max-height: none;
+  box-shadow: none; z-index: auto;
+}
+.scene-card:hover > .ql,
+.scene-card:focus-within > .ql,
+.scene-card:focus > .ql { display: flex; }
+/* Near the right edge the panel would leave the viewport; anchor it inward. */
+.strip__slot:nth-last-child(-n+3) .ql { left: auto; right: 0; transform: none; }
+
+.ql__head { display: flex; align-items: baseline; gap: var(--space-md); flex-wrap: wrap; }
+.ql__number {
+  font-family: var(--font-mono); font-weight: 700; font-size: var(--size-meta); color: var(--ink);
+}
+.ql__slug { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-muted); }
+.ql__added {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .6px;
+  color: var(--on-accent); background: var(--accent); padding: 1px 4px;
+  border-radius: var(--radius-sharp);
+}
+.ql__merged {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent);
+}
+.ql__facts {
+  display: flex; gap: var(--space-md); flex-wrap: wrap;
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  padding-bottom: var(--space-sm); border-bottom: 1px solid var(--rule);
+}
+.ql__mood { font-weight: 700; }
+.ql__mood.is-declined { color: var(--ink-tertiary); font-style: italic; font-weight: 400; }
+.ql__setting { color: var(--ink-muted); }
+.ql__cast { color: var(--ink-tertiary); }
+/* No empty chips. The absence of analysis is stated, not reserved for. */
+.ql__unanalysed { color: var(--ink-tertiary); font-style: italic; }
+
+/*
+ * The parser's text, VERBATIM. Scrollable, and the fade at the foot is a
+ * gradient over a scroll region — nothing is removed from the DOM to make it.
+ */
+.ql__body {
+  display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
+  font-size: var(--size-micro); line-height: 1.45; padding-right: var(--space-sm);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 28px), transparent 100%);
+}
+.ql__action { font-style: italic; color: var(--ink-body); }
+.ql__cue {
+  font-family: var(--font-mono); font-weight: 700; color: var(--ink);
+  margin-top: var(--space-sm); letter-spacing: .4px;
+}
+.ql__dialogue { color: var(--ink-body); padding-left: var(--space-lg); }
+.ql__paren { color: var(--ink-tertiary); padding-left: var(--space-lg); font-size: 10.5px; }
+.ql__transition {
+  font-family: var(--font-mono); color: var(--ink-tertiary); text-align: right;
+  letter-spacing: .5px;
+}
+.ql__more {
+  margin: 0; font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-tertiary);
+}
+
+/* ── budget panel ───────────────────────────────────────────────────────────
+ *
+ * READ-ONLY, and the header says so. Information follows the mock; the visual
+ * layer is this product's and will change. Every value is a token.
+ */
+.budget {
+  margin: var(--space-2xl) 0; padding: var(--space-xl);
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+.budget__head { display: flex; align-items: baseline; gap: var(--space-lg); flex-wrap: wrap; }
+.budget__head h2 {
+  margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
+}
+/* Not a caption the UI invented — the data says kind: 'estimate'. */
+.budget__estimate-tag {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .8px;
+  color: var(--on-accent); background: var(--ink-tertiary);
+  padding: 1px 5px; border-radius: var(--radius-sharp);
+}
+.budget__readonly {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.budget__totals {
+  display: flex; gap: var(--space-3xl); align-items: baseline; flex-wrap: wrap;
+  margin: var(--space-lg) 0; padding-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--rule);
+}
+.budget__figure dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  letter-spacing: .5px;
+}
+.budget__figure dd {
+  margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.budget__figure.is-minor dd { font-size: var(--size-body-lg); color: var(--ink-muted); }
+.budget__version {
+  margin-left: auto; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+.budget__donut-wrap { display: flex; align-items: center; gap: var(--space-3xl); margin: var(--space-lg) 0; }
+.budget__donut {
+  width: 132px; height: 132px; border-radius: 50%;
+  mask: radial-gradient(circle, transparent 54%, #000 55%);
+  -webkit-mask: radial-gradient(circle, transparent 54%, #000 55%);
+}
+.budget__legend { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.budget__legend li {
+  display: flex; align-items: center; gap: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body);
+}
+.budget__swatch { width: 10px; height: 10px; border-radius: var(--radius-sharp); }
+
+.budget__excluded {
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink); font-size: var(--size-meta);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+}
+.budget__section {
+  margin: var(--space-xl) 0 var(--space-md); font-family: var(--font-sans);
+  font-size: var(--size-title); color: var(--ink);
+}
+
+/* Low confidence is the WORKLIST, not a footnote. */
+.budget__worklist { margin-top: var(--space-xl); }
+.budget__worklist-why {
+  margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-muted); max-width: 62ch;
+}
+.budget__worklist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.budget__worklist li {
+  display: flex; align-items: center; gap: var(--space-lg);
+  padding: var(--space-sm) var(--space-md); background: var(--inset);
+  border-radius: var(--radius-sharp); font-size: var(--size-body);
+}
+.budget__conf {
+  font-family: var(--font-mono); font-weight: 700; color: var(--warn-ink);
+  min-width: 3.5ch; font-variant-numeric: tabular-nums;
+}
+.budget__worklist-scenes, .budget__worklist-items {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.budget__table { width: 100%; border-collapse: collapse; font-size: var(--size-body); }
+.budget__table th {
+  text-align: left; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); border-bottom: 1px solid var(--rule); padding: var(--space-sm);
+  letter-spacing: .5px;
+}
+.budget__table td {
+  padding: var(--space-sm); border-bottom: 1px solid var(--rule);
+  /* MIDDLE, NOT BASELINE. Rows vary in height because Places wraps to two or
+     three lines, and baseline — the default — aligns every cell to the FIRST
+     line, so a control sits near the top of a tall row with the separator far
+     below it. */
+  vertical-align: middle;
+}
+.budget__table .is-num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.budget__lines > td { background: var(--inset); }
+.budget__lines table { width: 100%; font-family: var(--font-mono); font-size: var(--size-micro); }
+.budget__lines td { border: 0; padding: 1px var(--space-sm); }
+.budget__lines .is-sum td { color: var(--ink-muted); }
+.budget__lines .is-total td { font-weight: 700; color: var(--ink); }
+/* An allocation is not a price, and the sentence says so every time. */
+.budget__allocation {
+  margin: var(--space-md) 0 0; font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.budget__cannot {
+  padding: var(--space-xl); background: var(--inset); border-radius: var(--radius);
+  border: 1px dashed var(--rule-strong);
+}
+.budget__cannot h3 {
+  margin: 0 0 var(--space-md); font-family: var(--font-mono); font-size: var(--size-title);
+  color: var(--warn-ink); letter-spacing: 1px;
+}
+.budget__cannot p { margin: 0 0 var(--space-md); font-size: var(--size-body); color: var(--ink-body); max-width: 62ch; }
+
+/* ── rate card form ─────────────────────────────────────────────────────── */
+.rates {
+  display: grid; gap: var(--space-md); margin: var(--space-lg) 0; padding: var(--space-xl);
+  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.rates__head h3 { margin: 0 0 var(--space-xs); font-size: var(--size-title); color: var(--ink); }
+.rates__note { font-size: var(--size-meta); color: var(--ink-muted); }
+.rates__field { display: grid; gap: 2px; }
+.rates__field span { font-size: var(--size-meta); color: var(--ink); font-weight: 600; }
+.rates__field input {
+  font-family: var(--font-mono); font-size: var(--size-body); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  background: var(--surface); color: var(--ink);
+}
+.rates__field em {
+  font-style: normal; font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.rates__actions { display: flex; gap: var(--space-md); margin-top: var(--space-sm); }
+
+/* Boundary controls and the cost-before-spend quote. */
+.budget__correct-why {
+  margin: 0 0 var(--space-md); font-size: var(--size-meta); color: var(--ink-muted); max-width: 68ch;
+}
+/*
+  THE CELL STAYS A CELL; THE FLEX IS INSIDE IT.
+
+  `.budget__controls` was on the `<td>` itself, and a `<td>` given
+  `display: flex` STOPS BEING A TABLE CELL — it leaves the row's alignment flow,
+  so `vertical-align` does not reach it. Measured before the fix: the Generate
+  button was centred to the pixel while this cell sat 14px high on a 56px row,
+  and the error grew with the row.
+*/
+.budget__controls-cell { vertical-align: middle; }
+.budget__controls { display: flex; gap: var(--space-sm); align-items: center; }
+.budget__split-why {
+  margin: 0 0 var(--space-sm); font-family: var(--font-mono);
+  font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.budget__split-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.budget__quote {
+  display: flex; align-items: center; gap: var(--space-lg); flex-wrap: wrap;
+  margin: var(--space-lg) 0; padding: var(--space-md) var(--space-lg);
+  background: var(--inset); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); font-size: var(--size-meta); color: var(--ink-body);
+}
+
+/* Example rates are never mistakable for the production's own. */
+.budget__seeded {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
+  color: var(--warn-ink); background: var(--warn-bg);
+  padding: 2px 6px; border-radius: var(--radius-sharp);
+  border: 1px solid var(--warn-ink);
+}
+
+/* Not costed is not zero — and the reasons need different actions. */
+.budget__coverage {
+  margin: 0; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+.budget__uncosted-count { color: var(--warn-ink); font-weight: 700; }
+/* Not a number, and deliberately not shaped like one — a zero in this slot is
+   the loudest false statement the panel can make. */
+/* The range sits under the headline, quieter than it: the committed figure is
+   the central claim and the spread qualifies it. */
+.budget__range { font-size: var(--size-meta); color: var(--ink-body); margin-top: 2px; }
+.budget__range-why {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary); max-width: 52ch;
+}
+.budget__garments { list-style: none; margin: var(--space-md) 0 0; padding: 0; display: grid; gap: 2px; }
+.budget__garments li {
+  display: flex; gap: var(--space-md); align-items: baseline; font-size: var(--size-micro);
+}
+.budget__garment-item { min-width: 26ch; }
+.budget__garment-tier { font-family: var(--font-mono); color: var(--ink-tertiary); }
+.budget__garment-support { font-family: var(--font-mono); color: var(--ink-tertiary); }
+/* A maybe must not read like a line item. */
+.budget__garments li[data-contingent="true"] { color: var(--ink-tertiary); font-style: italic; }
+.budget__garment-maybe { font-family: var(--font-mono); color: var(--warn-ink); }
+.budget__unstable {
+  margin-left: var(--space-sm); padding: 1px 5px; border-radius: var(--radius-sharp);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  background: var(--warn-bg); color: var(--warn-ink);
+}
+/* Set apart from the committed figures, deliberately: it is an addition a
+   reader must not add up with the rest by eye. */
+.budget__figure.is-contingent dd { color: var(--ink-tertiary); }
+.budget__table tr.is-contingent td { color: var(--ink-tertiary); font-style: italic; }
+.budget__nothing {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .5px;
+  color: var(--warn-ink);
+}
+.budget__uncosted {
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp);
+}
+.budget__uncosted p { margin: 0 0 var(--space-sm); font-size: var(--size-meta); color: var(--warn-ink); max-width: 68ch; }
+.budget__uncosted ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.budget__uncosted li {
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: baseline;
+  font-size: var(--size-meta); padding-bottom: var(--space-sm);
+}
+.budget__uncosted-reason {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+}
+/* The refusal's own words, on their own line — a sentence does not belong in a
+   flex row of labels, and this one is the actionable part of the entry. */
+.budget__uncosted-detail {
+  flex-basis: 100%; font-size: var(--size-micro); color: var(--ink-body); max-width: 68ch;
+}
+/* An undescribed costume outranks a low-confidence one: certainly wrong, trivially fixable. */
+.budget__worklist li[data-uncosted="true"] { background: var(--warn-bg); }
+.budget__worklist li[data-uncosted="true"] .budget__conf { color: var(--warn-ink); }
+
+/* ── the production summary ─────────────────────────────────────────────── */
+
+.summary { margin: var(--space-xl) 0; }
+.summary__provenance {
+  font-size: var(--size-meta); color: var(--ink-body); margin: 0 0 var(--space-lg);
+  max-width: 78ch;
+}
+.summary__conflict { color: var(--warn-ink); font-weight: 700; }
+.summary__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-lg); margin: 0;
+}
+.summary__figure dt {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  text-transform: uppercase; letter-spacing: .5px; color: var(--ink-tertiary);
+}
+.summary__figure dd { margin: 0; font-family: var(--font-serif); font-size: var(--size-h2); }
+.summary__note {
+  font-size: var(--size-micro) !important; font-family: var(--font-sans) !important;
+  color: var(--ink-tertiary); margin-top: 2px !important; max-width: 30ch;
+}
+/* UNKNOWN must not look like a number. It is not one. */
+.summary__unknown {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--warn-ink);
+}
+.summary__why {
+  display: block; font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); max-width: 32ch; margin-top: 2px;
+}
+.summary__review { color: var(--warn-ink); }
+/* A range reads as one figure, not two. The en-dash must not break to a new
+   line and leave `36–` sitting alone above `40`. */
+.summary__range { white-space: nowrap; }
+/* The places cell: the count reads as one token, its caveat sits under it. */
+.budget__places { white-space: nowrap; }
+
+/*
+  THE PLACES GRID — a real hover panel, replacing the native `title`.
+
+  `title` is uncontrollable: the browser decides when it appears, and that is
+  around a second and a half. The list of places is the reason the column
+  exists, so a delay that long is the same as not showing it.
+
+  120ms. Not 0: a panel that opens on pass-through fires every time a pointer
+  crosses the table on its way elsewhere, and noise is worse than latency.
+  The delay is on SHOW only — the hide transition has none, so leaving is
+  immediate and the panel never feels sticky.
+
+  visibility rather than display, because `display` cannot be transitioned and
+  therefore cannot be delayed. It is stepped at the end of the fade so the
+  panel stops taking pointer events the moment it is invisible.
+*/
+.places { position: relative; display: inline-block; cursor: default; }
+.places:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.places__grid {
+  position: absolute; left: 0; top: calc(100% + 4px); z-index: 40;
+  /*
+    MEASURED, NOT GUESSED. With the grid force-shown, 26 of 36 rows had text
+    whose scrollWidth exceeded its own box while ZERO boxes overlapped by
+    bounding rect. The names were not colliding — each one was painting
+    outside its cell, over its neighbour. Static, with no hover involved, so
+    the cause is layout rather than the panel reading a rect too early.
+
+    Three things caused it together:
+
+      grid-template-columns: repeat(2, minmax(9rem, 1fr))
+        `minmax` supplies an explicit minimum, which OVERRIDES the automatic
+        min-width: auto. The tracks could therefore neither grow to fit a long
+        name nor shrink, and every grid came out at exactly 268px whatever it
+        held.
+      white-space: nowrap
+        so the text could not wrap out of the overflow either.
+      no width on an absolutely positioned box
+        which left shrink-to-fit resolving `1fr` against a container that has
+        no width of its own.
+
+    So: tracks size to content with a floor of zero, the box sizes to its
+    content with a ceiling, and names wrap rather than paint over anything.
+    The longest real location in this database is 27 characters and the
+    largest single row holds 14 of them.
+  */
+  display: grid; grid-template-columns: repeat(2, minmax(0, max-content));
+  width: max-content; max-width: min(34rem, 88vw);
+  gap: 2px var(--space-xl);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--surface); border: 1px solid var(--rule-strong);
+  border-radius: var(--radius); box-shadow: 0 14px 32px -16px rgba(60, 44, 24, .55);
+  font-family: var(--font-sans); font-size: var(--size-micro); color: var(--ink-body);
+  text-align: left;
+  visibility: hidden; opacity: 0;
+  transition: opacity 90ms ease, visibility 0s linear 90ms;
+}
+.places:hover .places__grid,
+.places:focus .places__grid,
+.places:focus-within .places__grid {
+  visibility: visible; opacity: 1;
+  transition: opacity 90ms ease 120ms, visibility 0s linear 120ms;
+}
+/* min-width: 0 so a long name can shrink inside its track rather than
+   overflowing it; overflow-wrap so it breaks instead of clipping. */
+.places__name { display: block; min-width: 0; overflow-wrap: anywhere; }
+
+/* Near the right edge, open leftwards rather than off-screen. Measured: no row
+   overflows right at a normal width, but the panel is content-sized now and a
+   narrow viewport is exactly where that stops being true. */
+/*
+  WHERE THE TABLE SCROLLS, THE POPOVER STOPS BEING A POPOVER.
+
+  An absolutely positioned panel inside an `overflow-x: auto` container is
+  clipped by it — that is the standard conflict, and the usual escape is to
+  position it with JavaScript from a bounding rect read on hover. That is
+  precisely the failure mode where a panel lands wrong for reasons no
+  stylesheet explains, so it is not the route taken.
+
+  Instead the names render INLINE below the count at these widths. A hover
+  panel is a poor affordance on a narrow or touch screen anyway; showing the
+  data outright is better there, and it cannot be clipped by anything.
+
+  1250px because that is where the measured 1150px table stops fitting beside
+  the nav and the page padding — derived from the layout, not picked.
+*/
+@media (max-width: 1250px) {
+  .places { display: block; }
+  .places:focus { outline: none; }
+  .places__grid {
+    position: static; visibility: visible; opacity: 1; transition: none;
+    display: block; width: auto; max-width: none;
+    padding: 2px 0 0; background: none; border: none; box-shadow: none;
+    color: var(--ink-tertiary);
+  }
+  .places__name { display: inline; }
+  .places__name::after { content: ' \00B7 '; }
+  .places__name:last-child::after { content: ''; }
+}
+
+/* The prompt editor: the theme's inset field, sized for a paragraph. */
+.prompt-editor__field {
+  width: 100%; min-height: 8rem; resize: vertical;
+  background: var(--inset); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink); line-height: 1.5;
+}
+.prompt-editor__field:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* An edited prompt means the record no longer describes the image. Warn ink,
+   because it changes what the picture above it is evidence of. */
+.garment__edited {
+  font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  padding: var(--space-sm) var(--space-md); margin: var(--space-sm) 0;
+}
+
+/* The costume record: existing table styling, its own attribute chips. */
+.record { margin: var(--space-xl) 0; }
+.record__attr {
+  display: inline-block; margin-right: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink);
+}
+.record__kind { color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .5px; }
+
+/* The primary action, in its own column. `.button--sm` is the theme's, above. */
+.budget__primary { width: 1%; white-space: nowrap; }
+
+/*
+  THE TABLE SCROLLS ITSELF; THE PAGE NEVER SCROLLS SIDEWAYS.
+
+  Measured: the table needs 1150px (Costume 335, controls 249, Places 214,
+  the rest small) and NO ancestor had overflow-x. So below about 1250px it
+  simply ran off the page — and now that Generate is the rightmost column,
+  the primary action was the first thing to go. `toBeInViewport()` failed at
+  900px, which is how this was found rather than assumed.
+*/
+/*
+  ANY TABLE SCROLLS ITSELF; THE PAGE NEVER SCROLLS SIDEWAYS.
+  =========================================================
+
+  `.budget__scroll` was the only one, so seven other tables had no scrolling
+  ancestor at all — measured: /cast's three sat at 1126px inside a 1182px
+  parent, 56px of headroom, and would push the whole page sideways below about
+  1450px. The costume record's and the costume detail's had none either.
+
+  Renamed general and applied to every table, because "the budget table
+  scrolls" was never the rule — the rule is that a wide table is the table's
+  problem and not the page's. `no-page-scrolls-sideways.spec.ts` fails if a
+  table appears without one.
+*/
+.table-scroll, .budget__scroll { overflow-x: auto; max-width: 100%; }
+.budget__places-note {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary);
+  max-width: 18ch;
+}
+/* A disputed count must not look as settled as a firm one. */
+.budget__table td[data-disputed='true'] .budget__places { color: var(--warn-ink); }
+/* Quieter than a review flag on purpose: the eighths-to-pages ratio is not a
+   warning, it is a relation between two figures that both stay. Styling it as
+   a caution would teach a reader to expect it to go away. */
+.summary__reconcile { color: var(--ink-tertiary); max-width: 34ch; }
+.summary__aliases {
+  margin: var(--space-xl) 0; padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp);
+}
+.summary__aliases h3 { margin: 0 0 var(--space-sm); font-size: var(--size-body); }
+.summary__aliases p { font-size: var(--size-meta); max-width: 72ch; margin: 0 0 var(--space-md); }
+.summary__aliases ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.summary__aliases li { display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap; }
+.summary__alias-pair { font-family: var(--font-mono); font-size: var(--size-micro); }
+.summary__alias-why { font-size: var(--size-micro); color: var(--ink-tertiary); }
+/* The model's block is fenced and looks nothing like the counts above it. */
+.summary__model {
+  margin-top: var(--space-xl); padding: var(--space-lg);
+  border: 1px dashed var(--rule); border-radius: var(--radius-sharp);
+  background: var(--surface-sunken, transparent);
+}
+.summary__model h3 {
+  margin: 0 0 var(--space-sm); font-family: var(--font-mono);
+  font-size: var(--size-micro); text-transform: uppercase; letter-spacing: .5px;
+}
+.summary__model p { font-size: var(--size-meta); margin: 0 0 var(--space-sm); max-width: 72ch; }
+.summary__model-figures { font-family: var(--font-mono) !important; }
+.summary__warn { color: var(--warn-ink) !important; font-weight: 700; }
+
+/* ── breakdown element tagging ──────────────────────────────────────────── */
+
+.tagbar {
+  margin-top: var(--space-xl); padding: var(--space-lg);
+  border-top: 1px solid var(--rule);
+}
+.tagbar__head { display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap; }
+.tagbar__label {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .7px; color: var(--ink-tertiary);
+}
+.tagbar__hint { font-size: var(--size-micro); color: var(--ink-tertiary); }
+.tagbar__tags { list-style: none; margin: var(--space-md) 0; padding: 0; display: grid; gap: 3px; }
+.tagbar__tags li { display: flex; gap: var(--space-md); align-items: baseline; flex-wrap: wrap; }
+.tagbar__tag-cat {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  background: var(--accent); color: var(--on-accent);
+  padding: 1px 6px; border-radius: var(--radius-sharp);
+}
+.tagbar__tag-text { font-size: var(--size-micro); color: var(--ink-body); }
+.tagbar__tag-prop {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.tagbar__cats { display: flex; gap: var(--space-sm); flex-wrap: wrap; margin-top: var(--space-md); }
+.tagbar__cat {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  padding: 3px 7px; border: 1px solid var(--rule); background: var(--surface);
+  border-radius: var(--radius-sharp); cursor: pointer; color: var(--ink-body);
+  display: inline-flex; gap: var(--space-sm); align-items: center;
+}
+.tagbar__cat.is-chosen { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* Visible and unselectable — the same rule the sidebar follows for unbuilt
+   pages. A user seeing only Music learns nothing; seeing Props greyed out
+   learns where this is going. */
+.tagbar__cat:disabled { opacity: .38; cursor: not-allowed; }
+.tagbar__soon {
+  font-size: 9px; letter-spacing: .5px; border: 1px solid var(--rule);
+  padding: 0 3px; border-radius: var(--radius-sharp);
+}
+.tagbar__confirm { display: flex; gap: var(--space-md); margin-top: var(--space-md); }
+/* The offer. It writes nothing until somebody says yes. */
+.tagbar__offer {
+  display: flex; gap: var(--space-lg); align-items: center; flex-wrap: wrap;
+  margin: var(--space-md) var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); border-left: 2px solid var(--warn-ink);
+  border-radius: var(--radius-sharp); font-size: var(--size-meta);
+}
+
+/* ── revision history ───────────────────────────────────────────────────────
+   ADDITIVE ONLY. New classes, no existing token redefined — this page is
+   rendered beside Scene Studio and the Summary and must not move either. */
+.history { display: flex; flex-direction: column; gap: var(--space-xl); }
+.history__columns {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-xl); align-items: start;
+}
+@media (max-width: 1100px) { .history__columns { grid-template-columns: 1fr; } }
+
+.history__list { list-style: none; margin: var(--space-lg) 0 0; padding: 0; }
+
+.history__entry {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-areas: 'when what action' 'when parse action' 'when who action';
+  gap: var(--space-xs) var(--space-lg); align-items: baseline;
+  padding: var(--space-md) 0; border-top: 1px solid var(--rule-soft);
+}
+.history__entry:first-child { border-top: none; }
+
+/* A parse is not an edit, and the list should not read as one flat stream of
+   equivalent events — the destructive one is the one worth spotting. */
+.history__entry--parse { border-left: 2px solid var(--accent); padding-left: var(--space-lg); }
+
+.history__when {
+  grid-area: when; font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-tertiary); white-space: nowrap;
+}
+.history__what { grid-area: what; display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: baseline; }
+.history__kind { color: var(--ink); font-weight: 600; }
+.history__seq, .history__ref {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.history__undone {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  background: var(--warn-bg); color: var(--warn-ink);
+  padding: 0 var(--space-sm); border-radius: var(--radius-sharp);
+}
+.history__parse {
+  grid-area: parse; display: flex; flex-wrap: wrap; gap: var(--space-lg);
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body);
+}
+.history__who {
+  grid-area: who; font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.history__entry .button { grid-area: action; align-self: center; }
+
+.panel__detail--warn {
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+  padding: var(--space-md) var(--space-lg);
+}
+
+/* ── shoot time on the summary ──────────────────────────────────────────────
+   Additive. No existing token redefined. */
+.summary__shoot { margin-top: var(--space-xl); }
+.summary__shoot h3 {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--ink-tertiary); margin: 0 0 var(--space-md);
+}
+.summary__cannot, .summary__flagged {
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+  padding: var(--space-md) var(--space-lg); margin: var(--space-md) 0;
+}
+.summary__places { width: 100%; border-collapse: collapse; margin-top: var(--space-lg); }
+.summary__places th {
+  text-align: left; font-family: var(--font-mono); font-size: var(--size-meta);
+  letter-spacing: .7px; text-transform: uppercase; color: var(--ink-tertiary);
+  border-bottom: 1px solid var(--rule-soft); padding: var(--space-sm) var(--space-md);
+}
+.summary__places td {
+  padding: var(--space-sm) var(--space-md); border-bottom: 1px solid var(--rule-soft);
+}
+/* A column waiting for a person, styled so it does not read as a value. */
+.summary__unset { color: var(--ink-tertiary); font-style: italic; }
+.summary__note { font-size: var(--size-meta); color: var(--ink-tertiary); margin-top: var(--space-md); }
+
+/* ── the page's error surface ───────────────────────────────────────────────
+   Outside every panel and every form on purpose: the failure it reports is
+   usually about a control nowhere near it. Additive; no token redefined. */
+.page-error {
+  display: flex; align-items: flex-start; gap: var(--space-md);
+  margin: 0 0 var(--space-lg); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border: 1px solid rgba(143, 53, 32, .28); border-left: 3px solid var(--warn-ink);
+  border-radius: var(--radius);
+}
+.page-error p { margin: 0; flex: 1; }
+.page-error__mark { font-size: var(--size-title); line-height: 1; }
+.page-error__dismiss {
+  background: none; border: none; cursor: pointer; padding: 0;
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--warn-ink); text-decoration: underline;
+}
+.tags-unavailable {
+  margin: 0 0 var(--space-md); padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+  font-size: var(--size-meta);
+}
+
+/* The link from the breakdown to the wardrobe. A link, never a second copy of
+   the panel — two renderings of one budget would eventually disagree. */
+.workspace-link {
+  display: inline-block; margin: var(--space-lg) 0;
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
+  text-transform: uppercase; color: var(--accent); text-decoration: none;
+  border-bottom: 1px solid var(--accent); padding-bottom: 2px;
+}
+.workspace-link:hover { color: var(--ink); border-color: var(--ink); }
+.workspace { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+/* ── spend to date ──────────────────────────────────────────────────────────
+   Beside the buttons that spend, not on a settings page: the moment the figure
+   is worth knowing is the moment before pressing. */
+.spend {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-md);
+  margin: var(--space-lg) 0 var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-tertiary);
+}
+.spend__label { letter-spacing: .7px; text-transform: uppercase; }
+.spend__total { color: var(--ink); font-weight: 700; font-size: var(--size-body); }
+.spend__breakdown { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.spend__unknown {
+  flex-basis: 100%; color: var(--warn-ink); background: var(--warn-bg);
+  border-left: 2px solid var(--warn-ink); border-radius: var(--radius-sharp);
+  padding: var(--space-sm) var(--space-md);
+}
+.spend--failed { color: var(--warn-ink); }
+
+/* The re-parse preview. Inside the banner, before the button that destroys. */
+.stale-banner__preview {
+  margin-top: var(--space-md); padding: var(--space-md) var(--space-lg);
+  background: var(--inset); border-radius: var(--radius);
+  font-size: var(--size-meta);
+}
+.stale-banner__preview ul { margin: var(--space-sm) 0 0; padding-left: var(--space-xl); }
+.stale-banner__preview li { margin: 2px 0; }
+.stale-banner__warn { color: var(--warn-ink); font-weight: 600; }
+.stale-banner__note { margin-top: var(--space-sm); color: var(--ink-tertiary); }
+
+/* ── garment references ─────────────────────────────────────────────────────
+   Additive; existing tokens only. */
+.garment__list { list-style: none; margin: var(--space-lg) 0 0; padding: 0; }
+.garment__row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-lg); align-items: start;
+  padding: var(--space-lg) 0; border-top: 1px solid var(--rule-soft);
+}
+.garment__name { font-weight: 600; color: var(--ink); }
+.garment__figure { margin: 0; }
+.garment__img {
+  max-width: 100%; width: 320px; border-radius: var(--radius);
+  border: 1px solid var(--rule-soft); display: block;
+}
+/* The caption is the provenance, not decoration — it reads at body size, not
+   as fine print, because it is the only statement of what the script did NOT
+   say. */
+.garment__caption {
+  margin-top: var(--space-md); font-size: var(--size-meta); line-height: 1.5;
+  max-width: 46ch;
+}
+/* A chosen attribute reads as OURS, visibly and in the same element as the
+   value. Warn ink rather than body ink for the same reason `garment__invented`
+   uses it: it is a claim nobody in the script made. */
+.record__chose { color: var(--ink); }
+.record__choice-mark {
+  color: var(--warn-ink); font-family: var(--font-mono);
+  font-size: var(--size-micro); letter-spacing: .5px;
+}
+/* ── THE PALETTE ──
+   A swatch carries its reason at readable size, in the layout. The craft holds
+   that WHY a colour was chosen matters more than which, so the reason is not a
+   tooltip — a tooltip is a promise about a screenshot nobody takes with them. */
+.palette__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-lg); margin: var(--space-lg) 0;
+}
+.palette__swatch { display: flex; flex-direction: column; gap: var(--space-xs); }
+.palette__chip {
+  display: inline-block; width: 100%; height: 34px; border-radius: var(--radius);
+  border: 1px solid var(--rule-soft);
+}
+.palette__chip--lg { width: 54px; height: 54px; flex: 0 0 54px; }
+.palette__word {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  letter-spacing: .5px; color: var(--ink);
+}
+.palette__reason {
+  font-size: var(--size-micro); line-height: 1.5; color: var(--ink-tertiary);
+}
+.palette__suggested, .palette__upload, .palette__editor, .palette__conflicts {
+  margin-top: var(--space-xl); padding-top: var(--space-lg);
+  border-top: 1px solid var(--rule-soft);
+}
+.palette__upload { display: flex; gap: var(--space-lg); align-items: baseline; flex-wrap: wrap; }
+.palette__name { display: block; margin-bottom: var(--space-lg); max-width: 34ch; }
+.palette__list { list-style: none; margin: 0; padding: 0; }
+.palette__row {
+  display: grid; grid-template-columns: 54px minmax(0, 1fr) auto;
+  gap: var(--space-lg); align-items: start;
+  padding: var(--space-lg) 0; border-top: 1px solid var(--rule-faint);
+}
+.palette__fields { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.palette__input {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  padding: var(--space-sm) var(--space-md); width: 100%;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink);
+}
+.palette__reason-field { resize: vertical; line-height: 1.5; }
+.palette__controls { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; }
+.palette__actions { display: flex; gap: var(--space-lg); margin-top: var(--space-lg); }
+/* ── THE WORD PICKER ──
+   The grid IS the vocabulary, so every swatch is a word the prompt accepts.
+   The picker below it is the escape hatch and it resolves to a word, visibly. */
+.picker { margin-top: var(--space-sm); }
+.picker__row {
+  display: flex; align-items: center; gap: var(--space-md); flex-wrap: wrap;
+}
+.picker__search { max-width: 22ch; }
+.picker__grid {
+  display: flex; flex-wrap: wrap; gap: var(--space-xs);
+  padding: var(--space-xs) 0;
+}
+.picker__swatch {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  padding: 1px var(--space-sm); border: 1px solid var(--rule-faint);
+  border-radius: var(--radius); background: var(--surface);
+  color: var(--ink-body); cursor: pointer;
+}
+.picker__swatch--on { border-color: var(--accent); color: var(--accent); }
+.picker__chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 2px;
+  border: 1px solid var(--rule-soft); background: var(--inset);
+  font-size: 9px; color: var(--ink-tertiary);
+}
+.picker__escape { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.picker__resolved {
+  display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+  margin-top: var(--space-sm); font-size: var(--size-micro);
+  color: var(--ink-body); line-height: 1.6;
+}
+.picker__resolution-text { max-width: 46ch; }
+
+.palette__conflict-list {
+  margin: var(--space-md) 0 0; padding-left: 1.4em;
+  font-size: var(--size-meta); line-height: 1.7; color: var(--ink-body);
+}
+
+/* ── THE CHOICE EDITOR ──
+   Swatches, not a combobox. Without a palette this would be a search over 236
+   words; with one it is the handful a designer already decided on. */
+.record__edit { margin-left: var(--space-md); }
+.record__editor { margin-top: var(--space-md); }
+.record__swatches { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.record__swatch {
+  display: inline-flex; align-items: center; gap: var(--space-sm);
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.record__swatch--on { border-color: var(--accent); color: var(--accent); }
+.record__swatch .palette__chip { width: 16px; height: 16px; }
+.record__editor-actions { display: flex; gap: var(--space-md); margin-top: var(--space-md); }
+
+.garment__from-script { color: var(--ink); }
+.garment__invented { color: var(--warn-ink); }
+
+/* THE PLATE AND ITS LIST, SIDE BY SIDE.
+   Two columns because the list is read AGAINST the image, not after it —
+   scrolling between them is what makes a check nobody performs. Collapses to
+   one column under 720px, list second, so the order stays image-then-list. */
+.garment__plate {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xl); align-items: start;
+}
+@media (max-width: 720px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
+.garment__asked { min-width: 0; }
+/* Machine-generated, so monospace, per the token file's own rule: if the
+   parser or the extraction produced it, it is mono. */
+.garment__asked-list {
+  margin: var(--space-md) 0 0; padding-left: 2.4ch; list-style: decimal;
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .5px; line-height: 1.7; color: var(--ink-body);
+}
+.garment__asked-list li { padding-left: var(--space-xs); }
+.garment__asked-list li::marker { color: var(--ink-tertiary); }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   THE BOOK — a span read as a two-page spread.
+
+   ── EVERY NUMBER HERE IS ARITHMETIC, NOT TASTE ──
+
+   Screenplay format is a MEASUREMENT, not a style: US Letter, 12pt Courier,
+   which is exactly 10 characters per inch and exactly 6 lines per inch. So
+   every margin below is a real industry position divided by the page, and the
+   font size is the size at which 60 characters fill the text column — the same
+   arithmetic a typewriter did. Guessing at these is how a rendering stops
+   looking like a screenplay in a way nobody can name.
+
+     page          8.5in x 11in
+     left margin   1.5in   ->  17.647%   (1.5 / 8.5)
+     text column   6.0in   ->  70.588%   (6.0 / 8.5)
+     top/bottom    1.0in   ->   9.091%   (1.0 / 11)
+
+   Within the 6in column, as a fraction of the COLUMN:
+
+     action          0.0in  ->    0%      full width
+     dialogue        1.0in  -> 16.667%    (2.5in absolute), right 25% (6.0in)
+     parenthetical   1.5in  -> 25%        (3.0in absolute)
+     character cue   2.2in  -> 36.667%    (3.7in absolute)
+     transition                right-aligned
+
+   Font size: the column holds 60 characters at 10/inch. A monospace advance is
+   0.6em, so font-size = column / 60 / 0.6 = column / 36. The column is 70.588%
+   of the page and the page is its own container, so that is 1.961cqw.
+
+   Line height: 6 lines/inch and 12pt = 1/6 inch, so single-spaced Courier has
+   a line height of EXACTLY 1. Not 1.4, not "readable" — 1.
+
+   ── PAGINATION IS NOT HERE ──
+
+   There is no `column-count`, no fixed height that clips, and no overflow that
+   decides a break. Page breaks come from the parser via lib/paginate.ts. A
+   page whose content is taller than the leaf scrolls rather than clipping,
+   because dropping script silently is the failure this whole feature avoids.
+   ───────────────────────────────────────────────────────────────────────────*/
+
+.book { display: flex; flex-direction: column; gap: var(--space-md); }
+
+.book__stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  /* Two US Letter pages side by side: (8.5 * 2) / 11. */
+  aspect-ratio: 17 / 11;
+  perspective: 2200px;
+  outline: none;
+}
+.book__stage:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+
+.book__leaf {
+  position: relative;
+  width: 50%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+/* The spine side of each page carries the shadow, so the pair reads as bound. */
+.book__leaf--left { box-shadow: 0 0 0 1px var(--rule), inset -14px 0 22px -18px rgba(28, 24, 20, 0.5); }
+.book__leaf--right { box-shadow: 0 0 0 1px var(--rule), inset 14px 0 22px -18px rgba(28, 24, 20, 0.5); }
+
+.book__gutter {
+  position: absolute;
+  left: 50%; top: 0; bottom: 0;
+  width: 1px;
+  background: var(--rule-strong);
+  pointer-events: none;
+}
+
+/* ── ONE PAGE ── */
+
+.book__face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  /* The page is the container the type scales against. */
+  container-type: inline-size;
+  background: var(--surface);
+}
+.book__face--blank { background: var(--surface); }
+
+.book__column {
+  position: absolute;
+  /*
+    A GUTTER THE MARGIN DOES NOT SEE.
+
+    The text column must start at exactly 1.5in and be exactly 6.0in wide, and
+    the span marker must sit OUTSIDE it. A pseudo-element at a negative offset
+    cannot: a box with `overflow-y: auto` computes `overflow-x` to `auto` too,
+    so anything in the left gutter is clipped rather than shown — which is how
+    the marker came to be invisible the first time.
+
+    So the box is widened leftwards and the difference given back as padding.
+    Every element is `border-box`, so the CONTENT edge lands back on 1.5in
+    (13.647% + 4% = 17.647%) and the content width back on 6.0in (74.588% - 4%
+    = 70.588%). The type does not move; there is simply room beside it.
+  */
+  left: 13.647%;            /* 1.5in of 8.5in, less the marker gutter */
+  width: 74.588%;           /* 6.0in of 8.5in, plus the marker gutter */
+  padding-left: 4%;         /* the gutter, given back */
+  top: 9.091%;              /* 1.0in of 11in */
+  bottom: 9.091%;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 1.961cqw;      /* 60 characters fill the column */
+  line-height: 1;           /* 12pt at 6 lines/inch is exactly 1 */
+  color: var(--ink-body);
+  text-transform: none;
+}
+
+.book__folio {
+  position: absolute;
+  top: 4.5%;
+  right: 11.765%;           /* 1.0in of 8.5in */
+  font-family: var(--font-mono);
+  font-size: 1.961cqw;
+  color: var(--ink-tertiary);
+}
+
+/* ── THE ELEMENTS, AT THEIR MARGINS ── */
+
+.book__heading { margin: 2em 0 1em; }
+.book__heading:first-child { margin-top: 0; }
+.book__slug {
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0;
+}
+.book__number { display: inline-block; min-width: 4ch; }
+/* The one thing on the page the MODEL produced, so it sits apart from the
+   text — a note against the scene, never inside it. */
+/*
+  OUT OF FLOW, because it is not script. In flow it consumed a line of the
+  page's 54 on every scene start — our annotation taking space the parser had
+  allocated to the writer. Beside the slug it costs nothing and still reads as
+  a note against the scene rather than part of it.
+*/
+.book__mood {
+  position: absolute;
+  right: 0;
+  top: 0;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.85em;
+  font-style: italic;
+  letter-spacing: 0.04em;
+}
+.book__heading { position: relative; }
+.book__mood.is-declined { color: var(--ink-tertiary); }
+
+/*
+  ── A BLANK LINE GOES BETWEEN BLOCKS, NOT BETWEEN WRAPPED LINES ──
+
+  The parser emits one element per PRINTED LINE, so a three-line action
+  paragraph is three elements. Giving every element a leading blank line
+  doubles the page: page 26 of the 124-page script rendered 64 visual lines
+  into a 54-line page and scrolled, measured before this rule existed.
+
+  A screenplay puts one blank line between BLOCKS — before an action
+  paragraph, before a cue, before a heading — and none inside a block. So the
+  margin is suppressed when a line follows one of its own kind.
+
+  This is leading, not pagination: the page BREAK still comes from the parser
+  and nothing here can move it. It only decides how the lines the parser
+  assigned to a page are spaced within it.
+*/
+.book__action { margin: 1em 0 0; }
+.book__action + .book__action { margin-top: 0; }
+.book__transition + .book__transition { margin-top: 0; }
+.book__cue {
+  margin: 1em 0 0;
+  margin-left: 36.667%;     /* 3.7in, the character-cue margin */
+  text-transform: uppercase;
+}
+.book__paren {
+  margin: 0;
+  margin-left: 25%;         /* 3.0in */
+  color: var(--ink-muted);
+}
+.book__dialogue {
+  margin: 0 25% 0 16.667%;  /* 2.5in to 6.0in */
+}
+.book__transition {
+  margin: 1em 0 0;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+/* ── THE TURNING LEAF ──
+   Ported geometry: 50% wide, hinged on the spine, both faces backface-hidden,
+   the back pre-rotated so it is correct when the leaf is halfway over. */
+
+.book__turning {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  z-index: 10;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 620ms cubic-bezier(0.3, 0.4, 0.2, 1);
+}
+.book__turning--fwd { left: 50%; transform-origin: left center; }
+.book__turning--back { left: 0; transform-origin: right center; }
+
+.book__turning-front,
+.book__turning-back {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.book__turning-back {
+  transform: rotateY(180deg);
+  box-shadow: 0 0 0 1px var(--rule), -8px 0 24px -12px rgba(28, 24, 20, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book__turning { transition: none; }
+}
+
+/* ── CONTROLS ── */
+
+.book__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-lg);
+}
+.book__nav {
+  font-family: var(--font-sans);
+  font-size: var(--size-meta);
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.book__nav:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.book__nav:disabled { opacity: 0.35; cursor: default; }
+.book__indicator {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+/* WHERE THIS COSTUME IS, marked in the margin rather than over the text.
+
+   A highlight ON the script would be the page asserting something about the
+   words; this costume's span is a DERIVED fact about which scenes a character
+   appears in, and it belongs beside the script the way a marker tab does. The
+   rule sits in the gutter of the text column, outside the 1.5in margin, so the
+   type stays exactly where the format puts it. */
+.book__block { position: relative; }
+.book__block.is-span::before {
+  content: '';
+  position: absolute;
+  left: -2.5%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+/* ── ONE PAGE INSTEAD OF TWO, BELOW ~1120px OF BOOK ──
+
+   A spread at a 1280 laptop measured 9.35px type, which is unreadable, and
+   nothing can be tuned to fix it: the font is the leaf width / 36 because the
+   column holds 60 Courier characters, and two Letter-ratio leaves side by side
+   simply do not fit. So the book drops to a single page, the leaf becomes the
+   whole stage, and the type doubles.
+
+   Everything here is geometry. `.book__column` already sizes itself in `cqw`
+   against the face, so widening the face is the entire fix — there is no
+   separate font rule for this mode, and no opportunity for the two modes to
+   disagree about the margins.
+
+   The folio is unchanged: one leaf still shows one parser page under its own
+   number, so the pagination claim is exactly what it was. See ScriptBook's
+   SPREAD_NEEDS_PX for where the threshold comes from. */
+
+.book--single .book__stage {
+  /* One US Letter page. */
+  aspect-ratio: 17 / 22;
+  margin: 0 auto;
+}
+.book--single .book__leaf { width: 100%; }
+/* No spine, so no spine shadow — the inset that reads as binding on a spread
+   reads as a smudge on a single page. */
+.book--single .book__leaf--left {
+  box-shadow: 0 0 0 1px var(--rule), 0 2px 18px -12px rgba(28, 24, 20, 0.4);
+}
+.book--single .book__turning { width: 100%; }
+.book--single .book__turning--fwd { left: 0; transform-origin: left center; }
+.book--single .book__turning--back { left: 0; transform-origin: right center; }
+
+/* ── ASSIGNING COLOURS, AND WHICH PATH A GARMENT WILL RENDER THROUGH ──
+
+   The progress line and the toggle sit above the table because the job is
+   long and otherwise invisible: 93.5% of garments across both scripts have no
+   chosen colour, so a designer cannot tell an untouched costume from a
+   finished one without reading every row.
+
+   The path marker is deliberately quiet. It is not a warning — the word path
+   is the current behaviour for almost everything and works — it is a
+   statement of which of two renderings a garment is getting, since they look
+   identical here and land at mean dE 7.62 against 41.76. */
+
+.record__assign-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+  padding: var(--space-md) 0;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--space-md);
+}
+.record__progress {
+  font-family: var(--font-mono);
+  font-size: var(--size-meta);
+  color: var(--ink-secondary);
+}
+.record__progress b { color: var(--ink); }
+.record__progress-note { color: var(--ink-tertiary); }
+
+.record__path {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+}
+/* The swatch path names the colour it will use, and shows it. */
+.record__path--swatch { color: var(--ink-muted); }
+/* The word path is not an error, so it is not red. It is dimmer, because what
+   it describes is less specific than the alternative. */
+.record__path--word { color: var(--ink-tertiary); font-style: italic; }
+
+/* WHICH OF THE TWO RENDERS AN IMAGE IS.
+
+   Quiet, factual, beside the picture. Not a warning: the word path is what
+   almost every image has used and it works. What it is NOT is interchangeable
+   with the swatch path — they land at mean dE 7.62 and 41.76 and look equally
+   finished, so the picture itself cannot answer the question. */
+.garment__render {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-muted);
+}
+/* An image from before the column existed. Dimmer, because "we did not record
+   it" is a weaker statement than either path. */
+.garment__render.is-unknown { color: var(--ink-tertiary); font-style: italic; }
+
+/* THE NON-COLOUR ATTRIBUTE EDITORS.
+
+   Words rather than swatches, because material, pattern, era and fit have no
+   colour to show. Same control otherwise: the list IS the vocabulary, so no
+   screen can offer a word the rest of the system would refuse. */
+.record__editor-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: var(--space-xs);
+}
+.record__words { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.record__word {
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  padding: 1px var(--space-sm);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.record__word:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.record__word--on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+
+/* CONDITION'S ABSENCE, STATED. A silent gap reads as an oversight and the next
+   person fills it in; this says it is a decision and why. */
+.record__condition-note {
+  margin: var(--space-sm) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  font-style: italic;
+  color: var(--ink-tertiary);
+}
+
+/* ── PLACES, NAMED ──
+
+   The column showed a count with the names behind a hover. The count is the
+   part the eye needs least; which places a span covers is what decides whether
+   it is over-merged.
+
+   ONE BADGE STYLE, ON PURPOSE. A feature has dozens of locations and the eye
+   separates about eight, so colour-per-place would run out and start reusing
+   hues — and a reused hue that looks like a key is worse than no key. The
+   NUMBER is the identity, and it is project-wide. Colour here is texture. */
+
+.budget__place-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: var(--space-xs);
+}
+.place {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  font-size: var(--size-micro);
+  line-height: 1.35;
+}
+.place__number {
+  flex: none;
+  min-width: 1.6em;
+  text-align: right;
+  font-family: var(--font-mono);
+  color: var(--ink-tertiary);
+}
+.place__name { color: var(--ink-body); }
+/* A place that might be another place. Marked, never merged — merging would
+   decide something nobody decided. */
+.place--disputed .place__name { border-bottom: 1px dotted var(--rule-faint); }
+.place__same {
+  font-family: var(--font-mono);
+  color: var(--accent);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+/* The total, still a RANGE where the doubt is. */
+.budget__places-count {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+/* ── STAGES: STATE, NOT A SEQUENCE ──
+
+   Deliberately NOT a stepper. No connecting line between stages, no numbers,
+   no arrow — every one of those says "walk this forward", and the work does
+   not go forward: a designer sets a palette, works a character, comes back and
+   changes the palette. A row of equal, independently reachable items says what
+   is true, which is that these are places rather than steps. */
+
+.stages {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--space-md) var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+.stages__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-2xl);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.stage { display: flex; align-items: baseline; gap: var(--space-sm); }
+.stage__link {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  text-decoration: none;
+  color: inherit;
+}
+.stage__link:hover .stage__label { color: var(--accent); }
+.stage__mark { color: var(--rule-faint); font-size: 9px; }
+.stage--done .stage__mark { color: var(--accent); }
+.stage__label {
+  font-family: var(--font-sans);
+  font-size: var(--size-meta);
+  color: var(--ink-tertiary);
+}
+.stage--done .stage__label { color: var(--ink); }
+.stage__detail {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+/* The SUGGESTION. Marked, not enforced — and worded as a suggestion, because
+   a highlighted "next" on a row of dots reads as a requirement. */
+.stage--next .stage__label { color: var(--ink); }
+.stage__suggested {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.stages__note {
+  margin: var(--space-md) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  font-style: italic;
+  color: var(--ink-tertiary);
+}
+
+/* ── THE COMPOSED GRID ──
+
+   One cell per garment, ordered by the layer enum. Composed here rather than
+   drawn by the model, so completeness is the array's length rather than a
+   caption somebody counts against.
+
+   THE CELL FLOOR IS SET BY THE HARDEST ITEM, NOT THE TYPICAL ONE. A 230px cell
+   holding a flat-lay coat is legible; the same cell holding a watch or a pair
+   of earrings is not — and `watch` is the MOST COMMON accessory in the corpus
+   at 71 occurrences, so that is the ordinary case rather than an edge one.
+   `minmax` with a real floor, not a fixed column count. */
+
+.grid { margin-top: var(--space-xl); }
+.grid__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: var(--space-md);
+}
+.grid__count, .grid__cost {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+.grid__count b { color: var(--ink); }
+
+.grid__cells {
+  display: grid;
+  /*
+    ── THE FLOOR IS MEASURED, AND `auto-fill` AT 200px FAILED TWICE ──
+
+    Measured with real generated images (scripts/cell-legibility.mts):
+
+      viewport  columns  cell px
+      1280      4        217
+      1366      4        239
+      1440      5        203   <- A WIDER WINDOW GAVE SMALLER CELLS
+
+    The second is a defect, not a trade-off: widening the window fitted a
+    fifth column and shrank every cell. `auto-fit`/`auto-fill` does that
+    whenever the content width crosses a multiple of the floor.
+
+    So the floor is raised to 240px, which holds the column count at 1440 and
+    keeps the subject above 230px for the items that fill their frame — the
+    watch measured 95.3% of frame and is the COMMONEST accessory in the data
+    at 71 occurrences.
+
+    KNOWN AND NOT SOLVED HERE: an item that does not fill its frame is not
+    fixed by a bigger cell. Pearl stud earrings measured 35.2%, so they read
+    at ~85px in a 240px cell. That is a property of the IMAGE, not the grid,
+    and sizing every cell around it would make a 16-garment costume eight rows
+    tall to serve 4 garments in 1045. See docs/composed-grid.md.
+  */
+  /*
+    FIXED COLUMNS, because `auto-fill` CANNOT be monotonic. Adding a column
+    always shrinks every cell at the crossover — measured at a 240px floor,
+    1440 gave 240px cells against 1280's 271px. Choosing a different floor only
+    moves the crossover; it does not remove it.
+
+    Three columns across the laptop range, so widening grows the cell there.
+    MEASURED IN THE BROWSER (composed-grid.spec.ts prints these), not predicted:
+
+      1280 -> 271px    1366 -> 299px    1440 -> 324px
+
+    An earlier version of this comment carried 294/322/342 — the figures
+    `scripts/cell-legibility.mts` PREDICTS from its own model of the page
+    width. They are not what the page does, and stating them as measured was
+    wrong. The browser is the authority about the browser.
+
+    HONEST LIMIT: the breakpoints below are themselves column changes, so the
+    crossover this rule removes from the laptop range still exists at 1100 and
+    1700. Monotonicity holds across 1280-1440, which is the range that was
+    measured and asserted — not everywhere.
+  */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-lg);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* Narrow: two, then one. Both keep the cell well above the 240px floor. */
+/* At 1100 the 3-column cell is ~234px, under the 240px floor — so two columns
+   take over above it rather than below, keeping every band clear of the floor. */
+@media (max-width: 1180px) { .grid__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .grid__cells { grid-template-columns: 1fr; } }
+/* Wide: a fourth column, at the width where four still beat the floor. */
+@media (min-width: 1700px) { .grid__cells { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.grid__cell { display: flex; flex-direction: column; gap: var(--space-xs); }
+.grid__open, .grid__empty {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--inset);
+  cursor: pointer;
+  overflow: hidden;
+}
+.grid__open:hover { border-color: var(--accent); }
+.grid__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* AN EMPTY CELL IS A STATE. A plate cannot show what it is missing; this can. */
+.grid__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  border-style: dashed;
+  color: var(--ink-tertiary);
+}
+.grid__empty:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.grid__empty-mark { font-size: 20px; line-height: 1; }
+.grid__empty-label { font-family: var(--font-mono); font-size: var(--size-micro); }
+
+.grid__name {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink);
+  line-height: 1.3;
+}
+.grid__name:hover { color: var(--accent); }
+.grid__meta {
+  display: flex;
+  gap: var(--space-sm);
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+/* THE WORD PATH CARRIES THE MARK, on the record AND here — one fact, one
+   meaning. Quiet rather than a badge: at 89% a badge is noise, so the
+   proportion goes on the header instead. */
+.grid__word-path { opacity: 0.6; font-style: italic; }
+
+.garment__detail {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--rule);
+}
+.garment__detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+
+/* The plate keeps its caption but loses its authority where a grid exists.
+   Two pictures of one costume that disagree is the confusion the
+   specified/chosen split exists to prevent, one layer up. */
+.garment__browse-only {
+  margin: var(--space-sm) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink-muted);
+}
+/* The price on a cell's generate control. A spending control shows its cost. */
+.grid__empty-price {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+/* An entry that is not one garment, said on its cell. A disjunction is drawn
+   as its first alternative — a default, not a decision — so the others are
+   named rather than the choice looking settled. */
+.grid__shape { opacity: 0.7; font-style: italic; }
+/* Entries with no drawable unit. Listed, never dropped: a garment silently
+   missing from a wardrobe is the failure this feature exists to prevent. */
+.grid__undrawable {
+  margin-top: var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: 1px dashed var(--rule);
+}
+.grid__undrawable-head {
+  margin: 0 0 var(--space-sm);
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink-muted);
+}
+.grid__undrawable-list {
+  margin: 0;
+  padding-left: var(--space-lg);
+  font-family: var(--font-sans);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+/* A garment in more than one state. The grid stays ONE CELL PER GARMENT —
+   sixteen garments in four states is not sixty-four cells — so this says how
+   many states exist and the states themselves live in the detail. */
+.grid__states { color: var(--accent); opacity: 0.8; }

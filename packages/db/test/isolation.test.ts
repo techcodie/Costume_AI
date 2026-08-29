@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { MigrationFailed } from '../src/migrate.js';
+
 import { APP_URL, DB_TEST_DB, OWNER_URL, SERVER_URL } from './db-url.js';
 
 /**
@@ -47,5 +49,47 @@ describe('test-database isolation', () => {
     const owner = new URL(OWNER_URL);
     expect(owner.hostname).toBe(server.hostname);
     expect(owner.port).toBe(server.port);
+  });
+});
+
+/**
+ * THE MIGRATION FAILURE MESSAGE, tested on the state that actually happened.
+ *
+ * A migration applied by hand leaves the database changed and the ledger
+ * unchanged. Postgres then says `relation "x" already exists`, which is true
+ * and points at the object rather than at the ledger — so the reader goes to
+ * the SQL file, which is fine, and loses an hour.
+ */
+describe('a failed migration names the CAUSE, not the symptom', () => {
+  const duplicate = { code: '42P07', message: 'relation "costume_looks" already exists' };
+
+  it('recognises "already exists" as a ledger problem', () => {
+    const error = new MigrationFailed('0013_costume_looks.sql', duplicate);
+    expect(error.message).toContain('applied to the database BY HAND');
+    expect(error.message).toContain('costume_meta.migrations');
+  });
+
+  it('gives the exact statement that records it', () => {
+    const error = new MigrationFailed('0013_costume_looks.sql', duplicate);
+    expect(error.message).toContain(
+      "insert into costume_meta.migrations (name) values ('0013_costume_looks.sql')",
+    );
+  });
+
+  // Adding IF NOT EXISTS makes every future run silently skip work, and then
+  // the ledger stops meaning anything. Said in the message, so nobody has to
+  // rediscover why it is the wrong fix.
+  it('warns against the tempting wrong fix', () => {
+    expect(new MigrationFailed('0013.sql', duplicate).message).toContain('IF NOT EXISTS');
+  });
+
+  it('says the opposite for an ordinary SQL error — rolled back, nothing changed', () => {
+    const error = new MigrationFailed('0014_bad.sql', { code: '42601', message: 'syntax error' });
+    expect(error.message).toContain('ROLLED BACK');
+    expect(error.message).not.toContain('BY HAND');
+  });
+
+  it('names the file, always', () => {
+    expect(new MigrationFailed('0014_bad.sql', duplicate).message).toContain('0014_bad.sql');
   });
 });

@@ -7,26 +7,99 @@ import { matchNonSplitter } from './rules/nonSplitters.js';
 import { parseHeading } from './heading.js';
 import { extractCharacters } from './characters.js';
 import { collapseWhitespace, normalizeName } from './text-utils.js';
+import { isDisabled } from './mutation.js';
 
 /**
- * Lines to a printed page. A page is 8/8, so one eighth is just under 7 lines.
+ * Lines to a printed page when nothing better is known. A page is 8/8.
  *
  * A PROPERTY OF THE PAGE, NOT OF THE CONTENT, and that distinction is the
  * whole of the eighths bug. Normalising against how much text the fullest page
  * happens to carry means a document where no page is full inflates every
  * figure — and a document where no page is full is completely ordinary.
  *
- * Deliberately nominal rather than derived. The observed maximum line count is
- * a LOWER BOUND for this and nothing more: the fixture that exposed the bug
- * runs 38 to 46 lines a page and its fullest page still is not full.
- *
- * KNOWN LIMIT: 55 is the US Letter / Courier 12 convention. A document set to
- * a different page or type size is measured against the wrong page here. Fix
- * that by deriving it from page height and leading when the format supplies
- * both, NOT by going back to measuring the content.
+ * 55 is the US Letter / Courier 12 convention: 792pt of paper, an inch of
+ * margin top and bottom, 12pt of leading. It is the FALLBACK now rather than
+ * the rule — see linesPerPage below.
  */
-const LINES_PER_PAGE = 55;
-const LINES_PER_EIGHTH = LINES_PER_PAGE / 8;
+const NOMINAL_LINES_PER_PAGE = 55;
+
+/** A screenplay's top and bottom margin. One inch each, by convention. */
+const MARGIN_PT = 72;
+
+/**
+ * HOW MANY LINES FIT ON THIS DOCUMENT'S PAGE.
+ *
+ * ── THE BUG THIS CLOSES, AND WHY IT HID FOR SO LONG ──
+ *
+ * This was the constant 55. The comment above it named the limit exactly —
+ * "a document set to a different page or type size is measured against the
+ * wrong page here" — and prescribed this fix. Nothing exercised it, because
+ * the corpus is almost entirely 792pt at 12pt leading, where 55 is right. Of
+ * eighteen PDF fixtures, sixteen derive to exactly 55.
+ *
+ * The first real script was 843pt at 17.2pt leading. Forty-two lines to a
+ * page, not fifty-five, so every scene was measured against a page a third
+ * larger than the one it was printed on. It reported 717 eighths — 89 5/8
+ * pages — for a document of 124 physical pages, and the two figures sat beside
+ * each other on the summary with nothing relating them.
+ *
+ * The error is SYSTEMATIC and one-directional: always short, never long. That
+ * is the direction that hurts, because eighths drive the shooting schedule and
+ * a schedule that is short is one nobody costed.
+ *
+ * ── THE DERIVATION, AND WHAT IT REFUSES TO DO ──
+ *
+ *     lines = (pageHeight - 2 inches of margin) / leading + 1
+ *
+ * Both inputs are properties of the PAPER and the TYPE, never of how much was
+ * written. That is the line the old comment drew and it still holds: measuring
+ * the content is what produced the original bug, where a document nobody
+ * filled reported every scene as longer than it printed.
+ *
+ * The margin is the one assumption, and it is a real convention rather than a
+ * guess. It was checked against the script that exposed this: implied margins
+ * of 0.95in top and 1.01in bottom, and the derivation lands on 42 — the same
+ * number as the observed fullest page, arrived at without looking at content.
+ *
+ * ── AND IT REFUSES RATHER THAN GUESSES ──
+ *
+ * No page height, or no leading, means the fallback. A derived figure from a
+ * missing input would be a measurement with nothing behind it, which is worse
+ * than a convention that at least says what it assumes. Same for a result that
+ * comes out absurd: a page holding four lines or four hundred means one of the
+ * inputs is wrong, and a wildly wrong denominator is worse than a nominal one.
+ *
+ * NOT named `linesPerPage`: assembleScenes has a local Map by that name
+ * counting array entries per page, which is a different quantity — how many
+ * lines a page HAS, not how many it HOLDS.
+ */
+function derivedLinesPerPage(pageHeight: number | undefined, leading: number): number {
+  /*
+   * THE FIRST MUTATION SWITCH IN THIS FILE, and the file is the point.
+   *
+   * Every other switch in the parser is in layout/, rules/, profile/ or
+   * extract/ — all of them about WHICH LINES ARE WHAT and WHERE A SCENE
+   * STARTS. Nothing about what a scene MEASURES once found was ever mutable,
+   * so `corpus:mutate` could not have reported this mechanism uncovered
+   * however many times it ran. See §4.
+   *
+   * Disabling it restores the constant 55, which is exactly the state this
+   * derivation replaced.
+   */
+  if (isDisabled('eighths:derived-page')) return NOMINAL_LINES_PER_PAGE;
+  if (pageHeight === undefined || pageHeight <= 0 || leading <= 0) {
+    return NOMINAL_LINES_PER_PAGE;
+  }
+  const usable = pageHeight - 2 * MARGIN_PT;
+  if (usable <= 0) return NOMINAL_LINES_PER_PAGE;
+  const derived = Math.round(usable / leading) + 1;
+  /*
+   * SANITY BOUNDS, not tuning. 20 lines is a page of nothing but dialogue at
+   * double spacing; 120 is six-point type. Outside that the inputs disagree
+   * with reality and the convention is the safer answer.
+   */
+  return derived >= 20 && derived <= 120 ? derived : NOMINAL_LINES_PER_PAGE;
+}
 
 function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 32);
@@ -138,6 +211,12 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
       leadingCount = count;
     }
   }
+
+  /*
+   * WHAT A PAGE IS WORTH, for this document. Derived where the format states
+   * its paper, the 55-line convention where it does not. See linesPerPage.
+   */
+  const perPage = derivedLinesPerPage(doc.pageHeight, leading);
 
   /**
    * The same count for a format with no geometry at all — fdx, fountain, text.
@@ -314,7 +393,7 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     // are not entries: a scene set with generous white space reads shorter
     // than it prints. That is what eighthsSource is for.
     const occupied = occupiedLines(lineStart, lineEnd) ?? printedLines(lineStart, lineEnd);
-    const estimated = Math.round((occupied / LINES_PER_PAGE) * 8);
+    const estimated = Math.round((occupied / perPage) * 8);
 
     const locationParts = parsed.locationParts;
     scenes.push({

@@ -11,6 +11,15 @@
 
 import { useState } from 'react';
 
+interface ReparsePreview {
+  parserVersionNow: string; parserVersionAfter: string;
+  sceneCountNow: number; sceneCountAfter: number;
+  matched: { byFingerprint: number; bySlug: number; byPosition: number; unmatched: number };
+  dropped: number; approvalsCarried: number;
+  attached: { operations: number; analyses: number; tags: number; looks: number };
+  analysesLosingTheirScene: number;
+}
+
 export function StaleBanner({
   scriptId, parserVersion, currentParserVersion, onReparsed,
 }: {
@@ -21,6 +30,29 @@ export function StaleBanner({
 }): React.ReactElement {
   const [state, setState] = useState<'idle' | 'running' | 'failed'>('idle');
   const [detail, setDetail] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ReparsePreview | null>(null);
+  const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'failed'>('idle');
+
+  /**
+   * SHOW THE DIFF BEFORE THE BUTTON.
+   *
+   * A re-parse deletes every scene row and replaces the breakdown. It was the
+   * only destructive action in the product with no preview, and it is the one
+   * that lost 196 scenes of paid model output while a correct `conflicts: 0`
+   * sat beside it. The preview shares `matchScenes` with the real thing and
+   * writes nothing.
+   */
+  const look = async (): Promise<void> => {
+    setPreviewState('loading');
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/reparse/preview`);
+      if (!response.ok) { setPreviewState('failed'); return; }
+      setPreview(await response.json() as ReparsePreview);
+      setPreviewState('idle');
+    } catch {
+      setPreviewState('failed');
+    }
+  };
 
   return (
     <div className="stale-banner" data-testid="stale-banner" role="status">
@@ -32,12 +64,79 @@ export function StaleBanner({
           boundaries may have improved since — re-parsing reads the file we already have and
           replaces the breakdown. Nothing needs uploading again.
         </p>
+        {previewState === 'failed' ? (
+          <p className="stale-banner__error" data-testid="preview-failed">
+            The preview could not be loaded. That is a failed request, not a statement that
+            nothing would change — do not read it as a green light.
+          </p>
+        ) : null}
+
+        {preview !== null ? (
+          <div className="stale-banner__preview" data-testid="reparse-preview">
+            <p>
+              <b data-testid="preview-scenes">
+                {preview.sceneCountNow} scenes → {preview.sceneCountAfter}
+              </b>
+              {' · '}parser {preview.parserVersionNow} → {preview.parserVersionAfter}
+            </p>
+            <ul>
+              <li>
+                {preview.matched.byFingerprint} matched exactly,{' '}
+                {preview.matched.bySlug} by heading,{' '}
+                {preview.matched.byPosition} by position only,{' '}
+                {preview.matched.unmatched} new
+              </li>
+              <li data-testid="preview-dropped">
+                <b>{preview.dropped}</b> existing scene{preview.dropped === 1 ? '' : 's'} would
+                have no counterpart
+              </li>
+              <li>
+                {preview.approvalsCarried} approval
+                {preview.approvalsCarried === 1 ? '' : 's'} carried forward
+              </li>
+              {/*
+                WHAT ELSE IS ATTACHED. The re-parse that lost 500 analyses
+                reported only operation conflicts — correctly, and it was read
+                as covering everything.
+              */}
+              <li data-testid="preview-attached">
+                also attached: {preview.attached.operations} edits,{' '}
+                {preview.attached.analyses} analyses, {preview.attached.tags} tags,{' '}
+                {preview.attached.looks} costume looks
+              </li>
+              {preview.analysesLosingTheirScene > 0 ? (
+                <li className="stale-banner__warn" data-testid="preview-orphaned">
+                  ⚠ <b>{preview.analysesLosingTheirScene}</b> paid{' '}
+                  analys{preview.analysesLosingTheirScene === 1 ? 'is' : 'es'} would lose the
+                  scene they describe. The rows survive — nothing deletes them — but they stop
+                  matching anything and become invisible.
+                </li>
+              ) : null}
+            </ul>
+            <p className="stale-banner__note">Nothing has been written. This is a preview.</p>
+          </div>
+        ) : null}
+
         {state === 'failed' && detail !== null ? (
           <p className="stale-banner__error" data-testid="stale-error">
             {detail} The existing breakdown is untouched.
           </p>
         ) : null}
       </div>
+      {/* THE PREVIEW COMES FIRST, and it is a separate press. Loading it
+          automatically would parse the file every time this banner renders,
+          which is real work on a page nobody asked to preview from. */}
+      {preview === null ? (
+        <button
+          type="button"
+          className="button button--ghost"
+          data-testid="reparse-preview-button"
+          disabled={previewState === 'loading' || state === 'running'}
+          onClick={() => { void look(); }}
+        >
+          {previewState === 'loading' ? 'Checking…' : 'What would change?'}
+        </button>
+      ) : null}
       <button
         type="button"
         className="button"

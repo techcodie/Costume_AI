@@ -132,7 +132,6 @@ function readText(raw: unknown): string | null {
 function rosterColumns(tx: OrgTx) {
   return tx`
     c.id, c.canonical_name, c.normalized, c.scene_count, c.speaking_scene_count,
-    c.first_scene_id,
     (select coalesce(json_agg(ca.alias order by ca.alias), '[]'::json)
      from character_aliases ca where ca.character_id = c.id) as aliases,
     (select count(*)::int from costumes co where co.character_id = c.id) as costume_count,
@@ -146,7 +145,6 @@ interface RosterRow {
   normalized: string;
   scene_count: number;
   speaking_scene_count: number;
-  first_scene_id: string | null;
   aliases: string[];
   costume_count: number;
   has_measurements: number;
@@ -159,7 +157,6 @@ function toRosterEntry(row: RosterRow) {
     normalized: row.normalized,
     sceneCount: row.scene_count,
     speakingSceneCount: row.speaking_scene_count,
-    firstSceneId: row.first_scene_id,
     aliases: row.aliases ?? [],
     costumeCount: row.costume_count,
     /**

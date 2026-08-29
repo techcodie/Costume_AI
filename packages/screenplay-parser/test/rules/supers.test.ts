@@ -38,8 +38,8 @@ describe('cues without speech', () => {
   it('demotes a cue followed by a scene heading — the superimposed date', () => {
     const lines = classify([
       at(ACTION, 'In a corner of the screen --'),
-      at(CUE, 'OCTOBER 25, 1986'),
-      at(ACTION, 'INT. TAXI'),
+      at(CUE, 'NOVEMBER 3, 1991'),
+      at(ACTION, 'INT. TRAM'),
     ]);
     expect(lines[1]?.type).toBe('super');
     expect(lines[1]?.reason).toContain('demoted:cue.nospeech.v1');
@@ -49,11 +49,11 @@ describe('cues without speech', () => {
     // The shape no word list can touch: a person's name, in caps, in the cue
     // column, that nobody is speaking as.
     const lines = classify([
-      at(ACTION, "Nicky glances at the driver's name plate"),
-      at(CUE, 'KAGANOVICH'),
-      at(CUE, 'ANATOLI', { blankBefore: 0 }),
-      at(CUE, 'NICKY'),
-      at(DIALOGUE, 'I used to drive a taxi.', { blankBefore: 0 }),
+      at(ACTION, "Vesna glances at the driver's name plate"),
+      at(CUE, 'MILOSAVLJEVIC'),
+      at(CUE, 'DRAGUTIN', { blankBefore: 0 }),
+      at(CUE, 'VESNA'),
+      at(DIALOGUE, 'I used to drive a tram.', { blankBefore: 0 }),
     ]);
     expect(lines.map((l) => l.type)).toEqual([
       'action', 'super', 'super', 'character', 'dialogue',

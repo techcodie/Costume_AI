@@ -81,6 +81,14 @@ const CLEANUP_MUTATIONS: Mutation[] = [
     expectation: 'pdfjs spacer items poison the cursor and insert spaces mid-word',
   },
   {
+    id: 'eighths:derived-page',
+    label: 'eighths: lines per page derived from paper and leading',
+    expectation:
+      'a document on paper other than US Letter, or set at other than 12pt leading, has '
+      + 'every scene measured against a page it was never printed on — always short, never '
+      + 'long, and the error drives the shooting schedule',
+  },
+  {
     id: 'pdf:modal-leading',
     label: 'pdf: modal leading per page',
     expectation: 'blankBefore drifts and blankBefore-dependent rules stop firing',

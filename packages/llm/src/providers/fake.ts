@@ -33,6 +33,9 @@ const EMPTY: WireExtraction = {
   mood_tag: 'none',
   mood_label: '',
   mood_confidence: 0,
+  // Empty, like every other field here. A fake that invented garments would
+  // let the derivation downstream look like it worked.
+  garments: [],
 };
 
 export function makeFakeProvider(options: FakeOptions = {}): LlmProvider {

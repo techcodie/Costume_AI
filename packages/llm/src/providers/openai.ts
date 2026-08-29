@@ -28,6 +28,8 @@ import { openAiStrictJsonSchema } from '../schema.js';
 import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
 import { recordUsage } from '../spend.js';
 import type { EvalSceneInput } from '../eval-types.js';
+import { defaultProviderName } from '../provider.js';
+import { fakeCompleteJson } from './fake-json.js';
 import {
   ProviderUnavailableError,
   type ExtractOptions,
@@ -363,4 +365,141 @@ export function costOf(
     (cached / 1e6) * cachedRate +
     (tokens.outputTokens / 1e6) * price.output
   );
+}
+
+/**
+ * ONE JSON CALL AGAINST AN ARBITRARY SCHEMA.
+ *
+ * Added for the per-costume look, whose unit is a SPAN rather than a scene and
+ * therefore cannot go through `extract()`. It shares this module's key
+ * handling, pacing, backoff, secret redaction and price table on purpose: a
+ * second transport in apps/api would be a second place for a 429 to be
+ * miscounted as a bad answer, which is exactly how 49 rate limits once
+ * rendered as "schema validity 0.125".
+ *
+ * Provider failures are returned, never thrown as quality signals. `costUsd`
+ * is null when the model has no price on file — UNKNOWN, never free.
+ */
+export async function completeJson(input: {
+  model: string;
+  system: string;
+  user: string;
+  schemaName: string;
+  schema: Record<string, unknown>;
+  maxOutputTokens: number;
+  /**
+   * How hard the model may think. Defaults to `minimal`, which is a COST
+   * decision and not a judgement about the task.
+   *
+   * Exposed so a caller whose task is judgement rather than extraction can ask
+   * for more, and so the difference can be MEASURED rather than assumed.
+   */
+  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high';
+  signal?: AbortSignal;
+}): Promise<{
+  json: unknown | null;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+  providerError?: string;
+}> {
+  /*
+   * ── THE FAKE, DISPATCHED BEFORE THE KEY IS READ ──
+   *
+   * `apiKey()` throws when unset, so this has to come first or the fake path
+   * would need a credential to avoid using one.
+   *
+   * The condition is `defaultProviderName() === 'fake'`, which is the SAME
+   * switch every other provider path already obeys, and it defaults to `fake`
+   * outside production for the money reason spelled out in `provider.ts`: a
+   * forgotten `LLM_PROVIDER` must never bill anybody.
+   *
+   * This is the function that had no fake at all. Everything through it — the
+   * look extraction, span splitting, change detection — was unreachable
+   * without a key, so `runLooks` had no automated coverage and a database
+   * CHECK was the only thing catching a bad write. A constraint catches the
+   * row; it does not catch the code.
+   */
+  if (defaultProviderName() === 'fake') {
+    return fakeCompleteJson({ schemaName: input.schemaName });
+  }
+  const key = apiKey();
+  const body: Record<string, unknown> = {
+    model: input.model,
+    max_completion_tokens: input.maxOutputTokens,
+    messages: [
+      { role: 'system', content: input.system },
+      { role: 'user', content: input.user },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: input.schemaName, strict: true, schema: input.schema },
+    },
+  };
+  if (isReasoningModel(input.model)) {
+    body['reasoning_effort'] = input.reasoningEffort ?? 'minimal';
+  }
+  else body['temperature'] = 0;
+
+  for (let throttled = 0; throttled <= 4; throttled += 1) {
+    await pace('openai');
+    let response: Response;
+    try {
+      response = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+        ...(input.signal ? { signal: input.signal } : {}),
+      });
+    } catch (error) {
+      return {
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        providerError: redactSecrets(
+          `network: ${error instanceof Error ? error.message : String(error)}`, [key],
+        ),
+      };
+    }
+    if (response.status === 429 || response.status >= 500) {
+      await sleep(backoffFor(throttled, response.headers.get('retry-after')));
+      continue;
+    }
+    const text = await response.text();
+    if (!response.ok) {
+      return {
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        providerError: redactSecrets(`${response.status}: ${text.slice(0, 400)}`, [key]),
+      };
+    }
+    let parsed: {
+      choices?: { message?: { content?: string } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number;
+                prompt_tokens_details?: { cached_tokens?: number } };
+    };
+    try {
+      parsed = JSON.parse(text) as typeof parsed;
+    } catch {
+      return {
+        json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+        providerError: 'response was not JSON',
+      };
+    }
+    const content = parsed.choices?.[0]?.message?.content ?? '';
+    const inputTokens = parsed.usage?.prompt_tokens ?? 0;
+    const outputTokens = parsed.usage?.completion_tokens ?? 0;
+    const cached = parsed.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+    const costUsd = isOpenAiModelLocal(input.model)
+      ? costOf(input.model, { inputTokens, outputTokens, cachedInputTokens: cached })
+      : null;
+    let json: unknown = null;
+    try { json = JSON.parse(content); } catch { /* schema failure, not provider */ }
+    return { json, inputTokens, outputTokens, costUsd };
+  }
+  return {
+    json: null, inputTokens: 0, outputTokens: 0, costUsd: null,
+    providerError: 'throttled: gave up after 5 attempts',
+  };
+}
+
+function isOpenAiModelLocal(model: string): model is OpenAiModel {
+  return (SUPPORTED_MODELS as readonly string[]).includes(model);
 }

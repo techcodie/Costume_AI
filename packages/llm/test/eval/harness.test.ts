@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { checkContent } from '../../src/content-validity.js';
+import { checkLook } from '../../src/content-validity.js';
+import { usableChanges } from '../../src/span-split.js';
+import { MAX_OUTFIT_ITEMS, aggregationKey, garmentKey, isContingent } from '../../src/look.js';
 import {
   MIN_REVIEWED_FOR_AGREEMENT, balancedAccuracy, formatAgreement, formatUsd, labelProvenance,
   assertScoredEqualsAttempted, formatRate, loadEvalSet, majorityClassExtractor, perClassMood,
@@ -529,7 +533,7 @@ describe('schema is the provider intersection', () => {
     const parsed = parseExtraction({
       present_characters: [], background_count: 0, setting_type: 'x',
       weather: '', continuity_notes: [], costume_brief: 'y',
-      mood_tag: 'none', mood_label: '', mood_confidence: 0,
+      mood_tag: 'none', mood_label: '', mood_confidence: 0, garments: [],
     });
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
@@ -1096,7 +1100,7 @@ describe('roster repeats wearing a disguise', () => {
       {
         present_characters: predicted, background_count: 0, setting_type: 'x',
         weather: null, continuity_notes: [], costume_brief: 'x',
-        mood_tag: null, mood_label: null, mood_confidence: 0,
+        mood_tag: null, mood_label: null, mood_confidence: 0, garments: [],
       },
       roster.map((cue) => ({ cue })),
       counts,
@@ -1141,5 +1145,407 @@ describe('roster repeats wearing a disguise', () => {
   it('leaves single-token names to the exact-match check', () => {
     expect(strip(['YARDLEY'], ['YARDLEY']).kept).toEqual([]);      // exact repeat
     expect(strip(['EDIE'], ['YARDLEY', 'ZOUCHE']).kept).toEqual(['EDIE']);  // real delta
+  });
+});
+
+/**
+ * THE MODEL NEVER PRODUCES MONEY.
+ *
+ * Written BEFORE the garments field existed. The rule it guards is the one the
+ * whole budget feature rests on: the model identifies garments and judges
+ * complexity, and CODE multiplies by the production's own rates. A figure the
+ * model invented cannot be checked by pointing at an arithmetic step, so it
+ * must never reach a panel — and the way we have twice found contamination is
+ * by paying for the run that revealed it.
+ */
+describe('currency never comes back from the model', () => {
+  const brief = (costume_brief: string) => checkContent({
+    setting_type: 'Indoor Kitchen', costume_brief, mood_tag: 'tense',
+    mood_label: 'Tense', mood_confidence: 0.8,
+  });
+
+  it.each([
+    ['a symbol', 'A wool coat, ₹1,200 to hire'],
+    ['a dollar figure', 'Rent the uniform, $45 per day'],
+    ['a trailing code', 'Boots, 900 INR'],
+    ['a leading code', 'Approx USD 30 for the gloves'],
+    ['rupees in words', 'The sari runs about 2000 rupees'],
+    ['lakhs', 'Full military dress, 1.5 lakh to make'],
+    ['a price word with a figure', 'Estimated cost 400 for the alterations'],
+  ])('rejects %s', (_name, text) => {
+    const result = brief(text);
+    expect(result.ok, `"${text}" was accepted`).toBe(false);
+    expect(result.violations.map((v) => v.code)).toContain('currency_leak');
+  });
+
+  /*
+   * A guard nobody trusts is a guard nobody keeps. Bare numbers are ordinary
+   * in a costume note and flagging them would make this so noisy it would be
+   * switched off — which is the failure that matters more than a missed price.
+   */
+  it.each([
+    ['a count', 'Three brass buttons, one missing'],
+    ['a decade', 'A 1940s cut, heavily worn'],
+    ['a size', 'Size 12 boots, scuffed'],
+    ['a duration', 'Changes twice across 2 days of story time'],
+    ['cost used figuratively', 'The coat costs her the argument'],
+  ])('accepts %s', (_name, text) => {
+    expect(brief(text).violations.map((v) => v.code)).not.toContain('currency_leak');
+  });
+
+  it('flags money in any field, not just the brief', () => {
+    const result = checkContent({
+      setting_type: 'Indoor Kitchen',
+      costume_brief: 'A wool coat.',
+      continuity_notes: ['Same coat as before', 'Replacement costs $80'],
+      mood_tag: 'tense', mood_label: 'Tense', mood_confidence: 0.8,
+    });
+    expect(result.violations.find((v) => v.code === 'currency_leak')?.field)
+      .toBe('continuity_notes[1]');
+  });
+});
+
+/**
+ * ONE OUTFIT IS ONE OUTFIT.
+ *
+ * Deterministic, and it would have caught the 18-garment span before a human
+ * read the output. The failure it guards is not a wrong answer — it is many
+ * partial answers unioned into something that is not an outfit at all.
+ */
+describe('an outfit has a plausible number of items', () => {
+  const look = (items: string[], notes = '') =>
+    checkLook({ items: items.map((item) => ({ item })), notes }, { maxItems: MAX_OUTFIT_ITEMS });
+
+  it('accepts an ordinary outfit', () => {
+    expect(look(['wool overcoat', 'grey trousers', 'brogues']).ok).toBe(true);
+  });
+
+  it('accepts a heavily specified uniform at the limit', () => {
+    const uniform = [
+      'tunic', 'breeches', 'riding boots', 'leather belt', 'peaked cap',
+      'gloves', 'insignia', 'greatcoat', 'sidearm holster', 'scarf',
+    ];
+    expect(uniform).toHaveLength(MAX_OUTFIT_ITEMS);
+    expect(look(uniform).violations.map((v) => v.code)).not.toContain('outfit_too_many_items');
+  });
+
+  // The real 29-scene span, which arrived as 18 items.
+  it('rejects a wardrobe presented as one outfit', () => {
+    const result = look([
+      'boxer shorts', 'shirt', 'casual shirt', 'collared shirt with blazer',
+      'smart casual shirt', 'jacket and shirt', 'casual streetwear jacket',
+      'casual shirt or sweater', 'suit or smart casual jacket', 'trousers',
+      'jacket or coat', 'coat or jacket', 'jacket', 'dark suit', 'jacket or sweater',
+      'jacket and trousers', 'sport coat', 'undershirt',
+    ]);
+    expect(result.ok).toBe(false);
+    expect(result.violations.map((v) => v.code)).toContain('outfit_too_many_items');
+  });
+
+  /*
+   * The duplicates are the mechanism, and they are NOT exact repeats — which is
+   * why matching whole strings would have missed every one of them.
+   */
+  it('catches one garment named several ways, within the limit', () => {
+    const result = look(['shirt', 'casual shirt', 'smart casual shirt', 'trousers']);
+    expect(result.violations.map((v) => v.code)).toContain('outfit_duplicate_item');
+    expect(result.violations.find((v) => v.code === 'outfit_duplicate_item')?.detail)
+      .toContain('casual shirt');
+  });
+
+  /*
+   * The false positive this rule produced on its first real run: it refused a
+   * paid-for answer because two items ended in the same parenthetical word.
+   */
+  it('is not fooled by parenthetical qualifiers', () => {
+    const result = look(['dress shirt (light color)', 'pocket square (subtle color)']);
+    expect(result.violations.map((v) => v.code)).not.toContain('outfit_duplicate_item');
+  });
+
+  it('does not confuse two genuinely different garments', () => {
+    const result = look(['wool coat', 'leather gloves', 'felt hat', 'ankle boots']);
+    expect(result.violations.map((v) => v.code)).not.toContain('outfit_duplicate_item');
+  });
+
+  it('rejects money in a look, same as everywhere else', () => {
+    const result = look(['wool coat'], 'Hire from a costumier, about ₹4,000');
+    expect(result.violations.map((v) => v.code)).toContain('currency_leak');
+  });
+});
+
+/**
+ * ONE GARMENT PER ENTRY.
+ *
+ * A joined entry is the defect, not the validator noticing it: layered pieces
+ * are made and costed separately, so one line carrying two of them costs one
+ * where it should cost two — and it defeats the duplicate check, because the
+ * joined string is not a repeat of either half.
+ */
+describe('an entry is one garment', () => {
+  const look = (items: string[]) =>
+    checkLook({ items: items.map((item) => ({ item })), notes: '' }, { maxItems: MAX_OUTFIT_ITEMS });
+
+  it.each([
+    'casual unbuttoned shirt over t-shirt',
+    'waistcoat under jacket',
+    'jacket and trousers',
+    'blouse with cardigan',
+  ])('rejects "%s"', (entry) => {
+    expect(look([entry]).violations.map((v) => v.code)).toContain('outfit_joined_items');
+  });
+
+  /*
+   * A garment and its own DETAIL is not two garments, and this is where a
+   * naive "contains with/over" rule would refuse good answers — the expensive
+   * kind of false positive, because it throws away a paid-for run.
+   */
+  it.each([
+    'shirt with a torn collar',
+    'wool coat with brass buttons',
+    'boots with worn heels',
+    'dress with a hand-stitched hem',
+  ])('accepts "%s"', (entry) => {
+    expect(look([entry]).violations.map((v) => v.code)).not.toContain('outfit_joined_items');
+  });
+
+  it('a joined entry hides a duplicate, which is why it is checked first', () => {
+    const result = look(['t-shirt (solid color)', 'casual unbuttoned shirt over t-shirt']);
+    expect(result.violations.map((v) => v.code)).toContain('outfit_joined_items');
+  });
+});
+
+/**
+ * TWO KEYS, BECAUSE THE TWO QUESTIONS HAVE OPPOSITE ERROR TOLERANCES.
+ *
+ * The validator asks "did ONE answer name a garment twice?" — a false positive
+ * refuses work already paid for, so it must be reluctant to merge. The
+ * aggregator asks "did TWO draws name the same garment?" — a false negative
+ * invents disagreement and drops a real garment out of the committed total, so
+ * it must be willing.
+ *
+ * They shared one function, the strict rule won, and 65% of distinct garments on
+ * the real script read as named-once-in-five because the model writes phrases
+ * whose last word is not the garment.
+ */
+describe('the aggregation key merges what the duplicate key must not', () => {
+  /*
+   * THE EXACT STRINGS FROM THE MEASUREMENT. Each pair came back from the same
+   * costume on different draws and was counted as two garments.
+   */
+  it.each([
+    ['Trousers in a neutral tone (slacks)', 'trousers'],
+    ['Jacket or blazer in a dark, classic cut', 'suit jacket'],
+    ['Watch or minimal jewelry', 'Watch (discreet)'],
+    ['necktie', 'tie'],
+    ['Dress slacks', 'dark trousers'],
+    ['Footwear (casual shoes)', 'black shoes'],
+  ])('counts "%s" and "%s" as one garment', (a, b) => {
+    expect(aggregationKey(a)).toBe(aggregationKey(b));
+  });
+
+  /*
+   * THE DIRECTION THAT COSTS MONEY. A hyponym is not a synonym: a production
+   * buys a blazer and a jacket separately, so folding them would merge two real
+   * garments and understate the wardrobe. Better to leave a little agreement on
+   * the table than to lose a garment.
+   */
+  it.each([
+    ['sweatshirt', 'dress shirt'],
+    ['undershirt', 'dress shirt'],
+    ['leather boots', 'dress shoes'],
+    ['flat cap', 'wool hat'],
+    ['wool coat', 'wool trousers'],
+  ])('keeps "%s" and "%s" apart', (a, b) => {
+    expect(aggregationKey(a)).not.toBe(aggregationKey(b));
+  });
+
+  /*
+   * THE FIRST ALTERNATIVE IS THE HEAD. "jacket or blazer" is one garment named
+   * loosely; keying on whichever term the model put second is arbitrary, and it
+   * is why the same outfit came back as `blazer` on one draw and `coat` on the
+   * next.
+   */
+  it('keys an alternative on its first term, not its last', () => {
+    expect(aggregationKey('jacket or blazer')).toBe(aggregationKey('jacket'));
+    expect(aggregationKey('coat or jacket')).toBe(aggregationKey('coat'));
+  });
+
+  /*
+   * AND THE HEAD OF A PHRASE IS ITS LAST NOUN, not its first. `suit jacket` is
+   * a jacket; keying on `suit` returns the modifier and splits it from every
+   * other jacket — the original bug arriving from the other side.
+   */
+  it.each([
+    ['suit jacket', 'jacket'],
+    ['dress slacks', 'trousers'],
+    ['wool overcoat', 'overcoat'],
+    ['leather belt', 'belt'],
+  ])('keys "%s" on its head noun, %s', (item, expected) => {
+    expect(aggregationKey(item)).toBe(expected);
+  });
+
+  it('falls back to the strict key for a garment it does not know', () => {
+    expect(aggregationKey('ceremonial gorget')).toBe(garmentKey('ceremonial gorget'));
+  });
+
+  /*
+   * AND THE VALIDATOR'S KEY IS UNCHANGED. Loosening it to fix an aggregation
+   * problem is the merge the split exists to prevent — it would start refusing
+   * good answers, one screen away from where anybody was looking.
+   */
+  it('leaves the duplicate key strict, so a paid-for answer is not refused', () => {
+    expect(garmentKey('pocket square (subtle color)'))
+      .not.toBe(garmentKey('dress shirt (light color)'));
+    expect(garmentKey('Trousers in a neutral tone')).toBe('tone');
+  });
+});
+
+/**
+ * A CONDITIONAL GARMENT IS NOT A GARMENT.
+ *
+ * `jacket or outer layer (if worn for scenes outside)` is not something a
+ * production buys, and costing it identically to a garment the script names is
+ * the same error as costing an undescribed costume at zero — pointed the other
+ * way. One turns an unknown into a free thing; this turns an unknown into a
+ * committed one.
+ *
+ * The line that matters is EXISTENCE versus IDENTITY. "if worn" is a doubt
+ * about whether the thing gets bought. "watch or bracelet" is a doubt about
+ * which thing gets bought, and one of them does — so it is costed once, in
+ * full, like any other garment.
+ */
+describe('a conditional garment is separated from a committed one', () => {
+  it.each([
+    'jacket or outer layer (if worn for scenes outside)',
+    'hat (if specified in any scene; otherwise omit)',
+    'watch or wrist accessories (if worn)',
+    'pocket square (optional small accessory)',
+    'layered undershirt (if appears)',
+    'scarf (as needed)',
+  ])('treats "%s" as contingent', (item) => {
+    expect(isContingent(item)).toBe(true);
+  });
+
+  /*
+   * THE FALSE POSITIVES THAT WOULD COST MOST.
+   *
+   * On the real script 49 of 215 entries hedge in some way but only 11 make
+   * existence conditional. A rule that moved all 49 out of the committed total
+   * would understate the budget by more than this one corrects, and would say
+   * something false about 38 garments that are simply underspecified.
+   */
+  it.each([
+    'watch or bracelet as accessory',
+    'sleepwear / pajama shorts or pants',
+    'dress shirt (light color)',
+    'dark blazer or suit jacket',
+    'wool overcoat',
+    'boots with worn heels',
+    'shirt with a torn collar',
+  ])('treats "%s" as committed', (item) => {
+    expect(isContingent(item)).toBe(false);
+  });
+});
+
+/**
+ * A SPLIT ANSWER IS A JUDGEMENT ABOUT A CANDIDATE WE SUPPLIED.
+ *
+ * An answer outside the range it was given is not a judgement about that range,
+ * so it is dropped and counted. Honouring one silently would let the model
+ * invent a span after all — the exact shape this closed question exists to
+ * prevent.
+ */
+describe('span split answers are validated against the span', () => {
+  it('keeps changes inside the range, in order', () => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 7, reason: 'wakes' }, { atScene: 3, reason: 'changes' }] },
+      10,
+    );
+    expect(kept.map((c) => c.atScene)).toEqual([3, 7]);
+    expect(dropped).toBe(0);
+  });
+
+  it('drops a boundary past the end of the span', () => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 99, reason: 'invented' }] }, 10,
+    );
+    expect(kept).toEqual([]);
+    expect(dropped).toBe(1);
+  });
+
+  // Position 1 is where the span starts. A "change" there is not a change.
+  it('drops a boundary at position 1', () => {
+    const { dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 1, reason: 'start' }] }, 10,
+    );
+    expect(dropped).toBe(1);
+  });
+
+  it('drops duplicates', () => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 4, reason: 'a' }, { atScene: 4, reason: 'b' }] }, 10,
+    );
+    expect(kept).toHaveLength(1);
+    expect(dropped).toBe(1);
+  });
+
+  /*
+   * THE EVIDENCE OUTRANKS THE SUMMARY FLAG. `oneOutfit` is a conclusion;
+   * `changes` is what was observed, with the words that prompted it. Dropping
+   * the observation because a flag disagreed is how the sleepwear transition
+   * sat unread in a notes column through two runs.
+   */
+  it('keeps a reported change even when the summary flag says one outfit', () => {
+    const { kept, dropped, disagreed } = usableChanges(
+      { oneOutfit: true, changes: [{ atScene: 4, reason: 'she changes into a uniform' }] }, 10,
+    );
+    expect(kept.map((c) => c.atScene)).toEqual([4]);
+    expect(dropped).toBe(0);
+    expect(disagreed, 'the disagreement must be reported, not smoothed over').toBe(true);
+  });
+
+  it('reports no disagreement when the flag and the list agree', () => {
+    expect(usableChanges({ oneOutfit: true, changes: [] }, 10).disagreed).toBe(false);
+    expect(usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 3, reason: 'x' }] }, 10,
+    ).disagreed).toBe(false);
+  });
+});
+
+/**
+ * A "CHANGE" WHOSE REASON SAYS NOTHING CHANGED IS NOT A CHANGE.
+ *
+ * Widening the detector's window flipped it from under-detecting to
+ * enumerating: 13 reported changes across 14 appearances, every reason reading
+ * "no clothing change described; dialogue continues". Deterministic to catch,
+ * and only catchable because the prompt asks for the words that told it.
+ */
+describe('reasons that deny themselves', () => {
+  it.each([
+    'No clothing change described; dialogue continues.',
+    'no explicit wardrobe change mentioned',
+    'Scene 8 continues; no clothing change described.',
+    'same outfit implied',
+    'not explicitly described',
+    // The plural escaped the first version of this regex on a live run.
+    'No clothing changes described; just dialogue in restaurant.',
+    'no dressing change indicated for Toyota',
+    'Elliot’s clothing not noted changing',
+  ])('drops "%s"', (reason) => {
+    const { kept, dropped } = usableChanges(
+      { oneOutfit: false, changes: [{ atScene: 4, reason }] }, 10,
+    );
+    expect(kept).toEqual([]);
+    expect(dropped).toBe(1);
+  });
+
+  it.each([
+    'Laurel is shown with her blouse off and her skirt unzipped',
+    'she changes into a uniform before the ceremony',
+    'wakes the next morning and dresses',
+    'his coat is soaked through and he leaves it behind',
+  ])('keeps "%s"', (reason) => {
+    const { kept } = usableChanges({ oneOutfit: false, changes: [{ atScene: 4, reason }] }, 10);
+    expect(kept).toHaveLength(1);
   });
 });

@@ -89,8 +89,12 @@ async function seed(): Promise<void> {
             ${owner.array([name.toUpperCase()])}, ${`body ${i}`}, 'slug.intext.v1', 8, 'measured'
           ) returning id`;
         await owner`
-          insert into scene_analyses (org_id, scene_id, provider, model, prompt_version, input_hash, mood_tag, cost_usd)
-          values (${orgId}, ${scene?.id ?? ''}, 'fake', 'fake-1', 'v3', ${`h-${orgId}-${i}`}, 'tense', ${i === 0 ? null : 0.01})`;
+          insert into scene_analyses (
+            org_id, script_id, breakdown_key,
+            provider, model, prompt_version, input_hash, mood_tag, cost_usd)
+          values (${orgId}, ${script?.id ?? ''},
+                  ${`p:${i.toString(16).padStart(32, '0')}`},
+                  'fake', 'fake-1', 'v3', ${`h-${orgId}-${i}`}, 'tense', ${i === 0 ? null : 0.01})`;
       }
       const [user] = await owner<{ id: string }[]>`
         insert into users (email) values (${`person@${name.replace(/\W/g, '').toLowerCase()}.test`})
@@ -157,9 +161,17 @@ describe('the enforcement flags themselves', () => {
     // USING alone isolates reads and lets one org INSERT a row stamped with
     // another org's id, or UPDATE its own row to hand it away.
     //
-    // `users` is exempt because it has no write policy AT ALL — see
-    // migrations/0004_users_read_only.sql. That exemption is asserted below
-    // rather than assumed, so a future FOR ALL policy on users fails here.
+    // TWO TABLES ARE READ-ONLY, and both exemptions are ASSERTED rather than
+    // skipped, so a future FOR ALL policy on either fails here:
+    //
+    //   users               no write policy at all — 0004_users_read_only.sql
+    //   element_categories  a shared vocabulary with no org_id. Scoping it
+    //                       would mean thirteen identical rows per production,
+    //                       and a new category arrives by migration, which is
+    //                       the right friction for changing everyone's terms.
+    //
+    // Neither is on an allow-list. An allow-list gets appended to by whoever is
+    // unblocking themselves; an assertion has to be argued with.
     const rows = await app.db.execute<{
       tablename: string; cmd: string; withcheck: string | null;
     }>(sql`select tablename, cmd, with_check as withcheck
@@ -171,8 +183,8 @@ describe('the enforcement flags themselves', () => {
     // the app role; a table with two is a set nobody can audit at a glance.
     expect(rows.map((r) => r.tablename).sort()).toEqual(tables.map((t) => t.relname).sort());
     for (const row of rows) {
-      if (row.tablename === 'users') {
-        expect(row.cmd, 'users has a policy that is not SELECT-only').toBe('SELECT');
+      if (row.tablename === 'users' || row.tablename === 'element_categories') {
+        expect(row.cmd, `${row.tablename} has a policy that is not SELECT-only`).toBe('SELECT');
         continue;
       }
       expect(row.cmd, `${row.tablename} policy is not FOR ALL`).toBe('ALL');

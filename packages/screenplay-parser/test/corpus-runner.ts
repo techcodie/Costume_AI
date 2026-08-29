@@ -1363,9 +1363,39 @@ export async function main(argv: string[]): Promise<number> {
   for (const r of hardFailures) {
     reasons.push(`${r.name} violated ${r.hardFailures.length} hard assertion(s)`);
   }
+  /*
+   * PER-SCENE MISMATCHES NOW GATE. They were computed, printed as a FAIL row,
+   * and left out of this list — so the exit code said 0 while a row said FAIL.
+   * `passed` already meant "no hard failures and no mismatches"; nothing read
+   * it.
+   */
+  for (const r of reports) {
+    if (r.mismatches.length === 0) continue;
+    const first = r.mismatches[0];
+    reasons.push(
+      `${r.name} has ${r.mismatches.length} scene mismatch(es), first: `
+      + `${first?.kind} ${first?.key}: ${first?.detail}`,
+    );
+  }
 
   if (reasons.length === 0) {
-    process.stdout.write('CORPUS GREEN\n');
+    /*
+     * THE HEADLINE IS SCOPED TO WHAT IT COVERS.
+     *
+     * "CORPUS GREEN" was printed one line under a row reading FAIL, and it was
+     * true — of boundary F1 and hard assertions, which is what it was
+     * measuring. It was read as a statement about the corpus, because nothing
+     * on the page said otherwise, and it appeared in reports for weeks meaning
+     * less than it looked like.
+     *
+     * Naming the scope costs one line and removes the gap between what the
+     * word means and what a reader takes from it. It now covers mismatches
+     * too, and it says so — so the day something else is added and not
+     * asserted, this line is wrong in a way somebody notices.
+     */
+    process.stdout.write(
+      'CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields\n',
+    );
     return 0;
   }
   process.stdout.write(`CORPUS RED\n${reasons.map((r) => `  - ${r}`).join('\n')}\n`);

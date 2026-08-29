@@ -34,6 +34,26 @@ export interface ExtractedDocument {
 
   pageCount: number;
 
+  /**
+   * The page's height in points, where the format states it.
+   *
+   * A PROPERTY OF THE PAPER, and the reason it is here: eighths normalise
+   * against how many lines fit on a page, and that was a constant — 55, the US
+   * Letter / Courier 12 convention. A document on any other paper or at any
+   * other type size was measured against the wrong page, and the error is
+   * systematic rather than noisy.
+   *
+   * It went unnoticed because the corpus is almost entirely 792pt at 12pt
+   * leading, where the convention is exactly right. The first real script was
+   * 843pt at 17.2pt leading — 42 lines to a page, not 55 — and reported its
+   * length as 89 5/8 pages against 124 physical.
+   *
+   * Undefined for formats with no paper: fdx and fountain state their own
+   * pagination or none at all, and inventing a page size for them would be a
+   * measurement with nothing behind it.
+   */
+  pageHeight?: number;
+
   /** Physical page index -> the page number as PRINTED, where one was found. */
   printedPageNumbers?: Map<number, string>;
 

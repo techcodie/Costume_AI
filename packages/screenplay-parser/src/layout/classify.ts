@@ -193,7 +193,7 @@ export function classifyLines(
  * // chyron, a subtitle, a shop sign or a name plate read in shot.
  *
  * WHY THIS IS STRUCTURAL AND NOT A WORD LIST. The instinct on finding
- * `OCTOBER 25, 1986` in a cast list is to reject things that look like dates.
+ * `NOVEMBER 3, 1991` in a cast list is to reject things that look like dates.
  * That fixes one document. The same script sets a taxi driver's name plate,
  * a jeweller's shopfront and a production-company card in the same column, and
  * a name plate reads EXACTLY like a character cue — it is a person's name in
@@ -205,7 +205,7 @@ export function classifyLines(
  * rules, and only 'action' and 'unknown' lines are ever offered. A line at the
  * character margin never reaches it.
  *
- * A PARENTHETICAL COUNTS AS SPEECH for this purpose. `NICKY` followed by
+ * A PARENTHETICAL COUNTS AS SPEECH for this purpose. `VESNA` followed by
  * `(silent, staring)` and nothing else is a real cue — a wryly belongs to a
  * character and to nothing else, and that character is in the scene and needs
  * a costume. A super never carries one.

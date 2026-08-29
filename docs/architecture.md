@@ -20,6 +20,24 @@
 
 ---
 
+> **A STANDING BIAS TO CHECK FOR: we are better at recording than at showing.**
+>
+> Found by audit rather than by anyone noticing — `docs/reachability.md`, August
+> 2026. Of the eight capabilities a user could not reach, **five were read-backs
+> of things the system already records**: what has been spent, shoot time per
+> scene, character aliases, the diff a re-parse would make. The data was there,
+> correct, and unreachable.
+>
+> This is the predictable outcome of building data-first, and it is not a
+> failure of any one feature — the shoot-time work of the same week returned a
+> per-scene array the client type did not carry, so the feature was named
+> per-scene and shipped as totals.
+>
+> **The check: a feature is not done when the API returns it.** When a capability
+> lands, name the screen a user reaches it from, and if there isn't one, say so
+> in the same breath.
+
+
 ## 0. The one thing to get right first
 
 Everything in this product is downstream of the scene list. If the parser drops a scene, every costume brief, every budget line, and every continuity check inherits that error, and the user loses trust permanently — a costume director who finds one missing scene will go back to printing the PDF.
@@ -375,12 +393,106 @@ At 3,000 active users × 2 scripts/month = 6,000 scripts → **~$900/month** in 
 
 **Use the Batch API (50% discount) for re-analysis of an entire script**, which is a background operation nobody is watching. Keep interactive single-scene re-analysis on the streaming API.
 
+### 4.4b Element tagging, and the only shape the accelerator may take
+
+**BUILT: the mechanism, on one category.** A tag is an operation in the
+append-only log naming a scene, a category and the text span that triggered it.
+It replays across a re-parse by fingerprint, undoes like a merge, and carries
+who made it. The category vocabulary is a TABLE — thirteen rows, one enabled —
+so a fourteenth category is a row rather than a migration.
+
+**NOT BUILT, and specified here so it is built in this shape or not at all:**
+the model proposes candidate tags and a person confirms or rejects.
+
+```
+   parser and model PROPOSE          a person DISPOSES
+   ─────────────────────────         ─────────────────
+   candidate spans, ranked           confirm  -> a `tag` operation is appended
+   with the evidence that            reject   -> nothing is written
+   raised them                       ignore   -> nothing is written
+```
+
+**Why this shape and no other.** It is the only one that has worked on this
+project, every time it has been tried: the parser proposes costume spans and a
+director splits or joins them; the validator proposes a refusal and a person
+reads the reason; the alias check proposes a pair and a person decides. The
+inverse — the model deciding and the person auditing afterwards — is the shape
+that failed four times on non-speaking presence, and it failed because the
+decision is judgement rather than fact.
+
+**THE RULE THAT MAKES IT SAFE, and it is not negotiable:**
+
+> A proposal that has never been confirmed must never reach a count.
+
+Not the songs figure, not the summary, not a schedule, not an export. A
+candidate is a suggestion sitting beside a button; it becomes an element when a
+`tag` operation exists, and only then. This is the same rule as a costume with
+no look, a model with no price on file, and a rate card nobody entered —
+**nothing enters a number without a human behind it** — and it is the rule that
+lets the count be described as "tagged by you" without that being a lie.
+
+Two consequences worth stating because they are easy to get wrong later:
+
+- **Storing a proposal is fine; counting it is not.** Proposals may be persisted
+  so the offer survives a reload. They live outside the operation log precisely
+  so no replay can mistake one for an edit.
+- **`propagated` is recorded on the tag.** "A person tagged 7 scenes" and "a
+  person tagged 1 and accepted 6" are different facts about how much judgement
+  was applied, and only the second is auditable later if the flag is kept.
+
 ### 4.5 Guardrails that matter at scale
 
 - **Global token bucket in Redis** mirroring your Anthropic org rate limits (ITPM/OTPM). Workers acquire before calling. Waiting on your own limiter is dramatically better than eating 429s and burning retry budget.
 - **Per-org concurrency semaphore.** One production house uploading a 12-episode series must not starve everyone else. Cap concurrent *scripts* per org (start at 3); queue the rest.
 - **Cost ceiling per script.** Hard-stop at, say, 3× expected token spend, mark the script `budget_exceeded`, alert. This is your defence against a pathological input (a 900-page "script" that's actually a novel) quietly costing $400.
 - **Idempotency by content.** Analysis job key = `hash(sceneText + promptVersion + model)`. Re-analyze on unchanged input with an unchanged prompt is a cache hit, not a bill.
+
+> **BUILD STATUS — FIXED 2026-08-19.** Recorded here rather than deleted: the
+> defect was found by reading the call graph, not by a failure, and the shape is
+> worth keeping in front of whoever adds the next guard.
+>
+> **What it was.** `assertUnderCeiling()` had exactly one caller and it was the
+> eval CLI. `analyse.ts` passed no `onBatchComplete`, so nothing checked spend
+> between batches; `MAX_COST_PER_SCRIPT_USD` was read *after* the run and only
+> assigned `job.error`, which is a receipt rather than a guard; `runLooks`
+> drew five times per costume — 175 calls on a feature — with no ceiling at all.
+> A UI button, pressed more often than a command is typed, could spend without
+> anything objecting.
+>
+> **What it is now.**
+>
+> - `analyse.ts` reads what the script has already cost **before** the run, and
+>   a script already over its allowance is refused without spending anything.
+>   During the run `onBatchComplete` checks between scenes.
+> - `runLooks` checks between DRAWS, not between costumes, so a run is crossed
+>   by at most one call.
+> - Both routes answer **409 with `spentUsd` and `ceilingUsd`**. "It stopped"
+>   without "it had spent $x" sends somebody to the logs for a figure the
+>   response already had.
+> - The looks ceiling **scales with the work**: `costumes x draws x $0.00013 x 3`,
+>   where $0.00013 is measured — three five-draw runs over the 112-scene script
+>   cost $0.0225 for 175 calls. A flat figure would either block a legitimately
+>   larger script or sit so far above a normal run that it stops being a guard,
+>   which `DEFAULT_MAX_COST_USD` was briefly doing at $0.25.
+>
+> **ONE DELIBERATE DEPARTURE FROM THE FIX SKETCHED ABOVE.** That sketch said
+> `resetUsage()` before a run. It must not: the accumulator is process-wide, and
+> resetting it would wipe the accounting of any run already in flight — on a
+> server that is a guard which disables another guard. The runs snapshot
+> `currentUsage().usd` and check the DELTA instead. Concurrency then inflates a
+> run's delta, which aborts EARLY rather than late; that is the safe direction
+> for a spend guard and it is written where the check is.
+>
+> **And it is tested, which is the part that was missing before.** A ceiling
+> nobody has watched stop anything is untested — that is exactly how this one
+> survived. `apps/api/test/budget.test.ts` drives the accumulator and asserts
+> both guards fire with the right figures, and `apps/api/test/scripts.test.ts`
+> proves the whole chain over HTTP: a script already past its allowance gets a
+> 409 carrying the spend, before any provider is called.
+>
+> Deliberately recorded here rather than in `parser-design.md`: that file is
+> about what the parser build learned and says so at the top, and this is a
+> providers-and-deployment concern, which is this document's half of the split.
 
 ---
 

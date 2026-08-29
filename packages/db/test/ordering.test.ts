@@ -103,12 +103,12 @@ describe('60 inserts between the same pair', () => {
           insert into scenes (
             org_id, project_id, script_id, scene_index, order_key, fingerprint,
             slug_fingerprint, slug_occurrence, slug, location_parts, body,
-            boundary_rule_id, origin
+            boundary_rule_id
           )
           select ${ORG}::uuid, project_id, script_id, ${1000 + i}, ${allocation.key}::numeric,
                  ${`ins-${i}`}, 'sfp-ins', ${i}, ${`INT. INSERTED ${i} - DAY`},
                  array[${`INSERTED ${i}`}]::text[], ${`inserted body ${i}`},
-                 'slug.intext.v1', 'manual'
+                 'slug.intext.v1'
           from scenes where id = ${after}::uuid
           returning id`);
         inserted.push(rows[0]?.id as string);
@@ -154,7 +154,9 @@ describe('60 inserts between the same pair', () => {
     const rows = await withOrg(app.db, ORG, async (tx) =>
       tx.execute<{ slug: string }>(sql`
         select slug from scenes
-        where script_id = ${scriptId}::uuid and origin = 'parsed'
+        -- The origin column was dropped in migration 0010; inserted rows are
+        -- identified by their slug, which is what this test controls anyway.
+        where script_id = ${scriptId}::uuid and slug not like 'INT. INSERTED%'
         order by order_key`));
     expect(rows.map((r) => r.slug)).toEqual(
       Array.from({ length: 20 }, (_, i) => `INT. ROOM ${i} - DAY`),

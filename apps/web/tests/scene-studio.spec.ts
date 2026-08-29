@@ -15,12 +15,38 @@ import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
 import {
-  expectation, fixturePath, seedOrg, seedWarnedScript, useSession, type Seeded,
-  OWNER_URL,
+  expectBreakdown, expectation, fixturePath, seedOrg, seedWarnedScript, useSession,
+  type Seeded, OWNER_URL,
 } from './fixtures';
 
-/** The real flow: pick a file, and everything else follows from the app. */
+/**
+ * The real flow: pick a file, and everything else follows from the app.
+ *
+ * WAITS FOR HYDRATION FIRST, AND THAT IS THE WHOLE POINT OF THE HELPER.
+ *
+ * The file input is server-rendered, so Playwright can select it and set a file
+ * on it the instant `goto` resolves. Setting a file dispatches a `change`
+ * event — and before React hydrates there is no `onChange` attached, so the
+ * event fires into nothing. The page sits in EMPTY forever and `scene-count`
+ * NEVER APPEARS. Not late: never.
+ *
+ * That signature is what made it hard. "Never appears" reads like a slow parse,
+ * which invites a longer timeout, which cannot possibly help. It cost THREE
+ * sightings — one local, two in one CI run — and three re-runs that each
+ * concluded "did not reproduce".
+ *
+ * A FOURTH sighting, in @costume/api under concurrent turbo, was tracked with
+ * these and is NOT explained by this fix: that suite has no browser and no
+ * hydration. It remains open. See docs/parser-design.md §3 — a fix that
+ * absorbs an unrelated symptom is how a bug goes quiet instead of getting
+ * fixed.
+ *
+ * Every upload in this file goes through here. A raw `setInputFiles` is a
+ * race, and a test asserting it is guarded elsewhere in the file is a test
+ * that can go stale.
+ */
 async function upload(page: Page, fixture: string): Promise<void> {
+  await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
 }
 
@@ -41,7 +67,7 @@ test.describe('a PDF becomes a breakdown', () => {
 
     await upload(page, 'pdf-standard.pdf');
 
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
     await expect(page.getByTestId('scene-count'))
       .toHaveText(`${expected.scenes.length} scenes`);
 
@@ -56,7 +82,7 @@ test.describe('a PDF becomes a breakdown', () => {
     // costed, so the source travels with the number or the number is wrong.
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const eighths = page.getByTestId('scene-eighths').first();
     await expect(eighths).toBeVisible();
@@ -80,7 +106,7 @@ test.describe('a PDF becomes a breakdown', () => {
   test('page range renders, preferring the printed number', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const pages = page.getByTestId('scene-pages').first();
     await expect(pages).toBeVisible();
@@ -89,21 +115,70 @@ test.describe('a PDF becomes a breakdown', () => {
     await expect(pages).toHaveText(/^[0-9A-Za-z]+(–[0-9A-Za-z]+)?$/);
   });
 
-  test('the mood slot is present and EMPTY — nothing has analysed anything', async ({ page }) => {
+  /**
+   * THE CARD CARRIES NO MODEL OUTPUT AT ALL, and that is the assertion.
+   *
+   * This used to check that the mood slot was present and empty. The flow
+   * changed underneath it: parse -> the user reviews and edits the scene list
+   * -> THEN the model runs. At this point in the flow the LLM has not run and
+   * cannot have run, so a mood slot could only ever say "not analysed" — a
+   * permanently empty field teaches a reader to ignore it, and a field that
+   * looks like it is waiting for data implies data is coming.
+   *
+   * Asserting its ABSENCE is what stops it drifting back in from the mock,
+   * which shows mood on these cards because it depicts a later state of the
+   * same screen.
+   */
+  test('cards carry PARSER data only — no mood, no setting', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
-    const mood = page.getByTestId('scene-mood').first();
-    await expect(mood).toBeVisible();
-    await expect(mood).toHaveAttribute('data-mood', 'none');
-    await expect(mood).toHaveText('not analysed');
+    await expect(page.getByTestId('scene-mood')).toHaveCount(0);
+
+    // And the parser's own facts are all still there.
+    const card = page.getByTestId('scene-card').first();
+    await expect(card.getByTestId('scene-number')).toBeVisible();
+    await expect(card.getByTestId('scene-slug')).toBeVisible();
+    await expect(card.getByTestId('scene-pages')).toBeVisible();
+    await expect(card.getByTestId('scene-cast')).toBeVisible();
+  });
+
+  test('merge mode: adjacent scenes can be selected, non-adjacent say why not', async ({ page }) => {
+    await page.goto('/scene');
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
+
+    const before = await page.getByTestId('scene-count').textContent();
+
+    // Normal mode: no checkboxes anywhere.
+    await expect(page.getByTestId('merge-check')).toHaveCount(0);
+
+    await page.getByTestId('merge-start').click();
+    await expect(page.getByTestId('merge-hint')).toContainText('Select two or more');
+    await expect(page.getByTestId('merge-confirm')).toBeDisabled();
+
+    const cards = page.getByTestId('scene-card');
+    await cards.nth(0).getByRole('checkbox').check();
+    await expect(page.getByTestId('merge-hint')).toContainText('1 selected');
+
+    // The neighbour is available; a scene three along is not, and says so
+    // rather than silently refusing the tick.
+    await expect(cards.nth(1)).toHaveAttribute('data-blocked', 'false');
+    await expect(cards.nth(3)).toHaveAttribute('data-blocked', 'true');
+    await expect(cards.nth(3).getByTestId('merge-blocked')).toContainText('not adjacent');
+
+    // Cancel leaves everything exactly as it was — nothing is written until
+    // Confirm.
+    await page.getByTestId('merge-cancel').click();
+    await expect(page.getByTestId('merge-check')).toHaveCount(0);
+    await expect(page.getByTestId('scene-count')).toHaveText(before ?? '');
   });
 
   test('the strip virtualises — it does not mount every card', async ({ page }) => {
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     const strip = page.getByTestId('scene-strip');
     const total = Number(await strip.getAttribute('data-total'));
@@ -175,7 +250,7 @@ test.describe('the four states', () => {
     if (await loading.isVisible().catch(() => false)) {
       await expect(page.getByTestId('scene-strip')).toHaveCount(0);
     }
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
   });
 
   test('the profile strip shows the detected format and its confidence', async ({ page, context }) => {
@@ -183,7 +258,7 @@ test.describe('the four states', () => {
     await useSession(context, org);
     await page.goto('/scene');
     await upload(page, 'pdf-standard.pdf');
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await expectBreakdown(page);
 
     await expect(page.getByTestId('profile-strip')).toBeVisible();
     await expect(page.getByTestId('profile-confidence')).toHaveText(/confidence \d\.\d\d/);
@@ -217,7 +292,7 @@ test.describe('warnings reach the screen', () => {
 
     // It sits between the contact-sheet bar and the cards, and the breakdown is
     // still shown — a weaker parse is still a parse.
-    await expect(page.getByTestId('scene-count')).toBeVisible();
+    await expectBreakdown(page);
     await expect(page.getByTestId('scene-card').first()).toBeVisible();
 
     // And the low confidence is visible in the profile strip too.
@@ -236,9 +311,7 @@ test.describe('warnings reach the screen', () => {
     const org = await seedOrg('supers');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles(
-      '[data-testid="file-input"]', fixturePath('text-supers-at-cue-margin.txt'),
-    );
+    await upload(page, 'text-supers-at-cue-margin.txt');
     await expect(page.getByTestId('scene-card').first()).toBeVisible();
 
     // Scene 2 carries the name plate, the shopfront sign and the silent cue.
@@ -271,7 +344,7 @@ test.describe('warnings reach the screen', () => {
     // ten times, with the actual number left to be counted by hand.
     const org = await seedOrg('grouped');
     const SCENES = [
-      'INT. WAR ROOM - LATER', 'EXT. QUAY - LATER', 'INT. TAXI - LATER',
+      'INT. WAR ROOM - LATER', 'EXT. QUAY - LATER', 'INT. TRAM - LATER',
       'INT. LIGHTHOUSE - LATER', 'EXT. HARBOUR - LATER', 'INT. TRAM - LATER',
       'EXT. ROOFTOP - LATER', 'INT. KITCHEN - LATER', 'EXT. BRIDGE - LATER',
       'INT. CELLAR - LATER',
@@ -324,8 +397,8 @@ test.describe('warnings reach the screen', () => {
     const org = await seedOrg('info');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-watermarked.pdf'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'pdf-watermarked.pdf');
+    await expectBreakdown(page);
     await expect(page.getByTestId('warning-strip')).toHaveCount(0);
   });
 });
@@ -338,8 +411,8 @@ test.describe('OMITTED', () => {
     const org = await seedOrg('omitted');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-shooting-script.pdf'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'pdf-shooting-script.pdf');
+    await expectBreakdown(page);
 
     // THE STRIP IS VIRTUALISED, so the omitted card is not in the DOM until it
     // is scrolled into range. An earlier version of this test looked only at
@@ -374,13 +447,23 @@ test.describe('navigation', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    // Twelve visible. Hiding them would make the product look like a one-trick
-    // parser; a dead link would cost trust in the part that works.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(13);
+    // All of them visible. Hiding them would make the product look like a
+    // one-trick parser; a dead link would cost trust in the part that works.
+    // Sixteen, not fourteen: Characters (/characters) and Cast & Mood (/cast)
+    // are kept as two separate items, and so are Budgeting and Costume
+    // Workspace — see Sidebar.tsx's own header comment on why.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(16);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
     await expect(scene).toHaveAttribute('href', '/scene');
+
+    // Enabled in the SAME commit that made the route real, never before. The
+    // count above is what makes flipping one early fail here rather than
+    // shipping a link to a 404.
+    const history = page.getByTestId('nav-history');
+    await expect(history).toHaveAttribute('data-built', 'true');
+    await expect(history).toHaveAttribute('href', '/history');
 
     const moodboard = page.getByTestId('nav-moodboard');
     await expect(moodboard).toHaveAttribute('aria-disabled', 'true');
@@ -392,6 +475,72 @@ test.describe('navigation', () => {
     // real data behind a locked door.
     await expect(page.getByTestId('nav-projects')).not.toContainText('12');
     await expect(page.getByTestId('nav-vendors')).not.toContainText('24');
+  });
+
+  /**
+   * THE SIDEBAR STAYS PUT WHILE THE PAGE SCROLLS.
+   *
+   * It scrolled away with the content, which on a long page left no way to
+   * navigate without scrolling back to the top.
+   *
+   * The fix needs TWO rules and only one is obvious: `position: sticky` plus
+   * `align-self: flex-start`. `.shell` is a flex row, so its children stretch
+   * to the full content height by default — an element already as tall as the
+   * page has nowhere to stick to, and the sticky silently does nothing. This
+   * asserts the OBSERVABLE behaviour rather than the CSS, so a future layout
+   * change that breaks it fails here whatever the declarations say.
+   */
+  test('the sidebar does not scroll away with the page', async ({ page, context }) => {
+    // A REAL BREAKDOWN, because an empty page is not tall enough to scroll and
+    // the assertion would pass by doing nothing. The vacuity check below caught
+    // exactly that on the first run.
+    const org = await seedOrg('sticky-nav');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
+    await expect(page.getByTestId('nav-scene')).toBeVisible();
+
+    const top = async (): Promise<number> => page.evaluate(() => {
+      const nav = document.querySelector('.nav');
+      return nav === null ? Number.NaN : Math.round(nav.getBoundingClientRect().top);
+    });
+
+    const before = await top();
+    await page.evaluate(() => {
+      window.scrollTo(0, Math.max(document.body.scrollHeight - window.innerHeight, 400));
+    });
+    const scrolled = await page.evaluate(() => Math.round(window.scrollY));
+    // The page must actually have scrolled, or this proves nothing.
+    expect(scrolled, 'the page did not scroll — the assertion below is vacuous')
+      .toBeGreaterThan(0);
+
+    /*
+     * A TOLERANCE, and not because the assertion is soft. Sub-pixel layout
+     * makes the value -0.4 here, and `Math.round` turns that into `-0`, which
+     * `Object.is(-0, 0)` reports as unequal — the first run failed on that and
+     * not on the behaviour. One pixel is well inside "did not move" and well
+     * outside "scrolled away with 400+ pixels of content".
+     */
+    expect(
+      Math.abs(await top() - before),
+      'the sidebar moved with the page',
+    ).toBeLessThanOrEqual(1);
+    /*
+     * And every item is still reachable WITHOUT SCROLLING THE PAGE BACK UP —
+     * which is the property this test is actually about. `.nav__groups` scrolls
+     * internally (`overflow-y: auto`) once its own content outgrows the
+     * viewport, which sixteen items now does; `scrollIntoViewIfNeeded` reaches
+     * `nav-settings` the same way a person would, entirely inside that
+     * internal scroll, with the outer page untouched.
+     */
+    await page.getByTestId('nav-settings').scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('nav-settings')).toBeInViewport();
+    // The outer page did not move to get there.
+    expect(
+      Math.abs(await top() - before),
+      'the sidebar moved with the page while reaching the last item',
+    ).toBeLessThanOrEqual(1);
   });
 });
 
@@ -440,8 +589,8 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('panel');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
   });
 
   test('selecting a card opens the scene, with cue / dialogue / action distinguished', async ({ page }) => {
@@ -488,8 +637,8 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('voiceonly');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-vo-os.txt'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'text-vo-os.txt');
+    await expectBreakdown(page);
 
     const strip = page.getByTestId('scene-strip');
     const withVoice = page.locator('[data-testid="scene-card"]:has([data-testid="voice-only"])');
@@ -546,8 +695,8 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('intercut');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-intercut.txt'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'text-intercut.txt');
+    await expectBreakdown(page);
 
     const intercut = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
     await expect(intercut.first(), 'text-intercut has intercut scenes').toBeVisible();
@@ -568,8 +717,8 @@ test.describe('the scene detail panel', () => {
     const org = await seedOrg('montage');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('text-montage.txt'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'text-montage.txt');
+    await expectBreakdown(page);
 
     const kinded = page.locator('[data-testid="scene-card"]:has([data-testid="scene-kind"])');
     await expect(kinded.first()).toBeVisible();
@@ -652,14 +801,14 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
     const first = await expectation('pdf-standard');
     await expect(page.getByTestId('scene-count')).toHaveText(`${first.scenes.length} scenes`);
     const firstName = await page.getByTestId('current-draft').innerText();
 
     // Draft two, into the SAME project.
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-numbered.pdf'));
+    await upload(page, 'pdf-numbered.pdf');
     await expect(page.getByTestId('current-draft')).not.toHaveText(firstName, { timeout: 60_000 });
     const second = await expectation('pdf-numbered');
     await expect(page.getByTestId('scene-count')).toHaveText(`${second.scenes.length} scenes`);
@@ -679,8 +828,8 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await page.goto('/scene');
 
     for (const fixture of ['pdf-standard.pdf', 'pdf-numbered.pdf', 'pdf-shooting-script.pdf']) {
-      await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
-      await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+      await upload(page, fixture);
+      await expectBreakdown(page);
       await expect(page.getByTestId('current-draft')).toContainText(fixture, { timeout: 60_000 });
 
       const strip = await page.getByTestId('profile-strip').innerText();
@@ -697,11 +846,11 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     await useSession(context, org);
     await page.goto('/scene');
 
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
     const firstCount = await page.getByTestId('scene-count').innerText();
 
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-numbered.pdf'));
+    await upload(page, 'pdf-numbered.pdf');
     await expect(page.getByTestId('draft-select')).toBeVisible({ timeout: 60_000 });
     expect(await page.getByTestId('scene-count').innerText()).not.toBe(firstCount);
 
@@ -729,8 +878,8 @@ test.describe('a breakdown that predates the current parser', () => {
     const org = await seedOrg('stale');
     await useSession(context, org);
     await page.goto('/scene');
-    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
-    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout: 60_000 });
+    await upload(page, 'pdf-standard.pdf');
+    await expectBreakdown(page);
 
     // A fresh parse says nothing.
     await expect(page.getByTestId('stale-banner')).toHaveCount(0);
@@ -784,5 +933,128 @@ test.describe('a breakdown that predates the current parser', () => {
     } finally {
       await check.end({ timeout: 5 });
     }
+  });
+});
+
+test.describe('the hydration race, pinned', () => {
+  /**
+   * PROOF OF MECHANISM, because the race itself will not reproduce on demand.
+   *
+   * It appeared four times — once locally, twice in one CI run, once earlier —
+   * and never on a warm laptop, because hydration there completes in
+   * milliseconds. Re-running proved only that it is rare. This test makes the
+   * mechanism deterministic instead: DELAY the JavaScript, set a file, and
+   * observe that the app does nothing at all.
+   *
+   * The value is the signature. A `change` event fired before React attaches
+   * its handler is not slow, it is LOST — the page stays in EMPTY and
+   * `scene-count` never appears. That reads like a slow parse and invites a
+   * longer timeout, which cannot help, which is why it survived three
+   * investigations.
+   */
+  test('a file set BEFORE hydration is silently ignored — the whole bug', async ({ page, context }) => {
+    const org = await seedOrg('hydration');
+    await useSession(context, org);
+
+    // Hold the client bundle back so the race is certain rather than lucky.
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route('**/_next/static/chunks/**', async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await page.goto('/scene', { waitUntil: 'commit' });
+    // The input EXISTS — it is server-rendered. That is exactly the trap.
+    await expect(page.locator('[data-testid="file-input"]')).toBeAttached();
+    await expect(page.locator('[data-hydrated="true"]')).toHaveCount(0);
+
+    await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
+
+    // Nothing happens. Not slowly — at all.
+    await page.waitForTimeout(1_000);
+    await expect(page.getByTestId('scene-count')).toHaveCount(0);
+
+    release();
+    await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
+    // Still nothing: the event was lost, not queued. Hydrating later does not
+    // deliver it, which is why the page sat in EMPTY until the 60s ceiling.
+    await page.waitForTimeout(1_000);
+    await expect(page.getByTestId('scene-count')).toHaveCount(0);
+
+    // And the guarded helper works on the same page. A DIFFERENT fixture,
+    // because re-setting the identical file leaves the input's value unchanged
+    // and fires no `change` at all — a second way to lose an upload, and one
+    // worth not confusing with the first.
+    await upload(page, 'pdf-shooting-script.pdf');
+    await expectBreakdown(page);
+  });
+});
+
+test.describe('the failure instrument, pinned', () => {
+  /**
+   * THE HELPER'S MESSAGE IS ITSELF A DELIVERABLE, so it gets a test.
+   *
+   * `expectBreakdown` exists to turn "element(s) not found" into a cause. On
+   * its first real CI sighting it half-worked: it proved the failure was NOT
+   * the hydration race — `data-hydrated true`, `data-phase error` — and then
+   * named none of the SIX paths that set `error`, because the reason lived in
+   * a panel it was not reading.
+   *
+   * An instrument nobody exercises decays exactly like a guard nobody calls,
+   * and it decays silently, because the only run that reads it is a failing
+   * one. So this forces a refusal with a fixture that refuses every time, and
+   * asserts the message that comes back carries the code, the status and the
+   * server's own words.
+   */
+  test('names the CAUSE, not just the state, when the page refuses', async ({ page, context }) => {
+    const org = await seedOrg('instrument');
+    await useSession(context, org);
+    await page.goto('/scene');
+    await upload(page, 'pdf-no-tounicode.pdf');
+
+    // Reach the error state first, so the short timeout below is measuring the
+    // instrument and not the parse.
+    await expect(page.getByTestId('parse-error')).toBeVisible({ timeout: 60_000 });
+
+    const message = await expectBreakdown(page, 2_000).then(
+      () => { throw new Error('expectBreakdown resolved on a page that refused the file'); },
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+
+    // The state, which it already reported.
+    expect(message).toContain('data-phase     error');
+    expect(message).toContain('data-hydrated  true');
+    // The cause, which is the point of this test.
+    expect(message).toContain('SCANNED_PDF_NO_TEXT_LAYER');
+    expect(message).toMatch(/http status {4}[0-9]{3}\n/);
+    // The API's verbatim wording, which sits inside a COLLAPSED <details> —
+    // read with textContent for that reason. innerText would return '' here and
+    // an empty field reads as "the server said nothing".
+    expect(message).toMatch(/server said {4}\S/);
+    expect(message).not.toMatch(/server said {4}\(no parse-error panel/);
+  });
+
+  /**
+   * And the other half: the five error paths with no panel must not be
+   * described as if somebody looked at one and found it empty.
+   */
+  test('says so plainly when there is no panel to read', async ({ page, context }) => {
+    const org = await seedOrg('instrument-empty');
+    await useSession(context, org);
+    await page.goto('/scene');
+    // No upload at all. The page sits in EMPTY, which is the shape every
+    // hydration-race failure had.
+    await expect(page.getByTestId('empty')).toBeVisible();
+
+    const message = await expectBreakdown(page, 2_000).then(
+      () => { throw new Error('expectBreakdown resolved on a page with no breakdown') },
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+
+    expect(message).toContain('data-phase     empty');
+    expect(message).toContain('(no parse-error panel — this failure is not a refusal)');
+    // Never a bare blank, which is indistinguishable from a code that is ''.
+    expect(message).not.toMatch(/error code {5}\n/);
   });
 });

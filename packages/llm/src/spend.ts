@@ -18,23 +18,26 @@
  *
  * The budget is $5 total. "Roughly twenty runs in" is not a number anybody can
  * act on, so every real run appends one line here and the summary prints the
- * cumulative total. Gitignored: it records this machine's spending, not the
- * project's configuration.
+ * cumulative total. Lives in the wholly-gitignored .local/: it records this
+ * machine's spending, not the project's configuration.
  *
  * A `fake` run NEVER appears. Recording a zero-cost fake run as a ledger entry
  * would inflate the run count against a budget that meters money, and the
  * ledger's only job is to answer "how much of the $5 is left".
  */
 import { appendFileSync, readFileSync, existsSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
+import { localPath } from './local-dir.js';
 import type { ProviderName } from './provider.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-
-/** Repo-relative, gitignored. `src/` at dev time, `dist/` after a build. */
-export const LEDGER_PATH = path.resolve(HERE, '..', '.spend-ledger.jsonl');
+/**
+ * `<repo root>/.local/spend-ledger.jsonl`.
+ *
+ * Lived at `packages/llm/.spend-ledger.jsonl` until 2026-08-17, ignored by
+ * exact name. It moved because a rule that names one file protects one file —
+ * see local-dir.ts.
+ */
+export const LEDGER_PATH = localPath('spend-ledger.jsonl');
 
 export interface LedgerEntry {
   at: string;

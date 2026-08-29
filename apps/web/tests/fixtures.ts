@@ -10,7 +10,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import type { BrowserContext } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 import { WEB_ORIGIN } from './ports';
 
@@ -178,4 +178,172 @@ export async function seedWarnedScript(
   } finally {
     await sql.end({ timeout: 5 });
   }
+}
+
+/**
+ * WAIT FOR THE BREAKDOWN, AND NAME THE STATE WHEN IT DOES NOT ARRIVE.
+ *
+ * ── WHY THIS EXISTS ──
+ *
+ * `expect(getByTestId('scene-count')).toBeVisible()` fails with
+ *
+ *     Locator: getByTestId('scene-count')
+ *     Error: element(s) not found
+ *
+ * and that one message is produced by every distinct failure this page has:
+ * a crashed page, an error panel, an un-hydrated input that swallowed the file,
+ * a session that was not applied, and a parse that is genuinely slow. They are
+ * different bugs with different fixes and the suite reports them identically.
+ *
+ * That is what made the intermittent unreadable for weeks. Three re-runs each
+ * concluded "did not reproduce", because a re-run of a passing test says
+ * nothing and the failing run is the one nobody is watching.
+ *
+ * So this asks the page what state it is in — `data-phase` is published for
+ * exactly this — and puts it in the message. The next failure, local or in CI,
+ * arrives as a sentence instead of a locator.
+ *
+ * ── A STATE NAME IS NOT YET A CAUSE ──
+ *
+ * `data-phase error` narrowed a whole class away on its first real sighting: it
+ * proved a CI failure was NOT the hydration race, because `data-hydrated` was
+ * true and the page had rendered its own refusal. That is the fix working.
+ *
+ * It then stopped one step short. SIX distinct paths in SceneStudio set
+ * `error` — no upload URL, a failed PUT, a refused POST, a failed load, a
+ * network throw, and a parse the API rejected — and the message named none of
+ * them. The reason WAS on the page the whole time: `ParseErrorPanel` publishes
+ * `data-code`, a headline and a primary line, and the 600-character body slice
+ * spent every one of its characters on the sidebar before reaching any of it.
+ *
+ * So the panel's own fields are read directly rather than scraped out of the
+ * page text, and they lead. A generic slice is the fallback for the states that
+ * have no panel, not the primary evidence.
+ *
+ * ── AND IT IS NOT A RETRY ──
+ *
+ * It waits once, for the same timeout, and fails. Retrying would convert the
+ * one informative event into a green tick, which is the same shape as a skip
+ * counted as a pass.
+ */
+export async function expectBreakdown(page: Page, timeout = 60_000): Promise<void> {
+  try {
+    await expect(page.getByTestId('scene-count')).toBeVisible({ timeout });
+  } catch {
+    const studio = page.locator('.studio');
+    const panel = page.getByTestId('parse-error');
+    /*
+     * EVERY PROBE IS BOUNDED, and that is not a detail.
+     *
+     * Reading a locator that does not exist AUTO-WAITS for it. Five of the six
+     * error paths never render this panel, so unbounded reads would add four
+     * full timeouts to exactly the failures this helper exists to explain — a
+     * diagnostic that makes diagnosis slower. Caught in the first full run
+     * after it was written, as a 90s timeout on a page sitting in `empty`.
+     *
+     * One second, because each of these is either already on the page or is
+     * never coming. Nothing here is waiting for work to finish.
+     */
+    const probe = { timeout: 1_000 };
+    const [phase, hydrated, code, status, headline, server] = await Promise.all([
+      studio.getAttribute('data-phase', probe).catch(() => null),
+      studio.getAttribute('data-hydrated', probe).catch(() => null),
+      panel.getAttribute('data-code', probe).catch(() => null),
+      panel.getAttribute('data-status', probe).catch(() => null),
+      page.getByTestId('error-headline').innerText(probe).catch(() => null),
+      // textContent, NOT innerText: the server's wording sits inside a closed
+      // <details>, and innerText returns '' for anything not rendered. An empty
+      // string here would read as "the server said nothing", which is a lie.
+      page.getByTestId('error-server-message').textContent(probe).catch(() => null),
+    ]);
+    const headings = await page.locator('h1, h2').allInnerTexts().catch(() => []);
+    const text = (await page.locator('body').innerText().catch(() => '')).trim();
+    // The panel's fields only exist in the `error` phase. Saying so beats an
+    // empty line, which reads as "looked and found nothing" for the other five.
+    const absent = '(no parse-error panel — this failure is not a refusal)';
+    throw new Error(
+      'scene-count never appeared, and the page was not merely slow.\n'
+      + `  data-phase     ${phase ?? '(no .studio element — the page did not render)'}\n`
+      + `  data-hydrated  ${hydrated ?? '(absent)'}\n`
+      + `  error code     ${code ?? absent}\n`
+      + `  http status    ${status ?? absent}\n`
+      + `  error headline ${headline ?? absent}\n`
+      + `  server said    ${server?.trim() || absent}\n`
+      + `  headings       ${headings.join(' | ') || '(none)'}\n`
+      + `  page text      ${text.slice(0, 600).replace(/\n+/g, ' ⏎ ')}`,
+    );
+  }
+}
+
+
+/**
+ * SEED A LOOK FOR EVERY COSTUME, so a spec has garments to work with.
+ *
+ * ── WHY EVERY COSTUME AND NOT THE FIRST ──
+ *
+ * The costume table is ordered by evidence, so the API's array index is not
+ * the row index. Seeding one costume and clicking `nth(index)` opened a
+ * different one, which is how that was found. Seeding all of them removes the
+ * coupling between the fixture and the sort order entirely.
+ *
+ * ── AND WHY IT IS HERE RATHER THAN IN A SPEC ──
+ *
+ * Two specs need garments. A second copy of this would be a second place for
+ * the derived-key conversion below to be got wrong, and getting it wrong is
+ * silent: an unresolvable scene key is an ABSENCE, not a failure.
+ */
+export async function seedLooks(
+  page: import('@playwright/test').Page,
+  orgId: string,
+  items: { item: string; layer: string; worn: boolean }[],
+): Promise<{ scriptId: string; count: number }> {
+  const scriptId = await page.evaluate(async () => {
+    const r = await fetch('/api/drafts');
+    return (await r.json() as { scripts: { id: string }[] }).scripts[0]?.id ?? '';
+  });
+  const costumes = await page.evaluate(async (id) => {
+    const r = await fetch(`/api/scripts/${id}/budget`);
+    const body = await r.json() as {
+      costumes: { id: string; character: string; sceneRowIds: string[] }[];
+    };
+    return body.costumes;
+  }, scriptId);
+  expect(costumes.length, 'no costumes derived — nothing to summarise').toBeGreaterThan(0);
+
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    /*
+     * DERIVED KEYS, because the column refuses row uuids.
+     *
+     * `/budget` reports `sceneRowIds` as row uuids — that is what the UI looks a
+     * scene up by, inside the request that derived them. Storing them is the
+     * defect: a re-parse replaces every scene row, and 0 of 304 stored uuids
+     * resolved after one. The fixture converts rather than the constraint
+     * bending.
+     */
+    const sceneRows = await sql<{ id: string; fingerprint: string }[]>`
+      select id::text, fingerprint from scenes where script_id = ${scriptId}::uuid`;
+    const fingerprintById = new Map(sceneRows.map((r) => [r.id, r.fingerprint]));
+    const derived = (keys: string[]): string[] => keys.map((k) => {
+      const fp = fingerprintById.get(k);
+      // Loud: a key that does not resolve means the fixture is seeding work
+      // against scenes that are not there.
+      if (fp === undefined) throw new Error(`scene ${k} not found for the fixture`);
+      return `p:${fp}`;
+    });
+    for (const c of costumes) {
+      await sql`
+        insert into costume_looks (
+          org_id, script_id, costume_key, "character", scene_keys, items,
+          provider, model, prompt_version, status, is_current
+        ) values (
+          ${orgId}, ${scriptId}::uuid, ${c.id}, ${c.character},
+          ${derived(c.sceneRowIds)}, ${sql.json(items)},
+          'seeded', 'seeded-1', 'look-v5', 'ok', true
+        )`;
+    }
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  return { scriptId, count: costumes.length };
 }

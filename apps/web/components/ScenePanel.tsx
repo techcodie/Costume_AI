@@ -41,12 +41,23 @@ const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
 };
 
 export function ScenePanel({
-  scene, previous, hasSceneNumbers,
+  scene, previous, hasSceneNumbers, onSelectText, tagBar,
 }: {
   scene: Scene;
   /** The scene before this one in document order — what an inherited time came FROM. */
   previous: Scene | null;
   hasSceneNumbers: boolean;
+  /**
+   * What the user highlighted in the script, or null when they cleared it.
+   *
+   * The panel reports the selection and does nothing with it. Tagging is an
+   * operation on the breakdown and belongs where the other operations are
+   * issued; a panel that wrote to the log would be a second place edits come
+   * from.
+   */
+  onSelectText?: (text: string | null) => void;
+  /** Rendered under the script. Supplied by the studio, which owns the log. */
+  tagBar?: React.ReactNode;
 }): React.ReactElement {
   const eighths = formatEighths(scene.eighths);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
@@ -110,7 +121,15 @@ export function ScenePanel({
 
       <div className="panel-scene__grid">
         {/* ── the script itself. The primary content. ── */}
-        <div className="panel-scene__script" data-testid="panel-script">
+        <div
+          className="panel-scene__script"
+          data-testid="panel-script"
+          onMouseUp={() => {
+            if (onSelectText === undefined) return;
+            const text = globalThis.getSelection?.()?.toString().trim() ?? '';
+            onSelectText(text === '' ? null : text);
+          }}
+        >
           {scene.bodyElements.length === 0 ? (
             <p className="panel-scene__nobody">
               {scene.omitted
@@ -128,6 +147,7 @@ export function ScenePanel({
               </p>
             ))
           )}
+          {tagBar}
         </div>
 
         <aside className="panel-scene__facts">
@@ -243,16 +263,74 @@ export function ScenePanel({
             ) : null}
           </Block>
 
+          {/* THE COSTUME BRIEF. The thing this whole pipeline exists to
+              produce, shown in FULL — no truncation, no "read more". A brief a
+              designer has to expand is a brief they will skim. */}
+          <Block title="Costume brief">
+            {scene.metadata === null ? (
+              <p className="brief brief__empty" data-testid="panel-brief-empty">
+                Not generated. Nothing has analysed this scene.
+              </p>
+            ) : (
+              <>
+                <p className="brief" data-testid="panel-brief">
+                  {scene.metadata.costumeBrief ?? '(the model returned an empty brief)'}
+                </p>
+                <div className="panel-scene__note" data-testid="panel-brief-setting">
+                  <b>Setting</b> {scene.metadata.settingType ?? '—'}
+                  {scene.metadata.weather !== null && scene.metadata.weather !== ''
+                    ? <> · <b>Weather</b> {scene.metadata.weather}</> : null}
+                  {scene.metadata.backgroundCount > 0
+                    ? <> · <b>Background</b> {scene.metadata.backgroundCount}</> : null}
+                </div>
+                {scene.metadata.continuityNotes.length > 0 ? (
+                  <ul className="cast" data-testid="panel-continuity">
+                    {scene.metadata.continuityNotes.map((n, i) => (
+                      <li key={`${i}-${n.slice(0, 10)}`} className="cast__row">{n}</li>
+                    ))}
+                  </ul>
+                ) : null}
+                {/* Provenance travels with the text. A brief with no model and
+                    no date beside it is a sentence somebody will quote. */}
+                <p className="meta-provenance" data-testid="panel-provenance">
+                  {scene.metadata.provider === 'fake'
+                    ? '⚠ FAKE PROVIDER — this text was not written by a model. '
+                    : ''}
+                  {scene.metadata.provider}/{scene.metadata.model} · prompt{' '}
+                  {scene.metadata.promptVersion} · parser{' '}
+                  {scene.metadata.parserVersion ?? 'unknown'} ·{' '}
+                  {scene.metadata.generatedAt.slice(0, 16).replace('T', ' ')}
+                </p>
+              </>
+            )}
+          </Block>
+
           <Block title="Mood">
             {/* Same treatment as the card. Coloured monospace text, never a
                 filled chip — an unanalysed scene leaves a visible hole. */}
             {scene.moodTag !== null && scene.moodTag in MOOD ? (
-              <p
-                className="panel-scene__mood"
-                data-testid="panel-mood"
-                style={{ color: MOOD[scene.moodTag as MoodTag] }}
-              >
-                {scene.moodLabel ?? scene.moodTag}
+              <>
+                <p
+                  className="panel-scene__mood"
+                  data-testid="panel-mood"
+                  style={{ color: MOOD[scene.moodTag as MoodTag] }}
+                >
+                  {scene.moodLabel ?? scene.moodTag}
+                </p>
+                {scene.metadata?.moodConfidence != null ? (
+                  <div className="factrow">
+                    <span className="factrow__label">Confidence</span>
+                    <span className="factrow__value" data-testid="panel-mood-confidence">
+                      {scene.metadata.moodConfidence.toFixed(2)}
+                    </span>
+                  </div>
+                ) : null}
+              </>
+            ) : scene.metadata?.moodDeclined === true ? (
+              /* DECLINED is an answer. It must not read as "not analysed" —
+                 the model considered this scene and found nothing to say. */
+              <p className="panel-scene__mood is-empty" data-testid="panel-mood" data-mood="declined">
+                no mood — the model declined, saying this scene has no content to carry one
               </p>
             ) : (
               <p className="panel-scene__mood is-empty" data-testid="panel-mood" data-mood="none">

@@ -55,7 +55,26 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *        signs. Any stored breakdown of a script using on-screen text is wrong
  *        until re-parsed.
  */
-export const PARSER_VERSION = '0.3.0';
+/**
+ * BUMPED WHENEVER PARSE OUTPUT CHANGES, not only when the API does.
+ *
+ * 0.4.0 — heading segmentation. The separator became a dash with whitespace on
+ * at least one side, so `LOCATION -LATER` now lifts its time marker instead of
+ * keeping it inside the location.
+ *
+ * ── WHY THIS CONSTANT IS PART OF THE FIX AND NOT BOOKKEEPING ──
+ *
+ * That change shipped once with the version left alone, and the consequence was
+ * not cosmetic. Every stored analysis and every summary compares its stamped
+ * `parser_version` against this string to decide whether it is STALE. Leave the
+ * string alone and a script parsed by the old rule compares equal to the new
+ * one: the staleness banner stays silent, nothing suggests a re-parse, and the
+ * wrong locations sit there looking current.
+ *
+ * A behaviour change with no version change is a silent behaviour change. If
+ * the parse output can differ for the same bytes, this string moves.
+ */
+export const PARSER_VERSION = '0.5.0';
 
 /** Fraction of caseless lines above which the case heuristics are unreliable. */
 const CASELESS_WARN_RATIO = 0.2;
@@ -222,6 +241,8 @@ function runLayoutPipeline(
     pagesAlreadyAssigned: boolean;
     pageCount?: number;
     pageWidth?: number;
+    /** The paper's height in points, where the format states it. */
+    pageHeight?: number;
     hasGeometry?: boolean;
     sceneNumbers?: Map<number, string>;
   },
@@ -254,6 +275,7 @@ function runLayoutPipeline(
       normalizedText,
       lineOffsets,
       pageCount,
+      ...(options.pageHeight === undefined ? {} : { pageHeight: options.pageHeight }),
       printedPageNumbers: cleanup.printedPageNumbers,
     },
   };
@@ -324,6 +346,7 @@ export async function parseScreenplay(
       pagesAlreadyAssigned: true,
       pageCount: extraction.pageCount,
       pageWidth: extraction.pageWidth,
+      pageHeight: extraction.pageHeight,
     }));
     marginNumbers = extraction.marginNumbers;
     pageMeasured = true;

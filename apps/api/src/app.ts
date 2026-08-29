@@ -11,18 +11,25 @@ import fastifyJwt from '@fastify/jwt';
 import postgres from 'postgres';
 
 import {
+  assertNoMigrationDrift, describeDrift, migrationDrift, LedgerUnreadableError,
+} from '@costume/db';
+
+import {
   NoMembershipError,
   isMissingOrgContext,
   withOrgContext,
   type Membership,
   type OrgTx,
 } from './org-context.js';
+import { recordUsage, type UsageRecord } from './spend/usage.js';
 import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
-import { createS3Storage, type Storage, type StorageConfig } from './storage.js';
+import {
+  createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
+} from './storage.js';
 
 export interface ServerOptions {
   databaseUrl: string;
@@ -58,13 +65,147 @@ declare module 'fastify' {
   }
 }
 
+/**
+ * EVERYTHING A HANDLER MAY DO TO THE RESPONSE — recorded, not sent.
+ *
+ * ── WHY A HANDLER DOES NOT GET THE REAL REPLY ──
+ *
+ * `reply.send()` dispatches IMMEDIATELY. It does not wait for the handler's
+ * promise, and every handler here runs inside `sql.begin`, so a plain
+ * `return reply.code(202).send({ scriptId })` puts an id on the wire while the
+ * transaction that created the row is still open. The client then reads the id
+ * back on a different connection and the row is not there yet.
+ *
+ * Measured, not reasoned about: a probe handler that sent at 32ms and resolved
+ * at 1530ms delivered its response at 32ms. And it reached users — a script
+ * that parsed perfectly, committed, and is in the table now was answered with
+ * `404 script not found` on the very next request, which the page rendered as
+ * "The script could not be processed". Retrying cleared it, which is exactly
+ * why it survived: the second attempt always worked.
+ *
+ * So the status, headers and body are RECORDED here and replayed onto the real
+ * reply after the transaction commits. Handlers keep writing
+ * `return reply.code(400).send({ error })` unchanged — the point is that no
+ * handler has to know this, in the same way none of them has to remember to set
+ * an org context. A rule that every route must remember is a rule that a route
+ * added next year will not.
+ *
+ * Routes that simply `return` a value were never affected: Fastify serialises a
+ * returned value when the handler's promise resolves, which is after the
+ * commit. It is the explicit `.send()` that runs early, and that is the one
+ * every write route uses.
+ */
+export interface DeferredReply {
+  code(statusCode: number): DeferredReply;
+  header(key: string, value: string): DeferredReply;
+  send(payload: unknown): DeferredReply;
+}
+
+interface Dispatch {
+  statusCode: number;
+  headers: [string, string][];
+  payload: unknown;
+  /** Whether `.send()` was called at all. `undefined` is a legal payload. */
+  sent: boolean;
+}
+
+function deferredReply(): { reply: DeferredReply; dispatch: Dispatch } {
+  const dispatch: Dispatch = { statusCode: 200, headers: [], payload: undefined, sent: false };
+  const reply: DeferredReply = {
+    code(statusCode) { dispatch.statusCode = statusCode; return reply; },
+    header(key, value) { dispatch.headers.push([key, value]); return reply; },
+    send(payload) { dispatch.payload = payload; dispatch.sent = true; return reply; },
+  };
+  return { reply, dispatch };
+}
+
 /** Handler shape for anything that touches data. `tx` is the only query handle. */
 export type OrgHandler = (args: {
   tx: OrgTx;
   membership: Membership;
   request: FastifyRequest;
-  reply: FastifyReply;
+  reply: DeferredReply;
+  /**
+   * The stored file, fetched BEFORE this transaction opened. Present only on
+   * routes declaring `preloadBytes`; `undefined` means either that the route
+   * does not use it, or that no key was found — which is the handler's own
+   * error to report. See OrgRouteOptions.
+   */
+  bytes?: Uint8Array | undefined;
+  /**
+   * The object was named but could not be read. REPORTED, NOT ANSWERED — the
+   * handler decides when, so this cannot pre-empt a validation error that
+   * should come first.
+   */
+  bytesUnreadable?: boolean | undefined;
+  /**
+   * RECORD MONEY SPENT. Writes on its OWN connection, outside `tx`.
+   *
+   * That is the entire point: §4 — a write that fails after the model ran has
+   * already spent the money, and it has happened here. A receipt inside the
+   * caller's transaction rolls back with it and reproduces the bug it exists
+   * to catch. The pool is not reachable from route code by design, so this is
+   * injected the same way `bytes` is.
+   */
+  recordUsage: (record: Omit<UsageRecord, 'orgId'>) => Promise<void>;
 }) => Promise<unknown>;
+
+/**
+ * FETCHING A FILE OUTSIDE THE TRANSACTION THAT WILL USE IT.
+ *
+ * ── THE PROBLEM ──
+ *
+ * `storage.get` is an S3 request, and it ran between `BEGIN` and `COMMIT` on
+ * both parse routes. A pooled Postgres connection sat idle for the whole round
+ * trip. The parse is CPU we have to spend somewhere; this is a third party's
+ * latency, and it is unbounded in a way the parse is not — retries, timeouts
+ * and tail behaviour belong to them. That is the part that stops degrading
+ * smoothly under load rather than merely getting slower.
+ *
+ * ── THE SHAPE ──
+ *
+ * `key` runs in a SHORT transaction of its own and answers one question: which
+ * object. It commits, the fetch happens holding nothing, and only then does the
+ * main transaction open. For an upload the key is in the request body and that
+ * first transaction does no query at all.
+ *
+ * ── WHAT IS NOT TRUSTED ACROSS THE GAP ──
+ *
+ * Nothing. The handler re-reads whatever it needs inside its own transaction
+ * and re-checks it, exactly as before; `key` only decides what to fetch. And
+ * the bytes are still verified against the client's claimed digest inside the
+ * transaction, so a substituted or truncated object is caught by the same check
+ * in the same place. If the script is deleted in the gap, the handler answers
+ * 404 as it always would and the fetched bytes are discarded.
+ *
+ * ── AND IT NEVER ANSWERS ON THE HANDLER'S BEHALF ──
+ *
+ * A first version of this returned 409 from here when the object was
+ * unreadable. That MOVED THE ORDER OF VALIDATION: a request missing its
+ * Idempotency-Key, which the route answers 400, started getting 409 from a
+ * fetch that should never have been attempted. Caught by an existing test that
+ * asserts the 400 — the check was about the header and it noticed a reordering
+ * nobody was thinking about.
+ *
+ * So an unreadable object arrives as `bytesUnreadable`, and the handler reports
+ * it at exactly the point the old `storage.get` sat. Same order, same wording,
+ * same status.
+ *
+ * ── WHY THIS LIVES IN orgRoute ──
+ *
+ * Because the point is "this must happen outside the transaction orgRoute
+ * owns", and orgRoute is the only thing that knows where that boundary is. The
+ * alternative was a preHandler, which would need the connection pool — and the
+ * pool is deliberately unreachable from route code, which is layer 2 of
+ * org-context.ts. Solving a latency problem by dismantling the mechanism that
+ * makes RLS unforgettable is a bad trade.
+ */
+export interface OrgRouteOptions {
+  preloadBytes?: {
+    /** Which object to fetch. Runs in its own short transaction. */
+    key: (args: { tx: OrgTx; request: FastifyRequest }) => Promise<string | null>;
+  };
+}
 
 export async function buildServer(options: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: options.logger ?? false });
@@ -82,6 +223,24 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.addHook('onClose', async () => {
     await sql.end({ timeout: 5 });
   });
+
+  /*
+   * REFUSE TO BUILD ON A SCHEMA THIS CODE WAS NOT WRITTEN AGAINST.
+   *
+   * Before the routes are registered, so a drifted process never gets far
+   * enough to answer a request. A server that starts and then 500s on the one
+   * route that needed the new column is a bug report about that route, and it
+   * is not about that route.
+   *
+   * There is no option to turn this off. A suite that could boot against a
+   * stale schema would be testing the schema it happened to find.
+   */
+  try {
+    await assertNoMigrationDrift(sql);
+  } catch (error) {
+    await sql.end({ timeout: 5 });
+    throw error;
+  }
 
   const storage: Storage =
     'presignUpload' in options.storage ? options.storage : createS3Storage(options.storage);
@@ -111,7 +270,59 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     }
   });
 
-  app.get('/health', async () => ({ ok: true }));
+  /*
+   * /health ANSWERS THE QUESTION IT IS ASKED, which is not "is this process
+   * running". A process can be running and unable to serve a single route,
+   * and `{ok:true}` from one is a lie a load balancer will believe.
+   *
+   * Drift is re-checked on every call rather than cached from boot: the boot
+   * check proves the schema was right THEN. A migration applied by another
+   * branch against the same database moves it afterwards, and the whole point
+   * of asking a live service is to learn the current answer.
+   *
+   * 503, not 500. The condition is real, external, and fixable by applying
+   * migrations — exactly what "service unavailable" means. And it is not
+   * behind auth: whoever needs to see this is holding a terminal, not a token.
+   */
+  app.get('/health', async (_request, reply) => {
+    let drift;
+    try {
+      drift = await migrationDrift(sql);
+    } catch (error) {
+      /*
+       * UNKNOWN IS NOT OK. If the ledger cannot be read, this endpoint cannot
+       * answer the question it was asked, and the one thing it must not do is
+       * fall back to `{ok:true}` — that is the failure-wearing-success shape
+       * the whole check exists to remove, reappearing inside the check.
+       */
+      if (error instanceof LedgerUnreadableError) {
+        return reply.code(503).send({
+          ok: false,
+          error: 'migration_ledger_unreadable',
+          detail: error.message,
+        });
+      }
+      throw error;
+    }
+    if (drift.inSync) {
+      return {
+        ok: true,
+        migrations: { expected: drift.expected.length, applied: drift.applied.length },
+      };
+    }
+    return reply.code(503).send({
+      ok: false,
+      error: 'migration_drift',
+      /** Both versions, named. See describeDrift for why. */
+      migrations: {
+        codeExpects: drift.expected.at(-1) ?? null,
+        databaseHas: drift.applied.at(-1) ?? null,
+        notApplied: drift.missing,
+        appliedButNotShipped: drift.unknown,
+      },
+      detail: describeDrift(drift),
+    });
+  });
 
   /**
    * Wrap a handler so it runs inside an org-scoped transaction.
@@ -121,7 +332,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
    * unscoped connection lying around — a handler that "forgets" has nothing
    * to call. See org-context.ts for the layers behind this one.
    */
-  const orgRoute = (handler: OrgHandler) =>
+  const orgRoute = (handler: OrgHandler, options: OrgRouteOptions = {}) =>
     async (request: FastifyRequest, reply: FastifyReply): Promise<unknown> => {
       const userId = request.userId;
       if (userId === undefined) return reply.code(401).send({ error: 'unauthenticated' });
@@ -135,8 +346,49 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
       }
 
       try {
-        return await withOrgContext(sql, userId, orgId, (tx, membership) =>
-          handler({ tx, membership, request, reply }));
+        /*
+         * THE FILE IS FETCHED HERE, BEFORE THE MAIN TRANSACTION OPENS.
+         *
+         * See OrgRouteOptions. The short transaction below exists only to find
+         * out WHICH object to fetch; it commits before the S3 request starts,
+         * so no pooled connection is held across it.
+         */
+        let preloaded: Uint8Array | undefined;
+        let unreadable = false;
+        if (options.preloadBytes !== undefined) {
+          const { key: locate } = options.preloadBytes;
+          const storageKey = await withOrgContext(sql, userId, orgId, (tx) =>
+            locate({ tx, request }));
+          if (storageKey !== null && storageKey !== '') {
+            try {
+              preloaded = await storage.get(storageKey);
+            } catch (error) {
+              if (!(error instanceof StorageObjectMissingError)) throw error;
+              // RECORDED, NOT ANSWERED. See OrgRouteOptions — answering here
+              // reorders validation and produced a 409 where a 400 belonged.
+              unreadable = true;
+            }
+          }
+          // No key is not an error either. A malformed request, a script in
+          // another org, a row with no stored file — all of those are the
+          // HANDLER's to report, with the status and message it already has.
+        }
+
+        const { reply: deferred, dispatch } = deferredReply();
+        const returned = await withOrgContext(sql, userId, orgId, (tx, membership) =>
+          handler({
+            tx, membership, request, reply: deferred,
+            bytes: preloaded, bytesUnreadable: unreadable,
+            // Bound to the POOL, not to `tx` — a receipt must survive the
+            // rollback of the work it paid for.
+            recordUsage: (record) => recordUsage(sql, { ...record, orgId: membership.orgId }),
+          }));
+
+        // COMMITTED. Only now may the client learn anything, because only now
+        // is what it learns readable by its next request.
+        if (!dispatch.sent) return returned;
+        for (const [key, value] of dispatch.headers) reply.header(key, value);
+        return reply.code(dispatch.statusCode).send(dispatch.payload);
       } catch (error) {
         if (error instanceof NoMembershipError) {
           // 403 — identity established, no membership in the claimed org. The
@@ -175,5 +427,5 @@ export function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-export type OrgRouteWrapper = (handler: OrgHandler) =>
+export type OrgRouteWrapper = (handler: OrgHandler, options?: OrgRouteOptions) =>
   (request: FastifyRequest, reply: FastifyReply) => Promise<unknown>;

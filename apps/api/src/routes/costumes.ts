@@ -254,7 +254,7 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     // caller asked to remove something specific and it was not there, which
     // they may well want to know.
     if (rows[0] === undefined) return reply.code(404).send({ error: 'costume not found' });
-    return reply.code(204).send();
+    return reply.code(204).send(undefined);
   }));
 }
 

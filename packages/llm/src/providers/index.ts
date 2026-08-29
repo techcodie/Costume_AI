@@ -1,9 +1,24 @@
 import { type LlmProvider, type ProviderName } from '../provider.js';
 import { anthropicProvider } from './anthropic.js';
-import { openaiProvider } from './openai.js';
+import { openaiProvider, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
 import { makeFakeProvider } from './fake.js';
 
 export { anthropicProvider, openaiProvider, makeFakeProvider };
+export { completeJson, costOf, PRICES, SUPPORTED_MODELS, type OpenAiModel } from './openai.js';
+export {
+  setFakeJsonPlan, fakeJsonPlanInstalled, type FakeDraw, type FakeJsonPlan,
+} from './fake-json.js';
+
+/**
+ * Is this model id one we hold a price for?
+ *
+ * The closed list is the point: an unrecognised id has no entry in PRICES, and
+ * a projection for it must be NULL — unknown cost, never zero. The same rule
+ * the ledger and --max-cost follow.
+ */
+export function isOpenAiModel(model: string): model is OpenAiModel {
+  return (SUPPORTED_MODELS as readonly string[]).includes(model);
+}
 
 /**
  * The only place a provider name becomes a provider.

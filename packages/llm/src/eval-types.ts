@@ -92,6 +92,26 @@ export interface CostumeExtraction {
   continuity_notes: string[];
   costume_brief: string;
   mood_tag: MoodTag | null;
+  /**
+   * TRUE when the model returned the `"none"` sentinel.
+   *
+   * `mood_tag: null` alone is ambiguous — it is what a DECLINE normalises to
+   * AND what a failure looks like. The sentinel exists to keep those apart
+   * (see MOOD_NONE), and dropping it at the normalisation boundary destroyed
+   * the distinction one layer below where it was created.
+   *
+   * Three states, and they are three different things to a reader:
+   *   mood_tag set                  the model assigned a mood
+   *   mood_declined true            the model said "no mood here" — an ANSWER
+   *   neither                       nothing came back — a FAILURE
+   *
+   * OPTIONAL because `EvalLabel` extends this type and a HAND-WRITTEN label has
+   * no such thing: a human expresses "this scene cannot carry a mood" with
+   * `mood_applicable: false`, which is a statement about the SCENE. A decline
+   * is a statement about the MODEL's answer. Requiring it on labels would make
+   * the two look like one field.
+   */
+  mood_declined?: boolean;
   mood_label: string | null;
   /**
    * How sure the extractor is about {@link mood_tag}, 0..1, when it says.
@@ -101,9 +121,26 @@ export interface CostumeExtraction {
    * is has still returned a mood for an unmoodable scene.
    */
   mood_confidence?: number | null;
+  /**
+   * Garments, per character, with a complexity TIER and a sourcing judgement.
+   *
+   * NEVER a price. The model identifies and judges; code multiplies by the
+   * production's rate card. `currency_leak` in content-validity.ts rejects an
+   * extraction that puts money in any field, and it was written before this
+   * one existed.
+   */
+  garments: { character: string; item: string; complexity: string; sourcing: string }[];
 }
 
-export type EvalLabel = Omit<CostumeExtraction, 'mood_confidence'> & {
+/**
+ * `garments` is omitted as well as `mood_confidence`.
+ *
+ * A label asserts what the answer SHOULD be, and nothing scores garments yet —
+ * requiring the field would mean hand-authoring a wardrobe for every fixture
+ * to satisfy a compiler rather than to check anything. It comes back the day
+ * garment accuracy is measured, and not before.
+ */
+export type EvalLabel = Omit<CostumeExtraction, 'mood_confidence' | 'garments'> & {
   id: string;
   /**
    * Can this scene carry a mood at all?
