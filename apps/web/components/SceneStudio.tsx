@@ -30,6 +30,7 @@ import {
   type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
+import { StoryDayHeader } from './StoryDayHeader';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
 import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
@@ -913,6 +914,20 @@ export function SceneStudio({
                 </span>
               ) : null}
             </span>
+            <span className="sheet-bar__rule" />
+
+            {/*
+              ── STORY DAY, IN ALL FOUR REGIMES ──
+
+              Rendered here because this strip exists whether or not a story day
+              does, and two of the four regimes produce no day at all. A chip
+              hung off a day would vanish exactly when a designer most needs
+              telling why. `docs/story-day.md` §8.
+
+              Derived at RENDER time from times the parse already resolved.
+              Nothing is written, and none of migration 0056 is touched.
+            */}
+            <StoryDayHeader scenes={scenes} />
             <span className="sheet-bar__rule" />
 
             {/* MERGE MODE. The board's only edit affordance today.

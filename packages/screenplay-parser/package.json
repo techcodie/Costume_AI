@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.js",
-    "./cli": "./dist/cli.js"
+    "./cli": "./dist/cli.js",
+    "./story-day": "./dist/story-day.js",
+    "./rate": "./dist/rate.js"
   },
   "bin": {
     "screenplay-parser": "./dist/cli.js"

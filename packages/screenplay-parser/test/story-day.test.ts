@@ -56,6 +56,41 @@ describe('the candidate rule: leave night, do not enter it', () => {
     expect(out.boundaries).toEqual([]);
     expect(out.undecidable, 'the page spoke and did not settle it — count, do not absorb')
       .toBe(2);
+    expect(out.days[0]?.openTransitions, 'and the count belongs to the day it is inside')
+      .toBe(2);
+  });
+
+  /**
+   * EXPOSURE IS PER DAY, AND A SCRIPT-LEVEL FLAG IS WRONG ON THE FIRST FIXTURE
+   * THAT HAS BOTH.
+   *
+   * Five days, one open transition, inside day four. A document-level count
+   * cannot say which day is exposed, so a consumer using it would mark all five
+   * — a claim about four days the page fully settles. Measured on
+   * `pdf-standard.pdf`: `d1:a d2:o d3:o d4:o+1 d5:o`.
+   */
+  it('attributes an open transition to the day containing it, not the script', () => {
+    const out = storyDayCandidates([
+      scene('NIGHT'), scene('DAY'),            // boundary: day 2 starts at 1
+      scene('NIGHT'), scene('NIGHT'),          // open transition at 3, inside day 2
+    ]);
+    expect(out.days.map((d) => d.index)).toEqual([1, 2]);
+    expect(out.days[0]?.openTransitions, 'day 1 is settled and must not be marked').toBe(0);
+    expect(out.days[1]?.openTransitions, 'the open transition is inside day 2').toBe(1);
+    expect(out.undecidable, 'the total is the sum, and cannot say which day').toBe(1);
+  });
+
+  it('makes day one assumed and every later day observed', () => {
+    const out = storyDayCandidates([scene('NIGHT'), scene('DAY'), scene('NIGHT'), scene('DAY')]);
+    expect(out.days.map((d) => d.provenance), 'nothing observed the start of day one')
+      .toEqual(['assumed', 'observed', 'observed']);
+    expect(out.days[0]?.startedBy, 'day one begins because the document did').toBeNull();
+    expect(out.days[1]?.startedBy).toBe('left-night');
+  });
+
+  it('gives every day a contiguous span covering the document', () => {
+    const out = storyDayCandidates([scene('NIGHT'), scene('DAY'), scene('DAY')]);
+    expect(out.days.map((d) => [d.startsAtScene, d.endsAtScene])).toEqual([[0, 0], [1, 2]]);
   });
 
   it('honours a stated jump wherever it appears', () => {
@@ -99,6 +134,7 @@ describe('the candidate rule: leave night, do not enter it', () => {
   it('returns dayCount null when NOTHING carried a time', () => {
     const out = storyDayCandidates([scene(null), scene(null), scene(null)]);
     expect(out.dayCount, 'no signal is not one day').toBeNull();
+    expect(out.days, 'and no day object either — an empty list, not a placeholder').toEqual([]);
     expect(out.scenesWithTime).toBe(0);
     expect(out.scenesTotal).toBe(3);
   });
@@ -142,8 +178,10 @@ describe('the rule runs over every corpus fixture', () => {
       .toBeGreaterThan(20);
 
     const rows: string[] = [];
+    let parsed = 0;
     let withSignal = 0;
-    let zeroCandidates = 0;
+    let zeroNoSignal = 0;
+    let zeroWithSignal = 0;
 
     for (const name of names) {
       const bytes = await readFile(path.join(SCRIPTS, name));
@@ -158,8 +196,21 @@ describe('the rule runs over every corpus fixture', () => {
       }
 
       const out = storyDayCandidates(scenes);
+      parsed += 1;
       if (out.scenesWithTime > 0) withSignal += 1;
-      if (out.boundaries.length === 0) zeroCandidates += 1;
+      /*
+       * ── ZERO SPLITS IN TWO, AND CONFLATING THEM WAS A REPORTING DEFECT ──
+       *
+       * An earlier version counted one `zeroCandidates` against a denominator
+       * of ALL fixtures, including the three that never parsed — so "19 of 53"
+       * was a rate over a population 3 larger than the one measured. The
+       * denominator rule is not only about zero; it is about the denominator
+       * being the set the numerator came from.
+       */
+      if (out.boundaries.length === 0) {
+        if (out.scenesWithTime === 0) zeroNoSignal += 1;
+        else zeroWithSignal += 1;
+      }
 
       /*
        * EVERY FIGURE CARRIES ITS DENOMINATOR, through the formatter rather than
@@ -186,14 +237,34 @@ describe('the rule runs over every corpus fixture', () => {
         out.boundaries.length + 1 === out.dayCount || out.dayCount === null,
         `${name}: boundaries and dayCount disagree`,
       ).toBe(true);
+      // The per-day counts must account for every open transition, exactly
+      // once. A day-level number that does not sum to the document total is a
+      // transition attributed to no day or to two.
+      expect(
+        out.days.reduce((n, d) => n + d.openTransitions, 0),
+        `${name}: per-day open transitions do not sum to the document total`,
+      ).toBe(out.days.length === 0 ? 0 : out.undecidable);
     }
 
     process.stdout.write(`\n[story-day] ${names.length} fixtures\n${rows.join('\n')}\n`);
+    /*
+     * THE DENOMINATOR IS THE SET THAT WAS MEASURED — fixtures that PARSED, not
+     * fixtures that exist. The parse failures are reported on their own line so
+     * they are neither hidden nor silently folded into a rate they were never
+     * part of.
+     */
     process.stdout.write(
-      `[story-day] with a time signal ${formatRate(
-        { numerator: withSignal, denominator: names.length }, 'fixtures',
-      )}; producing zero candidates ${formatRate(
-        { numerator: zeroCandidates, denominator: names.length }, 'fixtures',
+      `[story-day] parsed ${formatRate(
+        { numerator: parsed, denominator: names.length }, 'fixtures',
+      )} (${names.length - parsed} parse failures, outside every rate below)\n`
+      + `[story-day] with a time signal ${formatRate(
+        { numerator: withSignal, denominator: parsed }, 'parsed',
+      )}\n`
+      + `[story-day] zero candidates for lack of signal ${formatRate(
+        { numerator: zeroNoSignal, denominator: parsed }, 'parsed',
+      )}\n`
+      + `[story-day] zero candidates WITH a signal ${formatRate(
+        { numerator: zeroWithSignal, denominator: parsed }, 'parsed',
       )}\n`,
     );
 

@@ -352,6 +352,13 @@ html, body {
 .sheet-bar {
   display: flex; align-items: center; gap: var(--space-lg);
   margin: var(--space-2xl) 0 var(--space-lg);
+  /* WRAPS. The strip gained a story-day summary whose longest regime is a full
+     sentence, and on a single line it pushed the document 397px past a 900px
+     viewport — caught by `no-page-scrolls-sideways.spec.ts`, which is the guard
+     doing exactly its job. Wrapping is right rather than truncating: every part
+     of that string is load-bearing, and the denominator especially must not be
+     the thing that falls off the end. */
+  flex-wrap: wrap; row-gap: var(--space-sm);
 }
 .sheet-bar__label {
   font-family: var(--font-mono); font-weight: 700; font-size: var(--size-meta);
@@ -1792,6 +1799,30 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .scene-card__action.is-done { border-color: transparent; color: var(--good-ink); cursor: default; }
 
 .sheet-bar__added { color: var(--accent); }
+
+/* ── STORY DAY, IN THE STRIP ──
+
+   NOT STYLED AS AN ERROR, IN ANY REGIME. A script that leaves a night
+   unresolved, or never puts a time on a heading, is a property of the
+   screenplay — not a shortfall of the parser. So there is no warn colour and no
+   icon anywhere here: the no-signal case reads exactly like the others, in the
+   same muted tone as the scene count beside it, because it is the same kind of
+   statement.
+
+   The summary carries the ink colour and the rest is muted, so the eye lands on
+   "5 days" or "no days" first and reads the account of it second. */
+.sheet-bar__story-day {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-muted); font-variant-numeric: tabular-nums;
+  /* NOT `nowrap`, and not `text-overflow: ellipsis` either. Truncating this
+     string would drop the denominator first, which is the one part that proves
+     the derivation ran. It wraps instead. */
+  min-width: 0;
+}
+.sheet-bar__story-day-summary { color: var(--ink); }
+/* The denominator. Quiet, and never absent — it is what proves the derivation
+   ran, since a crash renders no number at all. */
+.sheet-bar__story-day-timed { color: var(--ink-tertiary); }
 
 /* ── quick-look ─────────────────────────────────────────────────────────────
  *

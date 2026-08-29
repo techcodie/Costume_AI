@@ -56,10 +56,55 @@ export interface StoryDayBoundary {
   to: string | null;
 }
 
+/**
+ * ONE CANDIDATE STORY DAY.
+ *
+ * ── EXPOSURE BELONGS TO THE DAY, NOT TO THE SCRIPT ──
+ *
+ * An earlier version returned a single `undecidable` count for the whole
+ * document, and it is wrong on the very first fixture that has both. In
+ * `pdf-standard.pdf` the rule finds five days and one `NIGHT -> NIGHT`
+ * transition: ONE of those days has an open transition inside it and FOUR do
+ * not. A script-level flag would mark all five, which is a claim about four
+ * days that the page fully settles.
+ *
+ * So the count hangs off the day it is inside. `openTransitions` is how many
+ * times, WITHIN this day, the page spoke and did not settle whether a night had
+ * passed — and it is the number §5's continuity check needs in order to know
+ * whether a same-day costume change is a finding or a question.
+ */
+export interface StoryDay {
+  /** 1-based ordinal label. A LABEL, not an identity — see `docs/story-day.md` §7. */
+  index: number;
+  /** Scene index this day begins at. Day 1 begins at 0. */
+  startsAtScene: number;
+  /** Scene index this day ends at, inclusive. */
+  endsAtScene: number;
+  /**
+   * `observed` only if the day BEGINS at an observed boundary. Day one is
+   * therefore always `assumed`: nothing observed its start, the document simply
+   * began. See `docs/specified-vs-chosen.md` §12 for why there is no fourth term.
+   */
+  provenance: 'observed' | 'assumed';
+  /** What produced the boundary this day starts at. Null for day one. */
+  startedBy: StoryDayReason | null;
+  /**
+   * `NIGHT -> NIGHT` transitions INSIDE this day: the page spoke and did not
+   * settle it. Zero means the assumption was never tested; non-zero means this
+   * day may in truth be several.
+   */
+  openTransitions: number;
+}
+
 export interface StoryDayCandidates {
   /**
+   * The candidate days, in document order. **Empty when the document carries no
+   * time signal at all** — which is not the same as one day, see `dayCount`.
+   */
+  days: StoryDay[];
+  /**
    * Proposed boundaries, in document order. EMPTY IS A REAL ANSWER and is not
-   * the same as "one day" — see `dayCount` below.
+   * the same as "one day".
    */
   boundaries: StoryDayBoundary[];
   /**
@@ -78,9 +123,12 @@ export interface StoryDayCandidates {
   /** Total scenes. The denominator for every figure above. */
   scenesTotal: number;
   /**
-   * `NIGHT -> NIGHT` transitions: the page spoke and did not settle it.
-   * Reported rather than absorbed, because it is the size of what this cannot
-   * decide.
+   * Every `NIGHT -> NIGHT` in the document — the SUM of each day's
+   * `openTransitions`, kept for reporting only.
+   *
+   * A consumer deciding anything about a particular day must read that day's
+   * own count. This total cannot say WHICH day is exposed, and using it as if
+   * it could is the script-level flag this design rejects.
    */
   undecidable: number;
 }
@@ -96,7 +144,8 @@ export function storyDayCandidates(scenes: readonly Scene[]): StoryDayCandidates
   const scenesWithTime = scenes.filter((s) => s.timeOfDay !== null).length;
 
   const boundaries: StoryDayBoundary[] = [];
-  let undecidable = 0;
+  /** Scene indices where the page spoke and did not settle it. */
+  const openAt: number[] = [];
 
   for (let i = 1; i < scenes.length; i += 1) {
     const previous = scenes[i - 1];
@@ -122,10 +171,11 @@ export function storyDayCandidates(scenes: readonly Scene[]): StoryDayCandidates
     //    cross a night; guessing here is the thing the parser declined to do.
     if (from === null || to === null) continue;
 
-    // 4. TWO NIGHTS IN A ROW. The page spoke and did not settle it. Counted,
-    //    never absorbed.
+    // 4. TWO NIGHTS IN A ROW. The page spoke and did not settle it. RECORDED BY
+    //    POSITION, so it can be attributed to the day it falls inside — a bare
+    //    total cannot say which day is exposed.
     if (from === 'NIGHT' && to === 'NIGHT') {
-      undecidable += 1;
+      openAt.push(i);
       continue;
     }
 
@@ -136,17 +186,55 @@ export function storyDayCandidates(scenes: readonly Scene[]): StoryDayCandidates
   }
 
   /*
-   * ── NO SIGNAL IS `null`, NOT ONE DAY ──
+   * ── NO SIGNAL IS AN EMPTY DAY LIST, NOT ONE DAY ──
    *
    * A document where no heading resolved a time cannot support a story day at
-   * all. Returning 1 would be a confident falsehood; returning null is the true
-   * but partial answer, and it forces every caller to handle the case rather
-   * than reading a number that means nothing.
+   * all. Returning one would be a confident falsehood; returning none is the
+   * true but partial answer, and it forces every caller to handle the case
+   * rather than reading a number that means nothing.
    *
    * A document that DOES carry times and yields no boundaries is a different
-   * thing: it is genuinely one day, and says so with a real 1.
+   * thing: it is genuinely one day, and says so with a real day.
    */
-  const dayCount = scenesWithTime === 0 ? null : boundaries.length + 1;
+  const days: StoryDay[] = [];
+  if (scenesWithTime > 0 && scenesTotal > 0) {
+    const starts = [0, ...boundaries.map((b) => b.sceneIndex)];
+    for (let d = 0; d < starts.length; d += 1) {
+      const startsAtScene = starts[d] ?? 0;
+      const nextStart = starts[d + 1] ?? scenesTotal;
+      const endsAtScene = nextStart - 1;
+      /*
+       * ATTRIBUTED TO THE DAY IT FALLS INSIDE. An open transition at scene `i`
+       * is a transition INTO `i`, so it belongs to the day containing `i` —
+       * which is this one when `startsAtScene < i <= endsAtScene`. It can never
+       * be at `startsAtScene`, because a day starts at a boundary and a
+       * boundary is not an open transition.
+       */
+      const openTransitions = openAt.filter(
+        (i) => i > startsAtScene && i <= endsAtScene,
+      ).length;
+      /*
+       * DAY ONE IS ALWAYS `assumed`. Nothing observed its start; the document
+       * simply began. Every later day begins at a boundary the rule observed.
+       */
+      const boundary = d === 0 ? null : boundaries[d - 1];
+      days.push({
+        index: d + 1,
+        startsAtScene,
+        endsAtScene,
+        provenance: boundary === undefined || boundary === null ? 'assumed' : 'observed',
+        startedBy: boundary?.reason ?? null,
+        openTransitions,
+      });
+    }
+  }
 
-  return { boundaries, dayCount, scenesWithTime, scenesTotal, undecidable };
+  return {
+    days,
+    boundaries,
+    dayCount: days.length === 0 ? null : days.length,
+    scenesWithTime,
+    scenesTotal,
+    undecidable: openAt.length,
+  };
 }

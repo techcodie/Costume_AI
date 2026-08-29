@@ -13,7 +13,8 @@
   "dependencies": {
     "next": "^15.5.4",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "@costume/screenplay-parser": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.56.0",

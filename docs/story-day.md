@@ -285,18 +285,126 @@ An earlier draft of this section read as two states, signal and no-signal. It is
 three, and conflating the middle one with either neighbour is how an axis comes
 to look broken.
 
-| regime | measured | what the derivation knows | what it shows |
-|---|---|---|---|
-| **1 · signal, decided** | script A: 6 boundaries from 12 flips | the page settles this transition | a day boundary, with the transition that produced it |
-| **2 · signal, undecidable** | script A: **17** `NIGHT -> NIGHT` | the page speaks and does not settle it | the day continues, **marked unexamined** |
-| **3 · no signal at all** | script B: **94 of 112 headings carry no time** | the page never speaks | **no story days**, and a stated reason |
+An earlier draft of this table had three regimes. Running the rule over all 53
+corpus fixtures split one of them, and the split matters:
 
-Regime 2 and regime 3 both produce "no boundary here", and they are completely
-different facts. In regime 2 the parser read a time on both headings and the
-times could not decide the question. In regime 3 there was nothing to read.
-**A designer told only "no boundary" cannot act; told which regime, they can** —
-regime 2 is a question for them to answer, regime 3 is a property of the
-document that no amount of judgement will change.
+| regime | corpus | what the derivation knows | `dayCount` |
+|---|---|---|---|
+| **1 · boundaries found** | **31 of 50 parsed** | the page settles at least one transition | `n` ≥ 2 |
+| **2 · one day, unexposed** | **9 of 50** | times present, no flip, and **no ambiguous transition either** | `1` |
+| **3 · one day, EXPOSED** | **4 of 50** | times present, no flip, but **`NIGHT -> NIGHT` inside it** | `1`, and it is a claim |
+| **4 · no signal at all** | **6 of 50** | the page never states a time | `null` |
+
+The three parse failures are **outside every count above**: `zeroCandidates` is
+incremented after the `continue` that records a failed parse, so 31 + 9 + 4 + 6
+= 50, and the fixtures that never parsed are reported on their own line. An
+earlier version printed these rates against a denominator of 53 — the set of
+files, not the set measured — which is the denominator rule broken in the one
+place it was written down. Fixed, and the fixed output is in §2's scripts.
+
+### Why regime 3 is not regime 2
+
+Both emit `1`. Only one of them is safe.
+
+```
+pdf-dual-dialogue.pdf        2 of 2 headings   days 1  undecidable 1   all NIGHT
+text-more-at-cue-margin.txt  2 of 2 headings   days 1  undecidable 1   all NIGHT
+text-short-excerpt.txt       2 of 2 headings   days 1  undecidable 1   all NIGHT
+text-int-ext-variants.txt    6 of 6 headings   days 1  undecidable 1   mixed DAWN/DAY/DUSK/NIGHT
+```
+
+Two consecutive `NIGHT` scenes are **either the same night or two different
+nights**, and the page does not say which. Emitting `1 story day` over them
+asserts the first reading. That is the same confident falsehood (a) refuses at
+document scale, only smaller — and smaller is not safer, because it is less
+likely to be noticed.
+
+The nine in regime 2 are different. `text-flashback.txt` is all `DAY`;
+`pdf-numbered.pdf` is `DAY` then `NIGHT` and stops. A day running into its own
+evening is one day, and no transition in those documents could have hidden a
+boundary. `1` is not a claim there; it is the answer.
+
+**The consumer that gets misled is §5's continuity check.** Under regime 2 it
+can say *same day, same costume* across the whole document and be right. Under
+regime 3 it would say the same thing across a transition that may well be a
+night — so a legitimate change of costume the morning after would be reported
+as a same-day contradiction. That is a wrong finding presented as a check
+result, which is worse than no check.
+
+So regime 3 emits `1` **with its exposure attached** — the `undecidable` count
+travels with the day and the continuity check marks any finding that spans one
+of those transitions as resting on an undecided boundary. It does not suppress
+the finding: the answer is still true-but-partial, and §5 is still worth
+running.
+
+### Exposure belongs to a DAY, not to a script
+
+A script-level flag is wrong on the first fixture that has both. `pdf-standard.pdf`
+is regime 1 with five days and one open transition:
+
+```
+pdf-standard.pdf     regime 1  days  5  exposed 1   d1:a d2:o d3:o d4:o+1 d5:o
+```
+
+One day is exposed and **four are not**. A document-level count cannot say
+which, so a consumer using it would mark all five — a claim about four days the
+page fully settles. So `openTransitions` hangs off the day containing it, and
+the document total exists for reporting only, documented as unable to answer
+"which day".
+
+### The corpus, re-reported per day
+
+```
+parsed 50 of 53 fixtures
+regimes: 1=31  2=9  3=4  4=6   (sum 50)
+candidate days across the corpus      94
+days carrying >=1 open transition     26 of 94
+fixtures containing an exposed day    26 of 50
+```
+
+**26 of 94 days is the size of the problem** — not "4 fixtures", which was the
+regime-3 count and which understated it by a factor of six. Regime 3 is only
+the case where the *whole script* is one exposed day; exposure is far more
+common **inside** multi-day scripts, and it was invisible while the count was
+per file.
+
+(Each exposed fixture happens to contain exactly one exposed day, which is why
+both figures read 26. That is a fact about these fixtures, not an identity.)
+
+### §5's two speech acts — a finding and a question are different
+
+**§5 is not built. This is the spec it must satisfy when it is.**
+
+Same underlying data — one character, one story day, two different costumes —
+means two different things depending on the transition it spans:
+
+| the day's state | what the same data is | what the surface says |
+|---|---|---|
+| **settled** (`openTransitions === 0`) | a **finding** | *"MARIA wears two costumes on day 3 and nothing in the script describes a change."* |
+| **exposed** (`openTransitions > 0`) | a **question** | *"Day 3 contains a night the script does not resolve. Are these one day or two?"* |
+
+The difference is who is being told what. A **finding** asserts the breakdown
+disagrees with itself and asks to be corrected. A **question** asserts nothing:
+it says the page left something open and offers the designer the two
+operations §7 already defines — `story_day_start` to split the day, or
+`story_day_continue` to confirm it is one.
+
+**An open transition is never reported as a contradiction.** Doing so would
+manufacture a wrong finding out of a genuine ambiguity, and on this corpus it
+would do so for 26 of 94 days — a report a supervisor would stop reading.
+
+**Which surface asks:** the continuity report, inline, at the day it concerns.
+Not a separate queue: the question exists because of that day's data and is
+answerable only while looking at it. The §8 column header carries the same
+count so the exposure is visible before the report is opened, but the header
+states and the report asks.
+
+### And regimes 2–4 are three different "no boundary"s
+
+A designer told only *"no boundary"* cannot act. Told which regime, they can:
+regime 3 is a question for them to answer, regime 4 is a property of the
+document that no judgement will change, and regime 2 needs nothing from them at
+all.
 
 ### Where the empty state lives, given there is no day chip to hang it on
 
@@ -309,17 +417,28 @@ that exists whether or not any day does.** A column that is present and empty
 with a header explaining why is a different object from a column that is absent,
 and it is the only place guaranteed to render in all three regimes.
 
-Concretely, the header reads one of:
+**BUILT.** `apps/web/components/StoryDayHeader.tsx`, rendered in the scene
+view's `sheet-bar`. Four regimes, four strings, screenshotted in
+`apps/web/tests/story-day-header.spec.ts`:
 
 ```
-STORY DAY   7 candidates · 83 of 84 headings carried a time        regime 1/2
-STORY DAY   not derivable · 18 of 112 headings carried a time      regime 3
+1  5 days · 4 from observed boundaries, 1 assumed · 1 with an open transition · 15 of 15 timed
+2  1 day, assumed · nothing in the script divides it · 6 of 6 timed
+3  1 day, assumed · the script leaves 1 transition open · 2 of 2 timed
+4  no days · too few times to divide the script · 0 of 5 timed
 ```
 
-The second is not an error state and must not be styled as one. It is a true
-statement about the document, and the sentence beneath it says so plainly:
-*this script does not put times on its headings, so no story day can be derived
-from it. Nothing is wrong.*
+**Regime 1 carries an exposure clause the other three do not**, and it is the
+reason exposure is modelled per day: 26 of 94 candidate days across the corpus
+have an open transition inside them, against the 4 fixtures that are wholly one
+exposed day. A header that reported exposure only in regime 3 would understate
+it six-fold.
+
+**Nothing is styled as an error, in any regime.** No warn colour, no icon; the
+no-signal string reads in the same muted tone as the scene count beside it,
+because it is the same kind of statement. `no days · too few times to divide the
+script` describes the SCREENPLAY. An earlier draft read `not derivable`, which
+describes the tool and invites a reader to think it failed.
 
 The **continuity report** of §5 carries the same line in the same words, because
 it is the other surface where a reader would otherwise conclude the check ran
@@ -415,6 +534,22 @@ the transition that produced it (`NIGHT -> DAY`), so a reader can check the clai
 against the heading. An assumed continuation shows what it is: *no evidence
 either way — the page does not say whether a night passed here.*
 
+**Regimes 2 and 3 do not need a fourth term, and the reason is a clean rule:**
+
+> **A story day is `observed` only if it BEGINS at an observed boundary.
+> Otherwise it is `assumed`. Day one is therefore always `assumed`.**
+
+Nothing observed the start of the first day — the document simply began. So the
+single day that regimes 2 and 3 emit is `assumed`, exactly as §12 defines it: it
+exists because nothing contradicted it. Regime 1's day *two* onwards are
+`observed`; its day one is not.
+
+What separates regimes 2 and 3 is not provenance but **exposure**: how many
+transitions the assumption survived without being tested. Regime 2's assumption
+faced no ambiguous transition at all; regime 3's spans one or more. That is
+already a number the derivation produces — `undecidable` — so it travels with
+the day rather than becoming a fourth word for the same thing.
+
 **An assumed continuation is never rendered or exported as though the script
 stated it.** Not on screen, not in a print view, not in any export. The
 distinction has to survive leaving the product, because the moment "day 3"
@@ -434,14 +569,33 @@ fraction of the scene count, beside the story-day count wherever it appears:
 
 That fraction, and not the story-day count, is what separates *"the parser read
 the script and found one day"* from *"the script never said."* A designer
-looking at `1 story day` learns nothing; a designer looking at `1 story day ·
-18 of 112 headings carried a time` knows immediately not to trust it, and knows
-why.
+looking at `1 story day` learns nothing; a designer looking at `1 day, assumed ·
+18 of 112 timed` knows immediately not to trust it, and knows why.
 
-It appears **wherever a story day is shown** — the scene view, the continuity
-report, and any export — for the reason §2 exists at all: a derivation covering
-a minority of the question has to say so at the point of use, not in a
-document.
+**Where it appears today: the story-day column header, and nowhere else.**
+
+> ⚠ **This was written as "wherever a story day appears, including exports", and
+> that claim was VACUOUSLY TRUE — satisfied only because no export carries a
+> story day.** A claim true because its subject is empty reads as verified to
+> whoever checks it next, which is worse than an unmet obligation, because it
+> looks discharged.
+
+Restated as an **obligation on future work**, with addresses so it can be
+checked:
+
+| export path | carries a story day today? | obligation |
+|---|---|---|
+| `apps/web/components/MeasurementSpecEditor.tsx:1556` — Export JSON | no | if it ever does, it carries the fraction |
+| `apps/web/components/MeasurementSpecEditor.tsx:1567` — Export CSV | no | same |
+| `apps/web/app/measurements/specs/[id]/print/page.tsx` | no | same |
+| `apps/web/app/globals.css:1402` — `@media print` | no | same |
+
+All four are **measurement-spec** surfaces; none references a scene or a time.
+So the rule to satisfy is not "the number is in the exports" — it is:
+
+> **No surface may render or export a story day without the heading fraction
+> beside it.** The day it becomes possible to violate that, it must be a test,
+> not a sentence in this document.
 
 ### d) A rate is never printed without its denominator
 

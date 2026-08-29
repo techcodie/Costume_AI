@@ -30,6 +30,6 @@ export { ParseError } from './errors.js';
 export type { ParseErrorCode, ParseErrorOptions } from './errors.js';
 
 export { storyDayCandidates } from './story-day.js';
-export type { StoryDayBoundary, StoryDayCandidates, StoryDayReason } from './story-day.js';
+export type { StoryDay, StoryDayBoundary, StoryDayCandidates, StoryDayReason } from './story-day.js';
 export { formatRate, formatRateWithPercent, ratePercent } from './rate.js';
 export type { Rate } from './rate.js';

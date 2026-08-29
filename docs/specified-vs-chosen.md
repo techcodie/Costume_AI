@@ -614,11 +614,56 @@ Collapsing those two ideas into one enum would put "a model proposed this" and
 "nobody knows" in the same column, which is the merge this whole document
 exists to prevent — one level up.
 
-**Condition state is unproven rather than proven negative.** `garment_states`
-has no rows, so nothing was measured; the claim is only that its *design*
-requires a human `created_by` on every row, which leaves no room for an assumed
-value. If that table ever holds a row nobody created, this section is wrong and
-should be re-measured rather than reasoned about.
+### Condition state — the reason above was wrong, and here is the real one
+
+`garment_states` has no rows, so nothing was measured. The first draft rested
+the confinement on *"a required `created_by` leaves no room for a value nobody
+authored"*. **That reason does not hold, and it is worth saying why before
+somebody relies on it.**
+
+`created_by NOT NULL` refuses a **null**. It does not refuse a **non-human**. A
+service account handed a token would satisfy it perfectly and record a false
+author — which is strictly worse than a null, because a null is visibly missing
+and a false author is indistinguishable from a real one.
+
+So the write paths were enumerated instead. Every reference to the table in
+source, `dist/` excluded:
+
+| path | kind | what supplies `created_by` |
+|---|---|---|
+| `apps/api/src/images/states-store.ts:95` `writeState` | **INSERT** | its `createdBy` argument — required, no default |
+| `apps/api/src/images/states-store.ts:115` `deleteState` | DELETE | — |
+| `apps/api/src/images/states-store.ts:48` `statesFor` | read | — |
+| `apps/api/src/routes/scripts.ts:838` | read (existence check before spending) | — |
+| `packages/db/test/garment-states.test.ts:72` | INSERT, **test only**, own database | a fixture user |
+| `scripts/budget-snapshot.mts:34`, `scripts/key-orphans.mts:98` | read | — |
+
+**`writeState` has exactly one caller:** `apps/api/src/routes/scripts.ts:1680`,
+the `PUT /v1/scripts/:id/states` route, which passes `membership.userId`.
+`withOrgContext` sets that from the request's JWT `sub` and then requires a
+`memberships` row for it (`org-context.ts:88–92`). There is no seed, no
+backfill, no script and no service path that writes a state.
+
+**Is a derived state planned? No — it is explicitly forbidden, and the code
+matches.** `stateEvidence()` reads scene text and returns quoted lines; it
+**has no caller anywhere** — verified by grep across `apps/`, `packages/` and
+`scripts/`. `docs/condition-state.md` §4 says the extraction may surface
+evidence and never creates a state, and
+`apps/api/test/condition-state.test.ts:218` — *"a state is created by a human,
+never by the extraction"* — source-scans importers to keep it that way. Story
+day does not change this: it is scene-level and never touches a garment.
+
+**So the actual guard is: one write path, and it is an HTTP route requiring an
+authenticated principal — not the NOT NULL.** The confinement holds today
+because no non-human principal exists.
+
+**And the condition under which it stops holding is nameable.** The moment a
+service or deploy identity is issued a token, `created_by` records that
+identity and the column can no longer be read as "a person decided this". The
+guard then has to become explicit — a role check on the route, or a column
+recording *what kind* of principal wrote the row — and this section is the
+record that the requirement was known before it was needed rather than
+discovered afterwards.
 
 ### What breaks in the existing two-state surfaces
 
