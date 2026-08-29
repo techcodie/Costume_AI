@@ -17,15 +17,42 @@
  *   3. Production without DEV_LOGIN: the route 404s like any unknown path.
  *   4. The UI says so, in the interface, permanently.
  *   5. A test asserts it is absent from a production build.
+ *
+ * ── DEMO_MODE, THE ONE DELIBERATE ESCAPE HATCH ──
+ *
+ * A hosted demo has to sign in, and rule 2 makes that impossible: the shim is
+ * the only login there is, and production refuses to start with it enabled.
+ * DEMO_MODE is the documented way through — see docs/deploy-plan.md §1.1.
+ *
+ * It takes TWO variables, and that is the entire design. DEV_LOGIN alone in
+ * production still throws. DEMO_MODE alone does nothing at all — it is not a
+ * switch that turns anything on, it only widens where DEV_LOGIN may apply.
+ * Nobody reaches an open login by setting one variable, which is what makes
+ * this different from simply deleting the guard.
+ *
+ * What it does NOT do, and must never do: it does not weaken RLS, does not
+ * bypass the API's JWT verification, and does not invent a user. The token it
+ * mints is for the SEEDED user and is signed with the same JWT_SECRET the API
+ * verifies against. A demo sees exactly the org the seed created and nothing
+ * else, because org scoping is enforced in the database, not here.
  */
 import { createHmac } from 'node:crypto';
 
+/**
+ * The escape hatch, read in one place.
+ *
+ * Deliberately not exported: DEMO_MODE is meaningless on its own and reading
+ * it anywhere else would invite a check that treats it as sufficient.
+ */
+const demoMode = (env: NodeJS.ProcessEnv): boolean => env['DEMO_MODE'] === '1';
+
 export const DEV_LOGIN_ENABLED =
-  process.env['DEV_LOGIN'] === '1' && process.env['NODE_ENV'] !== 'production';
+  process.env['DEV_LOGIN'] === '1'
+  && (process.env['NODE_ENV'] !== 'production' || demoMode(process.env));
 
 /** The exact condition that must never reach production, named once. */
 export function devLoginMisconfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env['DEV_LOGIN'] === '1' && env['NODE_ENV'] === 'production';
+  return env['DEV_LOGIN'] === '1' && env['NODE_ENV'] === 'production' && !demoMode(env);
 }
 
 export const MISCONFIGURED_MESSAGE =
@@ -35,7 +62,10 @@ export const MISCONFIGURED_MESSAGE =
   '  auth service is built, and it must never run anywhere real.\n\n' +
   '  Refusing to start is deliberate: a warning would be ignored, and a silent no-op\n' +
   '  would leave a production deploy looking healthy while its login did nothing.\n\n' +
-  '  Unset DEV_LOGIN.';
+  '  Unset DEV_LOGIN.\n\n' +
+  '  If this IS the intended hosted demo, set DEMO_MODE=1 alongside it — the\n' +
+  '  deliberate, documented escape hatch (docs/deploy-plan.md §1.1). Two variables,\n' +
+  '  never one, so a demo is always something somebody asked for on purpose.';
 
 /*
  * mintDevToken lives in lib/dev-token.ts, NOT here.

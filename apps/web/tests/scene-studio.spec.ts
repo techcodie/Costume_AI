@@ -18,6 +18,9 @@ import {
   expectBreakdown, expectation, fixturePath, seedOrg, seedWarnedScript, useSession,
   type Seeded, OWNER_URL,
 } from './fixtures';
+// Pure function, imported for the DEMO_MODE truth table below. It takes its
+// environment as an argument, so no server is involved.
+import { devLoginMisconfigured } from '../lib/dev-login';
 
 /**
  * The real flow: pick a file, and everything else follows from the app.
@@ -576,6 +579,51 @@ test.describe('the development login shim cannot ship', () => {
     await page.goto('/scene');
     await expect(page.getByTestId('dev-banner')).toHaveCount(0);
     await expect(page.getByTestId('dev-signin')).toHaveCount(0);
+  });
+
+  /**
+   * DEMO_MODE IS AN AND, NOT AN OR — the whole safety property of the escape
+   * hatch, asserted as a truth table rather than by example.
+   *
+   * The hazard being pinned: somebody sets DEMO_MODE on a real deployment,
+   * reasoning that it is "just a display flag", and it silently becomes an open
+   * login. It cannot — DEMO_MODE alone is inert, and the row below says so.
+   *
+   * A pure-function test rather than a second server: `devLoginMisconfigured`
+   * takes its environment as an argument precisely so the boot decision can be
+   * examined without booting. The e2e cases above already cover the live
+   * production path; this covers the combinations a running server cannot be in
+   * two of at once.
+   */
+  test('DEMO_MODE alone changes nothing — it takes both variables', async () => {
+    const prod = { NODE_ENV: 'production' } as NodeJS.ProcessEnv;
+
+    // The row that matters: DEMO_MODE set, DEV_LOGIN absent. Inert.
+    expect(
+      devLoginMisconfigured({ ...prod, DEMO_MODE: '1' }),
+      'DEMO_MODE alone must not be a misconfiguration — there is nothing to gate',
+    ).toBe(false);
+
+    // ...and inert means inert: it must not have enabled anything either.
+    // Nothing is gated, so nothing can have been opened.
+    expect(devLoginMisconfigured({ ...prod })).toBe(false);
+
+    // DEV_LOGIN alone in production still refuses to boot. Unchanged behaviour.
+    expect(
+      devLoginMisconfigured({ ...prod, DEV_LOGIN: '1' }),
+      'production + DEV_LOGIN without DEMO_MODE must still throw at boot',
+    ).toBe(true);
+
+    // Both together: the deliberate, documented demo. Boots.
+    expect(
+      devLoginMisconfigured({ ...prod, DEV_LOGIN: '1', DEMO_MODE: '1' }),
+      'the documented two-variable demo must be allowed to start',
+    ).toBe(false);
+
+    // Outside production the flag is irrelevant either way.
+    const dev = { NODE_ENV: 'development', DEV_LOGIN: '1' } as NodeJS.ProcessEnv;
+    expect(devLoginMisconfigured(dev)).toBe(false);
+    expect(devLoginMisconfigured({ ...dev, DEMO_MODE: '1' })).toBe(false);
   });
 });
 

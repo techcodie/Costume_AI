@@ -60,25 +60,48 @@ describe('object-storage isolation', () => {
   });
 
   /**
-   * THE COUNT, STATED — and it has already grown.
+   * EVERY FILE THAT USES STORAGE TAKES IT FROM THE HELPER.
    *
-   * Fourteen files built this config by hand when the helper was written. Two
-   * more arrived in the same week from the other contributor, before the helper
-   * had reached them: `characters.test.ts` and `measurement-specs.test.ts`, each
-   * a fresh copy of the same five lines with `costume-test` typed again. That
-   * is the fifteenth and sixteenth copies, in hours — which is the argument for
-   * the helper, made by events rather than by this comment.
+   * ── DERIVED, BECAUSE A TALLY IS A TRAP BETWEEN CONTRIBUTORS ──
    *
-   * A floor rather than an equality: files are added often and a test that
-   * fails on growth would be deleted. What it catches is a silent DROP — a
-   * rename, a deleted import, a merge that resolved the wrong way.
+   * This was `>= 16`, a floor over the number of files on the helper. A floor
+   * cannot be broken by ADDING a file, so it looked safe. It could be broken by
+   * legitimately DELETING one — and then the other contributor cannot fix their
+   * own deletion without editing this test, which is the coordination trap the
+   * suite-count guard just cost a day to.
+   *
+   * So there is no number. The set of files that use storage is computed from
+   * the tree, and every member of it must import the helper. Adding a file adds
+   * it to both sides; deleting one removes it from both. Two people cannot
+   * compute different correct values because there is no value.
+   *
+   * ── AND THE FALSE POSITIVE IS THE SAFE DIRECTION ──
+   *
+   * A file merely NAMING `StorageConfig` in a comment is flagged. That is a
+   * loud failure someone resolves in a minute. The opposite mistake is a
+   * seventeenth copy typing `costume-dev` that nobody sees, and it writes to a
+   * developer's bucket. Taking the noisy error is the trade, deliberately.
    */
   it('has every storage-using file on the helper', () => {
-    const onHelper = SOURCES.filter((s) => /from '\.\/s3-url\.js'/.test(s.text));
+    const USES_STORAGE = /StorageConfig|createS3Storage/;
+    const usesStorage = SOURCES
+      .filter((s) => !MAY_READ_ENV.has(s.file))
+      .filter((s) => USES_STORAGE.test(s.text));
+
+    // NON-VACUITY: if nothing matched, the assertion below is about an empty
+    // set and would pass hardest at the moment it stopped testing anything.
     expect(
-      onHelper.length,
-      `only ${onHelper.length} files take storage from the helper; there were 16`,
-    ).toBeGreaterThanOrEqual(16);
+      usesStorage.length,
+      'no file appears to use storage at all — the pattern has drifted',
+    ).toBeGreaterThan(0);
+
+    const offenders = usesStorage
+      .filter((s) => !/from '\.\/s3-url\.js'/.test(s.text))
+      .map((s) => s.file);
+    expect(
+      offenders,
+      'these name storage but do not take it from s3-url.ts — one bucket name, one place',
+    ).toEqual([]);
   });
 
   it('lets no test file read an S3 variable for itself', () => {

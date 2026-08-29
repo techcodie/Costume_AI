@@ -36,8 +36,30 @@ import type { ProviderName } from './provider.js';
  * Lived at `packages/llm/.spend-ledger.jsonl` until 2026-08-17, ignored by
  * exact name. It moved because a rule that names one file protects one file —
  * see local-dir.ts.
+ *
+ * ── A FUNCTION, NOT A CONSTANT, AND THAT IS THE WHOLE POINT ──
+ *
+ * This was `export const LEDGER_PATH = localPath(...)` — evaluated at MODULE
+ * SCOPE, so it ran on import. `localPath()` walks up for pnpm-workspace.yaml
+ * and THROWS if it finds none, then mkdirSync's.
+ *
+ * The API imports this transitively on every boot:
+ *
+ *     apps/api/src/analyse.ts -> @costume/llm -> index.ts -> spend.js
+ *
+ * So on a deployment that is not the whole monorepo, or whose filesystem is
+ * read-only, the API did not start — and the error named a workspace marker,
+ * saying nothing about deployment. Deploying the repo whole happened to hide
+ * it, which is why it survived to be found by reading rather than by failing.
+ *
+ * Nothing on the server request path writes the ledger; it is a CLI concern.
+ * Resolving lazily removes the boot dependency entirely rather than making it
+ * conditional — the directory is now created when somebody actually records
+ * spend, which is the moment it is needed. See docs/deploy-plan.md §1.4.
  */
-export const LEDGER_PATH = localPath('spend-ledger.jsonl');
+export function ledgerPath(): string {
+  return localPath('spend-ledger.jsonl');
+}
 
 export interface LedgerEntry {
   at: string;
@@ -150,12 +172,13 @@ export function assertUnderCeiling(ceilingUsd: number): void {
 
 export function appendLedger(entry: LedgerEntry): void {
   if (entry.provider === 'fake') return; // never records a fake run as spend
-  appendFileSync(LEDGER_PATH, `${JSON.stringify(entry)}\n`, 'utf8');
+  appendFileSync(ledgerPath(), `${JSON.stringify(entry)}\n`, 'utf8');
 }
 
 export function readLedger(): LedgerEntry[] {
-  if (!existsSync(LEDGER_PATH)) return [];
-  return readFileSync(LEDGER_PATH, 'utf8')
+  const path = ledgerPath();
+  if (!existsSync(path)) return [];
+  return readFileSync(path, 'utf8')
     .split('\n')
     .filter((line) => line.trim() !== '')
     .flatMap((line) => {
