@@ -329,3 +329,62 @@ found by whoever changes the number, not only by whoever reads this file.
   figure never added to the garment count.
 - **`garment_choices` needs no migration** — a chosen value is a design
   decision shared across every state.
+
+---
+
+## 10 · Reachability — what shipped without a way in
+
+The first build shipped the table, the CHECK constraints, the price model, the
+API routes and the grid's `2 states · 3 items` marker. **Nothing on any screen
+could create a row.** Every piece was tested and every piece was correct; the
+gap was between them, so a state could only be made with `curl`, the marker was
+a field that stayed empty forever, and the budget line was unreachable. From
+the only position a user occupies, that is indistinguishable from broken.
+
+Two things were closed:
+
+**The editor.** `CostumeRecord` had a note explaining that condition is
+deliberately not an attribute field. The reasoning was right and it was all
+there was. It is now a `StateEditor` — existing states as rows, a picker over
+the condition vocabulary, a multiples count, and a remove. The note's content
+survives as the empty state: *one state, which the costume rate already
+covers*.
+
+**The authored-addition path.** Q3 said the vocabulary grows by an authored
+act. `addTerm` had no route, no proxy and no UI, so in practice it was a fixed
+list of the seeded words — and its shape rule `^[a-z0-9]+(-[a-z0-9]+)*$`
+forbade spaces, which made **`blood stage one` structurally unrepresentable**.
+That is the example this document uses twice.
+
+The rule is now kind-dependent, because its reason is:
+
+| kind | shape | why |
+|---|---|---|
+| colour, material, pattern, era, fit | one word, hyphens | matched against text a **token at a time**; a term with a space could never match and would sit there looking available |
+| condition | one word, **or a 2–4 word phrase** | a state name is compared **whole**, against `state_name`. The reason above does not reach it |
+
+A phrase is stored `choosable = false` and the database enforces the pairing
+(0045). The two are one decision: a *chosen* attribute reaches the image prompt
+and is checked there a word at a time, so a phrase would be the single value
+able to reach a prompt unchecked. A phrase may therefore **name a state** and
+may never **be a garment attribute**.
+
+`stateNames` is consequently a different set from `vocabulary.condition` — the
+latter is choosable-only and so is missing exactly the names states are usually
+called. Both travel on the palette response.
+
+### Still outstanding: Q2, per-state images
+
+Not built, and not merely unstarted — there is a design question in the way.
+
+A per-state image has to render *the bloodied one*, so the prompt must say
+`bloodied`. But `bloodied` is a lexicon word, and the containment guarantee is
+that a prompt states no attribute the garment did not specify or choose. A
+state name in the prompt trips `inventedAttributes` unless the allowed set is
+widened to include it — which is a real change to what the invention guarantee
+means, not a plumbing detail.
+
+The honest form of that change is probably "a state name is an allowed
+attribute *for the image of that state*", but it needs deciding rather than
+assuming. Building it without deciding would either weaken the check silently
+or produce an image path that fails its own guard.

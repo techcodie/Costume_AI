@@ -114,21 +114,47 @@ export function CostumeDetail({
    * the other did not.
    */
   const [vocabulary, setVocabulary] = useState<Record<string, string[]> | null>(null);
+  /**
+   * THE STATE NAMES, WHICH ARE NOT `vocabulary.condition`.
+   *
+   * That one is choosable-only — the single words a designer may pick as a
+   * garment attribute. A state name may be a phrase, and a phrase is
+   * deliberately never choosable, so reading the state picker off the choosable
+   * list would hide exactly the names the feature exists for.
+   */
+  const [stateNames, setStateNames] = useState<string[]>([]);
+  /**
+   * ── WHY THIS REFETCHES ON A SAVE AND NOT ONLY ON A SCRIPT CHANGE ──
+   *
+   * The vocabulary is a table that GROWS, and a designer can now grow it from
+   * this screen. Keyed on `scriptId` alone, a name added here would not appear
+   * in the picker until a reload — the authored-addition path would work and
+   * look broken, which is the same outcome as not having it.
+   */
+  const [refreshKey, setRefreshKey] = useState(0);
+  const handleSaved = (): void => {
+    setRefreshKey((k) => k + 1);
+    onChoiceSaved();
+  };
   useEffect(() => {
     let live = true;
     fetch(`/api/scripts/${scriptId}/palette`)
       .then((r) => (r.ok ? r.json() as Promise<{
         palette: { colours: { word: string; reason: string }[] } | null;
         vocabulary?: Record<string, string[]>;
+        stateNames?: string[];
       }> : Promise.reject(new Error())))
       .then((b) => {
         if (!live) return;
         setPalette(b.palette?.colours ?? null);
         setVocabulary(b.vocabulary ?? null);
+        setStateNames(b.stateNames ?? []);
       })
-      .catch(() => { if (live) { setPalette(null); setVocabulary(null); } });
+      .catch(() => {
+        if (live) { setPalette(null); setVocabulary(null); setStateNames([]); }
+      });
     return () => { live = false; };
-  }, [scriptId]);
+  }, [scriptId, refreshKey]);
   /**
    * WHICH SCENE IS OPEN — null means the one the span starts at.
    *
@@ -394,7 +420,8 @@ export function CostumeDetail({
           scriptId={scriptId}
           palette={palette}
           vocabulary={vocabulary}
-          onChoiceSaved={onChoiceSaved}
+          stateNames={stateNames}
+          onChoiceSaved={handleSaved}
         />
 
           <div className="costume-detail__controls">

@@ -28,108 +28,12 @@
  * look like a decision somebody made. Asserted, because a helpful future
  * change would add it back.
  */
-import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedLooks, seedOrg, useSession, OWNER_URL } from './fixtures';
-
-async function setRates(orgId: string, projectId: string, userId: string): Promise<void> {
-  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
-  try {
-    await sql`
-      insert into rate_cards (
-        org_id, project_id, version, currency,
-        costume_principal, costume_supporting, costume_incidental,
-        principal_count, buffer_bps, created_by
-      )
-      select ${orgId}::uuid, ${projectId}::uuid, coalesce(max(version), 0) + 1, 'INR',
-             600000, 250000, 80000, 3, 1500, ${userId}::uuid
-      from rate_cards where project_id = ${projectId}::uuid`;
-  } finally {
-    await sql.end({ timeout: 5 });
-  }
-}
-
-/**
- * The garments a costume's record shows.
- *
- * Seeded rather than extracted: a look comes from the model, and this suite
- * runs against the fake provider. What is under test is the ASSIGNMENT of a
- * colour to a garment, which needs garments to exist and does not care where
- * they came from.
- */
-const ITEMS = [
-  { item: 'wool overcoat', layer: 'outer', worn: true },
-  { item: 'cotton shirt', layer: 'base', worn: true },
-  { item: 'leather boots', layer: 'footwear', worn: true },
-];
-
-/**
- * A PALETTE, because assigning is choosing FROM one.
- *
- * The assign control does not render without a palette, deliberately: a picker
- * over an empty set is a control that cannot do anything. A fresh project has
- * no palette, so a designer's real first step is setting one — which is worth
- * knowing and is not what this spec is testing.
- */
-async function setPalette(page: import('@playwright/test').Page): Promise<void> {
-  const failure = await page.evaluate(async () => {
-    const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
-    const id = list.scripts[0]?.id;
-    if (id === undefined) return 'no script to set a palette on';
-    const r = await fetch(`/api/scripts/${id}/palette`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: 'test palette',
-        colours: [
-          { word: 'navy', role: 'key', reason: 'seeded by the assign-colour spec' },
-          { word: 'burgundy', role: 'key', reason: 'seeded by the assign-colour spec' },
-          { word: 'sage', role: 'neutral', reason: 'seeded by the assign-colour spec' },
-        ],
-      }),
-    });
-    return r.ok ? null : `palette PUT ${r.status}: ${await r.text()}`;
-  });
-  // LOUD. A silently absent palette would make every assertion below vacuous.
-  expect(failure, 'the palette fixture did not write').toBeNull();
-}
-
-/** A costume with garments, reached from its own row. */
-async function openACostume(page: import('@playwright/test').Page): Promise<void> {
-  await page.goto('/costume');
-  await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
-  const rows = page.getByTestId('budget-open');
-  const total = await rows.count();
-  expect(total, 'no costumes derived — nothing below is a test').toBeGreaterThan(0);
-  for (let i = 0; i < total; i += 1) {
-    await page.goto('/costume');
-    await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('budget-open').nth(i).click();
-    await expect(page.getByTestId('costume-detail')).toBeVisible();
-    /*
-     * ── WAIT BEFORE DECIDING A COSTUME HAS NO RECORD ──
-     *
-     * `count()` reads the DOM once, right now. The record renders after its
-     * own fetch resolves, so a bare `count() > 0` asks the question before the
-     * answer exists and treats "not yet" as "not ever" — skipping a costume
-     * that does have garments and eventually exhausting the list.
-     *
-     * It passed 16 of 16 alone and failed roughly one full run in three, which
-     * is exactly what a race looks like: the second call here lands right
-     * after a palette save has triggered a refetch, so it is the one most
-     * likely to ask early.
-     */
-    const record = page.getByTestId('costume-record');
-    try {
-      await expect(record).toBeVisible({ timeout: 5_000 });
-      return;
-    } catch {
-      // Genuinely no garments on this costume. Try the next one.
-    }
-  }
-  throw new Error('no costume rendered a record — nothing below is a test');
-}
+import {
+  expectBreakdown, fixturePath, openACostume, RECORD_ITEMS as ITEMS, seedLooks, seedOrg,
+  setPalette, setRates, useSession,
+} from './fixtures';
 
 test.describe('assigning a palette colour', () => {
   test('one click shows the palette on every garment, and it stays after a pick', async ({
@@ -348,14 +252,15 @@ test.describe('assigning a palette colour', () => {
       ).toBeGreaterThan(0);
     }
 
-    // CONDITION: no control, and the absence is explained.
+    // CONDITION: still not an ATTRIBUTE — it is a garment of its own — and the
+    // editor that creates one is on screen rather than a note saying it is not.
     await expect(
       page.locator('[data-testid="attribute-editor"][data-kind="condition"]'),
-      'condition must NOT be editable — it is becoming a garment, not a field',
+      'condition must NOT be an attribute field — it is a distinct physical garment',
     ).toHaveCount(0);
     await expect(
-      page.getByTestId('condition-not-editable').first(),
-      'the gap must be stated, or the next person fills it in',
+      page.getByTestId('state-editor').first(),
+      'a table, a price and a grid marker with no way to create a row reads as broken',
     ).toBeVisible();
 
     /*
