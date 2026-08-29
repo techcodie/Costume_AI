@@ -37,6 +37,24 @@ export interface GarmentAttributes {
   specified: readonly SpecifiedAttribute[];
   /** Our decision. Empty or absent when none has been made. */
   chosen: readonly SpecifiedAttribute[];
+  /**
+   * WHICH CONDITION STATE THIS IS A PICTURE OF, or null for the garment itself.
+   *
+   * A THIRD CATEGORY, not a kind of `chosen`. The three differ in who decided,
+   * which is the only thing the stored prompt can still say about them a year
+   * later:
+   *
+   *   specified — the writer wrote it
+   *   chosen    — the designer picked it, for the garment, in every state
+   *   state     — the designer built a SECOND PHYSICAL GARMENT and named it
+   *
+   * It earns its own sentence for the same reason `chosen` did. Folding it into
+   * `chosen` would say "we have chosen bloodied" about a coat nobody chose to
+   * be bloodied — they built a bloodied copy — and folding it into `specified`
+   * would attribute the whole state to the script, which is the one thing this
+   * must never do.
+   */
+  state?: string | null;
 }
 
 /** `colour: mustard, yellow · material: corduroy` */
@@ -59,7 +77,8 @@ function phrase(attributes: readonly SpecifiedAttribute[]): string {
 export function attributeBlockFor(garment: GarmentAttributes): string {
   const specified = phrase(garment.specified);
   const chosen = phrase(garment.chosen);
-  if (specified === '' && chosen === '') return '';
+  const state = garment.state?.trim() ?? '';
+  if (specified === '' && chosen === '' && state === '') return '';
 
   const lines: string[] = [];
   if (specified !== '') {
@@ -74,6 +93,25 @@ export function attributeBlockFor(garment: GarmentAttributes): string {
      */
     lines.push(
       `${garment.item} — the script does not say; we have chosen ${chosen}.`,
+    );
+  }
+  if (state !== '') {
+    /*
+     * "A CONDITION STATE THE PRODUCTION BUILT" IS THE LOAD-BEARING PHRASE.
+     *
+     * It says three things a reader needs and the other two sentences cannot:
+     * that this picture is of ONE state and not of the garment generally; that
+     * the state is a physical object somebody decided to build; and — by not
+     * saying "the script specifies" — that the writer did not put it there.
+     *
+     * The wording deliberately does not reuse either of the phrases above. Two
+     * sentences that read alike are two facts that stop being separable, and
+     * the whole reason `chosen` got its own sentence was to keep a design
+     * decision from reading as something the writer wrote.
+     */
+    lines.push(
+      `${garment.item} — this is the ${state} version of it, `
+      + 'a condition state the production built.',
     );
   }
   return lines.join('\n');

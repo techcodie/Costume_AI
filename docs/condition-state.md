@@ -373,18 +373,72 @@ may never **be a garment attribute**.
 latter is choosable-only and so is missing exactly the names states are usually
 called. Both travel on the palette response.
 
-### Still outstanding: Q2, per-state images
+### Q2, per-state images — the question, and the answer
 
-Not built, and not merely unstarted — there is a design question in the way.
+**The question.** A per-state image has to render *the bloodied one*, so the
+prompt must say `bloodied`. `bloodied` is a lexicon word, and the containment
+check refuses a prompt that states an attribute the garment did not specify or
+choose. So a state image trips `inventedAttributes`.
 
-A per-state image has to render *the bloodied one*, so the prompt must say
-`bloodied`. But `bloodied` is a lexicon word, and the containment guarantee is
-that a prompt states no attribute the garment did not specify or choose. A
-state name in the prompt trips `inventedAttributes` unless the allowed set is
-widened to include it — which is a real change to what the invention guarantee
-means, not a plumbing detail.
+This was stopped rather than guessed at, and it was written up as *"a real
+change to what the invention guarantee means"*. **That framing was wrong**, and
+the correction is worth keeping because it is the reasoning that already settled
+`chosen`.
 
-The honest form of that change is probably "a state name is an allowed
-attribute *for the image of that state*", but it needs deciding rather than
-assuming. Building it without deciding would either weaken the check silently
-or produce an image path that fails its own guard.
+**The guarantee is: THE PROMPT SAYS NOTHING THE RECORD DOES NOT HOLD.**
+
+Not "nothing the script specified". A chosen `oxblood` is not in the script
+either, and the prompt says oxblood — because a person decided it, the decision
+is a row, and `garment_choices.chosen_source` records who. A state name stands
+on exactly that footing: a human created the state, named it from the
+vocabulary, and `garment_states.created_by` records the authorship.
+
+So **state names join the allowed set, exactly as chosen attributes do. What
+widens is the RECORD, not the licence.** The guarantee is unchanged; there is
+simply one more kind of recorded fact that a prompt may state. A future reader
+finding the allowed set larger should find this paragraph rather than conclude a
+test got looser.
+
+**And the compensating rule comes with it, because it is the same rule.**
+
+> A STATE NAME MUST NEVER BE PRESENTED AS SOMETHING THE SCRIPT SPECIFIED.
+
+Identical to the constraint on `chosen`, same failure mode, and it gets **its
+own assertion** rather than a widened version of an existing one — a widened
+assertion is how a check quietly stops asking the question it was written for.
+The prompt therefore introduces three categories in three distinct sentences:
+
+| category | sentence | who decided |
+|---|---|---|
+| specified | *the script specifies …* | the writer |
+| chosen | *the script does not say; we have chosen …* | the designer |
+| state | *this is the … version of it, a condition state the production built* | the designer |
+
+Three sentences and not two, because the stored prompt is the only surviving
+record of which words came from where. A bloodied coat and a coat the script
+called bloodied are different facts about a production, and once they read
+identically in the record nothing can separate them again.
+
+### What per-state images are
+
+**One garment, one state, one swatch, one image.** A state image is a garment
+image with a state name attached — not a new scope, not a new template.
+
+- **On demand.** An unstated state costs nothing and a state nobody has
+  generated is an empty cell rather than a charge, exactly like the base
+  garment.
+- **The swatch is unchanged.** A bloodied navy coat is still navy: `chosen`
+  belongs to the garment and is shared across every state, which is why 0042
+  deliberately left `garment_choices` alone. The colour path is decided by the
+  same `pathForGarment` call the quote uses.
+- **`costume_images.state_name` is NULL for the default state**, which is every
+  image that existed before this. A NULL is the garment itself, not a state
+  nobody named.
+- **A state image does not mark the garment as imaged.** "Fill the rest" prices
+  the garments with no image; counting a bloodied coat as the coat would drop
+  the coat from the quote and from the fill. The query filters
+  `state_name IS NULL` for that reason.
+- **The state must already exist.** A state image names a row in
+  `garment_states`, checked before spending — the same guard as "the garment
+  must exist in the stored look". Free text would spend money rendering a state
+  nobody created.

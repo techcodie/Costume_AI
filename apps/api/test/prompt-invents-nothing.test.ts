@@ -453,3 +453,92 @@ describe('the image prompt invents no attribute', () => {
     expect(a.replace('underwear', 'X')).toBe(b.replace('Skirt', 'X'));
   });
 });
+
+/**
+ * ── A CONDITION STATE IN THE PROMPT ──
+ *
+ * The guarantee is that a prompt says nothing THE RECORD does not hold — not
+ * that it says nothing beyond the script. A chosen `oxblood` is not in the
+ * script and reaches the prompt legitimately, because a person decided it and
+ * the decision is a row with an author. A state name stands on exactly that
+ * footing: a human created the state, named it from the vocabulary, and
+ * `garment_states.created_by` records who.
+ *
+ * So what widens here is the RECORD, not the licence, and the compensating rule
+ * comes with it — the same rule `chosen` has, asserted separately rather than
+ * by loosening something that already existed. See docs/condition-state.md §10.
+ */
+describe('a condition state reaches the prompt, and never as the script', () => {
+  const ITEM = 'wool overcoat';
+
+  it('states the state, in the prompt, by name', () => {
+    const prompt = promptFor(ITEM, [], false, 'bloodied');
+    expect(prompt, 'a picture of the bloodied one must say bloodied').toContain('bloodied');
+  });
+
+  /**
+   * THE COMPENSATING ASSERTION, AND IT IS ITS OWN.
+   *
+   * A widened version of an existing test is how a check quietly stops asking
+   * the question it was written for. This one fails on exactly one thing: a
+   * state name presented as something the writer wrote.
+   */
+  it('NEVER presents a state as something the script specified', () => {
+    const prompt = promptFor(ITEM, [], false, 'bloodied');
+    /*
+     * Line-wise, not substring-wise. `toContain` over the whole prompt would
+     * pass while the two sentences sat next to each other and the state name
+     * was in the wrong one — which is the only failure this test exists for.
+     */
+    const specifiedLines = prompt.split('\n').filter((l) => l.includes('the script specifies'));
+    for (const line of specifiedLines) {
+      expect(line, 'a state was attributed to the writer').not.toContain('bloodied');
+    }
+    // And it must not read as an attribute anybody chose either — a bloodied
+    // coat is a second coat, not a decision about the first one's condition.
+    const chosenLines = prompt.split('\n').filter((l) => l.includes('we have chosen'));
+    for (const line of chosenLines) {
+      expect(line, 'a state was recorded as a chosen attribute').not.toContain('bloodied');
+    }
+  });
+
+  it('says who built it, in its own sentence', () => {
+    const prompt = promptFor(ITEM, [], false, 'bloodied');
+    expect(prompt).toContain('a condition state the production built');
+  });
+
+  /**
+   * The state name is allowed BECAUSE IT IS RECORDED — passed in as such. An
+   * unrecorded one is still an invention, and this is the pair of assertions
+   * that says the guard still fires.
+   */
+  it('is invented when it is NOT in the record, and allowed when it is', () => {
+    const prompt = promptFor(ITEM, [], false, 'bloodied');
+    expect(
+      inventedAttributes(prompt, ITEM),
+      'with nothing recorded, a state name is an invention like any other word',
+    ).toContain('bloodied');
+    expect(
+      inventedAttributes(prompt, ITEM, ['bloodied']),
+      'recorded, it is exactly as allowable as a chosen attribute',
+    ).toEqual([]);
+  });
+
+  /**
+   * A PHRASE, WHICH IS THE SHAPE A STATE NAME USUALLY TAKES.
+   *
+   * `blood stage one` reaches the prompt as three words and the check is per
+   * token, so allowing the phrase as one string would allow nothing — the
+   * guard would fire on a name the record does hold.
+   */
+  it('allows a multi-word state name, which is checked a token at a time', () => {
+    const prompt = promptFor(ITEM, [], false, 'blood stage one');
+    expect(prompt).toContain('blood stage one');
+    expect(inventedAttributes(prompt, ITEM, ['blood stage one'])).toEqual([]);
+  });
+
+  it('changes nothing when there is no state — the default is byte-identical', () => {
+    expect(promptFor(ITEM, [], false, null)).toBe(promptFor(ITEM));
+    expect(inventedAttributes(promptFor(ITEM), ITEM)).toEqual([]);
+  });
+});
