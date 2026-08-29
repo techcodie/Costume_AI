@@ -50,9 +50,18 @@ const SUITES: { dir: string; expected: number }[] = [
   // +9: test/normalise-item.test.ts
   { dir: 'packages/llm', expected: 178 },
   // +8: scope/provenance/length constraints  +3: garment_count constraints
-  { dir: 'packages/db', expected: 245 },
+  // +28 at the measurement integration merge: the constraint audit for the
+  // measurement tables (character_measurements, costumes,
+  // measurement_specifications, pom_definitions, specification_poms,
+  // specification_pom_values), alongside the condition-state additions that
+  // landed in the same window. The 245 baseline was already stale by then —
+  // the run that would have caught it never reached this step, because
+  // `pnpm test` failed ahead of it.
+  { dir: 'packages/db', expected: 273 },
   // +7: migration-drift  +6: cast-scope  +4: staleness  +5: costume-identity  +7: premises  +14: prompt-invents-nothing  +3: edited prompt  +2: mixed-scope ceiling  +6: image-estimate
-  { dir: 'apps/api', expected: 408 },
+  // +93 at the measurement integration merge, and it attributes exactly:
+  // test/measurement-specs.test.ts (70) + test/characters.test.ts (23).
+  { dir: 'apps/api', expected: 501 },
 ];
 
 const ESC = String.fromCharCode(27);
