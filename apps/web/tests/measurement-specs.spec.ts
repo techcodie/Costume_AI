@@ -1232,6 +1232,76 @@ test.describe('optional scene and location — independent of each other', () =>
     await expect(page.getByTestId('spec-editor-location')).toHaveValue('');
   });
 
+  /**
+   * The standalone-tool guarantee, made explicit and end-to-end — not just
+   * inferred from the fact that most other tests in this file happen to run
+   * against a `seedOrg` org, which never creates a script, scene, or
+   * character on its own. Every other test in this file already exercises
+   * this architecture accidentally; this one exercises it ON PURPOSE, in one
+   * continuous flow, so the guarantee has a name and fails loudly on its own
+   * if anything in the pipeline ever grows an accidental scene/character
+   * dependency.
+   */
+  test('the full measurement pipeline — POM, grading, tolerance, override, body simulation, production sheet — works with zero scene/character context', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('standalone-pipeline'); // no script, scene, or character exists anywhere in this org
+    await useSession(context, org);
+    await createSpecification(page, 'Standalone Bomber');
+
+    // Nothing to pick, and the UI says so rather than erroring.
+    await expect(page.getByTestId('scene-picker-script')).toHaveCount(0);
+    await expect(page.locator('.scene-picker__empty')).toBeVisible();
+    await expect(page.getByTestId('mode-character')).toBeDisabled();
+    await expect(page.getByTestId('spec-editor-character').locator('option')).toHaveText(['General size chart']);
+
+    // POM: two points, a real calculated value.
+    await measureOnCanvas(page); // base = 100cm
+    await nameMeasurement(page, 'AB', 'Chest');
+    await expect(page.getByTestId('cell-AB-M')).toHaveValue('100');
+
+    // Grading.
+    await page.getByTestId('grade-AB').fill('4');
+    await page.waitForResponse(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH',
+    );
+    await expect(page.getByTestId('cell-AB-XS')).toHaveValue('92');
+    await expect(page.getByTestId('cell-AB-XL')).toHaveValue('108');
+
+    // Tolerance.
+    await page.getByTestId('tolerance-AB').fill('1');
+    await page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+
+    // Override.
+    await page.getByTestId('cell-AB-L').fill('110');
+    await page.waitForResponse((r) => r.url().includes('/values/L') && r.request().method() === 'PATCH');
+    await expect(page.getByTestId('reset-AB-L')).toBeVisible();
+
+    // Body simulation — driven by the POM value alone, no scene/character involved.
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toHaveClass(/is-driven/);
+    await expect(legendRow).toContainText('100cm');
+
+    // Production sheet: Production House is the org's own name (always
+    // present — it is not scene/character metadata); Scene, Character and
+    // Location are all correctly absent, not blank placeholders.
+    const [printPage] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]);
+    await printPage.waitForLoadState();
+    await expect(printPage.locator('.print-sheet__org')).toHaveText('standalone-pipeline');
+    await expect(printPage.getByTestId('print-scene')).toHaveCount(0);
+    await expect(printPage.getByTestId('print-character')).toHaveCount(0);
+    await expect(printPage.getByTestId('print-location')).toHaveCount(0);
+    const table = printPage.getByTestId('print-table');
+    await expect(table).toContainText('Chest');
+    await expect(table).toContainText('92'); // XS, graded
+    await expect(table).toContainText('110'); // L, overridden
+    await expect(table).toContainText('±1cm');
+    await expect(printPage.getByTestId('print-now')).toBeVisible();
+  });
+
   test('picking a script then a scene links it, and can be cleared', async ({ page, context }) => {
     const org = await seedOrg('scene-link');
     await useSession(context, org);
