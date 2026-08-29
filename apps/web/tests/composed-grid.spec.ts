@@ -233,6 +233,40 @@ test.describe('the composed grid', () => {
       .map((m) => `${m.width}->${m.cell}px (${m.columns} col)`).join(', ')}`);
   });
 
+  test('physical items is a SEPARATE figure, absent when there are no states', async ({
+    page, context,
+  }) => {
+    /*
+     * ── THE 267/644 DEFECT, GUARDED IN ADVANCE ──
+     *
+     * A garment count and a physical-item count are two facts. 12 garments
+     * with one blood double is 12 garments and 13 items; one number standing
+     * for both is the defect that arrived in a header last time.
+     *
+     * With no states, every garment is one item — so the figure is redundant
+     * and must NOT render. A count that is always shown teaches people to stop
+     * reading it.
+     */
+    const org = await seedOrg('grid-items');
+    await useSession(context, org);
+    await ready(page, org);
+
+    const cells = await page.getByTestId('grid-cell').count();
+    expect(cells).toBe(ITEMS.length);
+
+    await expect(
+      page.getByTestId('grid-physical-items'),
+      'with no states every garment is one item, so the figure is redundant',
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId('grid-states'),
+      'no garment has an extra state, so no cell may claim one',
+    ).toHaveCount(0);
+
+    // AND THE GARMENT COUNT IS UNPOLLUTED — it counts garments, not items.
+    await expect(page.getByTestId('grid-count')).toContainText(String(ITEMS.length));
+  });
+
   test('the header sums the fill cost beside what is left', async ({ page, context }) => {
     /*
      * Sixteen clicks feel like sixteen small decisions precisely because
