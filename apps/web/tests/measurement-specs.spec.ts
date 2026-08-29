@@ -803,12 +803,39 @@ test.describe('undo and redo', () => {
     await createSpecification(page, 'Bomber Jacket');
     await measureOnCanvas(page); // 100cm
 
-    await Promise.all([
+    /*
+     * THE VALUE THE APPLICATION COMMITTED, not a bet on how far the pointer
+     * got. This assertion used to read `> 110`, and that is a magnitude
+     * threshold on a physically-derived number: `computeStretch` projects the
+     * cursor onto the original axis, so the centimetres it produces are a
+     * direct function of where the pointer actually landed. `page.mouse`
+     * targets are rounded to integer CSS pixels, and under load the browser
+     * can process fewer of the intermediate `steps` — so the achieved stretch
+     * varies run to run. It cleared 110 locally and on one CI run, and came in
+     * under it on the next, with byte-identical code.
+     *
+     * That variance is irrelevant to what this test is FOR. This is the
+     * undo/redo test: it has to prove the value round-trips, not that the drag
+     * reached a particular size. So it now reads the committed number out of
+     * the PATCH response — the same source the stretch test beside it already
+     * trusts — and asserts the one property undo/redo actually depends on:
+     * that the drag CHANGED something. A drag that changed nothing would make
+     * the round-trip below vacuous, so this stays a real guard; it is simply
+     * no longer a guard on a number the environment gets a vote in.
+     */
+    const [patch] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
       dragHandle(page, 'front', 'measurement-middle-A-B', 13, 2),
     ]);
+    const committedCm = (await patch.json() as { baseValueCm: number }).baseValueCm;
+    expect(committedCm, 'the drag committed no change — undo/redo below would prove nothing')
+      .not.toBe(100);
+
     const draggedValue = await page.getByTestId('base-AB').inputValue();
-    expect(Number(draggedValue)).toBeGreaterThan(110); // same stretch this codebase's own drag test already proves
+    // The field shows what was committed. Pinned so a redo comparing against
+    // the DOM string below is comparing against the stored value, not a
+    // separately-rounded rendering of it.
+    expect(Number(draggedValue)).toBe(committedCm);
 
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
