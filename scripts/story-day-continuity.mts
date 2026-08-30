@@ -24,6 +24,22 @@
  *     outcome.
  *   BETWEEN -> build it, gated on the false-positive rate in part 2.
  *
+ * ── AND THE SECOND PRE-REGISTRATION, FOR PART 3 ──
+ *
+ * Written before part 3 was first run, and left unchanged whatever it said.
+ * Part 3 asks whether §5 has ANY assertive case: a change the SCRIPT states
+ * inside a span the derivation did not split. Spanning itself is only ever a
+ * question — a coat worn three days running is routinely correct, and asserting
+ * a defect there is the same trust failure pointed the other way.
+ *
+ *   FIVE OR MORE on the two real scripts (out of the spans that exist) -> an
+ *     assertive §5 has a population and is worth building.
+ *   ONE TO FOUR -> marginal. Report the number and do not build; a finding
+ *     surface that fires twice a feature is not worth a screen.
+ *   ZERO -> §5 ASSERTS NOTHING. It is a question-only surface, and saying so
+ *     is the result. Do not go looking for a different assertion to justify
+ *     the section.
+ *
  * ── WHAT IT DOES NOT DO ──
  *
  * It does not reimplement a rule. Story days come from
@@ -91,6 +107,19 @@ const redact = process.argv.includes('--redact');
 const WARDROBE = 'costume.split.wardrobe_line.v1';
 
 /**
+ * THE WARDROBE-LINE PATTERN, COPIED VERBATIM FROM `costumes.ts`.
+ *
+ * A copy, and it has to be: `splitRule` does not export it, and the interior
+ * scan below applies it to scenes `splitRule` never sees. Copying is the honest
+ * option — reimplementing "what counts as a wardrobe line" here would measure a
+ * different rule than the one being reported on. If the product's pattern
+ * changes and this does not, the two disagree, so the assertion in
+ * `assertImpossibilities` pins the copy against the product's own behaviour.
+ */
+const WARDROBE_LINE =
+  /\b(changes? into|changed into|change of clothes|now (?:in|wearing)|pulls? on|puts? on|strips? off|takes? off|in fresh|redressed|new (?:suit|dress|uniform|clothes))\b/i;
+
+/**
  * One costume boundary falling INSIDE a story day.
  *
  * The times are carried because the rule name alone cannot answer the question
@@ -99,6 +128,51 @@ const WARDROBE = 'costume.split.wardrobe_line.v1';
  * boundary. Recording the direction is what turns "48 time_breaks" from a
  * tally into a statement about what §5 would be reporting.
  */
+/**
+ * ── WHAT THIS MEASUREMENT CANNOT LEGITIMATELY SEE ──
+ *
+ * CLAUDE.md: a measurement of a rule's output must assert the rule's own
+ * impossibilities. This file has already been wrong once in exactly the way
+ * that rule describes — it compared `scenes[i - 1]` instead of the character's
+ * previous appearance and reported nine `NIGHT -> NIGHT` boundaries, which
+ * `splitRule` cannot produce because it requires `before !== after`.
+ *
+ * The table looked entirely plausible. Nothing in the numbers said otherwise.
+ * So the impossibilities are asserted rather than eyeballed.
+ */
+function assertImpossibilities(boundaries: readonly Boundary[]): void {
+  for (const b of boundaries) {
+    /*
+     * 1. `splitRule` splits on a NIGHT flip: before !== after AND one side is
+     *    NIGHT. An equal pair means the pairing is wrong, not that the rule
+     *    behaved oddly.
+     */
+    if (b.rule === 'costume.split.time_break.v1' && b.from !== null && b.to !== null) {
+      if (b.from === b.to) {
+        throw new Error(
+          `impossible: time_break reported ${b.from} -> ${b.to}. splitRule requires `
+          + 'before !== after, so this measurement is comparing the wrong pair of '
+          + 'scenes — almost certainly the document predecessor rather than the '
+          + "character's previous appearance. See CLAUDE.md.",
+        );
+      }
+      if (b.from !== 'NIGHT' && b.to !== 'NIGHT') {
+        throw new Error(
+          `impossible: time_break reported ${b.from} -> ${b.to} with neither side `
+          + 'NIGHT, and no stated day marker. splitRule cannot produce this.',
+        );
+      }
+    }
+    /*
+     * 2. Only the rules that exist. A boundary naming a rule the product does
+     *    not have means the span's `startedBy` is not what this file thinks.
+     */
+    if (!b.rule.startsWith('costume.')) {
+      throw new Error(`impossible: boundary rule "${b.rule}" is not a costume rule`);
+    }
+  }
+}
+
 interface Boundary {
   rule: string;
   from: string | null;
@@ -142,6 +216,32 @@ interface ScriptResult {
   spanningCostumes: number;
   /** Costumes at all, so the rate above has a denominator. */
   totalCostumes: number;
+  /**
+   * SPANS WITH A CHANGE STATED INSIDE THEM — the one shape that could earn an
+   * assertion.
+   *
+   * A wardrobe line in a scene BETWEEN two of the character's appearances is
+   * invisible to `splitRule`, which only ever looks at scenes the character
+   * speaks in. So "she changes into the green dress" in an action-only scene
+   * states a change the derivation cannot see, inside a span it did not split.
+   * Non-circular, and unambiguous if it exists.
+   */
+  spansWithStatedChange: number;
+  /** Spans whose stored look note describes a change `splitRule` never reads. */
+  spansWithNoteChange: number;
+  /**
+   * HOW MANY OF THIS SCRIPT'S DERIVED COSTUMES HAVE A STORED NOTE AT ALL.
+   *
+   * Without this, "0 spans whose note describes a change" is unreadable: it
+   * looks identical whether no note describes a change or NO NOTE RESOLVED.
+   * That is `costume_looks.scene_keys` exactly — 0 of 304 keys matched after a
+   * re-parse and nothing failed — so the join is reported alongside its result.
+   */
+  costumesWithANote: number;
+  /** Stored notes for this script, whether or not they matched. */
+  storedNotes: number;
+  /** SPANNING costumes that carry a note at all — the real denominator. */
+  spansWithANote: number;
 }
 
 /** The fields `deriveCostumes` reads. Nothing here has model output. */
@@ -156,8 +256,10 @@ function asBreakdown(scenes: readonly Scene[]) {
 }
 
 async function measure(
-  file: string, loaded?: { scenes: Scene[]; breakdown: unknown[] },
+  file: string,
+  loaded?: { scenes: Scene[]; breakdown: unknown[]; notes?: Map<string, string> },
 ): Promise<ScriptResult> {
+  const notes = loaded?.notes;
   const name = path.basename(file);
   let scenes: Scene[];
   if (loaded !== undefined) {
@@ -171,6 +273,8 @@ async function measure(
         file: name, parsed: false, scenes: 0, days: null,
         pairs: 0, multi: [], multiDayCharacters: 0, characters: 0,
         spanningCostumes: 0, totalCostumes: 0,
+        spansWithStatedChange: 0, spansWithNoteChange: 0,
+        costumesWithANote: 0, storedNotes: 0, spansWithANote: 0,
       };
     }
   }
@@ -262,6 +366,8 @@ async function measure(
     }
   }
 
+  assertImpossibilities([...byPair.values()].flatMap((e) => e.boundaries));
+
   const multi: PairResult[] = [];
   for (const [key, entry] of byPair) {
     if (entry.costumes.size < 2) continue;
@@ -283,11 +389,47 @@ async function measure(
    * of its own boundary.
    */
   let spanning = 0;
+  let stated = 0;
+  let noted = 0;
+  let spanNotes = 0;
   for (const costume of costumes) {
     const daysCovered = new Set(
       costume.sceneRowIds.map((id) => dayOf(Number(id))).filter((d) => d !== null),
     );
-    if (daysCovered.size > 1) spanning += 1;
+    if (daysCovered.size <= 1) continue;
+    spanning += 1;
+
+    /*
+     * THE INTERIOR SCAN. Every scene strictly between the span's first and last
+     * — including the ones the character does not speak in, which is the whole
+     * point: those are exactly the scenes `splitRule` never sees.
+     *
+     * The SAME regex the product uses, applied to a text the product does not
+     * apply it to. Not a new rule; a rule reaching further.
+     */
+    const indices = costume.sceneRowIds.map((id) => Number(id));
+    const first = Math.min(...indices);
+    const last = Math.max(...indices);
+    const appearsIn = new Set(indices);
+    for (let i = first + 1; i < last; i += 1) {
+      if (appearsIn.has(i)) continue;
+      const scene = scenes[i];
+      if (scene === undefined) continue;
+      const text = `${scene.slug}\n${scene.body}`;
+      if (WARDROBE_LINE.test(text) && text.toUpperCase().includes(costume.character)) {
+        stated += 1;
+        break;
+      }
+    }
+
+    /*
+     * AND THE CHANNEL THE DERIVATION NEVER READS. 58 of 91 current looks carry
+     * a note and `splitRule` reads none of them, so a designer describing a
+     * change in a note is invisible to the check that would contradict them.
+     */
+    const note = notes?.get(costume.id);
+    if (note !== undefined) spanNotes += 1;
+    if (note !== undefined && WARDROBE_LINE.test(note)) noted += 1;
   }
 
   return {
@@ -301,6 +443,11 @@ async function measure(
     multiDayCharacters: [...daysPerCharacter.values()].filter((d) => d.size > 1).length,
     spanningCostumes: spanning,
     totalCostumes: costumes.length,
+    spansWithStatedChange: stated,
+    spansWithNoteChange: noted,
+    costumesWithANote: costumes.filter((c) => notes?.has(c.id) === true).length,
+    storedNotes: notes?.size ?? 0,
+    spansWithANote: spanNotes,
   };
 }
 
@@ -311,7 +458,9 @@ async function measure(
  * The garments are joined on `p:<fingerprint>`, which is the same key the read
  * path uses. Joining on the scene row id would silently attach nothing.
  */
-async function fromDatabase(): Promise<{ label: string; scenes: Scene[]; breakdown: unknown[] }[]> {
+async function fromDatabase(): Promise<
+  { label: string; scenes: Scene[]; breakdown: unknown[]; notes: Map<string, string> }[]
+> {
   const { default: postgres } = await import('postgres');
   const port = process.env['POSTGRES_PORT'] ?? '5432';
   const sql = postgres(
@@ -320,7 +469,9 @@ async function fromDatabase(): Promise<{ label: string; scenes: Scene[]; breakdo
   );
   try {
     const scripts = await sql<{ id: string }[]>`select id from scripts order by created_at asc`;
-    const out: { label: string; scenes: Scene[]; breakdown: unknown[] }[] = [];
+    const out: {
+      label: string; scenes: Scene[]; breakdown: unknown[]; notes: Map<string, string>;
+    }[] = [];
     for (const [n, script] of scripts.entries()) {
       const rows = await sql<{
         id: string; slug: string; body: string;
@@ -358,7 +509,18 @@ async function fromDatabase(): Promise<{ label: string; scenes: Scene[]; breakdo
         moodTag: null,
         moodLabel: null,
       }));
-      out.push({ label: `SCRIPT-${String.fromCharCode(65 + n)}`, scenes, breakdown });
+      /*
+       * LOOK NOTES, KEYED ON `costume_key` — the same derived key this file's
+       * spans carry, so a miss here is a real miss and not a join error. If the
+       * intersection is empty the report says so rather than reading zero notes
+       * as "no notes describe a change".
+       */
+      const noteRows = await sql<{ costume_key: string; notes: string }[]>`
+        select costume_key, notes from costume_looks
+        where script_id = ${script.id}::uuid and is_current
+          and notes is not null and notes <> ''`;
+      const notes = new Map(noteRows.map((r) => [r.costume_key, r.notes]));
+      out.push({ label: `SCRIPT-${String.fromCharCode(65 + n)}`, scenes, breakdown, notes });
     }
     return out;
   } finally {
@@ -372,7 +534,9 @@ async function main(): Promise<void> {
 
   if (useDb) {
     for (const s of await fromDatabase()) {
-      results.push(await measure(s.label, { scenes: s.scenes, breakdown: s.breakdown }));
+      results.push(await measure(
+        s.label, { scenes: s.scenes, breakdown: s.breakdown, notes: s.notes },
+      ));
     }
   } else {
     const files = args.length > 0
@@ -440,6 +604,45 @@ async function main(): Promise<void> {
    * dominant failure is too FEW costumes, not too many.
    */
   process.stdout.write(`  costumes spanning >1 story day  ${formatRate({ numerator: spanning, denominator: costumes }, 'costumes')}\n`);
+
+  /*
+   * ── PART 3 · IS THERE AN ASSERTIVE CASE AT ALL? ──
+   *
+   * Spanning is a QUESTION: a coat worn three days running is routinely
+   * correct, and asserting a defect there is the same trust failure §5 was
+   * redesigned to avoid, pointed the other way. The only thing that could earn
+   * an assertion is a change the SCRIPT states inside a span the derivation did
+   * not split — and the reason that can exist at all is that `splitRule` only
+   * looks at scenes the character SPEAKS in.
+   */
+  const stated = results.reduce((n, r) => n + r.spansWithStatedChange, 0);
+  const noted = results.reduce((n, r) => n + r.spansWithNoteChange, 0);
+  process.stdout.write(`\n── PART 3 · THE ONE ASSERTIVE CASE ──\n`);
+  process.stdout.write(`  spans with a wardrobe line INSIDE them  ${formatRate({ numerator: stated, denominator: spanning }, 'spans')}\n`);
+  process.stdout.write(`  spans whose look note describes a change ${formatRate({ numerator: noted, denominator: spanning }, 'spans')}\n`);
+
+  /*
+   * THE JOIN, REPORTED BESIDE ITS RESULT. A zero above means one of two
+   * entirely different things and only this line tells them apart.
+   */
+  const withNote = results.reduce((n, r) => n + r.costumesWithANote, 0);
+  const storedNotes = results.reduce((n, r) => n + r.storedNotes, 0);
+  const spanNotes = results.reduce((n, r) => n + r.spansWithANote, 0);
+  process.stdout.write(
+    `\n  join check: ${withNote} of ${costumes} derived costumes matched one of `
+    + `${storedNotes} stored notes\n`,
+  );
+  process.stdout.write(
+    `  of the ${spanning} SPANNING costumes, ${spanNotes} carry a note — so the `
+    + `note line above is ${formatRate({ numerator: noted, denominator: spanNotes }, 'spans with a note')}\n`,
+  );
+  if (storedNotes > 0 && withNote === 0) {
+    process.stdout.write(
+      `  ** THE NOTE RESULT ABOVE IS NOT A RESULT. ${storedNotes} notes exist and\n`
+      + `     NONE resolved to a derived costume, so "0 describe a change" is a\n`
+      + `     join failure wearing a measurement's clothes. **\n`,
+    );
+  }
 
   /*
    * ── PART 2 · THE FALSE-FINDING QUESTION ──

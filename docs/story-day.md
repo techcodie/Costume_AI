@@ -270,16 +270,17 @@ and `splitRule` never reads a note, a garment list or a condition state. A chang
 recorded by a designer in a look note is invisible to the check that would
 contradict them.
 
-### What §5 should emit — the direction reverses
+### Where §5 should look — the direction reverses
 
 The original text called one costume spanning several days *"normal and
 expected"* and made the multi-costume case the finding. **The measurement says
-the opposite, and the argument is arithmetic:**
+to look the other way** — though, as the next section shows, looking is all it
+gets to do. The argument is arithmetic:
 
-- The multi-costume finding is **19 / 2**, of which **14 / 1** are circular.
+- The multi-costume population is **19 / 2**, of which **14 / 1** are circular.
 - Spanning a day boundary is **22 of 331 corpus costumes and 10 of 90 on real
   scripts — 11% of every costume on a real feature.** Roughly **five times** the
-  finding population, on the same data.
+  multi-costume population, on the same data.
 - `costumes.ts` states plainly that the dominant error of the span derivation is
   **over-merging**, because absence of evidence reads as continuity. Spanning is
   that error. The multi-costume case is the rarer, opposite one.
@@ -290,23 +291,69 @@ the opposite, and the argument is arithmetic:**
   **different evidence** and disagree. That is the thing story day buys and
   nothing else in the product can produce.
 
-**So:**
+### But spanning is a QUESTION, not a finding
 
-> **A costume that spans a story-day boundary is the finding. Two costumes
-> inside one story day is not.**
+Spanning is where to LOOK. It is not a defect.
 
-| case | day | emits |
+A coat worn three days running, a uniform, a character who did not go home — a
+costume spanning two story days is **routinely correct**, and often deliberately
+so. Rendering it as a finding asserts a defect where the truth is usually
+intention, which is the same trust failure this section was redesigned to avoid,
+pointed the other way. Getting the direction right does not license getting the
+speech act wrong.
+
+**The question it asks:**
+
+> *"CHARACTER wears one costume across the night between day 2 and day 3. The
+> script does not describe a change. Is that right?"*
+
+It names the span, the boundary crossed, and what the derivation saw — and
+asserts nothing. Answering "yes" is a `costume_join`, answering "no" is a
+`costume_split`; both operations already exist and both replay across a
+re-parse. The value is that the question is *asked at all*, on the 11% of
+costumes where it applies, rather than a director discovering it on set.
+
+### Is there any assertive case? Measured. No.
+
+The one shape that could earn an assertion is a change the **script states**
+inside a span the derivation did not split. Non-circular, and unambiguous if it
+exists. It can exist at all only because `splitRule` looks exclusively at scenes
+the character SPEAKS in — a wardrobe line in an action-only scene between two of
+their appearances is invisible to it.
+
+The threshold was registered before the run: *five or more on the real scripts →
+worth building; one to four → marginal, report and do not build; zero → §5
+asserts nothing.*
+
+| | corpus | real scripts |
 |---|---|---|
-| costume spans a boundary between **settled** days | settled | **FINDING** — "one costume across a night the script states. They slept in it, or a change was missed." |
-| costume spans a boundary where either day is **exposed** | exposed | **QUESTION** — the boundary itself may not be real |
-| >1 costume in a day, boundary **entering** night | any | **NOTHING.** Suppressed outright. The tool made that split; reporting it back is not a finding |
-| >1 costume in a day, boundary **leaving** night | any | **QUESTION, aimed at the DAY** — "this character crossed a night the day count did not record. Is this two days?" It offers `story_day_start`, which §8A now supports |
-| >1 costume in a day, boundary is a `wardrobe_line` | any | **NOTHING.** The script described it |
+| spans with a wardrobe line **inside** them | **0 of 22** | **0 of 10** |
+| spans whose stored look note describes a change | 0 of 22 | **0 of 7 spans that carry a note** |
 
-The two speech acts are unchanged from §8: a finding asserts and asks to be
-corrected; a question asserts nothing. What has changed is which cases reach
-which, and the suppression row is the important one — it is the difference
-between a report a supervisor reads and one they stop reading.
+The note row is a real zero and not a join failure: **55 of 90 derived costumes
+matched one of 58 stored notes**, and 7 of the 10 spanning costumes carry one.
+The join is reported beside its result precisely because
+`costume_looks.scene_keys` once resolved 0 of 304 and nothing failed.
+
+**So §5 asserts nothing at all. It is a question-only surface.** That is the
+result, and the pre-registration says not to go looking for a different
+assertion to justify the section.
+
+### What §5 emits
+
+| case | emits |
+|---|---|
+| costume spans a boundary between **settled** days | **QUESTION** — "one costume across a night the script states. Is that right?" |
+| costume spans a boundary where either day is **exposed** | **QUESTION**, and a weaker one — the boundary itself may not be real, so it offers `story_day_examined` as well as `costume_split` |
+| >1 costume in a day, boundary **entering** night | **NOTHING.** Suppressed outright. The tool made that split; reporting it back is not a finding |
+| >1 costume in a day, boundary **leaving** night | **QUESTION, aimed at the DAY** — "this character crossed a night the day count did not record. Is this two days?" Offers `story_day_start`, which §8A supports |
+| >1 costume in a day, boundary is a `wardrobe_line` | **NOTHING.** The script described it |
+| anything | **no FINDING row exists.** Measured at zero, twice |
+
+The two speech acts are unchanged from §8 — a finding asserts and asks to be
+corrected; a question asserts nothing. What has changed is that **only one of
+them is reachable**. The suppression rows are the important ones: they are the
+difference between a report a supervisor reads and one they stop reading.
 
 ### What is deliberately still not proposed
 
