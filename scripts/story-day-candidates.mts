@@ -94,6 +94,45 @@ function classify(previous: Scene, current: Scene): Transition {
   return { index: 0, bucket: 'no-change', from, to, raw, inherited: false };
 }
 
+/**
+ * WHAT `classify` CANNOT EMIT.
+ *
+ * CLAUDE.md: a measurement of a rule's output must assert the rule's own
+ * impossibilities. Every branch below is the negation of a condition `classify`
+ * tested before it returned — so a violation means the transitions being
+ * classified are not the pairs this file thinks they are.
+ *
+ * This file has not been caught doing that. The two that HAVE were both
+ * comparing a document predecessor where the rule compares something else, and
+ * both produced tables that read perfectly well.
+ */
+function assertImpossibilities(transitions: readonly Transition[]): void {
+  for (const t of transitions) {
+    const at = `at transition ${t.index}`;
+    if (t.bucket === 'night-flip') {
+      if (t.from === t.to) {
+        throw new Error(`impossible: night-flip ${t.from} -> ${t.to} ${at}; the branch requires from !== to`);
+      }
+      if (t.from !== 'NIGHT' && t.to !== 'NIGHT') {
+        throw new Error(`impossible: night-flip ${t.from} -> ${t.to} ${at} with neither side NIGHT`);
+      }
+    }
+    if (t.bucket === 'new-day' && t.raw === null) {
+      throw new Error(`impossible: new-day ${at} with no raw text; the branch tests the raw marker`);
+    }
+    if (t.bucket === 'same' && !t.inherited) {
+      throw new Error(`impossible: same ${at} without timeOfDayInherited`);
+    }
+    if (t.bucket === 'unresolved' && t.from !== null && t.to !== null) {
+      throw new Error(`impossible: unresolved ${at} with both times resolved (${t.from} -> ${t.to})`);
+    }
+    if (t.bucket === 'no-change' && t.from !== t.to
+        && (t.from === 'NIGHT' || t.to === 'NIGHT')) {
+      throw new Error(`impossible: no-change ${at} for ${t.from} -> ${t.to}, which is a night-flip`);
+    }
+  }
+}
+
 async function measure(file: string, redact: boolean): Promise<void> {
   const bytes = await readFile(file);
   const parsed = await parseScreenplay(new Uint8Array(bytes));
@@ -106,6 +145,8 @@ async function measure(file: string, redact: boolean): Promise<void> {
     if (previous === undefined || current === undefined) continue;
     transitions.push({ ...classify(previous, current), index: i });
   }
+
+  assertImpossibilities(transitions);
 
   const tally = new Map<Bucket, number>();
   for (const t of transitions) tally.set(t.bucket, (tally.get(t.bucket) ?? 0) + 1);

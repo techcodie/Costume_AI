@@ -187,26 +187,193 @@ axis.
 
 ## 5 · What story day buys — the continuity check
 
-This is the whole point and nothing else in the product can produce it.
+**This section was rewritten after measuring what it would emit. The original
+proposal is kept at the end, because being wrong about which direction the
+finding runs in is the most useful thing in this file.**
 
-> **Same story day, same costume, unless a change is described.**
+Measured by `scripts/story-day-continuity.mts` over the whole corpus and over
+the two real scripts in the development database. Every number below came from
+that script; nothing here is reasoned.
 
-Once every scene carries a story day, the check is a set operation over data
-that already exists:
+### The populations
 
-- For each (character, story day), collect the costumes the derivation assigned.
-- **More than one costume on one story day, with no `wardrobe_line` between
-  them, is a finding.** Either the span was split where it should not have been,
-  or the script describes a change nobody recorded.
-- The finding names the scenes and the two costumes. It **does not merge them** —
-  same rule as every other derived boundary here.
+| | corpus (53 of 57 parsed) | real scripts (2, 196 scenes) |
+|---|---|---|
+| (character, story day) pairs | 310 | 88 |
+| pairs with >1 costume | 37 of 310 | 10 of 88 |
+| — on a **settled** day → finding | 19 of 37 | 4 of 10 |
+| — on an **exposed** day → question | 18 of 37 | 6 of 10 |
+| characters appearing on >1 day | 76 of 202 | 11 of 57 |
+| **costumes spanning >1 story day** | **22 of 331** | **10 of 90** |
 
-That is a report a supervisor can act on and cannot get from scene order,
-because scene order is not story order.
+Against the threshold registered before the run — *hundreds is a noise machine,
+ten or fewer is not worth building* — **§5 as specified lands on "not worth
+building": 19 findings across the entire corpus, and 2 across both real
+scripts.** That alone would be an argument for spending the effort elsewhere.
 
-The inverse is also available and is the cheaper win: **one costume spanning
-several story days** is normal and expected; **one costume spanning a story day
-boundary the user has just corrected** is the thing to re-examine.
+The composition is the reason it is worse than the count.
+
+### Every in-day boundary is a `time_break`, and most are circular
+
+All 48 in-day costume boundaries in the corpus are `costume.split.time_break.v1`.
+Not one is a `wardrobe_line`. Broken down by which way the time moved:
+
+| | corpus | real |
+|---|---|---|
+| **entering** night (`DAY`/`DUSK`/`DAWN → NIGHT`) | 36 | 8 |
+| **leaving** night (`NIGHT → DAY`/`DAWN`/`DUSK`) | 12 | 5 |
+
+**The two derivations do not compare the same pair of scenes, and that is the
+engine of everything here.** `storyDayCandidates` compares DOCUMENT-order
+neighbours. `deriveCostumes` compares a character's PREVIOUS APPEARANCE. Neither
+is wrong; nobody should "fix" either to match the other, because the difference
+is what produces the signal.
+
+It follows that:
+
+- **Entering night can never start a story day.** The rule declines on purpose —
+  going to bed is the same evening. So a costume split there falls inside a day
+  *by construction*. §5 as specified would report it as *"two costumes on one
+  day and nothing describes a change"* — when the thing that caused the split
+  was the page saying `NIGHT`, and the split was **this tool's own rule acting
+  on it**. That is the product restating its own decision as a contradiction.
+  **14 of the 19 corpus findings and 1 of the 2 real findings are this.**
+- **Leaving night inside a document day** is the opposite: this character's own
+  timeline crossed a night that the document-order rule did not see, because
+  other characters' scenes bridged it. Nothing circular. But it is **5 in the
+  corpus and 1 on real scripts** — a residue, not a feature.
+
+```
+§5 AS SPECIFIED  — settled day, nothing described: 19 corpus / 2 real
+§5 AS MEASURED   — of those, non-circular:          5 corpus / 1 real
+```
+
+### The false-finding question, answered
+
+**On the corpus it cannot be answered, and the honest report is that it cannot.**
+`wardrobe_line` fires **zero** times across all 57 fixtures, and only one fixture
+contains a phrase that could match. "0 of 37 findings had a described change" is
+a fact about these fixtures; an absence has no denominator.
+
+**On the real scripts it can.** Of 10 multi-costume pairs, **5 have a change
+described in the action line and 5 have nothing** — and in-day boundaries split
+10 `time_break` to 8 `wardrobe_line`. So half of what a naive check would flag is
+already explained by the page.
+
+**§5 as specified was right about wardrobe lines and wrong about where its false
+positives come from.** It already excludes `wardrobe_line`, so that source
+contributes nothing. The false positives are the circular class it does not
+exclude.
+
+One channel is unused rather than absent: 58 of 91 current looks carry a note,
+and `splitRule` never reads a note, a garment list or a condition state. A change
+recorded by a designer in a look note is invisible to the check that would
+contradict them.
+
+### Where §5 should look — the direction reverses
+
+The original text called one costume spanning several days *"normal and
+expected"* and made the multi-costume case the finding. **The measurement says
+to look the other way** — though, as the next section shows, looking is all it
+gets to do. The argument is arithmetic:
+
+- The multi-costume population is **19 / 2**, of which **14 / 1** are circular.
+- Spanning a day boundary is **22 of 331 corpus costumes and 10 of 90 on real
+  scripts — 11% of every costume on a real feature.** Roughly **five times** the
+  multi-costume population, on the same data.
+- `costumes.ts` states plainly that the dominant error of the span derivation is
+  **over-merging**, because absence of evidence reads as continuity. Spanning is
+  that error. The multi-costume case is the rarer, opposite one.
+- And it is **not circular**. A costume spans a boundary when the character is
+  absent either side of it — their own previous and next appearances are both
+  `DAY`, so no rule fires, while the document crossed a night in between. The
+  story day says a night passed; the costume says nothing changed; the two used
+  **different evidence** and disagree. That is the thing story day buys and
+  nothing else in the product can produce.
+
+### But spanning is a QUESTION, not a finding
+
+Spanning is where to LOOK. It is not a defect.
+
+A coat worn three days running, a uniform, a character who did not go home — a
+costume spanning two story days is **routinely correct**, and often deliberately
+so. Rendering it as a finding asserts a defect where the truth is usually
+intention, which is the same trust failure this section was redesigned to avoid,
+pointed the other way. Getting the direction right does not license getting the
+speech act wrong.
+
+**The question it asks:**
+
+> *"CHARACTER wears one costume across the night between day 2 and day 3. The
+> script does not describe a change. Is that right?"*
+
+It names the span, the boundary crossed, and what the derivation saw — and
+asserts nothing. Answering "yes" is a `costume_join`, answering "no" is a
+`costume_split`; both operations already exist and both replay across a
+re-parse. The value is that the question is *asked at all*, on the 11% of
+costumes where it applies, rather than a director discovering it on set.
+
+### Is there any assertive case? Measured. No.
+
+The one shape that could earn an assertion is a change the **script states**
+inside a span the derivation did not split. Non-circular, and unambiguous if it
+exists. It can exist at all only because `splitRule` looks exclusively at scenes
+the character SPEAKS in — a wardrobe line in an action-only scene between two of
+their appearances is invisible to it.
+
+The threshold was registered before the run: *five or more on the real scripts →
+worth building; one to four → marginal, report and do not build; zero → §5
+asserts nothing.*
+
+| | corpus | real scripts |
+|---|---|---|
+| spans with a wardrobe line **inside** them | **0 of 22** | **0 of 10** |
+| spans whose stored look note describes a change | 0 of 22 | **0 of 7 spans that carry a note** |
+
+The note row is a real zero and not a join failure: **55 of 90 derived costumes
+matched one of 58 stored notes**, and 7 of the 10 spanning costumes carry one.
+The join is reported beside its result precisely because
+`costume_looks.scene_keys` once resolved 0 of 304 and nothing failed.
+
+**So §5 asserts nothing at all. It is a question-only surface.** That is the
+result, and the pre-registration says not to go looking for a different
+assertion to justify the section.
+
+### What §5 emits
+
+| case | emits |
+|---|---|
+| costume spans a boundary between **settled** days | **QUESTION** — "one costume across a night the script states. Is that right?" |
+| costume spans a boundary where either day is **exposed** | **QUESTION**, and a weaker one — the boundary itself may not be real, so it offers `story_day_examined` as well as `costume_split` |
+| >1 costume in a day, boundary **entering** night | **NOTHING.** Suppressed outright. The tool made that split; reporting it back is not a finding |
+| >1 costume in a day, boundary **leaving** night | **QUESTION, aimed at the DAY** — "this character crossed a night the day count did not record. Is this two days?" Offers `story_day_start`, which §8A supports |
+| >1 costume in a day, boundary is a `wardrobe_line` | **NOTHING.** The script described it |
+| anything | **no FINDING row exists.** Measured at zero, twice |
+
+The two speech acts are unchanged from §8 — a finding asserts and asks to be
+corrected; a question asserts nothing. What has changed is that **only one of
+them is reachable**. The suppression rows are the important ones: they are the
+difference between a report a supervisor reads and one they stop reading.
+
+### What is deliberately still not proposed
+
+Reading look notes, garment lists or condition states as evidence of a described
+change. The channel exists (58 of 91 looks carry a note) and closing it would
+cut false findings further — but it makes the check depend on model output,
+where today it depends only on the page and two deterministic rules. That is a
+separate decision with its own argument, and folding it in here would smuggle
+the model into a boundary check.
+
+### The original proposal, kept
+
+> For each (character, story day), collect the costumes the derivation assigned.
+> More than one costume on one story day, with no `wardrobe_line` between them,
+> is a finding. […] The inverse is also available and is the cheaper win: one
+> costume spanning several story days is normal and expected.
+
+Both halves are wrong in the same way. It named the rare, mostly-circular case
+as the finding and dismissed the common, non-circular one as normal — and it
+read entirely plausibly, which is why it needed measuring rather than reviewing.
 
 ---
 

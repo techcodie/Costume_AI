@@ -367,6 +367,37 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   predicate. Waiting on a locator costs nothing when the content is already
   there.
 
+- **A MEASUREMENT OF A RULE'S OUTPUT MUST ASSERT THE RULE'S OWN IMPOSSIBILITIES.**
+
+  Twice now a measurement has compared the wrong pair of scenes, and both times
+  the only thing that caught it was a row the rule under test **cannot produce**:
+  `NIGHT → NIGHT` out of a rule whose entire definition is *leaving* night.
+
+  | measurement | compared | should have compared |
+  |---|---|---|
+  | `time_break` vs story day | the document-order predecessor | the character's previous appearance |
+  | the §5 continuity population | the document-order predecessor | the character's previous appearance |
+
+  **Both times the wrong table looked entirely plausible** — right order of
+  magnitude, sensible distribution, nothing to raise an eyebrow at. The second
+  one was written by somebody who had already recorded the first. Plausibility
+  is not evidence, and reviewing a measurement's numbers cannot catch this
+  because the numbers are the thing being faked.
+
+  So the measurement states, in code, what its subject cannot emit, and fails
+  when it sees one:
+
+  ```
+  //  `splitRule` requires before !== after, so an equal pair is impossible.
+  if (from === to) throw new Error(`impossible: ${from} -> ${to} from splitRule`);
+  ```
+
+  **The rule of thumb: if the measurement can produce a row the rule cannot,
+  it is measuring something else.** Every derivation here has such a row —
+  `left-night` cannot start a day at scene 0, a costume span cannot be empty, a
+  `p:` key cannot be uuid-shaped, an approval cannot name zero scenes. Pick the
+  one the likely mistake would produce, and assert it before reading the table.
+
 - **AN ASSERTION WHOSE FAILURE DEPENDS ON A VALUE THAT A MISSING READ SUPPLIES
   IS AN ASSERTION THAT CANNOT FAIL.**
 

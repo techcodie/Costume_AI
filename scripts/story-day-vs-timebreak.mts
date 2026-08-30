@@ -113,7 +113,25 @@ for (const script of scripts) {
       const from = scenes[before]?.timeOfDay ?? null;
       const to = scenes[at]?.timeOfDay ?? null;
       const flip = from !== null && to !== null && from !== to && (from === 'NIGHT' || to === 'NIGHT');
-      const key = flip ? `night-flip ${from} -> ${to}` : `NOT a night-flip (${from} -> ${to})`;
+      /*
+       * IMPOSSIBILITY. `splitRule` emits time_break only on a NIGHT flip or a
+       * stated DAY_MARKER. So a non-flip here MUST carry the marker — and if it
+       * does not, this file is comparing the wrong pair of scenes, which is the
+       * mistake its own first version made (21 of 24 "not night-flip", from the
+       * document predecessor instead of the character's previous appearance).
+       */
+      const marker = /\b(the next (?:day|morning)|next morning|days? later|weeks? later|months? later|years? later)\b/i;
+      const current = scenes[at];
+      const stated = current !== undefined
+        && marker.test(`${current.slug} ${current.timeOfDayRaw ?? ''}`);
+      if (!flip && !stated) {
+        throw new Error(
+          `impossible: time_break span at scene ${at} reports ${from} -> ${to}, which is `
+          + 'neither a night flip nor a stated day marker. splitRule cannot produce it, so '
+          + 'this measurement is comparing the wrong pair of scenes. See CLAUDE.md.',
+        );
+      }
+      const key = flip ? `night-flip ${from} -> ${to}` : `stated day marker (${from} -> ${to})`;
       shapes.set(key, (shapes.get(key) ?? 0) + 1);
     }
 
