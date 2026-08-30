@@ -117,7 +117,22 @@ test.describe('the story-day header', () => {
       await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
       await page.setInputFiles('[data-testid="file-input"]', fixturePath(spec.fixture));
       await expectBreakdown(page);
-      seen.add((await page.getByTestId('story-day-header').innerText()).trim());
+      /*
+       * WAIT ON A RETRYING ASSERTION BEFORE THE ONE-SHOT READ.
+       *
+       * `innerText()` snapshots the DOM once and does not retry. It happens to
+       * be safe here — the header renders in the same tree `expectBreakdown`
+       * waits for — but "happens to be safe" is what a race looks like right up
+       * until the machine is loaded. The same shape, one element further from
+       * its data, is the intermittent in `characters.spec.ts:262`:
+       * `allTextContents()` returned `[]` because the select's own fetch had
+       * not landed.
+       */
+      const header = page.getByTestId('story-day-header');
+      await expect(header).toBeVisible({ timeout: 15_000 });
+      await expect(header, 'the header rendered without its denominator')
+        .toContainText(/\d+ of \d+ timed/);
+      seen.add((await header.innerText()).trim());
     }
     expect(seen.size, `four regimes produced ${seen.size} distinct strings`).toBe(4);
   });

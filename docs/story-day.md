@@ -368,8 +368,24 @@ the case where the *whole script* is one exposed day; exposure is far more
 common **inside** multi-day scripts, and it was invisible while the count was
 per file.
 
-(Each exposed fixture happens to contain exactly one exposed day, which is why
-both figures read 26. That is a fact about these fixtures, not an identity.)
+**The two 26s are independent, and it was worth checking.** They come from
+different expressions — one a sum over days, the other a count of files — and
+they coincide only because of the distribution:
+
+```
+exposed days per affected fixture:
+  1 exposed day(s): 26 fixture(s)
+
+exposedDaysTotal  (sum over days)     26
+affected.length   (count of fixtures) 26
+max exposed days in any fixture       1
+```
+
+No fixture has two. So it is a coincidence of this corpus, not one variable
+printed twice, and not an identity — the moment a fixture carries two exposed
+days the numbers separate. Worth stating because two equal numbers side by side
+are exactly the shape a copy-paste error takes, and "they happen to be equal"
+is not something a reader should have to take on trust.
 
 ### §5's two speech acts — a finding and a question are different
 
@@ -618,6 +634,112 @@ information.
 The constraint is on the figure, not the caller: **the formatter refuses a
 percentage when the denominator is zero and emits `n/a (0 candidates)`**, so a
 future surface cannot reintroduce it by computing the ratio itself.
+
+---
+
+## 8A · Two questions the correction flow must answer first
+
+**Neither is built. Question (b) is BLOCKED — see the end.**
+
+### a) The two kinds, and the act they cannot express
+
+Migration 0056 adds:
+
+| kind | records |
+|---|---|
+| `story_day_start` | a story day **begins** at this scene, whatever the derivation said |
+| `story_day_continue` | a story day does **not** begin here, suppressing a candidate the rule proposed |
+
+**A designer cannot record "I looked at this open transition and it is ONE
+night."** And that act is a real correction: it moves a day from *exposed* to
+*settled* without changing the day count.
+
+`story_day_continue` cannot carry it. It is defined as suppressing a
+**candidate**, and at a `NIGHT -> NIGHT` transition the rule proposes no
+candidate — so writing one there would be a no-op that changes nothing
+observable. Overloading it would be worse: at a proposed boundary it would mean
+*"the rule is wrong"*, at an open transition *"the rule is right and I checked"*.
+Those are opposite facts about the derivation, and a log that cannot tell them
+apart cannot report either.
+
+Note the asymmetry — the *other* resolution is already expressible. If the
+designer decides the two night scenes are two different nights, that IS a
+boundary, and `story_day_start` says so. Only the confirming half is missing.
+
+**So a third kind is needed:**
+
+| kind | records |
+|---|---|
+| `story_day_same_night` | this open transition is **one night**. No boundary, and the day is now settled rather than exposed. |
+
+Without it §5 asks the same question forever and **26 of 94 never shrinks** —
+the designer answers, nothing records the answer, and the next report asks
+again. That is worse than not asking.
+
+> **⚠ WHERE IT GOES IS AN OPEN DECISION, and it is a mechanical one.**
+>
+> `0056` is **already applied** to the development database, and the migration
+> ledger keys on the FILE NAME. Editing `0056` in place would never re-run: the
+> dev database would silently lack the third kind, and `migration-drift` would
+> not catch it because drift compares names, not content.
+>
+> So "add it to 0056 rather than a later migration" cannot be done safely as
+> written. The options are: **edit 0056 and reset the dev database** (destructive
+> to local data), or **add 0057** (safe, but a second migration for one
+> vocabulary). This is Ritik's call, not one to make silently — and it is the
+> reason the third kind is specified here and not yet written.
+
+### b) What a re-parse does to a correction — BLOCKED
+
+**Case 1 — the rule catches up.** A correction is written at scene X; the script
+is revised; the rule now proposes a boundary at X on its own.
+
+The operation **stays**. The log is append-only and nothing rewrites history;
+deleting it would erase the record that a person made the call before the parser
+could, which is the more interesting fact of the two.
+
+The day is **both**, and `chosen` wins for provenance: a person asserted it and
+the assertion is still true. But the agreement is information and must be shown
+— *"you split this day; the derivation now proposes the same boundary
+independently"*. That tells a designer the revision improved the input, which is
+the kind of thing nobody discovers from a silent match. The correction is
+**redundant, not wrong**, and never silently dropped.
+
+**Case 2 — the scene is gone.** A correction at scene X; a re-parse; scene X no
+longer exists. The log is append-only and fingerprint-keyed, so the operation
+survives, pointing at a fingerprint no current scene has.
+
+Of the three outcomes — dropped, orphaned and shown, orphaned and hidden —
+**an operation that silently stops applying is the worst**, and it is not
+hypothetical: it is `costume_looks.scene_keys` exactly, where 0 of 304 keys
+resolved after one re-parse and *nothing failed*. The correct answer is
+**orphaned and SHOWN**, marked unresolvable and surfaced with the key it points
+at — the same `u:<old value>` discipline the repo already applies elsewhere:
+*"Where a value genuinely cannot be resolved, mark it rather than dropping it."*
+
+> **⚠ BLOCKED: this changes the operation log's EXISTING semantics rather than
+> adding to them.**
+>
+> `apps/api/src/breakdown/tags.ts:67` replays operations with
+>
+> ```ts
+> if (scene === undefined) continue;
+> ```
+>
+> — an operation whose scene key no longer resolves is **silently skipped**, and
+> that is the current behaviour for every kind, not just tags. Making story-day
+> corrections "orphaned and shown" would either make story day the one kind that
+> behaves differently, or change replay for `merge`, `tag`, `costume_split` and
+> the rest at the same time.
+>
+> Partial mitigation already exists and is worth stating precisely: the re-parse
+> PREVIEW counts orphans before you commit to it
+> (`apps/api/src/reparse-preview.ts:133`, `analysesLosingTheirScene`). So the
+> loss is announced in advance — it is only invisible afterwards.
+>
+> Deciding this for story day alone would make the log inconsistent; deciding it
+> for every kind is a change to a shipped, replayed, append-only structure and
+> is not a thing to do inside a story-day commit. **Ritik's call.**
 
 ---
 

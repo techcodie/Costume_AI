@@ -421,6 +421,19 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   "unattributed" is a result; a guess that names the wrong person is worse than
   silence.
 
+  **AND THE DEFERENCE RULE NEEDS A TIEBREAK, OR THE DEFECT ENDS UP OWNED BY
+  NOBODY.** Don't fix another contributor's failure — but **offer** the fix. If
+  the offer is not taken up, **take it yourself, in its own commit**, and say so
+  in the message: that it was taken because both sides were standing down, and
+  that it can be reverted freely if the owner would rather do it differently.
+  Someone else must be able to drop that commit without unpicking anything.
+
+  `characters.spec.ts:262` survived two sessions on exactly this. I reported it
+  as the other contributor's; they reported it as mine; both of us wrote "not
+  touched, reported" and moved on. A deference rule with no tiebreak is how a
+  known, diagnosed, one-line defect stays in the tree while everybody behaves
+  correctly.
+
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
   **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**
