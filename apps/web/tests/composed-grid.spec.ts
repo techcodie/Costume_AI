@@ -144,9 +144,24 @@ test.describe('the composed grid', () => {
     await useSession(context, org);
     await ready(page, org);
 
+    /*
+     * ── THE NON-VACUITY GUARD, AND WHY IT IS NOT OPTIONAL HERE ──
+     *
+     * Every assertion below is true of an EMPTY list. `[].every(...)` is
+     * `true`, and a loop from 1 over a zero-length array does not run. So a
+     * read that lands before the cells render passes this test having measured
+     * nothing at all — and prints no clue that it did.
+     *
+     * That is the same failure as a race in a skip condition: it goes green and
+     * gets believed. The wait removes the race and the count assertion removes
+     * the vacuity; neither alone is enough.
+     */
+    await expect(page.getByTestId('grid-cell').first()).toBeVisible({ timeout: 15_000 });
     const layers = await page.evaluate(() =>
       [...document.querySelectorAll('[data-testid="grid-cell"]')]
         .map((el) => el.getAttribute('data-layer') ?? 'unspecified'));
+    expect(layers.length, 'no cells read — every assertion below is true of nothing')
+      .toBeGreaterThan(1);
     const ranks = layers.map((l) => LAYER_ORDER.indexOf(l));
     expect(ranks.every((r) => r >= 0), `unknown layer in ${layers.join(', ')}`).toBe(true);
     for (let i = 1; i < ranks.length; i += 1) {

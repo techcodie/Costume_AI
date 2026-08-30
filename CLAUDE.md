@@ -367,6 +367,38 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   predicate. Waiting on a locator costs nothing when the content is already
   there.
 
+- **AN ASSERTION WHOSE FAILURE DEPENDS ON A VALUE THAT A MISSING READ SUPPLIES
+  IS AN ASSERTION THAT CANNOT FAIL.**
+
+  This is not the rule above wearing a different hat, and conflating the two is
+  why it went unnoticed. That rule is about the READ. This one is about the
+  ASSERTION, and it survives the read being fixed.
+
+  `costume-detail.spec.ts` ranked evidence with `RANK[evidence ?? ''] ?? 9` and
+  asserted `>=` down the list. `9` is the MAXIMUM rank, so it satisfies the
+  comparison against anything — four failed reads give `[9, 9, 9, 9]` and the
+  test passes having measured nothing. Adding the wait fixes the race and leaves
+  the assertion just as unfalsifiable.
+
+  **The sibling shape is an empty collection, and it is commoner.** `[].every(…)`
+  is `true`; `for (let i = 1; i < xs.length; …)` over an empty array does not
+  run; `filter(…).length === 0` is satisfied by having filtered nothing.
+  `composed-grid.spec.ts` read every cell's layer and asserted the ordering —
+  and both assertions were true of the zero cells a too-early read returns.
+
+  So: **choose a fallback OUTSIDE the permitted range** (`-1` where the
+  assertion wants `>= 0`), and **assert the count before asserting over the
+  collection**. A non-vacuity guard is not boilerplate; it is the only thing
+  standing between a green run and a run that looked at nothing.
+
+  **AND THIS IS NOT FOUND BY SCANNING FOR READS.** The sweep that found the
+  one-shot reads classifies call sites, and this is a property of the assertion
+  three lines later — it flagged `costume-detail` for the race and said nothing
+  about the fallback, which was noticed by hand. The second one was found only
+  by then grepping deliberately for `?? <value>` near a comparison. Nothing
+  automated covers this yet; treat every `??` on the far side of a read as a
+  question about what the assertion does when the read fails.
+
 - **CAPTURE BEFORE YOU RE-RUN. A GREEN RE-RUN DESTROYS THE EVIDENCE OF THE RED.**
 
   A failing suite writes its evidence to a fixed path — `test-results/`,

@@ -467,10 +467,17 @@ test.describe('the per-costume workspace', () => {
     for (let i = 0; i < sample; i += 1) {
       await page.getByTestId('budget-open').nth(i).click();
       /*
-       * FIRST TOUCH AFTER A CLICK. `getAttribute` does not retry: read too
-       * early it returns null, `RANK[''] ?? 9` becomes 9, and 9 is larger than
-       * every real rank — so the invariant "evidence never gets stronger going
-       * down" would pass on a page that had not rendered.
+       * FIRST TOUCH AFTER A CLICK, AND THE FALLBACK SATISFIES THE ASSERTION.
+       *
+       * `getAttribute` does not retry, so read too early it returns null and
+       * `RANK[''] ?? 9` becomes 9 — the MAXIMUM rank. The assertion below is
+       * `>=`, so 9 satisfies it against anything, and four failed reads give
+       * `[9, 9, 9, 9]`, which passes while having measured nothing.
+       *
+       * That is a second mechanism on top of the race: an assertion whose
+       * failure depends on a value a MISSING read supplies is an assertion that
+       * cannot fail. The wait removes the race; the fallback would still be
+       * worth choosing so it lands OUTSIDE the permitted range.
        */
       const startedBy = page.getByTestId('costume-started-by');
       await expect(startedBy).toBeVisible({ timeout: 15_000 });

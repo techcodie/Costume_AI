@@ -155,6 +155,25 @@ export const OPERATION_KINDS: readonly OperationKind[] =
 export type StoryDayKind = 'story_day_start' | 'story_day_continue' | 'story_day_examined';
 
 /**
+ * KINDS THAT MUST NAME THEIR AUTHOR, enumerated so the DATABASE can be held to
+ * the same list.
+ *
+ * `breakdown_operations.created_by` is nullable and legitimately so — a `merge`
+ * written by a backfill has no user — so the requirement is per-kind and lives
+ * in a CHECK (`breakdown_operations_story_day_is_authored_and_keyed`, migrations
+ * 0056 and 0057). That CHECK names its governed kinds BY HAND, in SQL, where
+ * `KIND_GROUPS` cannot see it.
+ *
+ * Which is the gap this constant closes. A fourth story-day kind added to the
+ * type and to `kind_valid` but not to the author CHECK would insert
+ * UNAUTHORISED — a judgement nobody made — and every TypeScript guard in the
+ * repo would wave it through. `the-check-and-the-type-agree.test.ts` reads the
+ * live constraint definition out of `pg_constraint` and holds it to this list.
+ */
+export const AUTHORED_KINDS: readonly OperationKind[] =
+  ['story_day_start', 'story_day_continue', 'story_day_examined'] as const;
+
+/**
  * Move a costume boundary: a new costume for this character starts HERE.
  *
  * The derived span is a guess — the deterministic rules cannot fire on a script

@@ -799,6 +799,20 @@ design questions (a tag list already renders per scene; a costume boundary does
 not), and doing it inside a story-day change would be the kind of quiet scope
 creep this file exists to argue against.
 
+> **DEBT — UNEVEN ORPHAN SURFACES.** Story day renders orphaned corrections in
+> the Scene Studio header; `tag`, `untag`, `costume_split` and `costume_join`
+> render theirs nowhere. **The danger is the inference, not the gap**: a designer
+> who watches a story-day correction come back as "no longer points at a scene
+> in this draft" learns that this product tells you when your work stops
+> applying — and is then wrong about the other four, silently, in exactly the
+> situation where the loss matters. A partial surface teaches a general lesson.
+> The two addresses are `apps/api/src/breakdown/tags.ts` (tag / untag) and
+> `apps/api/src/budget/service.ts` → `userBoundaries` (costume_split /
+> costume_join); both already resolve through `orphanedOperations`, so the data
+> exists and only the rendering does not. Until it is paid, do not describe
+> orphan reporting as a property of the operation log — it is a property of one
+> axis of it.
+
 ---
 
 ## 9 · Migrations
