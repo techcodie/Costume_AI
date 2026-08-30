@@ -313,6 +313,128 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   span had fewer scenes" are different facts, and only one of them is the model
   being terse.
 
+- **A PREMISE IN THE PROMPT IS NOT EVIDENCE. VERIFY IT AT THE MOMENT YOU USE IT.**
+
+  A statement about repo state — "main has moved", "that commit never landed",
+  "the branch is behind" — is a report of what was true when somebody looked. It
+  is not an observation you can act on, and it expires. Neither is your own
+  earlier report: a number you printed two turns ago is a memory now.
+
+  **Check it in the same turn you rely on it, and say what you found even when
+  it confirms the premise.** A verification that agrees is not wasted; it is the
+  difference between "main is at X" and "main was at X when I last looked".
+
+  This is not hypothetical. Two prompt items in one session rested on state that
+  had expired: a merge described as necessary was `Already up to date.`, and a
+  commit described as "has not reached main across four sessions" was already an
+  ancestor of `origin/main` — provable in one command, and provable again by
+  diffing the file rather than trusting the branch listing.
+
+  ```
+  git fetch origin && git log --oneline -1 origin/main
+  git merge-base --is-ancestor <sha> origin/main && echo ON MAIN
+  ```
+
+  The cost of checking is one command. The cost of not checking is doing work
+  that was already done, or reporting a state that stopped being true.
+
+- **A ONE-SHOT DOM READ IS NEVER THE FIRST TOUCH OF ASYNC-RENDERED CONTENT.**
+
+  `allTextContents`, `allInnerTexts`, `innerText`, `textContent`, `count`,
+  `getAttribute`, `inputValue`, `isVisible`, and a `page.evaluate` over
+  `document` all **snapshot the DOM once and do not retry**. Every one of them
+  is correct against content that is already there and silently wrong against
+  content that arrives when its own fetch resolves. Use an auto-retrying
+  `expect()` — `toHaveCount`, `toBeVisible`, `toHaveText`, `toContainText` —
+  before, or instead of, the read.
+
+  **THE PREDICATE IS "FIRST TOUCH OF ASYNC-RENDERED CONTENT", NOT "SITS BEFORE
+  AN ASSERTION".** That distinction cost a whole sweep. A scan classifying by
+  position relative to an assertion is reading the surrounding syntax, and the
+  race does not care about syntax: it is the same defect in a variable
+  declaration, in a helper, inside a loop bound, and on the right-hand side of a
+  comparison.
+
+  **AND IT HOLDS INSIDE AN `if` THAT DECIDES WHETHER TO SKIP — where it is at
+  its worst.** `places-are-named.spec.ts` read two counts to decide whether the
+  fixture had anything to assert about, and returned early when it read zero. A
+  read that lands before the rows render returns zero, so the test **passes
+  having checked nothing** and prints a line saying the fixture had no data.
+  A flake goes red and gets looked at; this goes green and gets believed.
+
+  Four sightings across three files before the rule was written, and the fifth —
+  the skip condition — was found only by re-running the sweep with the corrected
+  predicate. Waiting on a locator costs nothing when the content is already
+  there.
+
+- **AN ASSERTION WHOSE FAILURE DEPENDS ON A VALUE THAT A MISSING READ SUPPLIES
+  IS AN ASSERTION THAT CANNOT FAIL.**
+
+  This is not the rule above wearing a different hat, and conflating the two is
+  why it went unnoticed. That rule is about the READ. This one is about the
+  ASSERTION, and it survives the read being fixed.
+
+  `costume-detail.spec.ts` ranked evidence with `RANK[evidence ?? ''] ?? 9` and
+  asserted `>=` down the list. `9` is the MAXIMUM rank, so it satisfies the
+  comparison against anything — four failed reads give `[9, 9, 9, 9]` and the
+  test passes having measured nothing. Adding the wait fixes the race and leaves
+  the assertion just as unfalsifiable.
+
+  **The sibling shape is an empty collection, and it is commoner.** `[].every(…)`
+  is `true`; `for (let i = 1; i < xs.length; …)` over an empty array does not
+  run; `filter(…).length === 0` is satisfied by having filtered nothing.
+  `composed-grid.spec.ts` read every cell's layer and asserted the ordering —
+  and both assertions were true of the zero cells a too-early read returns.
+
+  So: **choose a fallback OUTSIDE the permitted range** (`-1` where the
+  assertion wants `>= 0`), and **assert the count before asserting over the
+  collection**. A non-vacuity guard is not boilerplate; it is the only thing
+  standing between a green run and a run that looked at nothing.
+
+  **AND THIS IS NOT FOUND BY SCANNING FOR READS.** The sweep that found the
+  one-shot reads classifies call sites, and this is a property of the assertion
+  three lines later — it flagged `costume-detail` for the race and said nothing
+  about the fallback, which was noticed by hand. The second one was found only
+  by then grepping deliberately for `?? <value>` near a comparison. Nothing
+  automated covers this yet; treat every `??` on the far side of a read as a
+  question about what the assertion does when the read fails.
+
+- **CAPTURE BEFORE YOU RE-RUN. A GREEN RE-RUN DESTROYS THE EVIDENCE OF THE RED.**
+
+  A failing suite writes its evidence to a fixed path — `test-results/`,
+  `error-context.md`, the trace, the screenshot. **The next run deletes it.** So
+  the reflex "run it again and see if it happens twice" is the reflex that
+  throws away the only record of the failure, and it is most tempting on exactly
+  the failures that need it: the ones that do not reproduce.
+
+  It cost this repo the error text once already. An intermittent in a spec
+  belonging to the other contributor failed once in a full run; the
+  confirmation re-run passed, cleared `test-results/`, and the handover report
+  had to say "no error text available" about a failure that had been on screen
+  minutes earlier.
+
+  **So the first action after a red run is to COPY, not to re-run:**
+
+  ```
+  cp -R apps/web/test-results /tmp/<something-named>/
+  ```
+
+  CI already does this and its reasoning is written into `ci.yml`: the
+  `if: failure()` artifact upload exists because "an intermittent failure that
+  is re-run rather than recorded costs a CI run and teaches nothing". The same
+  is true locally, and locally there is no artifact step to save you.
+
+  Two corollaries:
+
+  - **Read what you captured before deciding what it means.** A trace that is
+    downloaded and not opened is the same as no trace. The latch bug was
+    diagnosed from an `error-context.md` that had been sitting in an artifact
+    for two runs; reasoning about it had produced the wrong answer twice.
+  - **A failure you cannot reproduce is still a finding.** Report it with what
+    you have and say plainly what is missing. "Could not reproduce, no evidence
+    retained" is a worse sentence than it needs to be, and copying one directory
+    is what prevents it.
+
 - **TWO PEOPLE PUSH HERE NOW. FETCH, DON'T REMEMBER — AND MERGE `origin/main` BEFORE EVERY PUSH.**
 
   Three rules, one cause: `main` is no longer where you left it, and a red run
@@ -359,6 +481,19 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   If you genuinely cannot tell whose a failure is, **say that**. An honest
   "unattributed" is a result; a guess that names the wrong person is worse than
   silence.
+
+  **AND THE DEFERENCE RULE NEEDS A TIEBREAK, OR THE DEFECT ENDS UP OWNED BY
+  NOBODY.** Don't fix another contributor's failure — but **offer** the fix. If
+  the offer is not taken up, **take it yourself, in its own commit**, and say so
+  in the message: that it was taken because both sides were standing down, and
+  that it can be reverted freely if the owner would rather do it differently.
+  Someone else must be able to drop that commit without unpicking anything.
+
+  `characters.spec.ts:262` survived two sessions on exactly this. I reported it
+  as the other contributor's; they reported it as mine; both of us wrote "not
+  touched, reported" and moved on. A deference rule with no tiebreak is how a
+  known, diagnosed, one-line defect stays in the tree while everybody behaves
+  correctly.
 
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 

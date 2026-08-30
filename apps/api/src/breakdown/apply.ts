@@ -329,6 +329,25 @@ export function applyOperations<S extends MergeableScene>(
              */
             : op.body.kind === 'choose_garment'
               ? { entries }
+            /*
+             * A STORY DAY GROUPS SCENES; IT DOES NOT CHANGE ONE.
+             *
+             * Same log, same replay, same undo — and no scene is added, removed
+             * or moved. A story day is DERIVED from the times the parse already
+             * resolved, and a correction adjusts that derivation; it never
+             * touches the breakdown, which is why there is no `story_day`
+             * column anywhere.
+             *
+             * `storyDayState()` reads these. Passed over here for the same
+             * reason the costume and tag operations are: reporting them as
+             * unimplemented would fill the breakdown with conflicts for
+             * operations that applied perfectly well elsewhere — and it did,
+             * which is how this branch came to be written.
+             */
+            : op.body.kind === 'story_day_start'
+              || op.body.kind === 'story_day_continue'
+              || op.body.kind === 'story_day_examined'
+              ? { entries }
             : {
               conflict: {
                 seq: op.seq,

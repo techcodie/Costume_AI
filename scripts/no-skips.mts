@@ -117,6 +117,7 @@ const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
 
 interface FileResult {
   name: string;
+  status?: string;
   assertionResults?: unknown[];
 }
 
@@ -147,9 +148,25 @@ for (const dir of SUITES) {
    * "I could not tell" is not "it passed", which is the whole subject of this
    * file.
    */
+  /*
+   * ── ANCHOR ON THE REPORTER'S OWN OBJECT, NOT ON THE FIRST BRACE ──
+   *
+   * This was `stdout.indexOf('{')`. The suites write their own diagnostics to
+   * stdout before the reporter's JSON, and the moment one of them prints a
+   * brace the parse starts at the wrong object. It surfaced twice in one
+   * session, wearing two different masks: `apps/api: could not read a result`,
+   * and then `35 test file(s) produced NO result` — on a run where all 507 of
+   * that suite's tests had passed. The second is the worse mask, because it
+   * accuses the suite of the exact defect this script exists to catch.
+   *
+   * The reporter's object is the LAST one written and always opens with
+   * `numTotalTestSuites`, so it is located by that key. The generic first-brace
+   * search stays as a fallback for a reporter that changes its field order.
+   */
   let summary: Summary | null = null;
+  const anchored = run.stdout.lastIndexOf('{"numTotalTestSuites"');
+  const start = anchored >= 0 ? anchored : run.stdout.indexOf('{');
   try {
-    const start = run.stdout.indexOf('{');
     if (start >= 0) summary = JSON.parse(run.stdout.slice(start)) as Summary;
   } catch {
     summary = null;
@@ -207,13 +224,47 @@ for (const dir of SUITES) {
     );
   }
 
+  /*
+   * ── WHEN THIS FIRES UNDER LOAD, IT IS RIGHT. DO NOT "FIX" IT. ──
+   *
+   * On 2026-08-31 this reported `apps/api: 24 SKIPPED` on a machine running a
+   * 20-iteration flake measurement at four workers, load average 36. The cause
+   * was a `beforeAll` timing out under that load, which vitest reports as
+   * PENDING for every test in the file — and the guard said so, correctly, on a
+   * suite that passed 507/0 the moment the machine was quiet.
+   *
+   * The tempting reading is that the guard is flaky and should tolerate
+   * pending-under-load. It is the opposite: a `beforeAll` that did not complete
+   * means those 24 tests VERIFIED NOTHING, and a runner headline reading
+   * `483 passed | 24 skipped` is exactly the sentence this file exists to
+   * refuse. Tolerating it would make the guard silent in the one situation —
+   * a slow, contended CI runner — where a real setup failure looks identical.
+   *
+   * So the fix for a red run here is to find out why setup did not finish, not
+   * to widen what counts as a pass.
+   */
   if (skipped > 0) {
     problems.push(
       `${skipped} SKIPPED. A skip is a missing result, not a pass. Nothing in this `
-      + 'repo may skip conditionally — see docs/parser-design.md section 3.',
+      + 'repo may skip conditionally — see docs/parser-design.md section 3. '
+      + 'If this fired under heavy load, the cause is a beforeAll that did not '
+      + 'complete and the 24 tests verified nothing — that is a true report, not '
+      + 'a flaky guard.',
     );
   }
-  if (failures > 0) problems.push(`${failures} failed`);
+  /*
+   * NAME THE FAILURES. `5 failed` sent one investigation looking for tests that
+   * turned out to be transient under load, with nothing in the output saying
+   * which five. A count is a claim; the names are the evidence.
+   */
+  if (failures > 0) {
+    const failedFiles = (summary.testResults ?? [])
+      .filter((f) => f.status !== 'passed')
+      .map((f) => path.relative(cwd, f.name));
+    problems.push(
+      `${failures} failed` + (failedFiles.length > 0 ? `, in: ${failedFiles.join(', ')}` : ''),
+    );
+  }
 
   if (problems.length > 0) {
     failed = true;

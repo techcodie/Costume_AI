@@ -99,9 +99,14 @@ test.describe('the composed grid', () => {
     await useSession(context, org);
     await ready(page, org);
 
+    /*
+     * A RETRYING ASSERTION, NOT A SNAPSHOT. `count()` reads the DOM once and
+     * this is the first touch of the cells — `ready()` waits for the grid, and
+     * the grid is not the cells. `toHaveCount` makes the same claim and waits
+     * for it, so the only way it fails is the way that means something.
+     */
     const cells = page.getByTestId('grid-cell');
-    const n = await cells.count();
-    expect(n, 'no cells rendered').toBe(ITEMS.length);
+    await expect(cells, 'no cells rendered').toHaveCount(ITEMS.length);
 
     /*
      * THE STRUCTURAL CLAIM. The header's count and the number of cells are the
@@ -139,9 +144,24 @@ test.describe('the composed grid', () => {
     await useSession(context, org);
     await ready(page, org);
 
+    /*
+     * ── THE NON-VACUITY GUARD, AND WHY IT IS NOT OPTIONAL HERE ──
+     *
+     * Every assertion below is true of an EMPTY list. `[].every(...)` is
+     * `true`, and a loop from 1 over a zero-length array does not run. So a
+     * read that lands before the cells render passes this test having measured
+     * nothing at all — and prints no clue that it did.
+     *
+     * That is the same failure as a race in a skip condition: it goes green and
+     * gets believed. The wait removes the race and the count assertion removes
+     * the vacuity; neither alone is enough.
+     */
+    await expect(page.getByTestId('grid-cell').first()).toBeVisible({ timeout: 15_000 });
     const layers = await page.evaluate(() =>
       [...document.querySelectorAll('[data-testid="grid-cell"]')]
         .map((el) => el.getAttribute('data-layer') ?? 'unspecified'));
+    expect(layers.length, 'no cells read — every assertion below is true of nothing')
+      .toBeGreaterThan(1);
     const ranks = layers.map((l) => LAYER_ORDER.indexOf(l));
     expect(ranks.every((r) => r >= 0), `unknown layer in ${layers.join(', ')}`).toBe(true);
     for (let i = 1; i < ranks.length; i += 1) {
@@ -165,8 +185,8 @@ test.describe('the composed grid', () => {
     await ready(page, org);
 
     const empty = page.locator('[data-testid="grid-cell"][data-filled="false"]');
-    expect(await empty.count(), 'a fresh costume has no images, so every cell is empty')
-      .toBe(ITEMS.length);
+    await expect(empty, 'a fresh costume has no images, so every cell is empty')
+      .toHaveCount(ITEMS.length);
 
     // The NAME is on the cell whether or not there is a picture.
     const name = (await empty.first().getByTestId('grid-name').innerText()).trim();
@@ -251,8 +271,7 @@ test.describe('the composed grid', () => {
     await useSession(context, org);
     await ready(page, org);
 
-    const cells = await page.getByTestId('grid-cell').count();
-    expect(cells).toBe(ITEMS.length);
+    await expect(page.getByTestId('grid-cell')).toHaveCount(ITEMS.length);
 
     await expect(
       page.getByTestId('grid-physical-items'),

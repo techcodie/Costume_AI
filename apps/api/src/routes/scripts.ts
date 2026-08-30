@@ -36,7 +36,10 @@ import {
 } from '../analyse.js';
 import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
-import { loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
+import { breakdownKeyOf, loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
+import { storyDayState } from '../breakdown/story-day.js';
+// The RULE, not a copy of it. One implementation, shared with the browser.
+import { storyDayCandidates } from '@costume/screenplay-parser/story-day';
 import { rosterFrom } from '../cast/roster.js';
 import { premisesByCostume } from '../budget/premises.js';
 import { specifiedAttributes } from '../images/attributes.js';
@@ -2135,6 +2138,43 @@ export function registerScripts(
   }));
 
   /**
+   * GET /v1/scripts/:id/story-day -> the corrections, resolved against this parse.
+   *
+   * ── WHY THIS RETURNS CORRECTIONS AND NOT DAYS ──
+   *
+   * The rule is pure, it lives in the parser package, and the browser runs it
+   * at render time over times the parse already resolved. Returning derived
+   * DAYS from here would put a second copy of the rule on the server, and two
+   * parse paths eventually disagree — the one failure this product cannot
+   * absorb. So this returns only the part the browser cannot compute: which
+   * stored derived keys resolve to which scenes.
+   *
+   * `candidates` IS returned alongside, and is not a second implementation —
+   * it is the same function, run on the same input, so a client that wants the
+   * numbers without recomputing can have them and cannot get a different
+   * answer.
+   *
+   * ── AND THE ORPHANS ARE HERE BECAUSE THIS IS WHERE THEY ARE VISIBLE ──
+   *
+   * A correction whose scene a re-parse removed is still in the log, pointing
+   * at an identity no current scene has. `docs/story-day.md` §8A(b): dropped,
+   * orphaned-and-hidden, orphaned-and-shown — and an operation that silently
+   * stops applying is the worst of the three, because `costume_looks.scene_keys`
+   * resolved 0 of 304 after one re-parse and nothing failed.
+   */
+  app.get('/v1/scripts/:id/story-day', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const breakdown = await loadBreakdown(tx, scriptId);
+    const log = await readLog(tx, scriptId);
+    return { scriptId, ...storyDayState(breakdown.scenes, log) };
+  }));
+
+  /**
    * GET /v1/scripts/:id/operations/preview?afterSceneId=…
    *
    * THE NUMBER AN ADDED SCENE WOULD GET, before committing to it. 47A is the
@@ -2542,6 +2582,89 @@ export function registerScripts(
           displayNumber: first.displayNumber, slug: first.slug,
         },
       };
+    } else if (
+      input.kind === 'story_day_start'
+      || input.kind === 'story_day_continue'
+      || input.kind === 'story_day_examined'
+    ) {
+      /*
+       * A DESIGNER'S CORRECTION TO A DERIVED STORY DAY.
+       *
+       * ── THE THREE KINDS ARE VALIDATED AGAINST THE RULE, NOT AGAINST EACH
+       *    OTHER ──
+       *
+       * `story_day_continue` suppresses a CANDIDATE, so it is refused where the
+       * rule proposed none — writing one there would be a no-op that a client
+       * could not distinguish from a correction that took effect.
+       * `story_day_examined` settles an OPEN TRANSITION, so it is refused where
+       * there is none — an examination of nothing.
+       *
+       * Both refusals name the other kind, because a client that got it wrong
+       * is one word away from the right request and the API is the only thing
+       * that knows which.
+       *
+       * ── ADDRESSED BY DERIVED KEY, NOT BY ROW ID ──
+       *
+       * The client sends the scene id it has on screen; the log stores
+       * `p:`/`m:`/`a:`. That translation happens here, once, and migration 0056
+       * refuses anything else — a row uuid would be a reference with a shelf
+       * life and a re-parse would orphan every correction silently.
+       */
+      const { sceneId } = input as { sceneId?: unknown };
+      if (typeof sceneId !== 'string') {
+        return reply.code(400).send({ error: 'sceneId is required' });
+      }
+      const at = current.scenes.findIndex((s) => s.id === sceneId);
+      if (at < 0) {
+        return reply.code(400).send({ error: 'scene not in this breakdown', detail: sceneId });
+      }
+
+      // The RULE's own proposals, uncorrected. What a correction is FOR.
+      const proposed = storyDayCandidates(current.scenes as never);
+
+      if (input.kind === 'story_day_start' && at === 0) {
+        return reply.code(409).send({
+          error: 'story_day_at_first_scene',
+          message:
+            'The first scene already begins the first story day. There is no '
+            + 'transition into it to correct.',
+        });
+      }
+      if (
+        input.kind === 'story_day_continue'
+        && !proposed.boundaries.some((b) => b.sceneIndex === at)
+      ) {
+        return reply.code(409).send({
+          error: 'no_boundary_proposed',
+          message:
+            'The rule proposes no story-day boundary at this scene, so there is '
+            + 'nothing to suppress. If the scene before this one is also NIGHT '
+            + 'and you have decided it is the same night, record that with '
+            + 'story_day_examined instead.',
+        });
+      }
+      if (
+        input.kind === 'story_day_examined'
+        && !proposed.openTransitionScenes.includes(at)
+      ) {
+        return reply.code(409).send({
+          error: 'no_open_transition',
+          message:
+            'There is no open NIGHT-to-NIGHT transition into this scene, so there '
+            + 'is nothing here to examine. To assert a boundary the rule did not '
+            + 'propose, use story_day_start.',
+        });
+      }
+
+      const target = current.scenes[at];
+      if (target === undefined) {
+        // Unreachable: `at` came from findIndex over this very array. Thrown
+        // rather than counted — continuing would write an operation keyed on a
+        // scene nobody selected, which is a confident falsehood about a
+        // person's judgement.
+        throw new Error(`story-day target vanished between findIndex and read: ${sceneId}`);
+      }
+      body = { kind: input.kind, sceneKey: breakdownKeyOf(target) };
     } else if (input.kind === 'undo') {
       const undoes = input.undoes;
       if (typeof undoes !== 'number' || !Number.isInteger(undoes) || undoes < 1) {
@@ -2552,8 +2675,9 @@ export function registerScripts(
       return reply.code(400).send({
         error: 'unsupported operation kind',
         detail:
-          'merge, undo, add, approve, tag, untag, choose_garment, costume_split and '
-          + 'costume_join are implemented; override is declared but not built',
+          'merge, undo, add, approve, tag, untag, choose_garment, costume_split, '
+          + 'costume_join, story_day_start, story_day_continue and '
+          + 'story_day_examined are implemented; override is declared but not built',
       });
     }
 

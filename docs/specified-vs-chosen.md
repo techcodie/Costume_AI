@@ -576,3 +576,131 @@ fake provider so it costs nothing and is part of the suite.
 
 Step 4's deliberate break is the one that must not be skipped. It is the whole
 reason Test C exists.
+
+---
+
+## 12 · Is there a THIRD state? — measured, and the answer is *not here*
+
+`docs/story-day.md` §8 introduced **`assumed`**: a story day that exists only
+because nothing contradicted it. That is neither `specified` nor `chosen`, and
+before it became a column the question had to be settled for the whole repo —
+one vocabulary, one home, which is why the answer lives here rather than only
+in the story-day spec.
+
+**The question was answered from the data, not from reasoning about it.**
+
+### What the tables actually hold
+
+| where | values found | what they distinguish |
+|---|---|---|
+| `garment_choices` | 133 `chosen_source=proposed`, 4 `user_edited`, 3 `state=proposal_empty` | who produced a **chosen** value — a model or a person |
+| `scene_characters.source` | **304 of 304 `parser`** (292 speaking + present, 12 speaking + not present) | schema permits `parser \| llm \| user`; the data uses one |
+| `scene_analyses.mood_declined` | 60 `true`, 142 `false` | the model **looked and said none apply**, versus never asked |
+| `garment_states` | **0 rows** | the table is empty; the data cannot answer for condition state |
+| `attribute_vocabulary.source` | 236 `seed` | seeded versus designer-authored |
+
+### The finding
+
+**`assumed` is story-day-specific. It is NOT repo-wide, and it does not become
+a shared enum.**
+
+Every third state already in the repo answers **"who produced this value"** — a
+parser, a model, a person, a seed. `assumed` answers a different question:
+**nothing produced it, and the gap is filled by continuation.** A story day
+spanning the 17 undecidable `NIGHT -> NIGHT` transitions is not a value anyone
+made; it is the absence of a boundary, given a name so a screen can mark it.
+
+Collapsing those two ideas into one enum would put "a model proposed this" and
+"nobody knows" in the same column, which is the merge this whole document
+exists to prevent — one level up.
+
+### Condition state — the reason above was wrong, and here is the real one
+
+`garment_states` has no rows, so nothing was measured. The first draft rested
+the confinement on *"a required `created_by` leaves no room for a value nobody
+authored"*. **That reason does not hold, and it is worth saying why before
+somebody relies on it.**
+
+`created_by NOT NULL` refuses a **null**. It does not refuse a **non-human**. A
+service account handed a token would satisfy it perfectly and record a false
+author — which is strictly worse than a null, because a null is visibly missing
+and a false author is indistinguishable from a real one.
+
+So the write paths were enumerated instead. Every reference to the table in
+source, `dist/` excluded:
+
+| path | kind | what supplies `created_by` |
+|---|---|---|
+| `apps/api/src/images/states-store.ts:95` `writeState` | **INSERT** | its `createdBy` argument — required, no default |
+| `apps/api/src/images/states-store.ts:115` `deleteState` | DELETE | — |
+| `apps/api/src/images/states-store.ts:48` `statesFor` | read | — |
+| `apps/api/src/routes/scripts.ts:838` | read (existence check before spending) | — |
+| `packages/db/test/garment-states.test.ts:72` | INSERT, **test only**, own database | a fixture user |
+| `scripts/budget-snapshot.mts:34`, `scripts/key-orphans.mts:98` | read | — |
+
+**`writeState` has exactly one caller:** `apps/api/src/routes/scripts.ts:1680`,
+the `PUT /v1/scripts/:id/states` route, which passes `membership.userId`.
+`withOrgContext` sets that from the request's JWT `sub` and then requires a
+`memberships` row for it (`org-context.ts:88–92`). There is no seed, no
+backfill, no script and no service path that writes a state.
+
+**Is a derived state planned? No — it is explicitly forbidden, and the code
+matches.** `stateEvidence()` reads scene text and returns quoted lines; it
+**has no caller anywhere** — verified by grep across `apps/`, `packages/` and
+`scripts/`. `docs/condition-state.md` §4 says the extraction may surface
+evidence and never creates a state, and
+`apps/api/test/condition-state.test.ts:218` — *"a state is created by a human,
+never by the extraction"* — source-scans importers to keep it that way. Story
+day does not change this: it is scene-level and never touches a garment.
+
+**So the actual guard is: one write path, and it is an HTTP route requiring an
+authenticated principal — not the NOT NULL.** The confinement holds today
+because no non-human principal exists.
+
+**And the condition under which it stops holding is nameable.** The moment a
+service or deploy identity is issued a token, `created_by` records that
+identity and the column can no longer be read as "a person decided this". The
+guard then has to become explicit — a role check on the route, or a column
+recording *what kind* of principal wrote the row — and this section is the
+record that the requirement was known before it was needed rather than
+discovered afterwards.
+
+### What breaks in the existing two-state surfaces
+
+**Nothing.** `assumed` never appears in them, because story day does not feed
+them. Enumerated rather than estimated — every source file that branches on
+`specified` vs `chosen`, `dist/` excluded as build output:
+
+```
+apps/api/src/images/render-path.ts        colourFrom: 'chosen' | 'specified' | null
+apps/api/src/images/choices-store.ts
+apps/api/src/routes/scripts.ts
+apps/web/lib/api.ts
+apps/web/components/CostumeRecord.tsx
+apps/web/components/GarmentGrid.tsx
+apps/web/components/GarmentImages.tsx
+packages/db/migrations/0034_attribute_vocabulary_and_choices.sql
+```
+
+and the tests that hold them to it:
+
+```
+apps/api/test/render-path.test.ts
+apps/api/test/chosen-is-never-specified.test.ts
+apps/api/test/choices-end-to-end.test.ts
+apps/web/tests/costume-record.spec.ts
+packages/db/test/constraints.test.ts
+```
+
+None of these gains a third branch. A story day is not an attribute of a
+garment and never reaches `render-path.ts`, which is the only place a
+two-valued `colourFrom` decides anything expensive.
+
+### The founding rule, in its full form
+
+> **The script's word, a person's decision, and a gap nothing contradicted are
+> three different facts — and any surface that renders one of them as another is
+> lying about who is answerable for it.**
+
+The first two are this document. The third is confined to story day, and
+`docs/story-day.md` §8(b) is where it is specified.

@@ -56,7 +56,16 @@ test.describe('the cast page is scoped to one draft', () => {
 
     for (const draft of drafts) {
       await page.goto(`/cast?script=${draft.id}`);
-      const rows = await page.getByTestId('cast-row').count();
+      /*
+       * WAIT BEFORE COUNTING. This is the first touch of the page after a
+       * navigation: the rows render when the cast fetch resolves, and
+       * `count()` reads the DOM once with no retry. A zero read here does not
+       * fail — it flows into the comparison below and makes two screens agree
+       * on a number neither of them was showing.
+       */
+      const castRows = page.getByTestId('cast-row');
+      await expect(castRows.first()).toBeVisible({ timeout: 15_000 });
+      const rows = await castRows.count();
 
       /*
        * Read the SUMMARY'S OWN RENDERED FIGURE, not the API behind it. What
