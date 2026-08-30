@@ -338,6 +338,35 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   The cost of checking is one command. The cost of not checking is doing work
   that was already done, or reporting a state that stopped being true.
 
+- **A ONE-SHOT DOM READ IS NEVER THE FIRST TOUCH OF ASYNC-RENDERED CONTENT.**
+
+  `allTextContents`, `allInnerTexts`, `innerText`, `textContent`, `count`,
+  `getAttribute`, `inputValue`, `isVisible`, and a `page.evaluate` over
+  `document` all **snapshot the DOM once and do not retry**. Every one of them
+  is correct against content that is already there and silently wrong against
+  content that arrives when its own fetch resolves. Use an auto-retrying
+  `expect()` — `toHaveCount`, `toBeVisible`, `toHaveText`, `toContainText` —
+  before, or instead of, the read.
+
+  **THE PREDICATE IS "FIRST TOUCH OF ASYNC-RENDERED CONTENT", NOT "SITS BEFORE
+  AN ASSERTION".** That distinction cost a whole sweep. A scan classifying by
+  position relative to an assertion is reading the surrounding syntax, and the
+  race does not care about syntax: it is the same defect in a variable
+  declaration, in a helper, inside a loop bound, and on the right-hand side of a
+  comparison.
+
+  **AND IT HOLDS INSIDE AN `if` THAT DECIDES WHETHER TO SKIP — where it is at
+  its worst.** `places-are-named.spec.ts` read two counts to decide whether the
+  fixture had anything to assert about, and returned early when it read zero. A
+  read that lands before the rows render returns zero, so the test **passes
+  having checked nothing** and prints a line saying the fixture had no data.
+  A flake goes red and gets looked at; this goes green and gets believed.
+
+  Four sightings across three files before the rule was written, and the fifth —
+  the skip condition — was found only by re-running the sweep with the corrected
+  predicate. Waiting on a locator costs nothing when the content is already
+  there.
+
 - **CAPTURE BEFORE YOU RE-RUN. A GREEN RE-RUN DESTROYS THE EVIDENCE OF THE RED.**
 
   A failing suite writes its evidence to a fixed path — `test-results/`,

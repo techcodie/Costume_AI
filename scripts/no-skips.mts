@@ -224,10 +224,32 @@ for (const dir of SUITES) {
     );
   }
 
+  /*
+   * ── WHEN THIS FIRES UNDER LOAD, IT IS RIGHT. DO NOT "FIX" IT. ──
+   *
+   * On 2026-08-31 this reported `apps/api: 24 SKIPPED` on a machine running a
+   * 20-iteration flake measurement at four workers, load average 36. The cause
+   * was a `beforeAll` timing out under that load, which vitest reports as
+   * PENDING for every test in the file — and the guard said so, correctly, on a
+   * suite that passed 507/0 the moment the machine was quiet.
+   *
+   * The tempting reading is that the guard is flaky and should tolerate
+   * pending-under-load. It is the opposite: a `beforeAll` that did not complete
+   * means those 24 tests VERIFIED NOTHING, and a runner headline reading
+   * `483 passed | 24 skipped` is exactly the sentence this file exists to
+   * refuse. Tolerating it would make the guard silent in the one situation —
+   * a slow, contended CI runner — where a real setup failure looks identical.
+   *
+   * So the fix for a red run here is to find out why setup did not finish, not
+   * to widen what counts as a pass.
+   */
   if (skipped > 0) {
     problems.push(
       `${skipped} SKIPPED. A skip is a missing result, not a pass. Nothing in this `
-      + 'repo may skip conditionally — see docs/parser-design.md section 3.',
+      + 'repo may skip conditionally — see docs/parser-design.md section 3. '
+      + 'If this fired under heavy load, the cause is a beforeAll that did not '
+      + 'complete and the 24 tests verified nothing — that is a true report, not '
+      + 'a flaky guard.',
     );
   }
   /*

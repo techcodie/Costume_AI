@@ -99,9 +99,14 @@ test.describe('the composed grid', () => {
     await useSession(context, org);
     await ready(page, org);
 
+    /*
+     * A RETRYING ASSERTION, NOT A SNAPSHOT. `count()` reads the DOM once and
+     * this is the first touch of the cells — `ready()` waits for the grid, and
+     * the grid is not the cells. `toHaveCount` makes the same claim and waits
+     * for it, so the only way it fails is the way that means something.
+     */
     const cells = page.getByTestId('grid-cell');
-    const n = await cells.count();
-    expect(n, 'no cells rendered').toBe(ITEMS.length);
+    await expect(cells, 'no cells rendered').toHaveCount(ITEMS.length);
 
     /*
      * THE STRUCTURAL CLAIM. The header's count and the number of cells are the
@@ -165,8 +170,8 @@ test.describe('the composed grid', () => {
     await ready(page, org);
 
     const empty = page.locator('[data-testid="grid-cell"][data-filled="false"]');
-    expect(await empty.count(), 'a fresh costume has no images, so every cell is empty')
-      .toBe(ITEMS.length);
+    await expect(empty, 'a fresh costume has no images, so every cell is empty')
+      .toHaveCount(ITEMS.length);
 
     // The NAME is on the cell whether or not there is a picture.
     const name = (await empty.first().getByTestId('grid-name').innerText()).trim();
@@ -251,8 +256,7 @@ test.describe('the composed grid', () => {
     await useSession(context, org);
     await ready(page, org);
 
-    const cells = await page.getByTestId('grid-cell').count();
-    expect(cells).toBe(ITEMS.length);
+    await expect(page.getByTestId('grid-cell')).toHaveCount(ITEMS.length);
 
     await expect(
       page.getByTestId('grid-physical-items'),
