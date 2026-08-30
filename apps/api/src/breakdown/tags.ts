@@ -15,7 +15,8 @@
  * table would be a second place the breakdown lives, and the two would drift
  * exactly the way a merge column would have.
  */
-import type { Operation, SceneRef } from './types.js';
+import { resolveSceneRef, type Resolvable } from './orphans.js';
+import type { Operation } from './types.js';
 
 export interface SceneTag {
   category: string;
@@ -25,24 +26,6 @@ export interface SceneTag {
   propagated: boolean;
   /** The log entry that applied it, so the page can point at the edit. */
   seq: number;
-}
-
-interface Resolvable {
-  id: string;
-  fingerprint: string;
-  slugFingerprint: string;
-  slugOccurrence: number;
-}
-
-/**
- * TWO STRATEGIES, NO POSITIONAL FALLBACK — the same resolution every other
- * operation uses. A tag whose scene is gone is simply absent; it is not a
- * conflict on the breakdown, because the scenes are all still fine.
- */
-function resolve(ref: SceneRef, scenes: readonly Resolvable[]): Resolvable | undefined {
-  return scenes.find((s) => s.fingerprint === ref.fingerprint)
-    ?? scenes.find((s) => s.slugFingerprint === ref.slugFingerprint
-      && s.slugOccurrence === ref.slugOccurrence);
 }
 
 /**
@@ -63,7 +46,14 @@ export function tagsByScene(
   for (const op of log) {
     if (undone.has(op.seq)) continue;
     if (op.body.kind !== 'tag' && op.body.kind !== 'untag') continue;
-    const scene = resolve(op.body.at, scenes);
+    const scene = resolveSceneRef(op.body.at, scenes);
+    /*
+     * STILL DECLINED, and deliberately unchanged. A tag whose scene is gone is
+     * simply absent; it is not a conflict on the breakdown, because the scenes
+     * are all still fine. What is new is that the skip is no longer invisible —
+     * `orphanedOperations()` walks this same log with this same resolution and
+     * names what did not land. Collect, do not apply.
+     */
     if (scene === undefined) continue;
 
     const existing = out.get(scene.id) ?? [];
