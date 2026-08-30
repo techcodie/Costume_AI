@@ -205,6 +205,63 @@ describe('breakdown_operations: the body must agree with the column', () => {
     })()).resolves.toBeDefined();
   });
 
+  /*
+   * ── 0057: THE THIRD KIND ──
+   *
+   * `story_day_examined` records that a person looked at a transition where the
+   * rule proposed NOTHING and found it to be one night. `story_day_continue`
+   * cannot carry that: it suppresses a CANDIDATE, and at a NIGHT -> NIGHT
+   * transition there is none to suppress.
+   *
+   * 0057 recreates both CHECKs so they cover it. Which means the two below are
+   * not decoration — a `kind_valid` that still listed twelve values would
+   * refuse the row, and an authored-and-keyed arm that still named two kinds
+   * would let an UNAUTHORED one through. Each failure is invisible in a diff
+   * and neither is caught by asserting the constraints exist.
+   */
+  it('accepts the examined kind — 0057 widened kind_valid', async () => {
+    await expect(storyDay({
+      kind: 'story_day_examined',
+      body: { kind: 'story_day_examined', sceneKey: 'p:0f1e2d3c4b5a' },
+    })()).resolves.toBeDefined();
+  });
+
+  it('REFUSES an UNAUTHORED examined — the act needs the person who did it', async () => {
+    // The sharpest of the three: `story_day_examined` records only that a human
+    // looked. With no author it is not a weaker fact, it is the opposite of
+    // one. This fails if 0057 recreated kind_valid and forgot the other CHECK.
+    await expectCheckViolation(
+      'breakdown_operations_story_day_is_authored_and_keyed',
+      storyDay({
+        kind: 'story_day_examined',
+        body: { kind: 'story_day_examined', sceneKey: 'p:0f1e2d3c4b5a' },
+        created_by: null,
+      }),
+    );
+  });
+
+  it('REFUSES an examined carrying a row uuid — a re-parse orphans it', async () => {
+    await expectCheckViolation(
+      'breakdown_operations_story_day_is_authored_and_keyed',
+      storyDay({
+        kind: 'story_day_examined',
+        body: {
+          kind: 'story_day_examined',
+          sceneKey: '2c97742c-9f71-48d9-a0da-279cb7bebde8',
+        },
+      }),
+    );
+  });
+
+  it('REFUSES a fourth story-day kind nobody declared', async () => {
+    // The vocabulary is closed. A kind invented at the call site must not
+    // arrive as data; that is what kind_valid is for, and it has been
+    // recreated twice now.
+    await expectCheckViolation('breakdown_operations_kind_valid', insert(
+      'story_day_same_night', { kind: 'story_day_same_night' },
+    ));
+  });
+
   it('REFUSES a story-day operation with no author', async () => {
     await expectCheckViolation(
       'breakdown_operations_story_day_is_authored_and_keyed',
@@ -2209,8 +2266,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *     `NULL ~ '...'` is UNKNOWN, which SATISFIES a CHECK. This is the
        *     0039 hole verbatim, so `IS NOT NULL` is tested before the regex.
        *
-       * Six tests above watch it: two accepts, four refusals — no author, no
-       * key, a row uuid, and an undecorated key.
+       * 0057 RECREATED IT to cover a third kind, `story_day_examined`, and the
+       * re-audit is the point of saying so here: a CHECK that names its
+       * governed kinds by hand does not govern a kind added after it was
+       * written, and the failure is silent — the row inserts, unauthored.
+       *
+       * Nine tests above watch it: three accepts, six refusals — no author (for
+       * two of the three kinds), no key, a row uuid twice, and an undecorated
+       * key.
        */
       'breakdown_operations_story_day_is_authored_and_keyed',
       'character_aliases_source_valid',

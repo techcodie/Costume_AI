@@ -122,11 +122,37 @@ export interface ApproveOperation {
  */
 export type OperationKind =
   | 'merge' | 'undo' | 'add' | 'approve' | 'override' | 'choose_garment'
-  | 'costume_split' | 'costume_join';
+  | 'costume_split' | 'costume_join' | 'tag' | 'untag'
+  | StoryDayKind;
 
 export const OPERATION_KINDS: readonly OperationKind[] =
   ['merge', 'undo', 'add', 'approve', 'override', 'costume_split', 'costume_join',
-    'choose_garment'] as const;
+    'choose_garment', 'tag', 'untag',
+    'story_day_start', 'story_day_continue', 'story_day_examined'] as const;
+
+/**
+ * THE THREE THINGS A PERSON CAN SAY ABOUT A STORY-DAY BOUNDARY.
+ *
+ * Migrations 0056 (the first two) and 0057 (the third). They are not a
+ * yes/no pair with a spare: the third exists because kinds 2 and 3 differ by
+ * WHETHER A CANDIDATE EXISTED, and that difference is the only thing that makes
+ * either reportable.
+ *
+ *   story_day_start      there IS a boundary here
+ *   story_day_continue   there is NO boundary here, contradicting a proposal —
+ *                        the rule is WRONG
+ *   story_day_examined   there is NO boundary here and NO PROPOSAL EXISTED —
+ *                        the rule was SILENT and a person filled the silence
+ *
+ * `story_day_continue` cannot carry the third act. It is defined as suppressing
+ * a candidate, and at a `NIGHT -> NIGHT` transition the rule proposes none, so
+ * writing one there would be a no-op. Overloading it would make one kind mean
+ * "the rule is wrong" at a proposed boundary and "the rule is right and I
+ * checked" at an open transition — opposite facts about the derivation.
+ *
+ * See `docs/story-day.md` §8A(a).
+ */
+export type StoryDayKind = 'story_day_start' | 'story_day_continue' | 'story_day_examined';
 
 /**
  * Move a costume boundary: a new costume for this character starts HERE.
@@ -208,9 +234,37 @@ export interface UntagOperation {
   text: string;
 }
 
+/**
+ * A PERSON'S CORRECTION TO A DERIVED STORY DAY.
+ *
+ * ── WHY THIS NAMES ITS SCENE DIFFERENTLY FROM EVERY OTHER OPERATION ──
+ *
+ * `tag` and `costume_split` carry a {@link SceneRef}, which always names a
+ * scene THE PARSER PRODUCED. A story-day boundary is at a scene in the
+ * BREAKDOWN — the grid a designer is looking at — and that scene may be merged
+ * (`m:…`) or added (`a:…`), neither of which a `SceneRef` can name.
+ *
+ * So it carries the derived breakdown key, which covers all three cases. That
+ * is also what migration 0056's CHECK enforces: `body ->> 'sceneKey'` must
+ * match `^[pma]:…` and must not be uuid-shaped.
+ *
+ * THE TRADE IS REAL AND IS STATED HERE RATHER THAN DISCOVERED. A `SceneRef`
+ * resolves by fingerprint and then falls back to slug identity, so a rewritten
+ * body degrades it. `p:<fingerprint>` has no second strategy: a rewritten body
+ * orphans it outright. That is the price of being able to name a merged scene,
+ * and it is the reason the orphan enumeration in `orphans.ts` exists rather
+ * than being optional.
+ */
+export interface StoryDayOperation {
+  kind: StoryDayKind;
+  /** The breakdown scene, by DERIVED key: `p:` parsed, `m:` merged, `a:` added. */
+  sceneKey: string;
+}
+
 export type OperationBody =
   | TagOperation
   | UntagOperation
+  | StoryDayOperation
   | MergeOperation
   | UndoOperation
   | AddOperation
