@@ -41,7 +41,7 @@ const ELEMENT_CLASS: Record<BodyElement['type'], string> = {
 };
 
 export function ScenePanel({
-  scene, previous, hasSceneNumbers, onSelectText, tagBar,
+  scene, previous, hasSceneNumbers, onSelectText, tagBar, storyDayBar,
 }: {
   scene: Scene;
   /** The scene before this one in document order — what an inherited time came FROM. */
@@ -58,6 +58,18 @@ export function ScenePanel({
   onSelectText?: (text: string | null) => void;
   /** Rendered under the script. Supplied by the studio, which owns the log. */
   tagBar?: React.ReactNode;
+  /**
+   * The story-day question, when this scene has one. Same arrangement as
+   * `tagBar` and for the same reason: correcting a story day is an operation on
+   * the breakdown, and a panel that wrote to the log would be a second place
+   * edits come from.
+   *
+   * Placed ABOVE the script rather than below it. The question is about the
+   * transition INTO this scene, so it belongs where the heading is — a reader
+   * scrolling to the end of the text to find out whether a night passed has
+   * already read the scene without knowing.
+   */
+  storyDayBar?: React.ReactNode;
 }): React.ReactElement {
   const eighths = formatEighths(scene.eighths);
   const kind = SCENE_KIND_LABEL[scene.sceneKind];
@@ -118,6 +130,10 @@ export function ScenePanel({
           ))}. Characters here are not all at the heading&apos;s location.
         </p>
       ) : null}
+
+      {/* The question is about the transition INTO this scene, so it sits with
+          the heading rather than at the end of the text. */}
+      {storyDayBar}
 
       <div className="panel-scene__grid">
         {/* ── the script itself. The primary content. ── */}

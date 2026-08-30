@@ -1824,6 +1824,36 @@ th.spec-table__base-col { background: var(--rule-strong); }
    ran, since a crash renders no number at all. */
 .sheet-bar__story-day-timed { color: var(--ink-tertiary); }
 
+/* A READ THAT FAILED, and an orphaned correction. Both are warnings about the
+   TOOL's knowledge, not about the script — which is exactly why they are styled
+   differently from the story-day string beside them. "The corrections could not
+   be loaded" and "the script leaves a night open" must never look alike: the
+   first is a fault, the second is a screenplay. */
+.sheet-bar__unavailable {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--warn-ink); min-width: 0;
+}
+
+/* ── the story-day question ─────────────────────────────────────────────────
+ *
+ * Sits under the scene heading, because the question is about the transition
+ * INTO this scene. NOT styled as an error: an open NIGHT -> NIGHT is a property
+ * of the screenplay, and a warning treatment would blame the parser for what
+ * the writer did not write. Same muted register as the panel's other facts,
+ * with the two answers as ordinary buttons. */
+.story-day-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
+  margin: 0 0 var(--space-md); padding: var(--space-sm) var(--space-md);
+  background: var(--surface); border-radius: var(--radius-sharp);
+  border-left: 2px solid var(--rule);
+  font-size: var(--size-meta); color: var(--ink-muted);
+}
+.story-day-bar__question { color: var(--ink); }
+/* An answered one is a statement, not a prompt — quieter, and it keeps its
+   place rather than disappearing, because "somebody checked this" is a fact
+   worth being able to find again. */
+.story-day-bar__answered { color: var(--ink-tertiary); }
+
 /* ── quick-look ─────────────────────────────────────────────────────────────
  *
  * Hover OR focus. Hidden by default and revealed by the card's own state, so

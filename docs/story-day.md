@@ -401,9 +401,14 @@ means two different things depending on the transition it spans:
 
 The difference is who is being told what. A **finding** asserts the breakdown
 disagrees with itself and asks to be corrected. A **question** asserts nothing:
-it says the page left something open and offers the designer the two
-operations §7 already defines — `story_day_start` to split the day, or
-`story_day_continue` to confirm it is one.
+it says the page left something open and offers the designer the two operations
+that can answer it — `story_day_start` to split the day, or
+`story_day_examined` to record that no night passed.
+
+**Not `story_day_continue`.** At an open transition the rule proposes no
+candidate, so there is nothing for `continue` to suppress and writing one would
+change nothing observable. That is §8A(a), and it is the reason migration 0057
+exists.
 
 **An open transition is never reported as a contradiction.** Doing so would
 manufacture a wrong finding out of a genuine ambiguity, and on this corpus it
@@ -637,9 +642,10 @@ future surface cannot reintroduce it by computing the ratio itself.
 
 ---
 
-## 8A · Two questions the correction flow must answer first
+## 8A · The two questions the correction flow had to answer first
 
-**Neither is built. Question (b) is BLOCKED — see the end.**
+**Both are answered and both are built.** The decisions are recorded here
+because the reasoning is the load-bearing part, not the code.
 
 ### a) The two kinds, and the act they cannot express
 
@@ -666,30 +672,47 @@ Note the asymmetry — the *other* resolution is already expressible. If the
 designer decides the two night scenes are two different nights, that IS a
 boundary, and `story_day_start` says so. Only the confirming half is missing.
 
-**So a third kind is needed:**
+**So a third kind was needed, and migration 0057 adds it:**
 
-| kind | records |
-|---|---|
-| `story_day_same_night` | this open transition is **one night**. No boundary, and the day is now settled rather than exposed. |
+| kind | there is a boundary | a candidate existed | records |
+|---|---|---|---|
+| `story_day_start` | **yes** | either | a story day **begins** here, whatever the derivation said |
+| `story_day_continue` | no | **yes** | no boundary here, contradicting a proposal — **the rule is wrong** |
+| `story_day_examined` | no | **no** | no boundary here and no proposal existed — **the rule was silent and a person filled the silence** |
 
-Without it §5 asks the same question forever and **26 of 94 never shrinks** —
-the designer answers, nothing records the answer, and the next report asks
-again. That is worse than not asking.
+Kinds 2 and 3 differ by **whether a candidate existed**, and nothing else.
+Overloading one of them would make a single kind mean *"the rule is wrong"* at a
+proposed boundary and *"the rule is right and I checked"* at an open transition
+— opposite facts about the derivation, and a log that cannot tell them apart
+cannot report either.
 
-> **⚠ WHERE IT GOES IS AN OPEN DECISION, and it is a mechanical one.**
->
-> `0056` is **already applied** to the development database, and the migration
-> ledger keys on the FILE NAME. Editing `0056` in place would never re-run: the
-> dev database would silently lack the third kind, and `migration-drift` would
-> not catch it because drift compares names, not content.
->
-> So "add it to 0056 rather than a later migration" cannot be done safely as
-> written. The options are: **edit 0056 and reset the dev database** (destructive
-> to local data), or **add 0057** (safe, but a second migration for one
-> vocabulary). This is Ritik's call, not one to make silently — and it is the
-> reason the third kind is specified here and not yet written.
+Without the third, §5 asks the same question forever and **26 of 94 never
+shrinks** — the designer answers, nothing records the answer, and the next
+report asks again. That is worse than not asking.
 
-### b) What a re-parse does to a correction — BLOCKED
+**Why `examined` and not a verb like its two siblings.** Every other kind in the
+table is a base-form verb — merge, add, tag, untag, `costume_split`,
+`choose_garment` — and `story_day_start` / `story_day_continue` read the same
+way: they describe what the STORY DAY does. Under that convention the third kind
+would have to be named for the story day *continuing*, which is what
+`story_day_continue` already says. The two would be synonyms. The one thing that
+separates them — whether the rule had proposed anything — is a fact about the
+**act**, not about the story, so the name records the act.
+
+**It is 0057, not an edit to 0056.** `0056` was already applied, and the
+migration ledger keys on the FILE NAME: an edited `0056` would never re-run, so
+a database that already had it would silently lack the third kind, and
+`migration-drift` would not catch that because drift compares names and not
+content. A migration that has been applied anywhere is immutable in practice
+whatever the intent was. 0057 recreates both CHECKs — a CHECK cannot gain a
+permitted value in place, and a constraint naming its governed kinds by hand
+does not govern a kind added after it was written.
+
+`packages/db/test/constraints.test.ts` watches it reject: an unauthored
+`story_day_examined`, one carrying a row uuid, and a fourth kind nobody
+declared. Asserting the constraint EXISTS would pass against all three.
+
+### b) What a re-parse does to a correction
 
 **Case 1 — the rule catches up.** A correction is written at scene X; the script
 is revised; the rule now proposes a boundary at X on its own.
@@ -717,39 +740,81 @@ resolved after one re-parse and *nothing failed*. The correct answer is
 at — the same `u:<old value>` discipline the repo already applies elsewhere:
 *"Where a value genuinely cannot be resolved, mark it rather than dropping it."*
 
-> **⚠ BLOCKED: this changes the operation log's EXISTING semantics rather than
-> adding to them.**
->
-> `apps/api/src/breakdown/tags.ts:67` replays operations with
->
-> ```ts
-> if (scene === undefined) continue;
-> ```
->
-> — an operation whose scene key no longer resolves is **silently skipped**, and
-> that is the current behaviour for every kind, not just tags. Making story-day
-> corrections "orphaned and shown" would either make story day the one kind that
-> behaves differently, or change replay for `merge`, `tag`, `costume_split` and
-> the rest at the same time.
->
-> Partial mitigation already exists and is worth stating precisely: the re-parse
-> PREVIEW counts orphans before you commit to it
-> (`apps/api/src/reparse-preview.ts:133`, `analysesLosingTheirScene`). So the
-> loss is announced in advance — it is only invisible afterwards.
->
-> Deciding this for story day alone would make the log inconsistent; deciding it
-> for every kind is a change to a shipped, replayed, append-only structure and
-> is not a thing to do inside a story-day commit. **Ritik's call.**
+**How it is built: COLLECT, DO NOT APPLY.** This was thought to require changing
+the replay's semantics. It does not, and the distinction is the whole answer.
+
+`apps/api/src/breakdown/tags.ts` still declines to apply an operation whose
+scene no longer resolves:
+
+```ts
+if (scene === undefined) continue;
+```
+
+That is **correct and unchanged**. A stale operation must not be attached to
+whatever scene happens to be nearby; there is no positional fallback anywhere in
+this codebase for exactly that reason. What was missing was never the decline —
+it was that **nothing recorded the decline had happened**.
+
+So `apps/api/src/breakdown/orphans.ts` walks the same log with the same
+resolution and returns what did not land. The applied output of every replay is
+byte-identical with that file present and with it deleted, and the check that
+proves it is that **every existing replay test passes with no modification** —
+36 files, 517 tests in `apps/api`, none touched.
+
+**Uniform across all four kinds, and story day is not special.** The kinds whose
+replay declines in silence are `tag`, `untag`, `costume_split` and
+`costume_join`; story day joins them on the same terms. `merge`, `add` and
+`approve` are deliberately excluded — they already report `scene_not_found` as a
+conflict on the breakdown, and a second surface would double-count the same
+loss. Every kind is classified into exactly one of three groups and a test
+asserts the three partition `OPERATION_KINDS`, so a new kind cannot be added
+without somebody deciding whether it names a scene.
+
+**The preview ENUMERATES rather than counting.**
+`apps/api/src/reparse-preview.ts` gained `operationsLosingTheirScene`: which
+operations, at which scenes, saying what. `attached.operations` was already a
+count and a count is the wrong instrument — a designer deciding whether to
+accept a re-parse cannot act on "3", because the answer differs completely
+between three stale tags on a cut scene and one story-day boundary somebody
+spent an afternoon establishing. It is computed against the breakdown the
+re-parse WOULD produce (parse + replayed log), not the bare parse, or a
+correction keyed on a merged scene would be reported lost when the replay
+recreates it.
+
+**Where an already-committed orphan is visible after the fact.** Stated
+precisely, because the answer is not uniform:
+
+| kind | before the re-parse | after it |
+|---|---|---|
+| story day | `GET /v1/scripts/:id/reparse/preview` | **`GET /v1/scripts/:id/story-day` → `orphaned`, rendered in the Scene Studio header** |
+| `tag` / `untag` | same preview | **nowhere yet** |
+| `costume_split` / `costume_join` | same preview | **nowhere yet** |
+
+The collector is uniform; the SURFACES are not, and pretending otherwise would
+be the more comfortable half of a true sentence. Story day has one because item
+4 built it. The other four kinds have the preview and nothing afterwards — which
+is better than when this section was written, when they had neither, and is not
+finished. Building those two surfaces is its own piece of work with its own
+design questions (a tag list already renders per scene; a costume boundary does
+not), and doing it inside a story-day change would be the kind of quiet scope
+creep this file exists to argue against.
 
 ---
 
-## 9 · Migration
+## 9 · Migrations
 
-**One, and it stores nothing derived.** The earlier draft of this section said
-*none*, on the reasoning below — which still holds for everything it covered.
-What it missed is that `breakdown_operations.kind` is a fixed CHECK over ten
-values, so two new operation kinds cannot be written without widening it.
-**Migration 0056** does exactly that and no more.
+**Two, and neither stores anything derived.** The earliest draft of this section
+said *none*, on the reasoning below — which still holds for everything it
+covered. What it missed is that `breakdown_operations.kind` is a fixed CHECK, so
+a new operation kind cannot be written without widening it.
+
+**Migration 0057** adds the third kind, `story_day_examined`, and recreates both
+CHECKs so each covers it. It is a separate file rather than an edit to 0056
+because 0056 was already applied and the ledger keys on the file name — see
+§8A(a). Nothing has ever written a story-day row, so there is no existing data
+either constraint could now refuse.
+
+**Migration 0056** does exactly this and no more:
 
 - `breakdown_operations_kind_valid` gains `story_day_start` and
   `story_day_continue`. Additive: the ten existing kinds are unchanged.
@@ -765,8 +830,11 @@ UNKNOWN as well as TRUE. `body ->> 'sceneKey'` returns NULL when the key is
 absent and `NULL ~ '...'` is UNKNOWN — the 0039 hole verbatim — so
 `IS NOT NULL` is tested before the pattern, and the permitted case (a kind this
 does not govern) is its own leading arm rather than something the others fall
-through to. Six tests in `packages/db/test/constraints.test.ts` watch it: two
-accepts and four refusals, each naming the constraint that refused.
+through to. Nine tests in `packages/db/test/constraints.test.ts` watch it: three
+accepts and six refusals, each naming the constraint that refused. Every one
+INSERTS the row the constraint exists to refuse — querying `pg_constraint` and
+finding it would pass against a constraint that never fires, which is the lesson
+three CHECK holes taught.
 
 **And the original reasoning, which is unchanged:**
 

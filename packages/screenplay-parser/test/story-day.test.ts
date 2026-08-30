@@ -25,7 +25,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { parseScreenplay } from '../src/parse.js';
-import { storyDayCandidates } from '../src/story-day.js';
+import {
+  storyDayCandidates,
+  type StoryDayCorrection,
+  type StoryDayCorrectionKind,
+} from '../src/story-day.js';
 import { formatRate, formatRateWithPercent, ratePercent } from '../src/rate.js';
 import type { Scene } from '../src/types.js';
 
@@ -142,6 +146,152 @@ describe('the candidate rule: leave night, do not enter it', () => {
   it('returns dayCount 1 when times ARE present and nothing broke', () => {
     const out = storyDayCandidates([scene('DAY'), scene('DAY')]);
     expect(out.dayCount, 'genuinely one day is a different fact from no signal').toBe(1);
+  });
+});
+
+/**
+ * A PERSON'S CORRECTION, APPLIED OVER THE RULE'S PROPOSAL.
+ *
+ * Every case here is a claim about the OUTPUT of a correction, not about the
+ * plumbing that carried it. The three kinds exist because they produce three
+ * different results, and if any two of them produced the same result the third
+ * kind would not need to exist — so the tests that matter most are the ones
+ * distinguishing `story_day_continue` from `story_day_examined`.
+ */
+describe('corrections', () => {
+  const correction = (
+    sceneIndex: number, kind: StoryDayCorrectionKind, seq = 1,
+  ): StoryDayCorrection => ({ sceneIndex, kind, seq });
+
+  it('story_day_start creates a day the rule did not propose', () => {
+    const scenes = [scene('NIGHT'), scene('NIGHT'), scene('NIGHT')];
+    const before = storyDayCandidates(scenes);
+    expect(before.dayCount, 'the rule proposes nothing across two nights').toBe(1);
+
+    const after = storyDayCandidates(scenes, [correction(1, 'story_day_start')]);
+    expect(after.dayCount).toBe(2);
+    expect(after.days[1]?.startsAtScene).toBe(1);
+  });
+
+  it('a corrected boundary is CHOSEN — never observed', () => {
+    // The guarantee item 4 is built on. `observed` is a claim about the SCRIPT
+    // and a reader can go and check it; a designer's assertion is a claim about
+    // the STORY. Rendering one as the other puts words in the writer's mouth.
+    const out = storyDayCandidates(
+      [scene('NIGHT'), scene('NIGHT'), scene('NIGHT')],
+      [correction(1, 'story_day_start')],
+    );
+    expect(out.days[1]?.provenance).toBe('chosen');
+    expect(out.days.some((d) => d.provenance === 'observed'), 'nothing here was observed')
+      .toBe(false);
+    expect(out.days[1]?.chosenBySeq, 'and it names the entry that asserted it').toBe(1);
+  });
+
+  it('story_day_continue removes a boundary the rule DID propose', () => {
+    const scenes = [scene('NIGHT'), scene('DAY'), scene('NIGHT')];
+    expect(storyDayCandidates(scenes).dayCount, 'the rule sees NIGHT -> DAY').toBe(2);
+
+    const after = storyDayCandidates(scenes, [correction(1, 'story_day_continue')]);
+    expect(after.dayCount, 'the person says it is the same day').toBe(1);
+    expect(after.boundaries.length, 'the RULE still proposed it — that is a fact about the page')
+      .toBe(1);
+  });
+
+  /**
+   * THE CASE THE THIRD KIND EXISTS FOR, stated as the difference it makes.
+   *
+   * At a `NIGHT -> NIGHT` the rule proposes nothing, so `story_day_continue`
+   * has nothing to suppress and changes nothing observable. If it DID settle
+   * the transition, migration 0057 would be unnecessary — so this asserts the
+   * no-op, which is the evidence for the whole decision.
+   */
+  it('story_day_continue is a NO-OP at an open transition; examined is not', () => {
+    const scenes = [scene('NIGHT'), scene('NIGHT')];
+
+    const viaContinue = storyDayCandidates(scenes, [correction(1, 'story_day_continue')]);
+    expect(viaContinue.undecidable, 'continue suppresses a CANDIDATE, and there is none')
+      .toBe(1);
+    expect(viaContinue.days[0]?.openTransitions).toBe(1);
+
+    const viaExamined = storyDayCandidates(scenes, [correction(1, 'story_day_examined')]);
+    expect(viaExamined.undecidable, 'examined settles it — a person looked').toBe(0);
+    expect(viaExamined.days[0]?.openTransitions, 'the day stops being exposed').toBe(0);
+    expect(viaExamined.days[0]?.settledTransitions, 'and the looking is on the record').toBe(1);
+    expect(viaExamined.dayCount, 'settling a night does NOT change the day count').toBe(1);
+  });
+
+  it('an examined transition is counted separately, not folded into zero', () => {
+    // "Never tested" and "tested and settled" are different facts about how
+    // much confidence a day has earned. Both render `openTransitions: 0`.
+    const never = storyDayCandidates([scene('DAY'), scene('DAY')]);
+    const settled = storyDayCandidates(
+      [scene('NIGHT'), scene('NIGHT')], [correction(1, 'story_day_examined')],
+    );
+    expect(never.days[0]?.openTransitions).toBe(0);
+    expect(settled.days[0]?.openTransitions).toBe(0);
+    expect(never.days[0]?.settledTransitions, 'nobody has looked at this one').toBe(0);
+    expect(settled.days[0]?.settledTransitions, 'somebody looked at this one').toBe(1);
+  });
+
+  it('a start at an open transition resolves it as TWO nights', () => {
+    // The other half of the same decision, and it was always expressible: two
+    // consecutive night scenes that ARE two nights is a boundary.
+    const out = storyDayCandidates(
+      [scene('NIGHT'), scene('NIGHT')], [correction(1, 'story_day_start')],
+    );
+    expect(out.dayCount).toBe(2);
+    expect(out.undecidable, 'it is answered, not still open').toBe(0);
+    expect(out.days.every((d) => d.openTransitions === 0)).toBe(true);
+  });
+
+  it('the LAST decision at a scene wins, and both stay in the log', () => {
+    const scenes = [scene('NIGHT'), scene('NIGHT')];
+    const out = storyDayCandidates(scenes, [
+      correction(1, 'story_day_examined', 1),
+      correction(1, 'story_day_start', 2),
+    ]);
+    expect(out.dayCount, 'they changed their mind').toBe(2);
+    expect(out.settled, 'and the earlier answer no longer applies').toBe(0);
+  });
+
+  it('agreement is visible: chosen, with the rule proposing it too', () => {
+    /*
+     * §8A(b) case 1. A person asserted a boundary; a revision later made the
+     * rule propose the same one. The correction is REDUNDANT, not wrong, and
+     * `chosen` wins — but `startedBy` stays non-null so the agreement can be
+     * shown. That tells a designer the revision improved the input, which
+     * nobody discovers from a silent match.
+     */
+    const out = storyDayCandidates(
+      [scene('NIGHT'), scene('DAY')], [correction(1, 'story_day_start')],
+    );
+    expect(out.days[1]?.provenance, 'the person asserted it and that is still true')
+      .toBe('chosen');
+    expect(out.days[1]?.startedBy, 'and the rule now proposes it independently')
+      .toBe('left-night');
+  });
+
+  it('a person can supply the signal a script never carried', () => {
+    // Regime 4 is correctable. Nothing observed anything, so every day is
+    // `chosen` or `assumed` and none is `observed`.
+    const scenes = [scene(null), scene(null), scene(null)];
+    expect(storyDayCandidates(scenes).dayCount, 'no time signal at all').toBeNull();
+
+    const after = storyDayCandidates(scenes, [correction(2, 'story_day_start')]);
+    expect(after.dayCount).toBe(2);
+    expect(after.days.map((d) => d.provenance)).toEqual(['assumed', 'chosen']);
+  });
+
+  it('a correction it cannot act on is COUNTED, never silently dropped', () => {
+    // A skip that is neither thrown nor counted is the worst of the three.
+    const scenes = [scene('DAY'), scene('DAY')];
+    const out = storyDayCandidates(scenes, [
+      correction(0, 'story_day_start'),    // day one begins at 0 regardless
+      correction(9, 'story_day_start'),    // off the end of this parse
+      correction(1, 'story_day_examined'), // no open transition here
+    ]);
+    expect(out.correctionsNotApplicable).toBe(3);
+    expect(out.dayCount, 'and the derivation is otherwise untouched').toBe(1);
   });
 });
 

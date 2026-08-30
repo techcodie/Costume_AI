@@ -25,7 +25,11 @@
  */
 'use client';
 
-import { storyDayCandidates, type StoryDay } from '@costume/screenplay-parser/story-day';
+import {
+  storyDayCandidates,
+  type StoryDay,
+  type StoryDayCorrection,
+} from '@costume/screenplay-parser/story-day';
 import { formatRate } from '@costume/screenplay-parser/rate';
 
 /** Only the fields the rule reads. Keeps the client bundle to a type import. */
@@ -45,21 +49,44 @@ export interface StoryDayScene {
  */
 type Regime = 'boundaries' | 'one-day-settled' | 'one-day-exposed' | 'no-signal';
 
-function regimeOf(days: readonly StoryDay[], boundaries: number): Regime {
+/**
+ * READ OFF THE DAYS, NOT OFF THE RULE'S PROPOSALS.
+ *
+ * This used to branch on `boundaries.length`, which is what the RULE proposed
+ * and is unchanged by a correction. A designer who asserts a boundary on a
+ * script with no time signal produces two days and zero proposals, and the old
+ * test would have called that regime 2 — "one day, nothing divides it" — beside
+ * a header showing two days.
+ *
+ * `days.length` is the corrected answer, and the corrected answer is what a
+ * reader is looking at.
+ */
+function regimeOf(days: readonly StoryDay[]): Regime {
   if (days.length === 0) return 'no-signal';
-  if (boundaries > 0) return 'boundaries';
+  if (days.length > 1) return 'boundaries';
   return (days[0]?.openTransitions ?? 0) > 0 ? 'one-day-exposed' : 'one-day-settled';
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function StoryDayHeader({ scenes }: { scenes: readonly StoryDayScene[] }): React.ReactElement {
+export function StoryDayHeader({ scenes, corrections = [] }: {
+  scenes: readonly StoryDayScene[];
+  /**
+   * What a person has recorded, resolved to positions in THIS array.
+   *
+   * Empty is the honest default: a script with no corrections has none. It is
+   * NOT the same as "the corrections could not be read" — the studio renders a
+   * separate line for that, the same way it does for tags, because an unread
+   * list rendered as an empty one invites somebody to record the answer twice.
+   */
+  corrections?: readonly StoryDayCorrection[];
+}): React.ReactElement {
   /*
    * RUN AT RENDER. Pure, and over a few hundred scenes at most — the parse
    * already did the expensive part when it resolved the times.
    */
-  const out = storyDayCandidates(scenes as never);
-  const regime = regimeOf(out.days, out.boundaries.length);
+  const out = storyDayCandidates(scenes as never, corrections);
+  const regime = regimeOf(out.days);
 
   /*
    * THE DENOMINATOR, IN EVERY REGIME. It is what proves the derivation ran: a
@@ -78,7 +105,17 @@ export function StoryDayHeader({ scenes }: { scenes: readonly StoryDayScene[] })
    */
   const exposedDays = out.days.filter((d) => d.openTransitions > 0);
   const observed = out.days.filter((d) => d.provenance === 'observed').length;
-  const assumed = out.days.length - observed;
+  /*
+   * A CORRECTED DAY IS COUNTED SEPARATELY AND NEVER AS `observed`.
+   *
+   * `observed` is a claim about the script that a reader can go and check.
+   * Folding a designer's assertion into it would make the header say the page
+   * divided the story where a person did — the same line `specified` and
+   * `chosen` hold everywhere else in this product.
+   */
+  const chosen = out.days.filter((d) => d.provenance === 'chosen').length;
+  const assumed = out.days.length - observed - chosen;
+  const settledTotal = out.days.reduce((n, d) => n + d.settledTransitions, 0);
 
   let summary: string;
   let detail: string;
@@ -89,11 +126,22 @@ export function StoryDayHeader({ scenes }: { scenes: readonly StoryDayScene[] })
       // so the split is stated rather than leaving a reader to wonder why
       // "5 days" and "4 boundaries" differ by one.
       summary = plural(out.days.length, 'day');
-      detail = `${observed} from observed boundaries, ${assumed} assumed`;
+      detail = [
+        `${observed} from observed boundaries`,
+        ...(chosen > 0 ? [`${chosen} you recorded`] : []),
+        `${assumed} assumed`,
+      ].join(', ');
       break;
     case 'one-day-settled':
       summary = '1 day, assumed';
-      detail = 'nothing in the script divides it';
+      /*
+       * "NOTHING DIVIDES IT" AND "YOU CHECKED" ARE DIFFERENT FACTS, and both
+       * render as zero open transitions. A day somebody examined has earned
+       * confidence a day nobody looked at has not, so it says which.
+       */
+      detail = settledTotal > 0
+        ? `you settled ${plural(settledTotal, 'transition')}; nothing else divides it`
+        : 'nothing in the script divides it';
       break;
     case 'one-day-exposed':
       summary = '1 day, assumed';
