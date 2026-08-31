@@ -1541,7 +1541,11 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     },
     {
       region: 'thigh', label: 'Thigh Width', beforeGx: 8, afterCm: '80', // 60 -> 80cm, inside [37.7,92.8]
-      changedKeys: ['thighW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW'],
+      // `footLen`/`footW` are in the unchanged list on purpose: they used to
+      // be derived from thighW, so a wider thigh silently grew the shoes.
+      // Nothing in a garment spec measures a foot.
+      changedKeys: ['thighW', 'calfW'],
+      unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'footLen', 'footW'],
     },
     {
       region: 'length', label: 'Body Length', beforeGx: 9, afterCm: '100', // 70 -> 100cm, inside [46.8,115.2]

@@ -214,7 +214,10 @@ interface Figure {
   waistY: number; waistW: number;
   hipY: number; hipW: number;
   legTopY: number; kneeY: number; ankleY: number; footY: number;
-  thighW: number; calfW: number; footLen: number;
+  thighW: number; calfW: number;
+  /** Forward extent and thickness of the foot. Deliberately driven by the
+   * body KIND alone and never by a measured value — see their assignment. */
+  footLen: number; footW: number;
   elbowY: number; wristY: number;
   upperArmW: number; forearmW: number;
   /** Per-region anchor points on the RIGHT half of the figure — mirrored
@@ -263,8 +266,21 @@ function buildFigure(scales: Record<BodyRegion, number>, ratios: Record<BodyRegi
   const ankleY = legTopY + legH;
   const footY = ankleY + 7;
   const thighW = half('thigh', 19) * 2;
+  // A calf follows its thigh — that coupling is deliberate anatomy, and the
+  // only measured value allowed to reach below the knee.
   const calfW = thighW * 0.62;
-  const footLen = view === 'front' ? thighW * 0.7 : thighW * 1.3;
+  /**
+   * FEET ARE NOT SIZED BY ANY MEASUREMENT. They used to be derived from
+   * `thighW`, so widening a thigh silently grew the shoes — the one place a
+   * region reached outside its own anatomy, and precisely what "changing one
+   * measurement must not alter another" rules out. Nothing in a garment spec
+   * measures a foot, so these scale with the body KIND (via `ratios`, which
+   * no POM can touch) and hold still while every measurement changes around
+   * them. The constants reproduce the proportions the old expressions
+   * happened to produce at Man's defaults, so the drawing is unchanged.
+   */
+  const footLen = (view === 'front' ? 14 : 32) * ratios.inseam;
+  const footW = (view === 'front' ? 14 : 7.3) * ratios.inseam;
 
   // 60, not a longer figure — a hanging arm's wrist reaches roughly to the
   // upper thigh, clearly above where the legs themselves begin (~66 units
@@ -290,7 +306,7 @@ function buildFigure(scales: Record<BodyRegion, number>, ratios: Record<BodyRegi
   return {
     cx, headCy, headRX, headRY, neckTop, neckH, neckTopW, neckBaseW,
     shoulderY, shoulderW, chestY, chestW, waistY, waistW, hipY, hipW,
-    legTopY, kneeY, ankleY, footY, thighW, calfW, footLen,
+    legTopY, kneeY, ankleY, footY, thighW, calfW, footLen, footW,
     elbowY, wristY, upperArmW, forearmW, anchor,
   };
 }
@@ -385,7 +401,7 @@ function Silhouette({
     L ${cx - f.neckBaseW / 2} ${f.neckTop + f.neckH + 3} Z`;
 
   const legTopWidth = view === 'side' ? f.thighW * 1.15 : f.thighW;
-  const footForward = view === 'side' ? f.footLen * 1.3 : f.calfW * 1.2;
+  const footForward = f.footLen;
   const fillUrl = `url(#${gradientId})`;
 
   const leg = (side: 1 | -1): React.ReactElement => {
@@ -396,7 +412,7 @@ function Silhouette({
     // leg's own angle — a shoe silhouette is close to horizontal and WIDER
     // than the ankle, which a leg-angled capsule can't read as. It gets its
     // own near-flat rect instead.
-    const footWidth = view === 'side' ? f.calfW * 0.62 : f.calfW * 1.2;
+    const footWidth = f.footW;
     return (
       <g key={side}>
         <Capsule x1={hipAnchorX} y1={f.legTopY - 6} x2={kneeX} y2={f.kneeY} width={legTopWidth} className="bodysim__thigh" fill={fillUrl} />
@@ -440,6 +456,7 @@ function Silhouette({
       data-metrics={JSON.stringify({
         shoulderW: f.shoulderW, chestW: f.chestW, waistW: f.waistW, hipW: f.hipW,
         neckBaseW: f.neckBaseW, headRX: f.headRX, thighW: f.thighW,
+        calfW: f.calfW, footLen: f.footLen, footW: f.footW,
         shoulderY: f.shoulderY, elbowY: f.elbowY, wristY: f.wristY,
         legTopY: f.legTopY, kneeY: f.kneeY, ankleY: f.ankleY,
       })}
