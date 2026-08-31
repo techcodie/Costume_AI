@@ -66,7 +66,7 @@
  */
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import {
@@ -145,6 +145,60 @@ function formatSigned(numText: string): string {
   const n = Number(numText);
   if (!Number.isFinite(n) || n <= 0) return numText;
   return `+${numText}`;
+}
+
+/**
+ * ── WHAT THE USER HAS TYPED BUT THE SERVER HAS NOT CONFIRMED ──
+ *
+ * The measurement table is authoritative once a PATCH lands, but a PATCH is
+ * debounced 700ms and then has to make a round trip. Anything reading only
+ * `spec.poms` therefore lags a keystroke by the better part of a second —
+ * fine for a table (the input shows its own text meanwhile), fatal for the
+ * body simulation, whose entire claim is that it moves WITH the number.
+ *
+ * So a keystroke records its value here immediately, and the panel renders
+ * `spec.poms` merged with it. This is NOT a second measurement store: an
+ * entry lives only between a keystroke and its own save landing, it is
+ * never persisted, never read by the table, the canvas, grading or export,
+ * and it holds exactly the values the user has already typed on screen.
+ */
+interface LiveEdit {
+  /** A base/value-column keystroke, in centimetres. */
+  baseValueCm?: number;
+  /** Cell keystrokes by size label, in centimetres. */
+  cells?: Record<string, number>;
+}
+
+/**
+ * `spec.poms` with unconfirmed keystrokes applied — the same objects the
+ * table renders, only newer.
+ *
+ * The one rule below mirrors `recalculatePomValues` in
+ * apps/api/src/measurement-grading.ts, and only at the BASE size: a size's
+ * value is `baseValueCm + increment * steps`, and at the base size `steps`
+ * is zero, so the base cell simply IS the base value — unless that cell has
+ * been hand-overridden, which recalculation deliberately leaves alone.
+ * Nothing else about grading is reproduced here, and nothing needs to be:
+ * every other size keeps whatever the server last said until it answers.
+ */
+function withLiveEdits(
+  poms: SpecificationPom[], edits: Record<string, LiveEdit>, baseSizeLabel: string,
+): SpecificationPom[] {
+  if (Object.keys(edits).length === 0) return poms;
+  return poms.map((pom) => {
+    const edit = edits[pom.id];
+    if (edit === undefined) return pom;
+    const values = { ...pom.values };
+    const baseCell = values[baseSizeLabel];
+
+    if (edit.baseValueCm !== undefined && baseCell?.source !== 'override') {
+      values[baseSizeLabel] = { valueCm: edit.baseValueCm, source: 'calculated' };
+    }
+    for (const [label, valueCm] of Object.entries(edit.cells ?? {})) {
+      values[label] = { valueCm, source: 'override' };
+    }
+    return { ...pom, baseValueCm: edit.baseValueCm ?? pom.baseValueCm, values };
+  });
 }
 
 function StatusBadge({ state }: { state: SaveState }): React.ReactElement | null {
@@ -380,6 +434,8 @@ export function MeasurementSpecEditor({
   const [newSize, setNewSize] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [selectedPomId, setSelectedPomId] = useState<string | null>(null);
+  /** See `withLiveEdits` — keystrokes not yet confirmed by the server. */
+  const [liveEdits, setLiveEdits] = useState<Record<string, LiveEdit>>({});
   const [armed, setArmed] = useState(false);
   const [pendingStart, setPendingStart] = useState<PendingStart | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -431,6 +487,14 @@ export function MeasurementSpecEditor({
       (result) => setSpec(result),
     );
   }, [range, spec.id]);
+
+  /** What the body simulation reads: the table's own POMs, plus whatever has
+   * been typed since the last confirmed save. Recomputed only when one of the
+   * three actually changes — this runs on every keystroke by design. */
+  const livePoms = useMemo(
+    () => withLiveEdits(spec.poms, liveEdits, spec.baseSizeLabel),
+    [spec.poms, liveEdits, spec.baseSizeLabel],
+  );
 
   const locked = spec.status === 'final';
   const characterMode = spec.characterId !== null;
@@ -610,10 +674,55 @@ export function MeasurementSpecEditor({
 
   const cancelFinalize = useCallback(() => setConfirmFinalize(false), []);
 
+  /**
+   * Record a keystroke so the body simulation can render it now. Merged over
+   * `spec.poms` by `withLiveEdits`; discarded by `replacePom` once the server
+   * confirms this exact value.
+   */
+  const noteLiveEdit = useCallback((pomId: string, patch: LiveEdit) => {
+    setLiveEdits((current) => {
+      const existing = current[pomId];
+      return {
+        ...current,
+        [pomId]: {
+          ...existing,
+          ...patch,
+          cells: { ...existing?.cells, ...patch.cells },
+        },
+      };
+    });
+  }, []);
+
   const replacePom = useCallback((updated: SpecificationPom) => {
     setSpec((current) => ({
       ...current, poms: current.poms.map((p) => (p.id === updated.id ? updated : p)),
     }));
+    /**
+     * Drop the overlay only where the server now AGREES with it. A response
+     * can land while the user is still typing — that response answers an
+     * older keystroke, and clearing wholesale would snap the figure back to a
+     * value the user has already moved past, then forward again when the next
+     * save lands. Comparing instead means the overlay survives exactly as
+     * long as it is still newer than the server.
+     */
+    setLiveEdits((current) => {
+      const edit = current[updated.id];
+      if (edit === undefined) return current;
+      const remaining: LiveEdit = {};
+      if (edit.baseValueCm !== undefined && edit.baseValueCm !== updated.baseValueCm) {
+        remaining.baseValueCm = edit.baseValueCm;
+      }
+      const cells: Record<string, number> = {};
+      for (const [label, valueCm] of Object.entries(edit.cells ?? {})) {
+        if (updated.values[label]?.valueCm !== valueCm) cells[label] = valueCm;
+      }
+      if (Object.keys(cells).length > 0) remaining.cells = cells;
+      if (remaining.baseValueCm === undefined && remaining.cells === undefined) {
+        const { [updated.id]: _done, ...rest } = current;
+        return rest;
+      }
+      return { ...current, [updated.id]: remaining };
+    });
   }, []);
 
   /**
@@ -1420,7 +1529,7 @@ export function MeasurementSpecEditor({
               setSpec((c) => ({ ...c, simulationBodyKind: kind }));
               saveHeader({ simulationBodyKind: kind });
             }}
-            poms={spec.poms}
+            poms={livePoms}
             baseSizeLabel={spec.baseSizeLabel}
             unit={unit}
             selectedPomId={selectedPomId}
@@ -1492,6 +1601,7 @@ export function MeasurementSpecEditor({
                   characterTable={characterTable}
                   onSelect={() => setSelectedPomId((current) => (current === pom.id ? null : pom.id))}
                   onChanged={replacePom}
+                  onLiveEdit={noteLiveEdit}
                   onRemove={() => void removePom(pom.id)}
                 />
               ))
@@ -1580,7 +1690,8 @@ export function MeasurementSpecEditor({
 }
 
 function PomRow({
-  specId, pom, poms, sizeLabels, baseSizeLabel, unit, isSelected, locked, characterTable, onSelect, onChanged, onRemove,
+  specId, pom, poms, sizeLabels, baseSizeLabel, unit, isSelected, locked, characterTable,
+  onSelect, onChanged, onLiveEdit, onRemove,
 }: {
   specId: string;
   pom: SpecificationPom;
@@ -1593,6 +1704,9 @@ function PomRow({
   characterTable: boolean;
   onSelect: () => void;
   onChanged: (pom: SpecificationPom) => void;
+  /** Report a keystroke the moment it happens, so the body simulation can
+   * render it without waiting for this row's debounced save. */
+  onLiveEdit: (pomId: string, patch: LiveEdit) => void;
   onRemove: () => void;
 }): React.ReactElement {
   const name = useAutosave<SpecificationPom>();
@@ -1715,6 +1829,7 @@ function PomRow({
                 setBaseText(e.target.value);
                 const cm = fromInput(e.target.value, unit, 'length');
                 if (cm === null || Number.isNaN(cm)) return;
+                onLiveEdit(pom.id, { baseValueCm: cm });
                 base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
               }}
             />
@@ -1753,6 +1868,7 @@ function PomRow({
               setBaseText(e.target.value);
               const cm = fromInput(e.target.value, unit, 'length');
               if (cm === null || Number.isNaN(cm)) return;
+              onLiveEdit(pom.id, { baseValueCm: cm });
               base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
             }}
           />
@@ -1788,6 +1904,7 @@ function PomRow({
           unit={unit}
           locked={locked}
           cell={pom.values[label]}
+          onLiveEdit={(valueCm) => onLiveEdit(pom.id, { cells: { [label]: valueCm } })}
           onChanged={(cell) => onChanged({ ...pom, values: { ...pom.values, [label]: cell } })}
         />
       )) : null}
@@ -1822,7 +1939,7 @@ function PomRow({
 }
 
 function PomCell({
-  specId, pomId, testId, sizeLabel, isBase, unit, locked, cell, onChanged,
+  specId, pomId, testId, sizeLabel, isBase, unit, locked, cell, onLiveEdit, onChanged,
 }: {
   specId: string;
   pomId: string;
@@ -1832,6 +1949,8 @@ function PomCell({
   unit: MeasurementUnit;
   locked: boolean;
   cell: PomCellValue | undefined;
+  /** See PomRow's own `onLiveEdit` — reported per keystroke, in centimetres. */
+  onLiveEdit: (valueCm: number) => void;
   onChanged: (cell: PomCellValue) => void;
 }): React.ReactElement {
   const cellSave = useAutosave<PomCellValue>();
@@ -1865,6 +1984,7 @@ function PomCell({
           setText(e.target.value);
           const cm = fromInput(e.target.value, unit, 'length');
           if (cm === null || Number.isNaN(cm)) return;
+          onLiveEdit(cm);
           cellSave.trigger(
             () => json<PomCellValue>(url, { method: 'PATCH', body: JSON.stringify({ valueCm: cm }) }),
             onChanged,
