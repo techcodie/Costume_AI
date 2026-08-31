@@ -764,15 +764,50 @@ function RegionAnnotations({
   const rowH = 24;
   const leftLabelX = 6;
   const rightLabelX = 194;
-  const leftLeaderStartX = 40;
-  const rightLeaderStartX = 160;
+  const leftLeaderStartX = 52;
+  const rightLeaderStartX = 148;
 
   const leftRegions = REGIONS_TOP_TO_BOTTOM.filter((r) => CALLOUT_SIDE[r] === 'left' && driven.has(r));
   const rightRegions = REGIONS_TOP_TO_BOTTOM.filter((r) => CALLOUT_SIDE[r] === 'right' && driven.has(r));
 
-  const callout = (region: BodyRegion, rowIndex: number, side: 'left' | 'right'): React.ReactElement => {
+  /**
+   * EACH LABEL SITS BESIDE ITS OWN ANCHOR, then moves only as far as it must
+   * to stop touching its neighbour.
+   *
+   * Rows used to stack from a fixed top position in region order, so a label
+   * near the bottom of the body was drawn near the top of the panel and its
+   * leader crossed the whole figure to reach back down. With nine of them the
+   * lines fanned across the body and each other, which is what a spec sheet's
+   * callouts specifically must not do.
+   *
+   * This is the standard one-pass leader layout: take each label's ideal Y
+   * from the anchor it points at, sort, then push down anything closer than
+   * `rowH` to the one above; if that runs past the bottom, shift the whole
+   * column up by the overflow. The result is short, shallow leaders, and it
+   * re-solves itself whenever the geometry moves — which it does on every
+   * keystroke.
+   */
+  const TOP = 22;
+  const BOTTOM = 236;
+  const layout = (regions: BodyRegion[]): Map<BodyRegion, number> => {
+    const rows = regions
+      .map((region) => ({ region, y: f.anchor[region].y }))
+      .sort((a, b) => a.y - b.y);
+    let previous = -Infinity;
+    for (const row of rows) {
+      row.y = Math.max(row.y, previous + rowH, TOP);
+      previous = row.y;
+    }
+    const overflow = (rows[rows.length - 1]?.y ?? 0) - BOTTOM;
+    if (overflow > 0) for (const row of rows) row.y -= overflow;
+    return new Map(rows.map((row) => [row.region, row.y]));
+  };
+  const leftRows = layout(leftRegions);
+  const rightRows = layout(rightRegions);
+
+  const callout = (region: BodyRegion, side: 'left' | 'right'): React.ReactElement => {
     const value = actualCm[region];
-    const labelY = 30 + rowIndex * rowH;
+    const labelY = (side === 'left' ? leftRows : rightRows).get(region) ?? TOP;
     const labelX = side === 'left' ? leftLabelX : rightLabelX;
     const leaderStartX = side === 'left' ? leftLeaderStartX : rightLeaderStartX;
     const anchorPoint = f.anchor[region];
@@ -819,8 +854,11 @@ function RegionAnnotations({
           x={cardX} y={labelY - 9} width={58} height={20} rx="3"
           className="bodysim__callout-card"
         />
+        {/* Out of the card horizontally, then straight to the anchor — an
+            elbow, not a diagonal from the card's corner. With the label
+            already beside its anchor this is a short, nearly flat run. */}
         <path
-          d={`M ${leaderStartX} ${labelY - 3} L ${(leaderStartX + mirroredAnchorX) / 2} ${(labelY - 3 + anchorPoint.y) / 2} L ${mirroredAnchorX} ${anchorPoint.y}`}
+          d={`M ${leaderStartX} ${labelY - 3} L ${leaderStartX + (side === 'left' ? 6 : -6)} ${labelY - 3} L ${mirroredAnchorX} ${anchorPoint.y}`}
           className="bodysim__leader"
           fill="none"
         />
@@ -849,8 +887,8 @@ function RegionAnnotations({
 
   return (
     <svg viewBox="0 0 200 250" className="bodysim__annotations">
-      {leftRegions.map((r, i) => callout(r, i, 'left'))}
-      {rightRegions.map((r, i) => callout(r, i, 'right'))}
+      {leftRegions.map((r) => callout(r, 'left'))}
+      {rightRegions.map((r) => callout(r, 'right'))}
     </svg>
   );
 }

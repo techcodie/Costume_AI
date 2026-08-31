@@ -423,3 +423,68 @@ test.describe('body simulation — front and side are the same figure, redrawn',
     }
   });
 });
+
+test.describe('body simulation — callouts stay beside what they point at', () => {
+  /**
+   * Labels used to stack from a fixed top position in region order, so a
+   * label for something near the ankle was drawn near the top of the panel
+   * and its leader crossed the entire figure to reach back down. With nine
+   * driven regions the lines fanned over the body and over each other.
+   *
+   * Each label now takes its Y from the anchor it points at and moves only
+   * as far as it must to clear its neighbour, so this asserts the property
+   * that matters and survives a redraw: labels are in the same vertical
+   * ORDER as the body parts they name, and none is far from its own anchor.
+   */
+  test('nine callouts run top to bottom in the same order as the body, each near its own anchor', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-callout-order');
+    await useSession(context, org);
+    const regions = [
+      ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
+      ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
+      ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+    ] as const;
+    for (const [name, bodyRegion] of regions) {
+      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion } });
+    }
+    await createSpecification(page, 'Full Rig');
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    for (const [i, [name]] of regions.entries()) {
+      await measureSegment(page, 2 + i * 2, 12);
+      await nameMeasurement(page, keys[i] ?? '', name);
+    }
+    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+
+    // Every label's own row, against the anchor its leader ends at.
+    const placed = await page.locator('[data-testid^="bodysim-callout-"]').evaluateAll((nodes) => nodes.map((node) => {
+      const label = node.querySelector('.bodysim__callout-label');
+      const dot = node.querySelector('.bodysim__leader-dot');
+      return {
+        region: node.getAttribute('data-region') ?? '',
+        labelY: Number(label?.getAttribute('y') ?? 0),
+        labelX: Number(label?.getAttribute('x') ?? 0),
+        anchorY: Number(dot?.getAttribute('cy') ?? 0),
+      };
+    }));
+    expect(placed).toHaveLength(9);
+
+    for (const c of placed) {
+      // A leader that has to travel a third of the figure to reach its own
+      // anchor is the fan-out this replaced.
+      expect(Math.abs(c.labelY - c.anchorY), `${c.region} label is far from its anchor`)
+        .toBeLessThan(60);
+    }
+
+    // Within one column, label order must match anchor order — a label
+    // above another whose body part is below it is a crossed leader.
+    for (const side of [true, false]) {
+      const column = placed.filter((c) => (c.labelX < 100) === side)
+        .sort((a, b) => a.labelY - b.labelY);
+      const anchors = column.map((c) => c.anchorY);
+      expect(anchors, 'callout labels are not in body order — leaders cross')
+        .toEqual([...anchors].sort((a, b) => a - b));
+    }
+  });
+});
