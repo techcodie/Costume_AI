@@ -186,3 +186,67 @@ test.describe('body simulation — which size is on the figure', () => {
     await expect(page.getByTestId('bodysim-size-note')).toHaveCount(0);
   });
 });
+
+test.describe('body simulation — the live preview and the server agree', () => {
+  /**
+   * THE ANTI-DRIFT TEST.
+   *
+   * Rendering a keystroke before the server answers means the browser has to
+   * apply the grading rule itself, and a copied rule is a rule that can drift
+   * from its original silently — the screen would simply be wrong for the
+   * second between the keystroke and the save, which is exactly the second
+   * this feature exists to fill.
+   *
+   * So this reads a NON-BASE size's value while the PATCH is deliberately
+   * held in flight, then reads it again once the server has answered, and
+   * requires the two to be identical. If `previewSizeValues` in
+   * MeasurementSpecEditor.tsx and `calculateSizeValues` in
+   * apps/api/src/measurement-grading.ts ever disagree, this fails.
+   */
+  test('a size previewed mid-keystroke shows the value the server then stores', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-live-grading');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // 100cm at base M
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await setGrade(page, 'AB', '6');
+
+    await page.getByTestId('bodysim-size-XL').click(); // two steps above M
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toContainText('112cm'); // 100 + 6*2, as stored
+
+    // Hold the write open long enough that the next read is unambiguously
+    // the browser's own answer, not the server's.
+    await page.route('**/api/measurement-specs/**/poms/**', async (route) => {
+      await new Promise((resolve) => { setTimeout(resolve, 1_500); });
+      await route.continue();
+    });
+
+    const sent = page.waitForRequest(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.method() === 'PATCH',
+    );
+    const saved = page.waitForResponse(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH',
+    );
+    await page.getByTestId('base-AB').fill('120'); // XL should become 120 + 6*2 = 132
+
+    // Wait for the request to LEAVE, which means the debounce has fired and
+    // the overlay is certainly applied — then read with NO retry, inside the
+    // 1.5s the response is being held for. `toContainText` would poll here
+    // and quietly wait out the delay, reading the server's answer and calling
+    // it the browser's; verified by injecting a 1cm drift, which that form
+    // passed and this one fails.
+    await sent;
+    const live = (await legendRow.textContent() ?? '').trim();
+    const liveMetrics = (await metrics(page)).chestW;
+    expect(live, 'the browser did not grade the previewed size itself').toContain('132cm');
+
+    await saved;
+    // Same number, and the same drawn width, once the authority has spoken.
+    await expect(legendRow).toHaveText(live);
+    expect((await metrics(page)).chestW).toBe(liveMetrics);
+  });
+});

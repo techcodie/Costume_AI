@@ -165,8 +165,39 @@ function formatSigned(numText: string): string {
 interface LiveEdit {
   /** A base/value-column keystroke, in centimetres. */
   baseValueCm?: number;
+  /** A grade-column keystroke, in centimetres per size step. Null is
+   * ungraded, and is a real value here rather than an absence — "the user
+   * just cleared the grade" and "the user has not touched the grade" have to
+   * stay distinguishable. */
+  gradeIncrementCm?: number | null;
   /** Cell keystrokes by size label, in centimetres. */
   cells?: Record<string, number>;
+}
+
+/**
+ * A size's value from the base value and the grade — MIRRORS
+ * `calculateSizeValues` in apps/api/src/measurement-grading.ts, which stays
+ * the authority.
+ *
+ * Reproduced rather than imported because that module is server code (it
+ * takes a transaction handle elsewhere in the file and pulls in the API's
+ * dependency tree), and this needs to run on a keystroke in the browser.
+ * It is a preview of the server's answer, discarded the moment the real one
+ * lands — `live grading matches what the server then stores` in
+ * tests/body-simulation.spec.ts asserts the two agree, so a change to the
+ * rule on either side fails rather than drifts.
+ */
+function previewSizeValues(
+  sizeLabels: string[], baseSizeLabel: string, baseValueCm: number, gradeIncrementCm: number | null,
+): Map<string, number> {
+  const baseIndex = sizeLabels.indexOf(baseSizeLabel);
+  const increment = gradeIncrementCm ?? 0;
+  const values = new Map<string, number>();
+  for (const [index, label] of sizeLabels.entries()) {
+    const raw = baseIndex === -1 ? baseValueCm : baseValueCm + increment * (index - baseIndex);
+    values.set(label, Math.round(Math.max(0, raw) * 100) / 100);
+  }
+  return values;
 }
 
 /**
@@ -182,22 +213,38 @@ interface LiveEdit {
  * every other size keeps whatever the server last said until it answers.
  */
 function withLiveEdits(
-  poms: SpecificationPom[], edits: Record<string, LiveEdit>, baseSizeLabel: string,
+  poms: SpecificationPom[], edits: Record<string, LiveEdit>,
+  sizeLabels: string[], baseSizeLabel: string,
 ): SpecificationPom[] {
   if (Object.keys(edits).length === 0) return poms;
   return poms.map((pom) => {
     const edit = edits[pom.id];
     if (edit === undefined) return pom;
     const values = { ...pom.values };
-    const baseCell = values[baseSizeLabel];
+    const baseValueCm = edit.baseValueCm ?? pom.baseValueCm;
+    const gradeIncrementCm = edit.gradeIncrementCm !== undefined
+      ? edit.gradeIncrementCm : pom.gradeIncrementCm;
 
-    if (edit.baseValueCm !== undefined && baseCell?.source !== 'override') {
-      values[baseSizeLabel] = { valueCm: edit.baseValueCm, source: 'calculated' };
+    /**
+     * Re-grade every size, not just the base. The panel can be previewing
+     * any size in the range, and leaving the others stale would freeze the
+     * figure for exactly the reader who asked to see size XL.
+     *
+     * Overridden cells are skipped, which is what recalculation does
+     * server-side — a hand-entered number is not replaced because something
+     * else changed.
+     */
+    if (edit.baseValueCm !== undefined || edit.gradeIncrementCm !== undefined) {
+      for (const [label, valueCm] of previewSizeValues(
+        sizeLabels, baseSizeLabel, baseValueCm, gradeIncrementCm,
+      )) {
+        if (values[label]?.source !== 'override') values[label] = { valueCm, source: 'calculated' };
+      }
     }
     for (const [label, valueCm] of Object.entries(edit.cells ?? {})) {
       values[label] = { valueCm, source: 'override' };
     }
-    return { ...pom, baseValueCm: edit.baseValueCm ?? pom.baseValueCm, values };
+    return { ...pom, baseValueCm, gradeIncrementCm, values };
   });
 }
 
@@ -492,8 +539,8 @@ export function MeasurementSpecEditor({
    * been typed since the last confirmed save. Recomputed only when one of the
    * three actually changes — this runs on every keystroke by design. */
   const livePoms = useMemo(
-    () => withLiveEdits(spec.poms, liveEdits, spec.baseSizeLabel),
-    [spec.poms, liveEdits, spec.baseSizeLabel],
+    () => withLiveEdits(spec.poms, liveEdits, spec.sizeLabels, spec.baseSizeLabel),
+    [spec.poms, liveEdits, spec.sizeLabels, spec.baseSizeLabel],
   );
 
   const locked = spec.status === 'final';
@@ -712,12 +759,16 @@ export function MeasurementSpecEditor({
       if (edit.baseValueCm !== undefined && edit.baseValueCm !== updated.baseValueCm) {
         remaining.baseValueCm = edit.baseValueCm;
       }
+      if (edit.gradeIncrementCm !== undefined && edit.gradeIncrementCm !== updated.gradeIncrementCm) {
+        remaining.gradeIncrementCm = edit.gradeIncrementCm;
+      }
       const cells: Record<string, number> = {};
       for (const [label, valueCm] of Object.entries(edit.cells ?? {})) {
         if (updated.values[label]?.valueCm !== valueCm) cells[label] = valueCm;
       }
       if (Object.keys(cells).length > 0) remaining.cells = cells;
-      if (remaining.baseValueCm === undefined && remaining.cells === undefined) {
+      if (remaining.baseValueCm === undefined && remaining.gradeIncrementCm === undefined
+          && remaining.cells === undefined) {
         const { [updated.id]: _done, ...rest } = current;
         return rest;
       }
@@ -1850,6 +1901,7 @@ function PomRow({
                 const raw = e.target.value.trim();
                 const cm = raw === '' ? null : fromInput(raw, unit, 'length');
                 if (cm !== null && Number.isNaN(cm)) return;
+                onLiveEdit(pom.id, { gradeIncrementCm: cm });
                 grade.trigger(() => patchPom({ gradeIncrementCm: cm }), onChanged);
               }}
             />
