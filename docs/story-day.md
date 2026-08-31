@@ -1,6 +1,12 @@
 # Story day
 
-**Status: SPEC. Nothing here is built.**
+**Status: BUILT.** The rule, the four-regime header, the correction flow
+(migrations 0056 and 0057) and §5's question surface are all live. §11 lists what
+is still deliberately absent.
+
+This file was a spec and the header said *"nothing here is built"* long after
+that stopped being true. It is kept as one document rather than split, because
+every section's measurement is the argument for the thing above it.
 
 The third axis. Character is built, condition state is built, and story day is
 the one continuity actually runs on.
@@ -354,6 +360,19 @@ The two speech acts are unchanged from §8 — a finding asserts and asks to be
 corrected; a question asserts nothing. What has changed is that **only one of
 them is reachable**. The suppression rows are the important ones: they are the
 difference between a report a supervisor reads and one they stop reading.
+
+### Built
+
+`apps/api/src/budget/continuity.ts` + `GET /v1/scripts/:id/continuity`, rendered
+by `apps/web/components/ContinuityQuestions.tsx` on `/costume`, above the budget
+— the answer changes how many costumes there are, so it reads before their cost.
+
+The response carries `asserts: "nothing"` as a field, so a consumer cannot
+present it as a defect list, and `continuity-asks-only.spec.ts` scans the
+RENDERED text for fourteen assertive words (`contradict`, `error`, `wrong`,
+`missed`, `should have`, `must`, …). Copy is the layer that drifts — a sentence
+can be sharpened by somebody who never read the measurement — so the
+prohibition is enforced where a reader sees it, not where it was written.
 
 ### What is deliberately still not proposed
 

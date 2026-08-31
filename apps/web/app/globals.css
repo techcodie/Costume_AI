@@ -1854,6 +1854,49 @@ th.spec-table__base-col { background: var(--rule-strong); }
    worth being able to find again. */
 .story-day-bar__answered { color: var(--ink-tertiary); }
 
+/* ── §5, the continuity questions ───────────────────────────────────────────
+ *
+ * NOT styled as a warning, and that is the whole point of the section. A
+ * costume worn across a night is routinely correct — a coat, a uniform, a
+ * character who did not go home — so this reads like the rest of the page and
+ * never like a defect list. The measured reason is in docs/story-day.md §5: the
+ * one assertive shape occurs 0 of 22 times on the corpus and 0 of 10 on the
+ * real scripts. */
+.continuity {
+  margin: var(--space-lg) 0; padding: var(--space-lg);
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius-sharp);
+}
+.continuity__title {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  letter-spacing: .7px; text-transform: uppercase; color: var(--ink-muted);
+  margin: 0 0 var(--space-md);
+}
+.continuity__count {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink); font-variant-numeric: tabular-nums; margin: 0 0 var(--space-md);
+}
+.continuity__none, .continuity__saw, .continuity__answers {
+  color: var(--ink-tertiary); font-size: var(--size-meta);
+}
+.continuity__list { list-style: none; margin: 0; padding: 0; }
+.continuity__item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--space-md) 0; border-top: 1px solid var(--rule);
+}
+.continuity__who {
+  font-family: var(--font-mono); letter-spacing: .7px; color: var(--ink);
+}
+.continuity__span { font-size: var(--size-meta); color: var(--ink-muted); }
+.continuity__ask { color: var(--ink-body); }
+/* The unread state is the ONLY thing here that gets warning treatment: it is a
+   fault in the tool, where everything above is a property of the screenplay. */
+.continuity__unavailable {
+  margin: 0; padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); font-size: var(--size-meta);
+}
+
 /* ── quick-look ─────────────────────────────────────────────────────────────
  *
  * Hover OR focus. Hidden by default and revealed by the card's own state, so
