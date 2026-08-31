@@ -326,7 +326,10 @@ function buildFigure(
   // amount of curve could make read as a crotch. The torso's pelvis then
   // tapers from the hip line out at hipW down to these, which is the taper a
   // real pelvis has.
-  const legCx = cx + thighW * 0.62;
+  // In profile the legs are in line with each other, so there is one leg
+  // column near the centre — not two at front-view spacing, which pushed the
+  // pelvis wider than the hip depth and gave the profile a skirt.
+  const legCx = view === 'front' ? cx + thighW * 0.62 : cx + 1.5;
 
   const anchor: Record<BodyRegion, { x: number; y: number }> = {
     neck: { x: cx + neckBaseW / 2, y: neckTop + neckH * 0.55 },
@@ -454,6 +457,15 @@ function Silhouette({
   const shadowId = useId();
   const f = buildFigure(scales, ratios, view, kind);
   const { cx } = f;
+  /**
+   * SIDE VIEW IS A DIFFERENT SHAPE, NOT A NARROWER ONE.
+   *
+   * Widths already become depths through DEPTH_RATIO, but a profile also
+   * has features a front view does not: a face, a seat that rounds
+   * continuously into the thigh with no crotch to show, and one foot
+   * pointing the way the body faces (+1, so everything leans right).
+   */
+  const profile = view === 'side';
 
   /**
    * One edge of the torso, as a cubic through the width anchors with the
@@ -536,9 +548,17 @@ function Silhouette({
     // Drawing it as one arc between the OUTER edges of the legs — which is
     // what a single Q across the bottom gives — spans the whole pelvis and
     // reads as a tunic hem the legs hang out of, whichever way it bows.
-    `C ${outerX} ${f.legTopY + 3}, ${cx + f.thighW * 0.38} ${crotchY}, ${cx} ${crotchY}`,
-    `C ${cx - f.thighW * 0.38} ${crotchY}, ${cx - (outerX - cx)} ${f.legTopY + 3}, `
-      + `${cx - (outerX - cx)} ${f.legTopY - 5}`,
+    // In PROFILE there is nothing to see between the legs, so the pelvis
+    // simply rounds off; drawing a crotch there put a notch in a silhouette
+    // that should be a continuous seat-to-thigh curve.
+    ...(profile
+      ? [`C ${outerX} ${crotchY}, ${cx - (outerX - cx)} ${crotchY}, `
+        + `${cx - (outerX - cx)} ${f.legTopY - 5}`]
+      : [
+        `C ${outerX} ${f.legTopY + 3}, ${cx + f.thighW * 0.38} ${crotchY}, ${cx} ${crotchY}`,
+        `C ${cx - f.thighW * 0.38} ${crotchY}, ${cx - (outerX - cx)} ${f.legTopY + 3}, `
+          + `${cx - (outerX - cx)} ${f.legTopY - 5}`,
+      ]),
     edge(torsoLeft),
     shoulderSlope(-1, true),
     'Z',
@@ -551,20 +571,8 @@ function Silhouette({
 
   const fillUrl = `url(#${gradientId})`;
 
-  /**
-   * SIDE VIEW IS A DIFFERENT SHAPE, NOT A NARROWER ONE.
-   *
-   * Widths already become depths through DEPTH_RATIO, but a profile also
-   * has features a front view does not: a face, a chest that projects
-   * forward while the seat projects back, and one foot pointing the way the
-   * body faces. `facing` is +1, so everything below leans right.
-   */
-  const profile = view === 'side';
-
   const leg = (side: 1 | -1): React.ReactElement => {
-    const lx = cx + side * (f.legCx - cx);
-    // In profile the legs are in line with each other, not side by side.
-    const x = profile ? cx + side * 1.5 : lx;
+    const x = cx + side * (f.legCx - cx);
     const toeDir = profile ? 1 : side;
     return (
       <g key={`leg${side}`}>
@@ -624,9 +632,9 @@ function Silhouette({
   const headD = profile
     ? `M ${cx - f.headRX * 0.75} ${f.headCy - f.headRY * 0.15}
        C ${cx - f.headRX} ${f.headCy - f.headRY * 0.95}, ${cx + f.headRX * 0.55} ${f.headCy - f.headRY * 1.15}, ${cx + f.headRX * 0.72} ${f.headCy - f.headRY * 0.3}
-       L ${cx + f.headRX * 0.78} ${f.headCy + f.headRY * 0.05}
-       L ${cx + f.headRX * 1.12} ${f.headCy + f.headRY * 0.3}
-       L ${cx + f.headRX * 0.72} ${f.headCy + f.headRY * 0.42}
+       L ${cx + f.headRX * 0.8} ${f.headCy + f.headRY * 0.14}
+       L ${cx + f.headRX * 1.0} ${f.headCy + f.headRY * 0.36}
+       L ${cx + f.headRX * 0.76} ${f.headCy + f.headRY * 0.46}
        Q ${cx + f.headRX * 0.7} ${f.headCy + f.headRY * 0.9}, ${cx + f.headRX * 0.1} ${f.headCy + f.headRY}
        Q ${cx - f.headRX * 0.7} ${f.headCy + f.headRY * 0.9}, ${cx - f.headRX * 0.75} ${f.headCy - f.headRY * 0.15} Z`
     : '';
