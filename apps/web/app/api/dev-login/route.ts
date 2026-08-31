@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { SESSION_COOKIE } from '../../../lib/api';
 import { DEV_LOGIN_ENABLED } from '../../../lib/dev-login';
 import { mintDevToken } from '../../../lib/dev-token';
+import { devServerIdentity } from '../../../lib/dev-server-identity';
 
 /**
  * Sign in as the seeded development user.
@@ -38,8 +39,16 @@ export async function POST(): Promise<Response> {
   return response;
 }
 
+/**
+ * The probe the banner already makes, now carrying WHICH SERVER answered it.
+ *
+ * Deliberately this route rather than a new one: the banner fetches it on every
+ * mount anyway, so the identity costs no extra request, and it stays behind the
+ * same 404 in production. A separate `/api/version` would be a second endpoint
+ * to keep disabled.
+ */
 export async function GET(): Promise<Response> {
   return DEV_LOGIN_ENABLED
-    ? NextResponse.json({ enabled: true })
+    ? NextResponse.json({ enabled: true, server: devServerIdentity() })
     : NextResponse.json({ error: 'not found' }, { status: 404 });
 }
