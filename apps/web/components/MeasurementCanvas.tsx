@@ -130,7 +130,7 @@ export interface PendingStart extends PendingPoint {
 export function MeasurementCanvas({
   views, scaleCmPerUnit, gridWidth = 40, gridHeight = 56, poms, unit, imageUrls, gridVisible,
   armed, pendingStart, selectedPomId,
-  onCanvasClick, onSelectPom, onMovePoints,
+  onCanvasClick, onSelectPom, onMovePoints, onDragValue,
 }: {
   views: readonly SketchView[];
   scaleCmPerUnit: number;
@@ -165,6 +165,18 @@ export function MeasurementCanvas({
    * path never depends on this. Always receives the FULL new coordinate
    * set, whichever handle moved, so the caller never has to know which one. */
   onMovePoints?: (pomId: string, coords: { startX: number; startY: number; endX: number; endY: number }) => void;
+  /**
+   * The length this drag is CURRENTLY at, in centimetres, on every pointer
+   * move — not just on release.
+   *
+   * The panel below already computes exactly this for the label it draws on
+   * the line being dragged (see `displayCm`), so the number exists; it just
+   * had nowhere to go. Without it the body simulation is the only thing on
+   * screen not told a drag is happening, and it jumps once on pointerup
+   * instead of following. Optional and side-effect free: the canvas behaves
+   * identically when no caller passes it.
+   */
+  onDragValue?: (pomId: string, valueCm: number) => void;
 }): React.ReactElement {
   const [dragging, setDragging] = useState<DragState | null>(null);
   const [dragPreview, setDragPreview] = useState<{ start: PendingPoint; end: PendingPoint } | null>(null);
@@ -234,6 +246,7 @@ export function MeasurementCanvas({
             onCanvasClick={onCanvasClick}
             onSelectPom={onSelectPom}
             onMovePoints={onMovePoints}
+            onDragValue={onDragValue}
             setDragging={setDragging}
             setDragPreview={setDragPreview}
           />
@@ -271,7 +284,7 @@ export function MeasurementCanvas({
 function ViewPanel({
   view, gridWidth, gridHeight, pxPerUnit, scaleCmPerUnit, poms, unit, imageUrl, gridVisible,
   armed, pendingStart, selectedPomId, dragging, dragPreview,
-  onCanvasClick, onSelectPom, onMovePoints, setDragging, setDragPreview,
+  onCanvasClick, onSelectPom, onMovePoints, onDragValue, setDragging, setDragPreview,
 }: {
   view: SketchView;
   gridWidth: number;
@@ -290,6 +303,9 @@ function ViewPanel({
   onCanvasClick: (view: SketchView, gridX: number, gridY: number) => void;
   onSelectPom: (id: string | null) => void;
   onMovePoints?: (pomId: string, coords: { startX: number; startY: number; endX: number; endY: number }) => void;
+  /** See MeasurementCanvas's own prop — the live length of the drag in
+   * progress, in centimetres. */
+  onDragValue?: (pomId: string, valueCm: number) => void;
   setDragging: (d: DragState | null) => void;
   setDragPreview: (p: { start: PendingPoint; end: PendingPoint } | null) => void;
 }): React.ReactElement {
@@ -302,6 +318,23 @@ function ViewPanel({
     const y = clamp(((clientY - rect.top) / rect.height) * gridHeight, 0, gridHeight);
     return { x: round1(x), y: round1(y) };
   }, [gridWidth, gridHeight]);
+
+/**
+ * A drag's current length in centimetres — MIRRORS `distanceCm` in
+ * apps/api/src/measurement-grading.ts, which the server applies to these same
+ * coordinates the moment the drag ends.
+ *
+ * Pythagoras in grid units times the spec's scale, rounded to the column's
+ * own 2dp precision. The rounding matters: it is what makes the previewed
+ * number identical to the stored one, so the live value the editor holds
+ * retires cleanly when the real row comes back instead of lingering.
+ */
+function dragLengthCm(
+  points: { start: PendingPoint; end: PendingPoint }, scaleCmPerUnit: number,
+): number {
+  const gridUnits = Math.hypot(points.end.x - points.start.x, points.end.y - points.start.y);
+  return Math.round(gridUnits * scaleCmPerUnit * 100) / 100;
+}
 
   const handleBackgroundClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
     if (!armed || dragging !== null) return;
@@ -317,23 +350,33 @@ function ViewPanel({
     const origEnd = { x: pom.endX ?? 0, y: pom.endY ?? 0 };
     const state: DragState = { pomId: pom.id, view, which, origStart, origEnd };
     setDragging(state);
-    setDragPreview(computeStretch(state, toGrid(e.clientX, e.clientY)));
-  }, [onMovePoints, armed, toGrid, view, setDragging, setDragPreview]);
+    const next = computeStretch(state, toGrid(e.clientX, e.clientY));
+    setDragPreview(next);
+    onDragValue?.(pom.id, dragLengthCm(next, scaleCmPerUnit));
+  }, [onMovePoints, onDragValue, armed, toGrid, view, scaleCmPerUnit, setDragging, setDragPreview]);
 
   const moveDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     if (dragging === null || dragging.view !== view) return;
-    setDragPreview(computeStretch(dragging, toGrid(e.clientX, e.clientY)));
-  }, [dragging, toGrid, view, setDragPreview]);
+    const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
+    setDragPreview(next);
+    onDragValue?.(dragging.pomId, dragLengthCm(next, scaleCmPerUnit));
+  }, [dragging, toGrid, view, scaleCmPerUnit, onDragValue, setDragPreview]);
 
   const endDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     if (dragging === null || dragging.view !== view) return;
     const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
+    // Reported one last time, and deliberately NOT cleared: the PATCH this
+    // fires takes a round trip to come back, and dropping the live value here
+    // would send the figure back to where the drag started for its duration.
+    // The value is the same arithmetic the server is about to apply to the
+    // same coordinates, so the two agree and the overlay retires itself.
+    onDragValue?.(dragging.pomId, dragLengthCm(next, scaleCmPerUnit));
     onMovePoints?.(dragging.pomId, {
       startX: next.start.x, startY: next.start.y, endX: next.end.x, endY: next.end.y,
     });
     setDragging(null);
     setDragPreview(null);
-  }, [dragging, toGrid, onMovePoints, view, setDragging, setDragPreview]);
+  }, [dragging, toGrid, onMovePoints, onDragValue, view, scaleCmPerUnit, setDragging, setDragPreview]);
 
   const visible = poms.filter((p) => p.view === view && p.startX !== null && p.startY !== null
     && p.endX !== null && p.endY !== null);

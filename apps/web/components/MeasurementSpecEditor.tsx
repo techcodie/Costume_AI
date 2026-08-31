@@ -1558,6 +1558,7 @@ export function MeasurementSpecEditor({
               onCanvasClick={handleCanvasClick}
               onSelectPom={setSelectedPomId}
               onMovePoints={locked ? undefined : recordAndMove}
+              onDragValue={locked ? undefined : (pomId, valueCm) => noteLiveEdit(pomId, { baseValueCm: valueCm })}
             />
 
             <div className="canvas-status-bar" data-testid="canvas-status-bar">

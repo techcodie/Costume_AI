@@ -250,3 +250,66 @@ test.describe('body simulation — the live preview and the server agree', () =>
     expect((await metrics(page)).chestW).toBe(liveMetrics);
   });
 });
+
+test.describe('body simulation — a canvas drag moves the body as it happens', () => {
+  /**
+   * The canvas commits a drag on pointerUP: that is the only moment a PATCH
+   * is sent. So reading the figure while the button is still DOWN needs no
+   * route blocking to be conclusive — no request exists yet, and anything
+   * that has moved has moved from local state alone.
+   *
+   * The canvas has always drawn the live centimetre value on the line being
+   * dragged. Before this, the body simulation was the one thing on screen not
+   * told, and jumped once on release.
+   */
+  test('the figure follows the drag while the pointer is still down, before any PATCH is sent', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-live-drag');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B, 100cm horizontal
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const before = (await metrics(page)).chestW;
+
+    let patches = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/poms/') && r.method() === 'PATCH') patches += 1;
+    });
+
+    const canvas = page.getByTestId('measurement-canvas-front');
+    const handle = page.getByTestId('measurement-middle-A-B');
+    await handle.scrollIntoViewIfNeeded();
+    const canvasBox = await canvas.boundingBox();
+    const handleBox = await handle.boundingBox();
+    if (canvasBox === null || handleBox === null) throw new Error('canvas or handle not found');
+
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    // Stretch outward from the middle — both endpoints move, so the segment
+    // gets materially longer than the 100cm it was placed at.
+    await page.mouse.move(
+      canvasBox.x + (17 / GRID_WIDTH) * canvasBox.width,
+      canvasBox.y + (2 / GRID_HEIGHT) * canvasBox.height,
+      { steps: 8 },
+    );
+
+    // Still held. Read with no retry, so nothing can be waited out.
+    const during = (await metrics(page)).chestW;
+    expect(patches, 'a PATCH was sent before the drag finished').toBe(0);
+    expect(during, 'the figure did not follow the drag — it is waiting for pointerup')
+      .not.toBe(before);
+
+    await page.mouse.up();
+
+    // And releasing does not undo it: the value the server computes from the
+    // dropped coordinates is the one already on screen, so the figure holds
+    // still through the round trip instead of flicking back and forward.
+    await page.waitForResponse(
+      (r) => r.url().includes('/poms/') && r.request().method() === 'PATCH',
+    );
+    await expect.poll(async () => (await metrics(page)).chestW).toBe(during);
+  });
+});
