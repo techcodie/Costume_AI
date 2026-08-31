@@ -1531,6 +1531,7 @@ export function MeasurementSpecEditor({
             }}
             poms={livePoms}
             baseSizeLabel={spec.baseSizeLabel}
+            sizeLabels={spec.sizeLabels}
             unit={unit}
             selectedPomId={selectedPomId}
             onSelectPom={setSelectedPomId}

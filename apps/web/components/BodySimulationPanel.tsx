@@ -632,12 +632,18 @@ function RegionAnnotations({
 const KIND_LABEL: Record<SimulationBodyKind, string> = { man: 'Men', woman: 'Women', kid: 'Kids' };
 
 export function BodySimulationPanel({
-  bodyKind, onSelectBodyKind, poms, baseSizeLabel, unit, selectedPomId, onSelectPom, section,
+  bodyKind, onSelectBodyKind, poms, baseSizeLabel, sizeLabels, unit, selectedPomId, onSelectPom, section,
 }: {
   bodyKind: SimulationBodyKind | null;
   onSelectBodyKind: (kind: SimulationBodyKind) => void;
   poms: SpecificationPom[];
   baseSizeLabel: string;
+  /**
+   * Every size the specification currently grades to. Drives the preview-size
+   * control below; a single-label range (Character mode) renders no control at
+   * all, because there is nothing to choose between.
+   */
+  sizeLabels: string[];
   unit: MeasurementUnit;
   /** Both optional and purely additive — the panel works exactly as before
    * if a caller never passes them. When present, they tie the SAME shared
@@ -651,6 +657,24 @@ export function BodySimulationPanel({
   section?: SpecificationSection | null;
 }): React.ReactElement {
   const [view, setView] = useState<'front' | 'side'>('front');
+  /**
+   * ── WHICH SIZE THE FIGURE IS SHOWING, WHICH IS NOT THE BASE SIZE ──
+   *
+   * The base size is a GRADING ANCHOR — the size the pattern is cut at — and
+   * changing it re-grades the whole range around the new anchor
+   * (`recalculateAllPomsForSpecification`). The value at the base size is
+   * therefore always `baseValueCm`, so re-basing can never move this figure;
+   * it re-labels which column holds the number rather than changing it.
+   *
+   * "Show me what size L looks like" is a different question, and this is it.
+   * It reads each size's own stored, already-graded value — no interpolation,
+   * no second grading rule, and nothing written back. Null means "follow the
+   * base size", which is also what a label dropped from the range falls back
+   * to, so this can never point at a size the spec no longer has.
+   */
+  const [previewSize, setPreviewSize] = useState<string | null>(null);
+  const activeSize = previewSize !== null && sizeLabels.includes(previewSize)
+    ? previewSize : baseSizeLabel;
   const kind = bodyKind ?? 'man';
   const baseline = BASELINES[kind];
   const ratios = useMemo(() => {
@@ -659,8 +683,8 @@ export function BodySimulationPanel({
     return result;
   }, [baseline]);
   const { scales, driven, actualCm, firstPomId, clamped } = useMemo(
-    () => computeScales(poms, baseSizeLabel, baseline),
-    [poms, baseSizeLabel, baseline],
+    () => computeScales(poms, activeSize, baseline),
+    [poms, activeSize, baseline],
   );
 
   const selectedRegion = useMemo(() => {
@@ -692,6 +716,11 @@ export function BodySimulationPanel({
         <h3 className="bodysim__title">Body Simulation</h3>
         <p className="bodysim__status" data-testid="bodysim-status">
           {drivenCount} of {totalRegions} regions measured
+          {sizeLabels.length > 1 ? (
+            <span className="bodysim__status-note" data-testid="bodysim-size-note">
+              {' '}· at size {activeSize}{activeSize === baseSizeLabel ? ' (base)' : ''}
+            </span>
+          ) : null}
           {hasClamped ? <span className="bodysim__status-note"> · ✧ shown at display limit, value unaffected</span> : null}
           {activeSection !== null ? (
             <span className="bodysim__status-note" data-testid="bodysim-section-note">
@@ -731,6 +760,25 @@ export function BodySimulationPanel({
           ))}
         </div>
       </div>
+
+      {sizeLabels.length > 1 ? (
+        <div className="bodysim__size-row" role="group" aria-label="Size shown" data-testid="bodysim-size-row">
+          <span className="bodysim__size-caption">Showing</span>
+          {sizeLabels.map((label) => (
+            <button
+              key={label}
+              type="button"
+              className={`bodysim__size${activeSize === label ? ' is-active' : ''}`}
+              aria-pressed={activeSize === label}
+              data-testid={`bodysim-size-${label}`}
+              title={label === baseSizeLabel ? `${label} — the base size` : `Show size ${label}`}
+              onClick={() => setPreviewSize(label)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="bodysim__stage">
         <Silhouette view={view} scales={scales} ratios={ratios} selectedRegion={selectedRegion} kind={kind} />

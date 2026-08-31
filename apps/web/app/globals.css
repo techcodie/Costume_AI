@@ -1433,6 +1433,21 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
 }
 
+.bodysim__size-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.bodysim__size-caption {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--ink-tertiary); margin-right: 2px;
+}
+.bodysim__size {
+  min-width: 30px; padding: 3px 7px; border: 1px solid var(--rule);
+  border-radius: var(--radius-sm); background: var(--surface);
+  font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted); cursor: pointer;
+  transition: color .12s ease, border-color .12s ease, background .12s ease;
+}
+.bodysim__size:hover { color: var(--ink); border-color: var(--rule-strong); }
+.bodysim__size.is-active {
+  background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600;
+}
 .bodysim__stage { position: relative; width: 100%; max-width: 260px; margin: 0 auto; }
 .bodysim__figure, .bodysim__annotations {
   width: 100%; display: block; grid-area: 1 / 1;

@@ -19,9 +19,26 @@
  * and reading all still go through the real stack. One request is held open,
  * to remove the network as an explanation for a change on screen.
  */
+import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+
+/** One character, nothing else — the minimum Character mode needs to exist.
+ * Seeded directly, matching this suite's convention of each spec file
+ * seeding its own fixtures rather than importing another's. */
+async function seedCharacter(org: Seeded): Promise<string> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [character] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, 'HERO', 'Hero', 1, 1)
+      returning id`;
+    return character?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
@@ -61,6 +78,13 @@ async function nameMeasurement(page: Page, key: string, name: string): Promise<v
   ]);
 }
 
+async function setGrade(page: Page, key: string, value: string): Promise<void> {
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+    page.getByTestId(`grade-${key}`).fill(value),
+  ]);
+}
+
 interface Metrics { chestW: number }
 
 async function metrics(page: Page): Promise<Metrics> {
@@ -97,5 +121,68 @@ test.describe('body simulation — live, not eventual', () => {
           + 'the figure is waiting for the network instead of rendering local state.',
       })
       .not.toBe(before);
+  });
+});
+
+test.describe('body simulation — which size is on the figure', () => {
+  /**
+   * The base size is a GRADING ANCHOR, not a viewing control: re-basing
+   * re-grades the range around the new anchor, so the base column always
+   * holds `baseValueCm` and re-basing alone can never move the figure. This
+   * covers the question a fitting actually asks — "what does size L look
+   * like" — and asserts the figure reads each size's OWN graded value.
+   */
+  test('each size in the range draws its own graded value — XS, the base, and XL are three different bodies', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-size-preview');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B, 100cm at the default base M
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await setGrade(page, 'AB', '6'); // XS 88 · S 94 · M 100 · L 106 · XL 112
+
+    // The control defaults to the base size, and says so rather than leaving
+    // the reader to guess which column the figure is drawn from.
+    await expect(page.getByTestId('bodysim-size-note')).toContainText('at size M (base)');
+    const atBase = (await metrics(page)).chestW;
+
+    await page.getByTestId('bodysim-size-XL').click();
+    await expect(page.getByTestId('bodysim-size-note')).toContainText('at size XL');
+    const atXL = (await metrics(page)).chestW;
+
+    await page.getByTestId('bodysim-size-XS').click();
+    const atXS = (await metrics(page)).chestW;
+
+    // 112 > 100 > 88, so the drawn widths must order the same way. Asserting
+    // the ORDER rather than three literals keeps this honest if the art
+    // constants are ever retuned — what must never change is that a bigger
+    // graded value draws a bigger body.
+    expect(atXL).toBeGreaterThan(atBase);
+    expect(atBase).toBeGreaterThan(atXS);
+
+    // And the legend agrees with the figure, in real centimetres.
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toContainText('88cm');
+    await page.getByTestId('bodysim-size-L').click();
+    await expect(legendRow).toContainText('106cm');
+  });
+
+  test('Character mode shows no size control at all — there is one measurement set, not a range', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-character-no-sizes');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org);
+    await createSpecification(page, 'Hero Coat');
+    await expect(page.getByTestId('bodysim-size-row')).toBeVisible(); // Generic: five sizes
+
+    // Tagging an empty spec to a character collapses XS..XL to that
+    // character's single measurement set — there is then nothing to choose.
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('bodysim-size-row')).toHaveCount(0);
+    await expect(page.getByTestId('bodysim-size-note')).toHaveCount(0);
   });
 });
