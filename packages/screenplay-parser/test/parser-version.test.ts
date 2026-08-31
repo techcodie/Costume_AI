@@ -177,7 +177,23 @@ describe('parser behaviour is pinned to its version', () => {
      * signal rather than to describe the ambiguity better: the set lives in
      * parser-baseline.json and is asserted separately, above.
      */
-    const RECORDED = '5cb368570118b1ffbd8255607f4e980fdd16fcc7cde68d800ba27694caec8d92';
+    /*
+     * UPDATED 2026-08-31 FOR A CORPUS ADDITION, NOT A BEHAVIOUR CHANGE.
+     *
+     * `pdf-titlepage-own-page.pdf` joined the baseline — a title block on its
+     * own physical page, added because `pdf-titlepage.pdf` never exercised the
+     * whole-page title mechanism its notes claimed it did. The hash is over
+     * the baseline's fixtures, so one more fixture moves it.
+     *
+     * PARSER_VERSION IS DELIBERATELY NOT BUMPED. The set assertion above says
+     * so in as many words: the corpus grew, the parser did not change. Bumping
+     * it would mark every stored analysis stale and offer a re-parse nobody
+     * needs, which costs money for a fixture addition.
+     *
+     * Verified by re-running the 57 pre-existing fixtures against the previous
+     * baseline: unchanged. Only the new file moved the hash.
+     */
+    const RECORDED = '5c307d02470307f3221da052b224e569b68723d0c153722b42749bb6eb029e68';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

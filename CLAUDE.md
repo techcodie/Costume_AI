@@ -367,6 +367,39 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   predicate. Waiting on a locator costs nothing when the content is already
   there.
 
+- **A GUARD OR A DISPATCH MUST TEST ITS OWN PREMISE, NOT A PROXY FOR IT.**
+
+  Selecting on a proxy fails exactly where proxy and premise come apart — and
+  the failure looks like **the mechanism being broken rather than never
+  reached**, which is why it survives review. Somebody reads the mechanism,
+  finds it correct, and moves on.
+
+  Third sighting, and they look nothing alike:
+
+  | where | the proxy | the premise |
+  |---|---|---|
+  | the one-shot read sweep | "does this read sit before an assertion" | is it the FIRST TOUCH of async-rendered content |
+  | the same sweep's second pass | position relative to syntax | the property is independent of surrounding syntax |
+  | `markTitlePage` | `paginationKnown = pageCount > 1` | is page one title content ONLY |
+
+  `pdf-titlepage.pdf` is where the third came apart: pagination IS known, and
+  page one is NOT a title page — it carries the title block and fourteen lines
+  of script, because the render paginates at 55 lines and the two share a page.
+  The primary mechanism ran, refused correctly, and the fallback that handles
+  exactly that shape was never reached.
+
+  **The tell is a boolean whose name describes the WORLD rather than the
+  CONDITION** — `paginationKnown`, `hasGeometry`, `isPdf`, `sitsBeforeAnAssert`.
+  A name like that is a fact about the input; the branch needs a fact about
+  whether the code below it applies. Where the premise is expensive to test,
+  test it anyway and cache the answer — cheapness is what makes a proxy
+  tempting and is never what makes it correct.
+
+  **AND FALLING THROUGH IS PART OF THE FIX.** A premise that does not hold must
+  mean "this mechanism does not describe this input", not "there is no answer".
+  Returning a terminal negative from a mechanism that was merely inapplicable is
+  how the proxy's damage becomes invisible.
+
 - **A MEASUREMENT OF A RULE'S OUTPUT MUST ASSERT THE RULE'S OWN IMPOSSIBILITIES.**
 
   Twice now a measurement has compared the wrong pair of scenes, and both times

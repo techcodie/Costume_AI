@@ -14,6 +14,51 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-08-31
+
+### `pdf-titlepage.json` — NOTES ONLY. Every assertion is byte-identical.
+
+The `notes` field claimed this fixture covers `markTitlePage`'s PRIMARY
+mechanism and that **"THAT PATH IS TESTED BY NOTHING ELSE"**. Both halves were
+false, and the second is why it mattered: anyone auditing coverage would have
+believed the whole-page model was exercised. It never has been.
+
+| | |
+|---|---|
+| **Fixture** | `pdf-titlepage.pdf` |
+| **Field** | `notes` only — `sourceFormat`, `expectedStyle`, `pageCount`, `scenes` and `mustNotAppearInBody` are unchanged, byte for byte |
+| **Old value** | "…it goes through the PRIMARY mechanism instead… THAT PATH IS TESTED BY NOTHING ELSE" |
+| **New value** | states what it actually exercises: a title block SHARING page one with body content, and today neither mechanism |
+| **Approved by** | Ritik, in the prompt: *"Correct its notes to say what it actually exercises."* |
+
+**Evidence.** `text-titlepage.txt` is 59 lines and the renderer paginates at 55,
+so the PDF has two pages — the old reasoning got that far and stopped. The title
+block is only **31** lines, so the break falls MID-BODY: page one carries the 12
+title lines **and fourteen lines of script**, beginning at
+`INT. WAR ROOM - NIGHT` at the body margin.
+
+The primary mechanism refuses it on three independent guards — 26 content lines,
+body-margin prose, and a cue-and-dialogue pair. **The last two are TRUE**, so the
+threshold is innocent and raising `MAX_TITLE_PAGE_LINES` from 25 would only hide
+the real defect. Run the forward fallback on the same lines and it returns
+exactly the right 12.
+
+**The fixture is kept unchanged.** It is now the only example of a title block
+sharing a page with body content, and rewriting it into what its notes claimed
+would delete that. `pdf-titlepage-own-page.pdf` was ADDED beside it — a form feed
+after the title block, so page one is title-only — and it reaches
+`mechanism: "page"`. `test/title-page-mechanism.test.ts` asserts which mechanism
+runs on each BY NAME, because both return 12 lines and a count cannot tell them
+apart.
+
+**Still open:** the dispatch is on `paginationKnown = pageCount > 1`, a proxy for
+"the whole-page model applies". Attempting the primary and falling through turns
+the corpus RED on `pdf-orphaned-wraps.pdf`, where the fallback's `bodyColumn` is
+a global minimum and the orphaned wrap fragments hang left of the true body
+margin. Not changed; awaiting a decision.
+
+---
+
 ## 2026-08-21
 
 ### `pdf-a4-long-scenes.json` — NEW, and the eighths were derived from the RENDER
