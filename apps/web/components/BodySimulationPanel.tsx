@@ -205,6 +205,11 @@ const DEPTH_RATIO: Record<BodyRegion, number> = {
   sleeve: 1, inseam: 1, thigh: 0.82, length: 1,
 };
 
+/**
+ * Every coordinate the figure is drawn from. One layout, consumed by the
+ * silhouette, the on-figure callouts and the selection band alike, so a
+ * label or a band can never point at a coordinate the body is not at.
+ */
 interface Figure {
   cx: number;
   headCy: number; headRX: number; headRY: number;
@@ -213,13 +218,19 @@ interface Figure {
   chestY: number; chestW: number;
   waistY: number; waistW: number;
   hipY: number; hipW: number;
-  legTopY: number; kneeY: number; ankleY: number; footY: number;
-  thighW: number; calfW: number;
-  /** Forward extent and thickness of the foot. Deliberately driven by the
-   * body KIND alone and never by a measured value — see their assignment. */
+  /** Where the pelvis closes and the legs begin. Driven by torso length, so
+   * a longer body starts its legs lower — never by inseam, which changes how
+   * long they are from here down. */
+  legTopY: number;
+  kneeY: number; ankleY: number; footY: number;
+  thighW: number; kneeW: number; calfW: number; ankleW: number;
+  /** Forward extent and thickness of the foot. Driven by body KIND alone and
+   * never by a measured value — see their assignment. */
   footLen: number; footW: number;
   elbowY: number; wristY: number;
-  upperArmW: number; forearmW: number;
+  upperArmW: number; elbowW: number; wristW: number;
+  /** Horizontal centre of one leg and one arm, on the RIGHT half. */
+  legCx: number; armShoulderX: number; armElbowX: number; armWristX: number;
   /** Per-region anchor points on the RIGHT half of the figure — mirrored
    * for the left, used both to draw the silhouette and to aim a callout
    * leader line at the true edge of the body. */
@@ -227,112 +238,155 @@ interface Figure {
 }
 
 /**
- * One layout function for BOTH views. `depth` toggles whether a region's
- * horizontal half-extent is its front-view WIDTH/2 (view: 'front') or its
- * approximated DEPTH/2 (view: 'side') — every Y-coordinate (which region
- * sits at which height) is identical between views, because height comes
- * from `length`/`inseam`, never from which way the figure is facing.
+ * Head size by body kind, as a RADIUS in view units — deliberately a near
+ * constant rather than something that shrinks with the body.
+ *
+ * This is what makes a child read as a child. Every other dimension of the
+ * Kid figure comes from Kid's own baselines, which are roughly two thirds of
+ * Man's, so the body shortens by about a third while the head barely moves:
+ * the Man lays out around 7.2 head-heights tall and the Kid around 5.3,
+ * which is the actual difference between an adult and a young child. The old
+ * head scaled with the same ratios as everything else, so all three kinds
+ * came out at adult proportions and the Kid was just a smaller adult.
+ *
+ * `ratios` are kind-derived and no POM can reach them, so no measurement
+ * changes the head — a 130cm chest must not inflate a skull.
  */
-function buildFigure(scales: Record<BodyRegion, number>, ratios: Record<BodyRegion, number>, view: 'front' | 'side'): Figure {
+const HEAD_RX: Record<SimulationBodyKind, number> = { man: 13, woman: 12.2, kid: 12.4 };
+
+function buildFigure(
+  scales: Record<BodyRegion, number>, ratios: Record<BodyRegion, number>,
+  view: 'front' | 'side', kind: SimulationBodyKind,
+): Figure {
   const cx = 100;
   const half = (region: BodyRegion, artConstant: number): number => {
     const full = artConstant * ratios[region] * scales[region];
     return view === 'front' ? full / 2 : (full * DEPTH_RATIO[region]) / 2;
   };
 
-  const headBuild = (ratios.neck + ratios.shoulder + ratios.chest) / 3;
-  const headRX = 15 * Math.sqrt(headBuild);
-  const headRY = headRX * 1.15;
-  const headCy = 30;
+  const headRX = HEAD_RX[kind];
+  const headRY = headRX * 1.18;
+  const headCy = 8 + headRY;
 
-  const neckTop = headCy + headRY * 0.75;
-  const neckH = 11;
-  const neckTopW = half('neck', 9) * 1.4;
-  const neckBaseW = half('neck', 13) * 1.4;
+  // The head's own ellipse reaches to headCy + headRY, so a neck that starts
+  // level with the chin is entirely hidden behind it. It starts higher and
+  // runs longer, so a real length of it shows between jaw and shoulder.
+  const neckTop = headCy + headRY * 0.68;
+  const neckH = 13 * ratios.length;
+  const neckTopW = half('neck', 14) * 2;
+  const neckBaseW = half('neck', 19) * 2;
 
   const shoulderY = neckTop + neckH;
   const shoulderW = half('shoulder', 52) * 2;
-  const chestY = shoulderY + 14;
+  const torsoH = 64 * ratios.length * scales.length;
+  const chestY = shoulderY + torsoH * 0.26;
   const chestW = half('chest', 47) * 2;
-  const torsoH = 62 * ratios.length * scales.length;
-  const waistY = shoulderY + torsoH * 0.56;
+  const waistY = shoulderY + torsoH * 0.58;
   const waistW = half('waist', 36) * 2;
   const hipY = shoulderY + torsoH;
   const hipW = half('hip', 48) * 2;
 
-  const legTopY = hipY + 4;
+  // The pelvis closes below the hip line; that is where a leg starts.
+  const legTopY = hipY + 15 * ratios.length;
   const legH = 86 * ratios.inseam * scales.inseam;
-  const kneeY = legTopY + legH * 0.52;
+  const kneeY = legTopY + legH * 0.5;
   const ankleY = legTopY + legH;
-  const footY = ankleY + 7;
-  const thighW = half('thigh', 19) * 2;
-  // A calf follows its thigh — that coupling is deliberate anatomy, and the
-  // only measured value allowed to reach below the knee.
-  const calfW = thighW * 0.62;
-  /**
-   * FEET ARE NOT SIZED BY ANY MEASUREMENT. They used to be derived from
-   * `thighW`, so widening a thigh silently grew the shoes — the one place a
-   * region reached outside its own anatomy, and precisely what "changing one
-   * measurement must not alter another" rules out. Nothing in a garment spec
-   * measures a foot, so these scale with the body KIND (via `ratios`, which
-   * no POM can touch) and hold still while every measurement changes around
-   * them. The constants reproduce the proportions the old expressions
-   * happened to produce at Man's defaults, so the drawing is unchanged.
-   */
-  const footLen = (view === 'front' ? 14 : 32) * ratios.inseam;
-  const footW = (view === 'front' ? 14 : 7.3) * ratios.inseam;
+  const footY = ankleY + 6;
 
-  // 60, not a longer figure — a hanging arm's wrist reaches roughly to the
-  // upper thigh, clearly above where the legs themselves begin (~66 units
-  // down at Man's default proportions), not down at hip/crotch level.
-  const sleeveLen = 60 * ratios.sleeve * scales.sleeve;
-  const elbowY = shoulderY + sleeveLen * 0.52;
+  const thighW = half('thigh', 19) * 2;
+  // A knee and a calf follow their thigh — deliberate anatomy, and the only
+  // measured value allowed below the hip.
+  const kneeW = thighW * 0.72;
+  const calfW = thighW * 0.62;
+  const ankleW = thighW * 0.42;
+  /**
+   * FEET ARE NOT SIZED BY ANY MEASUREMENT. They were once derived from
+   * `thighW`, so widening a thigh silently grew the shoes. Nothing in a
+   * garment spec measures a foot, so these scale with the body KIND alone.
+   */
+  const footLen = (view === 'front' ? 14 : 30) * ratios.inseam;
+  const footW = (view === 'front' ? 13 : 7) * ratios.inseam;
+
+  const sleeveLen = 74 * ratios.sleeve * scales.sleeve;
+  const elbowY = shoulderY + sleeveLen * 0.46;
   const wristY = shoulderY + sleeveLen;
-  const upperArmW = shoulderW * 0.24;
-  const forearmW = shoulderW * 0.18;
+  const upperArmW = shoulderW * 0.2;
+  const elbowW = shoulderW * 0.155;
+  const wristW = shoulderW * 0.115;
+
+  // An arm hangs just OUTSIDE the torso edge, not inside it. The old figure
+  // seated the shoulder joint at shoulderW/2 - 9, which for a 52-wide
+  // shoulder against a 47-wide chest put the whole limb behind the torso.
+  const armShoulderX = cx + shoulderW / 2 - upperArmW * 0.45;
+  const armElbowX = cx + shoulderW / 2 + 0.5;
+  const armWristX = cx + shoulderW / 2 + 2;
+  // Thighs converge at the crotch — they are not two columns hung under the
+  // hip at hip spacing. Placing them by their OWN width leaves a narrow, tall
+  // notch between them; placing them by hipW left an 9-unit gap that no
+  // amount of curve could make read as a crotch. The torso's pelvis then
+  // tapers from the hip line out at hipW down to these, which is the taper a
+  // real pelvis has.
+  const legCx = cx + thighW * 0.62;
 
   const anchor: Record<BodyRegion, { x: number; y: number }> = {
-    neck: { x: cx + neckBaseW / 2, y: neckTop + neckH * 0.6 },
+    neck: { x: cx + neckBaseW / 2, y: neckTop + neckH * 0.55 },
     shoulder: { x: cx + shoulderW / 2, y: shoulderY },
     chest: { x: cx + chestW / 2, y: chestY },
     waist: { x: cx + waistW / 2, y: waistY },
     hip: { x: cx + hipW / 2, y: hipY },
-    sleeve: { x: cx + shoulderW / 2 + 6, y: elbowY },
-    thigh: { x: cx + hipW / 4 + thighW / 2, y: legTopY + legH * 0.22 },
-    inseam: { x: cx + hipW / 4, y: ankleY },
+    sleeve: { x: armElbowX + elbowW / 2, y: elbowY },
+    thigh: { x: legCx + thighW / 2, y: legTopY + legH * 0.2 },
+    inseam: { x: legCx, y: ankleY },
     length: { x: cx + hipW / 2, y: (shoulderY + hipY) / 2 },
   };
 
   return {
     cx, headCy, headRX, headRY, neckTop, neckH, neckTopW, neckBaseW,
     shoulderY, shoulderW, chestY, chestW, waistY, waistW, hipY, hipW,
-    legTopY, kneeY, ankleY, footY, thighW, calfW, footLen, footW,
-    elbowY, wristY, upperArmW, forearmW, anchor,
+    legTopY, kneeY, ankleY, footY, thighW, kneeW, calfW, ankleW, footLen, footW,
+    elbowY, wristY, upperArmW, elbowW, wristW,
+    legCx, armShoulderX, armElbowX, armWristX, anchor,
   };
 }
 
-/** One rounded capsule between two joints, rotated to the real angle
- * between them — the building block both arms and legs use for a segment
- * that actually tapers and bends at a joint, instead of one stroked line. */
-function Capsule({
-  x1, y1, x2, y2, width, className, fill,
-}: {
-  x1: number; y1: number; x2: number; y2: number; width: number; className: string; fill: string;
-}): React.ReactElement {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.hypot(dx, dy);
-  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const midX = (x1 + x2) / 2;
-  const midY = (y1 + y2) / 2;
-  return (
-    <rect
-      x={midX - length / 2 - width / 2} y={midY - width / 2}
-      width={length + width} height={width} rx={width / 2}
-      transform={`rotate(${angleDeg} ${midX} ${midY})`}
-      className={className} style={{ fill }}
-    />
-  );
+/** One point on a limb's centre line, with the limb's half-width there. */
+interface Joint { x: number; y: number; hw: number }
+
+/**
+ * A limb as ONE closed, continuously tapering outline through its joints —
+ * not a stack of uniform capsules.
+ *
+ * The old figure drew each segment as a rounded rect of constant width, so
+ * an arm stepped abruptly from upper-arm thickness to forearm thickness at
+ * the elbow and read as two sausages rather than a limb. This runs a cubic
+ * down one edge and back up the other, with control points held vertical, so
+ * the width changes smoothly through every joint and the joint itself is
+ * where the taper turns rather than where two shapes butt together.
+ */
+function taperedLimb(joints: Joint[], round: 'cap' | 'flat'): string {
+  const first = joints[0];
+  const last = joints[joints.length - 1];
+  if (first === undefined || last === undefined) return '';
+
+  const edge = (side: 1 | -1, order: Joint[]): string => order.slice(1).map((to, i) => {
+    const from = order[i];
+    if (from === undefined) return '';
+    const dy = (to.y - from.y) * 0.42;
+    return `C ${from.x + side * from.hw} ${from.y + dy}, `
+      + `${to.x + side * to.hw} ${to.y - dy}, ${to.x + side * to.hw} ${to.y}`;
+  }).join(' ');
+
+  const end = round === 'cap'
+    ? `A ${last.hw} ${last.hw} 0 0 1 ${last.x - last.hw} ${last.y}`
+    : `L ${last.x - last.hw} ${last.y}`;
+
+  return [
+    `M ${first.x + first.hw} ${first.y}`,
+    edge(1, joints),
+    end,
+    edge(-1, [...joints].reverse()),
+    'Z',
+  ].join(' ');
 }
 
 /**
@@ -348,22 +402,21 @@ function Capsule({
  */
 function MeasurementBand({ region, f }: { region: BodyRegion; f: Figure }): React.ReactElement | null {
   const { cx } = f;
-  const legCx = cx + f.hipW / 4;
 
   /** Girths: a horizontal span at one height, given as half-width. */
   const across: Partial<Record<BodyRegion, { y: number; half: number; centre: number }>> = {
-    neck: { y: f.neckTop + f.neckH * 0.6, half: f.neckBaseW / 2, centre: cx },
+    neck: { y: f.neckTop + f.neckH * 0.55, half: f.neckBaseW / 2, centre: cx },
     shoulder: { y: f.shoulderY, half: f.shoulderW / 2, centre: cx },
     chest: { y: f.chestY, half: f.chestW / 2, centre: cx },
     waist: { y: f.waistY, half: f.waistW / 2, centre: cx },
     hip: { y: f.hipY, half: f.hipW / 2, centre: cx },
-    thigh: { y: f.anchor.thigh.y, half: f.thighW / 2, centre: legCx },
+    thigh: { y: f.anchor.thigh.y, half: f.thighW / 2, centre: f.legCx },
   };
   /** Lengths: a vertical span down one line. */
   const along: Partial<Record<BodyRegion, { x: number; y1: number; y2: number }>> = {
-    sleeve: { x: cx + f.shoulderW / 2 + 6, y1: f.shoulderY, y2: f.wristY },
-    inseam: { x: legCx, y1: f.legTopY, y2: f.ankleY },
-    length: { x: cx + f.hipW / 2 + 5, y1: f.shoulderY, y2: f.hipY },
+    sleeve: { x: f.armElbowX + f.elbowW / 2 + 4, y1: f.shoulderY, y2: f.wristY },
+    inseam: { x: f.legCx, y1: f.legTopY, y2: f.ankleY },
+    length: { x: cx + f.hipW / 2 + 6, y1: f.shoulderY, y2: f.hipY },
   };
 
   const girth = across[region];
@@ -399,103 +452,184 @@ function Silhouette({
 }): React.ReactElement {
   const gradientId = useId();
   const shadowId = useId();
-  const f = buildFigure(scales, ratios, view);
+  const f = buildFigure(scales, ratios, view, kind);
   const { cx } = f;
 
   /**
-   * A cubic-bezier bulge between two width anchors — the torso's real
-   * curve-drawing primitive. `bulge` is a horizontal offset applied at the
-   * 1/3 and 2/3 points along the segment, in the direction `side` faces
-   * (+1 = right half of the body, -1 = left): positive bulges OUTWARD
-   * (a chest or hip curving out), negative pulls INWARD (a waist taper).
-   * This is what makes the silhouette read as a body instead of a polygon.
+   * One edge of the torso, as a cubic through the width anchors with the
+   * control points held VERTICAL at each end.
+   *
+   * That is what makes a torso read as a torso: the curve leaves the
+   * shoulder going straight down and arrives at the chest going straight
+   * down, so the widest point of the ribcage bulges between them and the
+   * waist pulls in without a corner. The previous version offset the control
+   * points horizontally by a fixed 5–7 units, which against a 47-unit torso
+   * was too small to see — hence a rounded rectangle.
    */
-  function bulgeCurve(x1: number, y1: number, x2: number, y2: number, bulge: number, side: 1 | -1): string {
-    const cp1x = x1 + side * bulge;
-    const cp1y = y1 + (y2 - y1) * 0.33;
-    const cp2x = x2 + side * bulge;
-    const cp2y = y1 + (y2 - y1) * 0.67;
-    return `C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${x2} ${y2}`;
+  function edge(pts: { x: number; y: number }[], tension = 0.45): string {
+    return pts.slice(1).map((to, i) => {
+      const from = pts[i];
+      if (from === undefined) return '';
+      const dy = (to.y - from.y) * tension;
+      return `C ${from.x} ${from.y + dy}, ${to.x} ${to.y - dy}, ${to.x} ${to.y}`;
+    }).join(' ');
   }
 
-  const shoulderRX = cx + f.shoulderW / 2;
-  const shoulderLX = cx - f.shoulderW / 2;
-  const chestRX = cx + f.chestW / 2;
-  const chestLX = cx - f.chestW / 2;
-  const waistRX = cx + f.waistW / 2;
-  const waistLX = cx - f.waistW / 2;
-  const hipRX = cx + f.hipW / 2;
-  const hipLX = cx - f.hipW / 2;
-  // Curve INTENSITY (never width — width stays purely `scales`-driven) varies
-  // by kind, matching the brief's own language: Women read with a clearly
-  // deeper waist indentation, Men read straighter through the torso, Kids
-  // stay closer to a soft tube (no adult waist shaping yet). This is a pure
-  // art constant on the bezier control points, same category as
-  // bulgeChest/Waist/Hip already were — it never touches BASELINES, ratios,
-  // or scales, so a measured value still drives width exactly as before.
-  const curveKind = kind === 'woman' ? 1.4 : kind === 'kid' ? 0.55 : 0.85;
-  const bulgeChest = 5 * curveKind;
-  const bulgeWaist = -6 * curveKind;
-  const bulgeHip = 7 * curveKind;
+  /**
+   * How sharply the torso curves — an ART constant per kind, never a width.
+   * A woman's waist indents further and her hip flares more; a child stays
+   * closer to a soft tube with no adult waist shaping. Widths remain purely
+   * `scales`-driven, so a measured value still sets the actual dimension.
+   */
+  const shaping = kind === 'woman' ? 1.35 : kind === 'kid' ? 0.5 : 1;
+  const waistPull = (f.chestW / 2 - f.waistW / 2) * 0.18 * shaping;
+  const hipFlare = (f.hipW / 2 - f.waistW / 2) * 0.12 * shaping;
+
+  /**
+   * The torso, from the deltoid down to where the pelvis closes.
+   *
+   * The shoulder line is NOT part of this list. A trapezius leaves the neck
+   * almost horizontally and turns down at the deltoid, so it needs a
+   * horizontal tangent at one end and a vertical one at the other; feeding
+   * it through `edge`, which holds both ends vertical, produced a small S
+   * and a squared-off corner where a shoulder slope should be.
+   */
+  const neckX = cx + f.neckBaseW / 2;
+  const deltoidX = cx + f.shoulderW / 2;
+  const torsoRight = [
+    { x: deltoidX, y: f.shoulderY + 3 },
+    { x: cx + f.chestW / 2, y: f.chestY },
+    { x: cx + f.waistW / 2 - waistPull, y: f.waistY },
+    { x: cx + f.hipW / 2 + hipFlare, y: f.hipY },
+    // The pelvis ends exactly where the leg's own outer edge is, so the
+    // torso and the thigh share a silhouette instead of stepping past each
+    // other — the step is what made this read as a tunic over trousers.
+    { x: f.legCx + f.thighW / 2, y: f.legTopY - 5 },
+  ];
+  const torsoLeft = torsoRight.map((p) => ({ x: cx - (p.x - cx), y: p.y })).reverse();
+  /**
+   * The shoulder slope, neck → deltoid on the right and deltoid → neck on
+   * the left. `back` reverses it by SWAPPING the control points, which is
+   * how a cubic is traversed the other way — replaying the forward one on
+   * the return leg drew a degenerate loop and left the left shoulder as a
+   * flat bar cut straight across.
+   */
+  const shoulderSlope = (side: 1 | -1, back = false): string => {
+    const nx = cx + side * (neckX - cx);
+    const dx = cx + side * (deltoidX - cx);
+    const cp1 = `${nx + (dx - nx) * 0.5} ${f.shoulderY - 5}`;
+    const cp2 = `${dx - side * 1.5} ${f.shoulderY - 2}`;
+    return back
+      ? `C ${cp2}, ${cp1}, ${nx} ${f.shoulderY - 4}`
+      : `C ${cp1}, ${cp2}, ${dx} ${f.shoulderY + 3}`;
+  };
+
+  const outerX = f.legCx + f.thighW / 2;
+  const crotchY = f.legTopY + 5;
 
   const torsoD = [
-    `M ${shoulderRX} ${f.shoulderY}`,
-    bulgeCurve(shoulderRX, f.shoulderY, chestRX, f.chestY, bulgeChest, 1),
-    bulgeCurve(chestRX, f.chestY, waistRX, f.waistY, bulgeWaist, 1),
-    bulgeCurve(waistRX, f.waistY, hipRX, f.hipY, bulgeHip, 1),
-    `L ${hipLX} ${f.hipY}`,
-    bulgeCurve(hipLX, f.hipY, waistLX, f.waistY, bulgeHip, -1),
-    bulgeCurve(waistLX, f.waistY, chestLX, f.chestY, bulgeWaist, -1),
-    bulgeCurve(chestLX, f.chestY, shoulderLX, f.shoulderY, bulgeChest, -1),
+    `M ${neckX} ${f.shoulderY - 4}`,
+    shoulderSlope(1),
+    edge(torsoRight),
+    // The crotch is the LOWEST point of the torso and sits between the
+    // thighs, so the pelvis closes as two curves meeting in an inverted V.
+    // Drawing it as one arc between the OUTER edges of the legs — which is
+    // what a single Q across the bottom gives — spans the whole pelvis and
+    // reads as a tunic hem the legs hang out of, whichever way it bows.
+    `C ${outerX} ${f.legTopY + 3}, ${cx + f.thighW * 0.38} ${crotchY}, ${cx} ${crotchY}`,
+    `C ${cx - f.thighW * 0.38} ${crotchY}, ${cx - (outerX - cx)} ${f.legTopY + 3}, `
+      + `${cx - (outerX - cx)} ${f.legTopY - 5}`,
+    edge(torsoLeft),
+    shoulderSlope(-1, true),
     'Z',
   ].join(' ');
 
-  const neckD = `M ${cx - f.neckTopW / 2} ${f.neckTop}
-    L ${cx + f.neckTopW / 2} ${f.neckTop}
-    L ${cx + f.neckBaseW / 2} ${f.neckTop + f.neckH + 3}
-    L ${cx - f.neckBaseW / 2} ${f.neckTop + f.neckH + 3} Z`;
+  const neckD = taperedLimb([
+    { x: cx, y: f.neckTop - 2, hw: f.neckTopW / 2 },
+    { x: cx, y: f.shoulderY + 2, hw: f.neckBaseW / 2 },
+  ], 'flat');
 
-  const legTopWidth = view === 'side' ? f.thighW * 1.15 : f.thighW;
-  const footForward = f.footLen;
   const fillUrl = `url(#${gradientId})`;
 
+  /**
+   * SIDE VIEW IS A DIFFERENT SHAPE, NOT A NARROWER ONE.
+   *
+   * Widths already become depths through DEPTH_RATIO, but a profile also
+   * has features a front view does not: a face, a chest that projects
+   * forward while the seat projects back, and one foot pointing the way the
+   * body faces. `facing` is +1, so everything below leans right.
+   */
+  const profile = view === 'side';
+
   const leg = (side: 1 | -1): React.ReactElement => {
-    const hipAnchorX = cx + side * (f.hipW / 4);
-    const kneeX = hipAnchorX + (view === 'side' ? f.footLen * 0.15 : 0);
-    const ankleX = hipAnchorX + (view === 'side' ? f.footLen * 0.1 : 0);
-    // The foot is deliberately NOT another rotated capsule continuing the
-    // leg's own angle — a shoe silhouette is close to horizontal and WIDER
-    // than the ankle, which a leg-angled capsule can't read as. It gets its
-    // own near-flat rect instead.
-    const footWidth = f.footW;
+    const lx = cx + side * (f.legCx - cx);
+    // In profile the legs are in line with each other, not side by side.
+    const x = profile ? cx + side * 1.5 : lx;
+    const toeDir = profile ? 1 : side;
     return (
       <g key={side}>
-        <Capsule x1={hipAnchorX} y1={f.legTopY - 6} x2={kneeX} y2={f.kneeY} width={legTopWidth} className="bodysim__thigh" fill={fillUrl} />
-        <Capsule x1={kneeX} y1={f.kneeY} x2={ankleX} y2={f.ankleY} width={f.calfW} className="bodysim__calf" fill={fillUrl} />
-        <Capsule
-          x1={ankleX} y1={f.ankleY} x2={ankleX + side * footForward} y2={f.ankleY + (view === 'side' ? 4 : 2)}
-          width={footWidth} className="bodysim__foot" fill={fillUrl}
+        <path
+          d={taperedLimb([
+            { x, y: f.legTopY - 8, hw: f.thighW / 2 },
+            { x, y: f.kneeY, hw: f.kneeW / 2 },
+            { x, y: f.kneeY + (f.ankleY - f.kneeY) * 0.35, hw: f.calfW / 2 },
+            { x, y: f.ankleY, hw: f.ankleW / 2 },
+          ], 'flat')}
+          style={{ fill: fillUrl }} className="bodysim__leg"
+        />
+        {/* A foot is close to horizontal and wider than the ankle, so it is
+            its own shape rather than the leg's capsule continued — a
+            leg-angled capsule cannot read as a shoe. */}
+        <path
+          d={`M ${x - f.footW / 2} ${f.ankleY}
+              L ${x + toeDir * f.footLen} ${f.ankleY + f.footY - f.ankleY - 1}
+              Q ${x + toeDir * (f.footLen + 2)} ${f.footY + 1}, ${x + toeDir * (f.footLen - 2)} ${f.footY + 1}
+              L ${x - f.footW / 2 - (profile ? 5 : 1)} ${f.footY + 1}
+              Q ${x - f.footW / 2 - (profile ? 5 : 1)} ${f.ankleY + 1}, ${x - f.footW / 2} ${f.ankleY} Z`}
+          style={{ fill: fillUrl }} className="bodysim__foot"
         />
       </g>
     );
   };
 
   const arm = (side: 1 | -1): React.ReactElement => {
-    const shoulderX = cx + side * (f.shoulderW / 2 - 9);
-    const elbowX = shoulderX + side * 15;
-    const wristX = elbowX - side * 3;
+    const sx = cx + side * (f.armShoulderX - cx);
+    const ex = cx + side * (f.armElbowX - cx);
+    const wx = cx + side * (f.armWristX - cx);
     return (
       <g key={side}>
-        <Capsule x1={shoulderX} y1={f.shoulderY} x2={elbowX} y2={f.elbowY} width={f.upperArmW} className="bodysim__upper-arm" fill={fillUrl} />
-        <Capsule x1={elbowX} y1={f.elbowY} x2={wristX} y2={f.wristY} width={f.forearmW} className="bodysim__forearm" fill={fillUrl} />
-        <circle cx={wristX} cy={f.wristY + 2} r={f.forearmW * 0.6} className="bodysim__hand" />
+        <path
+          d={taperedLimb([
+            { x: sx, y: f.shoulderY + 1, hw: f.upperArmW / 2 },
+            { x: ex, y: f.elbowY, hw: f.elbowW / 2 },
+            { x: wx, y: f.wristY, hw: f.wristW / 2 },
+          ], 'flat')}
+          style={{ fill: fillUrl }} className="bodysim__arm"
+        />
+        {/* A hand, tapering closed — not a circle stuck on the end. */}
+        <path
+          d={taperedLimb([
+            { x: wx, y: f.wristY - 1, hw: f.wristW / 2 },
+            { x: wx, y: f.wristY + f.wristW * 0.7, hw: f.wristW * 0.62 },
+            { x: wx, y: f.wristY + f.wristW * 1.9, hw: f.wristW * 0.42 },
+          ], 'cap')}
+          style={{ fill: fillUrl }} className="bodysim__hand"
+        />
       </g>
     );
   };
 
-  const fillStyle = { fill: fillUrl };
-  const shineCx = cx - f.chestW / 7;
-  const shineCy = f.chestY + (f.hipY - f.shoulderY) * 0.18;
+  /** A profile head: a skull with a brow, nose and chin, rather than an
+   * ellipse that looks identical from every angle. */
+  const headD = profile
+    ? `M ${cx - f.headRX * 0.75} ${f.headCy - f.headRY * 0.15}
+       C ${cx - f.headRX} ${f.headCy - f.headRY * 0.95}, ${cx + f.headRX * 0.55} ${f.headCy - f.headRY * 1.15}, ${cx + f.headRX * 0.72} ${f.headCy - f.headRY * 0.3}
+       L ${cx + f.headRX * 0.78} ${f.headCy + f.headRY * 0.05}
+       L ${cx + f.headRX * 1.12} ${f.headCy + f.headRY * 0.3}
+       L ${cx + f.headRX * 0.72} ${f.headCy + f.headRY * 0.42}
+       Q ${cx + f.headRX * 0.7} ${f.headCy + f.headRY * 0.9}, ${cx + f.headRX * 0.1} ${f.headCy + f.headRY}
+       Q ${cx - f.headRX * 0.7} ${f.headCy + f.headRY * 0.9}, ${cx - f.headRX * 0.75} ${f.headCy - f.headRY * 0.15} Z`
+    : '';
 
   return (
     <svg
@@ -504,9 +638,9 @@ function Silhouette({
       data-testid="bodysim-figure"
       // The exact numbers this figure was drawn from — real computed
       // geometry, not a test fixture. Reading this beats parsing a Bezier
-      // `d` string or a rotated capsule's axis-aligned bounding box, both of
-      // which are implementation detail a future redraw could reasonably
-      // change without the underlying measurement mapping changing at all.
+      // `d` string or a rotated shape's bounding box, both of which are
+      // implementation detail a redraw could reasonably change without the
+      // underlying measurement mapping changing at all.
       data-metrics={JSON.stringify({
         shoulderW: f.shoulderW, chestW: f.chestW, waistW: f.waistW, hipW: f.hipW,
         neckBaseW: f.neckBaseW, headRX: f.headRX, thighW: f.thighW,
@@ -523,8 +657,8 @@ function Silhouette({
         </linearGradient>
         <linearGradient id={`${gradientId}-side-shade`} x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="var(--ink-muted)" stopOpacity="0" />
-          <stop offset="65%" stopColor="var(--ink-muted)" stopOpacity="0" />
-          <stop offset="100%" stopColor="var(--ink-muted)" stopOpacity=".3" />
+          <stop offset="60%" stopColor="var(--ink-muted)" stopOpacity="0" />
+          <stop offset="100%" stopColor="var(--ink-muted)" stopOpacity=".26" />
         </linearGradient>
         <radialGradient id={`${gradientId}-shine`} cx="32%" cy="26%" r="60%">
           <stop offset="0%" stopColor="var(--surface)" stopOpacity=".95" />
@@ -536,36 +670,42 @@ function Silhouette({
       </defs>
 
       <ellipse
-        cx={cx} cy={f.footY + 6} rx={30 * ((ratios.hip + ratios.shoulder) / 2)} ry={4}
+        cx={cx} cy={f.footY + 5} rx={26 * ((ratios.hip + ratios.shoulder) / 2)} ry={3.5}
         className="bodysim__ground"
       />
 
       <g filter={`url(#${shadowId})`}>
-        {arm(-1)}
+        {/* Far limbs first, so the near ones and the torso overlap them —
+            that overlap is the whole reason the figure reads as solid. */}
+        {/* Arms are drawn BEHIND the torso, both of them. An arm hanging at
+            the side overlaps the body only at the shoulder, and that is
+            exactly where its own outline should disappear — drawn on top,
+            the limb's flat upper edge cut a visible seam across the
+            deltoid. */}
+        {profile ? null : arm(-1)}
         {arm(1)}
-        {leg(-1)}
+        {profile ? null : leg(-1)}
+        <path d={neckD} style={{ fill: fillUrl }} className={`bodysim__neck${selectedRegion === 'neck' ? ' is-selected' : ''}`} />
         {leg(1)}
-        {/* Chest, waist, hip and shoulder all share this ONE torso path, so
-            it is never stroked for a selection — outlining the whole shape
-            says "the torso", not which of the four is meant. It used to do
-            that for chest. `MeasurementBand` below draws the selected region
-            at its own coordinates instead. */}
-        <path d={torsoD} style={fillStyle} className="bodysim__torso" />
-        {/* A soft directional shade down one flank — a restrained cue for
-            cylindrical volume, not a lighting simulation. */}
+        {/* Chest, waist, hip and shoulder share this ONE torso path, so it is
+            never stroked for a selection — outlining the whole shape says
+            "the torso", not which of the four is meant. `MeasurementBand`
+            draws the selected region at its own coordinates instead. */}
+        <path d={torsoD} style={{ fill: fillUrl }} className="bodysim__torso" />
         <path d={torsoD} fill={`url(#${gradientId}-side-shade)`} className="bodysim__torso-shade" />
         <ellipse
-          cx={shineCx} cy={shineCy} rx={f.chestW * 0.22} ry={(f.hipY - f.shoulderY) * 0.16}
+          cx={cx - f.chestW / 7} cy={f.chestY + (f.hipY - f.shoulderY) * 0.14}
+          rx={f.chestW * 0.2} ry={(f.hipY - f.shoulderY) * 0.15}
           className="bodysim__torso-shine" fill={`url(#${gradientId}-shine)`}
         />
-        {/* The neck path is NOT shared — nothing else maps to it — so
-            stroking it for a neck selection names exactly one region. */}
-        <path d={neckD} style={fillStyle} className={`bodysim__neck${selectedRegion === 'neck' ? ' is-selected' : ''}`} />
+        {profile ? (
+          <path d={headD} style={{ fill: fillUrl }} className="bodysim__head" />
+        ) : (
+          <ellipse cx={cx} cy={f.headCy} rx={f.headRX} ry={f.headRY} style={{ fill: fillUrl }} className="bodysim__head" />
+        )}
         <ellipse
-          cx={cx} cy={f.headCy} rx={f.headRX} ry={f.headRY} style={fillStyle} className="bodysim__head"
-        />
-        <ellipse
-          cx={cx - f.headRX * 0.3} cy={f.headCy - f.headRY * 0.35} rx={f.headRX * 0.38} ry={f.headRY * 0.32}
+          cx={cx - f.headRX * 0.28} cy={f.headCy - f.headRY * 0.34}
+          rx={f.headRX * 0.34} ry={f.headRY * 0.28}
           className="bodysim__head-shine" fill={`url(#${gradientId}-shine)`}
         />
       </g>
@@ -587,7 +727,7 @@ const REGION_LABEL: Record<BodyRegion, string> = {
  * regions are driven, nothing ever overlaps.
  */
 function RegionAnnotations({
-  view, scales, ratios, driven, actualCm, clamped, unit, selectedRegion, onSelectRegion, section,
+  view, scales, ratios, driven, actualCm, clamped, unit, selectedRegion, onSelectRegion, section, kind,
 }: {
   view: 'front' | 'side';
   scales: Record<BodyRegion, number>;
@@ -601,8 +741,11 @@ function RegionAnnotations({
   /** Which optional section is active, if any — only ever DIMS the other
    * group's callouts, never hides or disables a measurement that exists. */
   section: SpecificationSection | null;
+  /** Same layout inputs the silhouette uses, so a leader line can only ever
+   * end where the body edge actually is. */
+  kind: SimulationBodyKind;
 }): React.ReactElement {
-  const f = buildFigure(scales, ratios, view);
+  const f = buildFigure(scales, ratios, view, kind);
   const rowH = 24;
   const leftLabelX = 6;
   const rightLabelX = 194;
@@ -854,7 +997,8 @@ export function BodySimulationPanel({
         <Silhouette view={view} scales={scales} ratios={ratios} selectedRegion={selectedRegion} kind={kind} />
         <RegionAnnotations
           view={view} scales={scales} ratios={ratios} driven={driven} actualCm={actualCm} clamped={clamped}
-          unit={unit} selectedRegion={selectedRegion} onSelectRegion={handleSelectRegion} section={activeSection}
+          unit={unit} selectedRegion={selectedRegion} onSelectRegion={handleSelectRegion}
+          section={activeSection} kind={kind}
         />
       </div>
 
