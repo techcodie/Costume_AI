@@ -383,3 +383,43 @@ test.describe('body simulation — the selected region is drawn as its own measu
     expect(Number(await rule.getAttribute('y2'))).toBeGreaterThan(Number(await rule.getAttribute('y1')));
   });
 });
+
+test.describe('body simulation — front and side are the same figure, redrawn', () => {
+  /**
+   * THE FIGURE HAS EXACTLY THE LIMBS IT SHOULD, AFTER ANY NUMBER OF TOGGLES.
+   *
+   * A profile shows one arm and one leg; a front view shows two of each.
+   * Getting there by rendering the far limbs conditionally means React has
+   * to REMOVE nodes, and it only removes the right ones if their keys are
+   * unique across every sibling — `key={side}` gave the left arm and the
+   * left leg the same key, so an arm reconciled against a leg and the old
+   * arm was left behind. Arms accumulated 2, 3, 5, 6 across toggles while
+   * legs stayed correct.
+   *
+   * Nothing about that raised an error, and the extra arms drew at their
+   * previous coordinates, so it looked like the side view had been laid out
+   * wrongly rather than like a keying bug. Counting is the only assertion
+   * that sees it.
+   */
+  test('toggling front and side repeatedly leaves exactly two arms and two legs, or one of each', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-limb-count');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    const arms = page.locator('.bodysim__arm');
+    const legs = page.locator('.bodysim__leg');
+    await expect(arms).toHaveCount(2);
+    await expect(legs).toHaveCount(2);
+
+    for (let i = 0; i < 3; i += 1) {
+      await page.getByTestId('bodysim-view-side').click();
+      await expect(arms).toHaveCount(1);
+      await expect(legs).toHaveCount(1);
+      await page.getByTestId('bodysim-view-front').click();
+      await expect(arms).toHaveCount(2);
+      await expect(legs).toHaveCount(2);
+    }
+  });
+});

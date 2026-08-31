@@ -567,7 +567,7 @@ function Silhouette({
     const x = profile ? cx + side * 1.5 : lx;
     const toeDir = profile ? 1 : side;
     return (
-      <g key={side}>
+      <g key={`leg${side}`}>
         <path
           d={taperedLimb([
             { x, y: f.legTopY - 8, hw: f.thighW / 2 },
@@ -597,7 +597,7 @@ function Silhouette({
     const ex = cx + side * (f.armElbowX - cx);
     const wx = cx + side * (f.armWristX - cx);
     return (
-      <g key={side}>
+      <g key={`arm${side}`}>
         <path
           d={taperedLimb([
             { x: sx, y: f.shoulderY + 1, hw: f.upperArmW / 2 },
@@ -682,6 +682,13 @@ function Silhouette({
             exactly where its own outline should disappear — drawn on top,
             the limb's flat upper edge cut a visible seam across the
             deltoid. */}
+        {/* THE KEYS ARE UNIQUE ACROSS ALL FOUR LIMBS, not just within a
+            pair. `key={side}` gave the left arm and the left leg the same
+            key; React keys siblings against one map, so with the far limbs
+            becoming null in profile it reconciled an arm against a leg and
+            LEFT THE OLD ARM IN THE DOM. Arms accumulated on every view
+            toggle — 2, 3, 5, 6 — while legs stayed correct, which is what
+            made it look like a drawing bug rather than a keying one. */}
         {profile ? null : arm(-1)}
         {arm(1)}
         {profile ? null : leg(-1)}
