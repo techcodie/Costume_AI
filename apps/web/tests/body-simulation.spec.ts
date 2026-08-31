@@ -488,3 +488,63 @@ test.describe('body simulation — callouts stay beside what they point at', () 
     }
   });
 });
+
+test.describe('body simulation — the remaining live paths', () => {
+  /**
+   * Character mode renders a single "Value" column instead of a size grid,
+   * and it is a DIFFERENT input element in the row from the Generic "Base"
+   * one. Both had to be wired to report keystrokes; only one of them being
+   * wired would leave character specs — the ones fitted to a real actor —
+   * with the lag this work removed everywhere else.
+   */
+  test("a character's own measurement moves the body while it is typed", async ({ page, context }) => {
+    const org = await seedOrg('bodysim-character-live');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Hero Coat');
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
+    await measureSegment(page, 2, 12); // 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const before = (await metrics(page)).chestW;
+    await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
+    await page.getByTestId('value-AB').fill('130');
+
+    await expect
+      .poll(async () => (await metrics(page)).chestW, {
+        timeout: 2_000,
+        message: "the character's Value column does not drive the body live",
+      })
+      .not.toBe(before);
+  });
+
+  /**
+   * A callout that keeps its leader pointing at the coordinate the body USED
+   * to have is worse than no callout — it asserts a relationship that is no
+   * longer true. The anchor is read from the same buildFigure() output the
+   * silhouette draws from, so this checks the two actually move together.
+   */
+  test('a callout anchor moves outward with the body edge it points at', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-anchor-moves');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const dot = page.getByTestId('bodysim-callout-chest').locator('.bodysim__leader-dot');
+    const anchorX = async (): Promise<number> => Number(await dot.getAttribute('cx'));
+    const beforeAnchor = await anchorX();
+    const beforeWidth = (await metrics(page)).chestW;
+
+    await page.getByTestId('base-AB').fill('140'); // inside the [65,160] unclamped band
+    await expect.poll(async () => (await metrics(page)).chestW).toBeGreaterThan(beforeWidth);
+
+    // The body edge moved out, so the point the leader ends at moved out with
+    // it — by half the width increase, since the anchor IS that edge.
+    const grew = (await metrics(page)).chestW - beforeWidth;
+    expect(await anchorX() - beforeAnchor).toBeCloseTo(grew / 2, 1);
+  });
+});
