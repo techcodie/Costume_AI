@@ -38,6 +38,9 @@ import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { breakdownKeyOf, loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
 import { storyDayState } from '../breakdown/story-day.js';
+import { continuityQuestions } from '../budget/continuity.js';
+import { deriveCostumes } from '../budget/costumes.js';
+import { userBoundaries } from '../budget/service.js';
 // The RULE, not a copy of it. One implementation, shared with the browser.
 import { storyDayCandidates } from '@costume/screenplay-parser/story-day';
 import { rosterFrom } from '../cast/roster.js';
@@ -2172,6 +2175,40 @@ export function registerScripts(
     const breakdown = await loadBreakdown(tx, scriptId);
     const log = await readLog(tx, scriptId);
     return { scriptId, ...storyDayState(breakdown.scenes, log) };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/continuity -> §5. Questions only; it asserts nothing.
+   *
+   * A costume spanning a story-day boundary is where to LOOK, not a defect —
+   * spanning is routinely correct. The measurement behind that is in
+   * `docs/story-day.md` §5: the one shape that could earn an assertion occurs 0
+   * of 22 times on the corpus and 0 of 10 on the real scripts, so there is
+   * nothing to assert and the response says so in a field.
+   */
+  app.get('/v1/scripts/:id/continuity', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{ id: string }[]>`
+      select id from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const breakdown = await loadBreakdown(tx, scriptId);
+    const log = await readLog(tx, scriptId);
+    /*
+     * THE SAME TWO DERIVATIONS THE REST OF THE PRODUCT RUNS, over the same
+     * scenes, in one request. A second copy of either would be free to disagree
+     * with the screen this question is asked next to.
+     */
+    const story = storyDayState(breakdown.scenes, log);
+    const boundaries = await userBoundaries(tx, scriptId, breakdown.scenes, log);
+    const costumes = deriveCostumes(breakdown.scenes, boundaries);
+    return {
+      scriptId,
+      ...continuityQuestions(
+        costumes, breakdown.scenes.map((s) => s.id), story.candidates,
+      ),
+    };
   }));
 
   /**

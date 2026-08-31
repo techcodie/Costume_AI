@@ -67,6 +67,105 @@ const UNMEASURABLE_IN_DB = new Set([
   'scene flag::dual dialogue',
 ]);
 
+/**
+ * ── WHAT A ZERO MEANS. THREE ANSWERS, AND ONLY ONE IS A DEFECT. ──
+ *
+ * The first version of this census printed 41 zeros in one undifferentiated
+ * list, which made it much less useful than it looked: a zero for
+ * `operation kind: merge` is guaranteed forever — no input to the PARSER
+ * produces an operation — while a zero for `wardrobe_line` says something real
+ * about the fixtures. Mixing them pads the list with rows that carry no
+ * information and buries the rows that do.
+ *
+ *   corpus       derivable from script TEXT, but no fixture contains the text
+ *                that triggers it. FIXABLE BY ADDING A FIXTURE, and the
+ *                detector is proved live in `detectors-fire.test.ts`.
+ *   human        only a PERSON produces it. An automated census reads zero
+ *                forever and the zero carries NO INFORMATION AT ALL.
+ *   pipeline     only the MODEL produces it, so it needs a run rather than a
+ *                fixture. Same: zero here is not a measurement.
+ *   dead         NOTHING produces it anywhere. The only class that can contain
+ *                a defect.
+ *
+ * A zero with no classification is a FAILURE, not a default — see the end of
+ * `main`. That is what stops this list decaying back into an undifferentiated
+ * one the next time a vocabulary grows.
+ */
+type ZeroClass = 'corpus' | 'human' | 'pipeline' | 'dead';
+
+const ZERO_CLASS: Record<string, { klass: ZeroClass; why: string }> = {
+  'scene kind::series_of_shots': { klass: 'corpus', why: 'KIND_TOKENS in scenes.ts; proved live on a planted SERIES OF SHOTS' },
+  'element type::shot': { klass: 'corpus', why: 'ONLY producer is the FDX TYPE_MAP — unreachable in text/pdf by construction' },
+  'element type::unknown': { klass: 'corpus', why: 'ONLY producer is the FDX unmapped-type fallback; classifyLines defaults to action, so text/pdf can never emit it' },
+  'story-day reason::stated-jump': { klass: 'corpus', why: 'STATED_JUMP in story-day.ts; proved live on a planted THE NEXT DAY. Also 0 on both real scripts' },
+  'costume rule::costume.split.wardrobe_line.v1': { klass: 'corpus', why: 'WARDROBE_LINE in costumes.ts; fires 9 times on the real scripts' },
+
+  'story-day provenance::chosen': { klass: 'human', why: 'set only by a story_day_start operation' },
+  'costume rule::costume.split.user.v1': { klass: 'human', why: 'set only by a costume_split operation' },
+
+  'costume rule::costume.split.model_judged.v1': { klass: 'pipeline', why: 'split-spans.ts, on a model confidence below threshold' },
+};
+for (const kind of OPERATION_KINDS) {
+  ZERO_CLASS[`operation kind::${kind}`] = { klass: 'human', why: 'an operation is written by a person through POST /operations' };
+}
+/*
+ * ELEMENT CATEGORIES ARE DATA, not a union — a fourteenth category is a row in
+ * `element_categories`, so they cannot be enumerated at module scope. Classified
+ * by prefix instead, which is exhaustive by construction however many exist.
+ */
+const CATEGORY_PREFIX = 'element category (tagged)::';
+
+for (const output of [
+  'condition state', 'current analysis', 'current look', 'garment choice row',
+  'garment image', 'look with a note', 'mood declined',
+]) {
+  ZERO_CLASS[`model output::${output}`] = { klass: 'pipeline', why: 'requires a model run; a text fixture cannot produce it' };
+}
+
+/**
+ * ── THE FIXTURE-NAME ORACLE ──
+ *
+ * A fixture named for a signal ASSERTS that signal occurs in it. If
+ * `pdf-dual-dialogue.pdf` reports zero dual dialogue, either the census is
+ * blind or the fixture is misnamed — and both are findings.
+ *
+ * This is not a hypothetical check. Writing this census produced exactly that
+ * bug by accident: `dual dialogue` was seeded and never incremented, and read
+ * zero on a corpus containing two fixtures named after it. It was noticed by
+ * eye. This makes it fire on purpose.
+ */
+/**
+ * ORACLE HITS THAT ARE ALREADY UNDERSTOOD.
+ *
+ * Recorded rather than silenced. A known finding still prints — it is an OPEN
+ * DEFECT and pretending otherwise is how a corpus grows a blind spot — but it
+ * does not fail the run, so a NEW hit is distinguishable from this one.
+ */
+const ORACLE_KNOWN: Record<string, string> = {
+  'pdf-titlepage.pdf::element type::title_page':
+    'the detector is LIVE and declined, with its own reason: "page one holds 26 '
+    + 'content lines: too many for a title page". Both text title-page fixtures '
+    + 'mark theirs correctly, so this is the PDF path only. The 12 title-page '
+    + 'lines are classified `action` instead. NOT FIXED — changing it moves '
+    + 'test/corpus/expected/, which is Ritik\'s call.',
+};
+
+const ORACLE: [string, string][] = [
+  ['dual-dialogue', 'scene flag::dual dialogue'],
+  ['montage', 'scene kind::montage'],
+  ['intercut', 'scene kind::intercut'],
+  ['omitted', 'scene flag::omitted'],
+  ['parentheticals', 'element type::parenthetical'],
+  ['transitions', 'element type::transition'],
+  ['titlepage', 'element type::title_page'],
+  ['supers', 'element type::super'],
+  ['numbered', 'scene flag::numbered'],
+  ['vo-os', 'cue extension::V.O.'],
+  ['scene-keyword', 'boundary rule::slug.scenekeyword.v1'],
+  ['custom-headers', 'boundary rule::slug.custom.v1'],
+  ['continued', 'element type::page_furniture'],
+];
+
 /** name -> vocabulary -> count. One census, filled from either source. */
 type Census = Map<string, Map<string, number>>;
 
@@ -226,21 +325,41 @@ function countScript(
   }
 }
 
-async function corpusCensus(): Promise<Census> {
+async function corpusCensus(): Promise<{ census: Census; oracle: string[] }> {
   const census: Census = new Map();
   seedAll(census);
+  const oracle: string[] = [];
+
   for (const file of (await readdir(CORPUS)).sort()) {
+    let per: Census;
     try {
       const bytes = new Uint8Array(await readFile(path.join(CORPUS, file)));
       const result = await parseScreenplay(bytes, { diagnostics: false });
       countScript(census, result.scenes, result.lines);
+      /*
+       * A SECOND, PER-FILE census, so the oracle asks about THIS fixture rather
+       * than the aggregate — where another fixture's count would cover for a
+       * missing one and the check would pass while the named fixture was empty.
+       */
+      per = new Map();
+      seedAll(per);
+      countScript(per, result.scenes, result.lines);
     } catch (error) {
       // A parse failure is not a signal count; an IMPOSSIBILITY is, and must
       // not be swallowed as one.
       if (error instanceof Error && error.message.startsWith('impossible:')) throw error;
+      continue;
+    }
+
+    for (const [needle, signalValue] of ORACLE) {
+      if (!file.includes(needle)) continue;
+      const [signal = '', value = ''] = signalValue.split('::');
+      if ((per.get(signal)?.get(value) ?? 0) === 0) {
+        oracle.push(`${file}::${signalValue}`);
+      }
     }
   }
-  return census;
+  return { census, oracle };
 }
 
 async function databaseCensus(): Promise<Census> {
@@ -324,7 +443,7 @@ async function databaseCensus(): Promise<Census> {
 }
 
 async function main(): Promise<void> {
-  const corpus = await corpusCensus();
+  const { census: corpus, oracle } = await corpusCensus();
   const real = process.argv.includes('--db') ? await databaseCensus() : new Map();
 
   const signals = [...new Set([...corpus.keys(), ...real.keys()])];
@@ -346,7 +465,7 @@ async function main(): Promise<void> {
       process.stdout.write(
         `  ${value.padEnd(44)}${String(c).padStart(9)}${shown.padStart(9)}${mark}\n`,
       );
-      if (c === 0) zeros.push(`${signal}: ${value}${r > 0 && !blind ? `  (real: ${r})` : ''}`);
+      if (c === 0 && !blind) zeros.push(`${signal}::${value}${r > 0 ? `  (real: ${r})` : ''}`);
     }
   }
 
@@ -358,13 +477,75 @@ async function main(): Promise<void> {
     + `  not of the script.\n`,
   );
 
-  process.stdout.write(`\n── THE ZERO LIST ──\n`);
+  /*
+   * ── THE ZERO LIST, CLASSIFIED ──
+   *
+   * An unclassified zero is a FAILURE. Defaulting it to any class would let the
+   * next vocabulary that grows slide back into the undifferentiated list this
+   * classification exists to replace.
+   */
+  const buckets = new Map<ZeroClass, string[]>([
+    ['dead', []], ['corpus', []], ['pipeline', []], ['human', []],
+  ]);
+  const unclassified: string[] = [];
+  for (const z of zeros) {
+    const key = z.split('  (real:')[0] ?? z;
+    const spec = ZERO_CLASS[key]
+      ?? (key.startsWith(CATEGORY_PREFIX)
+        ? {
+          klass: 'human' as ZeroClass,
+          why: 'a tag is applied by a person; nothing detects an element. No standard '
+            + 'convention exists for marking one and every scheduling tool treats these '
+            + 'as manual — docs/parser-design.md §7',
+        }
+        : undefined);
+    if (spec === undefined) { unclassified.push(z); continue; }
+    buckets.get(spec.klass)?.push(`${z}\n      ${spec.why}`);
+  }
+
+  process.stdout.write(`\n── THE ZERO LIST, CLASSIFIED ──\n`);
+  process.stdout.write(`  ${zeros.length} signals read zero across the corpus.\n`);
+
+  const LABEL: Record<ZeroClass, string> = {
+    dead: 'DEAD — nothing produces it anywhere. The only class that can be a defect',
+    corpus: 'CORPUS — derivable from script text; no fixture contains the trigger',
+    pipeline: 'PIPELINE — only a model run produces it; not measurable from text',
+    human: 'HUMAN — only a person produces it; this zero carries NO INFORMATION',
+  };
+  for (const [klass, list] of buckets) {
+    process.stdout.write(`\n  ${LABEL[klass]}  (${list.length})\n`);
+    if (list.length === 0) process.stdout.write('    none\n');
+    for (const z of list) process.stdout.write(`    ${z}\n`);
+  }
+
+  if (unclassified.length > 0) {
+    process.stdout.write(`\n  ** ${unclassified.length} UNCLASSIFIED ZERO(S) **\n`);
+    for (const z of unclassified) process.stdout.write(`    ${z}\n`);
+    process.stdout.write(
+      '    Add each to ZERO_CLASS with a reason. A zero nobody has classified\n'
+      + '    is the undifferentiated list this file exists to replace.\n',
+    );
+  }
+
+  process.stdout.write(`\n── THE FIXTURE-NAME ORACLE ──\n`);
   process.stdout.write(
-    `  ${zeros.length} signals are ABSENT from the corpus. Each one is a\n`
-    + `  property the corpus cannot be used to measure, and any conclusion\n`
-    + `  drawn from its absence is vacuous rather than negative.\n\n`,
+    `  A fixture named for a signal ASSERTS that signal occurs in it.\n`,
   );
-  for (const z of zeros) process.stdout.write(`  ${z}\n`);
+  const fresh = oracle.filter((o) => ORACLE_KNOWN[o] === undefined);
+  const known = oracle.filter((o) => ORACLE_KNOWN[o] !== undefined);
+  if (oracle.length === 0) {
+    process.stdout.write(`  clean — every named fixture reports at least one\n`);
+  }
+  for (const o of known) {
+    process.stdout.write(`\n  OPEN FINDING  ${o}\n      ${ORACLE_KNOWN[o] ?? ''}\n`);
+  }
+  for (const o of fresh) {
+    process.stdout.write(
+      `\n  ** NEW  ${o} reports ZERO — either the census is blind to that signal\n`
+      + `     or the fixture is misnamed. Both are findings.\n`,
+    );
+  }
+  if (unclassified.length > 0 || fresh.length > 0) process.exitCode = 1;
 }
 
 await main();
