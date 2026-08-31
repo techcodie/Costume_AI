@@ -1470,6 +1470,39 @@ th.spec-table__base-col { background: var(--rule-strong); }
    contour an arm dissolves into the body it hangs beside. */
 .bodysim__leg, .bodysim__arm, .bodysim__foot, .bodysim__hand { stroke-width: 1.4; }
 .bodysim__torso { transition: fill .15s ease; }
+/*
+ * A SHORT MORPH BETWEEN SHAPES — never a delay on being right.
+ *
+ * 120ms, which is under the ~150ms at which a change stops reading as one
+ * motion and starts reading as lag. It exists for the DISCRETE jumps: a size
+ * switch from XS to XL, or Men to Kids, where the body would otherwise
+ * teleport. Typing and dragging already arrive as a stream of small changes
+ * and need no help.
+ *
+ * `d` is animatable in Chromium only, so this is an enhancement and nothing
+ * depends on it: every value a test reads comes from `data-metrics`, which is
+ * a plain attribute and updates instantly. Between the front and side views
+ * the paths have different command counts, and a mismatched `d` transition
+ * simply snaps — which is the right answer for a view change anyway.
+ */
+.bodysim__torso, .bodysim__torso-shade, .bodysim__neck,
+.bodysim__leg, .bodysim__foot, .bodysim__arm, .bodysim__hand {
+  transition: d .12s ease-out;
+}
+.bodysim__head, .bodysim__head-shine, .bodysim__torso-shine, .bodysim__ground {
+  transition: cx .12s ease-out, cy .12s ease-out, rx .12s ease-out, ry .12s ease-out;
+}
+.bodysim__band-rule, .bodysim__band-tick, .bodysim__leader, .bodysim__leader-dot,
+.bodysim__region-ring {
+  transition: x1 .12s ease-out, y1 .12s ease-out, x2 .12s ease-out, y2 .12s ease-out,
+    cx .12s ease-out, cy .12s ease-out, d .12s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bodysim__torso, .bodysim__torso-shade, .bodysim__neck, .bodysim__leg, .bodysim__foot,
+  .bodysim__arm, .bodysim__hand, .bodysim__head, .bodysim__head-shine, .bodysim__torso-shine,
+  .bodysim__ground, .bodysim__band-rule, .bodysim__band-tick, .bodysim__leader,
+  .bodysim__leader-dot, .bodysim__region-ring { transition: none; }
+}
 .bodysim__band { pointer-events: none; }
 .bodysim__band-rule {
   stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 3 1.6; stroke-linecap: round;
