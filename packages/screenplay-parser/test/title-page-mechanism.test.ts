@@ -81,26 +81,22 @@ describe('the title-page mechanism that actually runs', () => {
     ).not.toBe('page');
 
     /*
-     * ── AN OPEN DEFECT, PINNED AS IT STANDS ──
+     * ── AND NOW THE FALLBACK IS REACHED ──
      *
-     * `markTitlePage` dispatches on `paginationKnown = pageCount > 1`, which is
-     * a PROXY for "the whole-page model applies". Here they come apart:
-     * pagination is known and page one is not a title page, so the primary is
-     * chosen, refuses, and the forward fallback — which returns exactly the
-     * right 12 lines on this input — is never reached.
+     * The dispatch used to be `if (paginationKnown)` with the fallback in the
+     * `else`, so this document — pagination known, page one not a title page —
+     * got the primary, a correct refusal, and nothing else. `markTitlePage` now
+     * ATTEMPTS the primary and falls through when its premise does not hold,
+     * which is what reaches the forward scan.
      *
-     * So this document's 12 title lines are currently classified `action`.
-     * Harmless today only because they sit before the first slugline and enter
-     * no scene body.
-     *
-     * The obvious fix — attempt the primary and fall through — makes the corpus
-     * RED: on `pdf-orphaned-wraps.pdf` the fallback computes `bodyColumn` as a
-     * global minimum, the orphaned wrap fragments hang LEFT of the body margin
-     * at column 8 against a true margin of 16, and the forward scan swallows
-     * scene one. See docs/parser-design.md. Awaiting a decision.
+     * Reaching it also required correcting `bodyColumn`, which was the leftmost
+     * measurable column and is now the leftmost column carrying full-width
+     * prose. Without that, the forward scan on `pdf-orphaned-wraps.pdf` walked
+     * to the wrap fragments hanging left of the body margin and swallowed scene
+     * one — CORPUS RED. See `findBodyColumn`.
      */
-    expect(result.mechanism, 'currently NEITHER mechanism runs — see the note above')
-      .toBe('none');
+    expect(result.mechanism, 'the fallback handles a shared page one').toBe('forward');
+    expect(result.length, 'the 12 title lines, and none of the script').toBe(12);
   });
 
   it('FALLBACK when the document has no pagination at all', async () => {

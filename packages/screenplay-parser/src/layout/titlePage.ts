@@ -127,6 +127,134 @@ function bodyFollows(lines: ClassifiedLine[], from: number, bodyColumn: number):
   return hasDialogueStructure(window, bodyColumn);
 }
 
+/**
+ * A column qualifies as the body margin only if it carries a line at least this
+ * share of the document's longest. Derived, not chosen — see `findBodyColumn`.
+ */
+const BODY_WIDTH_SHARE = 0.5;
+
+/**
+ * WHERE THE BODY MARGIN IS — the leftmost column that carries FULL-WIDTH PROSE.
+ *
+ * ── WHY NOT THE LEFTMOST COLUMN ──
+ *
+ * This was `Math.min` over every measurable line, and a minimum is a proxy that
+ * one outlier breaks. Measured across the corpus it is WRONG on three PDFs, and
+ * in each the leftmost column is an artifact rather than a margin:
+ *
+ *   pdf-orphaned-wraps       col 14, 11 lines, longest 10 chars — wrap fragments
+ *                            ("pretending", "gone"). True margin col 26.
+ *   pdf-left-margin-numbered col  8,  6 lines, longest 29 — margin scene numbers.
+ *                            True margin col 15, 71 lines, longest 70.
+ *   pdf-shooting-script      col  5,  1 line,  longest  2 — a lone mark.
+ *                            True margin col 15.
+ *
+ * ── AND WHY NOT THE MODE EITHER ──
+ *
+ * The obvious correction is "the column where the most lines sit". It is wrong
+ * on FOUR fixtures, because on a dialogue-heavy script dialogue outnumbers
+ * action: `pdf-realistic-density` has 54 lines at the body margin and 98 at the
+ * dialogue margin, so the mode returns the dialogue column. Also wrong on
+ * pdf-continued, pdf-dialogue-mentions and pdf-numbered, plus 10 of the 30 text
+ * fixtures.
+ *
+ * ── THE DIRECT MEASURE ──
+ *
+ * Action prose is the only element that wraps at the RIGHT margin, so it is the
+ * only one that produces full-width lines. Dialogue wraps to a narrower measure;
+ * cues, transitions and page numbers are short by construction; and a wrap
+ * fragment is short by definition. So the body margin is the LEFTMOST column
+ * that carries a line approaching the document's own longest.
+ *
+ * The share is relative rather than an absolute character count, because the
+ * measure has to hold for a 70-column A4 render and a 56-column US Letter one
+ * alike. At 0.5 the three corrections above separate cleanly: the artifact
+ * columns top out at 10, 29 and 2 characters against document longests of 63,
+ * 70 and 57.
+ *
+ * ── WHY THIS DOES NOT REUSE `analyzeMargins` ──
+ *
+ * It computes exactly this, better, with a histogram and peak roles. It is also
+ * unavailable here: `markTitlePage` runs BEFORE it, deliberately — margins.ts
+ * records that a contact block "became a peak; the fix was to run title-page
+ * detection before margins". Calling the margin analyser from inside title-page
+ * detection would reintroduce the bug that ordering exists to prevent.
+ *
+ * So this is a deliberately smaller measure for a narrower question, and it is
+ * the only place it is used.
+ */
+function findBodyColumn(measurable: ClassifiedLine[]): number {
+  const longest = measurable.reduce((max, l) => Math.max(max, l.text.trim().length), 0);
+  const widest = new Map<number, number>();
+  for (const line of measurable) {
+    const column = columnOf(line);
+    if (column === null) continue;
+    widest.set(column, Math.max(widest.get(column) ?? 0, line.text.trim().length));
+  }
+
+  let best = Number.POSITIVE_INFINITY;
+  for (const [column, width] of widest) {
+    if (width >= longest * BODY_WIDTH_SHARE && column < best) best = column;
+  }
+  /*
+   * FALL BACK TO THE MINIMUM RATHER THAN TO INFINITY. A document whose longest
+   * line is zero, or one whose every column is narrow, still needs an answer —
+   * and the old behaviour is the right answer when nothing is full width.
+   */
+  if (best === Number.POSITIVE_INFINITY) {
+    for (const column of widest.keys()) if (column < best) best = column;
+  }
+  return best;
+}
+
+/**
+ * THE PRIMARY MECHANISM: is page one a title page, and ONLY a title page?
+ *
+ * Returns the applied result when its premise holds and **null when it does
+ * not** — which is the whole point. Every `null` means "the whole-page model
+ * does not describe this document", never "this document has no title page",
+ * and collapsing those two is what hid `pdf-titlepage.pdf` behind a correct
+ * refusal for as long as the dispatch was a proxy.
+ */
+function tryPageMechanism(
+  lines: ClassifiedLine[],
+  bodyColumn: number,
+  apply: (region: ClassifiedLine[], mechanism: 'page' | 'forward', reason: string) => TitlePageResult,
+): TitlePageResult | null {
+  const pageOne = lines.filter((l) => l.page === 1);
+  const rest = lines.filter((l) => l.page > 1 && isContent(l));
+  if (pageOne.length === 0) return null;
+  // One page: no "page two onward" to compare against. The fallback still might.
+  if (rest.length === 0) return null;
+
+  const content = pageOne.filter(isContent);
+  if (content.length === 0) return null;
+  /*
+   * A title page is sparse. NOT a ceiling to raise when a document fails it: on
+   * `pdf-titlepage.pdf` page one holds 26 lines because it carries the title
+   * block AND the first fourteen lines of script, and the two tests below refuse
+   * it independently and correctly. Raising this would hide that.
+   */
+  if (content.length > MAX_TITLE_PAGE_LINES) return null;
+
+  // The decisive test: a title page contains no PROSE at the body margin.
+  // Titles, credits and draft markers are set in caps or title case; a sentence
+  // with lowercase in it, flush against the margin that scene headings and
+  // action share, is a script page. Without this, shape signals alone accept a
+  // real first page — dialogue sits more than 8 columns right of the body
+  // margin and scores as "centred".
+  if (content.some((l) => columnOf(l) === bodyColumn && /\p{Ll}/u.test(l.text))) return null;
+  if (hasDialogueStructure(content, bodyColumn)) return null;
+
+  const signals = shapeSignals(content, bodyColumn);
+  if (signals < MIN_SIGNALS) return null;
+  // And the rest of the document must look like a screenplay, or this is a
+  // one-page fragment rather than a title page plus a script.
+  if (!hasDialogueStructure(rest, bodyColumn)) return null;
+
+  return apply(pageOne, 'page', `page one: ${content.length} lines, ${signals} signals`);
+}
+
 export function markTitlePage(
   lines: ClassifiedLine[],
   options: { paginationKnown: boolean } = { paginationKnown: false },
@@ -136,10 +264,7 @@ export function markTitlePage(
   const measurable = lines.filter((l) => l.x !== null);
   if (measurable.length === 0) return NONE('no geometry: cannot separate title from body');
 
-  const bodyColumn = measurable.reduce(
-    (min, l) => Math.min(min, columnOf(l) ?? Number.POSITIVE_INFINITY),
-    Number.POSITIVE_INFINITY,
-  );
+  const bodyColumn = findBodyColumn(measurable);
 
   const apply = (region: ClassifiedLine[], mechanism: 'page' | 'forward', reason: string) => {
     for (const line of region) {
@@ -151,40 +276,31 @@ export function markTitlePage(
     return { length: region.length, mechanism, reason };
   };
 
-  // --- PRIMARY: the title page is page one --------------------------------
-  if (options.paginationKnown) {
-    const pageOne = lines.filter((l) => l.page === 1);
-    const rest = lines.filter((l) => l.page > 1 && isContent(l));
-    if (pageOne.length === 0) return NONE('no page one');
-    if (rest.length === 0) return NONE('single page: nothing to compare against');
-
-    const content = pageOne.filter(isContent);
-    if (content.length === 0) return NONE('page one is entirely furniture');
-    if (content.length > MAX_TITLE_PAGE_LINES) {
-      return NONE(`page one holds ${content.length} content lines: too many for a title page`);
-    }
-    // The decisive test: a title page contains no PROSE at the body margin.
-    // Titles, credits and draft markers are set in caps or title case; a
-    // sentence with lowercase in it, flush against the margin that scene
-    // headings and action share, is a script page. Without this, shape signals
-    // alone accept a real first page — dialogue at column 10 sits more than 8
-    // columns right of the body margin and scores as "centred".
-    const prose = content.find((l) => columnOf(l) === bodyColumn && /\p{Ll}/u.test(l.text));
-    if (prose !== undefined) {
-      return NONE(`page one has body-margin prose (${JSON.stringify(prose.text.slice(0, 30))})`);
-    }
-    if (hasDialogueStructure(content, bodyColumn)) {
-      return NONE('page one contains dialogue structure');
-    }
-    const signals = shapeSignals(content, bodyColumn);
-    if (signals < MIN_SIGNALS) return NONE(`page one has only ${signals} shape signal(s)`);
-    // And the rest of the document must actually look like a screenplay,
-    // otherwise this is a one-page fragment, not a title page plus a script.
-    if (!hasDialogueStructure(rest, bodyColumn)) {
-      return NONE('pages 2+ show no screenplay structure');
-    }
-    return apply(pageOne, 'page', `page one: ${content.length} lines, ${signals} signals`);
-  }
+  /*
+   * --- PRIMARY: the title page is page one --------------------------------
+   *
+   * ── SELECTED ON ITS OWN PREMISE, NOT ON `paginationKnown` ──
+   *
+   * This was `if (options.paginationKnown) { ... }` with the fallback in the
+   * `else`. `paginationKnown` is a PROXY for "the whole-page model applies", and
+   * `pdf-titlepage.pdf` is where the two come apart: pagination IS known, and
+   * page one is NOT a title page — the render paginates at 55 lines and the
+   * title block is 31, so page one carries the title AND fourteen lines of
+   * script.
+   *
+   * Dispatching on the proxy meant the primary ran, refused correctly (page one
+   * has body-margin prose; page one contains dialogue structure — both TRUE),
+   * and the forward fallback that handles exactly this shape was never reached.
+   * The failure read as the detector being broken when it was never asked.
+   *
+   * So the primary is ATTEMPTED, and a premise that does not hold FALLS THROUGH.
+   * `paginationKnown` still gates the attempt — with one page there is no "page
+   * two onward" to compare against — but it no longer decides the outcome.
+   */
+  const primary = options.paginationKnown
+    ? tryPageMechanism(lines, bodyColumn, apply)
+    : null;
+  if (primary !== null) return primary;
 
   // --- FALLBACK: forward-looking first real heading ------------------------
   let firstReal = -1;
