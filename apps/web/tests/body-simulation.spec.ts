@@ -313,3 +313,73 @@ test.describe('body simulation — a canvas drag moves the body as it happens', 
     await expect.poll(async () => (await metrics(page)).chestW).toBe(during);
   });
 });
+
+test.describe('body simulation — the selected region is drawn as its own measurement', () => {
+  /**
+   * Chest, waist, hip and shoulder share ONE torso path. Stroking it says
+   * "the torso" rather than which of the four is meant, and it used to do
+   * that for chest. The band is drawn at the selected region's own
+   * coordinates instead, so this asserts the two things that makes true:
+   * exactly one band exists, and it sits where that region actually is.
+   */
+  test('selecting chest then waist moves a single band to each one\'s own height, and never strokes the shared torso', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-band');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B chest, 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 6, 11); // C-D waist, 90cm
+    await nameMeasurement(page, 'CD', 'Waist Width');
+
+    const bands = page.locator('[data-testid^="bodysim-band-"]');
+
+    // Click the callout's LABEL, the painted part — an SVG <g> of dashed
+    // lines and text is mostly unpainted, and hit-testing only lands where
+    // something is drawn.
+    await page.getByTestId('bodysim-callout-chest').locator('.bodysim__callout-label').click();
+    await expect(bands).toHaveCount(1);
+    const chestBand = page.getByTestId('bodysim-band-chest');
+    await expect(chestBand).toHaveAttribute('data-band', 'across');
+    const chestRule = chestBand.locator('.bodysim__band-rule');
+    const chestY = Number(await chestRule.getAttribute('y1'));
+    const chestSpan = Number(await chestRule.getAttribute('x2')) - Number(await chestRule.getAttribute('x1'));
+
+    // The torso is shared, so it must never carry the selection itself.
+    await expect(page.locator('.bodysim__torso')).not.toHaveClass(/is-selected/);
+
+    await page.getByTestId('bodysim-callout-waist').locator('.bodysim__callout-label').click();
+    await expect(bands).toHaveCount(1); // the chest band is gone, not merely joined
+    await expect(page.getByTestId('bodysim-band-chest')).toHaveCount(0);
+    const waistRule = page.getByTestId('bodysim-band-waist').locator('.bodysim__band-rule');
+    const waistY = Number(await waistRule.getAttribute('y1'));
+    const waistSpan = Number(await waistRule.getAttribute('x2')) - Number(await waistRule.getAttribute('x1'));
+
+    // A waist sits BELOW a chest and, at 90cm against 100cm, is narrower.
+    // Both come from the figure's own coordinates, so this fails if the band
+    // is ever drawn at a fixed position rather than at the region.
+    expect(waistY).toBeGreaterThan(chestY);
+    expect(waistSpan).toBeLessThan(chestSpan);
+    await expect(page.locator('.bodysim__torso')).not.toHaveClass(/is-selected/);
+  });
+
+  test('a length region draws a band ALONG the body, not across it', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-band-along');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Inseam Length', bodyRegion: 'inseam' } });
+    await createSpecification(page, 'Trousers');
+    await measureSegment(page, 2, 10); // 80cm
+    await nameMeasurement(page, 'AB', 'Inseam Length');
+
+    await page.getByTestId('bodysim-callout-inseam').locator('.bodysim__callout-label').click();
+    const band = page.getByTestId('bodysim-band-inseam');
+    await expect(band).toHaveAttribute('data-band', 'along');
+    const rule = band.locator('.bodysim__band-rule');
+    // Vertical: one x, two different y — the opposite of a girth.
+    expect(await rule.getAttribute('x1')).toBe(await rule.getAttribute('x2'));
+    expect(Number(await rule.getAttribute('y2'))).toBeGreaterThan(Number(await rule.getAttribute('y1')));
+  });
+});

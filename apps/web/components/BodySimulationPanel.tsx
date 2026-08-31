@@ -335,6 +335,61 @@ function Capsule({
   );
 }
 
+/**
+ * THE SELECTED REGION, DRAWN AS THE MEASUREMENT IT IS.
+ *
+ * Chest, waist, hip and shoulder all share ONE torso path, so stroking that
+ * path says "the torso" and not which of the four is meant — it was doing
+ * exactly that for chest. A girth is a span across the body at a height, and
+ * a length is a span down it, so that is what this draws: an accent rule
+ * with end ticks, at the selected region's own coordinates, spanning its own
+ * extent. It is the convention a tailoring diagram already uses, it reads
+ * unambiguously for all nine regions, and it never touches a shared shape.
+ */
+function MeasurementBand({ region, f }: { region: BodyRegion; f: Figure }): React.ReactElement | null {
+  const { cx } = f;
+  const legCx = cx + f.hipW / 4;
+
+  /** Girths: a horizontal span at one height, given as half-width. */
+  const across: Partial<Record<BodyRegion, { y: number; half: number; centre: number }>> = {
+    neck: { y: f.neckTop + f.neckH * 0.6, half: f.neckBaseW / 2, centre: cx },
+    shoulder: { y: f.shoulderY, half: f.shoulderW / 2, centre: cx },
+    chest: { y: f.chestY, half: f.chestW / 2, centre: cx },
+    waist: { y: f.waistY, half: f.waistW / 2, centre: cx },
+    hip: { y: f.hipY, half: f.hipW / 2, centre: cx },
+    thigh: { y: f.anchor.thigh.y, half: f.thighW / 2, centre: legCx },
+  };
+  /** Lengths: a vertical span down one line. */
+  const along: Partial<Record<BodyRegion, { x: number; y1: number; y2: number }>> = {
+    sleeve: { x: cx + f.shoulderW / 2 + 6, y1: f.shoulderY, y2: f.wristY },
+    inseam: { x: legCx, y1: f.legTopY, y2: f.ankleY },
+    length: { x: cx + f.hipW / 2 + 5, y1: f.shoulderY, y2: f.hipY },
+  };
+
+  const girth = across[region];
+  if (girth !== undefined) {
+    const x1 = girth.centre - girth.half;
+    const x2 = girth.centre + girth.half;
+    return (
+      <g className="bodysim__band" data-testid={`bodysim-band-${region}`} data-band="across">
+        <line x1={x1} y1={girth.y} x2={x2} y2={girth.y} className="bodysim__band-rule" />
+        <line x1={x1} y1={girth.y - 3.5} x2={x1} y2={girth.y + 3.5} className="bodysim__band-tick" />
+        <line x1={x2} y1={girth.y - 3.5} x2={x2} y2={girth.y + 3.5} className="bodysim__band-tick" />
+      </g>
+    );
+  }
+
+  const span = along[region];
+  if (span === undefined) return null;
+  return (
+    <g className="bodysim__band" data-testid={`bodysim-band-${region}`} data-band="along">
+      <line x1={span.x} y1={span.y1} x2={span.x} y2={span.y2} className="bodysim__band-rule" />
+      <line x1={span.x - 3.5} y1={span.y1} x2={span.x + 3.5} y2={span.y1} className="bodysim__band-tick" />
+      <line x1={span.x - 3.5} y1={span.y2} x2={span.x + 3.5} y2={span.y2} className="bodysim__band-tick" />
+    </g>
+  );
+}
+
 function Silhouette({
   view, scales, ratios, selectedRegion, kind,
 }: {
@@ -441,7 +496,6 @@ function Silhouette({
   const fillStyle = { fill: fillUrl };
   const shineCx = cx - f.chestW / 7;
   const shineCy = f.chestY + (f.hipY - f.shoulderY) * 0.18;
-  const regionHighlighted = (region: BodyRegion): boolean => selectedRegion === region;
 
   return (
     <svg
@@ -491,16 +545,12 @@ function Silhouette({
         {arm(1)}
         {leg(-1)}
         {leg(1)}
-        {/* Chest, waist, hip and shoulder all share this ONE torso path —
-            outlining the whole shape for any of the four would say "one of
-            these is selected" rather than which one. The callout's own
-            accent-coloured leader line (in RegionAnnotations) is the
-            precise indicator for those; the shared outline here only
-            responds to chest, the region the torso most directly IS. */}
-        <path
-          d={torsoD} style={fillStyle}
-          className={`bodysim__torso${regionHighlighted('chest') ? ' is-selected' : ''}`}
-        />
+        {/* Chest, waist, hip and shoulder all share this ONE torso path, so
+            it is never stroked for a selection — outlining the whole shape
+            says "the torso", not which of the four is meant. It used to do
+            that for chest. `MeasurementBand` below draws the selected region
+            at its own coordinates instead. */}
+        <path d={torsoD} style={fillStyle} className="bodysim__torso" />
         {/* A soft directional shade down one flank — a restrained cue for
             cylindrical volume, not a lighting simulation. */}
         <path d={torsoD} fill={`url(#${gradientId}-side-shade)`} className="bodysim__torso-shade" />
@@ -508,7 +558,9 @@ function Silhouette({
           cx={shineCx} cy={shineCy} rx={f.chestW * 0.22} ry={(f.hipY - f.shoulderY) * 0.16}
           className="bodysim__torso-shine" fill={`url(#${gradientId}-shine)`}
         />
-        <path d={neckD} style={fillStyle} className={`bodysim__neck${regionHighlighted('neck') ? ' is-selected' : ''}`} />
+        {/* The neck path is NOT shared — nothing else maps to it — so
+            stroking it for a neck selection names exactly one region. */}
+        <path d={neckD} style={fillStyle} className={`bodysim__neck${selectedRegion === 'neck' ? ' is-selected' : ''}`} />
         <ellipse
           cx={cx} cy={f.headCy} rx={f.headRX} ry={f.headRY} style={fillStyle} className="bodysim__head"
         />
@@ -517,6 +569,7 @@ function Silhouette({
           className="bodysim__head-shine" fill={`url(#${gradientId}-shine)`}
         />
       </g>
+      {selectedRegion !== null ? <MeasurementBand region={selectedRegion} f={f} /> : null}
     </svg>
   );
 }
