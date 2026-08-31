@@ -374,6 +374,52 @@ RENDERED text for fourteen assertive words (`contradict`, `error`, `wrong`,
 can be sharpened by somebody who never read the measurement — so the
 prohibition is enforced where a reader sees it, not where it was written.
 
+### The copy is true for what the data contains — measured
+
+`SERGEI` spans day 1 to day 4, which crosses **three** nights. The first version
+of the copy said *"whether a night passes here"*, singular, and it was wrong
+about half the population it was written for:
+
+| | corpus | real scripts |
+|---|---|---|
+| spanning costumes | 22 | 10 |
+| cross exactly **one** boundary | 12 of 22 | 5 of 10 |
+| cross **more** than one | 10 of 22 | 5 of 10 |
+| of those, **mixed** settled/open | **10 of 10** | **5 of 5** |
+| distribution | `{1: 12, 3: 10}` | `{1: 5, 2: 2, 4: 2, 5: 1}` |
+
+**Every multi-boundary span is mixed.** So branching copy is not speculative
+cover for a case that might occur — the mixed case is the *majority* of
+multi-boundary spans in both sources, and there is no such thing as a
+multi-boundary span that is uniformly one state.
+
+There are three templates: all-settled, all-open, and mixed. The mixed one names
+both numbers — *"crosses 3 nights: the script settles 1 and leaves 2 open"* —
+because a question that gave one number would be asserting a uniformity the data
+does not have.
+
+**And it fixes a second error in the same sentence.** *"whether a night passes
+here"* put the doubt at the boundary. A boundary is open because a day it
+touches contains an unexamined `NIGHT -> NIGHT`; the uncertainty is INSIDE a day,
+not at the crossing. The copy now says which nights are unsettled rather than
+where.
+
+### The prohibition is a template set, not a word list
+
+`continuity-asks-only.spec.ts` originally scanned the rendered text for fourteen
+assertive words. That is the shape this repo guards against in SQL — a hand list
+covers the values somebody thought of, and one added later walks past it.
+"Prose that reads as an accusation" is not expressible as a word list.
+
+The copy comes from a **fixed set of templates** (`ASK`, `ANSWERS`), so the test
+asserts the template set instead: every rendered question must EQUAL a string
+built by `ASK` from that question's own numbers, read off its data attributes.
+**A sentence that is not a template cannot reach the page.** That is total.
+
+The word list stays only for the parts of the panel that are literal JSX — the
+heading, the count and the empty state — and the test says so rather than
+implying the coverage is complete.
+
 ### What is deliberately still not proposed
 
 Reading look notes, garment lists or condition states as evidence of a described

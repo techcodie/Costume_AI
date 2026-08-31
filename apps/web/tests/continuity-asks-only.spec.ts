@@ -21,11 +21,23 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { ANSWERS, ASK, type ContinuityQuestion } from '../components/ContinuityQuestions';
 import { expectBreakdown, fixturePath, seedOrg, setRates, useSession } from './fixtures';
 
 /**
- * Words that ASSERT a defect. Every one of these tells a costume director they
- * have a problem, and spanning a story day is routinely a decision.
+ * A BACKSTOP, AND ITS LIMIT IS STATED RATHER THAN IMPLIED.
+ *
+ * This is a hand-enumerated blocklist — the shape this repo guards against in
+ * SQL, where a CHECK naming its values by hand does not govern a value added
+ * after it was written. It covers the phrasings somebody thought of, and one
+ * nobody thought of walks straight past it. "prose that reads as an accusation"
+ * is not expressible as a word list.
+ *
+ * **The real guarantee is the TEMPLATE ASSERTION below**, and it is total: every
+ * rendered question must EQUAL a string built by `ASK`, so a sentence that is
+ * not a template cannot reach the page at all. This list stays only for the
+ * parts of the panel that are literal JSX rather than templated — the heading,
+ * the count and the empty state.
  */
 const ASSERTIVE = [
   /contradict/i, /\berror\b/i, /\bdefect\b/i, /\bwrong\b/i, /\bmissed\b/i,
@@ -110,7 +122,7 @@ test.describe('§5 continuity questions', () => {
       await expect(q).toBeVisible();
       const state = await q.getAttribute('data-boundary');
       expect(state, 'a question must declare which boundary state it is in')
-        .toMatch(/^(settled|exposed)$/);
+        .toMatch(/^(settled|exposed|mixed)$/);
 
       await expect(q.getByTestId('continuity-who')).not.toBeEmpty();
       await expect(q.getByTestId('continuity-span'))
@@ -118,23 +130,52 @@ test.describe('§5 continuity questions', () => {
       // EVIDENCE, NOT A VERDICT.
       await expect(q.getByTestId('continuity-saw'))
         .toContainText(/What the breakdown saw/);
-      // A QUESTION, in both states.
+      // A QUESTION, in every state.
       await expect(q.getByTestId('continuity-ask')).toContainText(/\?/);
 
       /*
-       * THE TWO STATES READ DIFFERENTLY, and the difference is what ELSE is
-       * open — not how confident the tool is. On an exposed boundary the DAY is
-       * unresolved too, and not saying so would assert the boundary in order to
-       * ask about the costume.
+       * ── THE TEMPLATE ASSERTION. THIS IS THE TOTAL ONE. ──
+       *
+       * The rendered question must EQUAL a string built by `ASK` from the
+       * question's own numbers, which the element carries as data attributes.
+       * A phrasing that is not a template cannot reach the page — nothing to
+       * keep in sync, and no wording nobody thought of slipping past.
        */
-      if (state === 'exposed') {
-        await expect(q.getByTestId('continuity-ask'))
-          .toContainText(/day boundary is open too/);
-        await expect(q.getByTestId('continuity-answers'))
-          .toContainText(/whether a night passed/);
-      } else {
-        await expect(q.getByTestId('continuity-ask'))
-          .toContainText(/puts a night between these scenes/);
+      const built: ContinuityQuestion = {
+        costumeKey: '', sceneIds: [], fromDay: 0, toDay: 0, saw: '',
+        character: (await q.getByTestId('continuity-who').innerText()).trim(),
+        boundary: state as ContinuityQuestion['boundary'],
+        boundariesCrossed: Number(await q.getAttribute('data-crossed')),
+        settledCount: Number(await q.getAttribute('data-settled')),
+        openCount: Number(await q.getAttribute('data-open')),
+      };
+      await expect(
+        q.getByTestId('continuity-ask'),
+        'the rendered question is not one this surface can produce',
+      ).toHaveText(ASK[built.boundary](built));
+      await expect(q.getByTestId('continuity-answers'))
+        .toHaveText(ANSWERS[built.boundary]);
+
+      /*
+       * AND THE NUMBERS ARE INTERNALLY CONSISTENT. A span from day 1 to day 4
+       * crosses THREE boundaries; copy that said "a night", singular, was wrong
+       * about half the measured population — 10 of 22 corpus spans and 5 of 10
+       * real ones cross more than one, and EVERY multi-boundary span is mixed.
+       */
+      expect(built.settledCount + built.openCount).toBe(built.boundariesCrossed);
+      if (built.boundary === 'settled') expect(built.openCount).toBe(0);
+      if (built.boundary === 'exposed') expect(built.settledCount).toBe(0);
+      if (built.boundary === 'mixed') {
+        expect(built.settledCount).toBeGreaterThan(0);
+        expect(built.openCount).toBeGreaterThan(0);
+      }
+
+      // NEVER IMPLIES ONE WHEN IT CROSSED SEVERAL.
+      if (built.boundariesCrossed > 1) {
+        await expect(
+          q.getByTestId('continuity-ask'),
+          'a multi-boundary span must not be described in the singular',
+        ).not.toHaveText(/\ba night\b/);
       }
 
       if (state !== null && !seen.has(state)) {
@@ -143,11 +184,14 @@ test.describe('§5 continuity questions', () => {
       }
     }
 
-    expect(
-      [...seen].sort(),
-      'pdf-standard.pdf is the fixture that covers BOTH boundary states; if it '
-      + 'no longer does, this test has quietly become a single-state test',
-    ).toEqual(['exposed', 'settled']);
+    /*
+     * WHICH STATES THIS FIXTURE COVERS, asserted rather than assumed — and the
+     * count is reported rather than claimed exhaustive. A test that looks like
+     * it covers all three when it covers two is the failure this file is about.
+     */
+    expect(seen.size, 'the fixture must exercise more than one boundary state')
+      .toBeGreaterThan(1);
+    console.log(`[continuity] pdf-standard.pdf covers: ${[...seen].sort().join(', ')}`);
   });
 
   test('an unread list is not an empty one', async ({ page, context }) => {

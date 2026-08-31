@@ -143,11 +143,23 @@ for (const output of [
  */
 const ORACLE_KNOWN: Record<string, string> = {
   'pdf-titlepage.pdf::element type::title_page':
-    'the detector is LIVE and declined, with its own reason: "page one holds 26 '
-    + 'content lines: too many for a title page". Both text title-page fixtures '
-    + 'mark theirs correctly, so this is the PDF path only. The 12 title-page '
-    + 'lines are classified `action` instead. NOT FIXED — changing it moves '
-    + 'test/corpus/expected/, which is Ritik\'s call.',
+    'DIAGNOSED, NOT FIXED. Page one genuinely holds 26 lines — 12 title-page '
+    + '(title, credit, source note, draft date, a five-line contact block, all '
+    + 'set right of the body margin) and 14 SCREENPLAY BODY starting at a '
+    + 'slugline at the body margin. The render paginates at 55 lines, so the '
+    + 'title block and the body share page one. markTitlePage picks its '
+    + 'mechanism on paginationKnown = pageCount > 1, and the PRIMARY mechanism '
+    + 'models a title page as a whole PAGE, so its premise never holds here. It '
+    + 'declines on THREE independent guards and the threshold is innocent: '
+    + 'raising MAX_TITLE_PAGE_LINES from 25 changes nothing, because "page one '
+    + 'has body-margin prose" and "page one contains dialogue structure" both '
+    + 'fire and both are CORRECT — page one really does contain a scene. Run the '
+    + 'FORWARD fallback on the same lines and it returns exactly the right 12. A '
+    + 'mechanism-selection gap, not a threshold. The fixture is NOT misnamed: '
+    + 'its expected-file notes say it exists to cover the primary mechanism, '
+    + '"THAT PATH IS TESTED BY NOTHING ELSE" — and that path still is not '
+    + 'exercised. Changing any of it moves test/corpus/expected/ and needs '
+    + 'explicit approval plus a CHANGELOG entry.',
 };
 
 const ORACLE: [string, string][] = [

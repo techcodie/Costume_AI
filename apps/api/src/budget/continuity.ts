@@ -35,8 +35,16 @@ import type { StoryDayCandidates } from '@costume/screenplay-parser/story-day';
 
 import type { Costume } from './costumes.js';
 
-/** How confident the boundary itself is. The copy differs, so the shape does. */
-export type BoundaryState = 'settled' | 'exposed';
+/**
+ * What the span crossed. The copy differs per state, so the shape does.
+ *
+ * `mixed` is not a corner case and was added because the data said so: HALF the
+ * spanning costumes cross more than one boundary — 10 of 22 on the corpus, 5 of
+ * 10 on the real scripts — and **every single multi-boundary span is mixed**,
+ * 10 of 10 and 5 of 5. Copy that said "whether a night passes here", singular,
+ * was wrong about half the population it was written for.
+ */
+export type BoundaryState = 'settled' | 'exposed' | 'mixed';
 
 export interface ContinuityQuestion {
   /** The costume span being asked about. */
@@ -48,11 +56,18 @@ export interface ContinuityQuestion {
   fromDay: number;
   toDay: number;
   /**
-   * `settled` — the day boundary is not in doubt, so the only open question is
-   * the costume. `exposed` — the day itself is unresolved, so BOTH are open and
-   * the copy has to say so or it asks a question resting on a maybe.
+   * `settled` — every night crossed is one the script states, so the only open
+   * question is the costume. `exposed` — every one is unresolved, so the DAYS
+   * are open too and a question that did not say so would be asserting the
+   * boundaries in order to ask about the costume. `mixed` — some of each, which
+   * is what every multi-boundary span in the measured data actually is.
    */
   boundary: BoundaryState;
+  /** How many day boundaries the span crosses. Day 1 to day 4 crosses three. */
+  boundariesCrossed: number;
+  /** Of those, how many the script settles and how many it leaves open. */
+  settledCount: number;
+  openCount: number;
   /** What the derivation saw. Never a verdict — the evidence, in its own words. */
   saw: string;
 }
@@ -101,11 +116,28 @@ export function continuityQuestions(
     if (first.index === last.index) continue;
 
     /*
-     * EXPOSED IF EITHER SIDE IS. A question that rests on a boundary the script
-     * did not settle has to say so — otherwise it asks about a costume on the
-     * strength of a day that may not exist.
+     * ── EACH BOUNDARY, SEPARATELY ──
+     *
+     * Days a..b cross the STARTS of days a+1..b, so a span from day 1 to day 4
+     * crosses three. Counting them one at a time is what lets the question say
+     * three rather than implying one.
+     *
+     * A boundary's night is UNRESOLVED when either adjacent day carries an
+     * unexamined `NIGHT -> NIGHT`. Note where the uncertainty actually lives:
+     * INSIDE a day, not at the boundary — which is the second thing the old
+     * singular copy got wrong when it said "whether a night passes HERE".
      */
-    const exposed = days.some((d) => d.openTransitions > 0);
+    const states: BoundaryState[] = [];
+    for (let d = first.index + 1; d <= last.index; d += 1) {
+      const day = story.days.find((x) => x.index === d);
+      const previous = story.days.find((x) => x.index === d - 1);
+      const open = (day?.openTransitions ?? 0) > 0 || (previous?.openTransitions ?? 0) > 0;
+      states.push(open ? 'exposed' : 'settled');
+    }
+    const openCount = states.filter((s) => s === 'exposed').length;
+    const settledCount = states.length - openCount;
+    const boundary: BoundaryState =
+      openCount === 0 ? 'settled' : settledCount === 0 ? 'exposed' : 'mixed';
 
     questions.push({
       costumeKey: costume.id,
@@ -113,7 +145,10 @@ export function continuityQuestions(
       sceneIds: positions.map((i) => sceneIds[i] ?? '').filter((id) => id !== ''),
       fromDay: first.index,
       toDay: last.index,
-      boundary: exposed ? 'exposed' : 'settled',
+      boundary,
+      boundariesCrossed: states.length,
+      settledCount,
+      openCount,
       /*
        * THE EVIDENCE, NOT A VERDICT. What the derivation actually did — no
        * rule fired — rather than what it concluded, because it concluded

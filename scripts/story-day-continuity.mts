@@ -242,6 +242,16 @@ interface ScriptResult {
   storedNotes: number;
   /** SPANNING costumes that carry a note at all — the real denominator. */
   spansWithANote: number;
+  /**
+   * HOW MANY DAY BOUNDARIES EACH SPANNING COSTUME CROSSES, and whether they are
+   * all the same state.
+   *
+   * §5's copy said "whether a night passes HERE" — singular — and a span from
+   * day 1 to day 4 crosses three. Singular copy on a three-boundary span
+   * implies the tool looked at one night when it looked at three, which is the
+   * same class of overclaim the section was redesigned to remove.
+   */
+  spanBoundaries: { crossed: number; states: string[] }[];
 }
 
 /** The fields `deriveCostumes` reads. Nothing here has model output. */
@@ -275,6 +285,7 @@ async function measure(
         spanningCostumes: 0, totalCostumes: 0,
         spansWithStatedChange: 0, spansWithNoteChange: 0,
         costumesWithANote: 0, storedNotes: 0, spansWithANote: 0,
+        spanBoundaries: [],
       };
     }
   }
@@ -392,12 +403,35 @@ async function measure(
   let stated = 0;
   let noted = 0;
   let spanNotes = 0;
+  const spanBoundaries: { crossed: number; states: string[] }[] = [];
   for (const costume of costumes) {
     const daysCovered = new Set(
       costume.sceneRowIds.map((id) => dayOf(Number(id))).filter((d) => d !== null),
     );
     if (daysCovered.size <= 1) continue;
     spanning += 1;
+
+    /*
+     * THE BOUNDARIES THIS SPAN ACTUALLY CROSSES. Days a..b cross the starts of
+     * a+1..b — so a span from day 1 to day 4 crosses THREE, and the copy has to
+     * be able to say three.
+     *
+     * A boundary's night is UNRESOLVED when either adjacent day carries an
+     * unexamined NIGHT -> NIGHT: the uncertainty is inside a day, not at the
+     * boundary, which is itself something the old copy got wrong by saying
+     * "whether a night passes here".
+     */
+    const ordered = [...daysCovered].filter((d): d is number => d !== null).sort((a, b) => a - b);
+    const firstDay = ordered[0] ?? 0;
+    const lastDay = ordered[ordered.length - 1] ?? 0;
+    const states: string[] = [];
+    for (let d = firstDay + 1; d <= lastDay; d += 1) {
+      const day = story.days.find((x) => x.index === d);
+      const prev = story.days.find((x) => x.index === d - 1);
+      const open = (day?.openTransitions ?? 0) > 0 || (prev?.openTransitions ?? 0) > 0;
+      states.push(open ? 'open' : 'settled');
+    }
+    spanBoundaries.push({ crossed: lastDay - firstDay, states });
 
     /*
      * THE INTERIOR SCAN. Every scene strictly between the span's first and last
@@ -448,6 +482,7 @@ async function measure(
     costumesWithANote: costumes.filter((c) => notes?.has(c.id) === true).length,
     storedNotes: notes?.size ?? 0,
     spansWithANote: spanNotes,
+    spanBoundaries,
   };
 }
 
@@ -636,6 +671,26 @@ async function main(): Promise<void> {
     `  of the ${spanning} SPANNING costumes, ${spanNotes} carry a note — so the `
     + `note line above is ${formatRate({ numerator: noted, denominator: spanNotes }, 'spans with a note')}\n`,
   );
+
+  /*
+   * ── PART 4 · HOW MANY BOUNDARIES DOES A SPAN CROSS? ──
+   *
+   * The question's copy has to be true for what the data contains. Singular
+   * phrasing on a span that crossed three nights is an overclaim, and branching
+   * copy for a case that never occurs is dead weight — so this decides which.
+   */
+  const spans = results.flatMap((r) => r.spanBoundaries);
+  const oneBoundary = spans.filter((b) => b.crossed === 1).length;
+  const manyBoundaries = spans.filter((b) => b.crossed > 1);
+  const mixedStates = manyBoundaries.filter((b) => new Set(b.states).size > 1).length;
+  const dist = new Map<number, number>();
+  for (const b of spans) dist.set(b.crossed, (dist.get(b.crossed) ?? 0) + 1);
+
+  process.stdout.write(`\n── PART 4 · BOUNDARIES PER SPAN ──\n`);
+  process.stdout.write(`  spans crossing exactly ONE boundary  ${formatRate({ numerator: oneBoundary, denominator: spans.length }, 'spanning costumes')}\n`);
+  process.stdout.write(`  spans crossing MORE than one         ${formatRate({ numerator: manyBoundaries.length, denominator: spans.length }, 'spanning costumes')}\n`);
+  process.stdout.write(`  of those, MIXED settled/open         ${formatRate({ numerator: mixedStates, denominator: manyBoundaries.length }, 'multi-boundary spans')}\n`);
+  process.stdout.write(`  distribution: ${JSON.stringify(Object.fromEntries([...dist].sort((a, b) => a[0] - b[0])))}\n`);
   if (storedNotes > 0 && withNote === 0) {
     process.stdout.write(
       `  ** THE NOTE RESULT ABOVE IS NOT A RESULT. ${storedNotes} notes exist and\n`
