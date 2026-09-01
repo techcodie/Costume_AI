@@ -43,10 +43,9 @@
  * A sixth page with this shape must fail here until somebody decides what it
  * renders. A test that walked the routes it found would pass by never looking.
  */
-import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { SERVER_URL, WEB_TEST_DB, seedOrg, useSession } from './fixtures';
+import { WEB_TEST_DB, assertOwnDatabase, seedOrg, setConnections, useSession } from './fixtures';
 
 /**
  * Every page that reads a list from the API, and the marker it renders when
@@ -86,37 +85,6 @@ const CLAIMS_EMPTY = [
   /no cast yet/i,
 ];
 
-/**
- * Refuse or restore connections to this suite's database.
- *
- * Connects to the ADMIN database rather than the target one — you cannot set
- * `ALLOW_CONNECTIONS false` on a database you are connected to and then get
- * back in.
- *
- * `WEB_TEST_DB` is interpolated with `unsafe` because a database name cannot be
- * a bind parameter in DDL. It is a module constant in `fixtures.ts`, not
- * anything a test supplies, and it is asserted below to be exactly the name
- * this suite owns before any of this runs.
- */
-async function setConnections(allowed: boolean): Promise<void> {
-  const admin = postgres(SERVER_URL, { max: 1, onnotice: () => {} });
-  try {
-    await admin.unsafe(
-      `alter database ${WEB_TEST_DB} with allow_connections ${allowed ? 'true' : 'false'}`,
-    );
-    if (!allowed) {
-      // Existing pooled connections survive the ALTER, so the API would keep
-      // answering from them. Terminated explicitly, which is what makes this a
-      // real outage rather than a flag nobody notices.
-      await admin`
-        select pg_terminate_backend(pid) from pg_stat_activity
-        where datname = ${WEB_TEST_DB} and pid <> pg_backend_pid()`;
-    }
-  } finally {
-    await admin.end({ timeout: 5 });
-  }
-}
-
 test.describe('an unreadable list is not an empty one', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -153,12 +121,9 @@ test.describe('an unreadable list is not an empty one', () => {
       ).toHaveCount(0);
     }
 
-    /*
-     * A GUARD ON THE NAME, because everything below is DDL against whatever
-     * `WEB_TEST_DB` says. If a refactor ever pointed it at the shared
-     * development database, this test would take that offline instead — and it
-     * would do so quietly, since the assertions would still pass.
-     */
+    // The name guard lives with the helper it protects; called here too so the
+    // refusal is visible in THIS test's failure rather than inside a fixture.
+    assertOwnDatabase();
     expect(WEB_TEST_DB, 'this suite must only ever take its OWN database offline')
       .toBe('costume_web_e2e');
 

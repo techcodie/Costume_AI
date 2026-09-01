@@ -400,6 +400,32 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   Returning a terminal negative from a mechanism that was merely inapplicable is
   how the proxy's damage becomes invisible.
 
+  **AND A SECOND CONTEXT IS THE ONLY DETECTOR. CARE IS NOT ONE.**
+
+  A proxy is chosen *because* it coincides with its premise in the environment
+  where it was written — that is what made it look correct. So it is invisible
+  from inside that environment, however carefully anybody reads it. Every
+  sighting here was found by a second context disagreeing, never by review:
+
+  | proxy | the second context that exposed it |
+  |---|---|
+  | `paginationKnown` | a fixture whose title page did NOT fill its own page |
+  | `bodyColumn` as leftmost | a document with wrap fragments left of the margin |
+  | "sits before an assertion" | re-running the sweep with the corrected predicate |
+  | `docker stop costume-postgres` | **CI**, where the container has another name |
+  | recovery in `globalSetup` | a database poisoned on purpose, then run cold |
+
+  The last two are the argument in miniature. Both passed every local check;
+  both were wrong. The container name reached CI green-locally and failed
+  there, and the misplaced recovery was caught only by *creating* the state it
+  claimed to handle.
+
+  **So when a guard's correctness depends on the environment, go and get
+  another one:** CI, a planted input, a different architecture, a fresh org, a
+  fresh database, a killed process. If no second context is available, say so
+  rather than reporting the check as verified — "passes here" is a smaller
+  claim than "passes", and only one of them is what a guard is for.
+
 - **A MEASUREMENT OF A RULE'S OUTPUT MUST ASSERT THE RULE'S OWN IMPOSSIBILITIES.**
 
   Twice now a measurement has compared the wrong pair of scenes, and both times

@@ -47,6 +47,79 @@ export const SERVER_URL = OWNER_BASE;
 export const OWNER_URL = withDb(OWNER_BASE, WEB_TEST_DB);
 export const APP_URL = withDb(APP_BASE, WEB_TEST_DB);
 
+/**
+ * REFUSE OR RESTORE CONNECTIONS TO THIS SUITE'S DATABASE.
+ *
+ * Here rather than in the one spec that disables them, because TWO places need
+ * it and they must not drift: `unreadable-is-not-empty.spec.ts` turns
+ * connections off to prove a failed read is not an empty one, and
+ * `global-setup.ts` turns them back on before every run in case a previous run
+ * died holding them off.
+ *
+ * ── WHY THE RESTORE CANNOT ONLY BE IN A `finally` ──
+ *
+ * A `finally` covers a failed assertion. It does not cover the process being
+ * killed — Ctrl-C, a crashed worker, a laptop closing — between disabling and
+ * restoring. That leaves the database refusing connections with nothing on
+ * disk explaining why, and the next person to run ANY suite gets "database is
+ * not currently accepting connections" from a test they have never read.
+ *
+ * So the recovery is at suite START and idempotent: enabling connections that
+ * are already enabled is a no-op. Nobody should have to know this test exists
+ * in order to recover from it.
+ *
+ * `WEB_TEST_DB` is interpolated with `unsafe` because a database name cannot be
+ * a bind parameter in DDL. It is a module constant, never anything a caller
+ * supplies, and `assertOwnDatabase` refuses any value but this suite's own.
+ */
+export async function setConnections(allowed: boolean): Promise<void> {
+  assertOwnDatabase();
+  const admin = postgres(SERVER_URL, { max: 1, onnotice: () => {} });
+  try {
+    // The database may not exist yet on a first run. `alter database` on a
+    // missing one throws, and at suite start that would be a confusing failure
+    // about a database nobody has created rather than a clean create below.
+    const exists = await admin`select 1 from pg_database where datname = ${WEB_TEST_DB}`;
+    if (exists.length === 0) return;
+
+    await admin.unsafe(
+      `alter database ${WEB_TEST_DB} with allow_connections ${allowed ? 'true' : 'false'}`,
+    );
+    if (!allowed) {
+      // Existing pooled connections survive the ALTER, so the API would keep
+      // answering from them. Terminated explicitly, which is what makes this a
+      // real outage rather than a flag nobody notices.
+      await admin`
+        select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = ${WEB_TEST_DB} and pid <> pg_backend_pid()`;
+    }
+  } finally {
+    await admin.end({ timeout: 5 });
+  }
+}
+
+/**
+ * THE GUARD ON THE NAME, and it is not ceremony.
+ *
+ * `setConnections` runs destructive DDL against whatever `WEB_TEST_DB` says. If
+ * a refactor ever pointed that at the shared development database — or at
+ * `costume` itself — this suite would take it offline instead, and it would do
+ * so QUIETLY, because every assertion in the spec would still pass. The test
+ * would be green and the developer's database would be unusable.
+ */
+export function assertOwnDatabase(): void {
+  if (WEB_TEST_DB !== 'costume_web_e2e') {
+    throw new Error(
+      `REFUSING to alter connections on "${WEB_TEST_DB}".\n\n`
+      + '  This suite disables connections to prove that an unreadable list is not\n'
+      + '  an empty one, and it may only ever do that to its OWN database.\n'
+      + '  WEB_TEST_DB is expected to be "costume_web_e2e".\n\n'
+      + '  If the suite database was renamed deliberately, change the expected\n'
+      + '  name here in the same commit — never widen this check.',
+    );
+  }
+}
+
 export const JWT_SECRET = process.env['JWT_SECRET'] ?? 'web-e2e-secret-at-least-32-characters!!';
 // This suite's own origin, never the dev server's. See ports.ts.
 export const WEB_BASE = process.env['WEB_BASE_URL'] ?? WEB_ORIGIN;
