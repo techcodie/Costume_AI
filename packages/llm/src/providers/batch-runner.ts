@@ -194,18 +194,51 @@ export async function runBatched(
   let inputTokens = 0;
   let outputTokens = 0;
 
-  for (let start = 0; start < scenes.length; start += batchSize) {
-    // FINALLY, not a call at the end of the body. The body has five `continue`
-    // paths — provider error, single-scene, batch parse failure, degeneracy —
-    // and a hook placed after them would be skipped by exactly the batches most
-    // worth stopping on. A run that is failing AND spending is the case
-    // `--max-cost` exists for.
-    try {
-      await runOneBatch(start);
-    } finally {
-      options.onBatchComplete?.();
-    }
-  }
+  /*
+   * ── THE LOOP WAS THE SERIALISER, NOT JUST THE PACING ──
+   *
+   * `await runOneBatch(start)` in sequence meant one call in flight however
+   * generous the rate limit was. The provider adapter now holds a semaphore
+   * derived from the measured TPM (see `concurrencyFor`), so the work is
+   * started as a set and the ADAPTER decides how many actually run at once.
+   * This loop no longer decides anything about rate; it only decides ordering,
+   * and there is no ordering requirement between batches.
+   *
+   * SAFE BECAUSE THE SHARED STATE IS DISJOINT OR ATOMIC. `raw`, `data` and
+   * `providerErrors` are written at indices derived from `start`, which no two
+   * batches share. The counters (`inputTokens`, `contentRepairs`,
+   * `degenerateBatches`, `cleanup`) are read-modify-written in a single
+   * synchronous statement immediately after their own `await`, and a
+   * single-threaded runtime cannot interleave inside one. Checked
+   * deliberately rather than assumed — a `+=` straddling an `await` would be a
+   * real lost update.
+   *
+   * `allSettled`, not `all`: one batch throwing must not abandon the rest,
+   * because every batch that has already spent money still has an answer worth
+   * recording. A rejection is re-raised after the set completes.
+   */
+  const failures: unknown[] = [];
+  await Promise.allSettled(
+    Array.from({ length: Math.ceil(scenes.length / batchSize) }, (_, n) => n * batchSize)
+      .map(async (start) => {
+        // FINALLY, not a call at the end of the body. The body has five
+        // `continue` paths — provider error, single-scene, batch parse failure,
+        // degeneracy — and a hook placed after them would be skipped by exactly
+        // the batches most worth stopping on. A run that is failing AND
+        // spending is the case `--max-cost` exists for.
+        try {
+          await runOneBatch(start);
+        } catch (error) {
+          failures.push(error);
+        } finally {
+          options.onBatchComplete?.();
+        }
+      }),
+  );
+  // Surfaced, never swallowed. An abort or a budget stop is a real signal and
+  // the caller decides what it means.
+  const firstFailure = failures[0];
+  if (firstFailure !== undefined) throw firstFailure;
 
   async function runOneBatch(start: number): Promise<void> {
     const slice = scenes.slice(start, start + batchSize);

@@ -22,7 +22,7 @@
  */
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
-import { backoffFor, pace, sleep } from '../pacing.js';
+import { acquire, backoffFor, recordThrottle, release, sleep } from '../pacing.js';
 import { runBatched, priceFor, type RawCall, type TokenPrice } from './batch-runner.js';
 import { openAiStrictJsonSchema } from '../schema.js';
 import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
@@ -223,7 +223,17 @@ export const openaiProvider: LlmProvider = {
       }
 
       for (let throttled = 0; throttled <= 4; throttled += 1) {
-        await pace('openai');
+        /*
+         * A SLOT, NOT AN INTERVAL. `pace()` enforced 1000ms between calls,
+         * which capped the whole run at 60 requests/min regardless of how long
+         * a call took — and the binding limit is 200k TOKENS/min, roughly 102
+         * scenes. See `concurrencyFor`, which derives the number of in-flight
+         * calls from those measured figures rather than naming one.
+         *
+         * Taken INSIDE the retry loop and released in the `finally` below, so a
+         * call sleeping off a 429 is not holding a slot another scene could use.
+         */
+        await acquire('openai');
         let response: Response;
         try {
           response = await fetch(ENDPOINT, {
@@ -242,12 +252,23 @@ export const openaiProvider: LlmProvider = {
               `network: ${error instanceof Error ? error.message : String(error)}`, [key],
             ),
           };
+        } finally {
+          /*
+           * RELEASED THE MOMENT THE RESPONSE LANDS, not when this function
+           * returns. Parsing, schema checking and the backoff sleep are not
+           * calls to the provider and must not hold a slot — a worker sleeping
+           * off a 429 while occupying one would shrink the ceiling exactly when
+           * throughput matters. `finally` because the network throw above is a
+           * real path and a slot leaked there is permanent.
+           */
+          release('openai');
         }
         // 429 and 5xx are PROVIDER failures and go through the shared backoff.
         // They must never reach the schema-validity column: a throttled call
         // returns no JSON, and counting that as bad JSON is how 49 rate limits
         // once rendered as "schema validity 0.125".
         if (response.status === 429 || response.status >= 500) {
+          if (response.status === 429) recordThrottle('openai');
           await sleep(backoffFor(throttled, response.headers.get('retry-after')));
           continue;
         }
@@ -442,7 +463,7 @@ export async function completeJson(input: {
   else body['temperature'] = 0;
 
   for (let throttled = 0; throttled <= 4; throttled += 1) {
-    await pace('openai');
+    await acquire('openai');
     let response: Response;
     try {
       response = await fetch(ENDPOINT, {
@@ -458,8 +479,12 @@ export async function completeJson(input: {
           `network: ${error instanceof Error ? error.message : String(error)}`, [key],
         ),
       };
+    } finally {
+      // Same rule as extract(): the slot covers the network call only.
+      release('openai');
     }
     if (response.status === 429 || response.status >= 500) {
+      if (response.status === 429) recordThrottle('openai');
       await sleep(backoffFor(throttled, response.headers.get('retry-after')));
       continue;
     }

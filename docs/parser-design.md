@@ -3562,6 +3562,59 @@ the one move this repo does not make.
 
 ---
 
+## 11b. What "fast enough" means, and why nobody should optimise past it
+
+Measured 2026-09-01/02, so that a later reader does not spend effort on a
+number that is already met sixty times over.
+
+### The parse is not the budget
+
+`scripts/parse-timing.mts`, Apple M3, 8 cores, on a machine running a browser
+and a dev stack — an upper bound, not a clean-room figure:
+
+| | p50 | min | max |
+|---|---|---|---|
+| SCRIPT-A · 85 pages, 112 scenes | **143ms** | 122 | 157 |
+| SCRIPT-B · 124 pages, 84 scenes | **168ms** | 154 | 186 |
+
+**The goal was 10 seconds. It is met by roughly 60x.** And one stage owns
+almost all of it: **PDF extraction is 91.8%** of the parse. Every rule this
+document argues about — margins, classification, title pages, boundary
+promotion — is **under 5% combined**. Optimising any of them is optimising
+noise.
+
+End to end through the API (storage fetch, parse, persist, HTTP) the p50 is
+**~0.93s**, so persistence and transport cost about 5.5x the parse. If parse
+time ever becomes a target again, that ratio is the first thing to re-read.
+
+### The LLM leg is the whole budget, and it is bounded by TPM
+
+Read from `x-ratelimit-*` on 2026-09-01: **500 RPM, 200,000 TPM**. At the
+measured 1,949 tokens per scene, tokens allow ~102 scenes/min and requests
+allow 500 — **tokens bind by roughly five to one**, and a limiter counted in
+requests is a proxy for the real constraint (see `pacing.ts`).
+
+One feature is ~218,000 tokens: **1.09 minutes of an entire minute's token
+allowance**. So the floor on Tier 1 is about a minute per feature, and it is a
+property of the account, not of this code. **Nothing in this repository can go
+faster without a higher tier.**
+
+### Why that is the end of it
+
+A minute per feature against a manual scene-by-scene costume breakdown, which
+is a day or more of a person's time. Call it **500x** — the exact multiple does
+not matter, the order of magnitude does.
+
+**Further speed work needs a reason from a user, not from a benchmark.** The
+honest remaining risks are not throughput:
+
+- a minute is fine only if the screen SAYS it is working — see the progress
+  count, which is a count and not a percentage and not an estimate;
+- a partial failure must be legible, because 109 of 112 presented as complete
+  is worse than a slow run.
+
+---
+
 ## 12. Merged scene numbering: `9M` is a designer's invention, not a convention
 
 **OPEN. Needs an AD, not a decision from us.** Built as specified so the screen
