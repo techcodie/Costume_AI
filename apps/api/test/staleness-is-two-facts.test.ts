@@ -30,6 +30,7 @@ import postgres from 'postgres';
 import { initialOrderKeys, migrate, ORG_SETTING, resetSchema } from '@costume/db';
 
 import { APP_URL, OWNER_URL } from './db-url.js';
+import { PARSER_VERSION } from '@costume/screenplay-parser';
 
 const ORG = 'faceface-face-4ace-8ace-faceface1234';
 const EMAIL = 'staleness@test';
@@ -66,7 +67,7 @@ beforeAll(async () => {
     )
     values (
       ${ORG}, ${projectId}::uuid, 'SCRIPT-A.pdf', ${hash('bytes')}, 'k',
-      'pdf', '0.5.0', 'ready'
+      'pdf', ${PARSER_VERSION}, 'ready'
     )
     returning id`;
   scriptId = script?.id ?? '';
@@ -165,7 +166,7 @@ describe('staleness is two facts', () => {
      * analysed from different text.
      */
     await seed({
-      analysisParserVersion: '0.5.0',
+      analysisParserVersion: PARSER_VERSION,
       analysedBodies: ['VESNA studies a completely different map.', SCENES[1]?.body ?? ''],
     });
     const a = await analysisBlock();
@@ -182,7 +183,7 @@ describe('staleness is two facts', () => {
     // what it costs to fix. The number is what makes "re-analyse 3 of 84" a
     // sentence somebody can act on.
     await seed({
-      analysisParserVersion: '0.5.0',
+      analysisParserVersion: PARSER_VERSION,
       analysedBodies: ['different one', 'different two'],
     });
     expect((await analysisBlock()).describingChangedScenes).toBe(2);
@@ -197,7 +198,7 @@ describe('staleness is two facts', () => {
      * re-analyse cost with rows re-analysing cannot fix.
      */
     await seed({
-      analysisParserVersion: '0.5.0',
+      analysisParserVersion: PARSER_VERSION,
       analysedBodies: SCENES.map((s) => s.body),
     });
     await owner`

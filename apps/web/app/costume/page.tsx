@@ -11,7 +11,7 @@ import { DevBanner, DevSignIn } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
 import { CostumeWorkspace } from '../../components/CostumeWorkspace';
 import { DraftNav } from '../../components/DraftNav';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +29,10 @@ async function currentDraft(wanted: string | undefined): Promise<{
     const listed = await apiFetch<{ scripts: DraftRow[] }>(
       session, `/v1/projects/${session.projectId}/scripts`,
     );
-    if (!listed.ok) return { id: null, filename: null, unreachable: false, drafts: [] };
+    // A 500 IS NOT AN EMPTY LIST — see lib/proxy.ts `unreadable`.
+    if (!listed.ok) {
+      return { id: null, filename: null, unreachable: unreadable(listed), drafts: [] };
+    }
     // `?script=` first, newest as the fallback — five pages picked newest
     // independently, so a choice on one silently reverted on the next.
     const newest = listed.body.scripts?.find((d) => d.id === wanted)
@@ -71,7 +74,7 @@ export default async function Costume(
         {session === null ? <DevSignIn /> : null}
 
         {unreachable ? (
-          <section className="panel panel--empty">
+          <section className="panel panel--empty" data-testid="api-unreachable">
             <div className="panel__eyebrow">API UNREACHABLE</div>
             <h2 className="panel__headline">The wardrobe could not be loaded</h2>
             <p>Nothing here is cached or invented. Start the API and reload.</p>

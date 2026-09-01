@@ -14,6 +14,61 @@ Fixture *additions* are not listed — only changes to an existing expectation.
 
 ---
 
+## 2026-09-01
+
+### `text-single-scene.json` — `scenes` from one synthetic scene to `[]`
+
+The parser no longer emits a scene when NO CANDIDATE DETECTOR FIRED AT ALL.
+
+| | |
+|---|---|
+| **Fixture** | `text-single-scene.txt` — prose with no scene headings of any kind |
+| **Field** | `scenes`: one object -> `[]`. `notes` rewritten to match. `sourceFormat`, `expectedStyle`, `pageCount` and `mustWarn` unchanged |
+| **Old value** | one scene: `slug: ""`, `intExt: null`, `location: null`, `subLocation: null`, `timeOfDay: null`, `timeOfDayRaw: null`, `timeOfDayInherited: false`, `omitted: false`, `characters: []` |
+| **New value** | `[]` |
+| **Approved by** | Ritik, in the prompt: *"expected/text-single-scene.json: scenes [] approved."* |
+
+**Why the old expectation was wrong.** Every field in the removed object was
+null or empty. It recorded **nothing about the document** while presenting a
+scene count — and a count is a claim. A costume director reading "1 scene" has
+been given a boundary asserted on zero evidence, which is the rule this parser
+is built on.
+
+The original reasoning is worth keeping because it was not silly: *"a costume
+director who uploads a treatment and gets an empty breakdown assumes the tool is
+broken; one scene plus a visible warning is recoverable."* The risk is real. The
+remedy was wrong — the WARNING is what makes an empty result recoverable, and
+`mustWarn: ["no_header_style_detected"]` already holds it. An empty result with
+an explanation is recoverable; a confident wrong one is not.
+
+**The distinction the parser now draws**, which the old code conflated into one
+branch:
+
+| | |
+|---|---|
+| no candidate detector fired at all | **zero scenes** — nothing in the document looked like a heading to any style |
+| detectors fired, no style survived profiling | **whole-document scene stays** — a best effort over OBSERVED evidence |
+
+The warning already told them apart in prose — *"Candidates found: none"* versus
+*"Candidates found: intext 3"* — but the code did not read it. The discriminator
+is `profiled.candidateCounts` summing to zero.
+
+**Scope, measured before the change.** Exactly one fixture in the corpus reaches
+"nothing fired": this one. The other 56 are untouched, and the corpus was RED on
+this single mismatch and nothing else.
+
+**A trap moved.** The old notes used this fixture to assert that `WALTER` — all
+caps at column 0 inside a paragraph — must not become a character cue. With zero
+scenes there is no roster to check, so that trap is now carried by
+`text-custom-headers.txt`, verified to have no INT/EXT and cues `WYN`, `COLM`.
+
+**PARSER_VERSION 0.5.0 -> 0.6.0.** Scene-level output differs for a whole class
+of input, so stored breakdowns of headingless documents are genuinely stale and
+should be offered a re-parse. The rule separating this from the 2026-08-31
+title-page change, which did NOT bump, is written beside the constant.
+
+---
+
 ## 2026-08-31
 
 ### `pdf-titlepage.json` — NOTES ONLY. Every assertion is byte-identical.

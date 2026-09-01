@@ -67,7 +67,7 @@ function baselineFixtures(): string[] {
  * the same commit, and then this constant must be updated to the new hash. Two
  * deliberate edits, which is the point: neither can be done by accident.
  */
-const EXPECTED_VERSION = '0.5.0';
+const EXPECTED_VERSION = '0.6.0';
 
 interface Shape {
   file: string;
@@ -178,22 +178,21 @@ describe('parser behaviour is pinned to its version', () => {
      * parser-baseline.json and is asserted separately, above.
      */
     /*
-     * UPDATED 2026-08-31 FOR A CORPUS ADDITION, NOT A BEHAVIOUR CHANGE.
+     * UPDATED 2026-09-01 FOR A REAL BEHAVIOUR CHANGE, and PARSER_VERSION MOVED
+     * WITH IT — 0.5.0 -> 0.6.0.
      *
-     * `pdf-titlepage-own-page.pdf` joined the baseline — a title block on its
-     * own physical page, added because `pdf-titlepage.pdf` never exercised the
-     * whole-page title mechanism its notes claimed it did. The hash is over
-     * the baseline's fixtures, so one more fixture moves it.
+     * A document where no candidate detector fires now yields ZERO scenes where
+     * it yielded one synthetic whole-document scene. `text-single-scene.txt` is
+     * the corpus's only such fixture and its expectation moved to `scenes: []`
+     * with an approved CHANGELOG entry.
      *
-     * PARSER_VERSION IS DELIBERATELY NOT BUMPED. The set assertion above says
-     * so in as many words: the corpus grew, the parser did not change. Bumping
-     * it would mark every stored analysis stale and offer a re-parse nobody
-     * needs, which costs money for a fixture addition.
-     *
-     * Verified by re-running the 57 pre-existing fixtures against the previous
-     * baseline: unchanged. Only the new file moved the hash.
+     * CONTRAST the 2026-08-31 update, which changed this hash for a CORPUS
+     * ADDITION and deliberately did NOT bump the version. The two cases and the
+     * rule that separates them are written next to PARSER_VERSION in
+     * src/parse.ts: bump when scene output could differ for SOME input, not
+     * when it differs for what is currently stored.
      */
-    const RECORDED = '5c307d02470307f3221da052b224e569b68723d0c153722b42749bb6eb029e68';
+    const RECORDED = '997b2137453490411847e9bb51f8d9bfe0f2535f5308355ed959645ad6dc953b';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

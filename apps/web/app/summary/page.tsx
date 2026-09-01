@@ -105,10 +105,19 @@ export default async function Summary(
             Production <em>Summary</em>
           </h1>
           <div className="page-head__crumb">
+            {/*
+              THE CRUMB MUST NOT CONTRADICT THE PANEL BELOW IT.
+              `drafts` is empty both when there are none and when the read
+              FAILED, so this said "NO SCRIPT YET" directly above a panel
+              reading "This is a failed request, not a statement about your
+              scripts". `gap === 'failed'` is the state the loader already
+              carries; the crumb just never asked.
+            */}
             {summary?.filename
               ?? (session === null ? 'NOT SIGNED IN'
-                : drafts.length === 0 ? 'NO SCRIPT YET'
-                  : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}
+                : gap === 'failed' ? 'COULD NOT BE READ'
+                  : drafts.length === 0 ? 'NO SCRIPT YET'
+                    : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}
           </div>
         </header>
 

@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { DevBanner } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character, CharacterMeasurements } from '../../lib/api';
 import { MEASUREMENT_FIELDS, SUMMARY_FIELD_KEYS, toDisplay } from '../../lib/units';
 
@@ -46,7 +46,12 @@ async function load(): Promise<{
 
   try {
     const result = await apiFetch<Roster>(session, `/v1/projects/${session.projectId}/characters`);
-    if (!result.ok) return { roster: null, measurements: empty, unreachable: false };
+    // A 500 IS NOT AN EMPTY ROSTER — see lib/proxy.ts `unreadable`. The
+    // "N of M measured" count below inherits this: an unread roster would
+    // report "0 of 0 measured", which is a claim about the production.
+    if (!result.ok) {
+      return { roster: null, measurements: empty, unreachable: unreadable(result) };
+    }
 
     const measured = result.body.characters.filter((c) => c.hasMeasurements);
     const rows = await Promise.all(measured.map((c) =>

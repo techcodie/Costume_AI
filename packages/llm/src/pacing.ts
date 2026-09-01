@@ -51,9 +51,33 @@ const TOKENS_PER_BATCH_CALL = 8_000;
 const DEFAULTS: Record<ProviderName, number> = {
   // No published free tier; paced gently until we have measured one.
   anthropic: 1_000,
-  // Tier-1 keys are documented at 500 RPM, a 120ms floor. 1000ms is well
-  // inside it and leaves room for a retry landing in the same window; the
-  // binding constraint on this provider is the BUDGET, not the rate limit.
+  /*
+   * READ FROM THE HEADERS on 2026-09-01, not from documentation:
+   *
+   *   x-ratelimit-limit-requests   500       (reset 120ms)
+   *   x-ratelimit-limit-tokens     200000    (reset 0s)
+   *
+   * A LIMIT READ ONCE IS A FACT WITH AN EXPIRY. Tiers move with spend and
+   * OpenAI changes them without notice, so this is what the account returned on
+   * that date and is not a standing guarantee. Re-read the headers before
+   * relying on it.
+   *
+   * 1000ms gives 60 RPM against a 500 ceiling — 12% — so REQUESTS ARE NOT THE
+   * BINDING CONSTRAINT AND NEITHER IS THE INTERVAL. At the measured 1,949
+   * tokens per scene, 200k TPM allows ~102 scenes/min while 500 RPM allows 500:
+   * TOKENS BIND, by roughly five to one.
+   *
+   * Which makes this gate a PROXY. It counts requests; the constraint is
+   * tokens. Today the spread is narrow (1,371 to 1,841 input) because the
+   * system prompt is ~1,044 of every call, so requests and tokens move together
+   * and the proxy looks safe. A montage-heavy scene triples the body and the
+   * two come apart — same request rate, far more tokens. Same defect class as
+   * `paginationKnown` and the old `bodyColumn`: correct until the proxy and the
+   * premise diverge, and then wrong without warning.
+   *
+   * Not fixed here. Recorded so the next person does not read 1000ms as a
+   * token-aware limit.
+   */
   openai: 1_000,
   fake: 0,
 };
@@ -94,7 +118,8 @@ export function pacingDerivation(provider: ProviderName): string {
     case 'anthropic':
       return `anthropic: no published free tier; paced gently at ${DEFAULTS.anthropic}ms`;
     case 'openai':
-      return `openai: 500 RPM -> ${(60_000 / 500).toFixed(0)}ms floor; ${DEFAULTS.openai}ms used`;
+      return `openai: 500 RPM / 200k TPM read 2026-09-01; tokens bind, not requests; `
+        + `${DEFAULTS.openai}ms interval used`;
     case 'fake':
       return 'fake: no network, no pacing';
   }
