@@ -12,23 +12,41 @@
  * a non-ok response as "no rows". A refused connection throws; a database that
  * is down answers 500.
  *
- * ── WHY THE DATABASE IS ACTUALLY STOPPED ──
+ * ── WHY THE DATABASE IS ACTUALLY MADE UNREACHABLE ──
  *
  * Mocking a rejected fetch would test the assumption that failure arrives as a
- * rejection, which is precisely the assumption that was wrong. So this stops
- * the real container. The test is skipped by nothing and fails loudly if Docker
- * is unavailable — a test that stands down when its dependency is missing
- * reports success while verifying nothing.
+ * rejection, which is precisely the assumption that was wrong. So the database
+ * really does stop accepting connections and the API really does fail.
+ *
+ * ── AND WHY NOT `docker stop` ──
+ *
+ * The first version ran `docker stop costume-postgres`. That passed locally and
+ * failed in CI with
+ *
+ *     Error response from daemon: No such container: costume-postgres
+ *
+ * because CI runs Postgres as a service container with its own name. The test
+ * was selecting on a PROXY — "is a container with this name stopped" — for the
+ * premise "is the database unreachable". Locally the two coincide; in CI they
+ * come apart, and the test then fails for a reason that has nothing to do with
+ * what it asserts. Same defect as `paginationKnown` and the old `bodyColumn`,
+ * and the first of the three to reach CI.
+ *
+ * `ALLOW_CONNECTIONS false` plus terminating the open backends tests the
+ * premise directly: the API's pooled connections die and new ones are refused
+ * with a real error from the server. It needs no container, no image and no
+ * knowledge of how Postgres is being run — only the connection this suite
+ * already has.
  *
  * ── AND WHY THE FIVE ARE ENUMERATED ──
  *
  * A sixth page with this shape must fail here until somebody decides what it
  * renders. A test that walked the routes it found would pass by never looking.
  */
-import { execFileSync } from 'node:child_process';
+import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { SERVER_URL, WEB_TEST_DB, seedOrg, useSession } from './fixtures';
 
 /**
  * Every page that reads a list from the API, and the marker it renders when
@@ -68,8 +86,35 @@ const CLAIMS_EMPTY = [
   /no cast yet/i,
 ];
 
-function docker(...args: string[]): void {
-  execFileSync('docker', args, { timeout: 30_000, stdio: 'pipe' });
+/**
+ * Refuse or restore connections to this suite's database.
+ *
+ * Connects to the ADMIN database rather than the target one — you cannot set
+ * `ALLOW_CONNECTIONS false` on a database you are connected to and then get
+ * back in.
+ *
+ * `WEB_TEST_DB` is interpolated with `unsafe` because a database name cannot be
+ * a bind parameter in DDL. It is a module constant in `fixtures.ts`, not
+ * anything a test supplies, and it is asserted below to be exactly the name
+ * this suite owns before any of this runs.
+ */
+async function setConnections(allowed: boolean): Promise<void> {
+  const admin = postgres(SERVER_URL, { max: 1, onnotice: () => {} });
+  try {
+    await admin.unsafe(
+      `alter database ${WEB_TEST_DB} with allow_connections ${allowed ? 'true' : 'false'}`,
+    );
+    if (!allowed) {
+      // Existing pooled connections survive the ALTER, so the API would keep
+      // answering from them. Terminated explicitly, which is what makes this a
+      // real outage rather than a flag nobody notices.
+      await admin`
+        select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = ${WEB_TEST_DB} and pid <> pg_backend_pid()`;
+    }
+  } finally {
+    await admin.end({ timeout: 5 });
+  }
 }
 
 test.describe('an unreadable list is not an empty one', () => {
@@ -108,7 +153,16 @@ test.describe('an unreadable list is not an empty one', () => {
       ).toHaveCount(0);
     }
 
-    docker('stop', 'costume-postgres');
+    /*
+     * A GUARD ON THE NAME, because everything below is DDL against whatever
+     * `WEB_TEST_DB` says. If a refactor ever pointed it at the shared
+     * development database, this test would take that offline instead — and it
+     * would do so quietly, since the assertions would still pass.
+     */
+    expect(WEB_TEST_DB, 'this suite must only ever take its OWN database offline')
+      .toBe('costume_web_e2e');
+
+    await setConnections(false);
     try {
       for (const { route, marker } of PAGES) {
         await page.goto(route);
@@ -126,10 +180,10 @@ test.describe('an unreadable list is not an empty one', () => {
         }
       }
     } finally {
-      // ALWAYS restarted, including on a failed assertion. Leaving the database
-      // stopped would fail every suite after this one, in a way that reads as
-      // unrelated.
-      docker('start', 'costume-postgres');
+      // ALWAYS restored, including on a failed assertion. Leaving connections
+      // refused would fail every suite after this one, in a way that reads as
+      // unrelated to this file.
+      await setConnections(true);
       await waitForDatabase(page);
     }
   });
