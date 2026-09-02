@@ -34,9 +34,36 @@
  */
 import { assertDatabaseReachable, ensureDatabase, migrate } from '@costume/db';
 
-import { OWNER_URL, SERVER_URL } from './fixtures.js';
+import { OWNER_URL, SERVER_URL, setConnections } from './fixtures.js';
 
 await assertDatabaseReachable(SERVER_URL);
+
+/*
+ * ── RECOVER FROM A RUN THAT DIED HOLDING CONNECTIONS OFF ──
+ *
+ * `unreadable-is-not-empty.spec.ts` disables connections to this database on
+ * purpose and restores them in a `finally`. A `finally` does not survive the
+ * process being killed, so a Ctrl-C at the wrong moment leaves the database
+ * refusing everyone — and nothing on disk explains why.
+ *
+ * HERE AND NOT IN globalSetup, for the same ordering reason this whole file
+ * exists: Playwright starts `webServer` FIRST. Recovery placed in globalSetup
+ * is too late by one step, and the symptom is not subtle — the API cannot
+ * connect, dies at boot, and Playwright reports
+ *
+ *     Error: Process from config.webServer was not able to start. Exit code: 1
+ *
+ * with the real cause (`CheckMyDatabase`) buried in the server's own output.
+ * That was the first attempt, and it was caught by poisoning the database and
+ * running the suite rather than by reasoning about the ordering — which this
+ * file's own header had already written down.
+ *
+ * Idempotent: enabling connections that are already enabled is a no-op, so
+ * this costs one round trip on every run and removes a failure mode nobody
+ * could diagnose from the message.
+ */
+await setConnections(true);
+
 await ensureDatabase(OWNER_URL);
 const applied = await migrate(OWNER_URL);
 process.stdout.write(

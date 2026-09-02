@@ -8,7 +8,7 @@
  */
 import { DevBanner, DevSignIn } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +26,11 @@ export default async function Projects(): Promise<React.ReactElement> {
   if (session !== null) {
     try {
       const result = await apiFetch<{ projects?: ProjectRow[] }>(session, '/v1/projects');
+      // A 500 IS NOT AN EMPTY LIST. Without this the crumb below reads
+      // "0 in this organisation" — a statement of fact from a failed read.
+      // See lib/proxy.ts `unreadable`.
       projects = result.ok ? result.body.projects ?? [] : [];
+      unreachable = unreadable(result);
     } catch {
       unreachable = true;
     }
@@ -40,14 +44,16 @@ export default async function Projects(): Promise<React.ReactElement> {
         <header className="page-head">
           <h1 className="page-head__title">Produc<em>tions</em></h1>
           <div className="page-head__crumb">
-            {session === null ? 'NOT SIGNED IN' : `${projects.length} in this organisation`}
+            {session === null ? 'NOT SIGNED IN'
+              : unreachable ? 'COULD NOT BE READ'
+                : `${projects.length} in this organisation`}
           </div>
         </header>
 
         {session === null ? <DevSignIn /> : null}
 
         {unreachable ? (
-          <section className="panel panel--empty">
+          <section className="panel panel--empty" data-testid="api-unreachable">
             <div className="panel__eyebrow">API UNREACHABLE</div>
             <h2 className="panel__headline">Productions could not be loaded</h2>
             <p>Nothing here is cached or invented. Start the API and reload.</p>

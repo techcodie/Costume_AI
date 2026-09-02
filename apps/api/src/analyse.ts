@@ -24,7 +24,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import {
+import { throttlesSoFar,
   costOf, currentUsage, estimateTokens, getProvider, isOpenAiModel,
   MEASURED_OUTPUT_TOKENS_PER_SCENE, PROMPT_VERSION, renderScene, systemPrompt,
   type ExtractionOutcome, type ProviderName,
@@ -55,6 +55,14 @@ export interface AnalysisJob {
   costUsd: number | null;
   /** Provider failures — NEVER merged with schema failures. See batch-runner. */
   providerFailures: number;
+  /**
+   * 429s the provider returned during this run, INCLUDING ones a retry
+   * absorbed. `providerFailures` counts only calls that exhausted their
+   * attempts, so a run can be throttled repeatedly and still report clean —
+   * this is the number that says whether the derived concurrency sits under
+   * the token ceiling or merely survives being over it.
+   */
+  throttles: number;
   schemaValid: number;
   startedAt: string;
   finishedAt: string | null;
@@ -289,6 +297,7 @@ export async function analyseScript(
     promptVersion: PROMPT_VERSION,
     costUsd: null,
     providerFailures: 0,
+    throttles: 0,
     schemaValid: 0,
     startedAt: new Date().toISOString(),
     finishedAt: null,
@@ -350,7 +359,29 @@ export async function analyseScript(
   const result = await provider.extract(inputs, {
     promptVersion: PROMPT_VERSION,
     batchSize: 1,
-    onBatchComplete: () => assertScriptUnderCeiling(startUsd, alreadySpent, ceiling),
+    /*
+     * PROGRESS IS REPORTED AS CALLS LAND, not after the run.
+     *
+     * `scenesDone` used to be set only in the write loop below, so
+     * `GET /analyse` reported 0 of 112 for the whole run and then 112 — which
+     * is indistinguishable from a hang for the minute it takes. The hook
+     * already fires once per completed batch for the spend ceiling, and at
+     * batchSize 1 a batch IS a scene.
+     *
+     * COUNTED, NOT ESTIMATED. This is scenes whose call has RETURNED — not a
+     * percentage that can round to 100 while work is outstanding, and not a
+     * time projection. The number can only go up and only when something real
+     * finished.
+     *
+     * It counts ATTEMPTS, including the ones that failed. `providerFailures`
+     * and `schemaValid` on the same job say how many of them produced a usable
+     * answer, and the two must not be conflated: a run that finishes 112 of 112
+     * with 3 provider failures is not a run that analysed 112 scenes.
+     */
+    onBatchComplete: () => {
+      job.scenesDone = Math.min(job.scenesDone + 1, job.scenesTotal);
+      assertScriptUnderCeiling(startUsd, alreadySpent, ceiling);
+    },
   });
   const extended = result as typeof result & { providerErrors?: Map<number, string> };
 
@@ -415,7 +446,10 @@ export async function analyseScript(
         ${providerError !== undefined ? 'failed' : failed ? 'failed' : 'ok'}
       )`;
     written += 1;
-    job.scenesDone = written;
+    // NOT `= written`: progress already counted every call that returned, and
+    // rewinding it to the number of rows written would make the count go
+    // BACKWARDS on a run with failures — the one case a user is watching it.
+    job.scenesDone = Math.max(job.scenesDone, written);
   }
 
   /*
@@ -431,6 +465,7 @@ export async function analyseScript(
   }
 
   job.costUsd = result.costUsd;
+  job.throttles = throttlesSoFar(input.providerName);
   job.status = 'done';
   job.finishedAt = new Date().toISOString();
   return job;

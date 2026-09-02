@@ -488,6 +488,14 @@ html, body {
   color: #7a4f0c; white-space: nowrap;
 }
 .dev-banner span { font-size: var(--size-meta); line-height: 1.6; color: #6b4a17; max-width: 80ch; }
+/* WHICH SERVER IS ANSWERING. Monospace because the SHA is meant to be compared
+   against `git log`, and a proportional font makes that harder than it needs to
+   be. Quieter than the warning above it — this is orientation, not an alarm. */
+.dev-banner__server {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: #8a6a2f; font-variant-numeric: tabular-nums;
+}
+.dev-banner__server code { font-family: inherit; font-weight: 600; }
 
 /* ── scene detail panel ─────────────────────────────────────────────────
  * Where the prototype's video plate was. The script itself is the primary
@@ -1891,6 +1899,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .continuity__ask { color: var(--ink-body); }
 /* The unread state is the ONLY thing here that gets warning treatment: it is a
    fault in the tool, where everything above is a property of the screenplay. */
+/* PROGRESS, while the model runs. Quiet — it is orientation, not an alarm —
+   and monospace so the count does not reflow as it climbs. */
+.analyse-progress {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-muted); font-variant-numeric: tabular-nums;
+  margin-left: var(--space-md);
+}
+/* The one part that IS a warning: scenes asked for and not answered. */
+.analyse-progress__failed { color: var(--warn-ink); }
+
 .continuity__unavailable {
   margin: 0; padding: var(--space-md) var(--space-lg);
   background: var(--warn-bg); color: var(--warn-ink);

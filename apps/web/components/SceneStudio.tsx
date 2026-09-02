@@ -30,6 +30,7 @@ import {
   type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
+import { formatRate } from '@costume/screenplay-parser/rate';
 import { StoryDayHeader } from './StoryDayHeader';
 import { StoryDayCorrectionBar, type StoryDaySceneState } from './StoryDayCorrectionBar';
 import {
@@ -112,6 +113,15 @@ export function SceneStudio({
   const [estimate, setEstimate] = useState<AnalysisEstimate | null>(null);
   const [analyseScope, setAnalyseScope] = useState<'missing' | 'all'>('missing');
   const [analysing, setAnalysing] = useState(false);
+  /*
+   * LIVE PROGRESS, POLLED. A minute of "Analysing…" is indistinguishable from
+   * a hang, which is the difference between a wait a user tolerates and one
+   * they reload through. Polled rather than streamed because the job endpoint
+   * already exists and a second transport is not worth a progress counter.
+   */
+  const [progress, setProgress] = useState<
+    { done: number; total: number; providerFailures: number } | null
+  >(null);
   const [analyseError, setAnalyseError] = useState<string | null>(null);
 
   /* ── breakdown element tagging ────────────────────────────────────────
@@ -636,6 +646,27 @@ export function SceneStudio({
     // per-scene re-analysis has nowhere to go and ignores it deliberately.
     if (script === null) return false;
     setAnalysing(true);
+    setProgress(null);
+    /*
+     * COUNT, NOT PERCENTAGE, NOT ESTIMATE. A percentage rounds to 100 while
+     * work is outstanding; a time estimate this cannot support is worse than
+     * no estimate at all. "N of M scenes" can only be read one way.
+     */
+    const poll = setInterval(() => {
+      // `/analyse` (no suffix) proxies to the ESTIMATE, not the job — polling it
+      // returns a 200 forever and the count never moves. See analyse/job/route.ts.
+      void fetch(`/api/scripts/${script.id}/analyse/job`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body: { job?: { scenesDone: number; scenesTotal: number; providerFailures: number } } | null) => {
+          if (body?.job === undefined) return;
+          setProgress({
+            done: body.job.scenesDone,
+            total: body.job.scenesTotal,
+            providerFailures: body.job.providerFailures,
+          });
+        })
+        .catch(() => { /* a missed poll is not a failure; the next one covers it */ });
+    }, 1_000);
     setAnalyseError(null);
     try {
       const url = `/api/scripts/${script.id}/analyse?scope=${scope}`
@@ -656,6 +687,8 @@ export function SceneStudio({
       setAnalyseError(error instanceof Error ? error.message : String(error));
       return false;
     } finally {
+      clearInterval(poll);
+      setProgress(null);
       setAnalysing(false);
     }
   }, [script, loadScript]);
@@ -1313,6 +1346,7 @@ export function SceneStudio({
             scope={analyseScope}
             onScope={setAnalyseScope}
             busy={analysing}
+            progress={progress}
             error={analyseError}
             approved={approvedCount}
             total={scenes.length}
@@ -1422,7 +1456,7 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
  * scope is the default and the wide one has to be chosen.
  */
 function AnalyzeBar({
-  estimate, scope, onScope, busy, error, approved, total, onRun,
+  estimate, scope, onScope, busy, error, approved, total, onRun, progress,
 }: {
   estimate: AnalysisEstimate | null;
   scope: 'missing' | 'all';
@@ -1432,6 +1466,8 @@ function AnalyzeBar({
   approved: number;
   total: number;
   onRun: () => void;
+  /** Live count while the run is in flight. Null when nothing is running. */
+  progress: { done: number; total: number; providerFailures: number } | null;
 }): React.ReactElement | null {
   if (estimate === null) return null;
   const generated = estimate.totalScenes - estimate.missingScenes;
@@ -1499,6 +1535,30 @@ function AnalyzeBar({
       >
         {busy ? 'Analysing…' : 'Analyze'}
       </button>
+      {/*
+        THE COUNT, WITH ITS DENOMINATOR, through the shared formatter — "42 of
+        112 scenes", never a bare 42 and never a percentage. A percentage
+        reaches 100 while the last calls are still outstanding; a count cannot.
+        No time estimate: one this cannot support is worse than none.
+      */}
+      {progress === null ? null : (
+        <span className="analyse-progress" data-testid="analyse-progress">
+          {formatRate(
+            { numerator: progress.done, denominator: progress.total }, 'scenes',
+          )} asked
+          {progress.providerFailures > 0 ? (
+            /*
+             * FAILURES ARE NAMED WHILE IT RUNS, not discovered afterwards. A
+             * run that finishes 112 of 112 with 3 provider failures did NOT
+             * analyse 112 scenes, and the completed count must never be read
+             * as the useful count.
+             */
+            <span className="analyse-progress__failed" data-testid="analyse-progress-failed">
+              {' · '}{progress.providerFailures} failed so far
+            </span>
+          ) : null}
+        </span>
+      )}
 
       {error !== null ? (
         <p className="sheet-bar__merge-error" data-testid="analyze-error" role="alert">{error}</p>

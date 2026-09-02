@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { DevBanner } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,8 @@ async function loadRoster(): Promise<{ roster: Roster | null; unreachable: boole
   if (session === null) return { roster: null, unreachable: false };
   try {
     const result = await apiFetch<Roster>(session, `/v1/projects/${session.projectId}/characters`);
-    return { roster: result.ok ? result.body : null, unreachable: false };
+    // A 500 IS NOT AN EMPTY ROSTER — see lib/proxy.ts `unreadable`.
+    return { roster: result.ok ? result.body : null, unreachable: unreadable(result) };
   } catch {
     // Reachability is a STATE. An empty grid would be indistinguishable from a
     // project whose script has not been uploaded yet.

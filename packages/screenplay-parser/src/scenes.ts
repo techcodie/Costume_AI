@@ -305,7 +305,35 @@ export function assembleScenes(doc: ExtractedDocument, ctx: AssembleContext): Sc
     if (!head) continue;
 
     const decision = ctx.boundaries.get(lineStart);
-    const ruleId: BoundaryRuleId = decision?.ruleId ?? ctx.declaredRuleId ?? 'declared.fdx';
+    /*
+     * ── PROVENANCE IS NOT DEFAULTED. IT IS ESTABLISHED OR IT THROWS. ──
+     *
+     * This ended `?? 'declared.fdx'`, which labelled a scene as declared by
+     * Final Draft when NOTHING had established that. `boundaryRuleId` exists to
+     * answer "what claimed this boundary" — a provenance field naming a format
+     * it did not observe is the one answer it must never give, and it is the
+     * same shape as a rank fallback that made an ordering assertion
+     * unfalsifiable: a stand-in value that satisfies every consumer.
+     *
+     * Unreachable today — every slugline start carries a decision for pdf and
+     * text, and `declaredRuleId` is set for fdx and fountain, which the corpus
+     * confirms at exactly 34 `declared.fdx` against the 4 + 10 + 20 scenes of
+     * the three fdx fixtures. But "unreachable" is a property of today's
+     * callers, and this is the field a reader trusts to say where a scene came
+     * from.
+     *
+     * THROWN RATHER THAN COUNTED, by the repo's own test: continuing produces a
+     * breakdown that is CONFIDENTLY WRONG about provenance, on a value no
+     * downstream consumer can question. There is no partial answer to preserve.
+     */
+    const ruleId = decision?.ruleId ?? ctx.declaredRuleId;
+    if (ruleId === undefined) {
+      throw new Error(
+        `scene at line ${lineStart} has no boundary provenance: no rule claimed it `
+        + 'and the format declared none. Refusing to label it as declared by a '
+        + 'format that did not declare it — see scenes.ts.',
+      );
+    }
     const slug = collapseWhitespace(decision?.match.slug ?? head.text);
     const parsed = parseHeading(slug);
 

@@ -73,8 +73,31 @@ const LETTER_WIDTH_PT = 8.5 * 72;
  *
  * A behaviour change with no version change is a silent behaviour change. If
  * the parse output can differ for the same bytes, this string moves.
+ *
+ * ── THE RULE, BECAUSE THE QUESTION HAS COME UP TWICE WITH OPPOSITE ANSWERS ──
+ *
+ * BUMP WHEN SCENE-LEVEL OUTPUT COULD DIFFER FOR **SOME** INPUT — not when it
+ * differs for what happens to be stored today. The subject is the FUNCTION, not
+ * the current database.
+ *
+ *   NO BUMP · 2026-08-31, the title-page mechanism fix. It reclassified twelve
+ *     lines of `pdf-titlepage.pdf` from `action` to `title_page`. Those lines
+ *     sit before the first slugline, so they enter no scene body: `bodyElements`
+ *     excludes both types alike and NO INPUT could produce a different scene.
+ *     Bumping would have marked 196 analysed scenes stale for a change no
+ *     analysis can observe — real money for nothing.
+ *
+ *   BUMP · 2026-09-01, this one. A document where no candidate detector fires
+ *     now yields ZERO scenes where it yielded one. That is a scene-level
+ *     difference for a whole class of input — headingless documents — even
+ *     though no script currently stored is one. A user who uploaded a treatment
+ *     before today has a stored one-scene breakdown that this parser would not
+ *     produce, and they should be offered a re-parse.
+ *
+ * The tell: ask whether any bytes exist that would parse to a different SCENE
+ * list. If yes, bump, whether or not those bytes are in the database.
  */
-export const PARSER_VERSION = '0.5.0';
+export const PARSER_VERSION = '0.6.0';
 
 /** Fraction of caseless lines above which the case heuristics are unreliable. */
 const CASELESS_WARN_RATIO = 0.2;
@@ -389,7 +412,37 @@ export async function parseScreenplay(
       warn,
     });
   } else if (profiled.style === 'none') {
-    scenes = wholeDocumentScene(doc);
+    /*
+     * ── NOTHING FIRED IS NOT ONE SCENE. IT IS NO SCENES. ──
+     *
+     * `style === 'none'` conflates two states that are different in kind, and
+     * the warning already distinguishes them in prose — "Candidates found:
+     * none" versus "Candidates found: intext 3".
+     *
+     *   NO CANDIDATE DETECTOR FIRED AT ALL. Not one line in the document
+     *     looked like a heading to any style. Emitting a scene here asserts a
+     *     boundary on ZERO evidence, which is the one thing this parser does
+     *     not do. A costume director reading "1 scene" has been given a
+     *     number, and a number is a claim.
+     *
+     *   DETECTORS FIRED AND THE STYLE WAS UNRECOGNISED. Something in the
+     *     document looked like a heading; profiling could not decide which
+     *     convention. The whole-document scene is a best effort over OBSERVED
+     *     evidence, and it stays.
+     *
+     * The old comment argued that "a costume director who uploads a treatment
+     * and gets an empty breakdown assumes the tool is broken". That is a real
+     * risk and the answer is the WARNING, which says what was looked for and
+     * not found — not a fabricated scene. An empty result with an explanation
+     * is recoverable; a confident wrong one is not.
+     *
+     * The copy is identical for a one-scene excerpt and a business letter, and
+     * that is correct: the parser has no notion of document kind and must not
+     * gain one. The user knows which they uploaded.
+     */
+    const anyCandidate = Object.values(profiled.candidateCounts)
+      .reduce((total, n) => total + n, 0);
+    scenes = anyCandidate === 0 ? [] : wholeDocumentScene(doc);
   } else {
     const boundaries = promoteSluglines(
       doc.lines,

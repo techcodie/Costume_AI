@@ -67,7 +67,7 @@ function baselineFixtures(): string[] {
  * the same commit, and then this constant must be updated to the new hash. Two
  * deliberate edits, which is the point: neither can be done by accident.
  */
-const EXPECTED_VERSION = '0.5.0';
+const EXPECTED_VERSION = '0.6.0';
 
 interface Shape {
   file: string;
@@ -177,7 +177,22 @@ describe('parser behaviour is pinned to its version', () => {
      * signal rather than to describe the ambiguity better: the set lives in
      * parser-baseline.json and is asserted separately, above.
      */
-    const RECORDED = '5cb368570118b1ffbd8255607f4e980fdd16fcc7cde68d800ba27694caec8d92';
+    /*
+     * UPDATED 2026-09-01 FOR A REAL BEHAVIOUR CHANGE, and PARSER_VERSION MOVED
+     * WITH IT — 0.5.0 -> 0.6.0.
+     *
+     * A document where no candidate detector fires now yields ZERO scenes where
+     * it yielded one synthetic whole-document scene. `text-single-scene.txt` is
+     * the corpus's only such fixture and its expectation moved to `scenes: []`
+     * with an approved CHANGELOG entry.
+     *
+     * CONTRAST the 2026-08-31 update, which changed this hash for a CORPUS
+     * ADDITION and deliberately did NOT bump the version. The two cases and the
+     * rule that separates them are written next to PARSER_VERSION in
+     * src/parse.ts: bump when scene output could differ for SOME input, not
+     * when it differs for what is currently stored.
+     */
+    const RECORDED = '997b2137453490411847e9bb51f8d9bfe0f2535f5308355ed959645ad6dc953b';
     expect(
       hash,
       `PARSER OUTPUT CHANGED.\n\n`

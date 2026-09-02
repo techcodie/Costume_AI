@@ -367,6 +367,65 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   predicate. Waiting on a locator costs nothing when the content is already
   there.
 
+- **A GUARD OR A DISPATCH MUST TEST ITS OWN PREMISE, NOT A PROXY FOR IT.**
+
+  Selecting on a proxy fails exactly where proxy and premise come apart — and
+  the failure looks like **the mechanism being broken rather than never
+  reached**, which is why it survives review. Somebody reads the mechanism,
+  finds it correct, and moves on.
+
+  Third sighting, and they look nothing alike:
+
+  | where | the proxy | the premise |
+  |---|---|---|
+  | the one-shot read sweep | "does this read sit before an assertion" | is it the FIRST TOUCH of async-rendered content |
+  | the same sweep's second pass | position relative to syntax | the property is independent of surrounding syntax |
+  | `markTitlePage` | `paginationKnown = pageCount > 1` | is page one title content ONLY |
+
+  `pdf-titlepage.pdf` is where the third came apart: pagination IS known, and
+  page one is NOT a title page — it carries the title block and fourteen lines
+  of script, because the render paginates at 55 lines and the two share a page.
+  The primary mechanism ran, refused correctly, and the fallback that handles
+  exactly that shape was never reached.
+
+  **The tell is a boolean whose name describes the WORLD rather than the
+  CONDITION** — `paginationKnown`, `hasGeometry`, `isPdf`, `sitsBeforeAnAssert`.
+  A name like that is a fact about the input; the branch needs a fact about
+  whether the code below it applies. Where the premise is expensive to test,
+  test it anyway and cache the answer — cheapness is what makes a proxy
+  tempting and is never what makes it correct.
+
+  **AND FALLING THROUGH IS PART OF THE FIX.** A premise that does not hold must
+  mean "this mechanism does not describe this input", not "there is no answer".
+  Returning a terminal negative from a mechanism that was merely inapplicable is
+  how the proxy's damage becomes invisible.
+
+  **AND A SECOND CONTEXT IS THE ONLY DETECTOR. CARE IS NOT ONE.**
+
+  A proxy is chosen *because* it coincides with its premise in the environment
+  where it was written — that is what made it look correct. So it is invisible
+  from inside that environment, however carefully anybody reads it. Every
+  sighting here was found by a second context disagreeing, never by review:
+
+  | proxy | the second context that exposed it |
+  |---|---|
+  | `paginationKnown` | a fixture whose title page did NOT fill its own page |
+  | `bodyColumn` as leftmost | a document with wrap fragments left of the margin |
+  | "sits before an assertion" | re-running the sweep with the corrected predicate |
+  | `docker stop costume-postgres` | **CI**, where the container has another name |
+  | recovery in `globalSetup` | a database poisoned on purpose, then run cold |
+
+  The last two are the argument in miniature. Both passed every local check;
+  both were wrong. The container name reached CI green-locally and failed
+  there, and the misplaced recovery was caught only by *creating* the state it
+  claimed to handle.
+
+  **So when a guard's correctness depends on the environment, go and get
+  another one:** CI, a planted input, a different architecture, a fresh org, a
+  fresh database, a killed process. If no second context is available, say so
+  rather than reporting the check as verified — "passes here" is a smaller
+  claim than "passes", and only one of them is what a guard is for.
+
 - **A MEASUREMENT OF A RULE'S OUTPUT MUST ASSERT THE RULE'S OWN IMPOSSIBILITIES.**
 
   Twice now a measurement has compared the wrong pair of scenes, and both times
