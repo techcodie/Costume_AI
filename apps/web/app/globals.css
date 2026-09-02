@@ -1420,6 +1420,120 @@ th.spec-table__base-col { background: var(--rule-strong); }
   body { background: #fff; }
 }
 
+/* ── master costume breakdown: one row per scene, for a binder ──────────
+ * Columns chosen from measured fill rates on both real scripts, not from the
+ * industry's standard grid — scripts/breakdown-fields.mts holds the table and
+ * the thresholds, which were registered before the measurement ran. There is
+ * deliberately no Extras column (every recorded value is 0, so it would assert
+ * the production has none) and no Time column (16% of one script's headings
+ * carry one), which is why the time sits inside the location cell. */
+.bd__table { width: 100%; border-collapse: collapse; margin-top: var(--space-lg); }
+.bd__table th, .bd__table td {
+  border: 1px solid var(--rule); padding: var(--space-sm) var(--space-md);
+  text-align: left; font-size: var(--size-meta); vertical-align: top;
+}
+.bd__table thead th {
+  background: var(--inset); font-weight: 700; font-family: var(--font-mono);
+  font-size: var(--size-micro); letter-spacing: .6px; text-transform: uppercase;
+}
+.bd__scene { font-family: var(--font-mono); white-space: nowrap; }
+.bd__location, .bd__day, .bd__cast { max-width: 16ch; }
+.bd__costume-cell { max-width: 34ch; }
+.bd__pages { font-family: var(--font-mono); white-space: nowrap; }
+
+/* A secondary fact on its own line: provenance, an eighths figure, a carried
+ * time. Small, but never invisible — these are the words that stop a derived
+ * value reading as something the script said. */
+.bd__from {
+  display: block; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); letter-spacing: .3px;
+}
+.bd__from--soft { font-style: italic; }
+.bd__time { display: block; font-size: var(--size-micro); color: var(--ink-tertiary); }
+.bd__fraction { color: var(--ink-tertiary); }
+.bd__unset { color: var(--ink-tertiary); font-style: italic; }
+
+/* A QUESTION, not a finding. Spanning a story day is routinely correct, so
+ * this is set as a note rather than a warning — no red, no triangle. */
+.bd__ask {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary);
+  border-left: 2px solid var(--rule-strong); padding-left: var(--space-sm);
+  margin-top: 2px;
+}
+
+.bd__costume { margin-bottom: var(--space-sm); }
+.bd__costume:last-child { margin-bottom: 0; }
+.bd__character {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .5px; text-transform: uppercase; font-weight: 700;
+}
+/* Ours, not the production's — the caveat block says so in words. Set apart
+ * from the character name so the two do not read as one identifier. */
+.bd__ordinal {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin-left: var(--space-sm);
+}
+/* A span's garments are printed once, on the row it begins; the rest point
+ * back. Repeating seventeen garments on eight rows is not a long document. */
+.bd__continues {
+  display: block; font-size: var(--size-micro);
+  color: var(--ink-tertiary); font-style: italic;
+}
+.bd__garments { margin: 2px 0 0; padding-left: var(--space-lg); }
+.bd__garments li { margin-bottom: 1px; }
+.bd__item { font-weight: 600; }
+.bd__brief { margin: var(--space-sm) 0 0; font-size: var(--size-micro); color: var(--ink-tertiary); }
+
+/* ── PROVENANCE MUST SURVIVE A PHOTOCOPIER ─────────────────────────────
+ * Two independent channels, because one is not enough. The WORD in
+ * `.bd__attr-from` is the mechanism — it does not degrade, it needs no legend,
+ * and it is legible on a fax of a scan. Weight and slant are a redundant second
+ * channel that helps on a clean print and is allowed to fail on a bad one.
+ * Colour is NOT used to carry this: it dies in the first monochrome copy. */
+.bd__attr { white-space: nowrap; }
+.bd__attr--script { font-weight: 700; }
+.bd__attr--chosen { font-style: italic; }
+.bd__attr--state { text-decoration: underline; }
+.bd__attr-from {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  font-weight: 400; font-style: normal; text-decoration: none;
+  color: var(--ink-tertiary); margin-left: 2px;
+}
+
+/* The per-character plot: costume changes are the rows, scenes the detail. */
+.bd__back { margin-bottom: var(--space-md); font-size: var(--size-meta); }
+.bd__scene-ref { display: block; margin-bottom: 2px; }
+.bd__day-line { display: block; margin-bottom: 2px; }
+.bd__index { columns: 3; margin: var(--space-lg) 0 0; padding-left: var(--space-lg); }
+
+.bd__caveats {
+  margin-top: var(--space-lg); border: 1px solid var(--rule);
+  padding: var(--space-md); font-size: var(--size-micro);
+}
+.bd__caveats-title {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1px;
+  text-transform: uppercase; margin: 0 0 var(--space-sm);
+}
+.bd__caveats ul { margin: 0; padding-left: var(--space-lg); }
+.bd__caveats li { margin-bottom: 2px; }
+.bd__legend {
+  display: flex; flex-wrap: wrap; gap: var(--space-md);
+  margin-top: var(--space-md); font-size: var(--size-micro);
+}
+
+@media print {
+  /* Landscape: seven columns of scene data do not fit portrait, and shrinking
+   * the type until they do is how a binder document becomes unreadable. */
+  @page { size: landscape; margin: 12mm; }
+  .bd__table { font-size: 8pt; }
+  /* A row split across a page break puts a garment on a different page from
+   * the scene it belongs to, which is the one thing this document must not
+   * do. */
+  .bd__table tr { break-inside: avoid; page-break-inside: avoid; }
+  .bd__table thead { display: table-header-group; }
+  .bd__caveats, .bd__legend { break-inside: avoid; }
+}
+
 /* ── body simulation: a schematic placeholder, not a mannequin asset ──
  * A production-fashion croquis: smooth curved torso, tapered rounded-capsule
  * limbs with real joints, feet, on-figure measurement callouts with leader

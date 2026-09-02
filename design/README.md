@@ -145,6 +145,7 @@ down reaches the remaining 6.
 |---|---|---|
 | `sec-moodboard` | Moodboards | ✗ |
 | `sec-report-page` | Reports | ✗ |
+| — | Breakdown Export | **✓ BUILT** — `apps/web/app/breakdown/print/` (master sheet) and `.../print/character/` (costume plots). **NO DESIGN SECTION**: the prototype has no printable breakdown, so this was laid out from measured fill rates rather than from a mockup — `scripts/breakdown-fields.mts` |
 | — | Settings | ✗ — no section; the prototype's link just fires `notify('Settings opened')` |
 
 ### The "Workspaces" switcher — six more sections, not in the sidebar

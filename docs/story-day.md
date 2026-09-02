@@ -796,13 +796,36 @@ checked:
 | `apps/web/components/MeasurementSpecEditor.tsx:1567` — Export CSV | no | same |
 | `apps/web/app/measurements/specs/[id]/print/page.tsx` | no | same |
 | `apps/web/app/globals.css:1402` — `@media print` | no | same |
+| **`apps/web/app/breakdown/print/page.tsx` — master breakdown** | **YES** | **discharged, see below** |
+| **`apps/web/app/breakdown/print/character/page.tsx` — costume plot** | **YES** | **discharged, see below** |
 
-All four are **measurement-spec** surfaces; none references a scene or a time.
-So the rule to satisfy is not "the number is in the exports" — it is:
+The first four are **measurement-spec** surfaces; none references a scene or a
+time. So the rule to satisfy is not "the number is in the exports" — it is:
 
 > **No surface may render or export a story day without the heading fraction
 > beside it.** The day it becomes possible to violate that, it must be a test,
 > not a sentence in this document.
+
+#### That day arrived, and it is a test now
+
+The master costume breakdown is the first export that carries a story day, so
+the vacuity above is over — the claim now has a subject and can be false.
+
+It is enforced in three places, deliberately not one:
+
+| where | what it holds |
+|---|---|
+| `apps/api/src/breakdown/export-view.ts` | `headingsTimed` is a REQUIRED, non-nullable field of the payload. A renderer cannot omit the fraction by forgetting, because the number is always in the response beside the day count |
+| `apps/api/test/breakdown-export.test.ts` | the payload carries the fraction, its denominator equals the scene count, and every story day in it names a provenance from the closed vocabulary |
+| `apps/web/tests/breakdown-print.spec.ts` | the RENDERED sheet shows `N of M headings carried a time`, and the count of provenance marks equals the count of days — so a day printed bare turns it red |
+
+The last one is counted rather than sampled on purpose. One row rendering a
+provenance says nothing about the other eighty-three, and `toHaveCount(dayCount)`
+is the honest form of "every day carries one".
+
+**Both printed sheets are covered, not just the master.** A per-character plot
+is a smaller document, which is not the same as an exempt one — it shows days
+and it therefore shows the fraction.
 
 ### d) A rate is never printed without its denominator
 
