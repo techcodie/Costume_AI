@@ -1455,6 +1455,26 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__stage { display: grid; }
 .bodysim__annotations { pointer-events: none; }
 .bodysim__callout { pointer-events: auto; }
+/*
+ * A keyboard user tabbing to a callout needs a visible focus ring — that is
+ * a real accessibility requirement, not decoration. But the same element is
+ * also reached by a mouse click, and the browser's UA-default outline does
+ * not distinguish the two: it drew its plain blue focus box over the
+ * callout's own `.is-selected` accent ring on every click, stacking two
+ * differently-coloured rings and clashing with the rest of the palette.
+ *
+ * `:focus-visible` is what separates them — Chromium's own heuristic
+ * already withholds it for a click and grants it for keyboard focus, so
+ * suppressing plain `:focus` and styling only `:focus-visible` removes the
+ * mismatched box on click while keeping a real, themed indicator for
+ * keyboard navigation.
+ */
+.bodysim__callout:focus { outline: none; }
+.bodysim__callout:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
 /* Widening the panel used to leave the figure exactly the same size, with
    the extra width just sitting empty — the stage now grows with the panel,
    and the legend below picks up a third column so the extra room is

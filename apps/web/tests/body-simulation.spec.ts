@@ -936,3 +936,50 @@ test.describe('body simulation — callout anchors never collapse onto each othe
     }
   });
 });
+
+test.describe('body simulation — focus ring matches the palette, and only shows for keyboard', () => {
+  /**
+   * Found by actually clicking a callout and looking at it: the browser's
+   * unstyled default focus outline — a plain blue rectangle — drew on top
+   * of the callout's own `.is-selected` accent ring on every mouse click,
+   * stacking two differently-coloured rings and clashing with the rest of
+   * the warm palette. No `:focus` or `:focus-visible` rule existed at all.
+   *
+   * `:focus-visible` is what a mouse click and a real Tab press are
+   * supposed to be distinguished by, but `.focus()` calls in a test do not
+   * reliably set Chromium's "keyboard modality" flag the way a real key
+   * press does — asserting against `.focus()` alone would not have caught
+   * the original bug and would not prove this fix either. This sends an
+   * actual `Tab` key press, which is a genuine keyboard interaction.
+   */
+  test('a mouse click on a callout shows no outline; a real Tab press shows the accent outline', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-focus-outline');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12);
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 4, 11);
+    await nameMeasurement(page, 'CD', 'Waist Width');
+
+    await page.getByTestId('bodysim-callout-chest').locator('.bodysim__callout-label').click();
+    const clickOutline = await page.getByTestId('bodysim-callout-chest')
+      .evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(clickOutline, 'a mouse click drew a focus outline').toBe('none');
+
+    await page.getByTestId('bodysim-callout-chest').focus();
+    await page.keyboard.press('Tab');
+    const outline = await page.evaluate(() => {
+      const el = document.activeElement;
+      const cs = el === null ? null : getComputedStyle(el);
+      return cs === null ? null : { style: cs.outlineStyle, color: cs.outlineColor };
+    });
+    expect(outline?.style, 'Tab press produced no visible focus outline').toBe('solid');
+    // rgb(185, 60, 38) is --accent (#b93c26) — the app's own palette, not
+    // the browser's unstyled blue default.
+    expect(outline?.color).toBe('rgb(185, 60, 38)');
+  });
+});
