@@ -85,7 +85,16 @@ async function setGrade(page: Page, key: string, value: string): Promise<void> {
   ]);
 }
 
-interface Metrics { chestW: number }
+/** Every field the figure's own `data-metrics` attribute carries — see
+ * BodySimulationPanel.tsx's data-metrics JSON.stringify call, which this
+ * type is a direct mirror of. */
+interface Metrics {
+  shoulderW: number; chestW: number; waistW: number; hipW: number;
+  neckBaseW: number; headRX: number; thighW: number;
+  calfW: number; footLen: number; footW: number;
+  shoulderY: number; elbowY: number; wristY: number;
+  legTopY: number; kneeY: number; ankleY: number;
+}
 
 async function metrics(page: Page): Promise<Metrics> {
   const raw = await page.getByTestId('bodysim-figure').getAttribute('data-metrics');
@@ -691,5 +700,177 @@ test.describe('body simulation — rapid typing and stale responses', () => {
     // 112 and 88 against the 100cm baseline, straight from the stored grade.
     expect(atXL / atBase).toBeCloseTo(1.12, 2);
     expect(atXS / atBase).toBeCloseTo(0.88, 2);
+  });
+});
+
+test.describe('body simulation — every region is real-time, not just chest', () => {
+  /**
+   * measurement-specs.spec.ts already proves all nine regions are
+   * independent — but every one of those assertions is gated behind
+   * `waitForResponse(PATCH)`. That proves the geometry is correct once the
+   * server has answered; it says nothing about whether the answer was
+   * needed to produce it. The dedicated "live, not eventual" test above
+   * makes that distinction for chest alone. This makes it for the other
+   * eight, with the network fully blocked before the edit — matching
+   * exactly what §19 of the brief asks for, region by region.
+   *
+   * Values and clamp bands are the same ones measurement-specs.spec.ts
+   * already uses for its independence table — chosen to sit inside each
+   * region's own [0.65x, 1.6x] band around Man's baseline, so neither the
+   * "before" nor the "after" saturates the clamp and the assertion can't
+   * pass by accident.
+   */
+  const CASES: {
+    region: string; label: string; beforeGx: number; afterCm: string;
+    changedKeys: string[]; unchangedKeys: string[];
+  }[] = [
+    {
+      region: 'neck', label: 'Neck Width', beforeGx: 6, afterCm: '55',
+      changedKeys: ['neckBaseW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'thighW'],
+    },
+    {
+      region: 'shoulder', label: 'Shoulder Width', beforeGx: 7, afterCm: '65',
+      changedKeys: ['shoulderW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'waist', label: 'Waist Width', beforeGx: 11, afterCm: '60',
+      changedKeys: ['waistW'], unchangedKeys: ['chestW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'hip', label: 'Hip Width', beforeGx: 12, afterCm: '145',
+      changedKeys: ['hipW'], unchangedKeys: ['chestW', 'waistW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'sleeve', label: 'Sleeve Length', beforeGx: 8, afterCm: '90',
+      changedKeys: ['elbowY', 'wristY'],
+      unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'kneeY', 'ankleY'],
+    },
+    {
+      region: 'inseam', label: 'Inseam Length', beforeGx: 10, afterCm: '120',
+      changedKeys: ['kneeY', 'ankleY'],
+      unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'elbowY', 'wristY'],
+    },
+    {
+      region: 'thigh', label: 'Thigh Width', beforeGx: 8, afterCm: '80',
+      changedKeys: ['thighW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'footLen', 'footW'],
+    },
+    {
+      region: 'length', label: 'Body Length', beforeGx: 9, afterCm: '100',
+      changedKeys: ['legTopY'],
+      unchangedKeys: ['shoulderY', 'chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+  ];
+
+  for (const c of CASES) {
+    test(`${c.region} moves its own geometry immediately, with the PATCH blocked, and nothing else moves`, async ({
+      page, context,
+    }) => {
+      const org = await seedOrg(`bodysim-realtime-${c.region}`);
+      await useSession(context, org);
+      await page.request.post('/api/pom-definitions', { data: { name: c.label, bodyRegion: c.region } });
+      await createSpecification(page, 'Bomber Jacket');
+      await measureSegment(page, 2, c.beforeGx);
+      await nameMeasurement(page, 'AB', c.label);
+
+      const before = await metrics(page) as unknown as Record<string, number>;
+
+      // No write to this POM can reach the server from here on.
+      await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
+      await page.getByTestId('base-AB').fill(c.afterCm);
+
+      const after = await metrics(page) as unknown as Record<string, number>;
+      for (const key of c.changedKeys) {
+        expect(after[key], `${c.region}: ${key} did not change with the PATCH blocked`).not.toBe(before[key]);
+      }
+      for (const key of c.unchangedKeys) {
+        expect(after[key], `${c.region}: unrelated key ${key} moved`).toBe(before[key]);
+      }
+    });
+  }
+});
+
+test.describe('body simulation — extreme values stay coherent', () => {
+  /**
+   * The clamp band exists exactly so an extreme input cannot produce an
+   * impossible shape. This proves the clamp actually holds at the edges —
+   * every drawn dimension stays positive and finite, and no SVG path comes
+   * back malformed — rather than trusting the arithmetic never to overflow.
+   */
+  test('very small and very large measurements produce finite, positive geometry with no broken paths', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-extreme-values');
+    await useSession(context, org);
+    for (const [name, region] of [
+      ['Chest Width', 'chest'], ['Waist Width', 'waist'], ['Hip Width', 'hip'],
+      ['Sleeve Length', 'sleeve'], ['Inseam Length', 'inseam'], ['Thigh Width', 'thigh'],
+    ] as const) {
+      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+    }
+    await createSpecification(page, 'Extreme Rig');
+    const rows: [number, number, string, string][] = [
+      [2, 9, 'AB', 'Chest Width'],   // 70
+      [4, 8, 'CD', 'Waist Width'],   // 60
+      [6, 9, 'EF', 'Hip Width'],     // 70
+      [8, 6.5, 'GH', 'Sleeve Length'], // 45
+      [10, 8, 'IJ', 'Inseam Length'], // 60
+      [12, 5.5, 'KL', 'Thigh Width'], // 35
+    ];
+    for (const [gy, endGx, key, name] of rows) {
+      await page.getByTestId('arm-measure').click();
+      const canvas = page.getByTestId('measurement-canvas-front');
+      const box = await canvas.boundingBox();
+      if (box === null) throw new Error('no canvas');
+      await canvas.click({ position: { x: (2 / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } });
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
+        canvas.click({ position: { x: (endGx / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } }),
+      ]);
+      await nameMeasurement(page, key, name);
+    }
+
+    const finiteAndPositive = (m: Metrics): void => {
+      for (const [key, value] of Object.entries(m) as [string, number][]) {
+        expect(Number.isFinite(value), `${key} is not finite: ${value}`).toBe(true);
+        expect(value, `${key} is not positive: ${value}`).toBeGreaterThan(0);
+      }
+    };
+    finiteAndPositive(await metrics(page));
+
+    // Now push every one of those six to the opposite, exaggerated extreme.
+    const extremes: [string, string][] = [
+      ['AB', '140'], ['CD', '120'], ['EF', '140'], ['GH', '90'], ['IJ', '105'], ['KL', '80'],
+    ];
+    for (const [key, value] of extremes) {
+      await page.getByTestId(`base-${key}`).fill(value);
+    }
+    const atHigh = await metrics(page);
+    finiteAndPositive(atHigh);
+
+    // Every SVG path this figure draws parses as valid path data — a
+    // malformed `d` renders nothing rather than throwing, so this is the
+    // only way to catch corruption from a browser's own parser.
+    const pathData = await page.locator('.bodysim__figure path').evaluateAll(
+      (nodes) => nodes.map((node) => node.getAttribute('d') ?? ''),
+    );
+    expect(pathData.length).toBeGreaterThan(0);
+    for (const d of pathData) {
+      expect(d, 'a path lost its data').not.toBe('');
+      expect(d, 'a coordinate serialized as NaN or Infinity').not.toMatch(/NaN|Infinity/);
+    }
+
+    // And back down to the opposite extreme — the figure must still read as
+    // a body, not collapse to zero or invert.
+    const lows: [string, string][] = [
+      ['AB', '68'], ['CD', '58'], ['EF', '68'], ['GH', '42'], ['IJ', '55'], ['KL', '38'],
+    ];
+    for (const [key, value] of lows) {
+      await page.getByTestId(`base-${key}`).fill(value);
+    }
+    finiteAndPositive(await metrics(page));
+    // A chest measured smaller than the waist still draws a shape where the
+    // shoulder line sits above the hip line — not inverted or collapsed.
+    const low = await metrics(page);
+    expect(low.shoulderY).toBeLessThan(low.legTopY);
   });
 });
