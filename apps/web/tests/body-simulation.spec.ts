@@ -874,3 +874,65 @@ test.describe('body simulation — extreme values stay coherent', () => {
     expect(low.shoulderY).toBeLessThan(low.legTopY);
   });
 });
+
+test.describe('body simulation — callout anchors never collapse onto each other', () => {
+  /**
+   * `length`'s anchor used to sit at the torso's exact vertical midpoint.
+   * An elbow at rest naturally falls near mid-torso height too, so for
+   * ordinary proportions — not a coincidence of any one measurement set,
+   * a structural fact about where an arm hangs — `length`'s dot landed
+   * beside `sleeve`'s, close enough that a viewer could not tell which
+   * body point belonged to which measurement without tracing the (nearly
+   * parallel) leader lines back to their cards.
+   *
+   * This measures every driven anchor's real on-screen coordinate and
+   * requires every pair to sit at least 15 view-units apart — close enough
+   * together and two dots read as one. 15 was chosen empirically: the two
+   * offending anchors sat 9 units apart before the fix and 24+ after it,
+   * so it separates the real defect from ordinary proximity between
+   * adjacent regions (e.g. waist and hip, which sit ~20+ units apart and
+   * must remain allowed to be that close).
+   */
+  test('all nine anchors stay visually distinguishable at ordinary proportions', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-anchor-separation');
+    await useSession(context, org);
+    for (const [name, region] of [
+      ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
+      ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
+      ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+    ] as const) {
+      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+    }
+    await createSpecification(page, 'Anchor Rig');
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    const plan: [number, number, string][] = [
+      [2, 12, 'Chest Width'], [4, 11, 'Waist Width'], [6, 12, 'Hip Width'],
+      [8, 7, 'Shoulder Width'], [10, 6, 'Neck Width'], [12, 8, 'Sleeve Length'],
+      [14, 8, 'Thigh Width'], [16, 10, 'Inseam Length'], [18, 9, 'Body Length'],
+    ];
+    for (const [i, [gy, endGx, name]] of plan.entries()) {
+      await measureSegment(page, gy, endGx);
+      await nameMeasurement(page, keys[i] ?? '', name);
+    }
+    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+
+    const dots = await page.locator('[data-testid^="bodysim-callout-"] .bodysim__leader-dot').evaluateAll(
+      (nodes) => nodes.map((n) => ({
+        region: n.closest('[data-region]')?.getAttribute('data-region') ?? '?',
+        cx: Number(n.getAttribute('cx')), cy: Number(n.getAttribute('cy')),
+      })),
+    );
+    expect(dots).toHaveLength(9);
+
+    for (let i = 0; i < dots.length; i += 1) {
+      for (let j = i + 1; j < dots.length; j += 1) {
+        const a = dots[i]!; const b = dots[j]!;
+        const dist = Math.hypot(a.cx - b.cx, a.cy - b.cy);
+        expect(dist, `${a.region} and ${b.region} anchors are only ${dist.toFixed(1)} units apart`)
+          .toBeGreaterThan(15);
+      }
+    }
+  });
+});

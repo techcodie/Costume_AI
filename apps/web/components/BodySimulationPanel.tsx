@@ -340,7 +340,14 @@ function buildFigure(
     sleeve: { x: armElbowX + elbowW / 2, y: elbowY },
     thigh: { x: legCx + thighW / 2, y: legTopY + legH * 0.2 },
     inseam: { x: legCx, y: ankleY },
-    length: { x: cx + hipW / 2, y: (shoulderY + hipY) / 2 },
+    // NOT the torso's vertical midpoint. An elbow at rest sits close to
+    // mid-torso height, so a midpoint anchor lands right beside SLEEVE's own
+    // anchor for ordinary proportions — not a coincidence of any one
+    // measurement set, but a structural collision between two different
+    // regions' markers. Anchored instead near the BOTTOM of the same
+    // shoulderY-to-hipY span MeasurementBand already draws for `length`
+    // (the along-indicator), where a garment length/hem naturally reads.
+    length: { x: cx + hipW / 2, y: hipY - 6 },
   };
 
   return {
