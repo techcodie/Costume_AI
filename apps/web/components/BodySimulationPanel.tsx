@@ -821,12 +821,14 @@ function RegionAnnotations({
     const mirroredAnchorX = side === 'left' ? f.cx - (anchorPoint.x - f.cx) : anchorPoint.x;
     const isSelected = selectedRegion === region;
     const textAnchor = side === 'left' ? 'start' : 'end';
-    // A region is dimmed only when a section IS active and this region
-    // belongs to neither its group nor is section-neutral (`length`) — every
-    // measurement stays fully visible and selectable either way, this is a
-    // visual emphasis cue only, never a disable.
-    const isDimmed = section === 'upper' ? !UPPER_REGIONS.has(region)
-      : section === 'bottom' ? !BOTTOM_REGIONS.has(region) : false;
+    // Dimmed only when a section IS active AND this region belongs to the
+    // OPPOSITE group — never merely "not in the current group", which used
+    // to dim `length` under BOTH Upper Body and Bottom despite the stated
+    // intent below: `length` sits in neither set and stays neutral either
+    // way. Every measurement stays fully visible and selectable regardless;
+    // this is a visual emphasis cue only, never a disable.
+    const isDimmed = section === 'upper' ? BOTTOM_REGIONS.has(region)
+      : section === 'bottom' ? UPPER_REGIONS.has(region) : false;
     const displayValue = value !== undefined ? `${toDisplay(value, unit, 'length')}${unit}` : '';
     const cardX = side === 'right' ? labelX - 60 : labelX - 4;
     const interactive = onSelectRegion !== undefined;
@@ -975,9 +977,13 @@ export function BodySimulationPanel({
   const totalRegions = REGIONS_TOP_TO_BOTTOM.length;
   const hasClamped = clamped.size > 0;
   const activeSection = section ?? null;
+  // Same rule as RegionAnnotations's own isDimmed — dimmed only when the
+  // region is in the OPPOSITE group, so `length` (in neither) stays neutral
+  // under both Upper Body and Bottom, matching the comment on UPPER_REGIONS
+  // / BOTTOM_REGIONS above rather than contradicting it.
   const isRegionDimmed = (region: BodyRegion): boolean => (
-    activeSection === 'upper' ? !UPPER_REGIONS.has(region)
-      : activeSection === 'bottom' ? !BOTTOM_REGIONS.has(region) : false
+    activeSection === 'upper' ? BOTTOM_REGIONS.has(region)
+      : activeSection === 'bottom' ? UPPER_REGIONS.has(region) : false
   );
 
   const measuredCount = drivenCount;

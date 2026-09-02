@@ -983,3 +983,59 @@ test.describe('body simulation — focus ring matches the palette, and only show
     expect(outline?.color).toBe('rgb(185, 60, 38)');
   });
 });
+
+test.describe('body simulation — length stays neutral under Upper Body and Bottom', () => {
+  /**
+   * `length` sits in neither UPPER_REGIONS nor BOTTOM_REGIONS — the
+   * component's own comment says why: "a garment's 'length' measurement is
+   * genuinely ambiguous between a jacket's body length and a trouser's
+   * length." The dimming rule used to read "dim unless in the CURRENT
+   * group", which for a region in NEITHER group evaluates true under BOTH
+   * sections — so length was dimmed under Upper Body AND under Bottom,
+   * directly contradicting the stated intent. No existing test named
+   * `length` in this context; the Upper/Bottom test only ever checked
+   * `chest` and `hip`, so this had no coverage.
+   *
+   * Found by actually looking at the Bottom-context screenshot: `Length
+   * 70cm` in the legend read visibly washed out, same as `Neck`/`Chest`/
+   * `Waist`/`Sleeve` (the group genuinely meant to dim there) — length has
+   * no business looking like a de-emphasized upper-body measurement.
+   */
+  test('length never dims, under either Upper Body or Bottom, while the section-specific groups still do', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-length-neutral');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Hip Width', bodyRegion: 'hip' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Body Length', bodyRegion: 'length' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 4, 12); await nameMeasurement(page, 'CD', 'Hip Width');
+    await measureSegment(page, 6, 9); await nameMeasurement(page, 'EF', 'Body Length');
+
+    const lengthLegend = page.locator('.bodysim__legend li[data-region="length"]');
+    const chestLegend = page.locator('.bodysim__legend li[data-region="chest"]');
+    const hipLegend = page.locator('.bodysim__legend li[data-region="hip"]');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-upper').click(),
+    ]);
+    await expect(lengthLegend, 'length dimmed under Upper Body').not.toHaveClass(/is-dimmed/);
+    await expect(chestLegend, 'chest (Upper) should stay full strength').not.toHaveClass(/is-dimmed/);
+    await expect(hipLegend, 'hip (Bottom) should dim under Upper Body').toHaveClass(/is-dimmed/);
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-bottom').click(),
+    ]);
+    await expect(lengthLegend, 'length dimmed under Bottom').not.toHaveClass(/is-dimmed/);
+    await expect(hipLegend, 'hip (Bottom) should stay full strength').not.toHaveClass(/is-dimmed/);
+    await expect(chestLegend, 'chest (Upper) should dim under Bottom').toHaveClass(/is-dimmed/);
+
+    // Same rule applies to the on-figure callouts, not only the legend.
+    const lengthCallout = page.getByTestId('bodysim-callout-length');
+    await expect(lengthCallout, 'the length CALLOUT dimmed under Bottom').not.toHaveClass(/is-dimmed/);
+  });
+});
