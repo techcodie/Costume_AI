@@ -548,3 +548,148 @@ test.describe('body simulation — the remaining live paths', () => {
     expect(await anchorX() - beforeAnchor).toBeCloseTo(grew / 2, 1);
   });
 });
+
+test.describe('body simulation — rapid typing and stale responses', () => {
+  /**
+   * THE GEOMETRY IS LINEAR IN THE MEASUREMENT, so these assert a RATIO
+   * rather than a pixel count.
+   *
+   * A region's drawn width is `artConstant * ratios[region] * scales[region]`,
+   * and for Man `ratios.chest` is 1 while `scales.chest` is the value over
+   * the 100cm baseline. So 130cm must draw exactly 1.3x what 100cm draws —
+   * a claim about the measurement mapping itself, which survives any retune
+   * of the art constants. Hardcoding "61.1" would not.
+   *
+   * Both values sit inside the [0.65, 1.6] clamp band, or the ratio would be
+   * flattened by the clamp and the assertion would prove nothing.
+   */
+  const chestW = async (page: Page): Promise<number> => {
+    const raw = await page.getByTestId('bodysim-figure').getAttribute('data-metrics');
+    return (JSON.parse(raw ?? '{}') as { chestW: number }).chestW;
+  };
+
+  async function chestSpec(page: Page): Promise<void> {
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B, exactly Man's 100cm chest baseline
+    await nameMeasurement(page, 'AB', 'Chest Width');
+  }
+
+  test('typing 100, 110, 120, 130 with every PATCH blocked ends at 130, not at a stale value', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-rapid-typing');
+    await useSession(context, org);
+    await chestSpec(page);
+    const at100 = await chestW(page);
+
+    // Nothing can reach the server from here on, so nothing on screen can be
+    // explained by a response.
+    await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
+
+    const seen: number[] = [];
+    for (const value of ['110', '120', '130']) {
+      await page.getByTestId('base-AB').fill(value);
+      seen.push(await chestW(page));
+    }
+
+    // Every keystroke moved the body, and always outward — a stale frame
+    // would show as a repeat or a step backwards.
+    expect(seen, 'the body did not follow every value').toEqual([...seen].sort((a, b) => a - b));
+    expect(new Set(seen).size, 'two different values drew the same body').toBe(3);
+
+    // And it came to rest at 130, not at 110 or 120.
+    expect(await chestW(page) / at100).toBeCloseTo(1.3, 2);
+    await expect(page.locator('.bodysim__legend li', { hasText: 'Chest' })).toContainText('130cm');
+  });
+
+  /**
+   * A SLOW RESPONSE MUST NOT DRAG THE BODY BACKWARDS.
+   *
+   * The autosave debounce means a request leaves for one value while the user
+   * carries on typing. When that older response lands it describes a POM the
+   * user has already moved past, and applying it would snap the figure back
+   * to a number nobody is looking at any more — then forward again when the
+   * next save returns. This is the race the brief names explicitly.
+   */
+  test('a slow response for an older value never overwrites what has since been typed', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-stale-response');
+    await useSession(context, org);
+    await chestSpec(page);
+    const at100 = await chestW(page);
+
+    /**
+     * THE DELAY IS 400ms ON PURPOSE, and the whole test turns on it.
+     *
+     * `useAutosave` already discards a response whose save has been
+     * SUPERSEDED by a newer one. Hold the first response for seconds and that
+     * guard covers the case on its own, and this test proves nothing about
+     * the panel. The gap it does not cover is narrower: the user types again,
+     * so a new debounce timer starts, but the older response arrives BEFORE
+     * that timer fires. No newer save has been triggered yet, so the response
+     * is applied — correctly, it is the current server truth — and the newer
+     * typed value exists only locally. Clearing the local value on any
+     * response would snap the body back to 105 for the rest of the debounce.
+     *
+     * 400ms lands inside the 700ms window. That is the case worth testing.
+     */
+    let held = 0;
+    await page.route('**/api/measurement-specs/**/poms/**', async (route) => {
+      held += 1;
+      if (held === 1) await new Promise((resolve) => { setTimeout(resolve, 400); });
+      await route.continue();
+    });
+
+    const firstSent = page.waitForRequest(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.method() === 'PATCH',
+    );
+    const firstLanded = page.waitForResponse(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH',
+    );
+    await page.getByTestId('base-AB').fill('105');
+    await firstSent; // the 105 write has left and is being held
+
+    await page.getByTestId('base-AB').fill('130');
+    const at130 = await chestW(page);
+    expect(at130 / at100, 'the body did not follow the second value').toBeCloseTo(1.3, 2);
+
+    // The 105 response lands here, while the 130 save is still only a pending
+    // timer — so it IS applied to the spec, and only the panel's own
+    // reconciliation keeps the body where the user put it.
+    await firstLanded;
+    expect(await chestW(page), 'a stale response pulled the body back').toBeCloseTo(at130, 5);
+
+    // And once 130 has actually been saved, nothing moves again.
+    await expect(page.getByTestId('base-AB')).toHaveValue('130');
+    await expect(page.locator('.bodysim__legend li', { hasText: 'Chest' })).toContainText('130cm');
+    expect(await chestW(page)).toBeCloseTo(at130, 5);
+  });
+
+  /**
+   * Switching which size the figure shows reads a value the browser already
+   * holds. It must not need the network at all — with everything blocked, the
+   * body still changes.
+   */
+  test('switching the shown size needs no network whatsoever', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-size-offline');
+    await useSession(context, org);
+    await chestSpec(page);
+    await setGrade(page, 'AB', '6'); // XS 88 · S 94 · M 100 · L 106 · XL 112
+
+    await page.route('**/api/**', async () => { /* the whole API is gone */ });
+
+    const atBase = await chestW(page);
+    await page.getByTestId('bodysim-size-XL').click();
+    const atXL = await chestW(page);
+    await page.getByTestId('bodysim-size-XS').click();
+    const atXS = await chestW(page);
+
+    expect(atXL).toBeGreaterThan(atBase);
+    expect(atXS).toBeLessThan(atBase);
+    // 112 and 88 against the 100cm baseline, straight from the stored grade.
+    expect(atXL / atBase).toBeCloseTo(1.12, 2);
+    expect(atXS / atBase).toBeCloseTo(0.88, 2);
+  });
+});
