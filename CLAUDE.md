@@ -414,11 +414,38 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   | "sits before an assertion" | re-running the sweep with the corrected predicate |
   | `docker stop costume-postgres` | **CI**, where the container has another name |
   | recovery in `globalSetup` | a database poisoned on purpose, then run cold |
+  | `scenesWithTime` labelled "carried a time" | the OTHER real script, where printed and resolved are 18 and 6 rather than 83 and 83 |
 
   The last two are the argument in miniature. Both passed every local check;
   both were wrong. The container name reached CI green-locally and failed
   there, and the misplaced recovery was caught only by *creating* the state it
   claimed to handle.
+
+- **FILL RATE DOES NOT ESTABLISH THAT A FIELD CARRIES INFORMATION.**
+
+  A constant field has 100% fill and zero content, and printing one asserts a
+  falsehood. `background_count` was populated on **97-99% of scenes and every
+  one of 194 values was 0** — it passes any fill-rate bar and would have put an
+  `Extras` column of zeros on a printed breakdown, which does not read as
+  "nobody asked" but as "this production has no background artists". A
+  supervisor staffs against that.
+
+  **So report the DISTINCT-VALUE COUNT alongside the fill, and refuse a
+  constant field whatever its fill.** The check is one `Set` and it caught two
+  fields on its first run, the second being `eighthsSource` — identical on
+  every scene of both real scripts, and therefore a fact for the header rather
+  than a column.
+
+  This is the proxy rule above wearing different clothes: *fill* is a proxy for
+  *informative*, chosen because it is cheap and because it coincides with the
+  premise on every field anybody thought to check. It comes apart precisely on
+  a field nothing has ever written a real value into — which is the field most
+  likely to be wrong, and the one a fill-rate table ranks highest.
+
+  **The cardinality is worth reading even when it passes**, because it says what
+  KIND of column a field is. `INT/EXT` takes 2-3 values across a feature and is
+  a narrow column; `setting_type` takes 79 across 109 scenes and is prose
+  wearing a column's clothes. Fill rate cannot tell those apart either.
 
   **So when a guard's correctness depends on the environment, go and get
   another one:** CI, a planted input, a different architecture, a fresh org, a
@@ -544,14 +571,25 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   git fetch origin && git merge origin/main
   ```
 
-  It is also the only thing that surfaces a **shared-counter conflict** while
-  it is still cheap. `scripts/no-skips.mts` holds one expected test count per
-  package and BOTH contributors edit it: one branch took `apps/api` to 414
-  while `main` went to 501, and the arithmetically correct merged value is 507
-  — a number neither side wrote. Git will merge those two edits without a
-  conflict if they land in different lines. The count is a shared surface;
-  after any merge, re-run `pnpm test:no-skips` and take the number from the
-  runner rather than from either branch.
+  **The shared-counter conflict this used to warn about is GONE, and the way
+  it went is worth keeping.** `scripts/no-skips.mts` held one expected test
+  count per package and both contributors edited it: one branch took `apps/api`
+  to 414 while `main` went to 501, and the arithmetically correct merged value
+  was 507 — a number neither side wrote, which git will merge without a
+  conflict when the edits land on different lines.
+
+  It no longer holds counts. The count was a **proxy** for the thing actually
+  worth guarding — a test file that throws at import runs nothing, skips
+  nothing, and reports success — so it now asserts that directly: EVERY TEST
+  FILE ON DISK PRODUCED AT LEAST ONE RESULT. Enumeration cannot conflict,
+  because adding a file adds it to both sets and there is no value for two
+  people to compute differently.
+
+  So there is nothing to reconcile after a merge, and no number to take from
+  the runner. Read the file rather than this paragraph if it matters: the point
+  here is the general one — **a shared number that every contributor must edit
+  is a merge conflict waiting to happen, and is usually a proxy for a fact that
+  can be asserted directly.**
 
   **3 · Attribute before acting. Every red run gets a SHA AND AN AUTHOR before
   anybody touches it.** "The latest failure" is meaningless with two people

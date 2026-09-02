@@ -57,13 +57,15 @@ const auth = () => ({
 
 interface ExportBody {
   scriptId: string;
-  headingsTimed: { withTime: number; scenes: number };
+  headingsTimed: { printed: number; resolved: number; scenes: number };
   storyDayCount: number | null;
   allEighthsMeasured: boolean;
   scenesNotAnalysed: number;
   unresolvableSpanKeys: number;
   scenes: {
     key: string;
+    timeOfDay: string | null;
+    timeOfDayRaw: string | null;
     identifier: string;
     identifierFrom: 'printed' | 'position';
     pageFrom: 'printed' | 'physical';
@@ -152,8 +154,35 @@ describe('GET /v1/scripts/:id/breakdown-export', () => {
     // can leave it out is a renderer that will.
     expect(body.headingsTimed).toBeDefined();
     expect(body.headingsTimed.scenes).toBe(body.scenes.length);
-    expect(body.headingsTimed.withTime).toBeGreaterThanOrEqual(0);
-    expect(body.headingsTimed.withTime).toBeLessThanOrEqual(body.headingsTimed.scenes);
+
+    /*
+     * THE HEADER FIGURE IS TIED TO THE ROWS IT SUMMARISES.
+     *
+     * Recounted from the very scenes in this response rather than compared to
+     * a literal. Two places reporting one fact is how they diverge, and they
+     * DID: the sheet printed `scenesWithTime` (resolved) under a label
+     * promising the printed count. On one real script those are 6 and 18; on
+     * the other both are 83, which is why it survived.
+     *
+     * This cannot drift, because the summary and the detail now have to agree
+     * inside a single payload.
+     */
+    const printed = body.scenes.filter((s) => s.timeOfDayRaw !== null).length;
+    const resolved = body.scenes.filter((s) => s.timeOfDay !== null).length;
+    expect(body.headingsTimed.printed, 'the header disagrees with its own rows').toBe(printed);
+    expect(body.headingsTimed.resolved, 'the header disagrees with its own rows').toBe(resolved);
+
+    /*
+     * AND THEY NEST. A resolved time is always read off a printed one, so
+     * `printed - resolved` is "headings we could not pin to a clock" — a
+     * subtraction that is nonsense the moment these stop nesting.
+     */
+    expect(body.headingsTimed.resolved).toBeLessThanOrEqual(body.headingsTimed.printed);
+    expect(body.headingsTimed.printed).toBeLessThanOrEqual(body.headingsTimed.scenes);
+
+    // NON-VACUITY: a fixture with no printed times would satisfy all of the
+    // above by having nothing to count.
+    expect(printed, 'no heading printed a time — the figures are untested').toBeGreaterThan(0);
 
     // §8(b). Every day says who decided it, from the closed vocabulary.
     for (const scene of withDays) {

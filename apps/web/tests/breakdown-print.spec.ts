@@ -158,7 +158,29 @@ test.describe('the printed master breakdown', () => {
     // point is that it sits beside the day count rather than somewhere else.
     const fraction = page.getByTestId('bd-heading-fraction');
     await expect(fraction).toBeVisible();
-    await expect(fraction).toHaveText(/\d+ of \d+ headings carried a time/);
+    await expect(fraction).toHaveText(/\d+ of \d+ headings printed a time/);
+
+    /*
+     * THE HEADER IS TIED TO THE ROWS IT SUMMARISES.
+     *
+     * The sheet renders a time cell exactly where a heading printed one, so
+     * the count of those cells IS the printed figure. Asserting they agree
+     * is what stops the summary and the detail drifting — and they had:
+     * the header showed the RESOLVED count under a label promising the
+     * printed one, which is 6 against 18 on one real script and 83 against
+     * 83 on the other. The second is why it survived review.
+     *
+     * A count, not a text match: no span of script text identifies anything,
+     * and a count catches the summary moving away from its own rows.
+     */
+    const shown = await fraction.innerText();
+    const printed = Number.parseInt(shown.replace(/^[^\d]*/, ''), 10);
+    expect(Number.isNaN(printed), `could not read a number from "${shown}"`).toBe(false);
+    await expect(
+      page.getByTestId('bd-time'),
+      'the header fraction disagrees with the number of rows that show a time',
+    ).toHaveCount(printed);
+    expect(printed, 'no heading printed a time — the tie is untested').toBeGreaterThan(0);
 
     /*
      * §8(b): NEVER A BARE DAY NUMBER. Counted rather than sampled — one row
@@ -248,7 +270,7 @@ test.describe('the printed master breakdown', () => {
 
     // §8(c) again. A smaller sheet is not an exempt sheet.
     await expect(page.getByTestId('bd-heading-fraction'))
-      .toHaveText(/\d+ of \d+ headings carried a time/);
+      .toHaveText(/\d+ of \d+ headings printed a time/);
 
     // Same non-vacuity, same assertion as the master sheet.
     const chosen = page.locator('[data-testid="bd-attr-chosen"]');

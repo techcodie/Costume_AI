@@ -194,14 +194,34 @@ export interface BreakdownExport {
   parserVersion: string | null;
   generatedAt: string;
   /**
-   * THE NUMBER THAT SAYS WHETHER TO TRUST THE DAY COLUMN.
+   * THE NUMBERS THAT SAY WHETHER TO TRUST THE DAY COLUMN.
    *
-   * `docs/story-day.md` §8(c). Not optional, and not nullable: a renderer that
-   * can leave this out is a renderer that will. "1 story day" teaches a
-   * designer nothing; "1 day, assumed · 18 of 112 headings timed" teaches them
-   * not to trust it, and why.
+   * `docs/story-day.md` §8(c). Not optional and not nullable: a renderer that
+   * can leave these out is a renderer that will. "1 story day" teaches a
+   * designer nothing; "1 day, assumed · 18 of 112 headings printed a time, 6
+   * resolved" teaches them not to trust it, and why.
+   *
+   * ── TWO FIGURES, BECAUSE ONE WAS BEING MISREAD AS THE OTHER ──
+   *
+   * This was a single `withTime`, carrying `scenesWithTime` — the RESOLVED
+   * count — under the label "headings carried a time". Those are different
+   * quantities: on one real script they are 6 and 18, because twelve headings
+   * print a time the rule cannot pin to a clock (`LATER` can cross a
+   * midnight). A supervisor reading `6 of 112` concludes the script is nearly
+   * timeless when it is three times better timed than that.
+   *
+   * It survived because on the OTHER real script both figures are 83 — every
+   * printed time also resolves — and that is the script the dev session
+   * renders. Both are carried now, and named for what they are.
    */
-  headingsTimed: { withTime: number; scenes: number };
+  headingsTimed: {
+    /** Headings that printed a time AT ALL. §8(c)'s "carried a time". */
+    printed: number;
+    /** Of those, how many the rule could resolve to a definite time of day. */
+    resolved: number;
+    /** The denominator. §8(d): a rate is never printed without one. */
+    scenes: number;
+  };
   storyDayCount: number | null;
   scenes: ExportScene[];
   /** Scenes nothing has analysed. Stated, so a gap is not read as an answer. */
@@ -485,7 +505,8 @@ export async function breakdownExport(
     parserVersion: input.parserVersion,
     generatedAt: new Date().toISOString(),
     headingsTimed: {
-      withTime: story.candidates.scenesWithTime,
+      printed: story.candidates.scenesWithPrintedTime,
+      resolved: story.candidates.scenesWithTime,
       scenes: story.candidates.scenesTotal,
     },
     storyDayCount: story.candidates.dayCount,

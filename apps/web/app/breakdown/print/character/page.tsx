@@ -31,7 +31,7 @@ import Link from 'next/link';
 
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
 import {
-  eighthsLabel, garmentParts, storyDayLabel,
+  HeadingFraction, eighthsLabel, garmentParts, storyDayLabel,
   type BreakdownExport, type ExportCostume, type ExportScene,
 } from '../../../../lib/breakdown-export';
 import { PrintButtonClient } from '../../../measurements/specs/[id]/print/PrintButtonClient';
@@ -213,9 +213,7 @@ export default async function CharacterPlotPrint(
             {data.storyDayCount === null
               ? 'none — the script never stated a time'
               : `${data.storyDayCount}`}
-            <span className="bd__fraction" data-testid="bd-heading-fraction">
-              {' · '}{timed.withTime} of {timed.scenes} headings carried a time
-            </span>
+            <HeadingFraction timed={timed} />
           </dd>
           <dt>Generated</dt>
           <dd>{new Date(data.generatedAt).toLocaleString()}</dd>

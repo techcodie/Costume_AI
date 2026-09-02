@@ -38,7 +38,7 @@ import Link from 'next/link';
 
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import {
-  eighthsLabel, garmentParts, storyDayLabel,
+  HeadingFraction, eighthsLabel, garmentParts, storyDayLabel,
   type BreakdownExport, type ExportCostume,
 } from '../../../lib/breakdown-export';
 import { PrintButtonClient } from '../../measurements/specs/[id]/print/PrintButtonClient';
@@ -246,9 +246,7 @@ export default async function MasterBreakdownPrint(
             {data.storyDayCount === null
               ? 'none — the script never stated a time'
               : `${data.storyDayCount}`}
-            <span className="bd__fraction" data-testid="bd-heading-fraction">
-              {' · '}{timed.withTime} of {timed.scenes} headings carried a time
-            </span>
+            <HeadingFraction timed={timed} />
           </dd>
 
           <dt>Page count basis</dt>

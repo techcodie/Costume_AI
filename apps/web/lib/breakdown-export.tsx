@@ -83,7 +83,16 @@ export interface BreakdownExport {
   projectTitle: string;
   parserVersion: string | null;
   generatedAt: string;
-  headingsTimed: { withTime: number; scenes: number };
+  /**
+   * TWO FIGURES, NAMED FOR WHAT THEY ARE.
+   *
+   * `printed` is §8(c)'s "headings that carried a time at all"; `resolved` is
+   * how many of those the rule could pin to a definite time of day. They are
+   * 18 and 6 on one real script and 83 and 83 on the other — which is why the
+   * sheet once showed the second under a label promising the first, and why
+   * both are carried now.
+   */
+  headingsTimed: { printed: number; resolved: number; scenes: number };
   storyDayCount: number | null;
   scenes: ExportScene[];
   scenesNotAnalysed: number;
@@ -119,6 +128,49 @@ export function storyDayLabel(
     ? 'observed'
     : day.provenance === 'chosen' ? 'set by a person' : 'assumed';
   return { day: `Day ${day.index}`, provenance };
+}
+
+/**
+ * THE HEADING FRACTION, WORDED SO IT CANNOT BE MISREAD.
+ *
+ * ── THE SENTENCE THIS REPLACES WAS WRONG IN TWO WAYS AT ONCE ──
+ *
+ * It read `6 of 112 headings carried a time`, and 6 was the RESOLVED count.
+ * A reader takes "carried a time" to mean "printed a time", which is 18. So
+ * the number was the wrong one AND the label promised the other one — either
+ * defect alone would mislead, and together they told a supervisor the script
+ * was three times more timeless than it is.
+ *
+ * ── WHY BOTH NUMBERS, AND IN THIS ORDER ──
+ *
+ * §8(c) asks for "how many headings carried a time at all", so `printed` is
+ * the headline and matches the doc's own worked example. `resolved` follows,
+ * because it is what the day derivation actually had to work with, and the
+ * gap between them is the interesting quantity: twelve headings on that
+ * script print a time the rule cannot pin to a clock, and a designer who
+ * knows that knows where the uncertainty lives.
+ *
+ * The second clause is OMITTED when the two are equal — on the other real
+ * script both are 83, and "83 printed, 83 resolved" is noise that makes the
+ * important case harder to spot.
+ *
+ * ONE COMPONENT, both sheets. Two copies of this sentence is how the master
+ * and the per-character plot would come to describe one script two ways.
+ */
+export function HeadingFraction(
+  { timed }: { timed: BreakdownExport['headingsTimed'] },
+): React.ReactElement {
+  const gap = timed.printed - timed.resolved;
+  return (
+    <span className="bd__fraction" data-testid="bd-heading-fraction">
+      {' · '}{timed.printed} of {timed.scenes} headings printed a time
+      {gap > 0 ? (
+        <span data-testid="bd-heading-unresolved">
+          {', '}{timed.resolved} of those pin to a definite time of day
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 /**

@@ -188,8 +188,39 @@ export interface StoryDayCandidates {
    * answer — nothing is known — and the caller must render it as such.
    */
   dayCount: number | null;
-  /** Scenes whose heading carried a time the parser could resolve. */
+  /**
+   * Scenes whose heading carried a time the parser could RESOLVE to a definite
+   * time of day.
+   *
+   * NOT the same as {@link scenesWithPrintedTime}, and the difference is the
+   * whole reason both exist. A heading reading `LATER` printed a time and
+   * resolved to nothing — `LATER` can cross a midnight, so inheriting there
+   * would be a guess dressed as a rule. This number is what the day derivation
+   * actually had to work with.
+   */
   scenesWithTime: number;
+  /**
+   * Scenes whose heading carried a time AT ALL, resolvable or not.
+   *
+   * ── WHY THIS IS A SEPARATE FIGURE, AND WHY IT WAS ADDED LATE ──
+   *
+   * `docs/story-day.md` §8(c) asks for "how many of this script's headings
+   * carried a time at all", and its own worked example reads `18 of 112
+   * timed` — the PRINTED count. The master breakdown printed
+   * `scenesWithTime` under that label instead, which is the RESOLVED count,
+   * and on the script the example is drawn from those are 18 and 6.
+   *
+   * It was invisible because on the other real script both figures are 83:
+   * every heading that printed a time also resolved. One script separates
+   * them and one does not, so the sheet looked right against the one it was
+   * developed against. Second context, again — see CLAUDE.md.
+   *
+   * A reader shown `6 of 112` concludes the script is nearly timeless. It is
+   * not; it is three times better timed than that, and the parser simply
+   * cannot pin 12 of those headings to a clock. Those are different facts and
+   * a supervisor acts differently on them.
+   */
+  scenesWithPrintedTime: number;
   /** Total scenes. The denominator for every figure above. */
   scenesTotal: number;
   /**
@@ -242,6 +273,37 @@ export function storyDayCandidates(
 ): StoryDayCandidates {
   const scenesTotal = scenes.length;
   const scenesWithTime = scenes.filter((s) => s.timeOfDay !== null).length;
+  const scenesWithPrintedTime = scenes.filter((s) => s.timeOfDayRaw !== null).length;
+
+  /*
+   * THESE NEST IN PARSER OUTPUT, AND THAT IS NOT ASSERTED HERE. IT WAS, AND
+   * THE GUARD WAS IN THE WRONG PLACE.
+   *
+   * A resolved time is always read from, or inherited because of, something
+   * the heading printed — `timeOfDayRaw` carries what was on the page in all
+   * three resolution classes. So `scenesWithTime <= scenesWithPrintedTime`
+   * holds for every document this parser produces, and the corpus test asserts
+   * exactly that, over parser output, where the premise is true.
+   *
+   * It briefly threw HERE instead, and that broke Scene Studio. This function
+   * runs on whatever scene list its caller hands it — rows loaded from the
+   * database, synthetic merged and added scenes, and hand-seeded test rows. A
+   * fixture that sets `time_of_day` without `time_of_day_raw` is not producing
+   * an impossible document; it is producing a partial row, which is a
+   * different thing, and the throw took a whole page down over it.
+   *
+   * The repo's own rule decides it: THROW when continuing produces a confident
+   * falsehood, COUNT when it produces a true but partial answer. Neither count
+   * is false here — each correctly counts its own predicate. Only their
+   * DIFFERENCE stops being meaningful, and the renderer already handles that
+   * by showing the second figure only when there is a gap to explain.
+   *
+   * Same mistake as the §5 agreement check earlier in this feature: a guard
+   * whose correctness depends on where its input came from, placed where that
+   * cannot be known. A guard that fires on legitimate input is worse than no
+   * guard, because its failure is indistinguishable from the one it was
+   * written to catch.
+   */
 
   const boundaries: StoryDayBoundary[] = [];
   /** Scene indices where the page spoke and did not settle it. */
@@ -410,6 +472,7 @@ export function storyDayCandidates(
     boundaries,
     dayCount: days.length === 0 ? null : days.length,
     scenesWithTime,
+    scenesWithPrintedTime,
     scenesTotal,
     undecidable: stillOpen.length,
     settled: settledAt.size,
