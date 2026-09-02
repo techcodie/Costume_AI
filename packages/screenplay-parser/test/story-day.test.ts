@@ -423,3 +423,76 @@ describe('the rule runs over every corpus fixture', () => {
     expect(rows.length, 'no fixture produced a row').toBe(names.length);
   }, 120_000);
 });
+
+/**
+ * THE TWO TIME FIGURES, AND WHY BOTH ARE REPORTED.
+ *
+ * `scenesWithPrintedTime` and `scenesWithTime` are different quantities and one
+ * was being rendered under the other's label: the master breakdown printed the
+ * RESOLVED count beside the words "headings carried a time", which is the
+ * PRINTED count. On one real script those are 18 and 6.
+ *
+ * It survived because on the other real script both are 83 — every heading that
+ * prints a time also resolves — and that is the script the dev session renders.
+ * The same shape as every other proxy this repo has been bitten by: correct in
+ * the environment it was written in.
+ */
+describe('printed time versus resolved time', () => {
+  it('nests on every corpus fixture, and the corpus contains cases where they differ', async () => {
+    const files = (await readdir(SCRIPTS)).sort();
+    expect(files.length, 'no corpus fixtures found — this measures nothing').toBeGreaterThan(0);
+
+    let compared = 0;
+    const separating: string[] = [];
+
+    for (const file of files) {
+      let scenes;
+      try {
+        scenes = (await parseScreenplay(new Uint8Array(await readFile(path.join(SCRIPTS, file))))).scenes;
+      } catch {
+        // Fixtures that are MEANT to fail to parse (text-empty.txt) are not a
+        // case for this rule. They are excluded loudly rather than skipped:
+        // `compared` below is asserted, so an exclusion that swallowed the
+        // whole corpus could not pass.
+        continue;
+      }
+      const c = storyDayCandidates(scenes);
+      compared += 1;
+
+      /*
+       * A RESOLVED TIME IS ALWAYS READ OFF A PRINTED ONE — `timeOfDayRaw`
+       * carries what was on the page in all three resolution classes, including
+       * the inheriting ones. So these must nest, and `printed - resolved` is
+       * "headings we could not pin to a clock". That subtraction is nonsense
+       * the moment they stop nesting, which is why this is asserted rather
+       * than assumed.
+       */
+      expect(
+        c.scenesWithTime,
+        `${file}: ${c.scenesWithTime} resolved but only ${c.scenesWithPrintedTime} printed`,
+      ).toBeLessThanOrEqual(c.scenesWithPrintedTime);
+      expect(c.scenesWithPrintedTime).toBeLessThanOrEqual(c.scenesTotal);
+
+      if (c.scenesWithPrintedTime !== c.scenesWithTime) separating.push(file);
+    }
+
+    expect(compared, 'no fixture parsed — the nesting assertion checked nothing').toBeGreaterThan(0);
+
+    /*
+     * NON-VACUITY, AND IT IS THE POINT OF THE TEST.
+     *
+     * Nesting holds trivially when the two figures are always equal, which is
+     * exactly the state that hid the defect. So the corpus must contain at
+     * least one document where they COME APART — a heading that printed a time
+     * the rule refused to resolve, which is what a bare `LATER` is.
+     *
+     * If this ever fails, the corpus has lost its only cases of an unresolvable
+     * printed time and the distinction stops being exercised anywhere.
+     */
+    expect(
+      separating.length,
+      'no corpus fixture separates printed time from resolved time, so the '
+      + 'distinction is untested; a bare LATER heading is what produces one',
+    ).toBeGreaterThan(0);
+  }, 120_000);
+});

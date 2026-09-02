@@ -84,10 +84,23 @@ jobs:
       # port the config is not serving now throws at startup instead of failing
       # every test — see playwright.config.ts.
 
+    # THE ACTION MAJORS TRACK THE RUNNER'S NODE, NOT OUR NODE.
+    #
+    # These were all on v4, which GitHub runs on Node 20 under a compatibility
+    # shim and annotates every run with a deprecation warning. The shim goes
+    # away on a date GitHub picks, and on that date a warning becomes a hard
+    # failure across every job at once. Bumped ahead of it rather than after.
+    #
+    # The only breaking change in any of these majors is the runtime moving to
+    # Node 24 — no input we pass was renamed or removed. `.nvmrc` below is
+    # unrelated and unchanged: it pins the Node that OUR code runs on (22),
+    # which is independent of the Node the action's own JavaScript runs on.
+    # pnpm/action-setup takes no `version:` because it reads `packageManager`
+    # from the root package.json, which is where the version belongs anyway.
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -146,7 +159,7 @@ jobs:
       # of the timeout, which is the one thing a re-run cannot tell you.
       - name: Upload Playwright traces (on failure)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
           path: |
@@ -161,7 +174,7 @@ jobs:
       # there is; it is still more than nothing.
       - name: Upload API test output (on failure)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: api-test-output
           path: |
@@ -194,9 +207,9 @@ jobs:
     name: slim install (no optional deps)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm

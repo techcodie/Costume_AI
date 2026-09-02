@@ -37,6 +37,7 @@ import {
 import { applyOperations } from '../breakdown/apply.js';
 import { appendOperation, readLog } from '../breakdown/store.js';
 import { breakdownKeyOf, loadBreakdown, sceneColumns, toScene, type SceneRow } from '../scene-dto.js';
+import { breakdownExport } from '../breakdown/export-view.js';
 import { storyDayState } from '../breakdown/story-day.js';
 import { continuityQuestions } from '../budget/continuity.js';
 import { deriveCostumes } from '../budget/costumes.js';
@@ -2209,6 +2210,41 @@ export function registerScripts(
         costumes, breakdown.scenes.map((s) => s.id), story.candidates,
       ),
     };
+  }));
+
+  /**
+   * GET /v1/scripts/:id/breakdown-export -> the master breakdown, for paper.
+   *
+   * A READ, and a new route rather than a shape change to an existing one. The
+   * print view needs scenes, story days with provenance, costume spans and
+   * garment provenance in ONE response: a page that made four calls could
+   * render a story day from one and its heading fraction from another, and the
+   * two could disagree by a revision. `docs/story-day.md` §8(c) is an
+   * obligation about what appears NEXT TO what on a page, so the payload keeps
+   * them together.
+   *
+   * Which columns this can fill was measured before it was written —
+   * `scripts/breakdown-fields.mts`, thresholds registered first.
+   */
+  app.get('/v1/scripts/:id/breakdown-export', orgRoute(async ({ tx, request, reply }) => {
+    const scriptId = (request.params as { id: string }).id;
+    if (!UUID.test(scriptId)) return reply.code(400).send({ error: 'script id must be a uuid' });
+    const [script] = await tx<{
+      id: string; filename: string | null; parser_version: string | null; project_id: string;
+    }[]>`
+      select id, filename, parser_version, project_id
+      from scripts where id = ${scriptId}::uuid`;
+    if (script === undefined) return reply.code(404).send({ error: 'script not found' });
+
+    const [project] = await tx<{ title: string | null }[]>`
+      select title from projects where id = ${script.project_id}::uuid`;
+
+    return breakdownExport(tx, {
+      scriptId,
+      filename: script.filename,
+      parserVersion: script.parser_version,
+      projectTitle: project?.title ?? 'Untitled production',
+    });
   }));
 
   /**
