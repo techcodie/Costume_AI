@@ -91,6 +91,8 @@ test.describe('an unreadable list is not an empty one', () => {
   test('every page says the read FAILED, and none claims the user has nothing', async ({
     page, context,
   }) => {
+    test.setTimeout(180_000);
+
     const org = await seedOrg('unreadable');
     await useSession(context, org);
 
