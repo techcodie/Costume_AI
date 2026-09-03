@@ -50,6 +50,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { BudgetPanel } from './BudgetPanel';
+import { ContinuityQuestions, type ContinuityQuestion } from './ContinuityQuestions';
 import { RateCardForm } from './RateCardForm';
 import { SpendMeter } from './SpendMeter';
 import { CostumeDetail } from './CostumeDetail';
@@ -82,6 +83,18 @@ export function CostumeWorkspace({ scriptId }: {
    * it is what this gets for free.
    */
   const [openCostume, setOpenCostume] = useState<string | null>(null);
+
+  /*
+   * §5 — the costumes that cross a story day. QUESTIONS, never findings.
+   *
+   * Three states, same rule as everything else that reads a list: an unread one
+   * rendered as empty would tell a designer this draft has no costume crossing a
+   * night, which is a claim about the script made by a failed fetch.
+   */
+  const [continuity, setContinuity] = useState<
+    { questions: ContinuityQuestion[]; costumesTotal: number }
+  >({ questions: [], costumesTotal: 0 });
+  const [continuityState, setContinuityState] = useState<ReadState>('idle');
   const router = useRouter();
 
   /**
@@ -114,6 +127,29 @@ export function CostumeWorkspace({ scriptId }: {
     void loadBudget(scriptId);
   }, [scriptId, loadBudget]);
 
+  /** §5. Re-read after a boundary operation, because answering one changes it. */
+  const loadContinuity = useCallback(async (id: string) => {
+    try {
+      const response = await fetch(`/api/scripts/${id}/continuity`);
+      if (!response.ok) { setContinuityState('failed'); return; }
+      const body = await response.json() as {
+        questions?: ContinuityQuestion[]; costumesTotal?: number;
+      };
+      setContinuity({
+        questions: body.questions ?? [],
+        costumesTotal: body.costumesTotal ?? 0,
+      });
+      setContinuityState('loaded');
+    } catch {
+      setContinuityState('failed');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (scriptId === null) return;
+    void loadContinuity(scriptId);
+  }, [scriptId, loadContinuity]);
+
   const costumeBoundary = useCallback(async (
     kind: 'costume_split' | 'costume_join', character: string, sceneId: string,
   ) => {
@@ -135,6 +171,7 @@ export function CostumeWorkspace({ scriptId }: {
       // Read back through loadBudget, which knows the difference between "no
       // budget" and "the budget did not load".
       await loadBudget(scriptId);
+      await loadContinuity(scriptId);
       const fresh = await fetch(`/api/scripts/${scriptId}/budget`).then((r) => r.json())
         .catch(() => null) as { costumes?: CostumeView[] } | null;
       if (fresh === null) { setLookQuote(null); return; }
@@ -172,6 +209,7 @@ export function CostumeWorkspace({ scriptId }: {
       }
       setLookQuote(null);
       await loadBudget(scriptId);
+      await loadContinuity(scriptId);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -310,6 +348,19 @@ export function CostumeWorkspace({ scriptId }: {
       */}
       {scriptId !== null && openCostume === null ? (
         <PalettePanel scriptId={scriptId} />
+      ) : null}
+
+      {/*
+        §5, ABOVE THE BUDGET AND BELOW THE PALETTE. A question about whether a
+        costume survived a night is read BEFORE its cost — the answer changes
+        how many costumes there are, and therefore the total underneath it.
+      */}
+      {scriptId !== null && openCostume === null ? (
+        <ContinuityQuestions
+          questions={continuity.questions}
+          costumesTotal={continuity.costumesTotal}
+          state={continuityState}
+        />
       ) : null}
 
       {budgetState === 'loaded' && budget !== null && openCostume === null ? (

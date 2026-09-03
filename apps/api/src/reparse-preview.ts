@@ -27,11 +27,44 @@
  * parses, matches, counts — and writes nothing. Same bytes, same code path, no
  * transaction that changes anything.
  */
-import { parseScreenplay, PARSER_VERSION } from '@costume/screenplay-parser';
+import { parseScreenplay, PARSER_VERSION, type Scene } from '@costume/screenplay-parser';
 
+import { applyOperations } from './breakdown/apply.js';
+import { orphanedOperations, type OrphanedOperation } from './breakdown/orphans.js';
+import { readLog } from './breakdown/store.js';
+import type { MergeableScene } from './breakdown/types.js';
 import type { OrgTx } from './org-context.js';
 import { MAX_PAGES } from './persist.js';
 import { matchScenes } from './reparse.js';
+
+/**
+ * A PARSED SCENE AS THE REPLAY SEES IT, before anything is persisted.
+ *
+ * The preview has to answer "which operations would stop applying", and that
+ * question is about the breakdown the re-parse would PRODUCE — parse plus
+ * replayed log — not about the raw parse. A story-day correction keyed `m:…`
+ * names a merged scene, and the merge is recreated by the replay; collecting
+ * against the bare parse would report it lost when it is not.
+ *
+ * The four fields the parse cannot supply are the four a re-parse does not
+ * carry anyway: a row id (there is no row yet), and the three analysis fields,
+ * which are joined on `breakdown_key` at read time. None is read by the replay.
+ */
+function asMergeable(scene: Scene): MergeableScene {
+  return {
+    ...scene,
+    /*
+     * NOT A ROW ID AND NOT PRETENDING TO BE ONE. `breakdownKeyOf` returns
+     * `p:<fingerprint>` for anything not prefixed `m:` or `a:`, so this value
+     * is never the identity anything matches on — it is a placeholder for a
+     * column that does not exist until the write happens.
+     */
+    id: `p:${scene.fingerprint}`,
+    metadata: null,
+    moodTag: null,
+    moodLabel: null,
+  };
+}
 
 export interface ReparsePreview {
   scriptId: string;
@@ -69,6 +102,26 @@ export interface ReparsePreview {
    * invisible, which is worth saying before rather than after.
    */
   analysesLosingTheirScene: number;
+
+  /**
+   * OPERATIONS THAT WOULD STOP APPLYING — ENUMERATED, NOT COUNTED.
+   *
+   * `attached.operations` above is a count and it is the wrong instrument for
+   * this question. A designer deciding whether to accept a re-parse cannot act
+   * on "3": they need to know WHICH corrections, at WHICH scenes, SAYING WHAT,
+   * because the answer differs completely between three stale tags on a cut
+   * scene and one story-day boundary somebody spent an afternoon establishing.
+   *
+   * A number is a claim; the list is the evidence. Same rule the failing-test
+   * report follows, for the same reason.
+   *
+   * These are not conflicts. `merge`, `add` and `approve` already report
+   * `scene_not_found` on the breakdown; these are the four kinds — plus story
+   * day — whose replay declines an unresolvable scene in silence. Nothing here
+   * is deleted by a re-parse: the log is append-only and every entry survives,
+   * pointing at an identity no current scene has.
+   */
+  operationsLosingTheirScene: OrphanedOperation[];
 
   /** Stated in the response so a renderer cannot present this as a dry run of the write. */
   writes: 'nothing';
@@ -129,6 +182,18 @@ export async function previewReparse(
    * since 0021, so this is a fingerprint lookup and not a row-id one — the same
    * key the read path uses, or this would count the wrong thing.
    */
+  /*
+   * WHICH OPERATIONS WOULD STOP APPLYING — against the breakdown the re-parse
+   * WOULD produce, which is parse + replayed log and not the bare parse.
+   *
+   * Enumerated, never counted: "3 operations would be orphaned" is a number a
+   * designer cannot act on, and the decision it feeds — accept this re-parse or
+   * not — turns entirely on which three.
+   */
+  const log = await readLog(tx, input.scriptId);
+  const wouldBe = applyOperations(result.scenes.map(asMergeable), log);
+  const orphanedOps = orphanedOperations(log, wouldBe.scenes);
+
   const droppedKeys = droppedScenes.map((s) => `p:${s.fingerprint}`);
   const [orphaned] = droppedKeys.length === 0
     ? [{ n: '0' }]
@@ -153,6 +218,7 @@ export async function previewReparse(
       looks: Number(counts?.looks ?? 0),
     },
     analysesLosingTheirScene: Number(orphaned?.n ?? 0),
+    operationsLosingTheirScene: orphanedOps,
     writes: 'nothing',
   };
 }

@@ -1,0 +1,49 @@
+{
+  "notes": "A TITLE PAGE THAT OCCUPIES ITS OWN PHYSICAL PAGE \u2014 the only fixture that exercises markTitlePage's PRIMARY mechanism.\n\nRendered from the same source as text-titlepage.txt with a FORM FEED after the title block, so page one carries the 12 title lines and nothing else and the body starts on page two. That is the premise the primary mechanism is built on: a title page is a PAGE, identified by page one having no body-margin prose, no cue-and-dialogue pair, few content lines and at least two shape signals, while page two onward looks like a screenplay.\n\nWHY THIS FIXTURE EXISTS. pdf-titlepage.pdf was created to cover that path and its notes claimed it did. It does not: the renderer paginates at 55 lines and the title block is only 31, so its page one carries the title AND fourteen lines of script, the primary mechanism correctly refuses it, and the coverage its notes asserted has never existed. Rather than rewrite that fixture \u2014 it is now the only example of a title block SHARING a page with body content, a real case nobody designed for \u2014 this one was added beside it.\n\nThe body is byte-identical to text-titlepage.txt's, so the three scenes and their casts are the same. What differs is only where the page break falls: pageCount 2, with the break at the form feed rather than mid-scene. AUTHORED, not read back from the parser: the value is a property of the rendered artifact \u2014 one page of title, one of body \u2014 and is checkable by opening the file.\n\nThe mechanism itself is asserted by name in test/title-page-mechanism.test.ts. A test that passes via the FALLBACK while claiming to cover the primary path is the defect this fixture was added to end, and a line count alone cannot tell the two apart \u2014 both mechanisms return 12 here.",
+  "sourceFormat": "pdf",
+  "expectedStyle": "intext",
+  "pageCount": 2,
+  "scenes": [
+    {
+      "displayNumber": null,
+      "slug": "INT. WAR ROOM - NIGHT",
+      "intExt": "INT",
+      "location": "WAR ROOM",
+      "subLocation": null,
+      "timeOfDay": "NIGHT",
+      "omitted": false,
+      "characters": [
+        "ALEXEI",
+        "SERGEI"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "EXT. MURMANSK HARBOUR - DAWN",
+      "intExt": "EXT",
+      "location": "MURMANSK HARBOUR",
+      "subLocation": null,
+      "timeOfDay": "DAWN",
+      "omitted": false,
+      "characters": [
+        "VIKTORIA"
+      ]
+    },
+    {
+      "displayNumber": null,
+      "slug": "INT. ANALYSIS BAY - DAY",
+      "intExt": "INT",
+      "location": "ANALYSIS BAY",
+      "subLocation": null,
+      "timeOfDay": "DAY",
+      "omitted": false,
+      "characters": [
+        "MARIA"
+      ]
+    }
+  ],
+  "mustNotAppearInBody": [
+    "FIRST DRAFT - 12 March 2025",
+    "Grigorenko / Pashina"
+  ]
+}

@@ -164,8 +164,33 @@ test.describe('the book paginates from the parser', () => {
       await page.getByTestId('budget-open').nth(i).click();
       await expect(page.getByTestId('costume-detail')).toBeVisible();
 
+      /*
+       * WAIT BEFORE DECIDING A COSTUME HAS NO BOOK.
+       *
+       * This was `if (await book.count() === 0) continue;`. `count()` reads the
+       * DOM ONCE and does not retry, and the book renders after the costume
+       * detail's own fetch resolves — so a slow fetch made this skip a costume
+       * that DOES have a book. When it skipped every costume, `spansExamined`
+       * stayed 0 and the non-vacuity guard at the end fired:
+       *
+       *     Error: no costume rendered a book — this test proved nothing
+       *     Expected: > 0   Received: 0
+       *
+       * The same shape as `characters.spec.ts:262`, and harder to see because
+       * the one-shot read is inside an `if` deciding control flow rather than
+       * in front of an assertion. A scan for "reads not preceded by a
+       * visibility check" walks straight past it.
+       *
+       * Same remedy as `openACostume` in `fixtures.ts`, which carries this scar
+       * already: wait on a retrying assertion, and treat the timeout — not a
+       * single empty read — as "genuinely no book here".
+       */
       const book = page.getByTestId('book');
-      if (await book.count() === 0) continue;
+      try {
+        await expect(book).toBeVisible({ timeout: 5_000 });
+      } catch {
+        continue;
+      }
       await expect(page.getByTestId('book-stage')).toBeVisible({ timeout: 15_000 });
       spansExamined += 1;
 

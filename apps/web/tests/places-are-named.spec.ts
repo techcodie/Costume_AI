@@ -69,9 +69,11 @@ test.describe('places are named in the cell', () => {
     await setRates(org.orgId, org.projectId, org.userId);
     await workspace(page);
 
+    // First touch of the rows: `workspace()` waited for the TABLE, and the
+    // table is not the places inside it. Wait, then read.
     const places = page.getByTestId('place');
-    const n = await places.count();
-    expect(n, 'no places rendered — nothing below is a test').toBeGreaterThan(0);
+    await expect(places.first(), 'no places rendered — nothing below is a test')
+      .toBeVisible({ timeout: 15_000 });
 
     // A NAME, not a number dressed as one. An empty label would pass a
     // presence check and tell a reader nothing.
@@ -197,6 +199,26 @@ test.describe('places are named in the cell', () => {
      * the data, and says plainly when it did not fire rather than passing
      * silently as though it had.
      */
+    /*
+     * ── A RACE IN A SKIP CONDITION IS THE WORST PLACE FOR ONE ──
+     *
+     * `rangeRows === 0` decides whether this test asserts anything at all. A
+     * one-shot `count()` that reads the DOM before the disputed rows render
+     * returns 0, the test RETURNS, and it passes having checked nothing — while
+     * printing a line claiming the fixture has no disputed premises, which
+     * would be false.
+     *
+     * That is worse than a flake. A flake goes red and gets looked at; this
+     * goes green and gets believed.
+     *
+     * The wait is on the table that CONTAINS both, because the honest question
+     * is "has this page finished rendering its rows", and neither locator can
+     * answer it — the absence of a disputed row is a legitimate outcome and
+     * cannot be waited for.
+     */
+    await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('budget-row').first()).toBeVisible({ timeout: 15_000 });
+
     const marks = await page.getByTestId('place-may-be-same').count();
     const rangeRows = await page.getByTestId('costume-places-disputed').count();
 

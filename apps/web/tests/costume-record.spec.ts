@@ -376,6 +376,66 @@ test.describe('the costume record summary', () => {
       await expect(page.getByTestId('record-row')).toHaveCount(ITEMS.length);
     });
 
+  /**
+   * ── THE FLAKE, MADE DETERMINISTIC ──
+   *
+   * `costume-record.spec.ts:329` failed on CI on three runs (61, 67) and passed
+   * on the identical tree on others. The trace's error context answered what
+   * reasoning could not: at the moment of failure the list was ABSENT, and the
+   * panel read "0 generated" with a Generate button — for a costume whose plate
+   * had been seeded.
+   *
+   * The cause is a latch, not a delay. `CostumeDetail` collapses "not loaded"
+   * (null) into "none" ([]) when it renders the panel, and the panel stores
+   * that in `useState`, which ignores the prop on every later render. Mount
+   * before the images fetch resolves and the panel holds an empty list FOREVER.
+   * No timeout can help, which is why the 15s one did not.
+   *
+   * That is a product bug and not a test problem: a user who opens a costume
+   * detail on a slow connection is shown "0 generated" for garments that
+   * already have images, and a button offering to buy them again.
+   *
+   * The delay here is what a loaded CI runner supplies by accident. 1500ms is
+   * comfortably longer than the panel's first paint and far under the 15s the
+   * assertion allows, so a pass means the panel ADOPTED the late list rather
+   * than that the test waited.
+   */
+  test('a slow images fetch does not latch the panel empty', async ({ page, context }) => {
+    const org = await seedOrg('images-arrive-late');
+    await useSession(context, org);
+    await setRates(org.orgId, org.projectId, org.userId);
+    await openWorkspace(page);
+    const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
+    await seedPlates(org.orgId, org.projectId, scriptId);
+
+    /*
+     * DELAY THE READ, not the render. The panel mounts on time and the data is
+     * late — which is exactly the ordering CI hits under load, and the ordering
+     * that used to be unrecoverable.
+     */
+    let delayed = 0;
+    await page.route('**/api/scripts/*/images', async (route) => {
+      delayed += 1;
+      await new Promise((resolve) => { setTimeout(resolve, 1500); });
+      await route.continue();
+    });
+
+    await page.goto('/costume');
+    await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('budget-open').first().click();
+
+    const list = page.getByTestId('whole-costume-asked-list');
+    await expect(
+      list,
+      'the panel latched an empty list and never took the one that arrived',
+    ).toBeVisible();
+    await expect(page.getByTestId('whole-costume-asked-item')).toHaveText(PLATE_ASKED_FOR);
+
+    // NON-VACUITY: if the route never matched, the delay proved nothing.
+    expect(delayed, 'the images fetch was never intercepted — nothing was delayed')
+      .toBeGreaterThan(0);
+  });
+
   test('labels itself the RECORD, not the prompt', async ({ page, context }) => {
     /*
      * The label that stops mattering the day it is wrong. Once a prompt can be

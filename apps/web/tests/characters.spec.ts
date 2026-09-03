@@ -266,9 +266,22 @@ test.describe('costumes', () => {
     await openEditor(page, characterId);
 
     await page.getByTestId('new-costume').click();
-    await expect(page.getByTestId('costume-scene')).toBeVisible();
-    const options = await page.getByTestId('costume-scene').locator('option').allTextContents();
+    /*
+     * WAIT FOR THE OPTIONS, DO NOT SNAPSHOT THEM.
+     *
+     * This read `allTextContents()` straight after the click, and that call
+     * reads the DOM ONCE and does not retry. The options come from the scene
+     * fetch, so a run where that fetch had not landed yet got `[]` and the
+     * assertion reported `Expected length: 2, Received length: 0`.
+     *
+     * `toHaveCount` retries until the timeout, which is the whole difference.
+     * The text is then read only after the count has settled, so the
+     * `allTextContents()` below is now snapshotting something that exists.
+     */
+    const optionList = page.getByTestId('costume-scene').locator('option');
     // "No specific scene" plus exactly the one seeded appearance.
+    await expect(optionList).toHaveCount(2);
+    const options = await optionList.allTextContents();
     expect(options).toHaveLength(2);
     await page.getByTestId('costume-scene').selectOption(sceneId);
     await page.getByTestId('save-costume').click();

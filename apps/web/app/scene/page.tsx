@@ -8,7 +8,7 @@
 import { DevBanner, DevSignIn } from '../../components/DevBanner';
 import { Sidebar } from '../../components/Sidebar';
 import { SceneStudio } from '../../components/SceneStudio';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Scene, Script } from '../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -31,11 +31,20 @@ async function loadCurrent(): Promise<{
     const listed = await apiFetch<{ scripts: DraftRow[] }>(
       session, `/v1/projects/${session.projectId}/scripts`,
     );
-    if (!listed.ok) return { script: null, scenes: [], drafts: [], unreachable: false };
+    /*
+     * A 500 IS NOT AN EMPTY LIST. This returned `unreachable: false` on any
+     * non-ok response, so a stopped database rendered "NO SCRIPT YET" — a
+     * statement of fact about the user's work, made from a failed read.
+     */
+    if (!listed.ok) {
+      return { script: null, scenes: [], drafts: [], unreachable: unreadable(listed) };
+    }
     const drafts = listed.body.scripts ?? [];
     const newest = drafts[0];
+    // A LIST THAT CAME BACK AND IS EMPTY. Genuinely no drafts — not the same
+    // as the read failing, which is handled above.
     if (newest === undefined) {
-      return { script: null, scenes: [], drafts: [], unreachable: false };
+      return { script: null, scenes: [], drafts, unreachable: false };
     }
     const [script, scenes] = await Promise.all([
       apiFetch<Script>(session, `/v1/scripts/${newest.id}`),
@@ -45,7 +54,9 @@ async function loadCurrent(): Promise<{
       script: script.ok ? script.body : null,
       scenes: scenes.ok ? (scenes.body.scenes ?? []) : [],
       drafts,
-      unreachable: false,
+      // The detail and scene reads can fail independently of the list. An
+      // empty contact sheet from a 500 is the same falsehood one level in.
+      unreachable: unreadable(script) || unreadable(scenes),
     };
   } catch {
     // Reachability is a STATE. Returning an empty list here would render an

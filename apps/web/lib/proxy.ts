@@ -50,6 +50,27 @@ export async function apiFetch<T>(
 }
 
 /**
+ * DID THE QUERY RETURN NOTHING, OR DID IT NOT RETURN?
+ *
+ * Those are different facts and they were the same value. With Postgres
+ * stopped, the API answers 500, `apiFetch` returns `ok: false` WITHOUT
+ * throwing, and every read path treated that as "no rows" — so `/scene`
+ * rendered **"NO SCRIPT YET · Upload a script to build the breakdown"** at
+ * HTTP 200 while three drafts existed. A page stating, as fact, that the user
+ * has no work.
+ *
+ * The `catch` below it was already correct and was never the problem: a
+ * refused connection throws, a 500 does not.
+ *
+ * 5xx ONLY, deliberately. A 404 is a genuine absence and a 401 is a session
+ * problem with its own panel; folding either into "unreachable" would trade
+ * one wrong state for another.
+ */
+export function unreadable(result: { ok: boolean; status: number }): boolean {
+  return !result.ok && result.status >= 500;
+}
+
+/**
  * The API being down is a STATE, not an exception to swallow.
  *
  * A catch that returns an empty list here would render an empty contact sheet —

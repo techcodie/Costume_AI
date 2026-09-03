@@ -19,3 +19,5 @@ export * from './span-split.js';
  * if somebody had thought to.
  */
 export * from './spend.js';
+
+export { throttlesSoFar } from './pacing.js';

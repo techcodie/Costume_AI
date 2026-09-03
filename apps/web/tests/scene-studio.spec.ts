@@ -455,7 +455,12 @@ test.describe('navigation', () => {
     // Sixteen, not fourteen: Characters (/characters) and Cast & Mood (/cast)
     // are kept as two separate items, and so are Budgeting and Costume
     // Workspace — see Sidebar.tsx's own header comment on why.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(16);
+    //
+    // SEVENTEEN since Breakdown Export (/breakdown/print) — the printable
+    // master sheet. This count did exactly what the comment below says it is
+    // for: adding the nav item turned this red, so the number was reviewed
+    // rather than a link appearing in the sidebar unremarked.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(17);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');

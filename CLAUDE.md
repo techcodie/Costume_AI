@@ -313,6 +313,316 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   span had fewer scenes" are different facts, and only one of them is the model
   being terse.
 
+- **A PREMISE IN THE PROMPT IS NOT EVIDENCE. VERIFY IT AT THE MOMENT YOU USE IT.**
+
+  A statement about repo state — "main has moved", "that commit never landed",
+  "the branch is behind" — is a report of what was true when somebody looked. It
+  is not an observation you can act on, and it expires. Neither is your own
+  earlier report: a number you printed two turns ago is a memory now.
+
+  **Check it in the same turn you rely on it, and say what you found even when
+  it confirms the premise.** A verification that agrees is not wasted; it is the
+  difference between "main is at X" and "main was at X when I last looked".
+
+  This is not hypothetical. Two prompt items in one session rested on state that
+  had expired: a merge described as necessary was `Already up to date.`, and a
+  commit described as "has not reached main across four sessions" was already an
+  ancestor of `origin/main` — provable in one command, and provable again by
+  diffing the file rather than trusting the branch listing.
+
+  ```
+  git fetch origin && git log --oneline -1 origin/main
+  git merge-base --is-ancestor <sha> origin/main && echo ON MAIN
+  ```
+
+  The cost of checking is one command. The cost of not checking is doing work
+  that was already done, or reporting a state that stopped being true.
+
+- **A ONE-SHOT DOM READ IS NEVER THE FIRST TOUCH OF ASYNC-RENDERED CONTENT.**
+
+  `allTextContents`, `allInnerTexts`, `innerText`, `textContent`, `count`,
+  `getAttribute`, `inputValue`, `isVisible`, and a `page.evaluate` over
+  `document` all **snapshot the DOM once and do not retry**. Every one of them
+  is correct against content that is already there and silently wrong against
+  content that arrives when its own fetch resolves. Use an auto-retrying
+  `expect()` — `toHaveCount`, `toBeVisible`, `toHaveText`, `toContainText` —
+  before, or instead of, the read.
+
+  **THE PREDICATE IS "FIRST TOUCH OF ASYNC-RENDERED CONTENT", NOT "SITS BEFORE
+  AN ASSERTION".** That distinction cost a whole sweep. A scan classifying by
+  position relative to an assertion is reading the surrounding syntax, and the
+  race does not care about syntax: it is the same defect in a variable
+  declaration, in a helper, inside a loop bound, and on the right-hand side of a
+  comparison.
+
+  **AND IT HOLDS INSIDE AN `if` THAT DECIDES WHETHER TO SKIP — where it is at
+  its worst.** `places-are-named.spec.ts` read two counts to decide whether the
+  fixture had anything to assert about, and returned early when it read zero. A
+  read that lands before the rows render returns zero, so the test **passes
+  having checked nothing** and prints a line saying the fixture had no data.
+  A flake goes red and gets looked at; this goes green and gets believed.
+
+  Four sightings across three files before the rule was written, and the fifth —
+  the skip condition — was found only by re-running the sweep with the corrected
+  predicate. Waiting on a locator costs nothing when the content is already
+  there.
+
+- **A GUARD OR A DISPATCH MUST TEST ITS OWN PREMISE, NOT A PROXY FOR IT.**
+
+  Selecting on a proxy fails exactly where proxy and premise come apart — and
+  the failure looks like **the mechanism being broken rather than never
+  reached**, which is why it survives review. Somebody reads the mechanism,
+  finds it correct, and moves on.
+
+  Third sighting, and they look nothing alike:
+
+  | where | the proxy | the premise |
+  |---|---|---|
+  | the one-shot read sweep | "does this read sit before an assertion" | is it the FIRST TOUCH of async-rendered content |
+  | the same sweep's second pass | position relative to syntax | the property is independent of surrounding syntax |
+  | `markTitlePage` | `paginationKnown = pageCount > 1` | is page one title content ONLY |
+
+  `pdf-titlepage.pdf` is where the third came apart: pagination IS known, and
+  page one is NOT a title page — it carries the title block and fourteen lines
+  of script, because the render paginates at 55 lines and the two share a page.
+  The primary mechanism ran, refused correctly, and the fallback that handles
+  exactly that shape was never reached.
+
+  **The tell is a boolean whose name describes the WORLD rather than the
+  CONDITION** — `paginationKnown`, `hasGeometry`, `isPdf`, `sitsBeforeAnAssert`.
+  A name like that is a fact about the input; the branch needs a fact about
+  whether the code below it applies. Where the premise is expensive to test,
+  test it anyway and cache the answer — cheapness is what makes a proxy
+  tempting and is never what makes it correct.
+
+  **AND FALLING THROUGH IS PART OF THE FIX.** A premise that does not hold must
+  mean "this mechanism does not describe this input", not "there is no answer".
+  Returning a terminal negative from a mechanism that was merely inapplicable is
+  how the proxy's damage becomes invisible.
+
+  **AND A SECOND CONTEXT IS THE ONLY DETECTOR. CARE IS NOT ONE.**
+
+  A proxy is chosen *because* it coincides with its premise in the environment
+  where it was written — that is what made it look correct. So it is invisible
+  from inside that environment, however carefully anybody reads it. Every
+  sighting here was found by a second context disagreeing, never by review:
+
+  | proxy | the second context that exposed it |
+  |---|---|
+  | `paginationKnown` | a fixture whose title page did NOT fill its own page |
+  | `bodyColumn` as leftmost | a document with wrap fragments left of the margin |
+  | "sits before an assertion" | re-running the sweep with the corrected predicate |
+  | `docker stop costume-postgres` | **CI**, where the container has another name |
+  | recovery in `globalSetup` | a database poisoned on purpose, then run cold |
+  | `scenesWithTime` labelled "carried a time" | the OTHER real script, where printed and resolved are 18 and 6 rather than 83 and 83 |
+
+  The last two are the argument in miniature. Both passed every local check;
+  both were wrong. The container name reached CI green-locally and failed
+  there, and the misplaced recovery was caught only by *creating* the state it
+  claimed to handle.
+
+- **FILL RATE DOES NOT ESTABLISH THAT A FIELD CARRIES INFORMATION.**
+
+  A constant field has 100% fill and zero content, and printing one asserts a
+  falsehood. `background_count` was populated on **97-99% of scenes and every
+  one of 194 values was 0** — it passes any fill-rate bar and would have put an
+  `Extras` column of zeros on a printed breakdown, which does not read as
+  "nobody asked" but as "this production has no background artists". A
+  supervisor staffs against that.
+
+  **So report the DISTINCT-VALUE COUNT alongside the fill, and refuse a
+  constant field whatever its fill.** The check is one `Set` and it caught two
+  fields on its first run, the second being `eighthsSource` — identical on
+  every scene of both real scripts, and therefore a fact for the header rather
+  than a column.
+
+  This is the proxy rule above wearing different clothes: *fill* is a proxy for
+  *informative*, chosen because it is cheap and because it coincides with the
+  premise on every field anybody thought to check. It comes apart precisely on
+  a field nothing has ever written a real value into — which is the field most
+  likely to be wrong, and the one a fill-rate table ranks highest.
+
+  **The cardinality is worth reading even when it passes**, because it says what
+  KIND of column a field is. `INT/EXT` takes 2-3 values across a feature and is
+  a narrow column; `setting_type` takes 79 across 109 scenes and is prose
+  wearing a column's clothes. Fill rate cannot tell those apart either.
+
+  **So when a guard's correctness depends on the environment, go and get
+  another one:** CI, a planted input, a different architecture, a fresh org, a
+  fresh database, a killed process. If no second context is available, say so
+  rather than reporting the check as verified — "passes here" is a smaller
+  claim than "passes", and only one of them is what a guard is for.
+
+- **A MEASUREMENT OF A RULE'S OUTPUT MUST ASSERT THE RULE'S OWN IMPOSSIBILITIES.**
+
+  Twice now a measurement has compared the wrong pair of scenes, and both times
+  the only thing that caught it was a row the rule under test **cannot produce**:
+  `NIGHT → NIGHT` out of a rule whose entire definition is *leaving* night.
+
+  | measurement | compared | should have compared |
+  |---|---|---|
+  | `time_break` vs story day | the document-order predecessor | the character's previous appearance |
+  | the §5 continuity population | the document-order predecessor | the character's previous appearance |
+
+  **Both times the wrong table looked entirely plausible** — right order of
+  magnitude, sensible distribution, nothing to raise an eyebrow at. The second
+  one was written by somebody who had already recorded the first. Plausibility
+  is not evidence, and reviewing a measurement's numbers cannot catch this
+  because the numbers are the thing being faked.
+
+  So the measurement states, in code, what its subject cannot emit, and fails
+  when it sees one:
+
+  ```
+  //  `splitRule` requires before !== after, so an equal pair is impossible.
+  if (from === to) throw new Error(`impossible: ${from} -> ${to} from splitRule`);
+  ```
+
+  **The rule of thumb: if the measurement can produce a row the rule cannot,
+  it is measuring something else.** Every derivation here has such a row —
+  `left-night` cannot start a day at scene 0, a costume span cannot be empty, a
+  `p:` key cannot be uuid-shaped, an approval cannot name zero scenes. Pick the
+  one the likely mistake would produce, and assert it before reading the table.
+
+- **AN ASSERTION WHOSE FAILURE DEPENDS ON A VALUE THAT A MISSING READ SUPPLIES
+  IS AN ASSERTION THAT CANNOT FAIL.**
+
+  This is not the rule above wearing a different hat, and conflating the two is
+  why it went unnoticed. That rule is about the READ. This one is about the
+  ASSERTION, and it survives the read being fixed.
+
+  `costume-detail.spec.ts` ranked evidence with `RANK[evidence ?? ''] ?? 9` and
+  asserted `>=` down the list. `9` is the MAXIMUM rank, so it satisfies the
+  comparison against anything — four failed reads give `[9, 9, 9, 9]` and the
+  test passes having measured nothing. Adding the wait fixes the race and leaves
+  the assertion just as unfalsifiable.
+
+  **The sibling shape is an empty collection, and it is commoner.** `[].every(…)`
+  is `true`; `for (let i = 1; i < xs.length; …)` over an empty array does not
+  run; `filter(…).length === 0` is satisfied by having filtered nothing.
+  `composed-grid.spec.ts` read every cell's layer and asserted the ordering —
+  and both assertions were true of the zero cells a too-early read returns.
+
+  So: **choose a fallback OUTSIDE the permitted range** (`-1` where the
+  assertion wants `>= 0`), and **assert the count before asserting over the
+  collection**. A non-vacuity guard is not boilerplate; it is the only thing
+  standing between a green run and a run that looked at nothing.
+
+  **AND THIS IS NOT FOUND BY SCANNING FOR READS.** The sweep that found the
+  one-shot reads classifies call sites, and this is a property of the assertion
+  three lines later — it flagged `costume-detail` for the race and said nothing
+  about the fallback, which was noticed by hand. The second one was found only
+  by then grepping deliberately for `?? <value>` near a comparison. Nothing
+  automated covers this yet; treat every `??` on the far side of a read as a
+  question about what the assertion does when the read fails.
+
+- **CAPTURE BEFORE YOU RE-RUN. A GREEN RE-RUN DESTROYS THE EVIDENCE OF THE RED.**
+
+  A failing suite writes its evidence to a fixed path — `test-results/`,
+  `error-context.md`, the trace, the screenshot. **The next run deletes it.** So
+  the reflex "run it again and see if it happens twice" is the reflex that
+  throws away the only record of the failure, and it is most tempting on exactly
+  the failures that need it: the ones that do not reproduce.
+
+  It cost this repo the error text once already. An intermittent in a spec
+  belonging to the other contributor failed once in a full run; the
+  confirmation re-run passed, cleared `test-results/`, and the handover report
+  had to say "no error text available" about a failure that had been on screen
+  minutes earlier.
+
+  **So the first action after a red run is to COPY, not to re-run:**
+
+  ```
+  cp -R apps/web/test-results /tmp/<something-named>/
+  ```
+
+  CI already does this and its reasoning is written into `ci.yml`: the
+  `if: failure()` artifact upload exists because "an intermittent failure that
+  is re-run rather than recorded costs a CI run and teaches nothing". The same
+  is true locally, and locally there is no artifact step to save you.
+
+  Two corollaries:
+
+  - **Read what you captured before deciding what it means.** A trace that is
+    downloaded and not opened is the same as no trace. The latch bug was
+    diagnosed from an `error-context.md` that had been sitting in an artifact
+    for two runs; reasoning about it had produced the wrong answer twice.
+  - **A failure you cannot reproduce is still a finding.** Report it with what
+    you have and say plainly what is missing. "Could not reproduce, no evidence
+    retained" is a worse sentence than it needs to be, and copying one directory
+    is what prevents it.
+
+- **TWO PEOPLE PUSH HERE NOW. FETCH, DON'T REMEMBER — AND MERGE `origin/main` BEFORE EVERY PUSH.**
+
+  Three rules, one cause: `main` is no longer where you left it, and a red run
+  is no longer necessarily yours.
+
+  **1 · Never assume `main` is where you left it.** Between one push and the
+  next it moved twice, by a different author, directly to `main`. Any sentence
+  beginning "main is at" that was not preceded by `git fetch` in the same turn
+  is a memory, not an observation.
+
+  **2 · Merge `origin/main` before every push.** A branch that is not a
+  descendant of what would land has not been tested against what would land —
+  its green is a green for a tree nobody will ever ship. This is cheap and it
+  is not optional:
+
+  ```
+  git fetch origin && git merge origin/main
+  ```
+
+  **The shared-counter conflict this used to warn about is GONE, and the way
+  it went is worth keeping.** `scripts/no-skips.mts` held one expected test
+  count per package and both contributors edited it: one branch took `apps/api`
+  to 414 while `main` went to 501, and the arithmetically correct merged value
+  was 507 — a number neither side wrote, which git will merge without a
+  conflict when the edits land on different lines.
+
+  It no longer holds counts. The count was a **proxy** for the thing actually
+  worth guarding — a test file that throws at import runs nothing, skips
+  nothing, and reports success — so it now asserts that directly: EVERY TEST
+  FILE ON DISK PRODUCED AT LEAST ONE RESULT. Enumeration cannot conflict,
+  because adding a file adds it to both sets and there is no value for two
+  people to compute differently.
+
+  So there is nothing to reconcile after a merge, and no number to take from
+  the runner. Read the file rather than this paragraph if it matters: the point
+  here is the general one — **a shared number that every contributor must edit
+  is a merge conflict waiting to happen, and is usually a proxy for a fact that
+  can be asserted directly.**
+
+  **3 · Attribute before acting. Every red run gets a SHA AND AN AUTHOR before
+  anybody touches it.** "The latest failure" is meaningless with two people
+  pushing — it is a row in a list ordered by time, which is the positional
+  read this file already bans everywhere else.
+
+  ```
+  git log -1 --format="%an <%ae> %s" <sha>
+  ```
+
+  Then: **do not fix a failure originating in the other contributor's commit.**
+  Report it — SHA, author, failing step, the error text, and your reading of
+  the cause — so they can fix it once. Two people fixing the same thing in two
+  ways is worse than a slow fix, and the second fix lands as a conflict in
+  somebody's merge.
+
+  If you genuinely cannot tell whose a failure is, **say that**. An honest
+  "unattributed" is a result; a guess that names the wrong person is worse than
+  silence.
+
+  **AND THE DEFERENCE RULE NEEDS A TIEBREAK, OR THE DEFECT ENDS UP OWNED BY
+  NOBODY.** Don't fix another contributor's failure — but **offer** the fix. If
+  the offer is not taken up, **take it yourself, in its own commit**, and say so
+  in the message: that it was taken because both sides were standing down, and
+  that it can be reverted freely if the owner would rather do it differently.
+  Someone else must be able to drop that commit without unpicking anything.
+
+  `characters.spec.ts:262` survived two sessions on exactly this. I reported it
+  as the other contributor's; they reported it as mine; both of us wrote "not
+  touched, reported" and moved on. A deference rule with no tiebreak is how a
+  known, diagnosed, one-line defect stays in the tree while everybody behaves
+  correctly.
+
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
   **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**

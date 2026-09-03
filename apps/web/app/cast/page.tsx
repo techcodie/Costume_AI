@@ -9,7 +9,7 @@ import { Sidebar } from '../../components/Sidebar';
 import { CastPage, MoodPage, type CastMember, type MoodSummary } from '../../components/CastPage';
 import { DraftNav } from '../../components/DraftNav';
 import type { Draft } from '../../components/DraftPicker';
-import { apiFetch, readSession } from '../../lib/proxy';
+import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,8 @@ async function load(wanted: string | undefined): Promise<{
     const listed = await apiFetch<{ scripts: Draft[] }>(
       session, `/v1/projects/${session.projectId}/scripts`,
     );
-    if (!listed.ok) return empty;
+    // A 500 IS NOT AN EMPTY LIST — see lib/proxy.ts `unreadable`.
+    if (!listed.ok) return { ...empty, unreachable: unreadable(listed) };
     const drafts = listed.body.scripts ?? [];
     // `?script=` first, newest as the fallback — five pages picked newest
     // independently, so a choice on one silently reverted on the next.
@@ -82,7 +83,7 @@ export default async function Cast(
         {session === null ? <DevSignIn /> : null}
 
         {unreachable ? (
-          <section className="panel panel--empty">
+          <section className="panel panel--empty" data-testid="api-unreachable">
             <div className="panel__eyebrow">API UNREACHABLE</div>
             <h2 className="panel__headline">The cast could not be loaded</h2>
             <p>Nothing here is cached or invented. Start the API and reload.</p>

@@ -78,6 +78,8 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: 'moodboard', icon: '⌘', name: 'Moodboards' },
       { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      { key: 'breakdown', icon: '🖨', name: 'Breakdown Export', href: '/breakdown/print' },
       { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
       { key: 'settings', icon: '⚙', name: 'Settings' },
     ],

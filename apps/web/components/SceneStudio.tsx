@@ -30,6 +30,14 @@ import {
   type Script,
 } from '../lib/api';
 import { ParseErrorPanel } from './ParseErrorPanel';
+import { formatRate } from '@costume/screenplay-parser/rate';
+import { StoryDayHeader } from './StoryDayHeader';
+import { StoryDayCorrectionBar, type StoryDaySceneState } from './StoryDayCorrectionBar';
+import {
+  storyDayCandidates,
+  type StoryDayCorrection,
+  type StoryDayCorrectionKind,
+} from '@costume/screenplay-parser/story-day';
 import { ProfileStrip, WarningStrip } from './ProfileStrip';
 import { DraftPicker, type Draft } from './DraftPicker';
 import { ScenePanel } from './ScenePanel';
@@ -105,6 +113,15 @@ export function SceneStudio({
   const [estimate, setEstimate] = useState<AnalysisEstimate | null>(null);
   const [analyseScope, setAnalyseScope] = useState<'missing' | 'all'>('missing');
   const [analysing, setAnalysing] = useState(false);
+  /*
+   * LIVE PROGRESS, POLLED. A minute of "Analysing…" is indistinguishable from
+   * a hang, which is the difference between a wait a user tolerates and one
+   * they reload through. Polled rather than streamed because the job endpoint
+   * already exists and a second transport is not worth a progress counter.
+   */
+  const [progress, setProgress] = useState<
+    { done: number; total: number; providerFailures: number } | null
+  >(null);
   const [analyseError, setAnalyseError] = useState<string | null>(null);
 
   /* ── breakdown element tagging ────────────────────────────────────────
@@ -129,6 +146,27 @@ export function SceneStudio({
    * the budget it now owns.
    */
   const [tagsState, setTagsState] = useState<ReadState>('idle');
+
+  /*
+   * ── STORY-DAY CORRECTIONS ──
+   *
+   * The DERIVATION runs in the browser, in the parser package, over times the
+   * parse already resolved. What the browser cannot do is resolve a stored
+   * `p:`/`m:`/`a:` key against this parse, so the corrections are fetched
+   * already resolved to scene ids and mapped to positions here — against the
+   * very array the rule then reads, and nothing else.
+   *
+   * THREE STATES, same reason as the tags. An unread correction list rendered
+   * as an empty one would show a settled transition as still open, and the
+   * designer would answer it a second time — a failed READ producing a WRITE.
+   */
+  const [storyDayCorrections, setStoryDayCorrections] = useState<
+    { seq: number; kind: StoryDayCorrectionKind; sceneId: string }[]
+  >([]);
+  const [storyDayOrphans, setStoryDayOrphans] = useState<
+    { seq: number; pointsAt: string; says: string }[]
+  >([]);
+  const [storyDayState, setStoryDayState] = useState<ReadState>('idle');
 
   /**
    * Has React attached its handlers yet?
@@ -169,6 +207,47 @@ export function SceneStudio({
 
   /** Does this script number its scenes at all? See SceneCard.showNumbers. */
   const showNumbers = scenes.some((s) => s.displayNumber !== null);
+
+  /*
+   * BY IDENTITY FIRST, THEN ONE CONVERSION TO A POSITION, against the array the
+   * rule is about to read. A correction whose scene is not in this render is
+   * DROPPED here and reported by the API as an orphan — it is not silently
+   * attached to whatever happens to sit at that index.
+   */
+  const placedCorrections = useMemo(() => {
+    const out: StoryDayCorrection[] = [];
+    for (const c of storyDayCorrections) {
+      const at = scenes.findIndex((s) => s.id === c.sceneId);
+      if (at < 0) continue;
+      out.push({ sceneIndex: at, kind: c.kind, seq: c.seq });
+    }
+    return out;
+  }, [scenes, storyDayCorrections]);
+
+  const storyDay = useMemo(
+    () => storyDayCandidates(scenes as never, placedCorrections),
+    [scenes, placedCorrections],
+  );
+
+  /**
+   * What this scene offers to correct. `none` renders nothing.
+   *
+   * Addressed by the scene's own position in the list the derivation ran over,
+   * never by an index carried from another query.
+   */
+  const storyDaySceneState = useMemo((): StoryDaySceneState => {
+    if (selectedIndex < 0) return 'none';
+    if (storyDay.openTransitionScenes.includes(selectedIndex)) return 'open';
+    if (storyDay.settledTransitionScenes.includes(selectedIndex)) return 'settled';
+    const day = storyDay.days.find((d) => d.startsAtScene === selectedIndex);
+    if (day === undefined || day.index === 1) return 'none';
+    return day.provenance === 'chosen' ? 'chosen' : 'proposed';
+  }, [storyDay, selectedIndex]);
+
+  const storyDayAgrees = useMemo(() => {
+    const day = storyDay.days.find((d) => d.startsAtScene === selectedIndex);
+    return day?.provenance === 'chosen' && day.startedBy !== null;
+  }, [storyDay, selectedIndex]);
 
   /** Scenes the user invented. Counted apart from the script's own. */
   const addedCount = useMemo(
@@ -567,6 +646,27 @@ export function SceneStudio({
     // per-scene re-analysis has nowhere to go and ignores it deliberately.
     if (script === null) return false;
     setAnalysing(true);
+    setProgress(null);
+    /*
+     * COUNT, NOT PERCENTAGE, NOT ESTIMATE. A percentage rounds to 100 while
+     * work is outstanding; a time estimate this cannot support is worse than
+     * no estimate at all. "N of M scenes" can only be read one way.
+     */
+    const poll = setInterval(() => {
+      // `/analyse` (no suffix) proxies to the ESTIMATE, not the job — polling it
+      // returns a 200 forever and the count never moves. See analyse/job/route.ts.
+      void fetch(`/api/scripts/${script.id}/analyse/job`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body: { job?: { scenesDone: number; scenesTotal: number; providerFailures: number } } | null) => {
+          if (body?.job === undefined) return;
+          setProgress({
+            done: body.job.scenesDone,
+            total: body.job.scenesTotal,
+            providerFailures: body.job.providerFailures,
+          });
+        })
+        .catch(() => { /* a missed poll is not a failure; the next one covers it */ });
+    }, 1_000);
     setAnalyseError(null);
     try {
       const url = `/api/scripts/${script.id}/analyse?scope=${scope}`
@@ -587,6 +687,8 @@ export function SceneStudio({
       setAnalyseError(error instanceof Error ? error.message : String(error));
       return false;
     } finally {
+      clearInterval(poll);
+      setProgress(null);
       setAnalysing(false);
     }
   }, [script, loadScript]);
@@ -637,6 +739,50 @@ export function SceneStudio({
     if (script === null) return;
     void loadTags(script.id);
   }, [script, loadTags]);
+
+  /**
+   * The story-day corrections, resolved against this parse by the API.
+   *
+   * ORPHANS COME BACK IN THE SAME RESPONSE and are rendered rather than
+   * counted. A correction whose scene a re-parse removed is still in the log,
+   * pointing at an identity no current scene has; the alternative — dropping it
+   * silently — is `costume_looks.scene_keys` exactly, where 0 of 304 keys
+   * resolved after one re-parse and nothing failed.
+   */
+  const loadStoryDay = useCallback(async (scriptId: string) => {
+    try {
+      const response = await fetch(`/api/scripts/${scriptId}/story-day`);
+      if (!response.ok) { setStoryDayState('failed'); return; }
+      const body = await response.json() as {
+        corrections?: { seq: number; kind: StoryDayCorrectionKind; sceneId: string }[];
+        orphaned?: { seq: number; pointsAt: string; says: string }[];
+      };
+      setStoryDayCorrections(body.corrections ?? []);
+      setStoryDayOrphans(body.orphaned ?? []);
+      setStoryDayState('loaded');
+    } catch {
+      setStoryDayState('failed');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (script === null) return;
+    void loadStoryDay(script.id);
+  }, [script, loadStoryDay]);
+
+  /**
+   * Record a story-day correction, then read the corrections back.
+   *
+   * Through `runOperation`, so the refusal string is the API's own — the three
+   * kinds are validated against the RULE there, and a friendlier message
+   * written here would be a second explanation of a rule this file does not
+   * implement.
+   */
+  const correctStoryDay = useCallback(async (kind: StoryDayCorrectionKind) => {
+    if (script === null || selected === null) return;
+    const ok = await runOperation({ kind, sceneId: selected.id });
+    if (ok) await loadStoryDay(script.id);
+  }, [script, selected, runOperation, loadStoryDay]);
 
   /**
    * Tag the selection, then OFFER the other occurrences.
@@ -915,6 +1061,43 @@ export function SceneStudio({
             </span>
             <span className="sheet-bar__rule" />
 
+            {/*
+              ── STORY DAY, IN ALL FOUR REGIMES ──
+
+              Rendered here because this strip exists whether or not a story day
+              does, and two of the four regimes produce no day at all. A chip
+              hung off a day would vanish exactly when a designer most needs
+              telling why. `docs/story-day.md` §8.
+
+              Derived at RENDER time from times the parse already resolved.
+              Nothing is written, and none of migration 0056 is touched.
+            */}
+            <StoryDayHeader scenes={scenes} corrections={placedCorrections} />
+            {/*
+              AN UNREAD CORRECTION LIST IS NOT AN EMPTY ONE. Rendered as empty,
+              a transition somebody already settled shows as still open and gets
+              answered twice — a failed READ producing a WRITE, the same shape
+              the tag list carries a banner for.
+            */}
+            {storyDayState === 'failed' ? (
+              <span className="sheet-bar__unavailable" data-testid="story-day-unavailable">
+                story-day corrections UNKNOWN — not none. Reload before recording one.
+              </span>
+            ) : null}
+            {storyDayOrphans.length > 0 ? (
+              /*
+               * ORPHANED AND SHOWN. The operations are still in the log and
+               * point at scenes this parse does not have. Named, not counted:
+               * a designer deciding what to do about it cannot act on a number.
+               */
+              <span className="sheet-bar__unavailable" data-testid="story-day-orphans">
+                {storyDayOrphans.length} story-day correction
+                {storyDayOrphans.length === 1 ? '' : 's'} no longer point at a scene
+                in this draft: {storyDayOrphans.map((o) => `#${o.seq} ${o.says}`).join('; ')}
+              </span>
+            ) : null}
+            <span className="sheet-bar__rule" />
+
             {/* MERGE MODE. The board's only edit affordance today.
                 The count above is the POST-MERGE count — it is read from the
                 scenes actually rendered, so it cannot disagree with them. */}
@@ -1091,6 +1274,16 @@ export function SceneStudio({
                 previous={previous}
                 hasSceneNumbers={showNumbers}
                 onSelectText={setSelection}
+                storyDayBar={(
+                  <StoryDayCorrectionBar
+                    state={storyDaySceneState}
+                    busy={opBusy}
+                    agreesWithRule={storyDayAgrees}
+                    onSameNight={() => { void correctStoryDay('story_day_examined'); }}
+                    onNewDay={() => { void correctStoryDay('story_day_start'); }}
+                    onNotABoundary={() => { void correctStoryDay('story_day_continue'); }}
+                  />
+                )}
                 tagBar={(
                   <>
                     {/*
@@ -1153,6 +1346,7 @@ export function SceneStudio({
             scope={analyseScope}
             onScope={setAnalyseScope}
             busy={analysing}
+            progress={progress}
             error={analyseError}
             approved={approvedCount}
             total={scenes.length}
@@ -1262,7 +1456,7 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
  * scope is the default and the wide one has to be chosen.
  */
 function AnalyzeBar({
-  estimate, scope, onScope, busy, error, approved, total, onRun,
+  estimate, scope, onScope, busy, error, approved, total, onRun, progress,
 }: {
   estimate: AnalysisEstimate | null;
   scope: 'missing' | 'all';
@@ -1272,6 +1466,8 @@ function AnalyzeBar({
   approved: number;
   total: number;
   onRun: () => void;
+  /** Live count while the run is in flight. Null when nothing is running. */
+  progress: { done: number; total: number; providerFailures: number } | null;
 }): React.ReactElement | null {
   if (estimate === null) return null;
   const generated = estimate.totalScenes - estimate.missingScenes;
@@ -1339,6 +1535,30 @@ function AnalyzeBar({
       >
         {busy ? 'Analysing…' : 'Analyze'}
       </button>
+      {/*
+        THE COUNT, WITH ITS DENOMINATOR, through the shared formatter — "42 of
+        112 scenes", never a bare 42 and never a percentage. A percentage
+        reaches 100 while the last calls are still outstanding; a count cannot.
+        No time estimate: one this cannot support is worse than none.
+      */}
+      {progress === null ? null : (
+        <span className="analyse-progress" data-testid="analyse-progress">
+          {formatRate(
+            { numerator: progress.done, denominator: progress.total }, 'scenes',
+          )} asked
+          {progress.providerFailures > 0 ? (
+            /*
+             * FAILURES ARE NAMED WHILE IT RUNS, not discovered afterwards. A
+             * run that finishes 112 of 112 with 3 provider failures did NOT
+             * analyse 112 scenes, and the completed count must never be read
+             * as the useful count.
+             */
+            <span className="analyse-progress__failed" data-testid="analyse-progress-failed">
+              {' · '}{progress.providerFailures} failed so far
+            </span>
+          ) : null}
+        </span>
+      )}
 
       {error !== null ? (
         <p className="sheet-bar__merge-error" data-testid="analyze-error" role="alert">{error}</p>

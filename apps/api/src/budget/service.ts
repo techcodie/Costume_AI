@@ -12,6 +12,7 @@ import { standings, tierOf, type CharacterStanding } from './tiers.js';
 import type { OrgTx } from '../org-context.js';
 import { loadBreakdown } from '../scene-dto.js';
 import { readLog } from '../breakdown/store.js';
+import { resolveSceneRef } from '../breakdown/orphans.js';
 import type { Operation } from '../breakdown/types.js';
 import { deriveCostumes, type Costume, type UserBoundaries } from './costumes.js';
 import { estimateBudget, type BudgetResult, type NotCosted, type RateCard } from './estimate.js';
@@ -143,10 +144,12 @@ export async function userBoundaries(
   for (const op of log) {
     if (undone.has(op.seq)) continue;
     if (op.body.kind !== 'costume_split' && op.body.kind !== 'costume_join') continue;
-    const ref = op.body.at;
-    const scene = scenes.find((s) => s.fingerprint === ref.fingerprint)
-      ?? scenes.find((s) => s.slugFingerprint === ref.slugFingerprint
-        && s.slugOccurrence === ref.slugOccurrence);
+    const scene = resolveSceneRef(op.body.at, scenes);
+    /*
+     * STILL DECLINED, and deliberately unchanged — see `tags.ts`. The skip is
+     * correct; what was missing is that nothing recorded it. `orphanedOperations()`
+     * walks this same log with this same function and names what did not land.
+     */
     if (scene === undefined) continue;
     const character = op.body.character.trim().toUpperCase();
     const target = op.body.kind === 'costume_split' ? splits : joins;

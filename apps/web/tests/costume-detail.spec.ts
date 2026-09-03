@@ -128,6 +128,11 @@ test.describe('the per-costume workspace', () => {
      * assumed.
      */
     const rows = page.getByTestId('budget-row');
+    // `workspace()` waited for the TABLE; the rows arrive with the budget's own
+    // fetch. Counting before they land reads 0, and `total = 0` skips the loop
+    // and fails on the `opened` assertion for a reason that has nothing to do
+    // with the fixture.
+    await expect(rows.first()).toBeVisible({ timeout: 15_000 });
     const total = await rows.count();
     let opened = false;
     for (let i = 0; i < total; i += 1) {
@@ -418,6 +423,7 @@ test.describe('the per-costume workspace', () => {
     await workspace(page);
 
     const row = page.getByTestId('budget-row').first();
+    await expect(row).toBeVisible({ timeout: 15_000 });
     const items = Number((await row.locator('td').nth(3).innerText()).trim());
     await page.getByTestId('budget-open').first().click();
     await expect(page.getByTestId('costume-detail')).toBeVisible();
@@ -452,6 +458,7 @@ test.describe('the per-costume workspace', () => {
      * nobody anything when it did.
      */
     const RANK: Record<string, number> = { none: 0, inferred: 1, strong: 2, yours: 3 };
+    await expect(page.getByTestId('budget-row').first()).toBeVisible({ timeout: 15_000 });
     const rows = await page.getByTestId('budget-row').count();
     const sample = Math.min(rows, 4);
     expect(sample, 'need at least two rows to have an order at all').toBeGreaterThan(1);
@@ -459,7 +466,22 @@ test.describe('the per-costume workspace', () => {
     const seen: number[] = [];
     for (let i = 0; i < sample; i += 1) {
       await page.getByTestId('budget-open').nth(i).click();
-      const evidence = await page.getByTestId('costume-started-by').getAttribute('data-evidence');
+      /*
+       * FIRST TOUCH AFTER A CLICK, AND THE FALLBACK SATISFIES THE ASSERTION.
+       *
+       * `getAttribute` does not retry, so read too early it returns null and
+       * `RANK[''] ?? 9` becomes 9 — the MAXIMUM rank. The assertion below is
+       * `>=`, so 9 satisfies it against anything, and four failed reads give
+       * `[9, 9, 9, 9]`, which passes while having measured nothing.
+       *
+       * That is a second mechanism on top of the race: an assertion whose
+       * failure depends on a value a MISSING read supplies is an assertion that
+       * cannot fail. The wait removes the race; the fallback would still be
+       * worth choosing so it lands OUTSIDE the permitted range.
+       */
+      const startedBy = page.getByTestId('costume-started-by');
+      await expect(startedBy).toBeVisible({ timeout: 15_000 });
+      const evidence = await startedBy.getAttribute('data-evidence');
       seen.push(RANK[evidence ?? ''] ?? 9);
       await page.getByTestId('costume-back').click();
       await expect(page.getByTestId('budget-table')).toBeVisible();

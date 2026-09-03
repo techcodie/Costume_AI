@@ -348,9 +348,44 @@ export function GarmentImagePanel({
   fillQuote?: string | null;
   /** What is left under this costume's ceiling. */
   remaining?: string | null;
-  initial: GarmentImage[];
+  /**
+   * THE IMAGES, OR `null` FOR "NOT READ YET" — three states, not two.
+   *
+   * It was `GarmentImage[]`, and the parent passed `images ?? []`. So "the
+   * fetch has not come back" and "this costume has no images" arrived here as
+   * the same value, and the panel rendered the second while the first was true:
+   * `0 generated`, empty cells, and a button offering to buy pictures that
+   * already exist.
+   */
+  initial: GarmentImage[] | null;
 }): React.ReactElement {
-  const [images, setImages] = useState<GarmentImage[]>(initial);
+  /**
+   * ── WHY THIS IS NOT `useState(initial)` ──
+   *
+   * It was, and that is the whole of CI run 61 and run 67.
+   *
+   * `useState` takes its argument on the FIRST render and ignores it forever
+   * after. The parent renders this panel immediately and fills `initial` in
+   * later, from a fetch — so whenever the panel mounted before that fetch
+   * resolved, it captured the empty list and kept it. Not briefly: for the
+   * lifetime of the component. No timeout could recover it, which is why a
+   * 15-second assertion still failed.
+   *
+   * It looked like a flake because it is a RACE THAT LATCHES: on a fast machine
+   * the fetch usually wins, on a loaded CI runner it sometimes does not, and
+   * the losing case is permanent rather than slow.
+   *
+   * ADOPT-ONCE rather than sync-always. The parent recomputes `initial` with an
+   * inline `.filter(...)` on every render, so an effect that copied it each
+   * time would discard images this panel appended after generating one. Taking
+   * the first list that actually arrives fixes the latch without introducing
+   * that.
+   */
+  const [images, setImages] = useState<GarmentImage[] | null>(initial);
+  useEffect(() => {
+    if (initial === null) return;
+    setImages((current) => (current === null ? initial : current));
+  }, [initial]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   /**
@@ -403,7 +438,17 @@ export function GarmentImagePanel({
   /* Whether the prompt will carry an attribute block, which changes the token
      count and therefore the quote. Any garment with a chosen value puts one in. */
 
-  const wholeImage = images.find((i) => i.scope === 'costume') ?? null;
+  /**
+   * LOADED, WHICH IS NOT THE SAME AS EMPTY.
+   *
+   * Every derivation below reads `loadedImages`; the panel refuses to render
+   * its counts and controls at all while `images` is null, further down. A `??
+   * []` here instead would put the two states back together and re-create the
+   * defect one line lower.
+   */
+  const loadedImages = images ?? [];
+
+  const wholeImage = loadedImages.find((i) => i.scope === 'costume') ?? null;
   /**
    * ── THE GARMENTS' OWN IMAGES, WITHOUT THEIR STATES ──
    *
@@ -415,7 +460,7 @@ export function GarmentImagePanel({
    * Same filter as `/budget`'s "which garments already have an image", and for
    * the same reason.
    */
-  const garmentImages = images.filter(
+  const garmentImages = loadedImages.filter(
     (i) => i.scope !== 'costume' && (i.stateName ?? null) === null,
   );
   /**
@@ -440,7 +485,7 @@ export function GarmentImagePanel({
    */
   const stateKey = (item: string, state: string): string => `${item}\u001f${state}`;
   const stateImages = new Map<string, GarmentImage>();
-  for (const image of images) {
+  for (const image of loadedImages) {
     if (image.scope === 'costume' || image.item === null) continue;
     const state = image.stateName ?? null;
     if (state === null) continue;
@@ -465,7 +510,10 @@ export function GarmentImagePanel({
           : typeof body.error === 'string' ? body.error : `refused (${response.status})`);
         return;
       }
-      setImages((prev) => [...prev, body as GarmentImage]);
+      // `?? []` is correct HERE and nowhere else: a generation that lands
+      // before the read is a real image, and dropping it would lose the thing
+      // the user just paid for.
+      setImages((prev) => [...(prev ?? []), body as GarmentImage]);
     } catch {
       setNotice('The request did not complete. Nothing has been charged that the spend '
         + 'meter does not show.');
@@ -537,7 +585,10 @@ export function GarmentImagePanel({
             : `refused (${response.status})`);
         return;
       }
-      setImages((current) => [...current, body as GarmentImage]);
+      // `?? []` is correct HERE and nowhere else: a generation that lands
+      // before the read comes back is a real image, and dropping it would
+      // lose the thing the user just paid for.
+      setImages((current) => [...(current ?? []), body as GarmentImage]);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -561,6 +612,25 @@ export function GarmentImagePanel({
         <p className="sheet-bar__merge-error" role="alert" data-testid="garment-error">{notice}</p>
       ) : null}
 
+      {/*
+        ── NOT READ YET IS ITS OWN STATE, AND IT SAYS SO ──
+
+        Everything below counts images: `0 generated`, empty cells, a price for
+        filling the rest. Every one of those figures is a CLAIM, and rendering
+        them before the read comes back states the claim for a costume nobody
+        has looked at yet — which for a costume that already has pictures is
+        simply false, and expensive: the reader's next move is to press
+        Generate.
+
+        The same rule the rest of this product follows. A failed or pending
+        read is never rendered as a finding.
+      */}
+      {images === null ? (
+        <p className="panel__detail" data-testid="garment-images-loading">
+          Reading what has already been generated…
+        </p>
+      ) : (
+      <>
       {/*
         THE WHOLE COSTUME — every garment in one plate.
 
@@ -864,6 +934,8 @@ export function GarmentImagePanel({
           </div>
         );
       })()}
+      </>
+      )}
     </section>
   );
 }

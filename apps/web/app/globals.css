@@ -352,6 +352,13 @@ html, body {
 .sheet-bar {
   display: flex; align-items: center; gap: var(--space-lg);
   margin: var(--space-2xl) 0 var(--space-lg);
+  /* WRAPS. The strip gained a story-day summary whose longest regime is a full
+     sentence, and on a single line it pushed the document 397px past a 900px
+     viewport — caught by `no-page-scrolls-sideways.spec.ts`, which is the guard
+     doing exactly its job. Wrapping is right rather than truncating: every part
+     of that string is load-bearing, and the denominator especially must not be
+     the thing that falls off the end. */
+  flex-wrap: wrap; row-gap: var(--space-sm);
 }
 .sheet-bar__label {
   font-family: var(--font-mono); font-weight: 700; font-size: var(--size-meta);
@@ -481,6 +488,14 @@ html, body {
   color: #7a4f0c; white-space: nowrap;
 }
 .dev-banner span { font-size: var(--size-meta); line-height: 1.6; color: #6b4a17; max-width: 80ch; }
+/* WHICH SERVER IS ANSWERING. Monospace because the SHA is meant to be compared
+   against `git log`, and a proportional font makes that harder than it needs to
+   be. Quieter than the warning above it — this is orientation, not an alarm. */
+.dev-banner__server {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: #8a6a2f; font-variant-numeric: tabular-nums;
+}
+.dev-banner__server code { font-family: inherit; font-weight: 600; }
 
 /* ── scene detail panel ─────────────────────────────────────────────────
  * Where the prototype's video plate was. The script itself is the primary
@@ -1405,6 +1420,120 @@ th.spec-table__base-col { background: var(--rule-strong); }
   body { background: #fff; }
 }
 
+/* ── master costume breakdown: one row per scene, for a binder ──────────
+ * Columns chosen from measured fill rates on both real scripts, not from the
+ * industry's standard grid — scripts/breakdown-fields.mts holds the table and
+ * the thresholds, which were registered before the measurement ran. There is
+ * deliberately no Extras column (every recorded value is 0, so it would assert
+ * the production has none) and no Time column (16% of one script's headings
+ * carry one), which is why the time sits inside the location cell. */
+.bd__table { width: 100%; border-collapse: collapse; margin-top: var(--space-lg); }
+.bd__table th, .bd__table td {
+  border: 1px solid var(--rule); padding: var(--space-sm) var(--space-md);
+  text-align: left; font-size: var(--size-meta); vertical-align: top;
+}
+.bd__table thead th {
+  background: var(--inset); font-weight: 700; font-family: var(--font-mono);
+  font-size: var(--size-micro); letter-spacing: .6px; text-transform: uppercase;
+}
+.bd__scene { font-family: var(--font-mono); white-space: nowrap; }
+.bd__location, .bd__day, .bd__cast { max-width: 16ch; }
+.bd__costume-cell { max-width: 34ch; }
+.bd__pages { font-family: var(--font-mono); white-space: nowrap; }
+
+/* A secondary fact on its own line: provenance, an eighths figure, a carried
+ * time. Small, but never invisible — these are the words that stop a derived
+ * value reading as something the script said. */
+.bd__from {
+  display: block; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); letter-spacing: .3px;
+}
+.bd__from--soft { font-style: italic; }
+.bd__time { display: block; font-size: var(--size-micro); color: var(--ink-tertiary); }
+.bd__fraction { color: var(--ink-tertiary); }
+.bd__unset { color: var(--ink-tertiary); font-style: italic; }
+
+/* A QUESTION, not a finding. Spanning a story day is routinely correct, so
+ * this is set as a note rather than a warning — no red, no triangle. */
+.bd__ask {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary);
+  border-left: 2px solid var(--rule-strong); padding-left: var(--space-sm);
+  margin-top: 2px;
+}
+
+.bd__costume { margin-bottom: var(--space-sm); }
+.bd__costume:last-child { margin-bottom: 0; }
+.bd__character {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .5px; text-transform: uppercase; font-weight: 700;
+}
+/* Ours, not the production's — the caveat block says so in words. Set apart
+ * from the character name so the two do not read as one identifier. */
+.bd__ordinal {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin-left: var(--space-sm);
+}
+/* A span's garments are printed once, on the row it begins; the rest point
+ * back. Repeating seventeen garments on eight rows is not a long document. */
+.bd__continues {
+  display: block; font-size: var(--size-micro);
+  color: var(--ink-tertiary); font-style: italic;
+}
+.bd__garments { margin: 2px 0 0; padding-left: var(--space-lg); }
+.bd__garments li { margin-bottom: 1px; }
+.bd__item { font-weight: 600; }
+.bd__brief { margin: var(--space-sm) 0 0; font-size: var(--size-micro); color: var(--ink-tertiary); }
+
+/* ── PROVENANCE MUST SURVIVE A PHOTOCOPIER ─────────────────────────────
+ * Two independent channels, because one is not enough. The WORD in
+ * `.bd__attr-from` is the mechanism — it does not degrade, it needs no legend,
+ * and it is legible on a fax of a scan. Weight and slant are a redundant second
+ * channel that helps on a clean print and is allowed to fail on a bad one.
+ * Colour is NOT used to carry this: it dies in the first monochrome copy. */
+.bd__attr { white-space: nowrap; }
+.bd__attr--script { font-weight: 700; }
+.bd__attr--chosen { font-style: italic; }
+.bd__attr--state { text-decoration: underline; }
+.bd__attr-from {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  font-weight: 400; font-style: normal; text-decoration: none;
+  color: var(--ink-tertiary); margin-left: 2px;
+}
+
+/* The per-character plot: costume changes are the rows, scenes the detail. */
+.bd__back { margin-bottom: var(--space-md); font-size: var(--size-meta); }
+.bd__scene-ref { display: block; margin-bottom: 2px; }
+.bd__day-line { display: block; margin-bottom: 2px; }
+.bd__index { columns: 3; margin: var(--space-lg) 0 0; padding-left: var(--space-lg); }
+
+.bd__caveats {
+  margin-top: var(--space-lg); border: 1px solid var(--rule);
+  padding: var(--space-md); font-size: var(--size-micro);
+}
+.bd__caveats-title {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: 1px;
+  text-transform: uppercase; margin: 0 0 var(--space-sm);
+}
+.bd__caveats ul { margin: 0; padding-left: var(--space-lg); }
+.bd__caveats li { margin-bottom: 2px; }
+.bd__legend {
+  display: flex; flex-wrap: wrap; gap: var(--space-md);
+  margin-top: var(--space-md); font-size: var(--size-micro);
+}
+
+@media print {
+  /* Landscape: seven columns of scene data do not fit portrait, and shrinking
+   * the type until they do is how a binder document becomes unreadable. */
+  @page { size: landscape; margin: 12mm; }
+  .bd__table { font-size: 8pt; }
+  /* A row split across a page break puts a garment on a different page from
+   * the scene it belongs to, which is the one thing this document must not
+   * do. */
+  .bd__table tr { break-inside: avoid; page-break-inside: avoid; }
+  .bd__table thead { display: table-header-group; }
+  .bd__caveats, .bd__legend { break-inside: avoid; }
+}
+
 /* ── body simulation: a schematic placeholder, not a mannequin asset ──
  * A production-fashion croquis: smooth curved torso, tapered rounded-capsule
  * limbs with real joints, feet, on-figure measurement callouts with leader
@@ -1867,6 +1996,113 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .scene-card__action.is-done { border-color: transparent; color: var(--good-ink); cursor: default; }
 
 .sheet-bar__added { color: var(--accent); }
+
+/* ── STORY DAY, IN THE STRIP ──
+
+   NOT STYLED AS AN ERROR, IN ANY REGIME. A script that leaves a night
+   unresolved, or never puts a time on a heading, is a property of the
+   screenplay — not a shortfall of the parser. So there is no warn colour and no
+   icon anywhere here: the no-signal case reads exactly like the others, in the
+   same muted tone as the scene count beside it, because it is the same kind of
+   statement.
+
+   The summary carries the ink colour and the rest is muted, so the eye lands on
+   "5 days" or "no days" first and reads the account of it second. */
+.sheet-bar__story-day {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-muted); font-variant-numeric: tabular-nums;
+  /* NOT `nowrap`, and not `text-overflow: ellipsis` either. Truncating this
+     string would drop the denominator first, which is the one part that proves
+     the derivation ran. It wraps instead. */
+  min-width: 0;
+}
+.sheet-bar__story-day-summary { color: var(--ink); }
+/* The denominator. Quiet, and never absent — it is what proves the derivation
+   ran, since a crash renders no number at all. */
+.sheet-bar__story-day-timed { color: var(--ink-tertiary); }
+
+/* A READ THAT FAILED, and an orphaned correction. Both are warnings about the
+   TOOL's knowledge, not about the script — which is exactly why they are styled
+   differently from the story-day string beside them. "The corrections could not
+   be loaded" and "the script leaves a night open" must never look alike: the
+   first is a fault, the second is a screenplay. */
+.sheet-bar__unavailable {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--warn-ink); min-width: 0;
+}
+
+/* ── the story-day question ─────────────────────────────────────────────────
+ *
+ * Sits under the scene heading, because the question is about the transition
+ * INTO this scene. NOT styled as an error: an open NIGHT -> NIGHT is a property
+ * of the screenplay, and a warning treatment would blame the parser for what
+ * the writer did not write. Same muted register as the panel's other facts,
+ * with the two answers as ordinary buttons. */
+.story-day-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
+  margin: 0 0 var(--space-md); padding: var(--space-sm) var(--space-md);
+  background: var(--surface); border-radius: var(--radius-sharp);
+  border-left: 2px solid var(--rule);
+  font-size: var(--size-meta); color: var(--ink-muted);
+}
+.story-day-bar__question { color: var(--ink); }
+/* An answered one is a statement, not a prompt — quieter, and it keeps its
+   place rather than disappearing, because "somebody checked this" is a fact
+   worth being able to find again. */
+.story-day-bar__answered { color: var(--ink-tertiary); }
+
+/* ── §5, the continuity questions ───────────────────────────────────────────
+ *
+ * NOT styled as a warning, and that is the whole point of the section. A
+ * costume worn across a night is routinely correct — a coat, a uniform, a
+ * character who did not go home — so this reads like the rest of the page and
+ * never like a defect list. The measured reason is in docs/story-day.md §5: the
+ * one assertive shape occurs 0 of 22 times on the corpus and 0 of 10 on the
+ * real scripts. */
+.continuity {
+  margin: var(--space-lg) 0; padding: var(--space-lg);
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius-sharp);
+}
+.continuity__title {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  letter-spacing: .7px; text-transform: uppercase; color: var(--ink-muted);
+  margin: 0 0 var(--space-md);
+}
+.continuity__count {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink); font-variant-numeric: tabular-nums; margin: 0 0 var(--space-md);
+}
+.continuity__none, .continuity__saw, .continuity__answers {
+  color: var(--ink-tertiary); font-size: var(--size-meta);
+}
+.continuity__list { list-style: none; margin: 0; padding: 0; }
+.continuity__item {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--space-md) 0; border-top: 1px solid var(--rule);
+}
+.continuity__who {
+  font-family: var(--font-mono); letter-spacing: .7px; color: var(--ink);
+}
+.continuity__span { font-size: var(--size-meta); color: var(--ink-muted); }
+.continuity__ask { color: var(--ink-body); }
+/* The unread state is the ONLY thing here that gets warning treatment: it is a
+   fault in the tool, where everything above is a property of the screenplay. */
+/* PROGRESS, while the model runs. Quiet — it is orientation, not an alarm —
+   and monospace so the count does not reflow as it climbs. */
+.analyse-progress {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-muted); font-variant-numeric: tabular-nums;
+  margin-left: var(--space-md);
+}
+/* The one part that IS a warning: scenes asked for and not answered. */
+.analyse-progress__failed { color: var(--warn-ink); }
+
+.continuity__unavailable {
+  margin: 0; padding: var(--space-md) var(--space-lg);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); font-size: var(--size-meta);
+}
 
 /* ── quick-look ─────────────────────────────────────────────────────────────
  *

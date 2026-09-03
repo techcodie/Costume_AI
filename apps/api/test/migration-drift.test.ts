@@ -15,15 +15,10 @@ import { migrate, migrationDrift, resetSchema } from '@costume/db';
 
 import { buildServer } from '../src/app.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 const JWT_SECRET = 'a-test-secret-that-is-at-least-32-characters-long';
-const STORAGE = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-  region: 'us-east-1',
-};
+const STORAGE = TEST_STORAGE;
 
 let owner: postgres.Sql;
 let app: postgres.Sql;

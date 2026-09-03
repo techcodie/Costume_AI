@@ -29,15 +29,11 @@ import {
 } from '../src/images/garment-image.js';
 import { APP_URL, OWNER_URL } from './db-url.js';
 import type { StorageConfig } from '../src/storage.js';
+import { TEST_STORAGE } from './s3-url.js';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 const ORG = '5c5c5c5c-5c5c-4c5c-8c5c-5c5c5c5c5c5c';
-const STORAGE: StorageConfig = {
-  endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${process.env['MINIO_PORT'] ?? '9000'}`,
-  region: 'us-east-1', bucket: 'costume-test',
-  accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
-  secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
-};
+const STORAGE = TEST_STORAGE;
 
 let app: FastifyInstance;
 let userId = '';

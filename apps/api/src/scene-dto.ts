@@ -94,25 +94,14 @@ export function sceneColumns(tx: OrgTx) {
 /**
  * THE BREAKDOWN IDENTITY AN ANALYSIS IS KEYED ON.
  *
- * `scene.id` is the API's handle: a row uuid for a parsed scene, `m:…` merged,
- * `a:…` added. Two of those three are DERIVED and survive a re-parse. The row
- * uuid does not — and keying analyses on it cost ~500 rows of model output in
- * one re-parse that reported `conflicts: 0`.
- *
- * A parsed scene therefore keys on `p:<fingerprint>`: the content hash the
- * operation log already anchors on, and the reason the log came through that
- * same re-parse intact.
- *
- * ONE FUNCTION, read path and write path. Two spellings of a key are two
- * queries disagreeing about which analysis belongs to which scene, and the
- * disagreement surfaces as metadata that quietly disappears.
+ * Re-exported from `breakdown/keys.ts`, which is where it now lives: the orphan
+ * collector is part of the replay and needs the same derivation, and importing
+ * it from here would close the cycle `breakdown/ -> scene-dto -> breakdown/`.
+ * A second copy of a key derivation is the failure that function's own comment
+ * describes, so it moved rather than being duplicated. Every call site that
+ * imports it from here still works.
  */
-export function breakdownKeyOf(
-  scene: { id: string; fingerprint?: string },
-): string {
-  if (scene.id.startsWith('m:') || scene.id.startsWith('a:')) return scene.id;
-  return scene.fingerprint === undefined ? scene.id : `p:${scene.fingerprint}`;
-}
+export { breakdownKeyOf } from './breakdown/keys.js';
 
 export interface SceneRow {
   id: string;
