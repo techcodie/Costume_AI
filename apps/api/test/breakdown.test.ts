@@ -22,6 +22,18 @@ function scene(over: Partial<MergeableScene> & { index: number }): MergeableScen
     displayNumber: String(n).padStart(2, '0'),
     slug: `INT. ROOM ${n} - DAY`,
     location: `ROOM ${n}`,
+    // A parsed scene: the heading printed DAY and the value was read off it.
+    timeOfDay: 'DAY',
+    timeOfDayRaw: 'DAY',
+    timeOfDayInherited: false,
+    // The edit layer now declares these, so a fixture must supply them.
+    intExt: 'INT',
+    locationParts: [`ROOM ${n}`],
+    omitted: false,
+    revisionMarked: false,
+    sceneKind: 'standard',
+    intercutWith: [],
+    bodyElements: [{ type: 'action', text: `action ${n}` }],
     pageStart: n,
     pageEnd: n,
     printedPageStart: String(n),

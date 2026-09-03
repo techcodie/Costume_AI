@@ -212,6 +212,21 @@ function mergeScenes<S extends MergeableScene>(
     eighthsSource: anySourceMissing ? null : anyEstimated ? 'estimated' : 'measured',
     characters,
     body,
+    /*
+     * THE SAME DEFECT THE ADDED SCENE HAD. `body` above is recomputed from
+     * EVERY constituent; `bodyElements` was left as `...first`'s, and the panel
+     * renders bodyElements. So a merged scene displayed only its first
+     * constituent's content while `body` — used for search and copy — held all
+     * of it.
+     *
+     * KNOWN GAP, stated rather than papered over: `body` interleaves each later
+     * constituent's SLUGLINE as text, and there is no slugline member in the
+     * element type to mirror that with. So the rendered elements omit the
+     * second and subsequent headings that the copied text contains. That is a
+     * smaller and more honest discrepancy than showing one scene's content for
+     * several.
+     */
+    bodyElements: parts.flatMap((p) => p.bodyElements),
     // A merged scene is a different scene. Its constituents' briefs describe
     // something that no longer exists, so nothing is carried forward.
     metadata: null,
@@ -523,6 +538,61 @@ function applyAdd<S extends MergeableScene>(
     displayNumber: numbered,
     slug: body.slug,
     location: null,
+    /*
+     * ── THE TIME CAME FROM CONTEXT, AND THE ROW SAYS SO ──
+     *
+     * `timeOfDay` is KEPT. An added scene sits between two scenes at a time of
+     * day, and carrying that forward is the useful default — the same act the
+     * parser performs for a CONTINUOUS heading.
+     *
+     * `timeOfDayRaw` is NULLED, because it means one thing only: THE PAGE
+     * PRINTED THIS. An added scene is on no page. Inheriting the anchor's raw
+     * value made an invented scene assert the script stated a time for it, and
+     * that value then fed the story-day rule as evidence — a `stated-jump`
+     * printed on a different scene could begin a day at a scene the writer
+     * never wrote.
+     *
+     * `timeOfDayInherited` is SET, which is exactly what it is defined to mean:
+     * the value was copied from context rather than read off this scene's own
+     * heading. That combination — inherited with nothing printed — is one the
+     * parser never emits, because its own inheritance is always triggered BY a
+     * printed marker. It is nonetheless the literal truth here, and it is the
+     * pair the story-day rule reads to leave this scene alone: rule 1 cannot
+     * fire without a raw value, and rule 2 stops at an inherited one.
+     *
+     * Guarded against nothing to inherit: claiming a value was copied when no
+     * value exists is a smaller lie than the one being fixed, but it is still
+     * one.
+     */
+    timeOfDayRaw: null,
+    timeOfDayInherited: template.timeOfDay !== null,
+    /*
+     * NOT IN THE DOCUMENT. Each of these asserted something about a page the
+     * scene is not on, and every one rode through `{ ...template }` because
+     * `MergeableScene` did not declare it. `bodyElements` was the worst: the
+     * panel renders it rather than `body`, so an invented scene showed its
+     * neighbour's action and dialogue.
+     */
+    intExt: null,
+    locationParts: [],
+    omitted: false,
+    revisionMarked: false,
+    sceneKind: 'standard',
+    intercutWith: [],
+    /*
+     * BUILT FROM THIS SCENE'S OWN TEXT — not the anchor's, and not empty.
+     *
+     * `[]` was the first fix and it was also wrong: the panel renders
+     * `bodyElements`, not `body`, and shows "This scene has no body text." when
+     * it is empty. An added scene HAS body text — the user typed it. So an
+     * empty array trades "shows the neighbour's content" for "denies its own",
+     * which is a different false statement, not a fix.
+     *
+     * No `page`: the field is optional and this scene is on none.
+     */
+    bodyElements: body.body.trim() === ''
+      ? []
+      : [{ type: 'action', text: body.body }],
     // NOT IN THE DOCUMENT: no pages, no length, no cast, no metadata.
     pageStart: null,
     pageEnd: null,
