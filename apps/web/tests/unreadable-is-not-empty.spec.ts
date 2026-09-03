@@ -131,21 +131,14 @@ test.describe('an unreadable list is not an empty one', () => {
 
     await setConnections(false);
     try {
-      for (const { route, marker } of PAGES) {
-        await page.goto(route);
-        await expect(
-          page.getByTestId(marker),
-          `${route} must say the read failed, not that there is nothing to show`,
-        ).toBeVisible({ timeout: 30_000 });
-
-        const body = await page.locator('main').innerText();
-        for (const claim of CLAIMS_EMPTY) {
-          expect(
-            body,
-            `${route} claims the user has no work while the database is down`,
-          ).not.toMatch(claim);
+      await Promise.all(PAGES.map(async ({ route, marker }) => {
+        const routePage = await context.newPage();
+        try {
+          await expectUnreadablePage(routePage, route, marker);
+        } finally {
+          await routePage.close();
         }
-      }
+      }));
     } finally {
       // ALWAYS restored, including on a failed assertion. Leaving connections
       // refused would fail every suite after this one, in a way that reads as
@@ -172,6 +165,26 @@ test.describe('an unreadable list is not an empty one', () => {
     }
   });
 });
+
+async function expectUnreadablePage(
+  page: Page,
+  route: string,
+  marker: (typeof PAGES)[number]['marker'],
+): Promise<void> {
+  await page.goto(route);
+  await expect(
+    page.getByTestId(marker),
+    `${route} must say the read failed, not that there is nothing to show`,
+  ).toBeVisible({ timeout: 30_000 });
+
+  const body = await page.locator('main').innerText();
+  for (const claim of CLAIMS_EMPTY) {
+    expect(
+      body,
+      `${route} claims the user has no work while the database is down`,
+    ).not.toMatch(claim);
+  }
+}
 
 /** Poll until the API answers again, so the next test is not racing the restart. */
 async function waitForDatabase(page: Page): Promise<void> {
