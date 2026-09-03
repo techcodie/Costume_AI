@@ -254,6 +254,48 @@ function mergeScenes<S extends MergeableScene>(
      */
     bodyElements: parts.flatMap((p) => p.bodyElements),
     /*
+     * ── EVERY CONSTITUENT'S INTERCUT TARGETS, UNIONED ──
+     *
+     * This took `first`'s, so a later constituent's intercut simply vanished.
+     * The field exists because an intercut scene's characters are NOT all at
+     * the heading's location — dropping it sends an AD a location-character
+     * pairing that is missing a place people are actually in.
+     *
+     * UNION, NOT CONCATENATION. Two constituents intercutting to the same
+     * place must not list it twice; the parser already de-duplicates within a
+     * scene and a merge must not undo that.
+     *
+     * ── WHAT IS LOST, SAID OUT LOUD ──
+     *
+     * WHICH STRETCH of the merged scene the intercut belongs to. The fact
+     * survives, the position does not: a reader sees that the scene cuts to
+     * these places and cannot tell that the first came from the first
+     * constituent and the second from the third. `mergedFrom` still carries
+     * the constituents in order, so the answer is recoverable — but it is not
+     * on this field, and nobody should have to rediscover that.
+     *
+     * ── AND THE CASE THAT IS NOT HANDLED, BECAUSE IT DOES NOT OCCUR ──
+     *
+     * If constituent 1 intercuts TO the place constituent 2's heading
+     * establishes, that place is inside the merged scene and calling it an
+     * intercut target is arguably wrong rather than merely redundant.
+     * MEASURED over 56 documents and 533 scenes — the whole corpus plus both
+     * real scripts:
+     *
+     *   scenes with intercutWith                                    2
+     *   entries naming ANY scene's own heading in the document      2
+     *     ...of which an ADJACENT scene, the only mergeable case    0
+     *   adjacent pairs sharing a target, where the union dedups     0
+     *
+     * So it is unobserved, and subtracting those targets was rejected on top
+     * of that: a merged scene keeps only the FIRST constituent's `location`,
+     * so removing a target that a later heading establishes would delete the
+     * only record on this scene that the action goes there. The population is
+     * two entries — any rule here is designed against n=2, and the one that
+     * loses least is the one that keeps the fact.
+     */
+    intercutWith: [...new Set(parts.flatMap((p) => p.intercutWith))],
+    /*
      * ANY constituent's revision mark survives the merge.
      *
      * This took `first`'s, so merging an unmarked scene with a revised one

@@ -153,6 +153,41 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   not expose one — that is a smaller change than an assertion nobody can
   trust.
 
+  **A FIFTH SHAPE: THE RULE APPLIES TO WHAT THE USER READS, NOT ONLY TO WHAT
+  THE CODE MATCHES ON.** The four above are about matching. This one is about
+  RENDERING, and it slipped through precisely because the matching half was
+  done well.
+
+  `resolve()` in `apps/api/src/breakdown/apply.ts` carries an explicit comment
+  refusing a positional fallback, with the reason: a wrong merge looks exactly
+  like an intended one. Correct, and written down. Meanwhile SIX UI SITES
+  render
+
+  ```
+  displayNumber ?? `#${index + 1}`
+  ```
+
+  and **a spec script never has a `displayNumber`** — the parser refuses to
+  fabricate one, by design and correctly. So on the scripts this product
+  expects to receive first, THE LABEL A USER READS *IS* THE POSITION, and
+  `index` was being carried through the edit layer untouched:
+
+  | edit | indices | what a user read |
+  |---|---|---|
+  | one `add` | `[0, 1, 1, 2]` | two different scenes both labelled **#2** |
+  | one `merge` | `[0, 1, 3]` | three scenes labelled **#1 #2 #4** |
+
+  Nothing was matching on `index`, so every rule about identity was satisfied
+  and the defect was invisible from the code that owns identity. It is visible
+  only from the render.
+
+  **So ask both questions, every time: what does the code MATCH on, and what
+  does the user READ?** A field that is display-only is not exempt — a label is
+  an identity in the hands of the person holding it, and "scene #2" said out
+  loud to an AD has to mean one scene. The tell is any `?? \`#${…}\`` fallback,
+  any "position + 1" in JSX, and any field a comment calls display-only while a
+  human uses it to refer to something.
+
 - **A FRESH ORG IS A DISTINCT TEST SURFACE. TEST AGAINST ONE.**
 
   Two defects have now surfaced only there, and both were invisible against a
