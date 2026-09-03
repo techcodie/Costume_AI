@@ -13,6 +13,8 @@
  */
 import { createHash } from 'node:crypto';
 
+import { parseHeading } from '@costume/screenplay-parser';
+
 import type {
   AddOperation, ApproveOperation, BreakdownFields, BreakdownResult, BreakdownScene,
   Conflict, Constituent, MergeableScene, MergeOperation, Operation, SceneRef,
@@ -83,6 +85,30 @@ function constituentOf<S extends MergeableScene>(s: S): Constituent {
     pageEnd: s.pageEnd,
     eighths: s.eighths,
   };
+}
+
+/**
+ * The time fields for an added scene, from its TYPED heading plus the ambient
+ * time it was dropped into.
+ *
+ * Returns all three together because they are only correct as a set: a
+ * resolved value with the wrong `inherited` flag is exactly as misleading as a
+ * wrong value, and `raw` is null in every branch by construction rather than
+ * by each caller remembering.
+ */
+function timeOf(slug: string, ambient: string | null): {
+  timeOfDay: string | null;
+  timeOfDayRaw: null;
+  timeOfDayInherited: boolean;
+} {
+  const stated = parseHeading(slug).time;
+  return stated !== null && stated.kind === 'absolute'
+    // THE SCENE'S OWN HEADING SAYS SO. Not inherited — the user wrote it here.
+    ? { timeOfDay: stated.value, timeOfDayRaw: null, timeOfDayInherited: false }
+    // Nothing usable in the heading: carry the ambient time, and say that is
+    // where it came from. Guarded so "copied" is not claimed when there was
+    // nothing to copy.
+    : { timeOfDay: ambient, timeOfDayRaw: null, timeOfDayInherited: ambient !== null };
 }
 
 const UNMERGED: BreakdownFields = {
@@ -227,6 +253,18 @@ function mergeScenes<S extends MergeableScene>(
      * several.
      */
     bodyElements: parts.flatMap((p) => p.bodyElements),
+    /*
+     * ANY constituent's revision mark survives the merge.
+     *
+     * This took `first`'s, so merging an unmarked scene with a revised one
+     * reported the result unmarked. That is not a cosmetic loss: a revision
+     * mark is how the wardrobe department knows a page changed, and somebody
+     * filtering a breakdown for changed pages would simply not see it.
+     *
+     * `intercutWith` still takes first's and is NOT fixed here — see the
+     * comment on that field. It needs a decision, not a line.
+     */
+    revisionMarked: parts.some((p) => p.revisionMarked),
     // A merged scene is a different scene. Its constituents' briefs describe
     // something that no longer exists, so nothing is carried forward.
     metadata: null,
@@ -375,7 +413,32 @@ export function applyOperations<S extends MergeableScene>(
     else { entries = result.entries; applied += 1; }
   }
 
-  return { scenes: entries.map((e) => e.scene), conflicts, applied };
+  /*
+   * ── `index` IS DOCUMENT ORDER, SO IT IS DERIVED FROM DOCUMENT ORDER ──
+   *
+   * It was carried from the parse and then never touched, so the edit layer
+   * produced lists whose indices did not describe them:
+   *
+   *   an ADD gave the new scene its ANCHOR's index -> [0, 1, 1, 2]
+   *   a MERGE removed a scene and left a hole      -> [0, 1, 3]
+   *
+   * The duplicate is a live defect, not a latent one. Six surfaces render
+   * `displayNumber ?? #index + 1`, and a SPEC SCRIPT HAS NO displayNumber —
+   * never fabricated, by design — so the fallback is what a user actually
+   * reads there. One add produced two rows both labelled "#2".
+   *
+   * SAFE TO RENUMBER, and checked rather than assumed: `resolve()` matches on
+   * `fingerprint` then `(slugFingerprint, slugOccurrence)` and has NO
+   * positional fallback — its own comment says so and gives the reason. So
+   * nothing addresses, keys or dedupes a scene by index; the parsed value is
+   * still in the `scene_index` column for anything that wants what the parse
+   * said, and this is the breakdown's own order after edits.
+   */
+  return {
+    scenes: entries.map((e, i) => ({ ...e.scene, index: i })),
+    conflicts,
+    applied,
+  };
 }
 
 function applyMerge<S extends MergeableScene>(
@@ -539,39 +602,39 @@ function applyAdd<S extends MergeableScene>(
     slug: body.slug,
     location: null,
     /*
-     * ── THE TIME CAME FROM CONTEXT, AND THE ROW SAYS SO ──
+     * ── THE HEADING IS READ; THE PAGE IS NOT CLAIMED ──
      *
-     * `timeOfDay` is KEPT. An added scene sits between two scenes at a time of
-     * day, and carrying that forward is the useful default — the same act the
-     * parser performs for a CONTINUOUS heading.
+     * A user who adds a scene types a slugline, and a slugline can state a
+     * time. THREE FIELDS, THREE SEPARATE QUESTIONS, and conflating any two of
+     * them is what produced the defect this replaced:
      *
-     * `timeOfDayRaw` is NULLED, because it means one thing only: THE PAGE
-     * PRINTED THIS. An added scene is on no page. Inheriting the anchor's raw
-     * value made an invented scene assert the script stated a time for it, and
-     * that value then fed the story-day rule as evidence — a `stated-jump`
-     * printed on a different scene could begin a day at a scene the writer
-     * never wrote.
+     *   timeOfDay            WHAT time is it
+     *   timeOfDayRaw         did a PAGE print it          <- always null here
+     *   timeOfDayInherited   did it come from THIS heading or from context
      *
-     * `timeOfDayInherited` is SET, which is exactly what it is defined to mean:
-     * the value was copied from context rather than read off this scene's own
-     * heading. That combination — inherited with nothing printed — is one the
-     * parser never emits, because its own inheritance is always triggered BY a
-     * printed marker. It is nonetheless the literal truth here, and it is the
-     * pair the story-day rule reads to leave this scene alone: rule 1 cannot
-     * fire without a raw value, and rule 2 stops at an inherited one.
+     * So the typed heading is parsed with the parser's own reader — the API
+     * inventing a second time regex would be a second implementation of the
+     * one rule this product is built around — and the answer sets the first
+     * and third fields ONLY.
      *
-     * Guarded against nothing to inherit: claiming a value was copied when no
-     * value exists is a smaller lie than the one being fixed, but it is still
-     * one.
+     * `timeOfDayRaw` STAYS NULL IN BOTH BRANCHES. It means one thing: a page
+     * printed this. An added scene is on no page however clearly its typed
+     * heading reads, and repopulating it from typed text would launder a
+     * designer's words into the writer's — the same act `chosen` versus
+     * `specified` exists to prevent everywhere else in this product.
+     *
+     * `unresolvable` — a bare LATER — is grouped with "stated nothing" rather
+     * than given its own arm. The heading did not pin a time, so the value
+     * still comes from context. The parser refuses to inherit there because an
+     * inherited value would become evidence for a day boundary; here it cannot,
+     * because `timeOfDayInherited` short-circuits the boundary rule before it
+     * looks at any time. Different risk, so a different answer is honest.
      */
-    timeOfDayRaw: null,
-    timeOfDayInherited: template.timeOfDay !== null,
+    ...timeOf(body.slug, template.timeOfDay),
     /*
      * NOT IN THE DOCUMENT. Each of these asserted something about a page the
      * scene is not on, and every one rode through `{ ...template }` because
-     * `MergeableScene` did not declare it. `bodyElements` was the worst: the
-     * panel renders it rather than `body`, so an invented scene showed its
-     * neighbour's action and dialogue.
+     * `MergeableScene` did not declare it.
      */
     intExt: null,
     locationParts: [],
@@ -580,13 +643,11 @@ function applyAdd<S extends MergeableScene>(
     sceneKind: 'standard',
     intercutWith: [],
     /*
-     * BUILT FROM THIS SCENE'S OWN TEXT — not the anchor's, and not empty.
-     *
-     * `[]` was the first fix and it was also wrong: the panel renders
-     * `bodyElements`, not `body`, and shows "This scene has no body text." when
-     * it is empty. An added scene HAS body text — the user typed it. So an
-     * empty array trades "shows the neighbour's content" for "denies its own",
-     * which is a different false statement, not a fix.
+     * BUILT FROM THIS SCENE'S OWN TEXT — not the anchor's, and not empty. The
+     * panel renders `bodyElements`, not `body`, and prints "This scene has no
+     * body text." when it is empty. An added scene HAS body text: the user
+     * typed it. `[]` would trade "shows the neighbour's content" for "denies
+     * its own", which is a different false statement, not a fix.
      *
      * No `page`: the field is optional and this scene is on none.
      */

@@ -60,8 +60,12 @@ type Group = 'inherited' | 'nulled' | 'fresh' | 'knownWrong';
 /**
  * ── `knownWrong` IS A COUNTER, NOT AN EXCUSE ──
  *
- * Two fields are still carried from the anchor and are still lies, and neither
- * can be fixed from this layer:
+ * ONE field is still carried from the anchor and is still a lie, and it cannot
+ * be fixed from this layer. `index` WAS parked here too and no longer is: it
+ * turned out to be a live defect rather than a latent one — six surfaces render
+ * `displayNumber ?? #index + 1`, and a spec script never has a displayNumber,
+ * so one add produced two rows both labelled "#2". `applyOperations` now
+ * derives index from document order.
  *
  *   boundaryRuleId  a member of a CLOSED union derived from the parser's rule
  *                   registry. There is no rule that produced an added scene, so
@@ -91,7 +95,10 @@ const ADDED_SCENE_FIELDS: Record<keyof SceneDto, Group> = {
   // TRUE of the added scene: it is in this script, at this time of day, and
   // the row says the time came from context rather than a heading.
   scriptId: 'inherited',
-  timeOfDay: 'inherited',
+  // The fixture's typed heading says DAY, so the time is READ FROM IT and is
+  // not the anchor's NIGHT. `time-provenance-pairs.test.ts` covers the other
+  // branch, where the heading states nothing and the ambient time is carried.
+  timeOfDay: 'fresh',
   timeOfDayInherited: 'fresh',
   // NOT IN THE DOCUMENT.
   location: 'nulled',
@@ -113,13 +120,14 @@ const ADDED_SCENE_FIELDS: Record<keyof SceneDto, Group> = {
   metadata: 'nulled',
   // Set by the add, to the standard default rather than the anchor's kind.
   sceneKind: 'fresh',
+  // Derived from position now that the list is renumbered — see apply.ts.
+  index: 'fresh',
   // Carried, and false. See the block above.
   boundaryRuleId: 'knownWrong',
-  index: 'knownWrong',
 };
 
 /** The two that are allowed to be wrong, named so a third cannot join quietly. */
-const KNOWN_WRONG: readonly (keyof SceneDto)[] = ['boundaryRuleId', 'index'];
+const KNOWN_WRONG: readonly (keyof SceneDto)[] = ['boundaryRuleId'];
 
 /**
  * An anchor with a DISTINCT, NON-DEFAULT value in every field.
@@ -142,7 +150,9 @@ const ANCHOR = {
   locationParts: ['ANCHOR ROOM', 'CORNER'],
   timeOfDay: 'NIGHT',
   timeOfDayRaw: 'NIGHT',
-  timeOfDayInherited: false,
+  // `true` with a printed raw is the parser's own class 1, and it must
+  // differ from what a correct added scene holds or `fresh` passes by luck.
+  timeOfDayInherited: true,
   pageStart: 10,
   pageEnd: 11,
   printedPageStart: '10',
@@ -202,13 +212,19 @@ describe('an added scene claims nothing about a page it is not on', () => {
       + 'rule reads that value as evidence',
     ).toBeNull();
     /*
-     * AND IT SAYS WHERE THE VALUE DID COME FROM. Nulling raw alone would leave
-     * a resolved NIGHT with nothing explaining it. `timeOfDayInherited` is
-     * defined as "copied from the previous scene rather than read off this
-     * scene's own heading", which is exactly true here.
+     * AND IT SAYS WHERE THE VALUE DID COME FROM. This fixture's typed heading
+     * reads `INT. INVENTED GARAGE - DAY`, so the time is READ OFF IT — the
+     * scene's own, not the anchor's NIGHT, and therefore not inherited.
+     *
+     * The other branch — a heading stating nothing, so the ambient time is
+     * carried and `inherited` is true — is covered in
+     * `time-provenance-pairs.test.ts`, along with the four legal combinations.
+     * Both branches leave `timeOfDayRaw` null, which is the invariant this
+     * test exists for.
      */
-    expect(added['timeOfDayInherited']).toBe(true);
-    expect(added['timeOfDay'], 'the ambient time is the useful default').toBe('NIGHT');
+    expect(added['timeOfDay'], 'read from the typed heading').toBe('DAY');
+    expect(added['timeOfDayInherited'], 'it came from this heading, not context')
+      .toBe(false);
   });
 
   it('does not display its neighbour\'s content', () => {
