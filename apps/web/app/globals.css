@@ -1534,13 +1534,15 @@ th.spec-table__base-col { background: var(--rule-strong); }
   .bd__caveats, .bd__legend { break-inside: avoid; }
 }
 
-/* ── body simulation: a schematic placeholder, not a mannequin asset ──
+/* ── body simulation: a measurement-driven fashion croquis ──
  * A production-fashion croquis: smooth curved torso, tapered rounded-capsule
  * limbs with real joints, feet, on-figure measurement callouts with leader
  * lines, and a Front/Side toggle — see BodySimulationPanel.tsx's own header
  * comment for the geometry approach. */
 .bodysim {
-  background: linear-gradient(180deg, var(--surface), var(--panel));
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.76), rgba(255,255,255,0) 38%),
+    linear-gradient(180deg, var(--surface), var(--panel));
   border-radius: var(--radius); padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
 }
 .bodysim__head { display: flex; flex-direction: column; gap: 2px; }
@@ -1577,7 +1579,14 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__size.is-active {
   background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600;
 }
-.bodysim__stage { position: relative; width: 100%; max-width: 260px; margin: 0 auto; }
+.bodysim__stage {
+  position: relative; width: 100%; max-width: 330px; margin: 0 auto;
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
+  background:
+    linear-gradient(90deg, transparent 49.8%, rgba(185,60,38,.12) 50%, transparent 50.2%),
+    repeating-linear-gradient(0deg, rgba(60,52,44,.055) 0 1px, transparent 1px 20px),
+    linear-gradient(180deg, rgba(255,255,255,.46), rgba(255,255,255,.08));
+}
 .bodysim__figure, .bodysim__annotations {
   width: 100%; display: block; grid-area: 1 / 1;
 }
@@ -1608,12 +1617,12 @@ th.spec-table__base-col { background: var(--rule-strong); }
    the extra width just sitting empty — the stage now grows with the panel,
    and the legend below picks up a third column so the extra room is
    actually used rather than becoming dead space. */
-.is-bodysim-wide .bodysim__stage { max-width: 380px; }
+.is-bodysim-wide .bodysim__stage { max-width: 460px; }
 .is-bodysim-wide .bodysim__legend { grid-template-columns: repeat(3, 1fr); }
 
 .bodysim__head, .bodysim__neck, .bodysim__torso,
 .bodysim__leg, .bodysim__foot, .bodysim__arm, .bodysim__hand {
-  stroke: var(--ink-muted); stroke-width: 1.6; stroke-linejoin: round;
+  stroke: var(--ink-muted); stroke-width: 1.45; stroke-linejoin: round;
 }
 /* Limbs sit against the torso in the same fill, so without their own
    contour an arm dissolves into the body it hangs beside. */
@@ -1655,6 +1664,10 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__band { pointer-events: none; }
 .bodysim__band-rule {
   stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 3 1.6; stroke-linecap: round;
+}
+.bodysim__band-ring {
+  fill: rgba(185, 60, 38, .05);
+  stroke: var(--accent); stroke-width: 1.25; stroke-dasharray: 3 1.8; stroke-linecap: round;
 }
 .bodysim__band-tick { stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; }
 .bodysim__neck.is-selected {

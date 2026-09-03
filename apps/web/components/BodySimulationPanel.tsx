@@ -1,5 +1,5 @@
 /**
- * The body simulation panel — a SCHEMATIC croquis, not a mannequin asset.
+ * The body simulation panel — a measurement-driven fashion croquis.
  * This repository ships no Three.js, no WebGL, no body mesh, and no approved
  * Man/Woman/Kid art. Building a fake one would satisfy the letter of "there
  * is a body simulation panel" while failing the actual requirement: a NUMBER
@@ -10,21 +10,20 @@
  *
  * ── HOW A MEASUREMENT BECOMES A VISIBLE CHANGE (UNCHANGED FROM BEFORE) ──
  *
- * Each schematic region (chest, waist, hip, shoulder, sleeve, inseam, neck,
+ * Each body region (chest, waist, hip, shoulder, sleeve, inseam, neck,
  * thigh, garment length) has a BASELINE centimetre value per body kind
  * (`BASELINES` below — ordinary sizing-chart figures, not measured from
  * anyone real). A POM drives a region when either `pom.pomBodyRegion` says
- * so, or, absent a tag, its NAME contains that region's word. The region's
- * CURRENT value divided by its baseline is the scale factor; the figure
- * below computes real coordinates from those factors on every render.
+ * so, or, absent a tag, its NAME contains that region's word. Length/span
+ * measurements drive length/span directly. Circumference measurements do not:
+ * a girth is distributed across width and depth, so this panel maps
+ * circumference → estimated visible width with a damped power curve before
+ * drawing the silhouette. The displayed number remains the real centimetre
+ * value; only the drawing approximation is normalized.
  *
- * `BASELINES`, `REGION_WORDS`, `regionFor`, `regionRatio`, `MIN_SCALE`,
- * `MAX_SCALE`, and the scale-averaging arithmetic in `computeScales` are
- * BYTE-IDENTICAL to the previous version of this file — this redesign only
- * touches how the numbers get DRAWN, never how they get CALCULATED. See
- * `regionRatio`'s own comment for why a driven region's geometry stays
- * kind-independent (a real 48cm chest draws the same width under Men,
- * Women, or Kids) — confirmed as the intended behaviour, not changed here.
+ * The live-edit architecture is unchanged: the editor passes POMs that
+ * already include unsaved keystrokes, and this component recomputes geometry
+ * from those values on every render.
  *
  * ── WHAT'S NEW: A REAL SILHOUETTE, ON-FIGURE CALLOUTS, FRONT/SIDE ──
  *
@@ -49,11 +48,9 @@
  * points at can never drift out of sync with each other.
  *
  * Side view is a REAL, different silhouette — not the front view redrawn
- * narrower. `DEPTH_RATIO` (below) turns each region's WIDTH into an
- * approximate front-to-back DEPTH via fixed constants, clearly labelled as
- * a schematic approximation in this comment and in the panel's own
- * disclaimer text — this codebase has no measured depth data, and nothing
- * here claims otherwise.
+ * narrower. `DEPTH_RATIO` (below) turns each region's visible width into an
+ * approximate front-to-back DEPTH, then the profile path gives chest,
+ * abdomen, pelvis, spine, face and foot their own side-view anatomy.
  *
  * ── WHAT'S NEW THIS PASS: OPTIONAL SECTION CONTEXT, STABLE TEST HOOKS ──
  *
@@ -120,6 +117,23 @@ function regionRatio(baseline: Record<BodyRegion, number>, region: BodyRegion): 
 
 const MIN_SCALE = 0.65;
 const MAX_SCALE = 1.6;
+const CIRCUMFERENCE_REGIONS: ReadonlySet<BodyRegion> = new Set(['neck', 'chest', 'waist', 'hip', 'thigh']);
+
+/**
+ * Convert a real measurement ratio into a drawing ratio.
+ *
+ * Circumference is not width. In a body section, extra girth is shared across
+ * visible width and front-to-back depth, and soft tissue changes shape before
+ * the silhouette edge moves one-for-one. Without measured depth, the least
+ * dishonest approximation is a damped power curve: it preserves ordering and
+ * keeps big differences visible, but it never treats 120cm chest as literally
+ * 20% wider in front view.
+ */
+function drawingScale(region: BodyRegion, raw: number): number {
+  const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
+  if (!CIRCUMFERENCE_REGIONS.has(region)) return clamped;
+  return clamped ** 0.72;
+}
 
 interface ScaleResult {
   scales: Record<BodyRegion, number>;
@@ -165,9 +179,9 @@ function computeScales(
     const avg = entry.total / entry.count;
     actualCm[region] = avg;
     const raw = avg / baseline[region];
-    const clampedScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
-    if (clampedScale !== raw) clamped.add(region);
-    scales[region] = clampedScale;
+    const clampedRaw = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
+    if (clampedRaw !== raw) clamped.add(region);
+    scales[region] = drawingScale(region, raw);
   }
   return { scales, driven, actualCm, firstPomId, clamped };
 }
@@ -201,8 +215,8 @@ const BOTTOM_REGIONS: ReadonlySet<BodyRegion> = new Set(['hip', 'inseam', 'thigh
  * Shoulders are far shallower front-to-back than side-to-side; a bust/chest
  * is relatively deep; thighs are closer to round. */
 const DEPTH_RATIO: Record<BodyRegion, number> = {
-  neck: 0.8, shoulder: 0.42, chest: 0.58, waist: 0.62, hip: 0.58,
-  sleeve: 1, inseam: 1, thigh: 0.82, length: 1,
+  neck: 0.86, shoulder: 0.46, chest: 0.78, waist: 0.72, hip: 0.78,
+  sleeve: 1, inseam: 1, thigh: 0.9, length: 1,
 };
 
 /**
@@ -310,9 +324,10 @@ function buildFigure(
   const sleeveLen = 74 * ratios.sleeve * scales.sleeve;
   const elbowY = shoulderY + sleeveLen * 0.46;
   const wristY = shoulderY + sleeveLen;
-  const upperArmW = shoulderW * 0.2;
-  const elbowW = shoulderW * 0.155;
-  const wristW = shoulderW * 0.115;
+  const armKindScale = Math.max(0.62, Math.min(1.05, ratios.sleeve));
+  const upperArmW = 9.2 * armKindScale;
+  const elbowW = 6.9 * armKindScale;
+  const wristW = 4.8 * armKindScale;
 
   // An arm hangs just OUTSIDE the torso edge, not inside it. The old figure
   // seated the shoulder joint at shoulderW/2 - 9, which for a 52-wide
@@ -404,16 +419,15 @@ function taperedLimb(joints: Joint[], round: 'cap' | 'flat'): string {
  *
  * Chest, waist, hip and shoulder all share ONE torso path, so stroking that
  * path says "the torso" and not which of the four is meant — it was doing
- * exactly that for chest. A girth is a span across the body at a height, and
- * a length is a span down it, so that is what this draws: an accent rule
- * with end ticks, at the selected region's own coordinates, spanning its own
- * extent. It is the convention a tailoring diagram already uses, it reads
- * unambiguously for all nine regions, and it never touches a shared shape.
+ * exactly that for chest. A girth is drawn as an elliptical measuring plane
+ * around the body at that height; a span/length is drawn as a ruled measure.
+ * It is the convention a tailoring diagram already uses, and it never
+ * touches a shared shape.
  */
 function MeasurementBand({ region, f }: { region: BodyRegion; f: Figure }): React.ReactElement | null {
   const { cx } = f;
 
-  /** Girths: a horizontal span at one height, given as half-width. */
+  /** Girths: an elliptical plane at one height, given as half-width. */
   const across: Partial<Record<BodyRegion, { y: number; half: number; centre: number }>> = {
     neck: { y: f.neckTop + f.neckH * 0.55, half: f.neckBaseW / 2, centre: cx },
     shoulder: { y: f.shoulderY, half: f.shoulderW / 2, centre: cx },
@@ -433,8 +447,10 @@ function MeasurementBand({ region, f }: { region: BodyRegion; f: Figure }): Reac
   if (girth !== undefined) {
     const x1 = girth.centre - girth.half;
     const x2 = girth.centre + girth.half;
+    const ringRy = Math.max(3.2, girth.half * (region === 'shoulder' ? 0.08 : 0.16));
     return (
-      <g className="bodysim__band" data-testid={`bodysim-band-${region}`} data-band="across">
+      <g className="bodysim__band" data-testid={`bodysim-band-${region}`} data-band="ring">
+        <ellipse cx={girth.centre} cy={girth.y} rx={girth.half} ry={ringRy} className="bodysim__band-ring" />
         <line x1={x1} y1={girth.y} x2={x2} y2={girth.y} className="bodysim__band-rule" />
         <line x1={x1} y1={girth.y - 3.5} x2={x1} y2={girth.y + 3.5} className="bodysim__band-tick" />
         <line x1={x2} y1={girth.y - 3.5} x2={x2} y2={girth.y + 3.5} className="bodysim__band-tick" />
@@ -546,7 +562,34 @@ function Silhouette({
   const outerX = f.legCx + f.thighW / 2;
   const crotchY = f.legTopY + 5;
 
-  const torsoD = [
+  const profileTorsoD = (): string => {
+    const back = [
+      { x: cx - f.neckBaseW * 0.36, y: f.shoulderY - 4 },
+      { x: cx - f.shoulderW * 0.18, y: f.shoulderY + 5 },
+      { x: cx - f.chestW * 0.32, y: f.chestY },
+      { x: cx - f.waistW * 0.28, y: f.waistY },
+      { x: cx - f.hipW * 0.46, y: f.hipY },
+      { x: cx - f.thighW * 0.34, y: f.legTopY + 4 },
+    ];
+    const front = [
+      { x: cx + f.neckBaseW * 0.40, y: f.shoulderY - 4 },
+      { x: cx + f.chestW * 0.40, y: f.shoulderY + 9 },
+      { x: cx + f.chestW * 0.54, y: f.chestY },
+      { x: cx + f.waistW * 0.52, y: f.waistY },
+      { x: cx + f.hipW * 0.50, y: f.hipY },
+      { x: cx + f.thighW * 0.44, y: f.legTopY + 4 },
+    ];
+    return [
+      `M ${back[0]!.x} ${back[0]!.y}`,
+      edge(back),
+      `C ${back[5]!.x} ${f.legTopY + 10}, ${front[5]!.x} ${f.legTopY + 10}, ${front[5]!.x} ${front[5]!.y}`,
+      edge([...front].reverse(), 0.5),
+      `C ${front[0]!.x - 2} ${f.shoulderY - 8}, ${back[0]!.x + 2} ${f.shoulderY - 8}, ${back[0]!.x} ${back[0]!.y}`,
+      'Z',
+    ].join(' ');
+  };
+
+  const torsoD = profile ? profileTorsoD() : [
     `M ${neckX} ${f.shoulderY - 4}`,
     shoulderSlope(1),
     edge(torsoRight),
@@ -662,6 +705,8 @@ function Silhouette({
         calfW: f.calfW, footLen: f.footLen, footW: f.footW,
         shoulderY: f.shoulderY, elbowY: f.elbowY, wristY: f.wristY,
         legTopY: f.legTopY, kneeY: f.kneeY, ankleY: f.ankleY,
+        armShoulderX: f.armShoulderX, armElbowX: f.armElbowX, armWristX: f.armWristX,
+        upperArmW: f.upperArmW, elbowW: f.elbowW, wristW: f.wristW,
       })}
     >
       <defs>
@@ -1078,7 +1123,7 @@ export function BodySimulationPanel({
       </div>
 
       <p className="bodysim__disclaimer">
-        Schematic placeholder, redrawn from this spec&rsquo;s own measurements — not an approved body asset.
+        Measurement-driven fashion croquis, redrawn from this spec&rsquo;s own measurements.
         {view === 'side' ? ' Side depth is an approximate proportion, not a measured dimension.' : ''}
       </p>
 

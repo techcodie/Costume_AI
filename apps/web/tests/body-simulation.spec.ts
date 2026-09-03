@@ -101,6 +101,11 @@ async function metrics(page: Page): Promise<Metrics> {
   return JSON.parse(raw ?? '{}') as Metrics;
 }
 
+function circumferenceDrawingRatio(valueRatio: number): number {
+  const clamped = Math.min(1.6, Math.max(0.65, valueRatio));
+  return clamped ** 0.72;
+}
+
 test.describe('body simulation — live, not eventual', () => {
   test('the chest geometry moves while the value is being typed, with no PATCH allowed to complete', async ({
     page, context,
@@ -352,7 +357,8 @@ test.describe('body simulation — the selected region is drawn as its own measu
     await page.getByTestId('bodysim-callout-chest').locator('.bodysim__callout-label').click();
     await expect(bands).toHaveCount(1);
     const chestBand = page.getByTestId('bodysim-band-chest');
-    await expect(chestBand).toHaveAttribute('data-band', 'across');
+    await expect(chestBand).toHaveAttribute('data-band', 'ring');
+    await expect(chestBand.locator('.bodysim__band-ring')).toHaveCount(1);
     const chestRule = chestBand.locator('.bodysim__band-rule');
     const chestY = Number(await chestRule.getAttribute('y1'));
     const chestSpan = Number(await chestRule.getAttribute('x2')) - Number(await chestRule.getAttribute('x1'));
@@ -560,14 +566,13 @@ test.describe('body simulation — the remaining live paths', () => {
 
 test.describe('body simulation — rapid typing and stale responses', () => {
   /**
-   * THE GEOMETRY IS LINEAR IN THE MEASUREMENT, so these assert a RATIO
-   * rather than a pixel count.
+   * THE GEOMETRY IS ORDERED BY THE MEASUREMENT, but a girth is not treated as
+   * literal flat width. These assert the documented circumference → visible
+   * width approximation rather than the old one-for-one scaling.
    *
-   * A region's drawn width is `artConstant * ratios[region] * scales[region]`,
-   * and for Man `ratios.chest` is 1 while `scales.chest` is the value over
-   * the 100cm baseline. So 130cm must draw exactly 1.3x what 100cm draws —
-   * a claim about the measurement mapping itself, which survives any retune
-   * of the art constants. Hardcoding "61.1" would not.
+   * For Man, the 100cm chest baseline draws at 1.0. A 130cm chest draws at
+   * `1.3 ** 0.72`: visibly broader, but not a claim that circumference is
+   * literally flat width.
    *
    * Both values sit inside the [0.65, 1.6] clamp band, or the ratio would be
    * flattened by the clamp and the assertion would prove nothing.
@@ -608,7 +613,7 @@ test.describe('body simulation — rapid typing and stale responses', () => {
     expect(new Set(seen).size, 'two different values drew the same body').toBe(3);
 
     // And it came to rest at 130, not at 110 or 120.
-    expect(await chestW(page) / at100).toBeCloseTo(1.3, 2);
+    expect(await chestW(page) / at100).toBeCloseTo(circumferenceDrawingRatio(1.3), 2);
     await expect(page.locator('.bodysim__legend li', { hasText: 'Chest' })).toContainText('130cm');
   });
 
@@ -662,7 +667,8 @@ test.describe('body simulation — rapid typing and stale responses', () => {
 
     await page.getByTestId('base-AB').fill('130');
     const at130 = await chestW(page);
-    expect(at130 / at100, 'the body did not follow the second value').toBeCloseTo(1.3, 2);
+    expect(at130 / at100, 'the body did not follow the second value')
+      .toBeCloseTo(circumferenceDrawingRatio(1.3), 2);
 
     // The 105 response lands here, while the 130 save is still only a pending
     // timer — so it IS applied to the spec, and only the panel's own
@@ -697,9 +703,10 @@ test.describe('body simulation — rapid typing and stale responses', () => {
 
     expect(atXL).toBeGreaterThan(atBase);
     expect(atXS).toBeLessThan(atBase);
-    // 112 and 88 against the 100cm baseline, straight from the stored grade.
-    expect(atXL / atBase).toBeCloseTo(1.12, 2);
-    expect(atXS / atBase).toBeCloseTo(0.88, 2);
+    // 112 and 88 against the 100cm baseline, through the girth-to-width
+    // drawing approximation rather than one-for-one flat scaling.
+    expect(atXL / atBase).toBeCloseTo(circumferenceDrawingRatio(1.12), 2);
+    expect(atXS / atBase).toBeCloseTo(circumferenceDrawingRatio(0.88), 2);
   });
 });
 
@@ -1037,5 +1044,128 @@ test.describe('body simulation — length stays neutral under Upper Body and Bot
     // Same rule applies to the on-figure callouts, not only the legend.
     const lengthCallout = page.getByTestId('bodysim-callout-length');
     await expect(lengthCallout, 'the length CALLOUT dimmed under Bottom').not.toHaveClass(/is-dimmed/);
+  });
+});
+
+test.describe('body simulation — visual regression smoke checks', () => {
+  async function seedFullRig(page: Page): Promise<void> {
+    for (const [name, region] of [
+      ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
+      ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
+      ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+    ] as const) {
+      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+    }
+    await createSpecification(page, 'Visual Rig');
+    const rows: [number, number, string][] = [
+      [2, 6, 'Neck Width'], [4, 7, 'Shoulder Width'], [6, 12, 'Chest Width'],
+      [8, 10, 'Waist Width'], [10, 12, 'Hip Width'], [12, 8, 'Sleeve Length'],
+      [14, 8, 'Thigh Width'], [16, 10, 'Inseam Length'], [18, 9, 'Body Length'],
+    ];
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    for (const [index, [gy, endGx, name]] of rows.entries()) {
+      await measureSegment(page, gy, endGx);
+      await nameMeasurement(page, keys[index] ?? '', name);
+    }
+  }
+
+  async function setBase(page: Page, key: string, value: string): Promise<void> {
+    await page.getByTestId(`base-${key}`).fill(value);
+    await expect(page.getByTestId(`base-${key}`)).toHaveValue(value);
+  }
+
+  async function shot(page: Page, name: string): Promise<Buffer> {
+    const stage = page.locator('.bodysim__stage');
+    await expect(stage).toBeVisible();
+    const externalDir = process.env['BODYSIM_SCREENSHOT_DIR'];
+    return stage.screenshot({
+      path: externalDir === undefined || externalDir === ''
+        ? test.info().outputPath(`${name}.png`)
+        : `${externalDir}/${name}.png`,
+    });
+  }
+
+  function expectDifferent(a: Buffer, b: Buffer, label: string): void {
+    expect(Buffer.compare(a, b), `${label} produced the same screenshot`).not.toBe(0);
+  }
+
+  test('named body states produce visibly different screenshots and matching geometry', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-visual-regression');
+    await useSession(context, org);
+    await seedFullRig(page);
+    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+
+    const defaultBody = await shot(page, '01-default');
+    const defaultMetrics = await metrics(page);
+
+    await setBase(page, 'EF', '140');
+    const highChest = await shot(page, '02-high-chest');
+    expectDifferent(defaultBody, highChest, 'high chest');
+    expect((await metrics(page)).chestW).toBeGreaterThan(defaultMetrics.chestW);
+
+    await setBase(page, 'EF', '100');
+    await setBase(page, 'GH', '120');
+    const highWaist = await shot(page, '03-high-waist');
+    expectDifferent(defaultBody, highWaist, 'high waist');
+    expect((await metrics(page)).waistW).toBeGreaterThan(defaultMetrics.waistW);
+
+    await setBase(page, 'GH', '80');
+    await setBase(page, 'IJ', '140');
+    const highHip = await shot(page, '04-high-hip');
+    expectDifferent(defaultBody, highHip, 'high hip');
+    expect((await metrics(page)).hipW).toBeGreaterThan(defaultMetrics.hipW);
+
+    await setBase(page, 'EF', '140');
+    await setBase(page, 'GH', '60');
+    await setBase(page, 'IJ', '140');
+    const hourglass = await shot(page, '05-high-chest-narrow-waist-high-hip');
+    expectDifferent(highChest, hourglass, 'high chest plus narrow waist plus high hip');
+    const hourglassMetrics = await metrics(page);
+    expect(hourglassMetrics.chestW).toBeGreaterThan(hourglassMetrics.waistW);
+    expect(hourglassMetrics.hipW).toBeGreaterThan(hourglassMetrics.waistW);
+
+    await setBase(page, 'EF', '80');
+    await setBase(page, 'GH', '120');
+    const fullWaist = await shot(page, '06-low-chest-high-waist');
+    expectDifferent(hourglass, fullWaist, 'low chest plus high waist');
+    const fullWaistMetrics = await metrics(page);
+    expect(fullWaistMetrics.waistW).toBeGreaterThan(fullWaistMetrics.chestW);
+
+    await page.getByTestId('bodysim-kind-man').click();
+    const man = await shot(page, '07-men');
+    await page.getByTestId('bodysim-kind-woman').click();
+    const woman = await shot(page, '08-women');
+    await page.getByTestId('bodysim-kind-kid').click();
+    const kid = await shot(page, '09-kids');
+    expectDifferent(man, woman, 'men versus women');
+    expectDifferent(woman, kid, 'women versus kids');
+
+    await page.getByTestId('bodysim-kind-man').click();
+    await page.getByTestId('bodysim-view-front').click();
+    const front = await shot(page, '10-front');
+    await page.getByTestId('bodysim-view-side').click();
+    const side = await shot(page, '11-side');
+    expectDifferent(front, side, 'front versus side');
+
+    await page.getByTestId('bodysim-view-front').click();
+    await page.getByTestId('bodysim-callout-chest').locator('.bodysim__callout-label').click();
+    const selectedChest = await shot(page, '12-selected-chest');
+    await page.getByTestId('bodysim-callout-waist').locator('.bodysim__callout-label').click();
+    const selectedWaist = await shot(page, '13-selected-waist');
+    await page.getByTestId('bodysim-callout-hip').locator('.bodysim__callout-label').click();
+    const selectedHip = await shot(page, '14-selected-hip');
+    expectDifferent(selectedChest, selectedWaist, 'selected chest versus waist');
+    expectDifferent(selectedWaist, selectedHip, 'selected waist versus hip');
+
+    await setGrade(page, 'EF', '6');
+    await page.getByTestId('bodysim-size-XS').click();
+    const xs = await shot(page, '15-xs');
+    const xsChest = (await metrics(page)).chestW;
+    await page.getByTestId('bodysim-size-XL').click();
+    const xl = await shot(page, '16-xl');
+    expectDifferent(xs, xl, 'XS versus XL');
+    expect((await metrics(page)).chestW).toBeGreaterThan(xsChest);
   });
 });
