@@ -266,6 +266,7 @@ test.describe('costumes', () => {
     await openEditor(page, characterId);
 
     await page.getByTestId('new-costume').click();
+    await expect(page.getByTestId('costume-scene')).toBeVisible();
     const options = await page.getByTestId('costume-scene').locator('option').allTextContents();
     // "No specific scene" plus exactly the one seeded appearance.
     expect(options).toHaveLength(2);
