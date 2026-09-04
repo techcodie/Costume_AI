@@ -188,6 +188,48 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   any "position + 1" in JSX, and any field a comment calls display-only while a
   human uses it to refer to something.
 
+- **A PARTIALLY APPLIED MARKER IS WORSE THAN NO MARKER.**
+
+  Marking one scene reference `(position)` and leaving the next unmarked does
+  not leave the second neutral — it teaches the reader that UNMARKED MEANS THE
+  PRODUCTION'S. The mark becomes a signal, and its absence becomes the opposite
+  signal, whether or not anybody intended that.
+
+  The master breakdown printed
+
+  ```
+  Scene:  12 (position)          <- marked
+  Costume: continues from scene 12   <- not marked, same number, same row
+  ```
+
+  on **94 rows of one script**. Both figures are our own document position; one
+  said so. A reader who has learned to trust the mark reads the second as the
+  production's own number and quotes it to an AD who has never numbered that
+  script.
+
+  So: **apply a provenance marker everywhere the fact appears, or nowhere.**
+  When adding one, grep for every other place the same value is rendered before
+  deciding the work is done — a marker's value comes from being exhaustive, and
+  a half-applied one is actively misleading in a way no marker at all is not.
+
+- **AN ACCESSIBLE NAME IS A SECOND RENDERING OF THE SAME FACT.**
+
+  It can carry a different claim from the visible label, and **nobody sighted
+  will ever notice**. There is no review path that catches it: the screen looks
+  right, the test that reads text passes, and the divergence is only audible.
+
+  The merge checkbox announced `Select scene 3` where the card rendered `#3`.
+  One character, and it was the character carrying the provenance — the `#` is
+  what says "this is our count, not the production's". A screen-reader user on
+  a spec script, which is every scene of it, heard a scene number that does not
+  exist.
+
+  **When a visible label gains a marker, check its accessible name.** Same for
+  `title`, `alt`, `aria-description` and anything else rendered for one audience
+  and not the other. The tell is a template literal inside `aria-label` that
+  rebuilds a value the JSX already renders nearby — two spellings of one fact,
+  which this file bans everywhere else for the same reason.
+
 - **A FRESH ORG IS A DISTINCT TEST SURFACE. TEST AGAINST ONE.**
 
   Two defects have now surfaced only there, and both were invisible against a

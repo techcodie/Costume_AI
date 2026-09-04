@@ -28,6 +28,8 @@ export interface ExportCostume {
   ofTotal: number;
   /** The row where the garments are printed in full; others refer to it. */
   firstSceneIdentifier: string;
+  /** Whether that reference is the production's number or our position. */
+  firstSceneFrom: 'printed' | 'position';
   isFirstScene: boolean;
   sceneCount: number;
   /**
