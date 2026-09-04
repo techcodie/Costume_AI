@@ -1377,8 +1377,31 @@ test.describe('upper body / bottom section', () => {
     await expect(page.getByTestId('section-upper')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('section-bottom')).toHaveAttribute('aria-pressed', 'false');
 
+    /*
+     * WAIT FOR *THIS* PATCH, NOT ANY PATCH TO THE SAME URL.
+     *
+     * `saveHeader` goes through the DEBOUNCED autosave path (700ms), and every
+     * header field shares one hook instance — the character selection above and
+     * this section click both emit `PATCH /api/measurement-specs/<id>` with no
+     * `/poms` in the path. A URL-and-method matcher cannot tell them apart.
+     *
+     * So this raced: the wait was satisfied by the CHARACTER patch landing late,
+     * the section patch was still inside its debounce, and the preview opened
+     * against a spec that had a character and no section. Exactly what the
+     * captured DOM showed — "Character: Hero" present, Section absent, along
+     * with every other optional row.
+     *
+     * Matching on the RESPONSE BODY is what makes it unambiguous: only the
+     * section patch comes back with the section set.
+     */
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.waitForResponse(async (r) => {
+        if (!r.url().includes('/measurement-specs/')) return false;
+        if (r.url().includes('/poms')) return false;
+        if (r.request().method() !== 'PATCH') return false;
+        const body = await r.json().catch(() => null) as { section?: string } | null;
+        return body?.section === 'bottom';
+      }),
       page.getByTestId('section-bottom').click(),
     ]);
     await expect(page.getByTestId('section-bottom')).toHaveAttribute('aria-pressed', 'true');
