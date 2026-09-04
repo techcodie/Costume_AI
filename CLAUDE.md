@@ -700,6 +700,12 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   known, diagnosed, one-line defect stays in the tree while everybody behaves
   correctly.
 
+  **AND WHEN A CONTRIBUTOR IS KNOWN UNAVAILABLE, THE OFFER STEP IS SKIPPED
+  RATHER THAN WAITED ON.** Take the fix, in its own revertable commit, with the
+  reason in the message. A defect owned by someone absent is owned by nobody,
+  and "reported, awaiting the owner" is indistinguishable from "ignored" once
+  the owner is not coming back.
+
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
   **VERIFY BY COMMIT SHA. A RUN LIST IS ORDERED BY TIME, NOT BY YOUR COMMIT.**
