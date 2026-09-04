@@ -55,6 +55,27 @@ function resolveBaseUrl(): string {
 
 export default defineConfig({
   testDir: './tests',
+  /*
+   * ── `--shard` IS A WORKAROUND FOR A TIME LIMIT, NOT AN EQUIVALENT RUN ──
+   *
+   * Splitting the suite (`--shard=1/2`, `--shard=2/2`) halves how much work is
+   * in flight at once, so a sharded run is SYSTEMATICALLY LESS LIKELY to
+   * surface a load-sensitive defect than the whole suite in one process.
+   *
+   * That is not hypothetical here. `unreadable-is-not-empty` stops the database
+   * and waits for eight pages to report the outage; it timed out at 90s twice
+   * in FULL runs, passed in 22.7s in isolation, and never failed sharded. The
+   * full run is how that defect surfaced at all — techcodie fixed it in
+   * `53e0b95` / `97d2b1f` by checking the pages concurrently and raising the
+   * budget, and neither the diagnosis nor the fix would have been prompted by a
+   * sharded green.
+   *
+   * So: shard when a runner or a tool imposes a wall-clock cap, and SAY SO when
+   * reporting the result. A green sharded suite is weaker evidence than a green
+   * full one for anything timing-sensitive, and it must not become the default
+   * without that being stated. CI runs it unsharded, which is the run that
+   * counts.
+   */
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env['CI'],
