@@ -1562,6 +1562,21 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
 }
 
+.bodysim__size-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.bodysim__size-caption {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .08em;
+  color: var(--ink-tertiary); margin-right: 2px;
+}
+.bodysim__size {
+  min-width: 30px; padding: 3px 7px; border: 1px solid var(--rule);
+  border-radius: var(--radius-sm); background: var(--surface);
+  font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted); cursor: pointer;
+  transition: color .12s ease, border-color .12s ease, background .12s ease;
+}
+.bodysim__size:hover { color: var(--ink); border-color: var(--rule-strong); }
+.bodysim__size.is-active {
+  background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600;
+}
 .bodysim__stage { position: relative; width: 100%; max-width: 260px; margin: 0 auto; }
 .bodysim__figure, .bodysim__annotations {
   width: 100%; display: block; grid-area: 1 / 1;
@@ -1569,6 +1584,26 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__stage { display: grid; }
 .bodysim__annotations { pointer-events: none; }
 .bodysim__callout { pointer-events: auto; }
+/*
+ * A keyboard user tabbing to a callout needs a visible focus ring — that is
+ * a real accessibility requirement, not decoration. But the same element is
+ * also reached by a mouse click, and the browser's UA-default outline does
+ * not distinguish the two: it drew its plain blue focus box over the
+ * callout's own `.is-selected` accent ring on every click, stacking two
+ * differently-coloured rings and clashing with the rest of the palette.
+ *
+ * `:focus-visible` is what separates them — Chromium's own heuristic
+ * already withholds it for a click and grants it for keyboard focus, so
+ * suppressing plain `:focus` and styling only `:focus-visible` removes the
+ * mismatched box on click while keeping a real, themed indicator for
+ * keyboard navigation.
+ */
+.bodysim__callout:focus { outline: none; }
+.bodysim__callout:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
 /* Widening the panel used to leave the figure exactly the same size, with
    the extra width just sitting empty — the stage now grows with the panel,
    and the legend below picks up a third column so the extra room is
@@ -1577,17 +1612,57 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .is-bodysim-wide .bodysim__legend { grid-template-columns: repeat(3, 1fr); }
 
 .bodysim__head, .bodysim__neck, .bodysim__torso,
-.bodysim__thigh, .bodysim__calf, .bodysim__foot,
-.bodysim__upper-arm, .bodysim__forearm, .bodysim__hand {
-  stroke: var(--ink-muted); stroke-width: 1.6;
+.bodysim__leg, .bodysim__foot, .bodysim__arm, .bodysim__hand {
+  stroke: var(--ink-muted); stroke-width: 1.6; stroke-linejoin: round;
 }
-.bodysim__torso { stroke-linejoin: round; transition: fill .15s ease; }
-.bodysim__torso.is-selected, .bodysim__neck.is-selected {
+/* Limbs sit against the torso in the same fill, so without their own
+   contour an arm dissolves into the body it hangs beside. */
+.bodysim__leg, .bodysim__arm, .bodysim__foot, .bodysim__hand { stroke-width: 1.4; }
+.bodysim__torso { transition: fill .15s ease; }
+/*
+ * A SHORT MORPH BETWEEN SHAPES — never a delay on being right.
+ *
+ * 120ms, which is under the ~150ms at which a change stops reading as one
+ * motion and starts reading as lag. It exists for the DISCRETE jumps: a size
+ * switch from XS to XL, or Men to Kids, where the body would otherwise
+ * teleport. Typing and dragging already arrive as a stream of small changes
+ * and need no help.
+ *
+ * `d` is animatable in Chromium only, so this is an enhancement and nothing
+ * depends on it: every value a test reads comes from `data-metrics`, which is
+ * a plain attribute and updates instantly. Between the front and side views
+ * the paths have different command counts, and a mismatched `d` transition
+ * simply snaps — which is the right answer for a view change anyway.
+ */
+.bodysim__torso, .bodysim__torso-shade, .bodysim__neck,
+.bodysim__leg, .bodysim__foot, .bodysim__arm, .bodysim__hand {
+  transition: d .12s ease-out;
+}
+.bodysim__head, .bodysim__head-shine, .bodysim__torso-shine, .bodysim__ground {
+  transition: cx .12s ease-out, cy .12s ease-out, rx .12s ease-out, ry .12s ease-out;
+}
+.bodysim__band-rule, .bodysim__band-tick, .bodysim__leader, .bodysim__leader-dot,
+.bodysim__region-ring {
+  transition: x1 .12s ease-out, y1 .12s ease-out, x2 .12s ease-out, y2 .12s ease-out,
+    cx .12s ease-out, cy .12s ease-out, d .12s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bodysim__torso, .bodysim__torso-shade, .bodysim__neck, .bodysim__leg, .bodysim__foot,
+  .bodysim__arm, .bodysim__hand, .bodysim__head, .bodysim__head-shine, .bodysim__torso-shine,
+  .bodysim__ground, .bodysim__band-rule, .bodysim__band-tick, .bodysim__leader,
+  .bodysim__leader-dot, .bodysim__region-ring { transition: none; }
+}
+.bodysim__band { pointer-events: none; }
+.bodysim__band-rule {
+  stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 3 1.6; stroke-linecap: round;
+}
+.bodysim__band-tick { stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; }
+.bodysim__neck.is-selected {
   stroke: var(--accent); stroke-width: 2.4;
 }
 .bodysim__torso-shade { pointer-events: none; }
 .bodysim__torso-shine, .bodysim__head-shine { pointer-events: none; opacity: .85; }
-.bodysim__hand { fill: var(--panel); }
+
 .bodysim__ground { fill: var(--ink-tertiary); opacity: .14; }
 
 .bodysim__callout-card {

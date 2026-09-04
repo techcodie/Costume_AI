@@ -1,0 +1,1041 @@
+/**
+ * THE BODY SIMULATION IS DRIVEN BY MEASUREMENTS *WHILE YOU TYPE*, NOT AFTER
+ * THE NETWORK AGREES.
+ *
+ * measurement-specs.spec.ts already proves the figure's geometry responds to
+ * a changed measurement — but every one of those assertions is gated behind
+ * `waitForResponse(PATCH)`. They prove the body catches up EVENTUALLY. They
+ * cannot distinguish a panel that redraws as you type from one that redraws
+ * only once a debounce (700ms) and a full API round trip have completed, and
+ * the difference is the entire feature: a spec sheet whose figure lags a
+ * second behind the number reads as a picture next to a table, not as a
+ * simulation of it.
+ *
+ * So the assertions here deliberately run with the write path BLOCKED. If the
+ * geometry moves while no PATCH can possibly have succeeded, the figure is
+ * being driven by local state — which is the only thing "immediately" can
+ * mean. This is not route mocking in the sense the Playwright config forbids:
+ * nothing is fabricated, no response is invented, and the seeding, rendering
+ * and reading all still go through the real stack. One request is held open,
+ * to remove the network as an explanation for a change on screen.
+ */
+import postgres from 'postgres';
+import { expect, test, type Page } from '@playwright/test';
+
+import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+
+/** One character, nothing else — the minimum Character mode needs to exist.
+ * Seeded directly, matching this suite's convention of each spec file
+ * seeding its own fixtures rather than importing another's. */
+async function seedCharacter(org: Seeded): Promise<string> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const [character] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name, scene_count, speaking_scene_count)
+      values (${org.orgId}::uuid, ${org.projectId}::uuid, 'HERO', 'Hero', 1, 1)
+      returning id`;
+    return character?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+const GRID_WIDTH = 40;
+const GRID_HEIGHT = 56;
+
+async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
+  const canvas = page.getByTestId('measurement-canvas-front');
+  const box = await canvas.boundingBox();
+  if (box === null) throw new Error('front canvas not found');
+  await canvas.click({ position: { x: (gx / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } });
+}
+
+async function createSpecification(page: Page, name: string): Promise<void> {
+  await page.goto('/measurements/specs');
+  await page.getByTestId('new-spec').click();
+  await page.getByTestId('spec-name-input').fill(name);
+  await Promise.all([
+    page.waitForURL(/\/measurements\/specs\/[0-9a-f-]+$/),
+    page.getByTestId('create-spec').click(),
+  ]);
+}
+
+async function measureSegment(page: Page, gy: number, endGx: number, startGx = 2): Promise<void> {
+  await page.getByTestId('arm-measure').click();
+  await gridClick(page, startGx, gy);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
+    gridClick(page, endGx, gy),
+  ]);
+}
+
+async function nameMeasurement(page: Page, key: string, name: string): Promise<void> {
+  const input = page.getByTestId(`name-${key}`);
+  await input.fill(name);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+    input.blur(),
+  ]);
+}
+
+async function setGrade(page: Page, key: string, value: string): Promise<void> {
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+    page.getByTestId(`grade-${key}`).fill(value),
+  ]);
+}
+
+/** Every field the figure's own `data-metrics` attribute carries — see
+ * BodySimulationPanel.tsx's data-metrics JSON.stringify call, which this
+ * type is a direct mirror of. */
+interface Metrics {
+  shoulderW: number; chestW: number; waistW: number; hipW: number;
+  neckBaseW: number; headRX: number; thighW: number;
+  calfW: number; footLen: number; footW: number;
+  shoulderY: number; elbowY: number; wristY: number;
+  legTopY: number; kneeY: number; ankleY: number;
+}
+
+async function metrics(page: Page): Promise<Metrics> {
+  const raw = await page.getByTestId('bodysim-figure').getAttribute('data-metrics');
+  return JSON.parse(raw ?? '{}') as Metrics;
+}
+
+test.describe('body simulation — live, not eventual', () => {
+  test('the chest geometry moves while the value is being typed, with no PATCH allowed to complete', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-live-typing');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B, 100cm — exactly Man's chest baseline
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const before = (await metrics(page)).chestW;
+
+    // From here on, no write to this POM can reach the server. Anything that
+    // moves on screen moved because of local state.
+    await page.route('**/api/measurement-specs/**/poms/**', async () => {
+      /* held open forever — deliberately never fulfilled or aborted */
+    });
+
+    await page.getByTestId('base-AB').fill('130');
+
+    await expect
+      .poll(async () => (await metrics(page)).chestW, {
+        timeout: 2_000,
+        message:
+          'The chest geometry did not change while the value was typed and the PATCH was blocked — '
+          + 'the figure is waiting for the network instead of rendering local state.',
+      })
+      .not.toBe(before);
+  });
+});
+
+test.describe('body simulation — which size is on the figure', () => {
+  /**
+   * The base size is a GRADING ANCHOR, not a viewing control: re-basing
+   * re-grades the range around the new anchor, so the base column always
+   * holds `baseValueCm` and re-basing alone can never move the figure. This
+   * covers the question a fitting actually asks — "what does size L look
+   * like" — and asserts the figure reads each size's OWN graded value.
+   */
+  test('each size in the range draws its own graded value — XS, the base, and XL are three different bodies', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-size-preview');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B, 100cm at the default base M
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await setGrade(page, 'AB', '6'); // XS 88 · S 94 · M 100 · L 106 · XL 112
+
+    // The control defaults to the base size, and says so rather than leaving
+    // the reader to guess which column the figure is drawn from.
+    await expect(page.getByTestId('bodysim-size-note')).toContainText('at size M (base)');
+    const atBase = (await metrics(page)).chestW;
+
+    await page.getByTestId('bodysim-size-XL').click();
+    await expect(page.getByTestId('bodysim-size-note')).toContainText('at size XL');
+    const atXL = (await metrics(page)).chestW;
+
+    await page.getByTestId('bodysim-size-XS').click();
+    const atXS = (await metrics(page)).chestW;
+
+    // 112 > 100 > 88, so the drawn widths must order the same way. Asserting
+    // the ORDER rather than three literals keeps this honest if the art
+    // constants are ever retuned — what must never change is that a bigger
+    // graded value draws a bigger body.
+    expect(atXL).toBeGreaterThan(atBase);
+    expect(atBase).toBeGreaterThan(atXS);
+
+    // And the legend agrees with the figure, in real centimetres.
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toContainText('88cm');
+    await page.getByTestId('bodysim-size-L').click();
+    await expect(legendRow).toContainText('106cm');
+  });
+
+  test('Character mode shows no size control at all — there is one measurement set, not a range', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-character-no-sizes');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org);
+    await createSpecification(page, 'Hero Coat');
+    await expect(page.getByTestId('bodysim-size-row')).toBeVisible(); // Generic: five sizes
+
+    // Tagging an empty spec to a character collapses XS..XL to that
+    // character's single measurement set — there is then nothing to choose.
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('bodysim-size-row')).toHaveCount(0);
+    await expect(page.getByTestId('bodysim-size-note')).toHaveCount(0);
+  });
+});
+
+test.describe('body simulation — the live preview and the server agree', () => {
+  /**
+   * THE ANTI-DRIFT TEST.
+   *
+   * Rendering a keystroke before the server answers means the browser has to
+   * apply the grading rule itself, and a copied rule is a rule that can drift
+   * from its original silently — the screen would simply be wrong for the
+   * second between the keystroke and the save, which is exactly the second
+   * this feature exists to fill.
+   *
+   * So this reads a NON-BASE size's value while the PATCH is deliberately
+   * held in flight, then reads it again once the server has answered, and
+   * requires the two to be identical. If `previewSizeValues` in
+   * MeasurementSpecEditor.tsx and `calculateSizeValues` in
+   * apps/api/src/measurement-grading.ts ever disagree, this fails.
+   */
+  test('a size previewed mid-keystroke shows the value the server then stores', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-live-grading');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // 100cm at base M
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await setGrade(page, 'AB', '6');
+
+    await page.getByTestId('bodysim-size-XL').click(); // two steps above M
+    const legendRow = page.locator('.bodysim__legend li', { hasText: 'Chest' });
+    await expect(legendRow).toContainText('112cm'); // 100 + 6*2, as stored
+
+    // Hold the write open long enough that the next read is unambiguously
+    // the browser's own answer, not the server's.
+    await page.route('**/api/measurement-specs/**/poms/**', async (route) => {
+      await new Promise((resolve) => { setTimeout(resolve, 1_500); });
+      await route.continue();
+    });
+
+    const sent = page.waitForRequest(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.method() === 'PATCH',
+    );
+    const saved = page.waitForResponse(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH',
+    );
+    await page.getByTestId('base-AB').fill('120'); // XL should become 120 + 6*2 = 132
+
+    // Wait for the request to LEAVE, which means the debounce has fired and
+    // the overlay is certainly applied — then read with NO retry, inside the
+    // 1.5s the response is being held for. `toContainText` would poll here
+    // and quietly wait out the delay, reading the server's answer and calling
+    // it the browser's; verified by injecting a 1cm drift, which that form
+    // passed and this one fails.
+    await sent;
+    const live = (await legendRow.textContent() ?? '').trim();
+    const liveMetrics = (await metrics(page)).chestW;
+    expect(live, 'the browser did not grade the previewed size itself').toContain('132cm');
+
+    await saved;
+    // Same number, and the same drawn width, once the authority has spoken.
+    await expect(legendRow).toHaveText(live);
+    expect((await metrics(page)).chestW).toBe(liveMetrics);
+  });
+});
+
+test.describe('body simulation — a canvas drag moves the body as it happens', () => {
+  /**
+   * The canvas commits a drag on pointerUP: that is the only moment a PATCH
+   * is sent. So reading the figure while the button is still DOWN needs no
+   * route blocking to be conclusive — no request exists yet, and anything
+   * that has moved has moved from local state alone.
+   *
+   * The canvas has always drawn the live centimetre value on the line being
+   * dragged. Before this, the body simulation was the one thing on screen not
+   * told, and jumped once on release.
+   */
+  test('the figure follows the drag while the pointer is still down, before any PATCH is sent', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-live-drag');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B, 100cm horizontal
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const before = (await metrics(page)).chestW;
+
+    let patches = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/poms/') && r.method() === 'PATCH') patches += 1;
+    });
+
+    const canvas = page.getByTestId('measurement-canvas-front');
+    const handle = page.getByTestId('measurement-middle-A-B');
+    await handle.scrollIntoViewIfNeeded();
+    const canvasBox = await canvas.boundingBox();
+    const handleBox = await handle.boundingBox();
+    if (canvasBox === null || handleBox === null) throw new Error('canvas or handle not found');
+
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    // Stretch outward from the middle — both endpoints move, so the segment
+    // gets materially longer than the 100cm it was placed at.
+    await page.mouse.move(
+      canvasBox.x + (17 / GRID_WIDTH) * canvasBox.width,
+      canvasBox.y + (2 / GRID_HEIGHT) * canvasBox.height,
+      { steps: 8 },
+    );
+
+    // Still held. Read with no retry, so nothing can be waited out.
+    const during = (await metrics(page)).chestW;
+    expect(patches, 'a PATCH was sent before the drag finished').toBe(0);
+    expect(during, 'the figure did not follow the drag — it is waiting for pointerup')
+      .not.toBe(before);
+
+    await page.mouse.up();
+
+    // And releasing does not undo it: the value the server computes from the
+    // dropped coordinates is the one already on screen, so the figure holds
+    // still through the round trip instead of flicking back and forward.
+    await page.waitForResponse(
+      (r) => r.url().includes('/poms/') && r.request().method() === 'PATCH',
+    );
+    await expect.poll(async () => (await metrics(page)).chestW).toBe(during);
+  });
+});
+
+test.describe('body simulation — the selected region is drawn as its own measurement', () => {
+  /**
+   * Chest, waist, hip and shoulder share ONE torso path. Stroking it says
+   * "the torso" rather than which of the four is meant, and it used to do
+   * that for chest. The band is drawn at the selected region's own
+   * coordinates instead, so this asserts the two things that makes true:
+   * exactly one band exists, and it sits where that region actually is.
+   */
+  test('selecting chest then waist moves a single band to each one\'s own height, and never strokes the shared torso', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-band');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B chest, 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 6, 11); // C-D waist, 90cm
+    await nameMeasurement(page, 'CD', 'Waist Width');
+
+    const bands = page.locator('[data-testid^="bodysim-band-"]');
+
+    // Click the callout's LABEL, the painted part — an SVG <g> of dashed
+    // lines and text is mostly unpainted, and hit-testing only lands where
+    // something is drawn.
+    await page.getByTestId('bodysim-callout-chest').locator('.bodysim__callout-label').click();
+    await expect(bands).toHaveCount(1);
+    const chestBand = page.getByTestId('bodysim-band-chest');
+    await expect(chestBand).toHaveAttribute('data-band', 'across');
+    const chestRule = chestBand.locator('.bodysim__band-rule');
+    const chestY = Number(await chestRule.getAttribute('y1'));
+    const chestSpan = Number(await chestRule.getAttribute('x2')) - Number(await chestRule.getAttribute('x1'));
+
+    // The torso is shared, so it must never carry the selection itself.
+    await expect(page.locator('.bodysim__torso')).not.toHaveClass(/is-selected/);
+
+    await page.getByTestId('bodysim-callout-waist').locator('.bodysim__callout-label').click();
+    await expect(bands).toHaveCount(1); // the chest band is gone, not merely joined
+    await expect(page.getByTestId('bodysim-band-chest')).toHaveCount(0);
+    const waistRule = page.getByTestId('bodysim-band-waist').locator('.bodysim__band-rule');
+    const waistY = Number(await waistRule.getAttribute('y1'));
+    const waistSpan = Number(await waistRule.getAttribute('x2')) - Number(await waistRule.getAttribute('x1'));
+
+    // A waist sits BELOW a chest and, at 90cm against 100cm, is narrower.
+    // Both come from the figure's own coordinates, so this fails if the band
+    // is ever drawn at a fixed position rather than at the region.
+    expect(waistY).toBeGreaterThan(chestY);
+    expect(waistSpan).toBeLessThan(chestSpan);
+    await expect(page.locator('.bodysim__torso')).not.toHaveClass(/is-selected/);
+  });
+
+  test('a length region draws a band ALONG the body, not across it', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-band-along');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Inseam Length', bodyRegion: 'inseam' } });
+    await createSpecification(page, 'Trousers');
+    await measureSegment(page, 2, 10); // 80cm
+    await nameMeasurement(page, 'AB', 'Inseam Length');
+
+    await page.getByTestId('bodysim-callout-inseam').locator('.bodysim__callout-label').click();
+    const band = page.getByTestId('bodysim-band-inseam');
+    await expect(band).toHaveAttribute('data-band', 'along');
+    const rule = band.locator('.bodysim__band-rule');
+    // Vertical: one x, two different y — the opposite of a girth.
+    expect(await rule.getAttribute('x1')).toBe(await rule.getAttribute('x2'));
+    expect(Number(await rule.getAttribute('y2'))).toBeGreaterThan(Number(await rule.getAttribute('y1')));
+  });
+});
+
+test.describe('body simulation — front and side are the same figure, redrawn', () => {
+  /**
+   * THE FIGURE HAS EXACTLY THE LIMBS IT SHOULD, AFTER ANY NUMBER OF TOGGLES.
+   *
+   * A profile shows one arm and one leg; a front view shows two of each.
+   * Getting there by rendering the far limbs conditionally means React has
+   * to REMOVE nodes, and it only removes the right ones if their keys are
+   * unique across every sibling — `key={side}` gave the left arm and the
+   * left leg the same key, so an arm reconciled against a leg and the old
+   * arm was left behind. Arms accumulated 2, 3, 5, 6 across toggles while
+   * legs stayed correct.
+   *
+   * Nothing about that raised an error, and the extra arms drew at their
+   * previous coordinates, so it looked like the side view had been laid out
+   * wrongly rather than like a keying bug. Counting is the only assertion
+   * that sees it.
+   */
+  test('toggling front and side repeatedly leaves exactly two arms and two legs, or one of each', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-limb-count');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+
+    const arms = page.locator('.bodysim__arm');
+    const legs = page.locator('.bodysim__leg');
+    await expect(arms).toHaveCount(2);
+    await expect(legs).toHaveCount(2);
+
+    for (let i = 0; i < 3; i += 1) {
+      await page.getByTestId('bodysim-view-side').click();
+      await expect(arms).toHaveCount(1);
+      await expect(legs).toHaveCount(1);
+      await page.getByTestId('bodysim-view-front').click();
+      await expect(arms).toHaveCount(2);
+      await expect(legs).toHaveCount(2);
+    }
+  });
+});
+
+test.describe('body simulation — callouts stay beside what they point at', () => {
+  /**
+   * Labels used to stack from a fixed top position in region order, so a
+   * label for something near the ankle was drawn near the top of the panel
+   * and its leader crossed the entire figure to reach back down. With nine
+   * driven regions the lines fanned over the body and over each other.
+   *
+   * Each label now takes its Y from the anchor it points at and moves only
+   * as far as it must to clear its neighbour, so this asserts the property
+   * that matters and survives a redraw: labels are in the same vertical
+   * ORDER as the body parts they name, and none is far from its own anchor.
+   */
+  test('nine callouts run top to bottom in the same order as the body, each near its own anchor', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-callout-order');
+    await useSession(context, org);
+    const regions = [
+      ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
+      ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
+      ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+    ] as const;
+    for (const [name, bodyRegion] of regions) {
+      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion } });
+    }
+    await createSpecification(page, 'Full Rig');
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    for (const [i, [name]] of regions.entries()) {
+      await measureSegment(page, 2 + i * 2, 12);
+      await nameMeasurement(page, keys[i] ?? '', name);
+    }
+    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+
+    // Every label's own row, against the anchor its leader ends at.
+    const placed = await page.locator('[data-testid^="bodysim-callout-"]').evaluateAll((nodes) => nodes.map((node) => {
+      const label = node.querySelector('.bodysim__callout-label');
+      const dot = node.querySelector('.bodysim__leader-dot');
+      return {
+        region: node.getAttribute('data-region') ?? '',
+        labelY: Number(label?.getAttribute('y') ?? 0),
+        labelX: Number(label?.getAttribute('x') ?? 0),
+        anchorY: Number(dot?.getAttribute('cy') ?? 0),
+      };
+    }));
+    expect(placed).toHaveLength(9);
+
+    for (const c of placed) {
+      // A leader that has to travel a third of the figure to reach its own
+      // anchor is the fan-out this replaced.
+      expect(Math.abs(c.labelY - c.anchorY), `${c.region} label is far from its anchor`)
+        .toBeLessThan(60);
+    }
+
+    // Within one column, label order must match anchor order — a label
+    // above another whose body part is below it is a crossed leader.
+    for (const side of [true, false]) {
+      const column = placed.filter((c) => (c.labelX < 100) === side)
+        .sort((a, b) => a.labelY - b.labelY);
+      const anchors = column.map((c) => c.anchorY);
+      expect(anchors, 'callout labels are not in body order — leaders cross')
+        .toEqual([...anchors].sort((a, b) => a - b));
+    }
+  });
+});
+
+test.describe('body simulation — the remaining live paths', () => {
+  /**
+   * Character mode renders a single "Value" column instead of a size grid,
+   * and it is a DIFFERENT input element in the row from the Generic "Base"
+   * one. Both had to be wired to report keystrokes; only one of them being
+   * wired would leave character specs — the ones fitted to a real actor —
+   * with the lag this work removed everywhere else.
+   */
+  test("a character's own measurement moves the body while it is typed", async ({ page, context }) => {
+    const org = await seedOrg('bodysim-character-live');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Hero Coat');
+    await page.getByTestId('spec-editor-character').selectOption(characterId);
+    await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
+    await measureSegment(page, 2, 12); // 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const before = (await metrics(page)).chestW;
+    await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
+    await page.getByTestId('value-AB').fill('130');
+
+    await expect
+      .poll(async () => (await metrics(page)).chestW, {
+        timeout: 2_000,
+        message: "the character's Value column does not drive the body live",
+      })
+      .not.toBe(before);
+  });
+
+  /**
+   * A callout that keeps its leader pointing at the coordinate the body USED
+   * to have is worse than no callout — it asserts a relationship that is no
+   * longer true. The anchor is read from the same buildFigure() output the
+   * silhouette draws from, so this checks the two actually move together.
+   */
+  test('a callout anchor moves outward with the body edge it points at', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-anchor-moves');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    const dot = page.getByTestId('bodysim-callout-chest').locator('.bodysim__leader-dot');
+    const anchorX = async (): Promise<number> => Number(await dot.getAttribute('cx'));
+    const beforeAnchor = await anchorX();
+    const beforeWidth = (await metrics(page)).chestW;
+
+    await page.getByTestId('base-AB').fill('140'); // inside the [65,160] unclamped band
+    await expect.poll(async () => (await metrics(page)).chestW).toBeGreaterThan(beforeWidth);
+
+    // The body edge moved out, so the point the leader ends at moved out with
+    // it — by half the width increase, since the anchor IS that edge.
+    const grew = (await metrics(page)).chestW - beforeWidth;
+    expect(await anchorX() - beforeAnchor).toBeCloseTo(grew / 2, 1);
+  });
+});
+
+test.describe('body simulation — rapid typing and stale responses', () => {
+  /**
+   * THE GEOMETRY IS LINEAR IN THE MEASUREMENT, so these assert a RATIO
+   * rather than a pixel count.
+   *
+   * A region's drawn width is `artConstant * ratios[region] * scales[region]`,
+   * and for Man `ratios.chest` is 1 while `scales.chest` is the value over
+   * the 100cm baseline. So 130cm must draw exactly 1.3x what 100cm draws —
+   * a claim about the measurement mapping itself, which survives any retune
+   * of the art constants. Hardcoding "61.1" would not.
+   *
+   * Both values sit inside the [0.65, 1.6] clamp band, or the ratio would be
+   * flattened by the clamp and the assertion would prove nothing.
+   */
+  const chestW = async (page: Page): Promise<number> => {
+    const raw = await page.getByTestId('bodysim-figure').getAttribute('data-metrics');
+    return (JSON.parse(raw ?? '{}') as { chestW: number }).chestW;
+  };
+
+  async function chestSpec(page: Page): Promise<void> {
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); // A-B, exactly Man's 100cm chest baseline
+    await nameMeasurement(page, 'AB', 'Chest Width');
+  }
+
+  test('typing 100, 110, 120, 130 with every PATCH blocked ends at 130, not at a stale value', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-rapid-typing');
+    await useSession(context, org);
+    await chestSpec(page);
+    const at100 = await chestW(page);
+
+    // Nothing can reach the server from here on, so nothing on screen can be
+    // explained by a response.
+    await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
+
+    const seen: number[] = [];
+    for (const value of ['110', '120', '130']) {
+      await page.getByTestId('base-AB').fill(value);
+      seen.push(await chestW(page));
+    }
+
+    // Every keystroke moved the body, and always outward — a stale frame
+    // would show as a repeat or a step backwards.
+    expect(seen, 'the body did not follow every value').toEqual([...seen].sort((a, b) => a - b));
+    expect(new Set(seen).size, 'two different values drew the same body').toBe(3);
+
+    // And it came to rest at 130, not at 110 or 120.
+    expect(await chestW(page) / at100).toBeCloseTo(1.3, 2);
+    await expect(page.locator('.bodysim__legend li', { hasText: 'Chest' })).toContainText('130cm');
+  });
+
+  /**
+   * A SLOW RESPONSE MUST NOT DRAG THE BODY BACKWARDS.
+   *
+   * The autosave debounce means a request leaves for one value while the user
+   * carries on typing. When that older response lands it describes a POM the
+   * user has already moved past, and applying it would snap the figure back
+   * to a number nobody is looking at any more — then forward again when the
+   * next save returns. This is the race the brief names explicitly.
+   */
+  test('a slow response for an older value never overwrites what has since been typed', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-stale-response');
+    await useSession(context, org);
+    await chestSpec(page);
+    const at100 = await chestW(page);
+
+    /**
+     * THE DELAY IS 400ms ON PURPOSE, and the whole test turns on it.
+     *
+     * `useAutosave` already discards a response whose save has been
+     * SUPERSEDED by a newer one. Hold the first response for seconds and that
+     * guard covers the case on its own, and this test proves nothing about
+     * the panel. The gap it does not cover is narrower: the user types again,
+     * so a new debounce timer starts, but the older response arrives BEFORE
+     * that timer fires. No newer save has been triggered yet, so the response
+     * is applied — correctly, it is the current server truth — and the newer
+     * typed value exists only locally. Clearing the local value on any
+     * response would snap the body back to 105 for the rest of the debounce.
+     *
+     * 400ms lands inside the 700ms window. That is the case worth testing.
+     */
+    let held = 0;
+    await page.route('**/api/measurement-specs/**/poms/**', async (route) => {
+      held += 1;
+      if (held === 1) await new Promise((resolve) => { setTimeout(resolve, 400); });
+      await route.continue();
+    });
+
+    const firstSent = page.waitForRequest(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.method() === 'PATCH',
+    );
+    const firstLanded = page.waitForResponse(
+      (r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH',
+    );
+    await page.getByTestId('base-AB').fill('105');
+    await firstSent; // the 105 write has left and is being held
+
+    await page.getByTestId('base-AB').fill('130');
+    const at130 = await chestW(page);
+    expect(at130 / at100, 'the body did not follow the second value').toBeCloseTo(1.3, 2);
+
+    // The 105 response lands here, while the 130 save is still only a pending
+    // timer — so it IS applied to the spec, and only the panel's own
+    // reconciliation keeps the body where the user put it.
+    await firstLanded;
+    expect(await chestW(page), 'a stale response pulled the body back').toBeCloseTo(at130, 5);
+
+    // And once 130 has actually been saved, nothing moves again.
+    await expect(page.getByTestId('base-AB')).toHaveValue('130');
+    await expect(page.locator('.bodysim__legend li', { hasText: 'Chest' })).toContainText('130cm');
+    expect(await chestW(page)).toBeCloseTo(at130, 5);
+  });
+
+  /**
+   * Switching which size the figure shows reads a value the browser already
+   * holds. It must not need the network at all — with everything blocked, the
+   * body still changes.
+   */
+  test('switching the shown size needs no network whatsoever', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-size-offline');
+    await useSession(context, org);
+    await chestSpec(page);
+    await setGrade(page, 'AB', '6'); // XS 88 · S 94 · M 100 · L 106 · XL 112
+
+    await page.route('**/api/**', async () => { /* the whole API is gone */ });
+
+    const atBase = await chestW(page);
+    await page.getByTestId('bodysim-size-XL').click();
+    const atXL = await chestW(page);
+    await page.getByTestId('bodysim-size-XS').click();
+    const atXS = await chestW(page);
+
+    expect(atXL).toBeGreaterThan(atBase);
+    expect(atXS).toBeLessThan(atBase);
+    // 112 and 88 against the 100cm baseline, straight from the stored grade.
+    expect(atXL / atBase).toBeCloseTo(1.12, 2);
+    expect(atXS / atBase).toBeCloseTo(0.88, 2);
+  });
+});
+
+test.describe('body simulation — every region is real-time, not just chest', () => {
+  /**
+   * measurement-specs.spec.ts already proves all nine regions are
+   * independent — but every one of those assertions is gated behind
+   * `waitForResponse(PATCH)`. That proves the geometry is correct once the
+   * server has answered; it says nothing about whether the answer was
+   * needed to produce it. The dedicated "live, not eventual" test above
+   * makes that distinction for chest alone. This makes it for the other
+   * eight, with the network fully blocked before the edit — matching
+   * exactly what §19 of the brief asks for, region by region.
+   *
+   * Values and clamp bands are the same ones measurement-specs.spec.ts
+   * already uses for its independence table — chosen to sit inside each
+   * region's own [0.65x, 1.6x] band around Man's baseline, so neither the
+   * "before" nor the "after" saturates the clamp and the assertion can't
+   * pass by accident.
+   */
+  const CASES: {
+    region: string; label: string; beforeGx: number; afterCm: string;
+    changedKeys: string[]; unchangedKeys: string[];
+  }[] = [
+    {
+      region: 'neck', label: 'Neck Width', beforeGx: 6, afterCm: '55',
+      changedKeys: ['neckBaseW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'thighW'],
+    },
+    {
+      region: 'shoulder', label: 'Shoulder Width', beforeGx: 7, afterCm: '65',
+      changedKeys: ['shoulderW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'waist', label: 'Waist Width', beforeGx: 11, afterCm: '60',
+      changedKeys: ['waistW'], unchangedKeys: ['chestW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'hip', label: 'Hip Width', beforeGx: 12, afterCm: '145',
+      changedKeys: ['hipW'], unchangedKeys: ['chestW', 'waistW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+    {
+      region: 'sleeve', label: 'Sleeve Length', beforeGx: 8, afterCm: '90',
+      changedKeys: ['elbowY', 'wristY'],
+      unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'kneeY', 'ankleY'],
+    },
+    {
+      region: 'inseam', label: 'Inseam Length', beforeGx: 10, afterCm: '120',
+      changedKeys: ['kneeY', 'ankleY'],
+      unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'elbowY', 'wristY'],
+    },
+    {
+      region: 'thigh', label: 'Thigh Width', beforeGx: 8, afterCm: '80',
+      changedKeys: ['thighW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'footLen', 'footW'],
+    },
+    {
+      region: 'length', label: 'Body Length', beforeGx: 9, afterCm: '100',
+      changedKeys: ['legTopY'],
+      unchangedKeys: ['shoulderY', 'chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+    },
+  ];
+
+  for (const c of CASES) {
+    test(`${c.region} moves its own geometry immediately, with the PATCH blocked, and nothing else moves`, async ({
+      page, context,
+    }) => {
+      const org = await seedOrg(`bodysim-realtime-${c.region}`);
+      await useSession(context, org);
+      await page.request.post('/api/pom-definitions', { data: { name: c.label, bodyRegion: c.region } });
+      await createSpecification(page, 'Bomber Jacket');
+      await measureSegment(page, 2, c.beforeGx);
+      await nameMeasurement(page, 'AB', c.label);
+
+      const before = await metrics(page) as unknown as Record<string, number>;
+
+      // No write to this POM can reach the server from here on.
+      await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
+      await page.getByTestId('base-AB').fill(c.afterCm);
+
+      const after = await metrics(page) as unknown as Record<string, number>;
+      for (const key of c.changedKeys) {
+        expect(after[key], `${c.region}: ${key} did not change with the PATCH blocked`).not.toBe(before[key]);
+      }
+      for (const key of c.unchangedKeys) {
+        expect(after[key], `${c.region}: unrelated key ${key} moved`).toBe(before[key]);
+      }
+    });
+  }
+});
+
+test.describe('body simulation — extreme values stay coherent', () => {
+  /**
+   * The clamp band exists exactly so an extreme input cannot produce an
+   * impossible shape. This proves the clamp actually holds at the edges —
+   * every drawn dimension stays positive and finite, and no SVG path comes
+   * back malformed — rather than trusting the arithmetic never to overflow.
+   */
+  test('very small and very large measurements produce finite, positive geometry with no broken paths', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-extreme-values');
+    await useSession(context, org);
+    for (const [name, region] of [
+      ['Chest Width', 'chest'], ['Waist Width', 'waist'], ['Hip Width', 'hip'],
+      ['Sleeve Length', 'sleeve'], ['Inseam Length', 'inseam'], ['Thigh Width', 'thigh'],
+    ] as const) {
+      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+    }
+    await createSpecification(page, 'Extreme Rig');
+    const rows: [number, number, string, string][] = [
+      [2, 9, 'AB', 'Chest Width'],   // 70
+      [4, 8, 'CD', 'Waist Width'],   // 60
+      [6, 9, 'EF', 'Hip Width'],     // 70
+      [8, 6.5, 'GH', 'Sleeve Length'], // 45
+      [10, 8, 'IJ', 'Inseam Length'], // 60
+      [12, 5.5, 'KL', 'Thigh Width'], // 35
+    ];
+    for (const [gy, endGx, key, name] of rows) {
+      await page.getByTestId('arm-measure').click();
+      const canvas = page.getByTestId('measurement-canvas-front');
+      const box = await canvas.boundingBox();
+      if (box === null) throw new Error('no canvas');
+      await canvas.click({ position: { x: (2 / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } });
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
+        canvas.click({ position: { x: (endGx / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } }),
+      ]);
+      await nameMeasurement(page, key, name);
+    }
+
+    const finiteAndPositive = (m: Metrics): void => {
+      for (const [key, value] of Object.entries(m) as [string, number][]) {
+        expect(Number.isFinite(value), `${key} is not finite: ${value}`).toBe(true);
+        expect(value, `${key} is not positive: ${value}`).toBeGreaterThan(0);
+      }
+    };
+    finiteAndPositive(await metrics(page));
+
+    // Now push every one of those six to the opposite, exaggerated extreme.
+    const extremes: [string, string][] = [
+      ['AB', '140'], ['CD', '120'], ['EF', '140'], ['GH', '90'], ['IJ', '105'], ['KL', '80'],
+    ];
+    for (const [key, value] of extremes) {
+      await page.getByTestId(`base-${key}`).fill(value);
+    }
+    const atHigh = await metrics(page);
+    finiteAndPositive(atHigh);
+
+    // Every SVG path this figure draws parses as valid path data — a
+    // malformed `d` renders nothing rather than throwing, so this is the
+    // only way to catch corruption from a browser's own parser.
+    const pathData = await page.locator('.bodysim__figure path').evaluateAll(
+      (nodes) => nodes.map((node) => node.getAttribute('d') ?? ''),
+    );
+    expect(pathData.length).toBeGreaterThan(0);
+    for (const d of pathData) {
+      expect(d, 'a path lost its data').not.toBe('');
+      expect(d, 'a coordinate serialized as NaN or Infinity').not.toMatch(/NaN|Infinity/);
+    }
+
+    // And back down to the opposite extreme — the figure must still read as
+    // a body, not collapse to zero or invert.
+    const lows: [string, string][] = [
+      ['AB', '68'], ['CD', '58'], ['EF', '68'], ['GH', '42'], ['IJ', '55'], ['KL', '38'],
+    ];
+    for (const [key, value] of lows) {
+      await page.getByTestId(`base-${key}`).fill(value);
+    }
+    finiteAndPositive(await metrics(page));
+    // A chest measured smaller than the waist still draws a shape where the
+    // shoulder line sits above the hip line — not inverted or collapsed.
+    const low = await metrics(page);
+    expect(low.shoulderY).toBeLessThan(low.legTopY);
+  });
+});
+
+test.describe('body simulation — callout anchors never collapse onto each other', () => {
+  /**
+   * `length`'s anchor used to sit at the torso's exact vertical midpoint.
+   * An elbow at rest naturally falls near mid-torso height too, so for
+   * ordinary proportions — not a coincidence of any one measurement set,
+   * a structural fact about where an arm hangs — `length`'s dot landed
+   * beside `sleeve`'s, close enough that a viewer could not tell which
+   * body point belonged to which measurement without tracing the (nearly
+   * parallel) leader lines back to their cards.
+   *
+   * This measures every driven anchor's real on-screen coordinate and
+   * requires every pair to sit at least 15 view-units apart — close enough
+   * together and two dots read as one. 15 was chosen empirically: the two
+   * offending anchors sat 9 units apart before the fix and 24+ after it,
+   * so it separates the real defect from ordinary proximity between
+   * adjacent regions (e.g. waist and hip, which sit ~20+ units apart and
+   * must remain allowed to be that close).
+   */
+  test('all nine anchors stay visually distinguishable at ordinary proportions', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-anchor-separation');
+    await useSession(context, org);
+    for (const [name, region] of [
+      ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
+      ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
+      ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+    ] as const) {
+      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+    }
+    await createSpecification(page, 'Anchor Rig');
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    const plan: [number, number, string][] = [
+      [2, 12, 'Chest Width'], [4, 11, 'Waist Width'], [6, 12, 'Hip Width'],
+      [8, 7, 'Shoulder Width'], [10, 6, 'Neck Width'], [12, 8, 'Sleeve Length'],
+      [14, 8, 'Thigh Width'], [16, 10, 'Inseam Length'], [18, 9, 'Body Length'],
+    ];
+    for (const [i, [gy, endGx, name]] of plan.entries()) {
+      await measureSegment(page, gy, endGx);
+      await nameMeasurement(page, keys[i] ?? '', name);
+    }
+    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+
+    const dots = await page.locator('[data-testid^="bodysim-callout-"] .bodysim__leader-dot').evaluateAll(
+      (nodes) => nodes.map((n) => ({
+        region: n.closest('[data-region]')?.getAttribute('data-region') ?? '?',
+        cx: Number(n.getAttribute('cx')), cy: Number(n.getAttribute('cy')),
+      })),
+    );
+    expect(dots).toHaveLength(9);
+
+    for (let i = 0; i < dots.length; i += 1) {
+      for (let j = i + 1; j < dots.length; j += 1) {
+        const a = dots[i]!; const b = dots[j]!;
+        const dist = Math.hypot(a.cx - b.cx, a.cy - b.cy);
+        expect(dist, `${a.region} and ${b.region} anchors are only ${dist.toFixed(1)} units apart`)
+          .toBeGreaterThan(15);
+      }
+    }
+  });
+});
+
+test.describe('body simulation — focus ring matches the palette, and only shows for keyboard', () => {
+  /**
+   * Found by actually clicking a callout and looking at it: the browser's
+   * unstyled default focus outline — a plain blue rectangle — drew on top
+   * of the callout's own `.is-selected` accent ring on every mouse click,
+   * stacking two differently-coloured rings and clashing with the rest of
+   * the warm palette. No `:focus` or `:focus-visible` rule existed at all.
+   *
+   * `:focus-visible` is what a mouse click and a real Tab press are
+   * supposed to be distinguished by, but `.focus()` calls in a test do not
+   * reliably set Chromium's "keyboard modality" flag the way a real key
+   * press does — asserting against `.focus()` alone would not have caught
+   * the original bug and would not prove this fix either. This sends an
+   * actual `Tab` key press, which is a genuine keyboard interaction.
+   */
+  test('a mouse click on a callout shows no outline; a real Tab press shows the accent outline', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-focus-outline');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12);
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 4, 11);
+    await nameMeasurement(page, 'CD', 'Waist Width');
+
+    await page.getByTestId('bodysim-callout-chest').locator('.bodysim__callout-label').click();
+    const clickOutline = await page.getByTestId('bodysim-callout-chest')
+      .evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(clickOutline, 'a mouse click drew a focus outline').toBe('none');
+
+    await page.getByTestId('bodysim-callout-chest').focus();
+    await page.keyboard.press('Tab');
+    const outline = await page.evaluate(() => {
+      const el = document.activeElement;
+      const cs = el === null ? null : getComputedStyle(el);
+      return cs === null ? null : { style: cs.outlineStyle, color: cs.outlineColor };
+    });
+    expect(outline?.style, 'Tab press produced no visible focus outline').toBe('solid');
+    // rgb(185, 60, 38) is --accent (#b93c26) — the app's own palette, not
+    // the browser's unstyled blue default.
+    expect(outline?.color).toBe('rgb(185, 60, 38)');
+  });
+});
+
+test.describe('body simulation — length stays neutral under Upper Body and Bottom', () => {
+  /**
+   * `length` sits in neither UPPER_REGIONS nor BOTTOM_REGIONS — the
+   * component's own comment says why: "a garment's 'length' measurement is
+   * genuinely ambiguous between a jacket's body length and a trouser's
+   * length." The dimming rule used to read "dim unless in the CURRENT
+   * group", which for a region in NEITHER group evaluates true under BOTH
+   * sections — so length was dimmed under Upper Body AND under Bottom,
+   * directly contradicting the stated intent. No existing test named
+   * `length` in this context; the Upper/Bottom test only ever checked
+   * `chest` and `hip`, so this had no coverage.
+   *
+   * Found by actually looking at the Bottom-context screenshot: `Length
+   * 70cm` in the legend read visibly washed out, same as `Neck`/`Chest`/
+   * `Waist`/`Sleeve` (the group genuinely meant to dim there) — length has
+   * no business looking like a de-emphasized upper-body measurement.
+   */
+  test('length never dims, under either Upper Body or Bottom, while the section-specific groups still do', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-length-neutral');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Hip Width', bodyRegion: 'hip' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Body Length', bodyRegion: 'length' } });
+    await createSpecification(page, 'Bomber Jacket');
+    await measureSegment(page, 2, 12); await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 4, 12); await nameMeasurement(page, 'CD', 'Hip Width');
+    await measureSegment(page, 6, 9); await nameMeasurement(page, 'EF', 'Body Length');
+
+    const lengthLegend = page.locator('.bodysim__legend li[data-region="length"]');
+    const chestLegend = page.locator('.bodysim__legend li[data-region="chest"]');
+    const hipLegend = page.locator('.bodysim__legend li[data-region="hip"]');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-upper').click(),
+    ]);
+    await expect(lengthLegend, 'length dimmed under Upper Body').not.toHaveClass(/is-dimmed/);
+    await expect(chestLegend, 'chest (Upper) should stay full strength').not.toHaveClass(/is-dimmed/);
+    await expect(hipLegend, 'hip (Bottom) should dim under Upper Body').toHaveClass(/is-dimmed/);
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.getByTestId('section-bottom').click(),
+    ]);
+    await expect(lengthLegend, 'length dimmed under Bottom').not.toHaveClass(/is-dimmed/);
+    await expect(hipLegend, 'hip (Bottom) should stay full strength').not.toHaveClass(/is-dimmed/);
+    await expect(chestLegend, 'chest (Upper) should dim under Bottom').toHaveClass(/is-dimmed/);
+
+    // Same rule applies to the on-figure callouts, not only the legend.
+    const lengthCallout = page.getByTestId('bodysim-callout-length');
+    await expect(lengthCallout, 'the length CALLOUT dimmed under Bottom').not.toHaveClass(/is-dimmed/);
+  });
+});
