@@ -70,6 +70,28 @@ export default defineConfig({
    * budget, and neither the diagnosis nor the fix would have been prompted by a
    * sharded green.
    *
+   * ── AND A CONTENDED TIMING IS NOT A COST ──
+   *
+   * `body-simulation.spec.ts` was reported here as "6.1m", which was wrong and
+   * is worth correcting rather than deleting. That figure came from Playwright's
+   * slow-file line inside a shard that itself took 14.3m, on a machine carrying
+   * a VM at 34.8% and twenty node processes. Measured on its own the file is
+   *
+   *     142.6s wall clock, 101.5s in test bodies, 26 tests
+   *     ZERO waitForTimeout; under 2s of fixed sleeps in the whole file
+   *     38 navigations and seeds — genuine interaction work
+   *
+   * So it is not the fixed-sleep class and there is nothing to reclaim by
+   * deleting waits. It is still the largest single file, and isolating it
+   * behind its own project or a `@slow` tag would keep the rest locally
+   * runnable — PROPOSED, not done: it is another contributor's spec file and
+   * restructuring it on a runtime hunch is how a green suite quietly stops
+   * covering something.
+   *
+   * The general lesson is the one that keeps recurring: a number measured under
+   * load is a measurement OF the load. Re-measure in isolation before calling
+   * anything slow.
+   *
    * So: shard when a runner or a tool imposes a wall-clock cap, and SAY SO when
    * reporting the result. A green sharded suite is weaker evidence than a green
    * full one for anything timing-sensitive, and it must not become the default
