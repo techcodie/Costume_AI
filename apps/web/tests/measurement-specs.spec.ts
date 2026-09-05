@@ -2024,6 +2024,88 @@ test.describe('the printable production sheet', () => {
     await expect(renamedRow).toContainText('150');
   });
 
+  test('typing in one text field does not discard a pending save from another', async ({
+    page, context,
+  }) => {
+    /*
+     * THE LOSS THIS PROVES. `useAutosave`'s own header says ONE INSTANCE PER
+     * FIELD, and `saveHeader` was one instance shared by every header field.
+     * `trigger` clears the pending timer and installs the NEW task, so a second
+     * field typed inside the 700ms window does not merely delay the first — it
+     * REPLACES it. The first field's PATCH is never sent at all.
+     *
+     * NO waitForResponse, deliberately. Waiting for a response would let the
+     * debounce settle between the two fields and the test would pass against
+     * the broken code — the same way it would have on the section test.
+     *
+     * The final read goes to the SERVER, not the editor's own state: `setSpec`
+     * updates optimistically, so the browser shows both values whether or not
+     * either was saved. Only a fresh document load can tell the difference.
+     */
+    const org = await seedOrg('autosave-per-field');
+    await useSession(context, org);
+    await createSpecification(page, 'Starting Name');
+
+    // Two fields, inside one debounce window. No awaits between them.
+    await page.getByTestId('spec-editor-name').fill('Renamed Spec');
+    await page.getByTestId('spec-editor-location').fill('Stage 4');
+
+    // Let every debounce settle, then ask the server what it actually holds.
+    await page.waitForTimeout(2_000);
+    await page.reload();
+    await expect(page.getByTestId('spec-editor-name')).toBeVisible();
+
+    const name = await page.getByTestId('spec-editor-name').inputValue();
+    const location = await page.getByTestId('spec-editor-location').inputValue();
+
+    expect(
+      location,
+      'the second field was lost, which is not the defect this test is about',
+    ).toBe('Stage 4');
+    expect(
+      name,
+      `the name edit never reached the server: it was typed, then a second header `
+      + `field was typed inside the 700ms debounce and REPLACED the pending save. `
+      + `The server holds "${name}" and the designer typed "Renamed Spec".`,
+    ).toBe('Renamed Spec');
+  });
+
+  test('a discrete control reaches the printable IMMEDIATELY, with no debounce to outrun', async ({
+    page, context,
+  }) => {
+    /*
+     * THE BOUNDARY, tested at the boundary. Every other test in this file waits
+     * for the PATCH before opening the preview, which is exactly what hides
+     * this: the question is not "does the value save" but "is it saved BY THE
+     * TIME the sheet renders".
+     *
+     * `saveHeader` used the 700ms debounced path for every header field,
+     * including selects, toggles and buttons. Generate Printable is a plain
+     * link to a server-rendered route, so a click inside that window printed
+     * the previous value — onto paper, which does not refresh.
+     *
+     * NO waitForResponse here ON PURPOSE. Adding one would make this pass
+     * against the debounced code and prove nothing.
+     */
+    const org = await seedOrg('print-discrete-immediate');
+    await useSession(context, org);
+    await createSpecification(page, 'Immediate Spec');
+
+    // A discrete control: one click, nothing to debounce.
+    await page.getByTestId('section-bottom').click();
+
+    const [printPage] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByTestId('generate-printable').click(),
+    ]);
+    await printPage.waitForLoadState();
+    await expect(
+      printPage.getByTestId('print-section'),
+      'the sheet printed a value the designer had already changed',
+    ).toHaveText('Bottom');
+    await printPage.close();
+  });
+
   test('Character: no size columns, the character\'s own value, points, tolerance and Bottom all appear — and an edited value reaches a fresh preview', async ({
     page, context,
   }) => {
