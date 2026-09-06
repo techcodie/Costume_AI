@@ -185,13 +185,36 @@ quote, share, upload.
 
 ---
 
-## What is actually built: one page
+## What is actually built
 
-**Scene Studio (`/scene`) and nothing else.** `apps/web/app/page.tsx` is a
-redirect to it. Every other route in `apps/web/app/api/` is a proxy the Scene
-Studio needs.
+**This section said "Scene Studio (`/scene`) and nothing else" until
+2026-09-06, and by then it was wrong.** Ten routes render. The ✗ marks in the
+tables above are the status of a *design section*, not of a route, and several
+things now exist that the prototype never drew — the printable breakdown most of
+all. A doc that under-claims is safer than one that over-claims, and it is still
+a doc nobody can plan from.
 
-Everything above marked ✗ is unbuilt and available. Start with
+`apps/web/app/page.tsx` is a redirect to `/scene`. Routes under
+`apps/web/app/api/` are proxies the pages need.
+
+| route | |
+|---|---|
+| `/scene` | Scene Studio — the contact sheet, the `cards` tab only |
+| `/summary` | Production Summary — counts, with a fenced model-derived block |
+| `/costume` | Costume Workspace — palette, spans, wardrobe estimate, §5 questions |
+| `/characters`, `/characters/[id]` | cast roster |
+| `/cast` | Cast & Mood — the parser's speaking roster and the cues behind it |
+| `/measurements`, `/measurements/specs`, `/measurements/specs/[id]` | sizes, and garment specifications |
+| `/history` | Revision History — the replayed edit log |
+| `/projects` | Productions — read-only |
+| `/breakdown/print`, `/breakdown/print/character` | the printable master breakdown and per-character plots. **No design section** — laid out from measured fill rates |
+
+**`docs/what-is-built.md` is the current map** — what is deliberately disabled,
+which screens refuse on purpose, which quantities would print a falsehood on a
+dashboard, and what carries a timestamp. Read it before adding a page; this file
+describes the prototype, not the product.
+
+Everything marked ✗ above is still unbuilt and available. Start with
 `apps/web/README.md` — it covers the tokens, the reusable components, and how to
 run the stack without Ritik's API key.
 

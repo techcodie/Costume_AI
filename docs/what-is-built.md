@@ -1,0 +1,254 @@
+# What is built, what is refused, and what a number here means
+
+Measured on 2026-09-06 against `fc2756b`, on the two real scripts. This is the
+map somebody needs before adding a screen — particularly a dashboard, because
+three of the quantities it would obviously show would print a falsehood today.
+
+Labels used throughout, because real titles do not go in this repo
+(`CLAUDE.md`, and `docs/parser-design.md` §11):
+
+| | scenes | pages | numbering |
+|---|---|---|---|
+| **SCRIPT-A** | 84 | 124 | none — spec |
+| **SCRIPT-B** | 112 | 85 | printed on all 112 — shooting |
+
+Every figure below came from a command run against those two. Where a number is
+derived at read time rather than stored, it says so.
+
+---
+
+## 1 · Disabled is a state, not a gap
+
+Seven sidebar items carry no `href` (`apps/web/components/Sidebar.tsx`). They
+render greyed, `aria-disabled`, with a mono `SOON` tag in the slot the prototype
+filled with an invented count:
+
+**Dashboard**, Content Studio, Production Houses, **Budgeting**, Content Types,
+Tailor Network, Moodboards, Settings.
+
+Dashboard is the first item in the sidebar — the first thing a user reads, and
+permanently disabled. That is deliberate. `apps/web/README.md` records why the
+prototype's `Projects 12` and `Moodboards 3` were removed: a count is a claim,
+and an invented count is a false one.
+
+**Budgeting joined this list on 2026-09-06.** It previously carried
+`href: '/costume'` — the same route as Costume Workspace directly below it — so
+clicking "Budgeting" landed on a page headed *Costume Workspace*. Two names for
+one place is a promise that there are two places. The wardrobe estimate does
+live on `/costume`; a budgeting surface does not exist.
+
+Twelve of thirteen tag categories are disabled the same way
+(`element_categories`, seeded in `0020_element_tags.sql`). Only `music` is
+`enabled = true`, and `TagBar.tsx` renders the rest with `SOON` and
+`title="… is not built yet."` In a costume product the *Costumes* category is
+off and *Music* is the one that works: music is a separately scheduled and
+costed unit, which is why it came first. It reads oddly and is correct.
+
+## 2 · The refusal screens, and why the refusal is the honest form
+
+These routes exist and render a real screen whose content is "this is not
+built". None of them is a stub, and none should be "finished" by making it look
+capable:
+
+| route | what it says |
+|---|---|
+| `/projects` | read-only. *"Creating and switching need a session model that does not exist yet"* |
+| `/cast` | *"Nothing on this page can be corrected yet. It is here to be READ"* |
+| `/characters` | `COSTUMES 0 · not measured` on all 55 rows |
+| `/measurements` | `0 of 55 measured`; every measurement cell `—`. `character_measurements` has 0 rows |
+| `/costume` | wardrobe estimate marked `read-only — corrections are not built yet`, rates marked `EXAMPLE RATES — not this production's` |
+| `/measurement-specs` | `measurement_specifications` has 0 rows |
+| `/scene` prompt box | `readOnly`, and the placeholder now says prompt-to-scenes is not built |
+
+The pattern is the product's oldest rule: *a stub that looks like the real thing
+is what quietly becomes the real thing.* A screen that accepted corrections and
+dropped them would be worse than one that says it cannot.
+
+## 3 · Three quantities that would print a falsehood on a dashboard
+
+This is the section to read before building tiles. Each of these is a **real
+number, correctly computed, that means the opposite of what it looks like** —
+and **SCRIPT-A hides all three**, because on a well-timed spec script they all
+come out right.
+
+| tile | SCRIPT-A | SCRIPT-B | what SCRIPT-B's value actually means |
+|---|---|---|---|
+| Story days | 7 | **1** | *cannot determine.* 18 headings print a time and 7 resolve, across 112 scenes, so the derivation has nothing to cut on. Provenance is `assumed` on **112 of 112** |
+| Characters across >1 story day | 11 | **0** | *there is only one day.* Not "no continuity risk" |
+| Open continuity questions | 11 | **0** | *not assessed.* The endpoint returns `{"questions":[],"costumesTotal":36,"asserts":"nothing"}` — it says `asserts: "nothing"` in the payload |
+
+A tile reading **"Story days 1"** tells a supervisor that a 112-scene feature
+happens in a single day. A tile reading **"Open questions 0"** reads as a clean
+bill of health on a script nobody has assessed. Both are the `background_count`
+shape from `CLAUDE.md`: 97-99% filled, every value zero, and a supervisor
+staffing against it.
+
+**The rule that follows:** any tile derived from story days must render its
+provenance beside it, or refuse. `storyDayCount` alone is not publishable;
+`storyDayCount` with `provenance: assumed on 112 of 112` is. `/summary` already
+does the equivalent for shooting days — it prints `CANNOT ESTIMATE` rather than
+a number, because no pace has been set and a guessed pace is the one figure a
+crew would be planned around.
+
+## 4 · Structural constants versus genuine zeros
+
+A constant field has 100% fill and zero information. Both columns below are
+currently zero; only the left-hand one is *permanently* zero, and the difference
+decides whether it may be rendered.
+
+**Structural constants — refuse whatever the fill:**
+
+| quantity | value | why it cannot vary |
+|---|---|---|
+| non-speaking cast present | 0 | detection is parked (`docs/parser-design.md` §7). `scene_characters` has **no** row with `speaking = false` |
+| garment states | 0 | `garment_states` is empty on both scripts; nothing writes it |
+| contingent garments | 0 | 0 of 1,841 and 0 of 1,803 garment rows |
+| omitted scenes | 0 | 0 on both, including the shooting script |
+| tag categories / enabled | 13 / 1 | vocabulary, not data |
+
+**Genuine zeros, with a denominator — honest to render:**
+
+`0 of 55 measured`. `0 costumes described`. `nothing spent yet`.
+
+The difference is the denominator and the fact that the number moves when
+somebody works. `Extras: 0` was a falsehood because nobody had ever asked;
+`0 of 55 measured` is a true sentence about a job not yet done, and it goes to 1
+the moment anybody does it. Keep the denominator and these stay honest; drop it
+and they become the first column again.
+
+**One near-miss worth knowing.** `speaking` and `physically_present` agree at
+the character level — 27 = 27 on SCRIPT-A, 30 = 30 on SCRIPT-B — so a
+"characters present" tile is a constant. They do **not** agree at the row level:
+292 rows are `t/t` and **12 are `t/f`**, which are the `(V.O.)` and `(O.S.)`
+appearances. "Voice-only appearances: 12" is real; "characters present" is not.
+
+## 5 · The clock: what can say "since yesterday"
+
+Every work table carries a timestamp, and progress — not merely status — is
+answerable for four of the five things a costume director does:
+
+| the work | can it say "since yesterday"? | how |
+|---|---|---|
+| scenes approved | yes | `breakdown_operations`, kind `approve`, dated and attributed |
+| questions answered | yes | answering is a `costume_split` / `costume_join` / `approve` operation |
+| costumes described | yes | `costume_looks` is append-only with `is_current` — full history |
+| images generated | yes | `costume_images.created_at`; spend via `usage_events.ts` |
+| garments chosen | **partly** | see below |
+
+`breakdown_operations` carries `created_at` *and* `created_by` across seven
+kinds, and `/history` already renders them as a dated feed.
+
+**What `garment_choices` loses.** It is unique on
+`(script_id, costume_key, aggregation_key)` — **one row per garment, updated in
+place**. A cumulative curve is reconstructable from `created_at`, because that
+is when the garment was first chosen. What is gone is the *previous* value of a
+re-decided garment: 6 of 140 rows have `updated_at > created_at`, and nothing
+records what they used to say. "44 chosen, 6 later changed" is answerable;
+"what was chosen as of last Tuesday" is not.
+
+**Two traps.**
+
+1. **`scenes.created_at` is not progress — it is the last re-parse.** Scene rows
+   are deleted and re-inserted on every re-parse, so "scenes added this week"
+   would report re-parses. The row timestamps here are *later* than the analyses
+   that describe those scenes.
+2. **`usage_events` has no `script_id` and no `project_id`** — only `org_id`,
+   `kind`, tokens, `cost_usd`, `ts`. Spend over time is answerable; spend *per
+   production* is not.
+
+## 6 · Known scope mismatches, not yet fixed
+
+**`SPENT TO DATE` is org-wide.** `GET /v1/spend` is `orgRoute(spendFor(tx))`,
+and it renders inside `/costume`, which is script-scoped. On the development org
+it showed `15 images` for a script that has 10 — the other 5 belong to the
+second draft in the same project. As of 2026-09-06 the label says
+`SPENT TO DATE · ALL SCRIPTS IN THIS ORGANISATION` rather than filtering,
+because filtering needs `script_id` on `usage_events`: a migration, plus a
+backfill of existing rows whose script can now only be guessed at.
+
+**Two counters for the word "costume", settled 2026-09-06.** `/stages` reported
+`count(costume_looks where is_current)` while `/continuity` reported
+`deriveCostumes(...).length`. They read 56 and 56 on SCRIPT-A and **35 and 36**
+on SCRIPT-B.
+
+The disagreement was not off-by-one. Set difference on the costume keys: **two
+derived spans had no stored look, and one stored look matched no derived span**
+— three keys wrong, netting one. The orphan carried `u:`-prefixed scene keys,
+the marker for a reference that stopped resolving across a re-parse, and all
+three keys belong to the same character: one span was re-cut into two, and the
+look describing the old shape outlived it.
+
+`deriveCostumes` is now the source in both places. A stored row is not evidence
+that a costume exists — the spans are what exist, a look is a *description* of
+one, and a description can outlive its subject. `/stages` now reads
+`34 of 36 costumes described · 1 described a span that no longer exists`.
+
+## 7 · What the model actually did, and one place that lied about it
+
+`CLAUDE.md`: the parser is the product. Scene boundaries, scene numbers, page
+ranges and speaking cast are deterministic; a model contributes mood tags and
+costume briefs and nothing else.
+
+`/summary` states this correctly and has since it was built, fencing its one
+model-derived block under **What a model contributed** with *"Nothing above this
+line. Scenes, cast, locations, pages, length, INT/EXT and time of day are
+counted by the parser."*
+
+`/scene` contradicted it. `lib/tokens.ts` carried, verbatim from the prototype,
+*"Tell us about the project — or paste a script. AI builds the scene-by-scene
+breakdown automatically."* It rendered as the subtitle of the first panel on the
+page every user starts from, under a ✨, beside a panel titled *Scene
+Generator* — for the whole life of the repo. Nothing caught it, because copy
+typechecks and renders and no test read it.
+
+Fixed 2026-09-06, and `apps/web/tests/no-model-claims.spec.ts` now scans the
+rendered text of all ten reachable routes. Two notes for whoever edits it:
+
+- It pairs a model word with a build verb *and* a parser noun. "A model
+  contributed" must keep passing; "AI builds the breakdown" must not.
+- **Its gaps refuse to cross a negation.** The first version failed on
+  *"nothing written by a model"* — a denial, matched as a claim. A product
+  careful to say what a model did *not* do writes that sentence often, and a
+  scan that cannot tell a claim from its denial fires on the most honest copy in
+  the repo.
+
+## 8 · Reference: the quantities, both scripts
+
+Values as measured. `varies` means the two scripts disagree, which is the
+minimum bar for a tile.
+
+| quantity | SCRIPT-A | SCRIPT-B | |
+|---|---|---|---|
+| scenes | 84 | 112 | varies |
+| speaking cast | 27 | 30 | varies |
+| scene-character rows | 150 | 154 | varies |
+| costume spans (derived) | 56 | 36 | varies |
+| spans with a stored look | 56 | 34 | varies |
+| garments with a choice row | 109 | 31 | varies |
+| garments chosen | 106 | 31 | varies |
+| images | 10 | 5 | varies |
+| analyses, current / all | 84 / 90 | 112 / 224 | varies |
+| mood declined | 27 | 29 | varies |
+| scenes with no costume | 22 (26%) | 44 (39%) | varies |
+| scenes with no cast | 27 (32%) | 47 (42%) | varies |
+| headings printing a time | 83 of 84 | 18 of 112 | varies |
+| — resolving to a time | 83 | 7 | varies |
+| story days | 7 | 1 | **see §3** |
+| garment rows (scene × garment) | 1,841 | 1,803 | nearly equal by coincidence |
+| — script-specified | 215 | 95 | varies |
+| — chosen | 110 | 354 | inverted between the two |
+| budget subtotal (paise, INR) | 189,600,000 | 92,300,000 | example rates |
+| unspecified garments | 369 | 232 | varies |
+| distinct locations | 40 | 40 | equal by coincidence |
+| `intExt` cardinality | 3 | 3 | narrow, legitimately |
+
+**Header facts, not columns and not tiles** — one value per script, so they
+belong above a document rather than inside it: `identifierFrom`
+(`position` on A, `printed` on B), `pageFrom` (`physical` ×84 on A;
+109 `printed` / 3 `physical` on B), `eighthsSource`, and the rate card
+(version 1, `source: "seed"`, `totalBudget` 400,000,000 paise) which is
+project-scoped and identical for both.
+
+`analysed` is `true` on 196 of 196 rows today. That is **not** a constant — it is
+a progress quantity that happens to be saturated, and it returns to varying the
+moment a script is uploaded.
