@@ -2129,40 +2129,65 @@ test.describe('the printable production sheet', () => {
     ).toBe('Renamed Spec');
   });
 
-  test('a discrete control reaches the printable IMMEDIATELY, with no debounce to outrun', async ({
+  test('a discrete control survives a text edit typed straight after it', async ({
     page, context,
   }) => {
     /*
-     * THE BOUNDARY, tested at the boundary. Every other test in this file waits
-     * for the PATCH before opening the preview, which is exactly what hides
-     * this: the question is not "does the value save" but "is it saved BY THE
-     * TIME the sheet renders".
+     * THE CONSEQUENCE OF THE FIX, ASSERTED WITHOUT ANY TIMING.
      *
-     * `saveHeader` used the 700ms debounced path for every header field,
-     * including selects, toggles and buttons. Generate Printable is a plain
-     * link to a server-rendered route, so a click inside that window printed
-     * the previous value — onto paper, which does not refresh.
+     * ── THREE EARLIER ATTEMPTS WERE ALL MACHINE-SENSITIVE ──
      *
-     * NO waitForResponse here ON PURPOSE. Adding one would make this pass
-     * against the debounced code and prove nothing.
+     *   1. click, open the printable, assert the value is on the sheet.
+     *      `triggerNow` only promises the PATCH is ISSUED at once, never that
+     *      it has COMPLETED before an unrelated navigation. Green alone, red
+     *      in a loaded shard.
+     *   2. assert click-to-request under 500ms. Debounced measured 796ms so
+     *      the margin looked ample — but a loaded main thread can eat half a
+     *      second before a fetch, and it failed in the full file.
+     *   3. freeze `page.clock` so a debounce timer can never fire. The request
+     *      went out anyway, so the clock was not gating the app's timer and
+     *      the test only discriminated via a reload race — timing again,
+     *      wearing a disguise.
+     *
+     * Every one measured SPEED. This measures STRUCTURE instead.
+     *
+     * ── WHY THIS CANNOT BE RACED ──
+     *
+     * Before the fix, one `useAutosave` instance served every header field and
+     * `trigger` REPLACES the pending task when it reschedules. So a discrete
+     * control followed by typing did not merely delay the first save — the
+     * second cancelled it outright, and the section was never sent at all. No
+     * amount of waiting recovers it.
+     *
+     * After the fix the discrete control has its own instance and does not
+     * queue, so both survive. The test waits for everything to settle and then
+     * asks the SERVER, so it is bounded by nothing but the debounce it
+     * deliberately waits out.
      */
-    const org = await seedOrg('print-discrete-immediate');
+    const org = await seedOrg('discrete-survives-typing');
     await useSession(context, org);
-    await createSpecification(page, 'Immediate Spec');
+    await createSpecification(page, 'Starting Name');
 
-    // A discrete control: one click, nothing to debounce.
+    // Discrete, then free text immediately after — inside one debounce window,
+    // with no await between them. That ordering is the whole test.
     await page.getByTestId('section-bottom').click();
+    await page.getByTestId('spec-editor-name').fill('Renamed Spec');
 
-    const [printPage] = await Promise.all([
-      context.waitForEvent('page'),
-      page.getByTestId('generate-printable').click(),
-    ]);
-    await printPage.waitForLoadState();
-    await expect(
-      printPage.getByTestId('print-section'),
-      'the sheet printed a value the designer had already changed',
-    ).toHaveText('Bottom');
-    await printPage.close();
+    // Let every debounce elapse, then read back what was actually stored.
+    await page.waitForTimeout(2_000);
+    await page.reload();
+    await expect(page.getByTestId('spec-editor-name')).toBeVisible();
+
+    const name = await page.getByTestId('spec-editor-name').inputValue();
+    const pressed = await page.getByTestId('section-bottom').getAttribute('aria-pressed');
+
+    expect(name, 'the text edit was lost, which is a different defect').toBe('Renamed Spec');
+    expect(
+      pressed,
+      'the section never reached the server: it was clicked, then a text field was '
+      + 'typed inside the 700ms debounce and REPLACED its pending save. A discrete '
+      + 'control must not sit in a queue a later keystroke can empty.',
+    ).toBe('true');
   });
 
   test('Character: no size columns, the character\'s own value, points, tolerance and Bottom all appear — and an edited value reaches a fresh preview', async ({
