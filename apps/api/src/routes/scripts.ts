@@ -3041,7 +3041,7 @@ export function registerScripts(
 
     const [counts] = await tx<{
       scenes: string; analyses: string; palette_colours: string;
-      looks: string; chosen: string; images: string;
+      looks_stored: string; chosen: string; images: string;
     }[]>`
       select
         (select count(*) from scenes where script_id = ${scriptId}::uuid)::text as scenes,
@@ -3050,13 +3050,59 @@ export function registerScripts(
            join palettes p on p.id = pc.palette_id
           where p.project_id = ${script.project_id}::uuid)::text as palette_colours,
         (select count(*) from costume_looks
-          where script_id = ${scriptId}::uuid and is_current)::text as looks,
+          where script_id = ${scriptId}::uuid and is_current)::text as looks_stored,
         (select count(*) from garment_choices
           where script_id = ${scriptId}::uuid
             and jsonb_array_length(chosen) > 0)::text as chosen,
         (select count(*) from costume_images where script_id = ${scriptId}::uuid)::text as images`;
 
     const n = (v: string | undefined): number => Number(v ?? '0');
+
+    /*
+     * ── THE COSTUME COUNT COMES FROM THE DERIVATION, NOT FROM STORED ROWS ──
+     *
+     * This stage used to report `count(costume_looks where is_current)`, while
+     * `GET /continuity` reported `deriveCostumes(...).length`. Two counters for
+     * one word, and they disagreed: 35 against 36 on one real script, 56
+     * against 56 on the other.
+     *
+     * The equal pair is the dangerous half. A disagreement that only appears on
+     * the second script is invisible on the first, and the first is the one
+     * anybody demos.
+     *
+     * WHAT THE THREE-KEY DIFFERENCE ACTUALLY WAS, because "off by one" is not
+     * what happened. Set difference on the costume keys: TWO derived spans had
+     * no stored look, and ONE stored look matched no derived span — a net of
+     * one, and three keys wrong. The orphan carried `u:`-prefixed scene keys,
+     * the marker for a reference that stopped resolving across a re-parse, and
+     * all three keys belong to the same character: one span was re-cut into
+     * two, and the look describing the old shape outlived it.
+     *
+     * So a stored row is not evidence that a costume exists. The spans are what
+     * exist; a look is a DESCRIPTION OF one, and it can outlive its subject.
+     * `deriveCostumes` is the source here and in `/continuity`, over the same
+     * scenes and the same boundaries, so the two cannot drift apart again.
+     */
+    const breakdown = await loadBreakdown(tx, scriptId);
+    const log = await readLog(tx, scriptId);
+    const boundaries = await userBoundaries(tx, scriptId, breakdown.scenes, log);
+    const spans = deriveCostumes(breakdown.scenes, boundaries);
+
+    const storedKeys = new Set((await tx<{ costume_key: string }[]>`
+      select costume_key from costume_looks
+       where script_id = ${scriptId}::uuid and is_current`).map((r) => r.costume_key));
+    const described = spans.filter((s) => storedKeys.has(s.id)).length;
+    /*
+     * COUNTED, NOT THROWN, and not silently dropped either. A look whose span
+     * is gone is a true-but-partial state: the work happened and the money was
+     * spent, and only its subject moved. Reporting it as nothing would make a
+     * re-parse look like it cost nothing.
+     *
+     * Rendered only when non-zero — a permanently-zero field teaches a reader
+     * to skip the line, which is the one place it must not be skipped.
+     */
+    const orphanedLooks = n(counts?.looks_stored) - described;
+
     /*
      * The order is the order the work USUALLY happens in, which is what makes
      * "next" a useful suggestion. It is not an order anything enforces.
@@ -3083,8 +3129,18 @@ export function registerScripts(
       {
         key: 'wardrobe',
         label: 'Wardrobe extracted',
-        done: n(counts?.looks) > 0,
-        detail: `${n(counts?.looks)} costumes`,
+        done: described > 0,
+        /*
+         * A DENOMINATOR, because "35 costumes" answered neither question a
+         * reader has: how many are there, and how many have been described.
+         */
+        detail: `${described} of ${spans.length} costumes described`
+          + (orphanedLooks > 0
+            ? ` · ${orphanedLooks} described a span that no longer exists`
+            : ''),
+        costumes: spans.length,
+        described,
+        orphanedLooks,
       },
       {
         key: 'choices',
