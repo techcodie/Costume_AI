@@ -65,7 +65,7 @@
  */
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 
 import type { BodyRegion, SimulationBodyKind, SpecificationPom, SpecificationSection } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
@@ -249,6 +249,49 @@ interface Figure {
    * for the left, used both to draw the silhouette and to aim a callout
    * leader line at the true edge of the body. */
   anchor: Record<BodyRegion, { x: number; y: number }>;
+}
+
+type BodySimTool = 'select' | 'measure';
+
+interface ActorPoint {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  side: 'front' | 'side';
+  region: BodyRegion;
+  measurementId: string | null;
+  offsetX: number;
+  offsetY: number;
+}
+
+interface ActorMeasurement {
+  id: string;
+  name: string;
+  side: 'front' | 'side';
+  type: 'linear';
+  pointA: ActorPoint;
+  pointB: ActorPoint;
+  measurementId: string | null;
+}
+
+function pointFromAnchor(point: ActorPoint, f: Figure): { x: number; y: number } {
+  const anchor = f.anchor[point.region];
+  return { x: anchor.x + point.offsetX, y: anchor.y + point.offsetY };
+}
+
+function nearestAnchor(x: number, y: number, f: Figure): BodyRegion {
+  let best: BodyRegion = 'chest';
+  let bestDistance = Infinity;
+  for (const region of REGIONS_TOP_TO_BOTTOM) {
+    const anchor = f.anchor[region];
+    const distance = Math.hypot(anchor.x - x, anchor.y - y);
+    if (distance < bestDistance) {
+      best = region;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }
 
 /**
@@ -621,6 +664,40 @@ function Silhouette({
 
   const fillUrl = `url(#${gradientId})`;
 
+  const fittedTopD = profile ? [
+    `M ${cx - f.shoulderW * 0.12} ${f.shoulderY + 4}`,
+    `C ${cx - f.chestW * 0.32} ${f.chestY - 2}, ${cx - f.waistW * 0.26} ${f.waistY - 8}, ${cx - f.waistW * 0.24} ${f.waistY + 4}`,
+    `C ${cx + f.waistW * 0.42} ${f.waistY + 8}, ${cx + f.chestW * 0.50} ${f.chestY - 2}, ${cx + f.chestW * 0.38} ${f.shoulderY + 8}`,
+    `C ${cx + f.chestW * 0.22} ${f.shoulderY + 3}, ${cx + f.shoulderW * 0.05} ${f.shoulderY + 2}, ${cx - f.shoulderW * 0.12} ${f.shoulderY + 4}`,
+    'Z',
+  ].join(' ') : [
+    `M ${cx - f.shoulderW * 0.36} ${f.shoulderY + 6}`,
+    `C ${cx - f.chestW * 0.48} ${f.chestY - 1}, ${cx - f.waistW * 0.40} ${f.waistY - 5}, ${cx - f.waistW * 0.46} ${f.waistY + 5}`,
+    `C ${cx - f.waistW * 0.18} ${f.waistY + 10}, ${cx + f.waistW * 0.18} ${f.waistY + 10}, ${cx + f.waistW * 0.46} ${f.waistY + 5}`,
+    `C ${cx + f.waistW * 0.40} ${f.waistY - 5}, ${cx + f.chestW * 0.48} ${f.chestY - 1}, ${cx + f.shoulderW * 0.36} ${f.shoulderY + 6}`,
+    `C ${cx + f.shoulderW * 0.10} ${f.shoulderY + 2}, ${cx - f.shoulderW * 0.10} ${f.shoulderY + 2}, ${cx - f.shoulderW * 0.36} ${f.shoulderY + 6}`,
+    'Z',
+  ].join(' ');
+
+  const leggingsD = profile ? [
+    `M ${cx - f.hipW * 0.36} ${f.hipY - 1}`,
+    `C ${cx - f.hipW * 0.34} ${f.legTopY + 8}, ${f.legCx - f.thighW * 0.38} ${f.kneeY - 6}, ${f.legCx - f.kneeW * 0.28} ${f.kneeY}`,
+    `C ${f.legCx - f.calfW * 0.24} ${f.kneeY + 12}, ${f.legCx - f.ankleW * 0.22} ${f.ankleY - 2}, ${f.legCx - f.ankleW * 0.22} ${f.ankleY}`,
+    `L ${f.legCx + f.ankleW * 0.28} ${f.ankleY}`,
+    `C ${f.legCx + f.calfW * 0.30} ${f.kneeY + 12}, ${f.legCx + f.thighW * 0.48} ${f.legTopY + 8}, ${cx + f.hipW * 0.42} ${f.hipY - 1}`,
+    'Z',
+  ].join(' ') : [
+    `M ${cx - f.hipW * 0.46} ${f.hipY - 2}`,
+    `C ${cx - f.hipW * 0.46} ${f.legTopY + 3}, ${cx - f.thighW * 0.52} ${f.legTopY + 2}, ${cx - f.thighW * 0.30} ${f.legTopY + 9}`,
+    `L ${f.legCx - f.thighW * 0.55} ${f.legTopY + 4}`,
+    `C ${f.legCx - f.thighW * 0.48} ${f.kneeY - 6}, ${f.legCx - f.calfW * 0.44} ${f.kneeY + 12}, ${f.legCx - f.ankleW * 0.45} ${f.ankleY}`,
+    `L ${f.legCx + f.ankleW * 0.45} ${f.ankleY}`,
+    `C ${f.legCx + f.calfW * 0.44} ${f.kneeY + 12}, ${f.legCx + f.thighW * 0.48} ${f.kneeY - 6}, ${f.legCx + f.thighW * 0.55} ${f.legTopY + 4}`,
+    `L ${cx + f.thighW * 0.30} ${f.legTopY + 9}`,
+    `C ${cx + f.thighW * 0.52} ${f.legTopY + 2}, ${cx + f.hipW * 0.46} ${f.legTopY + 3}, ${cx + f.hipW * 0.46} ${f.hipY - 2}`,
+    'Z',
+  ].join(' ');
+
   const leg = (side: 1 | -1): React.ReactElement => {
     const x = cx + side * (f.legCx - cx);
     const toeDir = profile ? 1 : side;
@@ -760,6 +837,8 @@ function Silhouette({
             draws the selected region at its own coordinates instead. */}
         <path d={torsoD} style={{ fill: fillUrl }} className="bodysim__torso" />
         <path d={torsoD} fill={`url(#${gradientId}-side-shade)`} className="bodysim__torso-shade" />
+        <path d={fittedTopD} className="bodysim__fitted-top" />
+        <path d={leggingsD} className="bodysim__leggings" />
         <ellipse
           cx={cx - f.chestW / 7} cy={f.chestY + (f.hipY - f.shoulderY) * 0.14}
           rx={f.chestW * 0.2} ry={(f.hipY - f.shoulderY) * 0.15}
@@ -774,6 +853,17 @@ function Silhouette({
           cx={cx - f.headRX * 0.28} cy={f.headCy - f.headRY * 0.34}
           rx={f.headRX * 0.34} ry={f.headRY * 0.28}
           className="bodysim__head-shine" fill={`url(#${gradientId}-shine)`}
+        />
+        <path
+          d={profile
+            ? `M ${cx - f.headRX * 0.48} ${f.headCy - f.headRY * 0.42}
+               C ${cx - f.headRX * 0.30} ${f.headCy - f.headRY * 0.92}, ${cx + f.headRX * 0.55} ${f.headCy - f.headRY * 0.78}, ${cx + f.headRX * 0.62} ${f.headCy - f.headRY * 0.2}
+               C ${cx + f.headRX * 0.10} ${f.headCy - f.headRY * 0.02}, ${cx - f.headRX * 0.22} ${f.headCy + f.headRY * 0.42}, ${cx - f.headRX * 0.34} ${f.headCy + f.headRY * 0.88}`
+            : `M ${cx - f.headRX * 0.72} ${f.headCy - f.headRY * 0.34}
+               C ${cx - f.headRX * 0.36} ${f.headCy - f.headRY * 1.05}, ${cx + f.headRX * 0.36} ${f.headCy - f.headRY * 1.05}, ${cx + f.headRX * 0.72} ${f.headCy - f.headRY * 0.34}
+               M ${cx - f.headRX * 0.78} ${f.headCy - f.headRY * 0.06}
+               C ${cx - f.headRX * 0.50} ${f.headCy + f.headRY * 0.70}, ${cx + f.headRX * 0.50} ${f.headCy + f.headRY * 0.70}, ${cx + f.headRX * 0.78} ${f.headCy - f.headRY * 0.06}`}
+          className="bodysim__hairline"
         />
       </g>
       {selectedRegion !== null ? <MeasurementBand region={selectedRegion} f={f} /> : null}
@@ -947,6 +1037,104 @@ function RegionAnnotations({
   );
 }
 
+function ActorMeasurementOverlay({
+  view, figure, tool, pendingPoint, measurements, unit, selectedMeasurementId,
+  onStageClick, onSelectMeasurement,
+}: {
+  view: 'front' | 'side';
+  figure: Figure;
+  tool: BodySimTool;
+  pendingPoint: ActorPoint | null;
+  measurements: ActorMeasurement[];
+  unit: MeasurementUnit;
+  selectedMeasurementId: string | null;
+  onStageClick: (x: number, y: number) => void;
+  onSelectMeasurement: (id: string) => void;
+}): React.ReactElement {
+  const handleClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const x = ((e.clientX - rect.left) / rect.width) * 200;
+    const y = ((e.clientY - rect.top) / rect.height) * 250;
+    onStageClick(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
+  }, [onStageClick]);
+
+  const visible = measurements.filter((m) => m.side === view);
+  const scaleCmPerUnit = 0.74;
+
+  const point = (p: ActorPoint): { x: number; y: number } => pointFromAnchor(p, figure);
+  const renderPoint = (p: ActorPoint, letter: string, key: string): React.ReactElement => {
+    const placed = point(p);
+    return (
+      <g
+        key={key}
+        className="bodysim__actor-point"
+        data-testid={`bodysim-point-${p.id}`}
+        data-point-name={p.name}
+        data-region={p.region}
+        data-model-x={p.x}
+        data-model-y={p.y}
+        data-screen-x={placed.x}
+        data-screen-y={placed.y}
+      >
+        <circle cx={placed.x} cy={placed.y} r="3.2" />
+        <text x={placed.x} y={placed.y - 5.2} textAnchor="middle">{letter}</text>
+      </g>
+    );
+  };
+
+  return (
+    <svg
+      viewBox="0 0 200 250"
+      className={`bodysim__actor-overlay${tool === 'measure' ? ' is-measuring' : ''}`}
+      data-testid="bodysim-actor-overlay"
+      data-tool={tool}
+      onClick={handleClick}
+    >
+      {visible.map((measurement) => {
+        const a = point(measurement.pointA);
+        const b = point(measurement.pointB);
+        const midX = (a.x + b.x) / 2;
+        const midY = (a.y + b.y) / 2;
+        const distanceCm = Math.hypot(b.x - a.x, b.y - a.y) * scaleCmPerUnit;
+        const selected = selectedMeasurementId === measurement.id;
+        return (
+          <g
+            key={measurement.id}
+            className={`bodysim__actor-measurement${selected ? ' is-selected' : ''}`}
+            data-testid={`bodysim-actor-measurement-${measurement.id}`}
+            data-measurement-id={measurement.measurementId ?? ''}
+            data-measurement-type={measurement.type}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectMeasurement(measurement.id);
+            }}
+          >
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="bodysim__actor-line" />
+            {renderPoint(measurement.pointA, 'A', `${measurement.id}-a`)}
+            {renderPoint(measurement.pointB, 'B', `${measurement.id}-b`)}
+            <rect x={midX - 23} y={midY - 17} width="46" height="16" rx="3" className="bodysim__actor-label-card" />
+            <text x={midX} y={midY - 10.8} textAnchor="middle" className="bodysim__actor-label">
+              {measurement.name}
+            </text>
+            <text x={midX} y={midY - 3.4} textAnchor="middle" className="bodysim__actor-value">
+              {toDisplay(distanceCm, unit, 'length')}{unit} · Linear
+            </text>
+          </g>
+        );
+      })}
+
+      {pendingPoint !== null && pendingPoint.side === view ? renderPoint(pendingPoint, 'A', 'pending') : null}
+
+      {tool === 'measure' ? (
+        <text x="100" y="240" textAnchor="middle" className="bodysim__actor-hint">
+          {pendingPoint === null ? 'Click Point A on the actor model' : 'Click Point B to create a point-to-point measurement'}
+        </text>
+      ) : null}
+    </svg>
+  );
+}
+
 /** Display text only — `data-testid="bodysim-kind-${k}"` and the value sent
  * to the API both stay the raw `SimulationBodyKind` ('man'/'woman'/'kid'). */
 const KIND_LABEL: Record<SimulationBodyKind, string> = { man: 'Men', woman: 'Women', kid: 'Kids' };
@@ -977,6 +1165,10 @@ export function BodySimulationPanel({
   section?: SpecificationSection | null;
 }): React.ReactElement {
   const [view, setView] = useState<'front' | 'side'>('front');
+  const [tool, setTool] = useState<BodySimTool>('select');
+  const [pendingActorPoint, setPendingActorPoint] = useState<ActorPoint | null>(null);
+  const [actorMeasurements, setActorMeasurements] = useState<ActorMeasurement[]>([]);
+  const [selectedActorMeasurementId, setSelectedActorMeasurementId] = useState<string | null>(null);
   /**
    * ── WHICH SIZE THE FIGURE IS SHOWING, WHICH IS NOT THE BASE SIZE ──
    *
@@ -1006,6 +1198,7 @@ export function BodySimulationPanel({
     () => computeScales(poms, activeSize, baseline),
     [poms, activeSize, baseline],
   );
+  const figure = useMemo(() => buildFigure(scales, ratios, view, kind), [scales, ratios, view, kind]);
 
   const selectedRegion = useMemo(() => {
     if (selectedPomId === null || selectedPomId === undefined) return null;
@@ -1017,6 +1210,58 @@ export function BodySimulationPanel({
     const id = firstPomId[region];
     if (id !== undefined) onSelectPom(id);
   };
+
+  const handleActorStageClick = useCallback((x: number, y: number) => {
+    let region = nearestAnchor(x, y, figure);
+    if (tool === 'measure' && pendingActorPoint !== null && pendingActorPoint.side === view) {
+      const sameBand = Math.abs(y - figure.anchor[pendingActorPoint.region].y) < 15;
+      if (sameBand) region = pendingActorPoint.region;
+    }
+    if (tool === 'select') {
+      handleSelectRegion?.(region);
+      return;
+    }
+
+    const anchor = figure.anchor[region];
+    const point: ActorPoint = {
+      id: pendingActorPoint === null ? 'A' : 'B',
+      name: pendingActorPoint === null ? 'Point A' : 'Point B',
+      x: Math.round((x / 200) * 1000) / 1000,
+      y: Math.round((y / 250) * 1000) / 1000,
+      side: view,
+      region,
+      measurementId: firstPomId[region] ?? null,
+      offsetX: Math.round((x - anchor.x) * 10) / 10,
+      offsetY: Math.round((y - anchor.y) * 10) / 10,
+    };
+
+    if (pendingActorPoint === null || pendingActorPoint.side !== view) {
+      setPendingActorPoint(point);
+      return;
+    }
+
+    const linkedPomId = pendingActorPoint.measurementId ?? point.measurementId;
+    const nextIndex = actorMeasurements.length + 1;
+    const created: ActorMeasurement = {
+      id: `actor-${Date.now()}-${nextIndex}`,
+      name: linkedPomId !== null
+        ? `${poms.find((pom) => pom.id === linkedPomId)?.pomName ?? 'POM'} points`
+        : `${REGION_LABEL[pendingActorPoint.region]} to ${REGION_LABEL[point.region]}`,
+      side: view,
+      type: 'linear',
+      pointA: pendingActorPoint,
+      pointB: point,
+      measurementId: linkedPomId,
+    };
+    setActorMeasurements((current) => [...current, created]);
+    setSelectedActorMeasurementId(created.id);
+    if (linkedPomId !== null) onSelectPom?.(linkedPomId);
+    setPendingActorPoint(null);
+    setTool('select');
+  }, [
+    actorMeasurements.length, figure, firstPomId, handleSelectRegion, onSelectPom, pendingActorPoint,
+    poms, tool, view,
+  ]);
 
   const drivenCount = driven.size;
   const totalRegions = REGIONS_TOP_TO_BOTTOM.length;
@@ -1085,6 +1330,37 @@ export function BodySimulationPanel({
         </div>
       </div>
 
+      <div className="bodysim__tool-row" role="group" aria-label="Actor measurement tool">
+        {(['select', 'measure'] as const).map((nextTool) => (
+          <button
+            key={nextTool}
+            type="button"
+            className={`bodysim__tool${tool === nextTool ? ' is-active' : ''}`}
+            aria-pressed={tool === nextTool}
+            data-testid={`bodysim-tool-${nextTool}`}
+            onClick={() => {
+              setTool(nextTool);
+              if (nextTool === 'select') setPendingActorPoint(null);
+            }}
+          >
+            {nextTool === 'select' ? 'Select' : 'Measure'}
+          </button>
+        ))}
+        <span className="bodysim__tool-note" data-testid="bodysim-actor-model-note">
+          {kind === 'woman' || sizeLabels.length === 1 ? 'Actor Model · fitted reference' : 'Generic Model · fitted reference'}
+        </span>
+        {pendingActorPoint !== null ? (
+          <button
+            type="button"
+            className="bodysim__tool bodysim__tool--ghost"
+            data-testid="bodysim-cancel-point"
+            onClick={() => setPendingActorPoint(null)}
+          >
+            Cancel
+          </button>
+        ) : null}
+      </div>
+
       {sizeLabels.length > 1 ? (
         <div className="bodysim__size-row" role="group" aria-label="Size shown" data-testid="bodysim-size-row">
           <span className="bodysim__size-caption">Showing</span>
@@ -1106,11 +1382,34 @@ export function BodySimulationPanel({
 
       <div className="bodysim__stage">
         <Silhouette view={view} scales={scales} ratios={ratios} selectedRegion={selectedRegion} kind={kind} />
+        <ActorMeasurementOverlay
+          view={view}
+          figure={figure}
+          tool={tool}
+          pendingPoint={pendingActorPoint}
+          measurements={actorMeasurements}
+          unit={unit}
+          selectedMeasurementId={selectedActorMeasurementId}
+          onStageClick={handleActorStageClick}
+          onSelectMeasurement={setSelectedActorMeasurementId}
+        />
         <RegionAnnotations
           view={view} scales={scales} ratios={ratios} driven={driven} actualCm={actualCm} clamped={clamped}
           unit={unit} selectedRegion={selectedRegion} onSelectRegion={handleSelectRegion}
           section={activeSection} kind={kind}
         />
+      </div>
+
+      <div className="bodysim__point-readout" data-testid="bodysim-point-readout">
+        {selectedActorMeasurementId !== null
+          ? (() => {
+            const selected = actorMeasurements.find((m) => m.id === selectedActorMeasurementId);
+            if (selected === undefined) return 'No actor measurement selected.';
+            return `${selected.name}: Point A ${selected.pointA.region} (${selected.pointA.x}, ${selected.pointA.y}) → Point B ${selected.pointB.region} (${selected.pointB.x}, ${selected.pointB.y}) · ${selected.measurementId !== null ? 'linked to selected POM' : 'custom linear measurement'}`;
+          })()
+          : pendingActorPoint !== null
+            ? `Point A placed on ${REGION_LABEL[pendingActorPoint.region]} at model coordinate (${pendingActorPoint.x}, ${pendingActorPoint.y}).`
+            : 'Measure mode stores normalized actor-model points and anchors them to the nearest body region.'}
       </div>
 
       <div className="bodysim__summary" data-testid="bodysim-summary">

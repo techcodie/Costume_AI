@@ -1,0 +1,55 @@
+<svg width="900" height="1300" viewBox="0 0 900 1300" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#8b7f70" flood-opacity=".24"/>
+    </filter>
+    <linearGradient id="skin" x1="0" x2="1">
+      <stop offset="0" stop-color="#d9d2c6"/>
+      <stop offset=".5" stop-color="#f6f1e7"/>
+      <stop offset="1" stop-color="#c9c0b3"/>
+    </linearGradient>
+    <linearGradient id="suit" x1="0" x2="1">
+      <stop offset="0" stop-color="#b9b2a7"/>
+      <stop offset=".5" stop-color="#eee9de"/>
+      <stop offset="1" stop-color="#ada497"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="1300" fill="#faf7f1"/>
+  <g filter="url(#shadow)" stroke="#2f2a25" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="450" cy="115" rx="66" ry="80" fill="url(#skin)"/>
+    <path d="M360 214 C392 188 508 188 540 214 C573 276 586 378 574 486 C562 584 539 668 502 716 C480 744 420 744 398 716 C361 668 338 584 326 486 C314 378 327 276 360 214Z" fill="url(#suit)"/>
+    <path d="M360 224 C296 304 280 440 283 560 C285 645 278 735 252 842" fill="none"/>
+    <path d="M540 224 C604 304 620 440 617 560 C615 645 622 735 648 842" fill="none"/>
+    <path d="M252 842 C239 892 237 952 254 970 C278 969 284 890 278 846" fill="url(#skin)"/>
+    <path d="M648 842 C661 892 663 952 646 970 C622 969 616 890 622 846" fill="url(#skin)"/>
+    <path d="M403 740 C380 840 376 966 378 1165 C402 1172 430 1172 448 1162 C454 1000 458 866 465 746" fill="url(#suit)"/>
+    <path d="M497 740 C520 840 524 966 522 1165 C498 1172 470 1172 452 1162 C446 1000 442 866 435 746" fill="url(#suit)"/>
+    <path d="M376 1170 C336 1184 316 1208 376 1214 L449 1214 C454 1194 424 1177 376 1170Z" fill="url(#skin)"/>
+    <path d="M524 1170 C564 1184 584 1208 524 1214 L451 1214 C446 1194 476 1177 524 1170Z" fill="url(#skin)"/>
+  </g>
+  <g stroke="#c93624" stroke-width="4" stroke-linecap="round" opacity=".88">
+    <line x1="318" y1="214" x2="582" y2="214"/>
+    <line x1="300" y1="282" x2="600" y2="282"/>
+    <line x1="341" y1="475" x2="559" y2="475"/>
+    <line x1="356" y1="660" x2="544" y2="660"/>
+    <line x1="405" y1="746" x2="495" y2="746"/>
+    <line x1="282" y1="560" x2="254" y2="840"/>
+    <line x1="451" y1="746" x2="451" y2="1162"/>
+  </g>
+  <g fill="#c93624">
+    <circle cx="318" cy="214" r="10"/>
+    <circle cx="582" cy="214" r="10"/>
+    <circle cx="300" cy="282" r="11"/>
+    <circle cx="600" cy="282" r="11"/>
+    <circle cx="341" cy="475" r="11"/>
+    <circle cx="559" cy="475" r="11"/>
+    <circle cx="356" cy="660" r="11"/>
+    <circle cx="544" cy="660" r="11"/>
+    <circle cx="405" cy="746" r="10"/>
+    <circle cx="495" cy="746" r="10"/>
+    <circle cx="282" cy="560" r="10"/>
+    <circle cx="254" cy="840" r="10"/>
+    <circle cx="451" cy="746" r="10"/>
+    <circle cx="451" cy="1162" r="10"/>
+  </g>
+</svg>

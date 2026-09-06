@@ -1563,6 +1563,23 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__kind.is-active, .bodysim__view.is-active {
   background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
 }
+.bodysim__tool-row {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  padding: 6px; border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
+  background: rgba(255,255,255,.46);
+}
+.bodysim__tool {
+  border: 1px solid var(--rule); background: var(--surface); color: var(--ink-muted);
+  border-radius: var(--radius-sharp); padding: 5px 9px; cursor: pointer;
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 700;
+}
+.bodysim__tool:hover { color: var(--ink); border-color: var(--rule-strong); }
+.bodysim__tool.is-active { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.bodysim__tool--ghost { margin-left: auto; background: transparent; }
+.bodysim__tool-note {
+  margin-left: 4px; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .04em;
+}
 
 .bodysim__size-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .bodysim__size-caption {
@@ -1587,12 +1604,14 @@ th.spec-table__base-col { background: var(--rule-strong); }
     repeating-linear-gradient(0deg, rgba(60,52,44,.055) 0 1px, transparent 1px 20px),
     linear-gradient(180deg, rgba(255,255,255,.46), rgba(255,255,255,.08));
 }
-.bodysim__figure, .bodysim__annotations {
+.bodysim__figure, .bodysim__annotations, .bodysim__actor-overlay {
   width: 100%; display: block; grid-area: 1 / 1;
 }
 .bodysim__stage { display: grid; }
 .bodysim__annotations { pointer-events: none; }
 .bodysim__callout { pointer-events: auto; }
+.bodysim__actor-overlay { pointer-events: auto; cursor: default; }
+.bodysim__actor-overlay.is-measuring { cursor: crosshair; }
 /*
  * A keyboard user tabbing to a callout needs a visible focus ring — that is
  * a real accessibility requirement, not decoration. But the same element is
@@ -1623,6 +1642,18 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__head, .bodysim__neck, .bodysim__torso,
 .bodysim__leg, .bodysim__foot, .bodysim__arm, .bodysim__hand {
   stroke: var(--ink-muted); stroke-width: 1.45; stroke-linejoin: round;
+}
+.bodysim__fitted-top {
+  fill: rgba(137, 47, 36, .23); stroke: rgba(137, 47, 36, .52); stroke-width: .9;
+  stroke-linejoin: round; pointer-events: none;
+}
+.bodysim__leggings {
+  fill: rgba(45, 52, 55, .22); stroke: rgba(45, 52, 55, .48); stroke-width: .85;
+  stroke-linejoin: round; pointer-events: none;
+}
+.bodysim__hairline {
+  fill: none; stroke: rgba(42, 34, 28, .58); stroke-width: 1.2; stroke-linecap: round;
+  pointer-events: none;
 }
 /* Limbs sit against the torso in the same fill, so without their own
    contour an arm dissolves into the body it hangs beside. */
@@ -1753,6 +1784,43 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__legend li.is-dimmed { opacity: .55; }
 .bodysim__legend li.is-selected { background: var(--inset); }
 .bodysim__legend li.is-selected .bodysim__legend-label { color: var(--accent); font-weight: 600; }
+
+.bodysim__actor-measurement { cursor: pointer; }
+.bodysim__actor-line {
+  stroke: var(--accent); stroke-width: 1.25; stroke-linecap: round;
+  stroke-dasharray: 4 2; filter: drop-shadow(0 1px 1px rgba(255,255,255,.8));
+}
+.bodysim__actor-measurement.is-selected .bodysim__actor-line {
+  stroke-width: 1.8; stroke-dasharray: none;
+}
+.bodysim__actor-point circle {
+  fill: var(--surface); stroke: var(--accent); stroke-width: 1.45;
+  filter: drop-shadow(0 1px 1px rgba(28,24,20,.24));
+}
+.bodysim__actor-point text {
+  font-family: var(--font-mono); font-size: 8px; font-weight: 800; fill: var(--accent);
+  paint-order: stroke; stroke: var(--surface); stroke-width: 2.2px; stroke-linejoin: round;
+}
+.bodysim__actor-label-card {
+  fill: rgba(255,255,255,.92); stroke: var(--accent); stroke-width: .55;
+}
+.bodysim__actor-label {
+  font-family: var(--font-mono); font-size: 6.4px; font-weight: 700; fill: var(--ink-body);
+  text-transform: uppercase;
+}
+.bodysim__actor-value {
+  font-family: var(--font-mono); font-size: 6.6px; font-weight: 800; fill: var(--accent);
+}
+.bodysim__actor-hint {
+  font-family: var(--font-mono); font-size: 7px; font-weight: 700; fill: var(--ink-tertiary);
+  paint-order: stroke; stroke: var(--surface); stroke-width: 2.5px; stroke-linejoin: round;
+}
+.bodysim__point-readout {
+  border: 1px dashed var(--rule); border-radius: var(--radius-sm);
+  padding: 7px 9px; background: rgba(255,255,255,.45);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  line-height: 1.45;
+}
 
 /* ── the categorized POM picker ── */
 .pom-picker { position: relative; display: inline-block; width: 100%; }

@@ -50,6 +50,13 @@ async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
   await canvas.click({ position: { x: (gx / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } });
 }
 
+async function bodyClick(page: Page, vx: number, vy: number): Promise<void> {
+  const overlay = page.getByTestId('bodysim-actor-overlay');
+  const box = await overlay.boundingBox();
+  if (box === null) throw new Error('body simulation overlay not found');
+  await overlay.click({ position: { x: (vx / 200) * box.width, y: (vy / 250) * box.height } });
+}
+
 async function createSpecification(page: Page, name: string): Promise<void> {
   await page.goto('/measurements/specs');
   await page.getByTestId('new-spec').click();
@@ -396,6 +403,60 @@ test.describe('body simulation — the selected region is drawn as its own measu
     // Vertical: one x, two different y — the opposite of a girth.
     expect(await rule.getAttribute('x1')).toBe(await rule.getAttribute('x2'));
     expect(Number(await rule.getAttribute('y2'))).toBeGreaterThan(Number(await rule.getAttribute('y1')));
+  });
+});
+
+test.describe('body simulation — actor-model point selection', () => {
+  test('Measure mode creates real Point A and Point B data with a visible line and distance', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-actor-points');
+    await useSession(context, org);
+    await createSpecification(page, 'Actor Fitting');
+
+    await page.getByTestId('bodysim-tool-measure').click();
+    await bodyClick(page, 74, 92);
+    await expect(page.getByTestId('bodysim-point-A')).toBeVisible();
+    await expect(page.getByTestId('bodysim-point-readout')).toContainText('Point A placed');
+
+    await bodyClick(page, 126, 92);
+    const measurement = page.locator('[data-testid^="bodysim-actor-measurement-"]');
+    await expect(measurement).toHaveCount(1);
+    await expect(measurement.locator('.bodysim__actor-line')).toHaveCount(1);
+    await expect(measurement.locator('.bodysim__actor-value')).toContainText('cm · Linear');
+
+    const pointA = page.getByTestId('bodysim-point-A');
+    const pointB = page.getByTestId('bodysim-point-B');
+    expect(Number(await pointA.getAttribute('data-model-x'))).toBeCloseTo(0.37, 2);
+    expect(Number(await pointB.getAttribute('data-model-x'))).toBeCloseTo(0.63, 2);
+    await expect(pointA).toHaveAttribute('data-region');
+    await expect(pointB).toHaveAttribute('data-region');
+  });
+
+  test('actor points stay anchored to the chest when the chest deforms live', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-actor-point-anchor');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await createSpecification(page, 'Actor Fitting');
+    await measureSegment(page, 2, 12); // A-B, 100cm
+    await nameMeasurement(page, 'AB', 'Chest Width');
+
+    await page.getByTestId('bodysim-tool-measure').click();
+    await bodyClick(page, 123, 73);
+    const pointA = page.getByTestId('bodysim-point-A');
+    const beforeX = Number(await pointA.getAttribute('data-screen-x'));
+
+    // The PATCH is held, so movement proves the point is anchored to the
+    // live local body geometry rather than to a stale screen pixel.
+    await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
+    await page.getByTestId('base-AB').fill('140');
+
+    await expect.poll(async () => Number(await pointA.getAttribute('data-screen-x')), {
+      timeout: 2_000,
+      message: 'the actor point did not move with the live chest deformation',
+    }).toBeGreaterThan(beforeX);
   });
 });
 
