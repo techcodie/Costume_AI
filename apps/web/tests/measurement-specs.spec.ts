@@ -1377,8 +1377,31 @@ test.describe('upper body / bottom section', () => {
     await expect(page.getByTestId('section-upper')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('section-bottom')).toHaveAttribute('aria-pressed', 'false');
 
+    /*
+     * WAIT FOR *THIS* PATCH, NOT ANY PATCH TO THE SAME URL.
+     *
+     * `saveHeader` goes through the DEBOUNCED autosave path (700ms), and every
+     * header field shares one hook instance — the character selection above and
+     * this section click both emit `PATCH /api/measurement-specs/<id>` with no
+     * `/poms` in the path. A URL-and-method matcher cannot tell them apart.
+     *
+     * So this raced: the wait was satisfied by the CHARACTER patch landing late,
+     * the section patch was still inside its debounce, and the preview opened
+     * against a spec that had a character and no section. Exactly what the
+     * captured DOM showed — "Character: Hero" present, Section absent, along
+     * with every other optional row.
+     *
+     * Matching on the RESPONSE BODY is what makes it unambiguous: only the
+     * section patch comes back with the section set.
+     */
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/measurement-specs/') && !r.url().includes('/poms') && r.request().method() === 'PATCH'),
+      page.waitForResponse(async (r) => {
+        if (!r.url().includes('/measurement-specs/')) return false;
+        if (r.url().includes('/poms')) return false;
+        if (r.request().method() !== 'PATCH') return false;
+        const body = await r.json().catch(() => null) as { section?: string } | null;
+        return body?.section === 'bottom';
+      }),
       page.getByTestId('section-bottom').click(),
     ]);
     await expect(page.getByTestId('section-bottom')).toHaveAttribute('aria-pressed', 'true');
@@ -1999,6 +2022,172 @@ test.describe('the printable production sheet', () => {
     printPage = await openPrint();
     const renamedRow = printPage.getByTestId('print-table').locator('tr', { hasText: 'Chest Width' });
     await expect(renamedRow).toContainText('150');
+  });
+
+  test('a refused move is visible and carries the server\'s reason', async ({ page, context }) => {
+    /*
+     * THE SWALLOW THIS REPLACES. `handleMovePoints` did `.catch(() => {})`
+     * under a comment claiming the failure was "surfaced via the row's own save
+     * state on next edit" — and that path never went through `useAutosave`, so
+     * there was no save state to surface it. A refused move vanished: no badge,
+     * no console, and the row silently back at the server's value.
+     *
+     * It cost a CI investigation. The trace showed `PATCH /poms/… 400` with no
+     * body, so which of the route's four rejection branches fired could not be
+     * determined from the artifact. This makes the next red run say so.
+     *
+     * Same shape as `failure-visibility.spec.ts`: force a real refusal with
+     * `page.route`, then assert the screen says so rather than rendering a
+     * state that means something else.
+     */
+    const org = await seedOrg('move-refused');
+    await useSession(context, org);
+    await createSpecification(page, 'Refused Move');
+    await measureOnCanvas(page);
+
+    const logged: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') logged.push(m.text()); });
+
+    // The server's own words, from a real rejection branch on this route.
+    const REASON = 'that measurement is longer than this spec can store';
+    await page.route('**/api/measurement-specs/*/poms/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      const body = route.request().postDataJSON() as Record<string, unknown> | null;
+      // ONLY the coordinate write — a rename or a value edit must still work,
+      // or this would prove the page breaks rather than that it reports.
+      if (body === null || body['startX'] === undefined) return route.fallback();
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: REASON }),
+      });
+    });
+
+    // The existing helper: real pointer events, grid→pixel via the canvas's
+    // own bounding box. Stretching the middle handle is what issues the
+    // coordinate PATCH the route above refuses.
+    await dragHandle(page, 'front', 'measurement-middle-A-B', 17, 2);
+
+    // 1. THE USER SEES IT. The component already has this vocabulary —
+    //    StatusBadge renders 'Save failed' for the error state.
+    await expect(
+      page.getByText('Save failed'),
+      'a refused move left no trace on screen; the value rolls back with no explanation',
+    ).toBeVisible({ timeout: 15_000 });
+
+    // 2. THE LOG CARRIES THE REASON. This is the half that matters next time:
+    //    a CI trace records the status, never the body.
+    await expect.poll(
+      () => logged.some((l) => l.includes(REASON)),
+      { message: `the server's reason never reached the console. Saw: ${JSON.stringify(logged)}` },
+    ).toBe(true);
+  });
+
+  test('typing in one text field does not discard a pending save from another', async ({
+    page, context,
+  }) => {
+    /*
+     * THE LOSS THIS PROVES. `useAutosave`'s own header says ONE INSTANCE PER
+     * FIELD, and `saveHeader` was one instance shared by every header field.
+     * `trigger` clears the pending timer and installs the NEW task, so a second
+     * field typed inside the 700ms window does not merely delay the first — it
+     * REPLACES it. The first field's PATCH is never sent at all.
+     *
+     * NO waitForResponse, deliberately. Waiting for a response would let the
+     * debounce settle between the two fields and the test would pass against
+     * the broken code — the same way it would have on the section test.
+     *
+     * The final read goes to the SERVER, not the editor's own state: `setSpec`
+     * updates optimistically, so the browser shows both values whether or not
+     * either was saved. Only a fresh document load can tell the difference.
+     */
+    const org = await seedOrg('autosave-per-field');
+    await useSession(context, org);
+    await createSpecification(page, 'Starting Name');
+
+    // Two fields, inside one debounce window. No awaits between them.
+    await page.getByTestId('spec-editor-name').fill('Renamed Spec');
+    await page.getByTestId('spec-editor-location').fill('Stage 4');
+
+    // Let every debounce settle, then ask the server what it actually holds.
+    await page.waitForTimeout(2_000);
+    await page.reload();
+    await expect(page.getByTestId('spec-editor-name')).toBeVisible();
+
+    const name = await page.getByTestId('spec-editor-name').inputValue();
+    const location = await page.getByTestId('spec-editor-location').inputValue();
+
+    expect(
+      location,
+      'the second field was lost, which is not the defect this test is about',
+    ).toBe('Stage 4');
+    expect(
+      name,
+      `the name edit never reached the server: it was typed, then a second header `
+      + `field was typed inside the 700ms debounce and REPLACED the pending save. `
+      + `The server holds "${name}" and the designer typed "Renamed Spec".`,
+    ).toBe('Renamed Spec');
+  });
+
+  test('a discrete control survives a text edit typed straight after it', async ({
+    page, context,
+  }) => {
+    /*
+     * THE CONSEQUENCE OF THE FIX, ASSERTED WITHOUT ANY TIMING.
+     *
+     * ── THREE EARLIER ATTEMPTS WERE ALL MACHINE-SENSITIVE ──
+     *
+     *   1. click, open the printable, assert the value is on the sheet.
+     *      `triggerNow` only promises the PATCH is ISSUED at once, never that
+     *      it has COMPLETED before an unrelated navigation. Green alone, red
+     *      in a loaded shard.
+     *   2. assert click-to-request under 500ms. Debounced measured 796ms so
+     *      the margin looked ample — but a loaded main thread can eat half a
+     *      second before a fetch, and it failed in the full file.
+     *   3. freeze `page.clock` so a debounce timer can never fire. The request
+     *      went out anyway, so the clock was not gating the app's timer and
+     *      the test only discriminated via a reload race — timing again,
+     *      wearing a disguise.
+     *
+     * Every one measured SPEED. This measures STRUCTURE instead.
+     *
+     * ── WHY THIS CANNOT BE RACED ──
+     *
+     * Before the fix, one `useAutosave` instance served every header field and
+     * `trigger` REPLACES the pending task when it reschedules. So a discrete
+     * control followed by typing did not merely delay the first save — the
+     * second cancelled it outright, and the section was never sent at all. No
+     * amount of waiting recovers it.
+     *
+     * After the fix the discrete control has its own instance and does not
+     * queue, so both survive. The test waits for everything to settle and then
+     * asks the SERVER, so it is bounded by nothing but the debounce it
+     * deliberately waits out.
+     */
+    const org = await seedOrg('discrete-survives-typing');
+    await useSession(context, org);
+    await createSpecification(page, 'Starting Name');
+
+    // Discrete, then free text immediately after — inside one debounce window,
+    // with no await between them. That ordering is the whole test.
+    await page.getByTestId('section-bottom').click();
+    await page.getByTestId('spec-editor-name').fill('Renamed Spec');
+
+    // Let every debounce elapse, then read back what was actually stored.
+    await page.waitForTimeout(2_000);
+    await page.reload();
+    await expect(page.getByTestId('spec-editor-name')).toBeVisible();
+
+    const name = await page.getByTestId('spec-editor-name').inputValue();
+    const pressed = await page.getByTestId('section-bottom').getAttribute('aria-pressed');
+
+    expect(name, 'the text edit was lost, which is a different defect').toBe('Renamed Spec');
+    expect(
+      pressed,
+      'the section never reached the server: it was clicked, then a text field was '
+      + 'typed inside the 700ms debounce and REPLACED its pending save. A discrete '
+      + 'control must not sit in a queue a later keystroke can empty.',
+    ).toBe('true');
   });
 
   test('Character: no size columns, the character\'s own value, points, tolerance and Bottom all appear — and an edited value reaches a fresh preview', async ({

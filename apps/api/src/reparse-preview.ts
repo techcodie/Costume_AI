@@ -46,9 +46,11 @@ import { matchScenes } from './reparse.js';
  * names a merged scene, and the merge is recreated by the replay; collecting
  * against the bare parse would report it lost when it is not.
  *
- * The four fields the parse cannot supply are the four a re-parse does not
- * carry anyway: a row id (there is no row yet), and the three analysis fields,
- * which are joined on `breakdown_key` at read time. None is read by the replay.
+ * The fields the parse cannot supply are the ones a re-parse does not carry
+ * anyway: a row id (there is no row yet), the three analysis fields, which are
+ * joined on `breakdown_key` at read time, and `bodyElements`, which is built
+ * from a column at read time and is not part of a parse result. None is read by
+ * the replay.
  */
 function asMergeable(scene: Scene): MergeableScene {
   return {
@@ -60,6 +62,9 @@ function asMergeable(scene: Scene): MergeableScene {
      * column that does not exist until the write happens.
      */
     id: `p:${scene.fingerprint}`,
+    // Built from `body_elements` at read time; a parse result has no such field.
+    // Empty rather than absent, so the replay sees the shape it expects.
+    bodyElements: [],
     metadata: null,
     moodTag: null,
     moodLabel: null,

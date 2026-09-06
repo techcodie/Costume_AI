@@ -368,6 +368,26 @@ export interface MergeableScene {
   displayNumber: string | null;
   slug: string;
   location: string | null;
+  /**
+   * ── THE TIME FIELDS ARE HERE BECAUSE THE EDIT LAYER MUST DECIDE ABOUT THEM ──
+   *
+   * They were absent, and that absence WAS the defect. `addScene` builds an
+   * added scene as `{ ...template }` and then nulls the fields that are NOT IN
+   * THE DOCUMENT — but it can only null what this interface declares. Every
+   * field on the concrete scene and missing from here rode through silently,
+   * and `timeOfDayRaw` riding through meant an invented scene asserted that a
+   * page printed a time for it. There is no page.
+   *
+   * The rule: a field the edit layer has to make a decision about belongs here.
+   * `added-scene-fields.test.ts` partitions every key of the concrete scene
+   * type and fails on one nobody has classified, which is what stops this list
+   * going stale the way it already did.
+   */
+  timeOfDay: string | null;
+  /** Exactly as printed. NULL on an added scene — nothing printed it. */
+  timeOfDayRaw: string | null;
+  /** True when the value came from context rather than this scene's heading. */
+  timeOfDayInherited: boolean;
   pageStart: number | null;
   pageEnd: number | null;
   printedPageStart: string | null;
@@ -386,6 +406,25 @@ export interface MergeableScene {
   eighthsSource: 'measured' | 'estimated' | 'unmeasurable' | null;
   characters: { cue: string; speaking: boolean }[];
   body: string;
+  /**
+   * The parsed body. NULLED on an added scene, and that was a defect too:
+   * `body` was set fresh from the user's text while this kept the ANCHOR's
+   * action and dialogue — and the panel renders THIS, not `body`. An invented
+   * scene displayed its neighbour's content.
+   */
+  bodyElements: { type: string; text: string; page?: number }[];
+  /** Normalised INT/EXT. Null on an added scene: nobody parsed its heading. */
+  intExt: string | null;
+  /** Authoritative location segments. Must agree with `location`. */
+  locationParts: string[];
+  /** `47 OMITTED` in the source. An invented scene is not an omitted slot. */
+  omitted: boolean;
+  /** The production's own revision mark. Never true for a scene we invented. */
+  revisionMarked: boolean;
+  /** Standard / intercut / montage. An added scene is standard. */
+  sceneKind: string;
+  /** Where an intercut cuts to. Empty unless the source said so. */
+  intercutWith: string[];
   metadata: unknown | null;
   moodTag: string | null;
   moodLabel: string | null;

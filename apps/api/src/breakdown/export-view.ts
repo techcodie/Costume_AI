@@ -100,6 +100,17 @@ export interface ExportCostume {
    * Every other scene in the span refers to it rather than repeating the list.
    */
   firstSceneIdentifier: string;
+  /**
+   * Whether that reference is the PRODUCTION's number or OUR position.
+   *
+   * The same distinction `identifierFrom` carries for the row itself, and it
+   * was missing here — so on a spec script the sheet printed "continues from
+   * scene 12" beside a Scene cell reading "12 (position)". The row labelled
+   * its own number and the cross-reference did not, which is worse than either
+   * being consistently unlabelled: a reader who has learned to trust the
+   * `(position)` mark reads its absence as "this one IS the production's".
+   */
+  firstSceneFrom: 'printed' | 'position';
   /** True on the scene where the span begins — the row that prints the detail. */
   isFirstScene: boolean;
   /** How many scenes this span covers. A costume is not a per-scene fact. */
@@ -430,6 +441,8 @@ export async function breakdownExport(
       described,
       firstSceneIdentifier: firstScene?.displayNumber
         ?? (first === undefined ? '?' : String(first + 1)),
+      firstSceneFrom: ((firstScene?.displayNumber ?? null) !== null
+        ? 'printed' : 'position') as 'printed' | 'position',
     };
     pending.push({ shared, indices: ordered });
   }

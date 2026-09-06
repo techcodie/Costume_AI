@@ -134,7 +134,14 @@ function CostumeCell({ costumes }: { costumes: ExportCostume[] }): React.ReactEl
           </div>
           {!costume.isFirstScene ? (
             <span className="bd__continues" data-testid="bd-continues">
+              {/* MARKED, like the Scene cell on this same row. A spec script
+                  has no scene numbers, so this reference is our own count —
+                  and an unmarked "scene 12" is a number a supervisor quotes
+                  to an AD who has never numbered this script. */}
               continues from scene {costume.firstSceneIdentifier}
+              {costume.firstSceneFrom === 'position' ? (
+                <span className="bd__from" data-testid="bd-continues-position">(our count)</span>
+              ) : null}
             </span>
           ) : !costume.described ? (
             // NOT the same as an empty outfit. Nobody has asked for this

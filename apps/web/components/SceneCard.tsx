@@ -112,7 +112,12 @@ export function SceneCard({
             disabled={merge.blockedReason !== null}
             onChange={merge.onToggle}
             onClick={(e) => e.stopPropagation()}
-            aria-label={`Select scene ${scene.displayNumber ?? scene.index + 1} for merging`}
+            /* THE `#` IS THE MARKER, and the accessible name dropped it. The
+               visible card renders `#3` for an unnumbered scene; this said
+               "Select scene 3", which a screen-reader user cannot tell from a
+               production's own scene 3. A spec script has no scene numbers, so
+               that is every scene on it. */
+            aria-label={`Select scene ${scene.displayNumber ?? `#${scene.index + 1}`} for merging`}
           />
           {/* The refusal is SPOKEN. A tick that does nothing looks broken. */}
           {merge.blockedReason !== null ? (

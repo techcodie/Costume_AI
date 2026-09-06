@@ -363,7 +363,40 @@ function dragLengthCm(
   }, [dragging, toGrid, view, scaleCmPerUnit, onDragValue, setDragPreview]);
 
   const endDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (dragging === null || dragging.view !== view) return;
+    /*
+     * ── LOGGED ON ENTRY, BEFORE THE GUARD, AND PERMANENTLY ──
+     *
+     * A CI run showed a drag that moved the figure and then committed NOTHING:
+     * zero `PATCH /poms/` after the release, the row back at its old value, and
+     * ninety seconds of silence. Three explanations fitted and the artifact
+     * could not separate them — `onMovePoints` unwired, `handleMovePoints`
+     * returning early, or this handler never reaching its body.
+     *
+     * Two were eliminated by reading: `onMovePoints` is wired to `recordAndMove`
+     * and cannot be undefined here, because `startDrag` refuses to begin without
+     * it and the drag demonstrably began; `handleMovePoints` has no early
+     * return. Two more were eliminated by measurement: the handle cannot remount
+     * mid-drag (keyed on a stable `pom.id`, and the preview only changes
+     * coordinates), and releasing the pointer far OUTSIDE the SVG still commits
+     * — so pointer capture is not it.
+     *
+     * What remains is this line, and it has two failure modes that look
+     * identical in a trace: the handler never ran, or it ran and returned here.
+     * This makes them read differently. It stays because the failure is
+     * intermittent and has not reproduced locally in more than a dozen runs —
+     * a temporary probe would be gone before it recurs.
+     *
+     * Cheap by construction: one call per pointerup, never in a loop.
+     */
+    if (dragging === null || dragging.view !== view) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        '[measurement-canvas] endDrag reached with nothing to commit —',
+        `dragging=${dragging === null ? 'null' : `${dragging.pomId} on ${dragging.view}`},`,
+        `this canvas=${view}. The drop is being discarded.`,
+      );
+      return;
+    }
     const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
     // Reported one last time, and deliberately NOT cleared: the PATCH this
     // fires takes a round trip to come back, and dropping the live value here

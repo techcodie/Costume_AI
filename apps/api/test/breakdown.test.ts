@@ -22,6 +22,18 @@ function scene(over: Partial<MergeableScene> & { index: number }): MergeableScen
     displayNumber: String(n).padStart(2, '0'),
     slug: `INT. ROOM ${n} - DAY`,
     location: `ROOM ${n}`,
+    // A parsed scene: the heading printed DAY and the value was read off it.
+    timeOfDay: 'DAY',
+    timeOfDayRaw: 'DAY',
+    timeOfDayInherited: false,
+    // The edit layer now declares these, so a fixture must supply them.
+    intExt: 'INT',
+    locationParts: [`ROOM ${n}`],
+    omitted: false,
+    revisionMarked: false,
+    sceneKind: 'standard',
+    intercutWith: [],
+    bodyElements: [{ type: 'action', text: `action ${n}` }],
     pageStart: n,
     pageEnd: n,
     printedPageStart: String(n),
@@ -335,6 +347,58 @@ function approve(seq: number, ...scenes: MergeableScene[]): Operation {
     createdAt: '2026-08-17T11:00:00.000Z',
   };
 }
+
+describe('a merge keeps what every constituent said about elsewhere', () => {
+  /*
+   * UNION, and the de-duplication is tested even though the CORPUS NEVER
+   * EXERCISES IT. Measured over 56 documents and 533 scenes: 2 scenes carry an
+   * intercut at all, and 0 adjacent pairs share a target. A fixture is the only
+   * way to reach the case, and "no real document does this yet" is not a reason
+   * to leave the behaviour undefined — it is the reason a test has to build it.
+   */
+  it('unions the targets rather than taking the first constituent\'s', () => {
+    const a = scene({ index: 9, intercutWith: ['EXT. PIER - NIGHT'] });
+    const b = scene({ index: 10, intercutWith: ['INT. SUB - NIGHT'] });
+    const r = applyOperations([a, b], [merge(1, a, b)]);
+    expect(r.scenes).toHaveLength(1);
+    expect(r.scenes[0]?.intercutWith).toEqual(['EXT. PIER - NIGHT', 'INT. SUB - NIGHT']);
+  });
+
+  it('lists a shared target once, not twice', () => {
+    const a = scene({ index: 9, intercutWith: ['EXT. PIER - NIGHT'] });
+    const b = scene({ index: 10, intercutWith: ['EXT. PIER - NIGHT', 'INT. SUB - NIGHT'] });
+    const r = applyOperations([a, b], [merge(1, a, b)]);
+    expect(r.scenes[0]?.intercutWith).toEqual(['EXT. PIER - NIGHT', 'INT. SUB - NIGHT']);
+  });
+
+  it('keeps a revision mark carried by ANY constituent', () => {
+    /*
+     * A revision mark is how the wardrobe department knows a page changed.
+     * Taking first's meant merging an unmarked scene with a revised one
+     * reported the result unmarked, and a filter for changed pages missed it.
+     */
+    const a = scene({ index: 9, revisionMarked: false });
+    const b = scene({ index: 10, revisionMarked: true });
+    const r = applyOperations([a, b], [merge(1, a, b)]);
+    expect(r.scenes[0]?.revisionMarked).toBe(true);
+  });
+
+  it('renumbers document order so a merge leaves no hole', () => {
+    /*
+     * `index` is what six surfaces render as `#index + 1` when a script has no
+     * scene numbers, which every spec script is. A merge used to remove a scene
+     * and leave [0, 1, 3], so three scenes read "#1 #2 #4".
+     */
+    const r = applyOperations(S, [merge(1, S9, S10)]);
+    // The PROPERTY, not a literal length: contiguous from zero, one per scene.
+    // A hardcoded array here would only assert how many fixtures S happens to
+    // hold, which is the kind of coincidence this file is full of warnings about.
+    expect(r.scenes.map((x) => x.index))
+      .toEqual(r.scenes.map((_x, i) => i));
+    expect(new Set(r.scenes.map((x) => x.index)).size, 'a duplicate index')
+      .toBe(r.scenes.length);
+  });
+});
 
 describe('add: a scene the script does not contain', () => {
   it('lands directly after its anchor and raises the count', () => {

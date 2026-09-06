@@ -713,11 +713,20 @@ test.describe('the scene detail panel', () => {
     // And (O.S.) is NOT voice-only: off-screen means out of frame, not absent.
     // Getting that backwards costumes people who are not there and misses
     // people who are.
+      /*
+     * ASSERTED, NOT CONDITIONAL. This was `if (count > 0) { ... }`, which is
+     * the skip that reports success having checked nothing: a count read before
+     * the panel's cast rows render returns 0, the block never runs, and the
+     * test passes without ever looking at the thing it exists for.
+     *
+     * The fixture settles it — `text-vo-os.txt` parses to 11 scene-character
+     * rows, 2 V.O., 1 O.S. and 7 physically present — so a zero here is a race,
+     * never a legitimate absence. `toBeVisible` waits; the count cannot.
+     */
     const present = page.getByTestId('cast-present');
-    if ((await present.count()) > 0) {
-      const states = await present.allInnerTexts();
-      expect(states.some((t) => t.includes('on camera'))).toBe(true);
-    }
+    await expect(present.first(), 'text-vo-os has on-camera characters').toBeVisible();
+    const states = await present.allInnerTexts();
+    expect(states.some((t) => t.includes('on camera'))).toBe(true);
   });
 
   test('both page spaces render, and disagreement is called normal', async ({ page }) => {
@@ -792,7 +801,15 @@ test.describe('the scene detail panel', () => {
     await strip.evaluate((el, w) => { el.scrollLeft = w; }, width);
     await page.waitForTimeout(300);
     const last = page.getByTestId('scene-card').last();
-    const chosenSlug = (await last.getByTestId('scene-slug').innerText()).trim();
+    /*
+     * WAITED FOR, because 300ms is a guess about a virtualised list. An empty
+     * read here does not fail: `chosenSlug` becomes '' and every later
+     * `toHaveText('')` can be satisfied by a panel that rendered nothing, so
+     * the whole test would pass while proving the opposite of its name.
+     */
+    const slugCell = last.getByTestId('scene-slug');
+    await expect(slugCell).not.toBeEmpty();
+    const chosenSlug = (await slugCell.innerText()).trim();
     await last.click();
     await expect(page.getByTestId('panel-slug')).toHaveText(chosenSlug);
 
@@ -811,10 +828,26 @@ test.describe('the scene detail panel', () => {
 
   test('left and right arrows move between scenes', async ({ page }) => {
     await page.getByTestId('scene-card').first().click();
-    const first = (await page.getByTestId('panel-slug').innerText()).trim();
+    /*
+     * WAIT BEFORE READING. Both of these were one-shot reads taken immediately
+     * after an action that re-renders the panel, and they fail in OPPOSITE
+     * directions — which is why neither is safe:
+     *
+     *   `second` read early equals `first`  -> red on correct behaviour
+     *   `first`  read early is EMPTY        -> `second !== ''` passes, GREEN on
+     *                                          a panel that never rendered
+     *
+     * The second is the one that matters: a test that cannot fail is worse than
+     * one that fails noisily.
+     */
+    const slug = page.getByTestId('panel-slug');
+    await expect(slug).not.toBeEmpty();
+    const first = (await slug.innerText()).trim();
 
     await page.keyboard.press('ArrowRight');
-    const second = (await page.getByTestId('panel-slug').innerText()).trim();
+    // The panel MOVED — waited for, not sampled and hoped.
+    await expect(slug).not.toHaveText(first);
+    const second = (await slug.innerText()).trim();
     expect(second).not.toBe(first);
 
     await page.keyboard.press('ArrowLeft');
@@ -905,7 +938,10 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
 
     await upload(page, 'pdf-numbered.pdf');
     await expect(page.getByTestId('draft-select')).toBeVisible({ timeout: 60_000 });
-    expect(await page.getByTestId('scene-count').innerText()).not.toBe(firstCount);
+    // AUTO-RETRYING. A one-shot read here samples the count before the second
+    // draft's scenes render and reports the FIRST draft's number, which is
+    // equal to `firstCount` and fails on entirely correct behaviour.
+    await expect(page.getByTestId('scene-count')).not.toHaveText(firstCount);
 
     const options = await page.getByTestId('draft-select').locator('option').allInnerTexts();
     expect(options.length).toBe(2);
