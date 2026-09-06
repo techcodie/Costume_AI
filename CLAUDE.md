@@ -499,6 +499,50 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   there, and the misplaced recovery was caught only by *creating* the state it
   claimed to handle.
 
+- **A SCAN FOR A FORBIDDEN CLAIM MUST NOT MATCH ITS NEGATION.**
+
+  A phrasing guard is a proxy with a particular failure: it matches the WORDS
+  of a claim while the sentence makes the opposite claim. And the sentence it
+  hits is not a random one. It is the careful one.
+
+  `no-model-claims.spec.ts` bans a screen from saying a model builds the
+  breakdown. Its first version fired on `/scene` against
+
+  ```
+  FAKE provider — no spend, and nothing written by a model
+  ```
+
+  `(scenes) … (written) … by (a model)` matched straight through "nothing".
+  That sentence exists *because* this product is careful to say what a model did
+  not do, and it is the kind of sentence the rules here produce on every
+  surface — "no printed page numbers", "nothing above this line", "none of that
+  was written by a model".
+
+  **THE DAMAGE IS NOT THE RED RUN. IT IS WHAT THE RED RUN ASKS FOR.** Faced with
+  a failing honesty guard pointing at an honest denial, the cheap fix is to
+  reword the denial until the scan goes quiet — which deletes a disclaimer to
+  satisfy a test that exists to protect disclaimers. A guard that pressures the
+  next person to soften a true statement is worse than no guard, because it is
+  arguing for the wrong side while wearing the uniform of the right one.
+
+  **So a claim-scan's gaps refuse to cross a negation.** A tempered match, not a
+  wildcard:
+
+  ```
+  const NEGATION = String.raw`(?:nothing|never|neither|\bnot\b|\bno\b|n't)`;
+  const gap = (n) => String.raw`(?:(?!${NEGATION})[^.]){0,${n}}`;
+  ```
+
+  Full stops bound it too, so two unrelated statements either side of one cannot
+  combine into a claim neither of them makes.
+
+  **The general form, which is not only about regexes:** any guard that matches
+  on the SHAPE of a statement rather than its MEANING will fire on the
+  statement's denial, its quotation, and its explanation. Before adding one, ask
+  what the most careful sentence on the subject looks like — and check the guard
+  stays quiet for it. If it cannot, the guard is measuring vocabulary, not
+  honesty.
+
 - **FILL RATE DOES NOT ESTABLISH THAT A FIELD CARRIES INFORMATION.**
 
   A constant field has 100% fill and zero content, and printing one asserts a
