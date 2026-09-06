@@ -538,6 +538,20 @@ export function MeasurementSpecEditor({
   const nameSave = useAutosave<MeasurementSpecificationDetail>();
   const locationSave = useAutosave<MeasurementSpecificationDetail>();
   const scaleSave = useAutosave<MeasurementSpecificationDetail>();
+  /**
+   * The DRAG's own save state.
+   *
+   * `handleMovePoints` used to `.catch(() => {})` under a comment claiming the
+   * failure was "surfaced via the row's own save state on next edit" — and it
+   * never went through `useAutosave` at all, so there WAS no save state to
+   * surface it. A refused move vanished: no badge, no log, and the row rolled
+   * back to the server's value with nothing saying why.
+   *
+   * `triggerNow`, not `trigger`: a drop is a discrete act and there is nothing
+   * to coalesce. Its own instance so a failed move does not clear a pending
+   * text save, and vice versa — the rule the rest of this component now follows.
+   */
+  const moveSave = useAutosave<SpecificationPom>();
   const range = useAutosave<MeasurementSpecificationDetail>();
 
   useEffect(() => () => {
@@ -574,7 +588,7 @@ export function MeasurementSpecEditor({
    * Ordered by what a user needs to know first: an error outranks work in
    * progress, which outranks unsent keystrokes.
    */
-  const headerState: SaveState = [nameSave, locationSave, scaleSave, headerNow]
+  const headerState: SaveState = [nameSave, locationSave, scaleSave, headerNow, moveSave]
     .map((f) => f.state)
     .reduce<SaveState>((worst, s2) => {
       if (worst === 'error' || s2 === 'error') return 'error';
@@ -957,10 +971,33 @@ export function MeasurementSpecEditor({
    * The live-drag path records separately, in `recordAndMove` below.
    */
   const handleMovePoints = useCallback((pomId: string, coords: PomCoords) => {
-    json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms/${pomId}`, {
-      method: 'PATCH', body: JSON.stringify(coords),
-    }).then(replacePom).catch(() => { /* surfaced via the row's own save state on next edit */ });
-  }, [spec.id, replacePom]);
+    moveSave.triggerNow(
+      () => json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms/${pomId}`, {
+        method: 'PATCH', body: JSON.stringify(coords),
+      }).catch((cause: unknown) => {
+        /*
+         * THE SERVER'S OWN WORDS, TO THE CONSOLE, BEFORE RETHROWING.
+         *
+         * `json()` throws an Error carrying `body.error` — "that measurement is
+         * longer than this spec can store", "startX, startY, endX and endY must
+         * all be provided together". The old `.catch(() => {})` discarded
+         * exactly that, and it cost a CI investigation: the trace showed a 400
+         * with no body, so which of the route's branches fired was unknowable
+         * from the artifact.
+         *
+         * Rethrown so `useAutosave` still reaches its error state — this logs,
+         * it does not handle.
+         */
+        // eslint-disable-next-line no-console
+        console.error(
+          `[measurement-spec] move refused for pom ${pomId}:`,
+          cause instanceof Error ? cause.message : cause,
+        );
+        throw cause;
+      }),
+      replacePom,
+    );
+  }, [spec.id, replacePom, moveSave]);
 
   /**
    * The drag handler actually wired to the canvas: captures the point's

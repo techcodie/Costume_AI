@@ -2024,6 +2024,65 @@ test.describe('the printable production sheet', () => {
     await expect(renamedRow).toContainText('150');
   });
 
+  test('a refused move is visible and carries the server\'s reason', async ({ page, context }) => {
+    /*
+     * THE SWALLOW THIS REPLACES. `handleMovePoints` did `.catch(() => {})`
+     * under a comment claiming the failure was "surfaced via the row's own save
+     * state on next edit" — and that path never went through `useAutosave`, so
+     * there was no save state to surface it. A refused move vanished: no badge,
+     * no console, and the row silently back at the server's value.
+     *
+     * It cost a CI investigation. The trace showed `PATCH /poms/… 400` with no
+     * body, so which of the route's four rejection branches fired could not be
+     * determined from the artifact. This makes the next red run say so.
+     *
+     * Same shape as `failure-visibility.spec.ts`: force a real refusal with
+     * `page.route`, then assert the screen says so rather than rendering a
+     * state that means something else.
+     */
+    const org = await seedOrg('move-refused');
+    await useSession(context, org);
+    await createSpecification(page, 'Refused Move');
+    await measureOnCanvas(page);
+
+    const logged: string[] = [];
+    page.on('console', (m) => { if (m.type() === 'error') logged.push(m.text()); });
+
+    // The server's own words, from a real rejection branch on this route.
+    const REASON = 'that measurement is longer than this spec can store';
+    await page.route('**/api/measurement-specs/*/poms/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      const body = route.request().postDataJSON() as Record<string, unknown> | null;
+      // ONLY the coordinate write — a rename or a value edit must still work,
+      // or this would prove the page breaks rather than that it reports.
+      if (body === null || body['startX'] === undefined) return route.fallback();
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: REASON }),
+      });
+    });
+
+    // The existing helper: real pointer events, grid→pixel via the canvas's
+    // own bounding box. Stretching the middle handle is what issues the
+    // coordinate PATCH the route above refuses.
+    await dragHandle(page, 'front', 'measurement-middle-A-B', 17, 2);
+
+    // 1. THE USER SEES IT. The component already has this vocabulary —
+    //    StatusBadge renders 'Save failed' for the error state.
+    await expect(
+      page.getByText('Save failed'),
+      'a refused move left no trace on screen; the value rolls back with no explanation',
+    ).toBeVisible({ timeout: 15_000 });
+
+    // 2. THE LOG CARRIES THE REASON. This is the half that matters next time:
+    //    a CI trace records the status, never the body.
+    await expect.poll(
+      () => logged.some((l) => l.includes(REASON)),
+      { message: `the server's reason never reached the console. Saw: ${JSON.stringify(logged)}` },
+    ).toBe(true);
+  });
+
   test('typing in one text field does not discard a pending save from another', async ({
     page, context,
   }) => {
