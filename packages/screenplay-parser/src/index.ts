@@ -31,5 +31,19 @@ export type { ParseErrorCode, ParseErrorOptions } from './errors.js';
 
 export { storyDayCandidates } from './story-day.js';
 export type { StoryDay, StoryDayBoundary, StoryDayCandidates, StoryDayReason } from './story-day.js';
+/**
+ * THE HEADING READER, exported so the EDIT LAYER can use the same one.
+ *
+ * A user who adds a scene types a slugline. Reading a time out of it is the
+ * identical act the parser performs on a printed heading, and the API doing it
+ * with its own regex would be a second implementation of the one rule this
+ * product is built around. `apps/api/src/breakdown/apply.ts` calls this.
+ *
+ * NOTE FOR THE CALLER: a time read out of a TYPED heading is not a time the
+ * SCRIPT printed. `timeOfDayRaw` must stay null for an added scene however this
+ * resolves — the field means "a page printed this", and there is no page.
+ */
+export { parseHeading } from './heading.js';
+export type { ParsedHeading, TimeResolution } from './heading.js';
 export { formatRate, formatRateWithPercent, ratePercent } from './rate.js';
 export type { Rate } from './rate.js';

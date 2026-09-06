@@ -153,6 +153,83 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   not expose one — that is a smaller change than an assertion nobody can
   trust.
 
+  **A FIFTH SHAPE: THE RULE APPLIES TO WHAT THE USER READS, NOT ONLY TO WHAT
+  THE CODE MATCHES ON.** The four above are about matching. This one is about
+  RENDERING, and it slipped through precisely because the matching half was
+  done well.
+
+  `resolve()` in `apps/api/src/breakdown/apply.ts` carries an explicit comment
+  refusing a positional fallback, with the reason: a wrong merge looks exactly
+  like an intended one. Correct, and written down. Meanwhile SIX UI SITES
+  render
+
+  ```
+  displayNumber ?? `#${index + 1}`
+  ```
+
+  and **a spec script never has a `displayNumber`** — the parser refuses to
+  fabricate one, by design and correctly. So on the scripts this product
+  expects to receive first, THE LABEL A USER READS *IS* THE POSITION, and
+  `index` was being carried through the edit layer untouched:
+
+  | edit | indices | what a user read |
+  |---|---|---|
+  | one `add` | `[0, 1, 1, 2]` | two different scenes both labelled **#2** |
+  | one `merge` | `[0, 1, 3]` | three scenes labelled **#1 #2 #4** |
+
+  Nothing was matching on `index`, so every rule about identity was satisfied
+  and the defect was invisible from the code that owns identity. It is visible
+  only from the render.
+
+  **So ask both questions, every time: what does the code MATCH on, and what
+  does the user READ?** A field that is display-only is not exempt — a label is
+  an identity in the hands of the person holding it, and "scene #2" said out
+  loud to an AD has to mean one scene. The tell is any `?? \`#${…}\`` fallback,
+  any "position + 1" in JSX, and any field a comment calls display-only while a
+  human uses it to refer to something.
+
+- **A PARTIALLY APPLIED MARKER IS WORSE THAN NO MARKER.**
+
+  Marking one scene reference `(position)` and leaving the next unmarked does
+  not leave the second neutral — it teaches the reader that UNMARKED MEANS THE
+  PRODUCTION'S. The mark becomes a signal, and its absence becomes the opposite
+  signal, whether or not anybody intended that.
+
+  The master breakdown printed
+
+  ```
+  Scene:  12 (position)          <- marked
+  Costume: continues from scene 12   <- not marked, same number, same row
+  ```
+
+  on **94 rows of one script**. Both figures are our own document position; one
+  said so. A reader who has learned to trust the mark reads the second as the
+  production's own number and quotes it to an AD who has never numbered that
+  script.
+
+  So: **apply a provenance marker everywhere the fact appears, or nowhere.**
+  When adding one, grep for every other place the same value is rendered before
+  deciding the work is done — a marker's value comes from being exhaustive, and
+  a half-applied one is actively misleading in a way no marker at all is not.
+
+- **AN ACCESSIBLE NAME IS A SECOND RENDERING OF THE SAME FACT.**
+
+  It can carry a different claim from the visible label, and **nobody sighted
+  will ever notice**. There is no review path that catches it: the screen looks
+  right, the test that reads text passes, and the divergence is only audible.
+
+  The merge checkbox announced `Select scene 3` where the card rendered `#3`.
+  One character, and it was the character carrying the provenance — the `#` is
+  what says "this is our count, not the production's". A screen-reader user on
+  a spec script, which is every scene of it, heard a scene number that does not
+  exist.
+
+  **When a visible label gains a marker, check its accessible name.** Same for
+  `title`, `alt`, `aria-description` and anything else rendered for one audience
+  and not the other. The tell is a template literal inside `aria-label` that
+  rebuilds a value the JSX already renders nearby — two spellings of one fact,
+  which this file bans everywhere else for the same reason.
+
 - **A FRESH ORG IS A DISTINCT TEST SURFACE. TEST AGAINST ONE.**
 
   Two defects have now surfaced only there, and both were invisible against a
@@ -453,6 +530,43 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   rather than reporting the check as verified — "passes here" is a smaller
   claim than "passes", and only one of them is what a guard is for.
 
+- **A FIX THAT REMOVES A RACE IS VERIFIED BY WHAT BECAME IMPOSSIBLE, NOT BY WHAT
+  BECAME FAST.**
+
+  A timing assertion cannot distinguish a fixed race from a fast machine. Both
+  produce the same green, and the difference only shows up later, on a loaded
+  runner, as a failure nobody can attribute.
+
+  The debounce fix took four tries and the first three all measured speed:
+
+  | attempt | what it asserted | why it was not a test |
+  |---|---|---|
+  | 1 | the new value is on the printed sheet, opened straight after the click | `triggerNow` guarantees the request is ISSUED at once, never COMPLETED before an unrelated navigation. Green alone, red in a loaded shard |
+  | 2 | click-to-request under 500ms | the debounced arm measured 796ms, so the margin looked ample — until a loaded main thread ate half a second before the fetch |
+  | 3 | freeze `page.clock` so the debounce timer can never fire | the request went out anyway; see the corollary |
+
+  The fourth measured STRUCTURE. On the shared autosave instance, `trigger`
+  clears the pending timer and installs the new task, so a second edit
+  **REPLACES** the first outright — the first save is not delayed, it is
+  cancelled, and **no amount of waiting recovers it**. So: click the discrete
+  control, type into a text field, wait for everything to settle, and ask the
+  server. Before the fix the first change is simply absent. There is no
+  threshold in it and nothing to race.
+
+  **The question to ask of any race fix: what is now IMPOSSIBLE that was
+  possible before?** Assert that. "It arrives sooner" is a benchmark, not a
+  test.
+
+  **COROLLARY: A TECHNIQUE THAT IS SUPPOSED TO REMOVE TIMING IS ITSELF A PROXY
+  UNTIL YOU PROVE IT GATES WHAT YOU THINK IT GATES.** `page.clock.install()`
+  froze the clock and the application's `setTimeout` fired regardless — so the
+  test discriminated only through a reload race, which is timing wearing a
+  disguise, and it would have been believed precisely because a frozen clock
+  *sounds* deterministic. A mocked scheduler, a fake timer, an injected clock:
+  each is a claim about control that has to be demonstrated, by showing the
+  thing does NOT happen while the mock holds. This is the proxy rule above,
+  applied to the tools rather than to the code under test.
+
 - **A MEASUREMENT OF A RULE'S OUTPUT MUST ASSERT THE RULE'S OWN IMPOSSIBILITIES.**
 
   Twice now a measurement has compared the wrong pair of scenes, and both times
@@ -622,6 +736,12 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   touched, reported" and moved on. A deference rule with no tiebreak is how a
   known, diagnosed, one-line defect stays in the tree while everybody behaves
   correctly.
+
+  **AND WHEN A CONTRIBUTOR IS KNOWN UNAVAILABLE, THE OFFER STEP IS SKIPPED
+  RATHER THAN WAITED ON.** Take the fix, in its own revertable commit, with the
+  reason in the message. A defect owned by someone absent is owned by nobody,
+  and "reported, awaiting the owner" is indistinguishable from "ignored" once
+  the owner is not coming back.
 
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 

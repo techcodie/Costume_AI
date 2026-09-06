@@ -498,7 +498,60 @@ export function MeasurementSpecEditor({
   const sideFileInput = useRef<HTMLInputElement>(null);
   const backFileInput = useRef<HTMLInputElement>(null);
   const addedTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const header = useAutosave<MeasurementSpecificationDetail>();
+  /*
+   * ── A DISCRETE CONTROL HAS NOTHING TO DEBOUNCE ──
+   *
+   * A select, a toggle, a button: one interaction is one event. The 700ms
+   * debounce is there to absorb a keystroke storm, and a click cannot produce
+   * one — so all it did was leave the change unsaved for 700ms.
+   *
+   * That is not cosmetic. "Generate Printable" is a plain link to a
+   * server-rendered route, so clicking a control and opening the sheet inside
+   * that window PRINTS THE OLD VALUE — onto paper, which does not refresh. It
+   * is how `measurement-specs.spec.ts:2000` failed: the section patch was still
+   * inside its debounce when the preview loaded.
+   *
+   * ── AND IT IS A SEPARATE INSTANCE, NOT `header.triggerNow` ──
+   *
+   * `trigger` and `triggerNow` BOTH clear this instance's pending timer. One
+   * instance shared across every header field therefore means a later save
+   * REPLACES an earlier pending one outright — so calling `triggerNow` on
+   * `header` would cancel a half-typed name rather than merely being prompt.
+   *
+   * `useAutosave`'s own header says ONE INSTANCE PER FIELD, and this restores
+   * that for the discrete half.
+   */
+  const headerNow = useAutosave<MeasurementSpecificationDetail>();
+  /*
+   * ── ONE INSTANCE PER TEXT FIELD, WHICH IS WHAT THE HOOK ASKS FOR ──
+   *
+   * `useAutosave`'s header says ONE HOOK INSTANCE PER FIELD, and `header` was
+   * one instance shared by every field on this form. `trigger` clears the
+   * pending timer and installs the NEW task, so a second field typed inside the
+   * 700ms window did not delay the first — it REPLACED it, and the first
+   * field's PATCH was never sent. Typing a name and then a location lost the
+   * name outright.
+   *
+   * Three fields, three timers. `header` itself is gone; every remaining caller
+   * is either one of these or the discrete `headerNow`.
+   */
+  const nameSave = useAutosave<MeasurementSpecificationDetail>();
+  const locationSave = useAutosave<MeasurementSpecificationDetail>();
+  const scaleSave = useAutosave<MeasurementSpecificationDetail>();
+  /**
+   * The DRAG's own save state.
+   *
+   * `handleMovePoints` used to `.catch(() => {})` under a comment claiming the
+   * failure was "surfaced via the row's own save state on next edit" — and it
+   * never went through `useAutosave` at all, so there WAS no save state to
+   * surface it. A refused move vanished: no badge, no log, and the row rolled
+   * back to the server's value with nothing saying why.
+   *
+   * `triggerNow`, not `trigger`: a drop is a discrete act and there is nothing
+   * to coalesce. Its own instance so a failed move does not clear a pending
+   * text save, and vice versa — the rule the rest of this component now follows.
+   */
+  const moveSave = useAutosave<SpecificationPom>();
   const range = useAutosave<MeasurementSpecificationDetail>();
 
   useEffect(() => () => {
@@ -517,14 +570,57 @@ export function MeasurementSpecEditor({
     addedTimeout.current = setTimeout(() => setJustAdded(false), ADDED_MESSAGE_MS);
   }, []);
 
-  const saveHeader = useCallback((patch: Record<string, unknown>) => {
-    header.trigger(
+  /**
+   * Free text: debounced, on the instance belonging to THAT field.
+   *
+   * Typing must not emit a PATCH per keystroke, and one field's coalescing must
+   * not swallow another's — which is why the instance is a parameter rather
+   * than a single shared one.
+   */
+  /**
+   * THE BADGE SUMMARISES EVERY HEADER SAVE, not whichever instance happens to
+   * be wired to it.
+   *
+   * It read `header.state` when one instance served the whole form. With one
+   * per field, showing any single one would say "saved" while another field was
+   * still in flight — a status indicator that is wrong exactly when it matters.
+   *
+   * Ordered by what a user needs to know first: an error outranks work in
+   * progress, which outranks unsent keystrokes.
+   */
+  const headerState: SaveState = [nameSave, locationSave, scaleSave, headerNow, moveSave]
+    .map((f) => f.state)
+    .reduce<SaveState>((worst, s2) => {
+      if (worst === 'error' || s2 === 'error') return 'error';
+      if (worst === 'saving' || s2 === 'saving') return 'saving';
+      if (worst === 'dirty' || s2 === 'dirty') return 'dirty';
+      return s2 === 'saved' || worst === 'saved' ? 'saved' : 'idle';
+    }, 'idle');
+
+  const saveText = useCallback((
+    field: ReturnType<typeof useAutosave<MeasurementSpecificationDetail>>,
+    patch: Record<string, unknown>,
+  ) => {
+    field.trigger(
       () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
         method: 'PATCH', body: JSON.stringify(patch),
       }),
       (result) => setSpec(result),
     );
-  }, [header, spec.id]);
+  }, [spec.id]);
+
+  /**
+   * Discrete controls: sent immediately. See `headerNow` above for why this is
+   * a second instance rather than `header.triggerNow`.
+   */
+  const saveHeaderNow = useCallback((patch: Record<string, unknown>) => {
+    headerNow.triggerNow(
+      () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
+        method: 'PATCH', body: JSON.stringify(patch),
+      }),
+      (result) => setSpec(result),
+    );
+  }, [headerNow, spec.id]);
 
   const saveRange = useCallback((patch: Record<string, unknown>) => {
     range.triggerNow(
@@ -642,17 +738,17 @@ export function MeasurementSpecEditor({
   >(null);
 
   const retagCharacter = useCallback((characterId: string | null) => {
-    saveHeader({ characterId });
-  }, [saveHeader]);
+    saveHeaderNow({ characterId });
+  }, [saveHeaderNow]);
 
   const reshapeToCharacter = useCallback((characterId: string) => {
     const label = characters.find((c) => c.id === characterId)?.canonicalName ?? 'Character';
-    saveHeader({ characterId, sizeLabels: [label], baseSizeLabel: label });
-  }, [characters, saveHeader]);
+    saveHeaderNow({ characterId, sizeLabels: [label], baseSizeLabel: label });
+  }, [characters, saveHeaderNow]);
 
   const reshapeToGeneric = useCallback(() => {
-    saveHeader({ characterId: null, sizeLabels: GENERIC_SIZE_LABELS, baseSizeLabel: GENERIC_BASE_LABEL });
-  }, [saveHeader]);
+    saveHeaderNow({ characterId: null, sizeLabels: GENERIC_SIZE_LABELS, baseSizeLabel: GENERIC_BASE_LABEL });
+  }, [saveHeaderNow]);
 
   const requestCharacterMode = useCallback((characterId: string) => {
     if (characterId === '') return;
@@ -710,14 +806,14 @@ export function MeasurementSpecEditor({
   const [confirmFinalize, setConfirmFinalize] = useState(false);
 
   const requestFinalize = useCallback(() => {
-    if (locked) { saveHeader({ status: 'draft' }); return; } // Reopen: immediate, never confirmed
+    if (locked) { saveHeaderNow({ status: 'draft' }); return; } // Reopen: immediate, never confirmed
     setConfirmFinalize(true);
-  }, [locked, saveHeader]);
+  }, [locked, saveHeaderNow]);
 
   const confirmFinalizeAction = useCallback(() => {
-    saveHeader({ status: 'final' });
+    saveHeaderNow({ status: 'final' });
     setConfirmFinalize(false);
-  }, [saveHeader]);
+  }, [saveHeaderNow]);
 
   const cancelFinalize = useCallback(() => setConfirmFinalize(false), []);
 
@@ -875,10 +971,33 @@ export function MeasurementSpecEditor({
    * The live-drag path records separately, in `recordAndMove` below.
    */
   const handleMovePoints = useCallback((pomId: string, coords: PomCoords) => {
-    json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms/${pomId}`, {
-      method: 'PATCH', body: JSON.stringify(coords),
-    }).then(replacePom).catch(() => { /* surfaced via the row's own save state on next edit */ });
-  }, [spec.id, replacePom]);
+    moveSave.triggerNow(
+      () => json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms/${pomId}`, {
+        method: 'PATCH', body: JSON.stringify(coords),
+      }).catch((cause: unknown) => {
+        /*
+         * THE SERVER'S OWN WORDS, TO THE CONSOLE, BEFORE RETHROWING.
+         *
+         * `json()` throws an Error carrying `body.error` — "that measurement is
+         * longer than this spec can store", "startX, startY, endX and endY must
+         * all be provided together". The old `.catch(() => {})` discarded
+         * exactly that, and it cost a CI investigation: the trace showed a 400
+         * with no body, so which of the route's branches fired was unknowable
+         * from the artifact.
+         *
+         * Rethrown so `useAutosave` still reaches its error state — this logs,
+         * it does not handle.
+         */
+        // eslint-disable-next-line no-console
+        console.error(
+          `[measurement-spec] move refused for pom ${pomId}:`,
+          cause instanceof Error ? cause.message : cause,
+        );
+        throw cause;
+      }),
+      replacePom,
+    );
+  }, [spec.id, replacePom, moveSave]);
 
   /**
    * The drag handler actually wired to the canvas: captures the point's
@@ -1007,8 +1126,8 @@ export function MeasurementSpecEditor({
    * measurement-specs route for the "unchanged" vs `null` distinction that
    * makes this safe to send without touching the OTHER two views' images. */
   const removeSketchImage = useCallback((view: SketchView) => {
-    saveHeader({ [IMAGE_KEY_FIELD[view]]: null });
-  }, [saveHeader]);
+    saveHeaderNow({ [IMAGE_KEY_FIELD[view]]: null });
+  }, [saveHeaderNow]);
 
   const deleteSpec = useCallback(async () => {
     setDeleteBusy(true);
@@ -1097,7 +1216,7 @@ export function MeasurementSpecEditor({
                 onClick={() => {
                   const next: SpecificationSection | null = spec.section === s ? null : s;
                   setSpec((c) => ({ ...c, section: next }));
-                  saveHeader({ section: next });
+                  saveHeaderNow({ section: next });
                 }}
               >
                 {s === 'upper' ? 'Upper Body' : 'Bottom'}
@@ -1133,8 +1252,26 @@ export function MeasurementSpecEditor({
                 onChange={(e) => {
                   const name = e.target.value;
                   setSpec((current) => ({ ...current, name }));
-                  saveHeader({ name });
+                  saveText(nameSave, { name });
                 }}
+                /*
+                 * FLUSH ON BLUR. Leaving a field is the user finishing with it,
+                 * so there is nothing left to coalesce — and it is what makes
+                 * the printable link safe without intercepting it: the blur
+                 * fires before navigation, so the PATCH is already on the wire.
+                 *
+                 * Intercepting the `<a target="_blank">` was the alternative and
+                 * is worse: a popup opened after an `await` is outside the user
+                 * gesture and browsers block it.
+                 *
+                 * WHAT THIS DOES NOT CLOSE. It shrinks the window from 700ms to
+                 * NETWORK LATENCY — it does not remove it. The printable route
+                 * reads the API at open time, so a sheet opened while the PATCH
+                 * is still in flight can still render the old value. Narrower,
+                 * not gone, and nobody should later read this as "the race is
+                 * fixed".
+                 */
+                onBlur={() => nameSave.flush()}
               />
             </span>
           </label>
@@ -1165,7 +1302,7 @@ export function MeasurementSpecEditor({
                     sketchScaleCmPerUnit: typeof patch['sketchScaleCmPerUnit'] === 'number'
                       ? patch['sketchScaleCmPerUnit'] : current.sketchScaleCmPerUnit,
                   }));
-                  saveHeader(patch);
+                  saveHeaderNow(patch);
                 }}
               >
                 <option value="">No category</option>
@@ -1207,13 +1344,13 @@ export function MeasurementSpecEditor({
                 className={`unit-toggle__option${unit === option ? ' is-active' : ''}`}
                 data-testid={`spec-unit-${option}`}
                 aria-pressed={unit === option}
-                onClick={() => { setUnit(option); saveHeader({ preferredUnit: option }); }}
+                onClick={() => { setUnit(option); saveHeaderNow({ preferredUnit: option }); }}
               >
                 {option}
               </button>
             ))}
           </div>
-          <StatusBadge state={header.state} />
+          <StatusBadge state={headerState} />
         </div>
 
         <div className="meta-bar spec-editor__context">
@@ -1226,7 +1363,7 @@ export function MeasurementSpecEditor({
               locked={locked}
               onSetScene={(sceneId) => {
                 setSpec((c) => ({ ...c, sceneId, sceneSlug: null, sceneLocation: null }));
-                saveHeader({ sceneId });
+                saveHeaderNow({ sceneId });
               }}
             />
           </label>
@@ -1245,8 +1382,26 @@ export function MeasurementSpecEditor({
                 onChange={(e) => {
                   const locationNote = e.target.value === '' ? null : e.target.value;
                   setSpec((c) => ({ ...c, locationNote }));
-                  saveHeader({ locationNote });
+                  saveText(locationSave, { locationNote });
                 }}
+                /*
+                 * FLUSH ON BLUR. Leaving a field is the user finishing with it,
+                 * so there is nothing left to coalesce — and it is what makes
+                 * the printable link safe without intercepting it: the blur
+                 * fires before navigation, so the PATCH is already on the wire.
+                 *
+                 * Intercepting the `<a target="_blank">` was the alternative and
+                 * is worse: a popup opened after an `await` is outside the user
+                 * gesture and browsers block it.
+                 *
+                 * WHAT THIS DOES NOT CLOSE. It shrinks the window from 700ms to
+                 * NETWORK LATENCY — it does not remove it. The printable route
+                 * reads the API at open time, so a sheet opened while the PATCH
+                 * is still in flight can still render the old value. Narrower,
+                 * not gone, and nobody should later read this as "the race is
+                 * fixed".
+                 */
+                onBlur={() => locationSave.flush()}
               />
             </span>
           </label>
@@ -1419,8 +1574,26 @@ export function MeasurementSpecEditor({
                       const value = Number(e.target.value);
                       if (!Number.isFinite(value) || value <= 0) return;
                       setSpec((current) => ({ ...current, sketchScaleCmPerUnit: value }));
-                      saveHeader({ sketchScaleCmPerUnit: value });
+                      saveText(scaleSave, { sketchScaleCmPerUnit: value });
                     }}
+                    /*
+                     * FLUSH ON BLUR. Leaving a field is the user finishing with it,
+                     * so there is nothing left to coalesce — and it is what makes
+                     * the printable link safe without intercepting it: the blur
+                     * fires before navigation, so the PATCH is already on the wire.
+                     *
+                     * Intercepting the `<a target="_blank">` was the alternative and
+                     * is worse: a popup opened after an `await` is outside the user
+                     * gesture and browsers block it.
+                     *
+                     * WHAT THIS DOES NOT CLOSE. It shrinks the window from 700ms to
+                     * NETWORK LATENCY — it does not remove it. The printable route
+                     * reads the API at open time, so a sheet opened while the PATCH
+                     * is still in flight can still render the old value. Narrower,
+                     * not gone, and nobody should later read this as "the race is
+                     * fixed".
+                     */
+                    onBlur={() => scaleSave.flush()}
                   />
                   cm
                   {spec.categoryName !== null ? (
@@ -1579,7 +1752,7 @@ export function MeasurementSpecEditor({
             bodyKind={spec.simulationBodyKind}
             onSelectBodyKind={(kind: SimulationBodyKind) => {
               setSpec((c) => ({ ...c, simulationBodyKind: kind }));
-              saveHeader({ simulationBodyKind: kind });
+              saveHeaderNow({ simulationBodyKind: kind });
             }}
             poms={livePoms}
             baseSizeLabel={spec.baseSizeLabel}

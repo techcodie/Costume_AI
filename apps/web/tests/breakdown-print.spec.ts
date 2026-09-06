@@ -216,6 +216,25 @@ test.describe('the printed master breakdown', () => {
     ).toBe(true);
   });
 
+  test('a cross-reference to another row says whose number it is', async ({ page, context }) => {
+    await openSheet(page, context);
+
+    /*
+     * The fixture is a SPEC SCRIPT — pdf-standard.pdf prints no scene numbers —
+     * so every reference the sheet makes to another row is OUR count. The Scene
+     * cell already says `(position)`; this said "continues from scene 12" with
+     * nothing beside it, which is worse than both being unmarked: a reader who
+     * has learned to trust the mark reads its absence as "this one is real".
+     */
+    const continues = page.getByTestId('bd-continues');
+    const n = await continues.count();
+    expect(n, 'no continuation row — the marker is untested').toBeGreaterThan(0);
+    await expect(
+      page.getByTestId('bd-continues-position'),
+      'a cross-reference printed our own count as though it were the production\'s',
+    ).toHaveCount(n);
+  });
+
   test('states what it does not carry, rather than printing blanks', async ({ page, context }) => {
     await openSheet(page, context);
 

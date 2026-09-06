@@ -3477,6 +3477,57 @@ both spanning page breaks — is describing a systematic fault, not drift. Drift
 is scattered and unpatterned. **Look at the shape of the disagreement before
 deciding which side is wrong.**
 
+### THE CORPUS IS OVERWHELMINGLY SPEC, AND THE PRODUCT WILL BE SENT SHOOTING SCRIPTS
+
+Measured over all 55 documents that parse — every corpus fixture plus both real
+scripts:
+
+| kind | documents |
+|---|---|
+| **SPEC** — no scene numbers at all | **45** |
+| **SHOOTING** — every scene numbered | 8 |
+| **MIXED** — some numbered, some not | 2 |
+
+and of the two real scripts, exactly one of each:
+
+| | scenes | numbered | printed page | revision-marked |
+|---|---|---|---|---|
+| SCRIPT-A | 112 | **112** | 110 | **0** |
+| SCRIPT-B | 84 | **0** | 0 | **0** |
+
+**So the shooting-script path is the thin side, and it is the format real client
+screenplays arrive in.** A shooting script carries locked scene numbers in both
+margins, revision marks, and coloured pages; those are exactly the features 45
+of 55 documents cannot exercise. The glossary has said "Most of what we'll get
+early on" about spec scripts from the beginning — that is true of the first
+drafts and stops being true the moment a production locks.
+
+Three specific holes, all measured rather than supposed:
+
+- **`revisionMarked` is FALSE on all 55 documents.** Not thin — EMPTY. Every
+  consumer of it is untested by data: the badge on `SceneCard`, the flag on
+  `ScenePanel`, and the merge fix in `apply.ts` that unions it across
+  constituents so a later constituent's mark survives. That fix is right and
+  nothing proves it.
+- **Anything that misbehaves only when scene numbers ARE present has exactly
+  one real example.** SCRIPT-A. A defect there is one document away from being
+  invisible.
+- **The partially-numbered branch has NO real example.** `showNumbers` exists
+  because a missing number means something different on a script that numbers
+  some scenes than on one that numbers none; both MIXED documents
+  (`pdf-left-margin-numbered` 6 of 7, `pdf-shooting-script` 13 of 14) are
+  fixtures.
+
+**This is recorded, not fixed, and deliberately so.** Revision marks and
+coloured pages are industry conventions with real formatting rules — which
+colour follows which, how a revision mark is set in the margin, what an A-page
+does to the numbering. This repo's standing rule is not to guess at screenplay
+conventions, because a wrong guess there is expensive and invisible. Closing
+this needs either a real shooting script to measure, or a session that
+establishes the conventions first and builds fixtures from them. Inventing
+plausible-looking revision marks tonight would produce a corpus that agrees
+with our assumptions and nothing else.
+
 ---
 
 ## 11. NDA material leaks through OUTPUT, not through inputs

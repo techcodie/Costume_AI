@@ -89,6 +89,23 @@ design/uploads/*
 .Trashes
 
 # ---------------------------------------------------------------------------
+# Session handoffs — WORKING NOTES, NEVER THE RECORD
+#
+# `handoff.md` carries where a session got to so the next one can resume. It is
+# ignored on purpose: it is a snapshot that goes stale the moment anybody
+# commits, and a stale one in the tree would be read as current.
+#
+# The durable record stays where it already is — commit messages, docs/, and
+# CLAUDE.md. If something in a handoff is worth keeping, it belongs in one of
+# those, not here.
+#
+# It is also prose ABOUT the work, which is exactly the surface §11 of
+# docs/parser-design.md says leaks screenplay material. Keep it to counts,
+# SCRIPT-A/SCRIPT-B and file paths.
+# ---------------------------------------------------------------------------
+handoff.md
+
+# ---------------------------------------------------------------------------
 # Editors
 # ---------------------------------------------------------------------------
 .idea/
