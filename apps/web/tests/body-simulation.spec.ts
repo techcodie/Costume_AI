@@ -42,6 +42,10 @@ async function seedCharacter(org: Seeded): Promise<string> {
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
 
 async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
   const canvas = page.getByTestId('measurement-canvas-front');
@@ -407,6 +411,37 @@ test.describe('body simulation — the selected region is drawn as its own measu
 });
 
 test.describe('body simulation — actor-model point selection', () => {
+  test('shows a default actor profile without embedding an unlicensed photo', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-default-actor');
+    await useSession(context, org);
+    await createSpecification(page, 'Actor Profile Demo');
+
+    await expect(page.getByTestId('bodysim-actor-name')).toContainText('Katrina Kaif');
+    await expect(page.getByTestId('bodysim-actor-profile-katrina-kaif')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('bodysim-photo-placeholder')).toContainText('Licensed actor photo not supplied yet');
+    await expect(page.getByTestId('bodysim-photo-image')).toHaveCount(0);
+    await expect(page.getByTestId('bodysim-measurement-details')).toContainText('Point-to-point marks');
+  });
+
+  test('uploading an actor photo uses the body workspace and enables uploaded profile selection', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-uploaded-actor');
+    await useSession(context, org);
+    await createSpecification(page, 'Uploaded Actor Demo');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/uploads') && r.request().method() === 'POST'),
+      page.getByTestId('bodysim-actor-photo-input-front').setInputFiles({
+        name: 'actor-front.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG,
+      }),
+    ]);
+    await expect(page.getByTestId('bodysim-actor-name')).toContainText('Uploaded Actor Photo');
+    await expect(page.getByTestId('bodysim-actor-profile-uploaded')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('bodysim-photo-image')).toBeVisible();
+    await expect(page.getByTestId('bodysim-photo-workspace')).toBeVisible();
+  });
+
   test('Measure mode creates real Point A and Point B data with a visible line and distance', async ({
     page, context,
   }) => {
@@ -431,6 +466,7 @@ test.describe('body simulation — actor-model point selection', () => {
     await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
     await expect(page.getByTestId('base-AB')).toHaveValue('103');
     await expect(page.getByTestId('bodysim-point-readout')).toContainText('linked to selected POM');
+    await expect(page.getByTestId('bodysim-detail-point-to-point')).toContainText('Point-to-point');
 
     const pointA = page.getByTestId('bodysim-point-A');
     const pointB = page.getByTestId('bodysim-point-B');

@@ -1551,6 +1551,38 @@ th.spec-table__base-col { background: var(--rule-strong); }
   letter-spacing: .3px; text-transform: uppercase; color: var(--ink-body);
 }
 .bodysim__controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
+.bodysim__actor-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap;
+  padding: 8px 10px; border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
+  background: rgba(255,255,255,.5);
+}
+.bodysim__actor-head > div:first-child {
+  display: grid; gap: 1px; min-width: 170px;
+}
+.bodysim__actor-head strong {
+  font-size: 15px; color: var(--ink-body);
+}
+.bodysim__actor-head span:not(.bodysim__eyebrow) {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.bodysim__eyebrow {
+  display: block; font-family: var(--font-mono); font-size: 9px; color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .08em;
+}
+.bodysim__actor-profiles {
+  display: flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--radius);
+}
+.bodysim__profile {
+  border: none; background: transparent; border-radius: var(--radius-sharp); cursor: pointer;
+  padding: 6px 9px; font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 700;
+  color: var(--ink-tertiary);
+}
+.bodysim__profile:hover:not(:disabled) { color: var(--ink); }
+.bodysim__profile.is-active {
+  background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
+}
+.bodysim__profile:disabled { cursor: not-allowed; opacity: .5; }
 .bodysim__kind-row, .bodysim__view-row {
   display: flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--radius);
 }
@@ -1575,6 +1607,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .bodysim__tool:hover { color: var(--ink); border-color: var(--rule-strong); }
 .bodysim__tool.is-active { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.bodysim__tool:disabled { cursor: not-allowed; opacity: .52; }
 .bodysim__tool--ghost { margin-left: auto; background: transparent; }
 .bodysim__tool-note {
   margin-left: 4px; font-family: var(--font-mono); font-size: var(--size-micro);
@@ -1596,22 +1629,77 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__size.is-active {
   background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600;
 }
+.bodysim__zoom-row {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.bodysim__workspace {
+  display: grid; grid-template-columns: minmax(230px, 1fr) minmax(150px, .58fr);
+  gap: var(--space-md); align-items: stretch;
+}
 .bodysim__stage {
-  position: relative; width: 100%; max-width: 330px; margin: 0 auto;
+  position: relative; width: 100%; max-width: 330px; margin: 0 auto; overflow: hidden;
   border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
   background:
     linear-gradient(90deg, transparent 49.8%, rgba(185,60,38,.12) 50%, transparent 50.2%),
     repeating-linear-gradient(0deg, rgba(60,52,44,.055) 0 1px, transparent 1px 20px),
     linear-gradient(180deg, rgba(255,255,255,.46), rgba(255,255,255,.08));
 }
-.bodysim__figure, .bodysim__annotations, .bodysim__actor-overlay {
+.bodysim__stage-content {
+  display: grid; grid-area: 1 / 1; width: 100%; transform-origin: center center;
+  transition: transform .14s ease-out;
+}
+.bodysim__photo-layer, .bodysim__figure, .bodysim__annotations, .bodysim__actor-overlay {
   width: 100%; display: block; grid-area: 1 / 1;
 }
 .bodysim__stage { display: grid; }
+.bodysim__photo-layer {
+  aspect-ratio: 200 / 250; overflow: hidden; position: relative; background:
+    radial-gradient(circle at 50% 20%, rgba(255,255,255,.76), rgba(255,255,255,0) 34%),
+    linear-gradient(180deg, rgba(58,70,65,.12), rgba(185,60,38,.06));
+  pointer-events: none;
+}
+.bodysim__photo-image {
+  width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(.9) contrast(.98);
+}
+.bodysim__photo-placeholder {
+  height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; text-align: center; padding: 20px; color: var(--ink-muted);
+}
+.bodysim__photo-placeholder::before {
+  content: ""; width: 74px; height: 118px; border-radius: 46% 46% 40% 40% / 25% 25% 18% 18%;
+  border: 1px solid rgba(60,52,44,.24); background:
+    radial-gradient(circle at 50% 10%, rgba(60,52,44,.2) 0 16px, transparent 17px),
+    linear-gradient(90deg, transparent 0 19px, rgba(60,52,44,.14) 20px 53px, transparent 54px),
+    linear-gradient(180deg, transparent 0 25px, rgba(185,60,38,.12) 26px 72px, rgba(60,52,44,.1) 73px);
+}
+.bodysim__photo-placeholder strong { color: var(--ink-body); font-size: 16px; }
+.bodysim__photo-placeholder span, .bodysim__photo-placeholder small {
+  font-family: var(--font-mono); font-size: var(--size-micro); text-transform: uppercase; letter-spacing: .06em;
+}
+.bodysim__photo-label { color: var(--accent); font-weight: 800; }
+.bodysim.has-photo .bodysim__figure { opacity: .68; mix-blend-mode: multiply; }
 .bodysim__annotations { pointer-events: none; }
 .bodysim__callout { pointer-events: auto; }
 .bodysim__actor-overlay { pointer-events: auto; cursor: default; }
 .bodysim__actor-overlay.is-measuring { cursor: crosshair; }
+.bodysim__measurement-details {
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
+  background: rgba(255,255,255,.5); padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  min-width: 0;
+}
+.bodysim__measurement-details strong { color: var(--ink-body); font-size: 14px; }
+.bodysim__measurement-details p {
+  margin: 0; color: var(--ink-tertiary); font-size: var(--size-micro); line-height: 1.45;
+}
+.bodysim__detail-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.bodysim__detail-list span {
+  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
+  background: rgba(255,255,255,.42); padding: 4px 5px; white-space: nowrap;
+}
 /*
  * A keyboard user tabbing to a callout needs a visible focus ring — that is
  * a real accessibility requirement, not decoration. But the same element is
@@ -1637,6 +1725,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
    and the legend below picks up a third column so the extra room is
    actually used rather than becoming dead space. */
 .is-bodysim-wide .bodysim__stage { max-width: 460px; }
+.is-bodysim-wide .bodysim__workspace { grid-template-columns: minmax(280px, 1fr) minmax(180px, .5fr); }
 .is-bodysim-wide .bodysim__legend { grid-template-columns: repeat(3, 1fr); }
 
 .bodysim__head, .bodysim__neck, .bodysim__torso,
@@ -1846,6 +1935,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
   width: 100%; border: 1px solid var(--rule); border-radius: var(--radius-sharp);
   background: var(--surface); color: var(--ink); padding: 6px 8px;
   font-family: var(--font-sans); font-size: var(--size-meta); text-transform: none; letter-spacing: 0;
+}
+
+@media (max-width: 780px) {
+  .bodysim__workspace { grid-template-columns: 1fr; }
+  .bodysim__measurement-details { order: 2; }
 }
 
 /* ── the categorized POM picker ── */

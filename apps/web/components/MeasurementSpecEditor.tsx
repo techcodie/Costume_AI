@@ -1596,6 +1596,13 @@ export function MeasurementSpecEditor({
               flashAdded();
               return created;
             })}
+            actorImageUrls={{
+              front: imageUrlForView(spec, 'front'),
+              side: imageUrlForView(spec, 'side'),
+            }}
+            onUploadActorPhoto={locked ? undefined : (view, file) => uploadSketchImage(view, file)}
+            actorPhotoBusy={uploadBusy === 'front' || uploadBusy === 'side' ? uploadBusy : null}
+            actorPhotoDisabled={locked || uploadBusy !== null}
           />
         </CollapsibleSection>
       </div>
