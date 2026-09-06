@@ -36,7 +36,7 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 | `packages/**` — parser, LLM, db schema and migrations | **Ritik** | Changes here are his call. Read them freely; propose, don't merge. |
 | Scene Studio: `apps/web/app/scene/`, `apps/web/components/SceneStudio.tsx`, `SceneCard`, `SceneStrip`, `ScenePanel` | **Ritik** | Same. |
 | `apps/api/**` | **Ritik**, but a new endpoint for a new page is a normal request | Ask before changing an existing route's shape. |
-| Body simulation: `apps/web/components/MeasurementCanvas.tsx`, `apps/web/tests/body-simulation.spec.ts`, mannequin and measurement points | **techcodie**, and he is **active there** | Report and stop. Do not fix, refactor, or re-run its tests as a diagnostic. The absent-owner tiebreak does not apply — see the standing rule. |
+| Body simulation: `apps/web/components/MeasurementCanvas.tsx`, `apps/web/tests/body-simulation.spec.ts`, mannequin and measurement points | **techcodie**, and he is **active there** | Report and stop. Do not fix, refactor, or re-run its tests as a diagnostic. **Read it freely** — an exact report needs the real line. The absent-owner tiebreak does not apply; see the standing rule. |
 | Every other page in `design/` | **the second developer** | Yours end to end: route, components, styling, tests. |
 | `docs/parser-design.md`, `test/corpus/**` | **Ritik** | See the corpus rule below. |
 
@@ -758,6 +758,25 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 
   Anything found here is **reported and left**. That is the whole of the
   obligation, and finishing at "reported" is finishing.
+
+  **A BOUNDARY FORBIDS CHANGING A SURFACE, NOT READING IT.** Read it as much as
+  a report needs. Open the file, name the exact call, quote the real line and
+  the real message text. That is **required**, not tolerated — a report is the
+  entire deliverable here, and a vague one ("a console warning somewhere in the
+  reject path") hands the owner a search instead of a finding, which is the
+  opposite of the point.
+
+  So the line is drawn at **mutation and at execution**, not at knowledge:
+
+  | | |
+  |---|---|
+  | reading the file, quoting a line, naming a call | **required** to make the report exact |
+  | editing, fixing, refactoring, renaming | forbidden |
+  | running its tests, even "just to see" | forbidden — that is the diagnostic above |
+
+  Treating reading as forbidden is a real cost with no benefit: it produces
+  approximate reports about somebody else's code, and approximate is what makes
+  a handover need a second round.
 
   **THE ABSENT-OWNER TIEBREAK ABOVE DOES NOT APPLY.** It fires on an owner who
   is unavailable. He is available. The tiebreak exists so a defect is not owned
