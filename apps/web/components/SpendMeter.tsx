@@ -18,6 +18,24 @@
  *                      can price. Reported ALONGSIDE the total rather than
  *                      folded into it — see spend/usage.ts
  *
+ * ── THE FIGURE IS ORG-WIDE, AND THE LABEL NOW SAYS SO ──
+ *
+ * `GET /v1/spend` is `orgRoute(spendFor(tx))`. There is no script filter and no
+ * project filter, because `usage_events` carries neither column — only
+ * `org_id`, `kind`, tokens, `cost_usd` and `ts`.
+ *
+ * This component renders inside `/costume`, which IS script-scoped: it shows
+ * one selected draft, and every other number on the page belongs to that draft.
+ * So the same panel was mixing two scopes with nothing to tell them apart. On
+ * the development org it read "15 images" for a script that has 10 — the other
+ * 5 belong to the second draft in the same project.
+ *
+ * The label is the fix, not a filter. Filtering needs `script_id` on
+ * `usage_events`, which is a migration and a backfill of rows whose script can
+ * only be guessed at now. Until then the honest move is to say which question
+ * the number answers, because a right number under a wrong label is a wrong
+ * number to the person reading it. Recorded in `docs/what-is-built.md`.
+ *
  * ── AND THE UNACCOUNTED LINE ──
  *
  * The API reports the total spent beside the total recorded on domain rows. A
@@ -71,7 +89,7 @@ export function SpendMeter(): React.ReactElement | null {
 
   return (
     <div className="spend" data-testid="spend-meter">
-      <span className="spend__label">SPENT TO DATE</span>
+      <span className="spend__label">SPENT TO DATE · ALL SCRIPTS IN THIS ORGANISATION</span>
       {spend.totalUsd === null ? (
         <span className="spend__total" data-testid="spend-total">
           nothing spent yet

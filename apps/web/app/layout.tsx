@@ -2,8 +2,15 @@ import type { Metadata } from 'next';
 
 import './globals.css';
 
+/*
+ * The title said "Scene Generator" while the description one line below said
+ * "Deterministic scene breakdown". Two spellings of one fact, disagreeing —
+ * and the title is the one that reaches a browser tab, a bookmark and a shared
+ * screenshot. The parser reads a breakdown out of a document; nothing here
+ * generates one.
+ */
 export const metadata: Metadata = {
-  title: 'CostumeAI Studio — Scene Generator',
+  title: 'CostumeAI Studio — Scene Breakdown',
   description: 'Deterministic scene breakdown for costume departments.',
 };
 

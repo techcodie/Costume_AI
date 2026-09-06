@@ -36,6 +36,7 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 | `packages/**` — parser, LLM, db schema and migrations | **Ritik** | Changes here are his call. Read them freely; propose, don't merge. |
 | Scene Studio: `apps/web/app/scene/`, `apps/web/components/SceneStudio.tsx`, `SceneCard`, `SceneStrip`, `ScenePanel` | **Ritik** | Same. |
 | `apps/api/**` | **Ritik**, but a new endpoint for a new page is a normal request | Ask before changing an existing route's shape. |
+| Body simulation: `apps/web/components/MeasurementCanvas.tsx`, `apps/web/tests/body-simulation.spec.ts`, mannequin and measurement points | **techcodie**, and he is **active there** | Report and stop. Do not fix, refactor, or re-run its tests as a diagnostic. **Read it freely** — an exact report needs the real line. The absent-owner tiebreak does not apply; see the standing rule. |
 | Every other page in `design/` | **the second developer** | Yours end to end: route, components, styling, tests. |
 | `docs/parser-design.md`, `test/corpus/**` | **Ritik** | See the corpus rule below. |
 
@@ -498,6 +499,50 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   there, and the misplaced recovery was caught only by *creating* the state it
   claimed to handle.
 
+- **A SCAN FOR A FORBIDDEN CLAIM MUST NOT MATCH ITS NEGATION.**
+
+  A phrasing guard is a proxy with a particular failure: it matches the WORDS
+  of a claim while the sentence makes the opposite claim. And the sentence it
+  hits is not a random one. It is the careful one.
+
+  `no-model-claims.spec.ts` bans a screen from saying a model builds the
+  breakdown. Its first version fired on `/scene` against
+
+  ```
+  FAKE provider — no spend, and nothing written by a model
+  ```
+
+  `(scenes) … (written) … by (a model)` matched straight through "nothing".
+  That sentence exists *because* this product is careful to say what a model did
+  not do, and it is the kind of sentence the rules here produce on every
+  surface — "no printed page numbers", "nothing above this line", "none of that
+  was written by a model".
+
+  **THE DAMAGE IS NOT THE RED RUN. IT IS WHAT THE RED RUN ASKS FOR.** Faced with
+  a failing honesty guard pointing at an honest denial, the cheap fix is to
+  reword the denial until the scan goes quiet — which deletes a disclaimer to
+  satisfy a test that exists to protect disclaimers. A guard that pressures the
+  next person to soften a true statement is worse than no guard, because it is
+  arguing for the wrong side while wearing the uniform of the right one.
+
+  **So a claim-scan's gaps refuse to cross a negation.** A tempered match, not a
+  wildcard:
+
+  ```
+  const NEGATION = String.raw`(?:nothing|never|neither|\bnot\b|\bno\b|n't)`;
+  const gap = (n) => String.raw`(?:(?!${NEGATION})[^.]){0,${n}}`;
+  ```
+
+  Full stops bound it too, so two unrelated statements either side of one cannot
+  combine into a claim neither of them makes.
+
+  **The general form, which is not only about regexes:** any guard that matches
+  on the SHAPE of a statement rather than its MEANING will fire on the
+  statement's denial, its quotation, and its explanation. Before adding one, ask
+  what the most careful sentence on the subject looks like — and check the guard
+  stays quiet for it. If it cannot, the guard is measuring vocabulary, not
+  honesty.
+
 - **FILL RATE DOES NOT ESTABLISH THAT A FIELD CARRIES INFORMATION.**
 
   A constant field has 100% fill and zero content, and printing one asserts a
@@ -742,6 +787,47 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   reason in the message. A defect owned by someone absent is owned by nobody,
   and "reported, awaiting the owner" is indistinguishable from "ignored" once
   the owner is not coming back.
+
+- **THE BODY-SIMULATION SURFACE IS NOT OURS. REPORT AND STOP.**
+
+  `apps/web/components/MeasurementCanvas.tsx`,
+  `apps/web/tests/body-simulation.spec.ts`, and the mannequin /
+  measurement-point work belong to **techcodie**, who is **active there now**.
+
+  Do not fix it. Do not refactor it. **Do not re-run its tests as a
+  diagnostic** — that last one is the boundary people cross without noticing,
+  because running a test feels like looking rather than touching. It is not: it
+  is work in somebody else's active area, it produces findings that invite a
+  fix, and it competes with whatever he is midway through.
+
+  Anything found here is **reported and left**. That is the whole of the
+  obligation, and finishing at "reported" is finishing.
+
+  **A BOUNDARY FORBIDS CHANGING A SURFACE, NOT READING IT.** Read it as much as
+  a report needs. Open the file, name the exact call, quote the real line and
+  the real message text. That is **required**, not tolerated — a report is the
+  entire deliverable here, and a vague one ("a console warning somewhere in the
+  reject path") hands the owner a search instead of a finding, which is the
+  opposite of the point.
+
+  So the line is drawn at **mutation and at execution**, not at knowledge:
+
+  | | |
+  |---|---|
+  | reading the file, quoting a line, naming a call | **required** to make the report exact |
+  | editing, fixing, refactoring, renaming | forbidden |
+  | running its tests, even "just to see" | forbidden — that is the diagnostic above |
+
+  Treating reading as forbidden is a real cost with no benefit: it produces
+  approximate reports about somebody else's code, and approximate is what makes
+  a handover need a second round.
+
+  **THE ABSENT-OWNER TIEBREAK ABOVE DOES NOT APPLY.** It fires on an owner who
+  is unavailable. He is available. The tiebreak exists so a defect is not owned
+  by nobody; here it is owned by somebody, and taking it would be taking work
+  off an active contributor's desk rather than picking up what was dropped.
+  This is an **ownership boundary**, not the deference default — deference
+  yields when nobody else will act, and a boundary does not.
 
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 

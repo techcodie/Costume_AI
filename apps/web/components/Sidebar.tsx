@@ -68,7 +68,20 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { key: 'houses', icon: '▤', name: 'Production Houses' },
       { key: 'content', icon: '▥', name: 'Content Types' },
-      { key: 'budget', icon: '₹', name: 'Budgeting', href: '/costume' },
+      /*
+       * BUDGETING IS DISABLED, NOT POINTED AT /costume.
+       *
+       * It used to carry `href: '/costume'`, the same route as Costume
+       * Workspace below — so clicking "Budgeting" landed on a page headed
+       * "Costume Workspace". Two names for one place is a promise that there
+       * are two places.
+       *
+       * The wardrobe estimate does live on /costume, but a budgeting surface
+       * (rate cards, allocation, variance) is unbuilt. Unbuilt is a state this
+       * sidebar already knows how to say, and saying it is more honest than a
+       * link that silently redirects the reader's expectation.
+       */
+      { key: 'budget', icon: '₹', name: 'Budgeting' },
       { key: 'costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network' },
     ],

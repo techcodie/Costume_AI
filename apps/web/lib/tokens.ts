@@ -238,19 +238,48 @@ export const LAYOUT = {
 } as const;
 
 /* ─────────────────────────────────────────────────────────────────────────
- * COPY — carried over VERBATIM. The prototype's writing is good.
+ * COPY — carried over from the prototype, EXCEPT where it claimed a model
+ * builds the breakdown. The prototype's writing is good and most of it is
+ * verbatim; five strings said the thing this product exists not to say.
+ *
+ * WHAT WAS WRONG. "AI builds the scene-by-scene breakdown automatically" is
+ * false in the specific way `CLAUDE.md` forbids: scene boundaries, numbers,
+ * page ranges and speaking cast are the parser's, deterministically, and a
+ * model contributes mood and costume briefs and nothing else. It sat on the
+ * subtitle of the first panel of the only page every user starts from, which
+ * makes it the single most-read sentence in the product.
+ *
+ * WHY THE VOCABULARY IS BORROWED RATHER THAN INVENTED. `/summary` already
+ * fences its one model-derived block under "What a model contributed", with
+ * "Scenes, cast, locations, pages, length, INT/EXT and time of day are counted
+ * by the parser." That sentence was measured and argued over; a second phrasing
+ * of the same fact is a second thing to keep true. See `SummaryPage.tsx`.
+ *
+ * THREE OF THESE ARE NOT RENDERED ANYWHERE TODAY (`generate`, `generating`,
+ * `thinking`). They are corrected rather than left, because an unrendered
+ * string is not a safe false one — it is a false one waiting for somebody to
+ * render it, and it reads as approved copy when they do.
  * ───────────────────────────────────────────────────────────────────────── */
 
 export const COPY = {
-  generatorTitle: 'Scene Generator',
+  generatorTitle: 'Scene Breakdown',
   generatorSubtitle:
-    'Tell us about the project — or paste a script. AI builds the scene-by-scene breakdown automatically.',
+    'Attach a script. Scenes, cast, pages, length and time of day are counted by '
+    + 'the parser. A model contributes mood and costume briefs only, and says so '
+    + 'wherever they appear.',
+  /**
+   * The box is `readOnly` — prompt-to-scenes is not built. The placeholder now
+   * says that, instead of inviting the one thing it cannot do.
+   */
   promptPlaceholder:
-    'Paste your script, or describe the story in a few lines… e.g. “A war-torn family hides in a snowy cabin while the general plans the final battle.”',
+    'Describing a story does not produce a breakdown — that is not built. Attach a '
+    + 'script file and the breakdown is read from the document.',
   contactSheet: 'CONTACT SHEET',
   attach: 'Attach script',
-  generate: '✨ Generate Scenes →',
-  generating: 'Generating…',
-  /** The prototype's own loading line. Accurate for us, so kept. */
-  thinking: 'AI is reading the script, breaking down scenes, detecting character beats and mood…',
+  /** NOT RENDERED. Kept honest in case it ever is — see the header. */
+  generate: 'Read the script →',
+  /** NOT RENDERED. */
+  generating: 'Reading…',
+  /** NOT RENDERED. The prototype's loading line, which was never accurate for us. */
+  thinking: 'Reading the script and finding scene boundaries, cast and page ranges…',
 } as const;

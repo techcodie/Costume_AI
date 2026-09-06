@@ -70,7 +70,12 @@ export default async function Cast(
 
   return (
     <div className="shell">
-      <Sidebar active="characters" />
+      {/*
+        `cast`, not `characters`. This page is Cast & Mood; passing the
+        neighbouring key meant Cast & Mood could never highlight and clicking it
+        lit the item above instead.
+      */}
+      <Sidebar active="cast" />
       <main className="main">
         <DevBanner />
         <header className="page-head">
