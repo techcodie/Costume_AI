@@ -36,6 +36,7 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
 | `packages/**` — parser, LLM, db schema and migrations | **Ritik** | Changes here are his call. Read them freely; propose, don't merge. |
 | Scene Studio: `apps/web/app/scene/`, `apps/web/components/SceneStudio.tsx`, `SceneCard`, `SceneStrip`, `ScenePanel` | **Ritik** | Same. |
 | `apps/api/**` | **Ritik**, but a new endpoint for a new page is a normal request | Ask before changing an existing route's shape. |
+| Body simulation: `apps/web/components/MeasurementCanvas.tsx`, `apps/web/tests/body-simulation.spec.ts`, mannequin and measurement points | **techcodie**, and he is **active there** | Report and stop. Do not fix, refactor, or re-run its tests as a diagnostic. The absent-owner tiebreak does not apply — see the standing rule. |
 | Every other page in `design/` | **the second developer** | Yours end to end: route, components, styling, tests. |
 | `docs/parser-design.md`, `test/corpus/**` | **Ritik** | See the corpus rule below. |
 
@@ -742,6 +743,28 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   reason in the message. A defect owned by someone absent is owned by nobody,
   and "reported, awaiting the owner" is indistinguishable from "ignored" once
   the owner is not coming back.
+
+- **THE BODY-SIMULATION SURFACE IS NOT OURS. REPORT AND STOP.**
+
+  `apps/web/components/MeasurementCanvas.tsx`,
+  `apps/web/tests/body-simulation.spec.ts`, and the mannequin /
+  measurement-point work belong to **techcodie**, who is **active there now**.
+
+  Do not fix it. Do not refactor it. **Do not re-run its tests as a
+  diagnostic** — that last one is the boundary people cross without noticing,
+  because running a test feels like looking rather than touching. It is not: it
+  is work in somebody else's active area, it produces findings that invite a
+  fix, and it competes with whatever he is midway through.
+
+  Anything found here is **reported and left**. That is the whole of the
+  obligation, and finishing at "reported" is finishing.
+
+  **THE ABSENT-OWNER TIEBREAK ABOVE DOES NOT APPLY.** It fires on an owner who
+  is unavailable. He is available. The tiebreak exists so a defect is not owned
+  by nobody; here it is owned by somebody, and taking it would be taking work
+  off an active contributor's desk rather than picking up what was dropped.
+  This is an **ownership boundary**, not the deference default — deference
+  yields when nobody else will act, and a boundary does not.
 
 - **A task is not complete until CI is green on the pushed commit.** Local green is not green. The remote pipeline differs from the local suite in exactly the ways that matter: absent services, absent optional dependencies, absent gitignored fixtures, a cold dependency install, and a slower machine.
 
