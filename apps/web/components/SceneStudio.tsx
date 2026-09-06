@@ -891,8 +891,13 @@ export function SceneStudio({
         {phase === 'uploading' || phase === 'parsing' ? (
           <div className="generator__progress" aria-hidden="true" />
         ) : null}
+        {/*
+          NO SPARKLE. The ✨ is the universal "a model did this" mark, and this
+          panel is where a deterministic parser reads a file. Removing it is
+          part of the same correction as the subtitle — an icon makes the claim
+          just as loudly as the sentence, and to the same reader.
+        */}
         <div className="generator__title">
-          <span aria-hidden="true">✨</span>
           <span>{COPY.generatorTitle}</span>
         </div>
         <p className="generator__subtitle">{COPY.generatorSubtitle}</p>
