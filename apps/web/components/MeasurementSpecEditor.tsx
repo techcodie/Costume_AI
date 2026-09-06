@@ -1761,6 +1761,21 @@ export function MeasurementSpecEditor({
             selectedPomId={selectedPomId}
             onSelectPom={setSelectedPomId}
             section={spec.section}
+            onCreateMeasurementFromBody={locked ? undefined : (
+              view: SketchView, startX: number, startY: number, endX: number, endY: number,
+            ) => createPom(view, startX, startY, endX, endY).then((created) => {
+              recordAction({ kind: 'create', view, startX, startY, endX, endY, pomId: created.id });
+              setSelectedPomId(created.id);
+              flashAdded();
+              return created;
+            })}
+            actorImageUrls={{
+              front: imageUrlForView(spec, 'front'),
+              side: imageUrlForView(spec, 'side'),
+            }}
+            onUploadActorPhoto={locked ? undefined : (view, file) => uploadSketchImage(view, file)}
+            actorPhotoBusy={uploadBusy === 'front' || uploadBusy === 'side' ? uploadBusy : null}
+            actorPhotoDisabled={locked || uploadBusy !== null}
           />
         </CollapsibleSection>
       </div>

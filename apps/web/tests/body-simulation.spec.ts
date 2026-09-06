@@ -42,6 +42,10 @@ async function seedCharacter(org: Seeded): Promise<string> {
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
 
 async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
   const canvas = page.getByTestId('measurement-canvas-front');
@@ -407,6 +411,37 @@ test.describe('body simulation — the selected region is drawn as its own measu
 });
 
 test.describe('body simulation — actor-model point selection', () => {
+  test('shows a default actor profile without embedding an unlicensed photo', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-default-actor');
+    await useSession(context, org);
+    await createSpecification(page, 'Actor Profile Demo');
+
+    await expect(page.getByTestId('bodysim-actor-name')).toContainText('Katrina Kaif');
+    await expect(page.getByTestId('bodysim-actor-profile-katrina-kaif')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('bodysim-photo-placeholder')).toContainText('Licensed actor photo not supplied yet');
+    await expect(page.getByTestId('bodysim-photo-image')).toHaveCount(0);
+    await expect(page.getByTestId('bodysim-measurement-details')).toContainText('Point-to-point marks');
+  });
+
+  test('uploading an actor photo uses the body workspace and enables uploaded profile selection', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-uploaded-actor');
+    await useSession(context, org);
+    await createSpecification(page, 'Uploaded Actor Demo');
+
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/uploads') && r.request().method() === 'POST'),
+      page.getByTestId('bodysim-actor-photo-input-front').setInputFiles({
+        name: 'actor-front.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG,
+      }),
+    ]);
+    await expect(page.getByTestId('bodysim-actor-name')).toContainText('Uploaded Actor Photo');
+    await expect(page.getByTestId('bodysim-actor-profile-uploaded')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('bodysim-photo-image')).toBeVisible();
+    await expect(page.getByTestId('bodysim-photo-workspace')).toBeVisible();
+  });
+
   test('Measure mode creates real Point A and Point B data with a visible line and distance', async ({
     page, context,
   }) => {
@@ -419,11 +454,19 @@ test.describe('body simulation — actor-model point selection', () => {
     await expect(page.getByTestId('bodysim-point-A')).toBeVisible();
     await expect(page.getByTestId('bodysim-point-readout')).toContainText('Point A placed');
 
-    await bodyClick(page, 126, 92);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
+      bodyClick(page, 126, 92),
+    ]);
     const measurement = page.locator('[data-testid^="bodysim-actor-measurement-"]');
     await expect(measurement).toHaveCount(1);
     await expect(measurement.locator('.bodysim__actor-line')).toHaveCount(1);
     await expect(measurement.locator('.bodysim__actor-value')).toContainText('cm · Linear');
+    await expect(measurement).not.toHaveAttribute('data-measurement-id', '');
+    await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
+    await expect(page.getByTestId('base-AB')).toHaveValue('103');
+    await expect(page.getByTestId('bodysim-point-readout')).toContainText('linked to selected POM');
+    await expect(page.getByTestId('bodysim-detail-point-to-point')).toContainText('Point-to-point');
 
     const pointA = page.getByTestId('bodysim-point-A');
     const pointB = page.getByTestId('bodysim-point-B');
@@ -431,6 +474,30 @@ test.describe('body simulation — actor-model point selection', () => {
     expect(Number(await pointB.getAttribute('data-model-x'))).toBeCloseTo(0.63, 2);
     await expect(pointA).toHaveAttribute('data-region');
     await expect(pointB).toHaveAttribute('data-region');
+  });
+
+  test('a body-created measurement can be relabelled for the overlay without deleting the real POM row', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-actor-overlay-tools');
+    await useSession(context, org);
+    await createSpecification(page, 'Actor Fitting');
+
+    await page.getByTestId('bodysim-tool-measure').click();
+    await bodyClick(page, 74, 92);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
+      bodyClick(page, 126, 92),
+    ]);
+
+    await expect(page.getByTestId('bodysim-point-tools')).toBeVisible();
+    await page.getByTestId('bodysim-point-name-input').fill('Chest actor span');
+    await expect(page.locator('.bodysim__actor-label')).toContainText('Chest actor span');
+
+    await page.getByTestId('bodysim-delete-actor-measurement').click();
+    await expect(page.locator('[data-testid^="bodysim-actor-measurement-"]')).toHaveCount(0);
+    await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
+    await expect(page.getByTestId('base-AB')).toHaveValue('103');
   });
 
   test('actor points stay anchored to the chest when the chest deforms live', async ({
@@ -457,6 +524,72 @@ test.describe('body simulation — actor-model point selection', () => {
       timeout: 2_000,
       message: 'the actor point did not move with the live chest deformation',
     }).toBeGreaterThan(beforeX);
+  });
+
+  test('actor points keep normalized coordinates through viewport resize and page zoom', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-actor-point-resize-zoom');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await createSpecification(page, 'Actor point viewport rig');
+    await measureSegment(page, 5, 10);
+    await nameMeasurement(page, 'AB', 'Waist Width');
+
+    await page.getByTestId('bodysim-tool-measure').click();
+    await bodyClick(page, 76, 110);
+    await Promise.all([
+      page.waitForResponse((response) => response.request().method() === 'POST'
+        && response.url().includes('/poms')),
+      bodyClick(page, 124, 110),
+    ]);
+
+    const pointA = page.getByTestId('bodysim-point-A');
+    const before = {
+      x: await pointA.getAttribute('data-model-x'),
+      y: await pointA.getAttribute('data-model-y'),
+      region: await pointA.getAttribute('data-region'),
+    };
+
+    await page.setViewportSize({ width: 1080, height: 760 });
+    await expect(pointA).toHaveAttribute('data-model-x', before.x ?? '');
+    await expect(pointA).toHaveAttribute('data-model-y', before.y ?? '');
+    await expect(pointA).toHaveAttribute('data-region', before.region ?? '');
+
+    await page.evaluate(() => { document.documentElement.style.zoom = '125%'; });
+    await expect(pointA).toHaveAttribute('data-model-x', before.x ?? '');
+    await expect(pointA).toHaveAttribute('data-model-y', before.y ?? '');
+    await expect(pointA).toHaveAttribute('data-region', before.region ?? '');
+    await expect(pointA).toHaveAttribute('data-screen-x');
+    await expect(pointA).toHaveAttribute('data-screen-y');
+  });
+
+  test('measured circumference guides share the body geometry and resize by region', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-circumference-guides');
+    await useSession(context, org);
+    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await createSpecification(page, 'Circumference guide rig');
+    await measureSegment(page, 3, 10);
+    await nameMeasurement(page, 'AB', 'Chest Width');
+    await measureSegment(page, 6, 9);
+    await nameMeasurement(page, 'CD', 'Waist Width');
+
+    const chest = page.getByTestId('bodysim-guide-chest');
+    const waist = page.getByTestId('bodysim-guide-waist');
+    const chestBefore = Number(await chest.getAttribute('rx'));
+    const waistBefore = Number(await waist.getAttribute('rx'));
+
+    await page.getByTestId('base-AB').fill('130');
+    await expect.poll(async () => Number(await chest.getAttribute('rx'))).toBeGreaterThan(chestBefore);
+    expect(Number(await waist.getAttribute('rx'))).toBe(waistBefore);
+
+    const chestAfter = Number(await chest.getAttribute('rx'));
+    await page.getByTestId('base-CD').fill('60');
+    await expect.poll(async () => Number(await waist.getAttribute('rx'))).toBeLessThan(waistBefore);
+    expect(Number(await chest.getAttribute('rx'))).toBe(chestAfter);
   });
 });
 
