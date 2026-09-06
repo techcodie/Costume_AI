@@ -530,6 +530,43 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   rather than reporting the check as verified — "passes here" is a smaller
   claim than "passes", and only one of them is what a guard is for.
 
+- **A FIX THAT REMOVES A RACE IS VERIFIED BY WHAT BECAME IMPOSSIBLE, NOT BY WHAT
+  BECAME FAST.**
+
+  A timing assertion cannot distinguish a fixed race from a fast machine. Both
+  produce the same green, and the difference only shows up later, on a loaded
+  runner, as a failure nobody can attribute.
+
+  The debounce fix took four tries and the first three all measured speed:
+
+  | attempt | what it asserted | why it was not a test |
+  |---|---|---|
+  | 1 | the new value is on the printed sheet, opened straight after the click | `triggerNow` guarantees the request is ISSUED at once, never COMPLETED before an unrelated navigation. Green alone, red in a loaded shard |
+  | 2 | click-to-request under 500ms | the debounced arm measured 796ms, so the margin looked ample — until a loaded main thread ate half a second before the fetch |
+  | 3 | freeze `page.clock` so the debounce timer can never fire | the request went out anyway; see the corollary |
+
+  The fourth measured STRUCTURE. On the shared autosave instance, `trigger`
+  clears the pending timer and installs the new task, so a second edit
+  **REPLACES** the first outright — the first save is not delayed, it is
+  cancelled, and **no amount of waiting recovers it**. So: click the discrete
+  control, type into a text field, wait for everything to settle, and ask the
+  server. Before the fix the first change is simply absent. There is no
+  threshold in it and nothing to race.
+
+  **The question to ask of any race fix: what is now IMPOSSIBLE that was
+  possible before?** Assert that. "It arrives sooner" is a benchmark, not a
+  test.
+
+  **COROLLARY: A TECHNIQUE THAT IS SUPPOSED TO REMOVE TIMING IS ITSELF A PROXY
+  UNTIL YOU PROVE IT GATES WHAT YOU THINK IT GATES.** `page.clock.install()`
+  froze the clock and the application's `setTimeout` fired regardless — so the
+  test discriminated only through a reload race, which is timing wearing a
+  disguise, and it would have been believed precisely because a frozen clock
+  *sounds* deterministic. A mocked scheduler, a fake timer, an injected clock:
+  each is a claim about control that has to be demonstrated, by showing the
+  thing does NOT happen while the mock holds. This is the proxy rule above,
+  applied to the tools rather than to the code under test.
+
 - **A MEASUREMENT OF A RULE'S OUTPUT MUST ASSERT THE RULE'S OWN IMPOSSIBILITIES.**
 
   Twice now a measurement has compared the wrong pair of scenes, and both times
