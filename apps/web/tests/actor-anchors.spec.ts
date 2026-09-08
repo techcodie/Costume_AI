@@ -803,12 +803,18 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
   /**
    * M · The Phase 1 mapping still holds through the consolidated surface.
    *
-   * `knee` is the interesting half: 0060 added it as a place a tape goes, and
-   * the croquis has no knee geometry. It must be storable, tagged, drawn and
-   * reported — and must move nothing on the figure, rather than quietly
-   * driving a neighbouring region.
+   * `knee` is the interesting half, and what it proves has CHANGED — which is
+   * the point of keeping the test rather than replacing it.
+   *
+   * 0060 added `knee` as a place a tape goes while the croquis had no knee
+   * geometry, so this used to assert that a knee measurement moved NOTHING on
+   * the figure: honest, and the right answer while the shape did not exist.
+   * The knee is drawn now, so the assertion that matters is the stronger one
+   * it was always standing in for — a knee drives the KNEE, and still does not
+   * quietly drive the thigh beside it. A region that drove its neighbour would
+   * have passed the old test and fails this one.
    */
-  test('an explicit region drives the croquis, and a landmark it cannot draw drives nothing', async ({ page }) => {
+  test('an explicit region drives its own region on the croquis, and not its neighbour', async ({ page }) => {
     await newSpec(page, 'Region drives figure');
     await uploadReference(page, 'front');
     await calibrate(page, '120');
@@ -818,12 +824,18 @@ test.describe('one actor workspace — Photo and Simulation are two views of one
     await page.getByTestId('actor-mode-simulation').click();
     // The chest measurement drives the chest.
     await expect(page.locator('.bodysim__legend li[data-region="chest"]')).toHaveClass(/is-driven/);
-    // The knee is measured and reported, and the figure does not pretend.
+    // The knee measurement is stored, tagged and reported as a knee.
     await page.getByTestId('actor-mode-photo').click();
     await expect(page.getByTestId('region-CD')).toHaveValue('knee');
     await expect.poll(() => labelCm(page, 'CD')).toBeCloseTo(60, 0);
     await page.getByTestId('actor-mode-simulation').click();
+    // ... and it drives the knee, which is now a shape the figure has.
+    await expect(page.locator('.bodysim__legend li[data-region="knee"]')).toHaveClass(/is-driven/);
+    // The thigh was never measured, so it is still a default — an inherited
+    // DRAWING width is not a measurement, and the legend must not claim it is.
     await expect(page.locator('.bodysim__legend li[data-region="thigh"]')).not.toHaveClass(/is-driven/);
+    await expect(page.locator('.bodysim__legend li[data-region="thigh"] .bodysim__legend-value'))
+      .toHaveText('Default');
   });
 
   /**

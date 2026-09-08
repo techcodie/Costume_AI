@@ -1791,18 +1791,21 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await createSpecification(page, 'Bomber Jacket');
     await showSimulation(page);
 
+    // Eleven, not nine: `knee` and `ankle` were places a tape goes with no
+    // geometry to drive, and the croquis draws both now. The pair of counts
+    // still has to SUM to the vocabulary, which is what this test is for.
     await expect(page.getByTestId('bodysim-measured-count')).toHaveText('0');
-    await expect(page.getByTestId('bodysim-default-count')).toHaveText('9');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('11');
 
     await measureSegment(page, 'front', 2, 12); // A-B, chest
     await nameMeasurement(page, 'AB', 'Chest Width');
     await expect(page.getByTestId('bodysim-measured-count')).toHaveText('1');
-    await expect(page.getByTestId('bodysim-default-count')).toHaveText('8');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('10');
 
     await measureSegment(page, 'front', 6, 11); // C-D, waist
     await nameMeasurement(page, 'CD', 'Waist Width');
     await expect(page.getByTestId('bodysim-measured-count')).toHaveText('2');
-    await expect(page.getByTestId('bodysim-default-count')).toHaveText('7');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('9');
   });
 
   test('selecting a region that shares the torso path (shoulder) marks ONLY shoulder as selected — chest and neck stay unselected', async ({

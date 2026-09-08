@@ -114,6 +114,18 @@ interface Metrics {
   calfW: number; footLen: number; footW: number;
   shoulderY: number; elbowY: number; wristY: number;
   legTopY: number; kneeY: number; ankleY: number;
+  /** The joints §39's continuity checks read. Every one is a real computed
+   * coordinate, so an assertion about two of them is an assertion about the
+   * geometry rather than about how a path happened to be spelled. */
+  kneeW: number; ankleW: number; midThighW: number;
+  neckTopW: number; neckMidW: number; bicepsW: number; forearmW: number;
+  neckTop: number; neckH: number; headRY: number;
+  midThighY: number; calfY: number; footY: number;
+  bicepsY: number; forearmY: number; handTipY: number;
+  legCx: number; cx: number;
+  yokeBandHalf: number; torsoHalfAtBand: number;
+  armShoulderX: number; armElbowX: number; armWristX: number;
+  upperArmW: number; elbowW: number; wristW: number;
   /** The axis the rendered view does NOT show — depths in front view,
    * breadths in profile. Lets one render prove that a girth moves the two
    * axes by different amounts. */
@@ -552,7 +564,7 @@ test.describe('body simulation — callouts stay beside what they point at', () 
    * that matters and survives a redraw: labels are in the same vertical
    * ORDER as the body parts they name, and none is far from its own anchor.
    */
-  test('nine callouts run top to bottom in the same order as the body, each near its own anchor', async ({
+  test('every callout runs top to bottom in the same order as the body, each near its own anchor', async ({
     page, context,
   }) => {
     const org = await seedOrg('bodysim-callout-order');
@@ -561,17 +573,18 @@ test.describe('body simulation — callouts stay beside what they point at', () 
       ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
       ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
       ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+      ['Knee Width', 'knee'], ['Ankle Width', 'ankle'],
     ] as const;
     for (const [name, bodyRegion] of regions) {
       await page.request.post('/api/pom-definitions', { data: { name, bodyRegion } });
     }
     await createSpecification(page, 'Full Rig');
-    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR', 'ST', 'UV'];
     for (const [i, [name]] of regions.entries()) {
       await measureSegment(page, 2 + i * 2, 12);
       await nameMeasurement(page, keys[i] ?? '', name);
     }
-    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+    await expect(page.getByTestId('bodysim-status')).toContainText('11 of 11');
 
     // Every label's own row, against the anchor its leader ends at.
     const placed = await page.locator('[data-testid^="bodysim-callout-"]').evaluateAll((nodes) => nodes.map((node) => {
@@ -584,7 +597,7 @@ test.describe('body simulation — callouts stay beside what they point at', () 
         anchorY: Number(dot?.getAttribute('cy') ?? 0),
       };
     }));
-    expect(placed).toHaveLength(9);
+    expect(placed).toHaveLength(11);
 
     for (const c of placed) {
       // A leader that has to travel a third of the figure to reach its own
@@ -856,16 +869,36 @@ test.describe('body simulation — every region is real-time, not just chest', (
     {
       region: 'inseam', label: 'Inseam Length', beforeGx: 10, afterCm: '120',
       changedKeys: ['kneeY', 'ankleY'],
-      unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'elbowY', 'wristY'],
+      // §4: an ankle holds still through an inseam change. An inseam says how
+      // LONG a leg is; it has never said anything about how thick it is.
+      unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'legTopY', 'elbowY', 'wristY',
+        'kneeW', 'ankleW', 'thighW', 'calfW'],
     },
     {
       region: 'thigh', label: 'Thigh Width', beforeGx: 8, afterCm: '80',
       changedKeys: ['thighW'], unchangedKeys: ['chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'footLen', 'footW'],
     },
     {
+      // A measured knee moves the knee. It must not move the thigh above it:
+      // `LEG_FALLOFF` runs downward only, and only into landmarks nobody
+      // measured. `calfW` is deliberately absent from both lists — it is a
+      // blend of knee and ankle and is SUPPOSED to follow either.
+      region: 'knee', label: 'Knee Width', beforeGx: 6, afterCm: '55',
+      changedKeys: ['kneeW'],
+      unchangedKeys: ['thighW', 'ankleW', 'chestW', 'waistW', 'hipW', 'shoulderW',
+        'footLen', 'footW', 'kneeY', 'ankleY'],
+    },
+    {
+      region: 'ankle', label: 'Ankle Width', beforeGx: 4, afterCm: '32',
+      changedKeys: ['ankleW'],
+      unchangedKeys: ['thighW', 'kneeW', 'chestW', 'waistW', 'hipW', 'shoulderW',
+        'footLen', 'footW', 'ankleY'],
+    },
+    {
       region: 'length', label: 'Body Length', beforeGx: 9, afterCm: '100',
       changedKeys: ['legTopY'],
-      unchangedKeys: ['shoulderY', 'chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW'],
+      unchangedKeys: ['shoulderY', 'chestW', 'waistW', 'hipW', 'shoulderW', 'neckBaseW', 'thighW',
+        'kneeW', 'ankleW', 'calfW'],
     },
   ];
 
@@ -1001,7 +1034,7 @@ test.describe('body simulation — callout anchors never collapse onto each othe
    * adjacent regions (e.g. waist and hip, which sit ~20+ units apart and
    * must remain allowed to be that close).
    */
-  test('all nine anchors stay visually distinguishable at ordinary proportions', async ({
+  test('all eleven anchors stay visually distinguishable at ordinary proportions', async ({
     page, context,
   }) => {
     const org = await seedOrg('bodysim-anchor-separation');
@@ -1010,21 +1043,25 @@ test.describe('body simulation — callout anchors never collapse onto each othe
       ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
       ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
       ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+      ['Knee Width', 'knee'], ['Ankle Width', 'ankle'],
     ] as const) {
       await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
     }
     await createSpecification(page, 'Anchor Rig');
-    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR', 'ST', 'UV'];
     const plan: [number, number, string][] = [
       [2, 12, 'Chest Width'], [4, 11, 'Waist Width'], [6, 12, 'Hip Width'],
       [8, 7, 'Shoulder Width'], [10, 6, 'Neck Width'], [12, 8, 'Sleeve Length'],
       [14, 8, 'Thigh Width'], [16, 10, 'Inseam Length'], [18, 9, 'Body Length'],
+      // Near their own baselines (38cm and 24cm), so the leg this measures
+      // anchors on is an ordinary leg rather than a clamped one.
+      [20, 6, 'Knee Width'], [22, 4, 'Ankle Width'],
     ];
     for (const [i, [gy, endGx, name]] of plan.entries()) {
       await measureSegment(page, gy, endGx);
       await nameMeasurement(page, keys[i] ?? '', name);
     }
-    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+    await expect(page.getByTestId('bodysim-status')).toContainText('11 of 11');
 
     const dots = await page.locator('[data-testid^="bodysim-callout-"] .bodysim__leader-dot').evaluateAll(
       (nodes) => nodes.map((n) => ({
@@ -1032,7 +1069,7 @@ test.describe('body simulation — callout anchors never collapse onto each othe
         cx: Number(n.getAttribute('cx')), cy: Number(n.getAttribute('cy')),
       })),
     );
-    expect(dots).toHaveLength(9);
+    expect(dots).toHaveLength(11);
 
     for (let i = 0; i < dots.length; i += 1) {
       for (let j = i + 1; j < dots.length; j += 1) {
@@ -1154,6 +1191,7 @@ test.describe('body simulation — visual regression smoke checks', () => {
       ['Neck Width', 'neck'], ['Shoulder Width', 'shoulder'], ['Chest Width', 'chest'],
       ['Waist Width', 'waist'], ['Hip Width', 'hip'], ['Sleeve Length', 'sleeve'],
       ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
+      ['Knee Width', 'knee'], ['Ankle Width', 'ankle'],
     ] as const) {
       await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
     }
@@ -1162,8 +1200,9 @@ test.describe('body simulation — visual regression smoke checks', () => {
       [2, 6, 'Neck Width'], [4, 7, 'Shoulder Width'], [6, 12, 'Chest Width'],
       [8, 10, 'Waist Width'], [10, 12, 'Hip Width'], [12, 8, 'Sleeve Length'],
       [14, 8, 'Thigh Width'], [16, 10, 'Inseam Length'], [18, 9, 'Body Length'],
+      [20, 6, 'Knee Width'], [22, 4, 'Ankle Width'],
     ];
-    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR'];
+    const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR', 'ST', 'UV'];
     for (const [index, [gy, endGx, name]] of rows.entries()) {
       await measureSegment(page, gy, endGx);
       await nameMeasurement(page, keys[index] ?? '', name);
@@ -1196,7 +1235,7 @@ test.describe('body simulation — visual regression smoke checks', () => {
     const org = await seedOrg('bodysim-visual-regression');
     await useSession(context, org);
     await seedFullRig(page);
-    await expect(page.getByTestId('bodysim-status')).toContainText('9 of 9');
+    await expect(page.getByTestId('bodysim-status')).toContainText('11 of 11');
 
     const defaultBody = await shot(page, '01-default');
     const defaultMetrics = await metrics(page);
@@ -1336,7 +1375,8 @@ function raise(baseCm: number, factor: number): { value: string; ratio: number }
 
 /** Man's baselines, which is what a ratio here is measured against. */
 const MAN_BASELINE = {
-  neck: 39, shoulder: 46, chest: 100, waist: 86, hip: 100, sleeve: 63, inseam: 82, thigh: 58, length: 72,
+  neck: 39, shoulder: 46, chest: 100, waist: 86, hip: 100, sleeve: 63, inseam: 82,
+  thigh: 58, knee: 38, ankle: 24, length: 72,
 } as const;
 
 test.describe('body simulation — one measurement moves one region', () => {
@@ -1510,8 +1550,24 @@ test.describe('body simulation — one measurement moves one region', () => {
     after = await metrics(page);
     expect(after.thighW, 'thigh did not move').toBeGreaterThan(before.thighW * 1.02);
     expect(after.hipW, 'thigh moved the hip').toBeCloseTo(before.hipW, 5);
-    expect(after.calfW / before.calfW, 'a calf follows its own thigh')
-      .toBeCloseTo(after.thighW / before.thighW, 4);
+    /**
+     * THIS ASSERTION USED TO SAY THE OPPOSITE, AND IT WAS RIGHT AT THE TIME.
+     *
+     * `calfW` was `thighW * 0.62`, so a calf followed its thigh EXACTLY and
+     * this pinned that — correct as a description of the code, and it is also
+     * the whole-leg scaling Phase 5 removed. The calf is a blend of a real
+     * knee and a real ankle now, and both of those follow a thigh only part of
+     * the way down (`LEG_FALLOFF`).
+     *
+     * So the claim inverts, and the ordered form is the stronger one: a calf
+     * still MOVES with its thigh — it is attached to it — but by less. An
+     * equality here would mean the falloff had been reverted.
+     */
+    const calfGrew = after.calfW / before.calfW;
+    const thighGrew = after.thighW / before.thighW;
+    expect(calfGrew, 'a calf ignored its own thigh entirely').toBeGreaterThan(1.02);
+    expect(calfGrew, 'a calf followed its thigh exactly — the leg is one scale again')
+      .toBeLessThan(thighGrew - 0.02);
     await setBase(page, 'EF', String(MAN_BASELINE.thigh));
 
     const longerBody = raise(MAN_BASELINE.length, 1.2);
@@ -1596,5 +1652,286 @@ test.describe('body simulation — one measurement moves one region', () => {
       expect(m.legTopY).toBeLessThan(m.kneeY);
       expect(m.kneeY).toBeLessThan(m.ankleY);
     }
+  });
+});
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * PHASE 5 · A BODY IS CONNECTED, AND A LIMB IS NOT A CONE
+ *
+ * The tests above ask whether the right region MOVED. These ask whether what
+ * moved is still a body — which is a different question and, until now, an
+ * untested one. A figure can pass every independence assertion in this file
+ * while rendering a leg detached from its foot, because nothing here has ever
+ * compared two adjacent parts to each other.
+ *
+ * Every assertion below reads the figure's own `data-metrics`: real computed
+ * coordinates, so "the ankle is inside the calf above it" is a statement about
+ * the geometry and not about how a path happened to be spelled. A test that
+ * asserted the SVG rendered would pass against every defect these catch.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+test.describe('body simulation — the figure is one connected body', () => {
+  /**
+   * §39 · EVERY JUNCTION, ON EVERY BUILD, IN BOTH VIEWS.
+   *
+   * A junction is broken in one of two ways and they need different
+   * assertions: the parts can be at the wrong PLACE (a gap down the body's
+   * length) or the wrong SIZE (a step in the outline where a narrow thing
+   * meets a wide one). Both are pairs of numbers, so both are checkable
+   * without a screenshot — which matters, because a screenshot proves a
+   * difference and never proves a connection.
+   *
+   * The default figure is the one that has to be right: it is what every user
+   * sees before they have measured anything.
+   */
+  for (const kind of ['man', 'woman', 'kid'] as const) {
+    for (const view of ['front', 'side'] as const) {
+      test(`${kind} · ${view} · every junction from head to foot is closed`, async ({ page, context }) => {
+        const org = await seedOrg(`bodysim-continuity-${kind}-${view}`);
+        await useSession(context, org);
+        await createSpecification(page, 'Continuity rig');
+        await page.getByTestId(`bodysim-kind-${kind}`).click();
+        await expect(page.getByTestId(`bodysim-kind-${kind}`)).toHaveAttribute('aria-pressed', 'true');
+        if (view === 'side') {
+          await page.getByTestId('actor-view-side').click();
+          await expect(page.getByTestId('actor-view-side')).toHaveAttribute('aria-pressed', 'true');
+        }
+        const m = await metrics(page);
+
+        // ── DOWN THE BODY: every landmark strictly below the one above it.
+        //    An equality here is two parts occupying one line, which is the
+        //    degenerate case a `<` catches and a `<=` would not.
+        const order: [string, number][] = [
+          ['head top', m.headCy - m.headRY], ['neck top', m.neckTop],
+          ['head bottom', m.headCy + m.headRY], ['shoulder', m.shoulderY],
+          ['chest', m.chestY], ['waist', m.waistY], ['hip', m.hipY],
+          ['leg top', m.legTopY], ['mid thigh', m.midThighY], ['knee', m.kneeY],
+          ['calf', m.calfY], ['ankle', m.ankleY], ['foot', m.footY],
+        ];
+        for (let i = 1; i < order.length; i += 1) {
+          const [prevName, prev] = order[i - 1]!;
+          const [name, here] = order[i]!;
+          expect(here, `${name} is not below ${prevName}`).toBeGreaterThan(prev);
+        }
+        // The neck must START above the jaw, or it is hidden behind the head
+        // and there is a visible gap between chin and shoulders.
+        expect(m.neckTop, 'the neck starts below the chin').toBeLessThan(m.headCy + m.headRY);
+        // ...and reach the shoulder line, or the two do not touch.
+        expect(m.neckTop + m.neckH, 'the neck stops short of the shoulders')
+          .toBeGreaterThanOrEqual(m.shoulderY - 0.01);
+        // The hand hangs off the wrist rather than floating below it.
+        expect(m.handTipY, 'the hand does not start at the wrist').toBeGreaterThan(m.wristY);
+        expect(m.wristY, 'the wrist is above the elbow').toBeGreaterThan(m.elbowY);
+        expect(m.bicepsY, 'the biceps is not between shoulder and elbow')
+          .toBeGreaterThan(m.shoulderY);
+        expect(m.bicepsY).toBeLessThan(m.elbowY);
+        expect(m.forearmY, 'the forearm is not between elbow and wrist').toBeGreaterThan(m.elbowY);
+        expect(m.forearmY).toBeLessThan(m.wristY);
+
+        // ── ACROSS THE BODY: no step wider than the part it meets.
+        //    The neck's base cannot be wider than the shoulders it enters, and
+        //    the foot must be at least as wide as the ankle standing on it —
+        //    that second one is the guarantee `Math.max(footW/2, ankleW/2)` in
+        //    the foot path exists to make, and the only assertion that would
+        //    catch a measured ankle growing out from under its own foot.
+        expect(m.neckBaseW, 'the neck is wider than the shoulders').toBeLessThan(m.shoulderW);
+        expect(m.neckBaseW, 'the neck does not widen towards the shoulders')
+          .toBeGreaterThan(m.neckTopW);
+        expect(m.neckMidW, 'the neck flares before it reaches the trapezius')
+          .toBeLessThan((m.neckTopW + m.neckBaseW) / 2);
+        expect(m.thighW, 'the thigh is wider than the hip it hangs from').toBeLessThan(m.hipW);
+        expect(m.ankleW, 'the ankle is wider than the calf above it').toBeLessThan(m.calfW);
+        expect(m.kneeW, 'the knee is wider than the thigh above it').toBeLessThan(m.thighW);
+        expect(m.wristW, 'the wrist is wider than the elbow above it').toBeLessThan(m.elbowW);
+        expect(Math.max(m.footW, m.ankleW), 'the foot is narrower than the ankle on it')
+          .toBeGreaterThanOrEqual(m.ankleW);
+
+        // ── THE LEG COLUMN IS WHERE THE PELVIS IS. In profile there is one
+        //    leg near the centre line; in front there are two under the hips.
+        //    Either way the thigh must sit under the pelvis rather than beside
+        //    it, or the torso and the leg are two shapes that miss each other.
+        expect(m.legCx - m.thighW / 2, 'the leg hangs outside the pelvis')
+          .toBeLessThan(m.cx + m.hipW / 2);
+
+        if (view === 'front') {
+          /**
+           * §27 · THE WAISTBAND IS INSIDE THE BODY AT ITS OWN HEIGHT.
+           *
+           * It was cut to the body's width at one height and drawn at another,
+           * so both of its top corners stood proud of the silhouette and the
+           * straight line between them read as shorts pulled on over the
+           * figure. Neither number looks wrong alone — the defect only exists
+           * in the relationship, which is why it survived until somebody
+           * looked at the render.
+           *
+           * Front view only: the profile yoke is asymmetric and is inset from
+           * the profile's own back/front points, so this pair does not
+           * describe it. See the metrics blob's own note.
+           */
+          expect(m.yokeBandHalf, 'the waistband is wider than the body it is on')
+            .toBeLessThan(m.torsoHalfAtBand);
+        } else {
+          /**
+           * §6 · IN PROFILE AN ARM HANGS *OVER* THE BODY, NOT IN FRONT OF IT.
+           *
+           * The front view's "clear the widest part of the torso" rule was
+           * applied in both views, and in profile the widest part is the
+           * chest's DEPTH — so the rule that exists to stop an arm cutting
+           * through the ribcage was itself pushing the arm clear of the
+           * sternum, hanging in mid-air. From the side an arm is beside the
+           * body, and beside means ON.
+           */
+          expect(m.armElbowX, 'in profile the arm hangs clear of the torso')
+            .toBeLessThan(m.cx + m.waistW * 0.66);
+          expect(m.armElbowX, 'in profile the arm has fallen behind the spine')
+            .toBeGreaterThan(m.cx);
+        }
+      });
+    }
+  }
+
+  /**
+   * §6, §26 · THE BELLIES ARE WIDER THAN THE JOINTS.
+   *
+   * This is the whole difference between a limb and a cone, and it is the one
+   * property a "does the SVG render" test cannot see. Before this pass every
+   * limb narrowed monotonically from its root to its tip — `calfW` was
+   * `thighW * 0.62`, below the knee's `0.72` — so an arm and a leg were two
+   * straight tapers meeting at a joint.
+   *
+   * Asserted on the DEFAULT figure of each build, because a cone is what the
+   * unmeasured body was.
+   */
+  for (const kind of ['man', 'woman', 'kid'] as const) {
+    test(`${kind} · a limb bulges between its joints instead of tapering straight through`, async ({
+      page, context,
+    }) => {
+      const org = await seedOrg(`bodysim-bellies-${kind}`);
+      await useSession(context, org);
+      await createSpecification(page, 'Belly rig');
+      await page.getByTestId(`bodysim-kind-${kind}`).click();
+      await expect(page.getByTestId(`bodysim-kind-${kind}`)).toHaveAttribute('aria-pressed', 'true');
+      const m = await metrics(page);
+
+      // The calf is the widest thing on the lower leg — wider than the knee
+      // ABOVE it, which is what makes the knee read as a joint.
+      expect(m.calfW, `${kind}: the calf is no wider than the knee, so the lower leg is a cone`)
+        .toBeGreaterThan(m.kneeW);
+      // The forearm belly is wider than the elbow above it, for the same reason.
+      expect(m.forearmW, `${kind}: the forearm is no wider than the elbow`)
+        .toBeGreaterThan(m.elbowW);
+      // The biceps is wider than the deltoid attachment.
+      expect(m.bicepsW, `${kind}: the upper arm does not bulge`).toBeGreaterThan(m.upperArmW);
+      // Mid-thigh sits between hip and knee in width — a belly, not a step.
+      expect(m.midThighW).toBeLessThan(m.thighW);
+      expect(m.midThighW).toBeGreaterThan(m.kneeW);
+    });
+  }
+
+  /**
+   * §5 · THE PROFILE FOOT IS NOT THE FRONT FOOT TURNED SIDEWAYS.
+   *
+   * They used to be one path with the toe direction flipped, so the front view
+   * grew a 14-unit spur out of the side of each ankle. A foot is by far the
+   * most foreshortened thing in a front view and by far the longest thing in a
+   * profile, so the two lengths must differ by a large factor — not merely
+   * differ, which a one-unit tweak would satisfy.
+   */
+  test('a foot is a different shape from the front than it is in profile', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-foot-shape');
+    await useSession(context, org);
+    await createSpecification(page, 'Foot rig');
+    const front = await metrics(page);
+    await page.getByTestId('actor-view-side').click();
+    await expect(page.getByTestId('actor-view-side')).toHaveAttribute('aria-pressed', 'true');
+    const side = await metrics(page);
+
+    expect(side.footLen / front.footLen, 'the profile foot is not markedly longer')
+      .toBeGreaterThan(2);
+    expect(side.footW, 'the profile foot is not markedly narrower').toBeLessThan(front.footW);
+    // And neither is driven by anything a garment spec measures — see the
+    // comment on `footLen` in buildFigure.
+    expect(front.footLen).toBeGreaterThan(0);
+  });
+});
+
+test.describe('body simulation — a thigh does not carry the whole leg with it', () => {
+  /**
+   * §4, §22, §25 · THE FALLOFF DOWN THE LEG, MEASURED.
+   *
+   * `kneeW = thighW * 0.72` and `ankleW = thighW * 0.42` meant a thigh gaining
+   * 20% took the knee and the ANKLE up 20% with it — the global scaling this
+   * whole phase exists to remove, hiding in the one part of the body nothing
+   * had ever measured. §4 asks specifically for an ankle that holds still
+   * through a thigh change.
+   *
+   * The claim is ordered, not merely "different": thigh moves most, knee some,
+   * ankle barely. An ordering cannot be satisfied by a body that scales, and
+   * it does not depend on the exact shares in `LEG_FALLOFF` — so tuning them
+   * later does not silently turn this green against a defect.
+   */
+  test('a thigh change reaches the knee and barely reaches the ankle', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-leg-falloff');
+    await useSession(context, org);
+    await regionSpec(page, [
+      { key: 'AB', name: 'Thigh Girth', region: 'thigh', gy: 2, endGx: 8 },
+    ]);
+    await setBase(page, 'AB', String(MAN_BASELINE.thigh));
+    const before = await metrics(page);
+
+    const raised = raise(MAN_BASELINE.thigh, 1.2);
+    await setBase(page, 'AB', raised.value);
+    const after = await metrics(page);
+
+    const grew = (key: 'thighW' | 'kneeW' | 'ankleW'): number => after[key] / before[key] - 1;
+    const thigh = grew('thighW');
+    const knee = grew('kneeW');
+    const ankle = grew('ankleW');
+
+    // The subject actually moved, or everything below is vacuous.
+    expect(thigh, 'the thigh did not grow at all').toBeGreaterThan(0.05);
+    // Ordered falloff. `knee < thigh` is the assertion that fails against the
+    // old `thighW * 0.72`, where the two ratios were identical by construction.
+    expect(knee, 'the knee did not follow the thigh at all').toBeGreaterThan(0);
+    expect(knee, 'the knee moved as much as the thigh — the leg is still one scale')
+      .toBeLessThan(thigh);
+    expect(ankle, 'the ankle moved as much as the knee').toBeLessThan(knee);
+    // "Comparatively stable" (§4), stated as a number: an ankle takes under a
+    // quarter of what its thigh took.
+    expect(ankle, 'the ankle is not comparatively stable through a thigh change')
+      .toBeLessThan(thigh * 0.25);
+    // And nothing above the pelvis noticed.
+    expect(after.chestW, 'a thigh moved the chest').toBeCloseTo(before.chestW, 5);
+    expect(after.hipW, 'a thigh moved the hip').toBeCloseTo(before.hipW, 5);
+    expect(after.footLen, 'a thigh resized a foot').toBeCloseTo(before.footLen, 5);
+    expect(after.headRX, 'a thigh resized the head').toBeCloseTo(before.headRX, 5);
+  });
+
+  /**
+   * A MEASURED KNEE OVERRIDES THE INHERITANCE RATHER THAN ADDING TO IT.
+   *
+   * The falloff is a DEFAULT: it fills in a landmark nobody measured. If it
+   * also applied on top of a measured value, a knee's drawn width would depend
+   * on the thigh beside it and the number on the callout would stop describing
+   * the shape under it. This is the assertion that separates the two.
+   */
+  test('a measured knee is drawn from its own number, not from the thigh', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-knee-overrides');
+    await useSession(context, org);
+    await regionSpec(page, [
+      { key: 'AB', name: 'Thigh Girth', region: 'thigh', gy: 2, endGx: 8 },
+      { key: 'CD', name: 'Knee Girth', region: 'knee', gy: 4, endGx: 6 },
+    ]);
+    await setBase(page, 'AB', String(MAN_BASELINE.thigh));
+    await setBase(page, 'CD', String(MAN_BASELINE.knee));
+    const before = await metrics(page);
+
+    // Move the thigh a long way. The knee is measured, so it must not budge.
+    await setBase(page, 'AB', raise(MAN_BASELINE.thigh, 1.35).value);
+    const after = await metrics(page);
+
+    expect(after.thighW, 'the thigh did not move').toBeGreaterThan(before.thighW * 1.05);
+    expect(after.kneeW, 'a measured knee followed the thigh anyway')
+      .toBeCloseTo(before.kneeW, 5);
   });
 });

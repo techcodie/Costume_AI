@@ -27,18 +27,21 @@
  * ── HOW A MEASUREMENT BECOMES A VISIBLE CHANGE (UNCHANGED FROM BEFORE) ──
  *
  * Each body region (chest, waist, hip, shoulder, sleeve, inseam, neck,
- * thigh, garment length) has a BASELINE centimetre value per body kind
- * (`BASELINES` below — ordinary sizing-chart figures, not measured from
+ * thigh, knee, ankle, garment length) has a BASELINE centimetre value per body
+ * kind (`BASELINES` below — ordinary sizing-chart figures, not measured from
  * anyone real). Which region a POM drives is decided by `regionFor` in strict
- * order of authority — see its own comment — and then NARROWED by
- * `simulationRegionFor` to the nine shapes this drawing has geometry for. A
- * knee or an ankle is a real, stored, reported measurement that moves nothing
- * here, which is what "not built yet" should look like. Length/span
- * measurements drive length/span directly. Circumference measurements do not:
- * a girth is distributed across width and depth, so this panel maps
- * circumference → estimated visible width with a damped power curve before
- * drawing the silhouette. The displayed number remains the real centimetre
- * value; only the drawing approximation is normalized.
+ * order of authority — see its own comment. That answer used to be NARROWED
+ * afterwards, because a knee and an ankle were real, stored, reported
+ * measurements that moved nothing here — which is what "not built yet" should
+ * look like. Both are drawn now, so the narrowing is gone rather than widened,
+ * and an unmeasured knee or ankle follows its thigh only part of the way down
+ * (`LEG_FALLOFF`) instead of scaling with it.
+ *
+ * Length/span measurements drive length/span directly. Circumference
+ * measurements do not: a girth is a PERIMETER, so it is split across the
+ * section's width and its depth by `axisScales` before anything is drawn. The
+ * displayed number remains the real centimetre value; only the drawing is
+ * approximated, and only within stated clamps.
  *
  * The live-edit architecture is unchanged: the editor passes POMs that
  * already include unsaved keystrokes, and this component recomputes geometry
@@ -85,7 +88,28 @@
  * keeps a chest ring the width of the chest it is drawn on. Nothing consults
  * a measurement twice, and nothing describes a shape a second time.
  *
- * ── WHAT'S NEW THIS PASS: OPTIONAL SECTION CONTEXT, STABLE TEST HOOKS ──
+ * ── WHAT'S NEW THIS PASS: A WHOLE LEG, AND LIMBS THAT ARE NOT CONES ──
+ *
+ * Every limb in this drawing used to run straight from one joint to the next,
+ * which makes a cone: an arm narrowed evenly from deltoid to wrist and a leg
+ * from hip to ankle, so the only place either outline changed direction was
+ * the joint itself — the seam between two shapes rather than a body. Real
+ * limbs are the other way round. The widest points are the BELLIES between the
+ * joints (biceps, forearm, mid-thigh, calf) and the joint is the pinch, which
+ * is why an elbow or a knee reads as a narrowing and needs no shape of its
+ * own. Each limb now runs through five points instead of three, and the calf
+ * is deliberately WIDER than the knee above it.
+ *
+ * Below the hip that needed the two landmarks 0060 had already named. `knee`
+ * and `ankle` are ordinary regions now — own baselines, own aspects, own
+ * girth splits, own rings and callouts — and the art constants are chosen so
+ * that an average body draws exactly the leg it drew before. The head, neck,
+ * hand and foot were rebuilt on the same principle: three widths down a skull
+ * rather than an oval, a neck that flares only in its bottom third, a palm
+ * wider than the wrist it hangs from, and a foot that is a different shape
+ * from the front than it is in profile rather than the same spur flipped.
+ *
+ * ── OPTIONAL SECTION CONTEXT, STABLE TEST HOOKS ──
  *
  * `section` (the spec's existing Upper Body / Bottom toggle, reused as-is —
  * see `UPPER_REGIONS`/`BOTTOM_REGIONS`) only ever DIMS the other group's
@@ -109,29 +133,38 @@ const BODY_KINDS: readonly SimulationBodyKind[] = ['man', 'woman', 'kid'];
  * centimetres — NOT measured from any real person or asset. */
 const BASELINES: Record<SimulationBodyKind, Record<SimulationRegion, number>> = {
   man: {
-    neck: 39, shoulder: 46, chest: 100, waist: 86, hip: 100, sleeve: 63, inseam: 82, thigh: 58, length: 72,
+    neck: 39, shoulder: 46, chest: 100, waist: 86, hip: 100, sleeve: 63, inseam: 82,
+    thigh: 58, knee: 38, ankle: 24, length: 72,
   },
   woman: {
-    neck: 34, shoulder: 38, chest: 90, waist: 72, hip: 98, sleeve: 58, inseam: 78, thigh: 56, length: 66,
+    neck: 34, shoulder: 38, chest: 90, waist: 72, hip: 98, sleeve: 58, inseam: 78,
+    thigh: 56, knee: 36, ankle: 22, length: 66,
   },
   kid: {
-    neck: 28, shoulder: 30, chest: 64, waist: 58, hip: 66, sleeve: 42, inseam: 55, thigh: 38, length: 50,
+    neck: 28, shoulder: 30, chest: 64, waist: 58, hip: 66, sleeve: 42, inseam: 55,
+    thigh: 38, knee: 27, ankle: 17, length: 50,
   },
 };
 
 /**
- * THE NINE SHAPES THIS DRAWING CAN RESIZE — a subset of `BodyRegion`, which is
- * the wider vocabulary of places a tape goes (see lib/api.ts and 0060).
+ * THE SHAPES THIS DRAWING CAN RESIZE — and there are now no others.
  *
- * Written as an `Exclude` rather than as its own nine-word list on purpose.
- * Two independent lists drift, and they drift toward the figure claiming a
- * shape it has no geometry for. This way a region added to `BodyRegion` later
- * lands INSIDE `SimulationRegion`, and every `Record<SimulationRegion, …>`
- * below — baselines, ratios, depth, callout sides, labels — stops compiling
- * until somebody has either drawn it or excluded it here. A build error is the
- * right outcome: it is a decision, made once, in the open.
+ * This used to be `Exclude<BodyRegion, 'knee' | 'ankle'>`. 0060 added those two
+ * as places a tape goes while the croquis had geometry for neither, and the
+ * exclusion was the honest way to say so: a knee that moved nothing was better
+ * than a knee that silently drove the thigh.
+ *
+ * They have geometry now — a real knee between thigh and calf, a real ankle
+ * between calf and foot — so the exclusion has been paid off rather than
+ * widened. The alias is deliberately kept rather than collapsed into
+ * `BodyRegion` at every use: it names WHICH question is being asked (what can
+ * this drawing resize, not where can a tape go), and the forcing function it
+ * was written for survives intact. A region added to `BodyRegion` tomorrow
+ * lands inside this alias, and every `Record<SimulationRegion, …>` below —
+ * baselines, aspects, girth splits, callout sides, labels — stops compiling
+ * until somebody has drawn it. A build error is still the right outcome.
  */
-type SimulationRegion = Exclude<BodyRegion, 'knee' | 'ankle'>;
+type SimulationRegion = BodyRegion;
 
 const REGION_WORDS: Record<SimulationRegion, readonly string[]> = {
   neck: ['neck'],
@@ -142,6 +175,8 @@ const REGION_WORDS: Record<SimulationRegion, readonly string[]> = {
   sleeve: ['sleeve', 'arm'],
   inseam: ['inseam', 'leg'],
   thigh: ['thigh'],
+  knee: ['knee'],
+  ankle: ['ankle'],
   length: ['length', 'torso'],
 };
 
@@ -174,34 +209,22 @@ function regionFor(pom: SpecificationPom): BodyRegion | null {
   return null;
 }
 
-/** The nine words above, as a runtime set. Derived from `REGION_WORDS` rather
- * than written out again, because that record is `Record<SimulationRegion, …>`
- * and so the compiler already guarantees it holds exactly these keys — a
- * second hand-written list would be the drift this file just refused. */
-const SIMULATION_REGIONS: ReadonlySet<string> = new Set(Object.keys(REGION_WORDS));
-
-function isSimulationRegion(region: BodyRegion): region is SimulationRegion {
-  return SIMULATION_REGIONS.has(region);
-}
-
 /**
- * The same answer, narrowed to what this figure can actually draw (0060).
+ * The same answer, as the drawing's own question.
  *
- * A knee and an ankle are ordinary places to put a tape and this croquis has
- * geometry for neither, so they resolve to null HERE and nowhere else: the
- * measurement keeps its region, the table prints it, the actor photograph
- * draws it, and the drawing does not pretend to respond.
+ * This used to narrow: a knee or an ankle resolved to null here and nowhere
+ * else, because the croquis had no shape for either. Both are drawn now, so
+ * there is nothing left to drop and the two functions have collapsed into one
+ * — which is the point of paying an exclusion off rather than living with it.
  *
- * Null therefore means two different things to this function's callers —
- * "nobody has said where this is" and "somewhere this drawing has no shape
- * for" — and neither is a reason to deform anything, which is why one return
- * value is honest for both. What would NOT be honest is falling back to a
- * neighbouring region: a knee silently driving the thigh is a wrong body
- * presented as a measured one.
+ * Null now means exactly one thing: nobody has said where this measurement is
+ * on a body. That is still not a reason to deform anything, and it is still
+ * never a reason to fall back to a neighbouring region — a measurement
+ * silently driving the wrong shape is a wrong body presented as a measured
+ * one, whichever direction the substitution runs.
  */
 function simulationRegionFor(pom: SpecificationPom): SimulationRegion | null {
-  const region = regionFor(pom);
-  return region !== null && isSimulationRegion(region) ? region : null;
+  return regionFor(pom);
 }
 
 /** Every region's ratio to MAN'S OWN baseline for that same region — see
@@ -212,7 +235,9 @@ function regionRatio(baseline: Record<SimulationRegion, number>, region: Simulat
 
 const MIN_SCALE = 0.65;
 const MAX_SCALE = 1.6;
-const CIRCUMFERENCE_REGIONS: ReadonlySet<SimulationRegion> = new Set(['neck', 'chest', 'waist', 'hip', 'thigh']);
+const CIRCUMFERENCE_REGIONS: ReadonlySet<SimulationRegion> = new Set([
+  'neck', 'chest', 'waist', 'hip', 'thigh', 'knee', 'ankle',
+]);
 
 /**
  * ══ CIRCUMFERENCE IS NOT WIDTH, AND IT IS NOT WIDTH-TIMES-A-CONSTANT EITHER ══
@@ -276,6 +301,10 @@ const CIRCUMFERENCE_REGIONS: ReadonlySet<SimulationRegion> = new Set(['neck', 'c
 const SECTION_ASPECT: Record<SimulationRegion, number> = {
   neck: 0.86, shoulder: 0.46, chest: 0.78, waist: 0.72, hip: 0.78,
   sleeve: 1, inseam: 1, thigh: 0.9, length: 1,
+  // A knee is very slightly deeper than it is broad (patella to popliteal
+  // fossa); an ankle more so, because the Achilles sits well behind the
+  // joint while the malleoli pinch it narrow side to side.
+  knee: 1, ankle: 1.05,
 };
 
 /**
@@ -300,8 +329,39 @@ const SECTION_ASPECT: Record<SimulationRegion, number> = {
  */
 const GIRTH_SPLIT: Record<SimulationRegion, number> = {
   neck: 0.5, chest: 0.55, waist: 0.7, hip: 0.42, thigh: 0.5,
+  // Both near-round and both mostly bone, so a change divides evenly —
+  // there is no soft tissue on either to favour one axis the way an abdomen
+  // favours depth.
+  knee: 0.5, ankle: 0.5,
   shoulder: 0.5, sleeve: 0.5, inseam: 0.5, length: 0.5,
 };
+
+/**
+ * ── HOW FAR A LEG MEASUREMENT TRAVELS TO A LANDMARK NOBODY MEASURED ──
+ *
+ * The torso has `blend` for this (see `Silhouette`): a point between two
+ * measured landmarks is a weighted sum of both. The leg's landmarks are far
+ * enough apart to need the same idea in a different form — a knee and an ankle
+ * are ordinarily NOT measured, and something still has to decide how wide to
+ * draw them.
+ *
+ * Until now the answer was total inheritance: `kneeW = thighW * 0.72` and
+ * `ankleW = thighW * 0.42`, so a thigh gaining 20% grew the ankle by 20% too.
+ * That is the global scaling this phase exists to stop — a fuller thigh does
+ * not come with a fuller ankle, and §4 asks specifically that an ankle hold
+ * still while a thigh changes.
+ *
+ * So an UNMEASURED knee or ankle inherits only a SHARE of its source's
+ * deviation from baseline, and the share falls off with distance down the leg:
+ * a knee is next to the thigh and moves most of the way with it, an ankle is
+ * two joints away and barely moves at all. A MEASURED knee or ankle ignores
+ * this entirely and uses its own number — inheritance is a default, never an
+ * override.
+ */
+const LEG_FALLOFF: readonly { region: SimulationRegion; from: SimulationRegion; share: number }[] = [
+  { region: 'knee', from: 'thigh', share: 0.55 },
+  { region: 'ankle', from: 'thigh', share: 0.15 },
+];
 
 /** Depth swings further than width by construction, so it gets its own, wider
  * band — narrow enough that a profile stays a body, wide enough that the
@@ -380,6 +440,7 @@ function computeScales(
   const driven = new Set<SimulationRegion>();
   const firstPomId: Partial<Record<SimulationRegion, string>> = {};
   const clamped = new Set<SimulationRegion>();
+  const raws: Partial<Record<SimulationRegion, number>> = {};
   for (const region of Object.keys(baseline) as SimulationRegion[]) {
     const entry = sums[region];
     if (entry === undefined || entry.count === 0) {
@@ -391,9 +452,24 @@ function computeScales(
     const avg = entry.total / entry.count;
     actualCm[region] = avg;
     const raw = avg / baseline[region];
+    raws[region] = raw;
     const clampedRaw = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
     if (clampedRaw !== raw) clamped.add(region);
     scales[region] = axisScales(region, raw);
+  }
+  /**
+   * An unmeasured knee or ankle follows the thigh part of the way down — see
+   * `LEG_FALLOFF`. This runs AFTER the loop and only over regions the loop left
+   * at 1, so it can never overwrite a measured value, and `driven` is not
+   * touched: the legend still reads "Default" for a landmark nobody measured,
+   * which is the truth. What changes is only how the leg is DRAWN when the
+   * measurement is absent, which is a drawing default and was one before.
+   */
+  for (const { region, from, share } of LEG_FALLOFF) {
+    if (driven.has(region)) continue;
+    const source = raws[from];
+    if (source === undefined) continue;
+    scales[region] = axisScales(region, 1 + (source - 1) * share);
   }
   return { scales, driven, actualCm, firstPomId, clamped };
 }
@@ -402,14 +478,19 @@ function computeScales(
    on-figure callouts, so a label can never point at a stale coordinate ── */
 
 const REGIONS_TOP_TO_BOTTOM: readonly SimulationRegion[] = [
-  'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh', 'length',
+  'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh', 'knee', 'ankle', 'length',
 ];
 /** Which side of the figure each region's callout column lives in — chosen
  * so every region on one side already sits at a different body height,
  * never so two callouts fight for the same row. */
 const CALLOUT_SIDE: Record<SimulationRegion, 'left' | 'right'> = {
   neck: 'right', shoulder: 'right', chest: 'right', waist: 'right', hip: 'right',
-  length: 'left', sleeve: 'left', thigh: 'left', inseam: 'left',
+  // `ankle` goes RIGHT rather than joining the other three leg measurements,
+  // because the left column's anchors already run thigh → knee → inseam down
+  // one leg and a fourth would land on top of the inseam's. The right column
+  // has nothing below the hip, so the ankle has that whole span to itself.
+  ankle: 'right',
+  length: 'left', sleeve: 'left', thigh: 'left', knee: 'left', inseam: 'left',
 };
 
 /** Which regions belong to each optional Upper Body / Bottom section — used
@@ -420,7 +501,7 @@ const CALLOUT_SIDE: Record<SimulationRegion, 'left' | 'right'> = {
  * length, and guessing one convention over the other would be exactly the
  * kind of unverified industry-convention guess CLAUDE.md says not to make. */
 const UPPER_REGIONS: ReadonlySet<SimulationRegion> = new Set(['neck', 'shoulder', 'chest', 'waist', 'sleeve']);
-const BOTTOM_REGIONS: ReadonlySet<SimulationRegion> = new Set(['hip', 'inseam', 'thigh']);
+const BOTTOM_REGIONS: ReadonlySet<SimulationRegion> = new Set(['hip', 'inseam', 'thigh', 'knee', 'ankle']);
 
 /**
  * Every coordinate the figure is drawn from. One layout, consumed by the
@@ -452,12 +533,27 @@ interface Figure {
    * long they are from here down. */
   legTopY: number;
   kneeY: number; ankleY: number; footY: number;
+  /** Where the calf is at its widest, and how wide — between knee and ankle
+   * rather than at either, because that is where a calf actually is. */
+  calfY: number;
+  /** Mid-thigh, the widest part of the upper leg below the pelvis. */
+  midThighY: number; midThighW: number;
   thighW: number; kneeW: number; calfW: number; ankleW: number;
   /** Forward extent and thickness of the foot. Driven by body KIND alone and
    * never by a measured value — see their assignment. */
   footLen: number; footW: number;
   elbowY: number; wristY: number;
+  /** The forearm's widest point, a little below the elbow, and the biceps'
+   * a little below the shoulder. An arm that runs straight from joint to
+   * joint is a cone; these two are what make it a limb. */
+  bicepsY: number; bicepsW: number; forearmY: number; forearmW: number;
+  /** Where the fingertips end — the figure's lowest arm coordinate, and the
+   * one a continuity check needs to prove the hand is on the wrist. */
+  handTipY: number;
   upperArmW: number; elbowW: number; wristW: number;
+  /** Halfway down the neck, where a throat is barely wider than under the
+   * jaw — the flare belongs at the base, in the trapezius, not up here. */
+  neckMidW: number;
   /** Horizontal centre of one leg and one arm, on the RIGHT half. */
   legCx: number; armShoulderX: number; armElbowX: number; armWristX: number;
   /** Per-region anchor points on the RIGHT half of the figure — mirrored
@@ -577,6 +673,11 @@ function buildFigure(
   const neckH = 13 * ratios.length;
   const neckTopW = half('neck', 14) * 2;
   const neckBaseW = half('neck', 19) * 2;
+  // A throat is nearly parallel-sided under the jaw and flares only at the
+  // very bottom, where the trapezius runs out to the shoulders. Interpolating
+  // linearly between top and base instead — which two joints force — gives a
+  // truncated cone, which is the "cylinder attached to the head" §9 names.
+  const neckMidW = neckTopW + (neckBaseW - neckTopW) * 0.16;
 
   const shoulderY = neckTop + neckH;
   const shoulderW = half('shoulder', 52) * 2;
@@ -593,20 +694,53 @@ function buildFigure(
   const legH = 86 * ratios.inseam * build.legLen * scales.inseam.width;
   const kneeY = legTopY + legH * 0.5;
   const ankleY = legTopY + legH;
-  const footY = ankleY + 6;
+  const footY = ankleY + (view === 'front' ? 8 : 7);
+  const midThighY = legTopY + (kneeY - legTopY) * 0.42;
+  const calfY = kneeY + (ankleY - kneeY) * 0.32;
 
+  /**
+   * ── THREE MEASURED LANDMARKS DOWN THE LEG, NOT ONE ──
+   *
+   * `kneeW` and `ankleW` were `thighW * 0.72` and `thighW * 0.42`: the leg was
+   * one shape scaled by one number, which is exactly the global scaling this
+   * phase is about. They are their own regions now, with their own baselines
+   * and their own art constants — and the constants are chosen so that an
+   * average body draws the same leg it drew before (19 · 0.72 = 13.7,
+   * 19 · 0.42 = 8.0), because the default figure was not the thing that was
+   * wrong. What changes is that a measured knee now moves the knee, and an
+   * unmeasured one follows the thigh only part of the way (`LEG_FALLOFF`).
+   */
   const thighW = half('thigh', 19) * 2;
-  // A knee and a calf follow their thigh — deliberate anatomy, and the only
-  // measured value allowed below the hip.
-  const kneeW = thighW * 0.72;
-  const calfW = thighW * 0.62;
-  const ankleW = thighW * 0.42;
+  const kneeW = half('knee', 13.7) * 2;
+  const ankleW = half('ankle', 8) * 2;
+  /**
+   * ── A CALF IS WIDER THAN THE KNEE ABOVE IT ──
+   *
+   * `calfW = thighW * 0.62` put the calf BETWEEN knee and ankle in width as
+   * well as in position, so the leg tapered monotonically from hip to foot —
+   * a cone, which is the straight cylinder §26 asks to be rid of. A real calf
+   * belly is the widest thing on the lower leg and sits about a third of the
+   * way down from the knee.
+   *
+   * Nothing measures a calf, so it is not a region: it is a BLEND of the two
+   * landmarks either side of it (the same construction the torso uses between
+   * chest and waist) lifted by a fixed bulge. That keeps it responsive to both
+   * a measured knee and a measured ankle without inventing a third number.
+   */
+  const CALF_BULGE = 1.24;
+  const calfW = ((kneeW / 2) * 0.62 + (ankleW / 2) * 0.38) * CALF_BULGE * 2;
+  // Likewise the widest point of the upper leg, just below the pelvis.
+  const midThighW = ((thighW / 2) * 0.66 + (kneeW / 2) * 0.34) * 2;
   /**
    * FEET ARE NOT SIZED BY ANY MEASUREMENT. They were once derived from
    * `thighW`, so widening a thigh silently grew the shoes. Nothing in a
-   * garment spec measures a foot, so these scale with the body KIND alone.
+   * garment spec measures a foot, so these scale with the body KIND alone —
+   * and that stays true now that the ankle IS measured: a foot that grew with
+   * a measured ankle would be the same error one joint further down. Where the
+   * foot has to MEET the ankle it takes the wider of the two, which is a
+   * continuity guarantee rather than a size claim.
    */
-  const footLen = (view === 'front' ? 14 : 30) * ratios.inseam;
+  const footLen = (view === 'front' ? 13 : 30) * ratios.inseam;
   const footW = (view === 'front' ? 13 : 7) * ratios.inseam;
 
   const sleeveLen = 74 * ratios.sleeve * scales.sleeve.width;
@@ -624,6 +758,24 @@ function buildFigure(
   const upperArmW = 9.2 * armKindScale;
   const elbowW = 9.2 * armKindScale * (0.75 * taper + (1 - taper) * 0.95);
   const wristW = 9.2 * armKindScale * (0.52 * taper + (1 - taper) * 0.86);
+  /**
+   * ── AN ARM IS NOT A CONE EITHER ──
+   *
+   * Three joints — shoulder, elbow, wrist — can only ever produce two straight
+   * tapers, so the elbow was the only place the outline changed direction and
+   * it read as the seam between two shapes. The two widest points of a real
+   * arm are NOT at the joints: the biceps sits below the deltoid and the
+   * forearm belly sits below the elbow, which is why an elbow reads as a
+   * narrowing rather than as a bend.
+   *
+   * `forearmW` is deliberately WIDER than `elbowW`. That is the whole of §6:
+   * the joint is the pinch between two bellies, so the silhouette runs
+   * out-in-out-in and the elbow needs no shape of its own to be visible.
+   */
+  const bicepsW = upperArmW * 1.03;
+  const forearmW = elbowW * 1.06;
+  const bicepsY = shoulderY + (elbowY - shoulderY) * 0.32;
+  const forearmY = elbowY + (wristY - elbowY) * 0.3;
 
   /**
    * ── AN ARM HANGS BESIDE THE BODY, NOT THROUGH IT ──
@@ -639,11 +791,33 @@ function buildFigure(
    * joint still sits ON the deltoid, because that is where an arm attaches;
    * only the hanging part is pushed clear.
    */
+  /**
+   * ── AND IN PROFILE IT HANGS *OVER* THE BODY, NOT IN FRONT OF IT ──
+   *
+   * The clearance rule above is a FRONT-VIEW rule, and it was being applied in
+   * both views because `shoulderW` and `chestW` are simply "the extent in the
+   * view being drawn". In profile those are DEPTHS, so "clear the widest part
+   * of the torso" put the arm clear of the CHEST — a limb floating in the air
+   * in front of the sternum with daylight all round it, which is the exact
+   * defect the rule exists to prevent, produced by the rule itself.
+   *
+   * From the side an arm is directly beside the body, which from that angle
+   * means ON it: the near arm overlaps the torso for its whole length and only
+   * the hand hangs clear below the hip. So the profile places it as a fraction
+   * of each section's own depth and draws it in FRONT of the torso (see the
+   * layering note in the render), which is how a profile croquis reads.
+   */
   const ARM_GAP = 1.6;
   const torsoWidestHalf = Math.max(shoulderW, chestW, waistW, hipW) / 2;
-  const armShoulderX = cx + shoulderW / 2 - upperArmW * 0.42;
-  const armElbowX = cx + Math.max(shoulderW / 2 + 0.5, torsoWidestHalf + elbowW / 2 + ARM_GAP);
-  const armWristX = cx + Math.max(shoulderW / 2 + 2, torsoWidestHalf + wristW / 2 + ARM_GAP + 0.6);
+  const armShoulderX = view === 'side'
+    ? cx + chestW * 0.22
+    : cx + shoulderW / 2 - upperArmW * 0.42;
+  const armElbowX = view === 'side'
+    ? cx + waistW * 0.42
+    : cx + Math.max(shoulderW / 2 + 0.5, torsoWidestHalf + elbowW / 2 + ARM_GAP);
+  const armWristX = view === 'side'
+    ? cx + hipW * 0.4
+    : cx + Math.max(shoulderW / 2 + 2, torsoWidestHalf + wristW / 2 + ARM_GAP + 0.6);
   // Thighs converge at the crotch — they are not two columns hung under the
   // hip at hip spacing. Placing them by their OWN width leaves a narrow, tall
   // notch between them; placing them by hipW left an 9-unit gap that no
@@ -654,6 +828,10 @@ function buildFigure(
   // column near the centre — not two at front-view spacing, which pushed the
   // pelvis wider than the hip depth and gave the profile a skirt.
   const legCx = view === 'front' ? cx + thighW * 0.62 : cx + 1.5;
+  // The hand runs on past the wrist; this is where it stops. Reported so a
+  // continuity check can prove the hand is attached to the arm rather than
+  // floating below it, without parsing a path.
+  const handTipY = wristY + wristW * 2.2 + wristW * 0.3;
 
   /**
    * THE OTHER AXIS, MEASURED THE SAME WAY.
@@ -682,7 +860,15 @@ function buildFigure(
     hip: { x: cx + hipW / 2, y: hipY },
     sleeve: { x: armElbowX + elbowW / 2, y: elbowY },
     thigh: { x: legCx + thighW / 2, y: legTopY + legH * 0.2 },
-    inseam: { x: legCx, y: ankleY },
+    knee: { x: legCx + kneeW / 2, y: kneeY },
+    ankle: { x: legCx + ankleW / 2, y: ankleY },
+    // NOT at the ankle any more. `inseam` is a LENGTH and its anchor used to
+    // sit exactly where the new `ankle` girth's does — two different
+    // measurements pointing at one pixel, which is the collision `length` and
+    // `sleeve` already had to be separated for. It moves to the shin, between
+    // the knee and the ankle it runs between, and the along-band below still
+    // draws the full legTopY → ankleY span it actually measures.
+    inseam: { x: legCx - thighW * 0.35, y: legTopY + legH * 0.76 },
     // NOT the torso's vertical midpoint. An elbow at rest sits close to
     // mid-torso height, so a midpoint anchor lands right beside SLEEVE's own
     // anchor for ordinary proportions — not a coincidence of any one
@@ -696,8 +882,10 @@ function buildFigure(
   return {
     cx, headCy, headRX, headRY, neckTop, neckH, neckTopW, neckBaseW,
     shoulderY, shoulderW, chestY, chestW, waistY, waistW, hipY, hipW,
-    legTopY, kneeY, ankleY, footY, thighW, kneeW, calfW, ankleW, footLen, footW,
-    elbowY, wristY, upperArmW, elbowW, wristW,
+    legTopY, kneeY, ankleY, footY, calfY, midThighY, midThighW,
+    thighW, kneeW, calfW, ankleW, footLen, footW,
+    elbowY, wristY, upperArmW, elbowW, wristW, neckMidW,
+    bicepsY, bicepsW, forearmY, forearmW, handTipY,
     legCx, armShoulderX, armElbowX, armWristX, anchor,
     chestD, waistD, hipD, neckD, shoulderD, build,
   };
@@ -764,6 +952,8 @@ function MeasurementBand({ region, f }: { region: SimulationRegion; f: Figure })
     waist: { y: f.waistY, half: f.waistW / 2, centre: cx },
     hip: { y: f.hipY, half: f.hipW / 2, centre: cx },
     thigh: { y: f.anchor.thigh.y, half: f.thighW / 2, centre: f.legCx },
+    knee: { y: f.kneeY, half: f.kneeW / 2, centre: f.legCx },
+    ankle: { y: f.ankleY, half: f.ankleW / 2, centre: f.legCx },
   };
   /** Lengths: a vertical span down one line. */
   const along: Partial<Record<SimulationRegion, { x: number; y1: number; y2: number }>> = {
@@ -831,11 +1021,19 @@ function CircumferenceGuides({
       cx: f.legCx, cy: f.anchor.thigh.y,
       rx: f.thighW / 2, ry: Math.max(2.4, f.thighW * 0.13),
     },
+    knee: {
+      cx: f.legCx, cy: f.kneeY,
+      rx: f.kneeW / 2, ry: Math.max(2, f.kneeW * 0.15),
+    },
+    ankle: {
+      cx: f.legCx, cy: f.ankleY,
+      rx: f.ankleW / 2, ry: Math.max(1.6, f.ankleW * 0.18),
+    },
   };
 
   return (
     <g className="bodysim__circumference-guides" aria-hidden="true">
-      {(['neck', 'chest', 'waist', 'hip', 'thigh'] as const).map((region) => {
+      {(['neck', 'chest', 'waist', 'hip', 'thigh', 'knee', 'ankle'] as const).map((region) => {
         const ring = rings[region];
         if (!driven.has(region) || ring === undefined) return null;
         return (
@@ -940,6 +1138,25 @@ function Silhouette({
   const lowerRibHalfW = blend([[f.chestW / 2, 0.42], [f.waistW / 2, 0.58]]);
   const abdomenY = f.waistY + (f.hipY - f.waistY) * 0.48;
   const abdomenHalfW = blend([[f.waistW / 2, 0.58], [f.hipW / 2, 0.42]]);
+  /**
+   * The torso's own half-width at ANY height between waist and hip, from the
+   * three points the silhouette is drawn through.
+   *
+   * A garment cut on this can never escape the body, at any height, for any
+   * measurements — which is what a single blend written for one fixed height
+   * could not promise. The waistband was cut from the 0.58-weighted blend and
+   * then moved UP to 0.24, where the body is far closer to the waist, so it
+   * stood proud of the silhouette on both sides. Asking for the width at the
+   * height you are actually drawing at is the fix, and it is one function
+   * rather than a constant per band.
+   */
+  const torsoHalfAt = (t: number): number => {
+    const waistHalf = f.waistW / 2 - waistPull;
+    const hipHalf = f.hipW / 2 + hipFlare;
+    return t <= 0.48
+      ? waistHalf + (abdomenHalfW - waistHalf) * (t / 0.48)
+      : abdomenHalfW + (hipHalf - abdomenHalfW) * ((t - 0.48) / 0.52);
+  };
 
   /**
    * The torso, from the deltoid down to where the pelvis closes.
@@ -1075,9 +1292,19 @@ function Silhouette({
     'Z',
   ].join(' ');
 
+  /**
+   * The neck, through THREE points rather than two — §9.
+   *
+   * Two joints can only draw a truncated cone, and a cone is what made this
+   * read as a cylinder stuck under the head. The middle point sits barely
+   * wider than the throat, so the whole flare happens in the bottom third
+   * where the trapezius actually runs out to the shoulders, and the outline
+   * leaves the jaw vertically instead of already spreading.
+   */
   const neckD = taperedLimb([
     { x: cx, y: f.neckTop - 2, hw: f.neckTopW / 2 },
-    { x: cx, y: f.shoulderY + 2, hw: f.neckBaseW / 2 },
+    { x: cx, y: f.neckTop + f.neckH * 0.6, hw: f.neckMidW / 2 },
+    { x: cx, y: f.shoulderY + 3, hw: f.neckBaseW / 2 },
   ], 'flat');
 
   const fillUrl = `url(#${gradientId})`;
@@ -1155,78 +1382,202 @@ function Silhouette({
     const x = cx + side * (f.legCx - cx);
     return taperedLimb([
       { x, y: f.legTopY - 4, hw: f.thighW / 2 + EASE },
+      { x, y: f.midThighY, hw: f.midThighW / 2 + EASE * 0.9 },
       { x, y: f.kneeY, hw: f.kneeW / 2 + EASE * 0.8 },
-      { x, y: f.kneeY + (f.ankleY - f.kneeY) * 0.35, hw: f.calfW / 2 + EASE * 0.8 },
+      { x, y: f.calfY, hw: f.calfW / 2 + EASE * 0.8 },
       { x, y: f.ankleY - 2, hw: f.ankleW / 2 + EASE * 0.6 },
     ], 'flat');
   };
 
-  const outerHipX = profile ? hipSeg.front - EASE : cx + f.hipW / 2 + hipFlare - EASE * 0.5;
-  const innerHipX = profile ? hipSeg.back + EASE : cx - (f.hipW / 2 + hipFlare - EASE * 0.5);
-  /** The yoke over the pelvis — the hip line down to where the legs part,
-   * closing on the same crotch the torso closes on so the two share an edge
-   * rather than overlapping. */
-  const hipYokeD = [
-    `M ${innerHipX} ${f.hipY - 4}`,
-    `C ${innerHipX} ${f.legTopY - 2}, ${cx - f.thighW * 0.5} ${f.legTopY + 2}, ${cx - f.thighW * 0.34} ${f.legTopY + 6}`,
-    ...(profile
-      ? [`C ${cx} ${f.legTopY + 9}, ${cx} ${f.legTopY + 9}, ${cx + f.thighW * 0.34} ${f.legTopY + 6}`]
-      : [`C ${cx - f.thighW * 0.16} ${f.legTopY + 9}, ${cx + f.thighW * 0.16} ${f.legTopY + 9}, `
-        + `${cx + f.thighW * 0.34} ${f.legTopY + 6}`]),
-    `C ${cx + f.thighW * 0.5} ${f.legTopY + 2}, ${outerHipX} ${f.legTopY - 2}, ${outerHipX} ${f.hipY - 4}`,
+  /**
+   * ── THE YOKE IS CUT ON THE TORSO'S OWN EDGE — §27 ──
+   *
+   * It used to be built from its own corners: a shape whose top two sat at the
+   * HIP's full width but four units ABOVE the hip line, where the body is
+   * still on its way in from the waist and is narrower. So both corners stuck
+   * out past the silhouette, and the straight line between them cut a hard
+   * horizontal bar across the pelvis — it read as shorts pulled on over the
+   * body rather than as a garment on it.
+   *
+   * It now walks the SAME points the torso walks — the abdomen blend, the hip
+   * with its flare, the pelvis close — inset by the ease and run through the
+   * same `edge` curve. A garment cut on the body's own outline cannot escape
+   * it, whatever the measurements do, which is a property the old version had
+   * no way to guarantee.
+   */
+  // High enough to meet the top's hem (which sits at `waistY + 4..8`), so the
+  // two garments overlap the way a tucked-in shirt does rather than leaving a
+  // band of bare body between them.
+  const YOKE_TOP_T = 0.24;
+  const yokeTopY = f.waistY + (f.hipY - f.waistY) * YOKE_TOP_T;
+  /**
+   * Hoisted out of the front-view branch so the metrics blob can report it
+   * BESIDE the body's own half-width at the same height. That pair is the only
+   * way a test can catch the defect this replaced — a band cut to the body's
+   * width at one height and then drawn at another — because both numbers on
+   * their own look entirely reasonable.
+   */
+  const yokeBandHalf = torsoHalfAt(YOKE_TOP_T) - EASE;
+  const hipYokeD = profile ? [
+    `M ${waistSeg.back + EASE} ${yokeTopY}`,
+    edge([
+      { x: waistSeg.back + EASE, y: yokeTopY },
+      { x: hipSeg.back + EASE, y: f.hipY },
+      { x: cx - f.thighW * 0.34, y: f.legTopY + 4 },
+    ]),
+    `C ${cx - f.thighW * 0.2} ${f.legTopY + 8}, ${cx + f.thighW * 0.3} ${f.legTopY + 8}, `
+      + `${cx + f.thighW * 0.44} ${f.legTopY + 4}`,
+    edge([
+      { x: cx + f.thighW * 0.44, y: f.legTopY + 4 },
+      { x: hipSeg.front - EASE, y: f.hipY },
+      { x: waistSeg.front - EASE, y: yokeTopY },
+    ]),
+    `L ${waistSeg.back + EASE} ${yokeTopY}`,
     'Z',
-  ].join(' ');
+  ].join(' ') : (() => {
+    // The half-width at the waistband's own height, from the same blend the
+    // silhouette uses — so the band sits ON the body at a height that lies
+    // between two measured landmarks rather than at either.
+    const bandHalf = yokeBandHalf;
+    const right = [
+      { x: cx + bandHalf, y: yokeTopY },
+      { x: cx + f.hipW / 2 + hipFlare - EASE, y: f.hipY },
+      { x: outerX - EASE * 0.7, y: f.legTopY - 4 },
+    ];
+    const left = right.map((pt) => ({ x: cx - (pt.x - cx), y: pt.y }));
+    return [
+      `M ${left[0]!.x} ${left[0]!.y}`,
+      edge(left),
+      // The same inverted V the torso closes on, a touch lower so the two
+      // share the crotch instead of one cutting across the other.
+      `C ${cx - f.thighW * 0.36} ${crotchY + 2}, ${cx - f.thighW * 0.24} ${crotchY + 3}, ${cx} ${crotchY + 3}`,
+      `C ${cx + f.thighW * 0.24} ${crotchY + 3}, ${cx + f.thighW * 0.36} ${crotchY + 2}, `
+        + `${right[2]!.x} ${right[2]!.y}`,
+      edge([...right].reverse()),
+      // A waistband that follows the body round rather than cutting straight
+      // across it.
+      `C ${cx + bandHalf * 0.4} ${yokeTopY - 2.4}, ${cx - bandHalf * 0.4} ${yokeTopY - 2.4}, `
+        + `${left[0]!.x} ${left[0]!.y}`,
+      'Z',
+    ].join(' ');
+  })();
+
+  /**
+   * ── A FOOT, FROM THE FRONT AND FROM THE SIDE — §5 ──
+   *
+   * The old shape was one path used for both views with the toe direction
+   * flipped, so the front view drew a 14-unit spur sticking sideways out of
+   * each ankle. From the front a foot is foreshortened almost to nothing: what
+   * you see is the instep widening from the ankle to the ball and a rounded
+   * toe. From the side it is the opposite — the longest thing on the body,
+   * with a heel BEHIND the leg and the forefoot well ahead of it.
+   *
+   * Neither is sized by a measurement (see `footLen`/`footW`), but both have
+   * to MEET the ankle wherever the ankle happens to be, so the join takes the
+   * wider of the foot and the ankle. That is a continuity guarantee: a
+   * measured ankle can never pull out from under the foot.
+   */
+  const footD = (x: number, side: 1 | -1): string => {
+    const join = Math.max(f.footW / 2, f.ankleW / 2);
+    const drop = f.footY - f.ankleY;
+    if (!profile) {
+      // Front: the instep spreads from the ankle to the ball, with the toe
+      // splayed a few degrees outward the way a standing foot rests.
+      const ball = f.footW * 0.56;
+      const lean = side * f.footW * 0.14;
+      return `M ${x - join} ${f.ankleY}
+              C ${x - join - 0.6} ${f.ankleY + drop * 0.45}, ${x + lean - ball} ${f.footY - 2.4},
+                ${x + lean - ball * 0.82} ${f.footY - 0.4}
+              Q ${x + lean} ${f.footY + 2.2}, ${x + lean + ball * 0.82} ${f.footY - 0.4}
+              C ${x + lean + ball} ${f.footY - 2.4}, ${x + join + 0.6} ${f.ankleY + drop * 0.45},
+                ${x + join} ${f.ankleY} Z`;
+    }
+    // Side: heel behind the leg, forefoot ahead of it, and an instep that
+    // rises back to the front of the ankle rather than cutting straight across.
+    const heel = x - f.footLen * 0.3;
+    const toe = x + f.footLen * 0.7;
+    return `M ${x - join} ${f.ankleY}
+            C ${heel - 1.2} ${f.ankleY + drop * 0.4}, ${heel - 1.6} ${f.footY - 1.6},
+              ${heel + 1.4} ${f.footY + 0.6}
+            L ${toe - 3.2} ${f.footY + 0.6}
+            Q ${toe + 0.8} ${f.footY + 0.4}, ${toe - 0.8} ${f.footY - 2.6}
+            C ${x + f.footLen * 0.26} ${f.footY - 4.4}, ${x + join * 1.15} ${f.ankleY + drop * 0.3},
+              ${x + join} ${f.ankleY} Z`;
+  };
 
   const leg = (side: 1 | -1): React.ReactElement => {
     const x = cx + side * (f.legCx - cx);
-    const toeDir = profile ? 1 : side;
     return (
       <g key={`leg${side}`}>
+        {/* Five joints: hip, mid-thigh, knee, calf, ankle. The knee is the
+            narrow point BETWEEN two bellies rather than a shape of its own —
+            §3 asks for a transition, not a hinge — and the calf is wider than
+            the knee above it, which is what stops the lower leg being the
+            cylinder §26 rules out. */}
         <path
           d={taperedLimb([
             { x, y: f.legTopY - 8, hw: f.thighW / 2 },
+            { x, y: f.midThighY, hw: f.midThighW / 2 },
             { x, y: f.kneeY, hw: f.kneeW / 2 },
-            { x, y: f.kneeY + (f.ankleY - f.kneeY) * 0.35, hw: f.calfW / 2 },
+            { x, y: f.calfY, hw: f.calfW / 2 },
             { x, y: f.ankleY, hw: f.ankleW / 2 },
           ], 'flat')}
           style={{ fill: fillUrl }} className="bodysim__leg"
         />
-        {/* A foot is close to horizontal and wider than the ankle, so it is
-            its own shape rather than the leg's capsule continued — a
-            leg-angled capsule cannot read as a shoe. */}
-        <path
-          d={`M ${x - f.footW / 2} ${f.ankleY}
-              L ${x + toeDir * f.footLen} ${f.ankleY + f.footY - f.ankleY - 1}
-              Q ${x + toeDir * (f.footLen + 2)} ${f.footY + 1}, ${x + toeDir * (f.footLen - 2)} ${f.footY + 1}
-              L ${x - f.footW / 2 - (profile ? 5 : 1)} ${f.footY + 1}
-              Q ${x - f.footW / 2 - (profile ? 5 : 1)} ${f.ankleY + 1}, ${x - f.footW / 2} ${f.ankleY} Z`}
-          style={{ fill: fillUrl }} className="bodysim__foot"
-        />
+        <path d={footD(x, side)} style={{ fill: fillUrl }} className="bodysim__foot" />
       </g>
     );
   };
 
-  const arm = (side: 1 | -1): React.ReactElement => {
+  /**
+   * `layer` exists only to keep the KEY unique. In profile the arm is rendered
+   * from a different slot in the children list (over the torso rather than
+   * under it), and two slots that could both mint `arm1` is precisely the
+   * collision that once reconciled an arm against a leg and left stale arms in
+   * the DOM — see the keying note in the render below.
+   */
+  const arm = (side: 1 | -1, layer: 'under' | 'over' = 'under'): React.ReactElement => {
     const sx = cx + side * (f.armShoulderX - cx);
     const ex = cx + side * (f.armElbowX - cx);
     const wx = cx + side * (f.armWristX - cx);
+    const at = (from: number, to: number, t: number): number => from + (to - from) * t;
     return (
-      <g key={`arm${side}`}>
+      <g key={`arm-${layer}-${side}`}>
+        {/* Five joints: shoulder, biceps, elbow, forearm, wrist. The two
+            bellies are what make the elbow read as a joint — see `bicepsW`
+            and `forearmW` in buildFigure. */}
         <path
           d={taperedLimb([
             { x: sx, y: f.shoulderY + 1, hw: f.upperArmW / 2 },
+            { x: at(sx, ex, 0.32), y: f.bicepsY, hw: f.bicepsW / 2 },
             { x: ex, y: f.elbowY, hw: f.elbowW / 2 },
+            { x: at(ex, wx, 0.3), y: f.forearmY, hw: f.forearmW / 2 },
             { x: wx, y: f.wristY, hw: f.wristW / 2 },
           ], 'flat')}
           style={{ fill: fillUrl }} className="bodysim__arm"
         />
-        {/* A hand, tapering closed — not a circle stuck on the end. */}
+        {/* A hand: a palm that is WIDER than the wrist it hangs off, then
+            fingers tapering closed. Three joints gave a wedge narrowing from
+            the wrist down, which is the mannequin paddle §7 asks to be rid
+            of — a real hand's widest point is across the knuckles. */}
         <path
           d={taperedLimb([
             { x: wx, y: f.wristY - 1, hw: f.wristW / 2 },
-            { x: wx, y: f.wristY + f.wristW * 0.7, hw: f.wristW * 0.62 },
-            { x: wx, y: f.wristY + f.wristW * 1.9, hw: f.wristW * 0.42 },
+            { x: wx, y: f.wristY + f.wristW * 0.55, hw: f.wristW * 0.66 },
+            { x: wx, y: f.wristY + f.wristW * 1.5, hw: f.wristW * 0.56 },
+            { x: wx, y: f.wristY + f.wristW * 2.2, hw: f.wristW * 0.3 },
           ], 'cap')}
+          style={{ fill: fillUrl }} className="bodysim__hand"
+        />
+        {/* The thumb, on the side facing the body — an indication, not a
+            digit. It is what stops the hand reading as a mitten, and it is
+            the only asymmetry either hand has. */}
+        <path
+          d={`M ${wx - side * f.wristW * 0.44} ${f.wristY + f.wristW * 0.3}
+              Q ${wx - side * f.wristW * 0.92} ${f.wristY + f.wristW * 0.72},
+                ${wx - side * f.wristW * 0.7} ${f.wristY + f.wristW * 1.32}
+              Q ${wx - side * f.wristW * 0.36} ${f.wristY + f.wristW * 1.06},
+                ${wx - side * f.wristW * 0.34} ${f.wristY + f.wristW * 0.5} Z`}
           style={{ fill: fillUrl }} className="bodysim__hand"
         />
       </g>
@@ -1243,11 +1594,27 @@ function Silhouette({
        L ${cx + f.headRX * 0.76} ${f.headCy + f.headRY * 0.46}
        Q ${cx + f.headRX * 0.7} ${f.headCy + f.headRY * 0.9}, ${cx + f.headRX * 0.1} ${f.headCy + f.headRY}
        Q ${cx - f.headRX * 0.7} ${f.headCy + f.headRY * 0.9}, ${cx - f.headRX * 0.75} ${f.headCy - f.headRY * 0.15} Z`
+    /**
+     * A FRONT HEAD IS NOT AN EGG — §10.
+     *
+     * The old path was four symmetric cubics: one continuous oval, widest
+     * around the eyes and tapering evenly to a rounded point. That is a shape,
+     * not a head. A head has three distinct widths going down — cranium,
+     * cheekbone, jaw — and the change of direction between them is what reads
+     * as a face at any size.
+     *
+     * So each side runs cranium → temple → cheekbone → jaw corner → chin, and
+     * the chin is a short flat-ish arc rather than the bottom of an oval.
+     * Nothing here is an identity: it is the generic skull every croquis uses,
+     * and the actor's own face lives in Photo mode where it belongs.
+     */
     : `M ${cx} ${f.headCy - f.headRY}
-       C ${cx - f.headRX * 0.72} ${f.headCy - f.headRY}, ${cx - f.headRX * 0.94} ${f.headCy - f.headRY * 0.42}, ${cx - f.headRX * 0.86} ${f.headCy + f.headRY * 0.12}
-       C ${cx - f.headRX * 0.78} ${f.headCy + f.headRY * 0.60}, ${cx - f.headRX * 0.42} ${f.headCy + f.headRY * 0.92}, ${cx} ${f.headCy + f.headRY}
-       C ${cx + f.headRX * 0.42} ${f.headCy + f.headRY * 0.92}, ${cx + f.headRX * 0.78} ${f.headCy + f.headRY * 0.60}, ${cx + f.headRX * 0.86} ${f.headCy + f.headRY * 0.12}
-       C ${cx + f.headRX * 0.94} ${f.headCy - f.headRY * 0.42}, ${cx + f.headRX * 0.72} ${f.headCy - f.headRY}, ${cx} ${f.headCy - f.headRY} Z`;
+       C ${cx - f.headRX * 0.60} ${f.headCy - f.headRY}, ${cx - f.headRX * 0.94} ${f.headCy - f.headRY * 0.66}, ${cx - f.headRX * 0.92} ${f.headCy - f.headRY * 0.16}
+       C ${cx - f.headRX * 0.91} ${f.headCy + f.headRY * 0.08}, ${cx - f.headRX * 0.84} ${f.headCy + f.headRY * 0.30}, ${cx - f.headRX * 0.66} ${f.headCy + f.headRY * 0.54}
+       C ${cx - f.headRX * 0.52} ${f.headCy + f.headRY * 0.80}, ${cx - f.headRX * 0.28} ${f.headCy + f.headRY}, ${cx} ${f.headCy + f.headRY}
+       C ${cx + f.headRX * 0.28} ${f.headCy + f.headRY}, ${cx + f.headRX * 0.52} ${f.headCy + f.headRY * 0.80}, ${cx + f.headRX * 0.66} ${f.headCy + f.headRY * 0.54}
+       C ${cx + f.headRX * 0.84} ${f.headCy + f.headRY * 0.30}, ${cx + f.headRX * 0.91} ${f.headCy + f.headRY * 0.08}, ${cx + f.headRX * 0.92} ${f.headCy - f.headRY * 0.16}
+       C ${cx + f.headRX * 0.94} ${f.headCy - f.headRY * 0.66}, ${cx + f.headRX * 0.60} ${f.headCy - f.headRY}, ${cx} ${f.headCy - f.headRY} Z`;
 
   return (
     <svg
@@ -1267,6 +1634,23 @@ function Silhouette({
         legTopY: f.legTopY, kneeY: f.kneeY, ankleY: f.ankleY,
         armShoulderX: f.armShoulderX, armElbowX: f.armElbowX, armWristX: f.armWristX,
         upperArmW: f.upperArmW, elbowW: f.elbowW, wristW: f.wristW,
+        // ── EVERY JOINT, SO A CONTINUITY CHECK NEED NOT PARSE A PATH ──
+        // §39 wants proof that neck meets shoulder, knee meets calf, foot
+        // meets ankle. Those are all statements about two numbers, and a test
+        // that reads them is asserting the geometry rather than the rendering.
+        kneeW: f.kneeW, ankleW: f.ankleW, midThighW: f.midThighW,
+        neckTopW: f.neckTopW, neckMidW: f.neckMidW,
+        bicepsW: f.bicepsW, forearmW: f.forearmW,
+        neckTop: f.neckTop, neckH: f.neckH, headRY: f.headRY,
+        midThighY: f.midThighY, calfY: f.calfY, footY: f.footY,
+        bicepsY: f.bicepsY, forearmY: f.forearmY, handTipY: f.handTipY,
+        legCx: f.legCx, cx: f.cx,
+        // The waistband's half-width, and the body's at the SAME height.
+        // Front view only: the profile yoke is asymmetric (a back and a front
+        // share, not a half-width) and is inset from `waistSeg`/`hipSeg`
+        // directly, so comparing it against this would compare two different
+        // quantities and pass for the wrong reason.
+        yokeBandHalf, torsoHalfAtBand: torsoHalfAt(YOKE_TOP_T),
         // The axis this view does NOT show. Reported so a test can prove that
         // a girth change moves width and depth by DIFFERENT amounts without
         // having to render both views and correlate two renders — which would
@@ -1316,7 +1700,7 @@ function Silhouette({
             toggle — 2, 3, 5, 6 — while legs stayed correct, which is what
             made it look like a drawing bug rather than a keying one. */}
         {profile ? null : arm(-1)}
-        {arm(1)}
+        {profile ? null : arm(1)}
         {profile ? null : leg(-1)}
         <path d={neckD} style={{ fill: fillUrl }} className={`bodysim__neck${selectedRegion === 'neck' ? ' is-selected' : ''}`} />
         {leg(1)}
@@ -1334,6 +1718,12 @@ function Silhouette({
         {(profile ? [1] : [1, -1] as const).map((side) => (
           <path key={`wrap${side}`} d={legWrapD(side as 1 | -1)} className="bodysim__leggings" />
         ))}
+        {/* THE PROFILE ARM IS THE NEAR ONE, so it is drawn OVER the torso and
+            over what the torso is wearing. Underneath it would be invisible
+            for its whole length — which is what "beside the body" means from
+            this angle — and pushing it clear of the chest to make it visible
+            is the defect this replaced. */}
+        {profile ? arm(1, 'over') : null}
         <ellipse
           cx={cx - f.chestW / 7} cy={f.chestY + (f.hipY - f.shoulderY) * 0.14}
           rx={f.chestW * 0.2} ry={(f.hipY - f.shoulderY) * 0.15}
@@ -1358,10 +1748,23 @@ function Silhouette({
             ? `M ${cx - f.headRX * 0.48} ${f.headCy - f.headRY * 0.42}
                C ${cx - f.headRX * 0.30} ${f.headCy - f.headRY * 0.92}, ${cx + f.headRX * 0.55} ${f.headCy - f.headRY * 0.78}, ${cx + f.headRX * 0.62} ${f.headCy - f.headRY * 0.2}
                C ${cx + f.headRX * 0.10} ${f.headCy - f.headRY * 0.02}, ${cx - f.headRX * 0.22} ${f.headCy + f.headRY * 0.42}, ${cx - f.headRX * 0.34} ${f.headCy + f.headRY * 0.88}`
-            : `M ${cx - f.headRX * 0.72} ${f.headCy - f.headRY * 0.34}
-               C ${cx - f.headRX * 0.36} ${f.headCy - f.headRY * 1.05}, ${cx + f.headRX * 0.36} ${f.headCy - f.headRY * 1.05}, ${cx + f.headRX * 0.72} ${f.headCy - f.headRY * 0.34}
-               M ${cx - f.headRX * 0.78} ${f.headCy - f.headRY * 0.06}
-               C ${cx - f.headRX * 0.50} ${f.headCy + f.headRY * 0.70}, ${cx + f.headRX * 0.50} ${f.headCy + f.headRY * 0.70}, ${cx + f.headRX * 0.78} ${f.headCy - f.headRY * 0.06}`}
+            /**
+             * ONE ARC OVER THE SKULL, AND THAT IS ALL — §11.
+             *
+             * There were two. The second ran from temple to temple bowing down
+             * to 0.70 of the head's own radius, which is BELOW the eyes and
+             * through the nose: on screen it read as a wide grin drawn across
+             * the middle of an otherwise blank face, and it was the single
+             * loudest mark on the figure. Whatever it was meant to be — a jaw
+             * line, on a shape that already draws its own jaw — it crossed the
+             * features rather than framing them.
+             *
+             * A hairline sits ON the cranium. This one starts at the temples,
+             * rises over the crown and comes down the other side, so the face
+             * below it is left to the four minimal marks in `face-detail`.
+             */
+            : `M ${cx - f.headRX * 0.88} ${f.headCy - f.headRY * 0.12}
+               C ${cx - f.headRX * 0.90} ${f.headCy - f.headRY * 0.86}, ${cx + f.headRX * 0.90} ${f.headCy - f.headRY * 0.86}, ${cx + f.headRX * 0.88} ${f.headCy - f.headRY * 0.12}`}
           className="bodysim__hairline"
         />
         <g className="bodysim__anatomy-detail">
@@ -1372,6 +1775,19 @@ function Silhouette({
           />
           <path d={`M ${cx - f.waistW * 0.38} ${f.waistY + 3} Q ${cx} ${f.waistY + 7}, ${cx + f.waistW * 0.38} ${f.waistY + 3}`} />
           <path d={`M ${cx - f.hipW * 0.4} ${f.hipY + 2} Q ${cx} ${f.hipY + 7}, ${cx + f.hipW * 0.4} ${f.hipY + 2}`} />
+          {/* A knee crease per drawn leg — a hairline at the joint, which is
+              what says "knee" without drawing the circular hinge §3 rules out.
+              It is cut from the SAME kneeW the silhouette is, so it can never
+              be wider than the leg it sits on. */}
+          {(profile ? [1] : [1, -1] as const).map((side) => {
+            const lx = cx + (side as 1 | -1) * (f.legCx - cx);
+            return (
+              <path
+                key={`knee${side}`}
+                d={`M ${lx - f.kneeW * 0.3} ${f.kneeY - 1} Q ${lx} ${f.kneeY + 2.4}, ${lx + f.kneeW * 0.3} ${f.kneeY - 1}`}
+              />
+            );
+          })}
         </g>
       </g>
       <CircumferenceGuides driven={driven} f={f} />
@@ -1382,7 +1798,8 @@ function Silhouette({
 
 const REGION_LABEL: Record<SimulationRegion, string> = {
   neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', waist: 'Waist', hip: 'Hip',
-  sleeve: 'Sleeve', inseam: 'Inseam', thigh: 'Thigh', length: 'Length',
+  sleeve: 'Sleeve', inseam: 'Inseam', thigh: 'Thigh', knee: 'Knee', ankle: 'Ankle',
+  length: 'Length',
 };
 
 /**
