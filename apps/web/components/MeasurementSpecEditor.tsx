@@ -76,6 +76,7 @@ import {
   type PomDefinition, type SceneSummary, type ScriptSummary, type SimulationBodyKind,
   type SketchView, type SpecificationPom, type SpecificationSection,
 } from '../lib/api';
+import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel } from './BodySimulationPanel';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
@@ -1521,6 +1522,26 @@ export function MeasurementSpecEditor({
           </div>
         </div>
       ) : null}
+
+      {/*
+        THE ACTOR REFERENCE IS THE PRIMARY WORKSPACE, and it is full width
+        rather than a card in a rail — a photograph somebody has to click
+        precisely on cannot be 200px wide. The drawn sketch and the croquis
+        stay below it, unchanged: this adds a surface, it does not replace one.
+      */}
+      <CollapsibleSection title="Actor Model">
+        <ActorReferenceWorkspace
+          spec={spec}
+          unit={unit}
+          locked={locked}
+          selectedPomId={selectedPomId}
+          uploadBusy={uploadBusy}
+          onSpecChanged={setSpec}
+          onSelectPom={setSelectedPomId}
+          onUploadPhoto={uploadSketchImage}
+          onRemovePhoto={removeSketchImage}
+        />
+      </CollapsibleSection>
 
       <div className={`spec-editor__workspace${bodysimWide ? ' is-bodysim-wide' : ''}`}>
         <CollapsibleSection title="Reference & Measurement Workspace">

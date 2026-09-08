@@ -1250,6 +1250,132 @@ html, body {
    next to the tool it applies to. */
 .canvas-toolbar__region { display: inline-flex; align-items: center; }
 .canvas-toolbar__region-select { font-size: var(--size-micro); padding-block: 2px; max-width: 9rem; }
+
+/* ── actor reference workspace ──────────────────────────────────────────────
+ *
+ * The whole coordinate guarantee lives in ONE rule below: `.actorws__frame`
+ * is `position: relative` and carries the zoom/pan transform, and every
+ * marker is `position: absolute` with a PERCENTAGE offset inside it. A
+ * transform on an ancestor moves the image and the markers together, and a
+ * percentage offset is unaffected by the ancestor's rendered size — so no
+ * amount of zooming, panning or resizing can separate a mark from the pixel
+ * of the photograph it was placed on. There is no JavaScript in that path.
+ */
+.actorws { display: flex; flex-direction: column; gap: var(--space-lg); }
+/* A write is in flight and clicks on the photograph are being refused — shown
+   rather than left to look like an unresponsive surface. */
+.actorws.is-busy .actorws__frame { cursor: progress; opacity: .75; }
+
+.actorws__bar { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: center; }
+.actorws__group { display: inline-flex; gap: var(--space-xs); align-items: center; }
+.actorws__group--end { margin-left: auto; }
+.actorws__zoom {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); min-width: 3.2rem; text-align: center;
+}
+
+.actorws__prompt {
+  display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: center;
+  background: var(--inset); border: 1px solid var(--rule);
+  padding: var(--space-md) var(--space-lg);
+}
+.actorws__select { max-width: 11rem; font-size: var(--size-meta); padding-block: 3px; }
+.actorws__known { display: inline-flex; align-items: center; gap: var(--space-md); font-size: var(--size-meta); }
+.actorws__known-input { max-width: 7rem; padding-block: 3px; }
+.actorws__hint { font-size: var(--size-meta); color: var(--ink-tertiary); }
+
+.actorws__stage {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--inset); border: 1px solid var(--rule);
+  min-height: 26rem; max-height: 74vh; padding: var(--space-lg); overflow: auto;
+}
+
+.actorws__empty {
+  text-align: center; max-width: 32rem; color: var(--ink-tertiary);
+  font-size: var(--size-meta);
+}
+.actorws__empty strong { display: block; color: var(--ink); font-size: var(--size-body-lg); margin-bottom: var(--space-md); }
+
+/*
+ * The transformed frame. Both the image and every marker are its children.
+ *
+ * THE FRAME SHRINK-WRAPS THE IMAGE, and the image is sized by the frame's
+ * width rather than by its own pixel dimensions. Two things follow, and both
+ * matter:
+ *
+ *  - The frame's box IS the image's box, exactly. Percentage offsets on a
+ *    marker therefore address the photograph itself, with no second box to
+ *    reconcile and no letterboxing to correct for.
+ *  - A reference is shown at a usable size whatever its source resolution.
+ *    `width: auto` let a small image render at its natural size — a 4x3 PNG
+ *    came out FOUR PIXELS WIDE, which quantised every click to a corner of
+ *    the image. A workspace people click precisely on cannot be sized by
+ *    whatever the camera happened to produce.
+ */
+.actorws__frame {
+  position: relative;
+  width: min(100%, 34rem);
+  flex: none;
+  transform-origin: center center;
+  line-height: 0;
+}
+.actorws__frame.is-marking { cursor: crosshair; }
+.actorws__image { display: block; width: 100%; height: auto; }
+
+.actorws__lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.actorws__line { stroke: var(--accent); stroke-width: 2; opacity: .85; }
+.actorws__line.is-selected { stroke-width: 3; opacity: 1; }
+/* A girth is not the straight span its two marks imply, so it is drawn
+   differently rather than being allowed to read as a point-to-point. */
+.actorws__line.is-girth { stroke-dasharray: 5 4; }
+.actorws__line.is-calibration { stroke: var(--good-ink); stroke-dasharray: 2 3; }
+
+.actorws__marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 18px; height: 18px; padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-mono); font-size: 9px; line-height: 1;
+  display: grid; place-items: center;
+  cursor: pointer;
+}
+.actorws__marker.is-selected { background: var(--ink); }
+.actorws__marker.is-pending { background: var(--ink-tertiary); cursor: default; }
+.actorws__marker.is-calibration { background: var(--good-ink); cursor: default; }
+.actorws__marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.actorws__label {
+  position: absolute;
+  transform: translate(-50%, -160%);
+  white-space: nowrap;
+  font-family: var(--font-mono); font-size: var(--size-micro); line-height: 1.3;
+  background: var(--surface); border: 1px solid var(--rule);
+  padding: 1px 5px;
+  color: var(--ink);
+}
+.actorws__label.is-selected { border-color: var(--accent); color: var(--accent); }
+.actorws__girth-tag { font-style: normal; color: var(--ink-tertiary); }
+
+.actorws__foot { display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center; }
+.actorws__photo-actions { display: inline-flex; gap: var(--space-xs); }
+.actorws__calibration { margin: 0; font-size: var(--size-micro); color: var(--ink-tertiary); }
+
+.actorws__error {
+  margin: 0; font-size: var(--size-meta);
+  color: var(--warn-ink); background: var(--warn-bg);
+  border-left: 2px solid var(--warn-ink); padding: var(--space-md) var(--space-lg);
+}
+
+.actorws__selected {
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: baseline;
+  border-top: 1px solid var(--rule); padding-top: var(--space-md);
+  font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.actorws__selected strong { color: var(--ink); font-size: var(--size-body-lg); }
+.actorws__selected-value { margin-left: auto; font-family: var(--font-mono); color: var(--ink); }
 .spec-table__num {
   width: 72px; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums;
 }

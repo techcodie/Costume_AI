@@ -18,8 +18,8 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
-  distanceCm, nextMarkerLabels, recalculateAllPomsForSpecification, recalculatePomValues,
-  relabelSketchPoms,
+  calibrationCmPerUnit, distanceCm, nextMarkerLabels, recalculateAllPomsForSpecification,
+  recalculatePomValues, relabelSketchPoms,
 } from '../measurement-grading.js';
 import type { Storage } from '../storage.js';
 
@@ -139,6 +139,56 @@ function readCoordinates(
     values[key] = n;
   }
   return { present: true, startX: values['startX'] ?? 0, startY: values['startY'] ?? 0, endX: values['endX'] ?? 0, endY: values['endY'] ?? 0 };
+}
+
+/**
+ * The four ACTOR-SPACE anchors, all four or none — mirrors
+ * `specification_poms_anchors_complete` so a half-anchored request is refused
+ * here with a field name rather than as a raw constraint violation.
+ *
+ * `null` on all four CLEARS the anchors, which is how a measurement stops
+ * being attached to the photograph without being deleted. That is distinct
+ * from omitting them, which leaves the stored pair alone.
+ *
+ * Range is [0,1]: these are normalised to the reference image, never pixels.
+ */
+type AnchorRead =
+  | { present: false }
+  | { present: true; clear: true }
+  | { present: true; clear: false; ax: number; ay: number; bx: number; by: number };
+
+function readAnchors(body: Record<string, unknown>): AnchorRead | 'invalid' {
+  const keys = ['anchorAx', 'anchorAy', 'anchorBx', 'anchorBy'] as const;
+  const provided = keys.filter((k) => body[k] !== undefined);
+  if (provided.length === 0) return { present: false };
+  if (provided.length !== keys.length) return 'invalid';
+  if (keys.every((k) => body[k] === null)) return { present: true, clear: true };
+
+  const values: Record<string, number> = {};
+  for (const key of keys) {
+    const n = readRequiredNumber(body[key], 0, 1);
+    if (n === 'invalid') return 'invalid';
+    values[key] = n;
+  }
+  return {
+    present: true, clear: false,
+    ax: values['anchorAx'] ?? 0, ay: values['anchorAy'] ?? 0,
+    bx: values['anchorBx'] ?? 0, by: values['anchorBy'] ?? 0,
+  };
+}
+
+/** The calibration for one view, or null when that view has none yet. */
+async function loadCalibration(
+  tx: OrgTx, specificationId: string, view: string,
+): Promise<{ ax: number; ay: number; bx: number; by: number; knownCm: number } | null> {
+  const [row] = await tx<{ ax: string; ay: string; bx: string; by: string; known_cm: string }[]>`
+    select ax, ay, bx, by, known_cm from specification_calibrations
+    where specification_id = ${specificationId}::uuid and view = ${view}`;
+  if (row === undefined) return null;
+  return {
+    ax: Number(row.ax), ay: Number(row.ay), bx: Number(row.bx), by: Number(row.by),
+    knownCm: Number(row.known_cm),
+  };
 }
 
 function slugify(name: string): string {
@@ -557,10 +607,32 @@ export function registerMeasurementSpecs(
     const view = readView(body['view']);
     if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
 
-    const coords = readCoordinates(body);
-    if (coords === 'invalid' || !coords.present) {
+    /**
+     * TWO WAYS TO PLACE A MEASUREMENT, AND EXACTLY ONE IS REQUIRED.
+     *
+     * Sketch coordinates put it on the drawn grid; actor anchors put it on the
+     * reference photograph. They are different coordinate spaces with
+     * different scales, and neither is derived from the other — the lossy
+     * `bodyPointToGrid` round-trip this replaces is why. A request carries one
+     * or the other, never both.
+     */
+    const anchors = readAnchors(body);
+    if (anchors === 'invalid') {
       return reply.code(400).send({
-        error: 'startX, startY, endX and endY are all required — a measurement is two points',
+        error: 'anchorAx, anchorAy, anchorBx and anchorBy must all be provided together, each between 0 and 1',
+      });
+    }
+    const anchored = anchors.present && !anchors.clear;
+
+    const coords = readCoordinates(body);
+    if (coords === 'invalid' || (!coords.present && !anchored)) {
+      return reply.code(400).send({
+        error: 'a measurement is two points — send startX/startY/endX/endY, or anchorAx/anchorAy/anchorBx/anchorBy',
+      });
+    }
+    if (coords.present && anchored) {
+      return reply.code(400).send({
+        error: 'send sketch coordinates or actor anchors, not both — they are different coordinate spaces',
       });
     }
 
@@ -580,31 +652,77 @@ export function registerMeasurementSpecs(
       return reply.code(400).send({ error: `bodyRegion must be one of: ${BODY_REGIONS.join(', ')}` });
     }
 
-    const scale = Number(found.sketch_scale_cm_per_unit);
-    const baseValueCm = distanceCm(scale, coords.startX, coords.startY, coords.endX, coords.endY);
+    /**
+     * THE VALUE COMES FROM WHICHEVER SPACE THE POINTS ARE IN.
+     *
+     * Sketch points use the spec's grid scale. Actor anchors use THIS VIEW's
+     * calibration, because a front photograph and a side photograph are taken
+     * at different distances and one scale cannot describe both.
+     *
+     * An uncalibrated view is not an error and does not block the mark: the
+     * anchors are stored and the value is 0 until a calibration exists, at
+     * which point re-deriving is a single explicit action. Refusing the click
+     * would mean losing the one thing the user actually observed — where the
+     * shoulder is — over a number that can be supplied later.
+     */
+    let baseValueCm: number;
+    if (coords.present) {
+      baseValueCm = distanceCm(
+        Number(found.sketch_scale_cm_per_unit),
+        coords.startX, coords.startY, coords.endX, coords.endY,
+      );
+    } else if (anchors.present && !anchors.clear) {
+      const calibration = await loadCalibration(tx, specificationId, view);
+      baseValueCm = calibration === null
+        ? 0
+        : distanceCm(
+          calibrationCmPerUnit(
+            calibration.ax, calibration.ay, calibration.bx, calibration.by, calibration.knownCm,
+          ),
+          anchors.ax, anchors.ay, anchors.bx, anchors.by,
+        );
+    } else {
+      // The guard above returns 400 unless exactly one space is present, so
+      // reaching here means that guard stopped agreeing with this branch.
+      // Continuing would store a value derived from nothing, which is the
+      // throw case: a measurement that is confidently wrong about its size.
+      throw new Error('impossible: a POM reached value derivation with neither sketch points nor anchors');
+    }
     if (baseValueCm > 999) {
       return reply.code(400).send({
         error: 'that measurement is longer than this spec can store — check the two points',
       });
     }
 
-    const sketchCountRows = await tx<{ sketch_count: number }[]>`
-      select count(*)::int as sketch_count from specification_poms
+    /**
+     * Marker labels (A/B, C/D, ...) are the queue position of a PLACED
+     * measurement, and an actor-anchored one is placed just as much as a
+     * sketch one is — a person needs to be able to say "point C" about a mark
+     * on a photograph. So the count spans both, keyed on having any geometry
+     * rather than on having sketch geometry specifically.
+     */
+    const placedCountRows = await tx<{ placed_count: number }[]>`
+      select count(*)::int as placed_count from specification_poms
       where specification_id = ${specificationId}::uuid and start_label is not null`;
-    const labels = nextMarkerLabels(sketchCountRows[0]?.sketch_count ?? 0);
+    const labels = nextMarkerLabels(placedCountRows[0]?.placed_count ?? 0);
 
     const [row] = await tx<{ id: string }[]>`
       insert into specification_poms (
         org_id, specification_id, base_value_cm, sort_order,
         view, start_x, start_y, end_x, end_y, start_label, end_label,
-        measurement_type, body_region
+        measurement_type, body_region,
+        anchor_ax, anchor_ay, anchor_bx, anchor_by
       ) values (
         ${membership.orgId}::uuid, ${specificationId}::uuid, ${baseValueCm},
         (select coalesce(max(sort_order), -1) + 1 from specification_poms
          where specification_id = ${specificationId}::uuid),
-        ${view}, ${coords.startX}, ${coords.startY}, ${coords.endX}, ${coords.endY},
+        ${view},
+        ${coords.present ? coords.startX : null}, ${coords.present ? coords.startY : null},
+        ${coords.present ? coords.endX : null}, ${coords.present ? coords.endY : null},
         ${labels.start}, ${labels.end},
-        ${measurementType ?? 'point_to_point'}, ${bodyRegion}
+        ${measurementType ?? 'point_to_point'}, ${bodyRegion},
+        ${anchored ? anchors.ax : null}, ${anchored ? anchors.ay : null},
+        ${anchored ? anchors.bx : null}, ${anchored ? anchors.by : null}
       ) returning id`;
     if (row === undefined) throw new Error('specification pom insert returned no row');
 
@@ -631,8 +749,9 @@ export function registerMeasurementSpecs(
       const rows = await tx<{
         id: string; base_value_cm: string; grade_increment_cm: string | null;
         size_labels: string[]; base_size_label: string; sketch_scale_cm_per_unit: string;
+        view: string;
       }[]>`
-        select p.id, p.base_value_cm, p.grade_increment_cm,
+        select p.id, p.base_value_cm, p.grade_increment_cm, p.view,
                s.size_labels, s.base_size_label, s.sketch_scale_cm_per_unit
         from specification_poms p
         join measurement_specifications s on s.id = p.specification_id
@@ -692,6 +811,21 @@ export function registerMeasurementSpecs(
       if (coords === 'invalid') {
         return reply.code(400).send({ error: 'startX, startY, endX and endY must all be provided together' });
       }
+
+      /**
+       * MOVING AN ANCHOR MOVES THE MEASUREMENT, exactly as dragging a sketch
+       * endpoint does — the geometry is what the value means, so a drag on the
+       * photograph re-derives from this view's calibration. Sending all four
+       * as null detaches the measurement from the photograph without deleting
+       * it; the row, its value and its semantics survive.
+       */
+      const anchors = readAnchors(body);
+      if (anchors === 'invalid') {
+        return reply.code(400).send({
+          error: 'anchorAx, anchorAy, anchorBx and anchorBy must all be provided together, each between 0 and 1',
+        });
+      }
+
       let view: SketchView | 'unchanged' = 'unchanged';
       if (body['view'] !== undefined) {
         const parsed = readView(body['view']);
@@ -704,6 +838,23 @@ export function registerMeasurementSpecs(
         baseValueCm = distanceCm(
           Number(found.sketch_scale_cm_per_unit), coords.startX, coords.startY, coords.endX, coords.endY,
         );
+        if (baseValueCm > 999) {
+          return reply.code(400).send({ error: 'that measurement is longer than this spec can store' });
+        }
+      } else if (anchors.present && !anchors.clear) {
+        // The view being moved TO, if this request also changes it — a mark
+        // dragged onto the side photograph is measured by the side's scale,
+        // not by the one it used to have.
+        const effectiveView = view === 'unchanged' ? found.view : view;
+        const calibration = await loadCalibration(tx, specId, effectiveView);
+        baseValueCm = calibration === null
+          ? 0
+          : distanceCm(
+            calibrationCmPerUnit(
+              calibration.ax, calibration.ay, calibration.bx, calibration.by, calibration.knownCm,
+            ),
+            anchors.ax, anchors.ay, anchors.bx, anchors.by,
+          );
         if (baseValueCm > 999) {
           return reply.code(400).send({ error: 'that measurement is longer than this spec can store' });
         }
@@ -754,7 +905,8 @@ export function registerMeasurementSpecs(
         bodyRegionUpdate = { set: true, value: parsed };
       }
 
-      const recalcNeeded = coords.present || body['baseValueCm'] !== undefined || body['gradeIncrementCm'] !== undefined;
+      const recalcNeeded = coords.present || (anchors.present && !anchors.clear)
+        || body['baseValueCm'] !== undefined || body['gradeIncrementCm'] !== undefined;
 
       try {
         await tx`
@@ -770,6 +922,10 @@ export function registerMeasurementSpecs(
             start_y = ${coords.present ? coords.startY : tx`start_y`},
             end_x = ${coords.present ? coords.endX : tx`end_x`},
             end_y = ${coords.present ? coords.endY : tx`end_y`},
+            anchor_ax = ${anchors.present ? (anchors.clear ? null : anchors.ax) : tx`anchor_ax`},
+            anchor_ay = ${anchors.present ? (anchors.clear ? null : anchors.ay) : tx`anchor_ay`},
+            anchor_bx = ${anchors.present ? (anchors.clear ? null : anchors.bx) : tx`anchor_bx`},
+            anchor_by = ${anchors.present ? (anchors.clear ? null : anchors.by) : tx`anchor_by`},
             measurement_type = ${measurementType ?? tx`measurement_type`},
             body_region = ${bodyRegionUpdate.set ? bodyRegionUpdate.value : tx`body_region`},
             updated_at = now()
@@ -817,6 +973,123 @@ export function registerMeasurementSpecs(
       // Close the gap: the queue re-sequences so a deleted "C-D" does not
       // leave "A-B, E-F" behind it.
       await relabelSketchPoms(tx, specId);
+      return reply.code(204).send(undefined);
+    }),
+  );
+
+  /* ── Calibration: what one centimetre is, on one view's photograph ── */
+
+  /**
+   * PUT the calibration for ONE view. Idempotent by (specification, view):
+   * re-calibrating replaces the row rather than accumulating history, because
+   * a photograph has one true scale and an old wrong one is not evidence of
+   * anything.
+   *
+   * RE-DERIVING EXISTING MEASUREMENTS IS PART OF THE WRITE, not a follow-up.
+   * Every anchored measurement on this view was measured with the OLD scale;
+   * leaving them would mean the table and the photograph disagree, silently,
+   * with no way for a person to tell which rows are stale. So they are
+   * recomputed here and the response says how many moved.
+   */
+  app.put(
+    '/v1/measurement-specifications/:id/calibrations/:view',
+    orgRoute(async ({ tx, membership, request, reply }) => {
+      const { id, view: rawView } = request.params as { id: string; view: string };
+      if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+      const view = readView(rawView);
+      if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+
+      const spec = await tx<{ id: string; size_labels: string[]; base_size_label: string }[]>`
+        select id, size_labels, base_size_label from measurement_specifications where id = ${id}::uuid`;
+      const found = spec[0];
+      if (found === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const coords: Record<string, number> = {};
+      for (const key of ['ax', 'ay', 'bx', 'by'] as const) {
+        const n = readRequiredNumber(body[key], 0, 1);
+        if (n === 'invalid') {
+          return reply.code(400).send({ error: `${key} must be a number between 0 and 1` });
+        }
+        coords[key] = n;
+      }
+      const knownCm = readRequiredNumber(body['knownCm'], 0.1, 999);
+      if (knownCm === 'invalid') {
+        return reply.code(400).send({ error: 'knownCm must be a number between 0.1 and 999' });
+      }
+      const ax = coords['ax'] ?? 0; const ay = coords['ay'] ?? 0;
+      const bx = coords['bx'] ?? 0; const by = coords['by'] ?? 0;
+      /**
+       * Refused HERE as well as by the CHECK, because this is the one a person
+       * can actually cause: clicking the same spot twice. The constraint stops
+       * it reaching the table; this stops it reaching the constraint, so the
+       * caller gets a sentence instead of a 500. `calibrationCmPerUnit` would
+       * otherwise divide by zero.
+       */
+      if (ax === bx && ay === by) {
+        return reply.code(400).send({
+          error: 'the two calibration points are the same spot — click two different places',
+        });
+      }
+
+      await tx`
+        insert into specification_calibrations (org_id, specification_id, view, ax, ay, bx, by, known_cm)
+        values (${membership.orgId}::uuid, ${id}::uuid, ${view}, ${ax}, ${ay}, ${bx}, ${by}, ${knownCm})
+        on conflict (specification_id, view) do update set
+          ax = excluded.ax, ay = excluded.ay, bx = excluded.bx, by = excluded.by,
+          known_cm = excluded.known_cm, updated_at = now()`;
+
+      const cmPerUnit = calibrationCmPerUnit(ax, ay, bx, by, knownCm);
+
+      const anchored = await tx<{
+        id: string; anchor_ax: string; anchor_ay: string; anchor_bx: string; anchor_by: string;
+        grade_increment_cm: string | null;
+      }[]>`
+        select id, anchor_ax, anchor_ay, anchor_bx, anchor_by, grade_increment_cm
+        from specification_poms
+        where specification_id = ${id}::uuid and view = ${view} and anchor_ax is not null`;
+
+      let remeasured = 0;
+      for (const pom of anchored) {
+        const valueCm = distanceCm(
+          cmPerUnit,
+          Number(pom.anchor_ax), Number(pom.anchor_ay), Number(pom.anchor_bx), Number(pom.anchor_by),
+        );
+        if (valueCm > 999) continue;
+        await tx`update specification_poms set base_value_cm = ${valueCm}, updated_at = now()
+                 where id = ${pom.id}::uuid`;
+        await recalculatePomValues(tx, {
+          orgId: membership.orgId,
+          specificationPomId: pom.id,
+          sizeLabels: found.size_labels,
+          baseSizeLabel: found.base_size_label,
+          baseValueCm: valueCm,
+          gradeIncrementCm: pom.grade_increment_cm === null ? null : Number(pom.grade_increment_cm),
+        });
+        remeasured += 1;
+      }
+
+      return reply.code(200).send({ view, ax, ay, bx, by, knownCm, cmPerUnit, remeasured });
+    }),
+  );
+
+  /**
+   * Remove one view's calibration. The anchors STAY — where a shoulder is on a
+   * photograph is an observation, and it does not stop being true because
+   * nobody has said how big the photograph is. Their values are left as last
+   * derived rather than zeroed, and re-calibrating recomputes them.
+   */
+  app.delete(
+    '/v1/measurement-specifications/:id/calibrations/:view',
+    orgRoute(async ({ tx, request, reply }) => {
+      const { id, view: rawView } = request.params as { id: string; view: string };
+      if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+      const view = readView(rawView);
+      if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+      const rows = await tx<{ id: string }[]>`
+        delete from specification_calibrations
+        where specification_id = ${id}::uuid and view = ${view} returning id`;
+      if (rows[0] === undefined) return reply.code(404).send({ error: 'no calibration for that view' });
       return reply.code(204).send(undefined);
     }),
   );
@@ -933,6 +1206,8 @@ interface PomRow {
   view: string; start_x: string | null; start_y: string | null; end_x: string | null; end_y: string | null;
   start_label: string | null; end_label: string | null;
   measurement_type: string; body_region: string | null;
+  anchor_ax: string | null; anchor_ay: string | null;
+  anchor_bx: string | null; anchor_by: string | null;
 }
 interface CellRow { size_label: string; value_cm: string; source: string }
 
@@ -951,7 +1226,8 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
     select p.id, p.pom_definition_id, d.name as pom_name, d.code as pom_code, d.body_region as pom_body_region,
            p.base_value_cm, p.grade_increment_cm, p.tolerance_cm, p.notes, p.sort_order,
            p.view, p.start_x, p.start_y, p.end_x, p.end_y, p.start_label, p.end_label,
-           p.measurement_type, p.body_region
+           p.measurement_type, p.body_region,
+           p.anchor_ax, p.anchor_ay, p.anchor_bx, p.anchor_by
     from specification_poms p
     left join pom_definitions d on d.id = p.pom_definition_id
     where p.id = ${pomId}::uuid`;
@@ -985,6 +1261,16 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
      */
     measurementType: pom.measurement_type,
     bodyRegion: pom.body_region,
+    /**
+     * Where this measurement sits on the reference PHOTOGRAPH, normalised to
+     * that image. Independent of `startX`..`endY` above, which are grid units
+     * on the drawn sketch — a measurement has one or the other, and neither is
+     * projected into the other. `view` says which image these belong to.
+     */
+    anchorAx: toNullableNumber(pom.anchor_ax),
+    anchorAy: toNullableNumber(pom.anchor_ay),
+    anchorBx: toNullableNumber(pom.anchor_bx),
+    anchorBy: toNullableNumber(pom.anchor_by),
     values: Object.fromEntries(cells.map((c) => [c.size_label, { valueCm: Number(c.value_cm), source: c.source }])),
   };
 }
@@ -1027,12 +1313,36 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     if (loaded !== null) poms.push(loaded);
   }
 
+  /**
+   * Calibrations come back with the derived scale ALONGSIDE the evidence, not
+   * instead of it. The browser needs `cmPerUnit` to draw a live length while
+   * somebody is dragging; a person needs the two points and the distance they
+   * entered in order to check or correct it. Deriving it here rather than in
+   * the client keeps one definition of the rule — the same reason grading
+   * lives in measurement-grading.ts.
+   */
+  const calibrationRows = await tx<{
+    view: string; ax: string; ay: string; bx: string; by: string; known_cm: string;
+  }[]>`
+    select view, ax, ay, bx, by, known_cm from specification_calibrations
+    where specification_id = ${id}::uuid`;
+  const calibrations = calibrationRows.map((c) => {
+    const ax = Number(c.ax); const ay = Number(c.ay);
+    const bx = Number(c.bx); const by = Number(c.by);
+    const knownCm = Number(c.known_cm);
+    return {
+      view: c.view, ax, ay, bx, by, knownCm,
+      cmPerUnit: calibrationCmPerUnit(ax, ay, bx, by, knownCm),
+    };
+  });
+
   const imageUrl = (key: string | null): string | null =>
     key === null ? null : storage.presignDownload(key).url;
 
   return {
     id: spec.id,
     projectId: spec.project_id,
+    calibrations,
     name: spec.name,
     sizeLabels: spec.size_labels,
     baseSizeLabel: spec.base_size_label,

@@ -115,6 +115,14 @@ interface PomBody {
   /** 0058: the measurement's OWN semantics, independent of its name. */
   measurementType: string; bodyRegion: string | null;
   pomBodyRegion: string | null;
+  /** 0059: where it sits on the reference photograph, normalised. */
+  anchorAx: number | null; anchorAy: number | null;
+  anchorBx: number | null; anchorBy: number | null;
+}
+
+interface CalibrationBody {
+  view: string; ax: number; ay: number; bx: number; by: number;
+  knownCm: number; cmPerUnit: number; remeasured: number;
 }
 
 /** A fresh spec with a five-size range and M as base, for tests that need one already set up. */
@@ -536,6 +544,267 @@ describe('pom body-region tagging for the simulation panel', () => {
       startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion: 'elbow',
     });
     expect(response.statusCode).toBe(400);
+  });
+
+  /*
+   * ── 0059: ACTOR ANCHORS AND PHOTO CALIBRATION ──
+   *
+   * The distinguishing property throughout: a stored anchor is in ACTOR
+   * SPACE — normalised to the reference image — so nothing about a viewport
+   * appears in it. These tests assert the round trip and the arithmetic; the
+   * e2e suite asserts that zoom, pan and resize cannot move a rendered point.
+   */
+
+  const calibrate = (specId: string, view: string, body: Record<string, unknown>) =>
+    asAlice('PUT', `/v1/measurement-specifications/${specId}/calibrations/${view}`, body);
+
+  /** A vertical calibration line down 60% of the image, called 120cm — so one
+   * unit of actor space is 200cm and the arithmetic below is checkable by hand. */
+  const CAL = { ax: 0.5, ay: 0.2, bx: 0.5, by: 0.8, knownCm: 120 };
+
+  it('stores an anchored measurement and returns its anchors unchanged', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+      measurementType: 'point_to_point', bodyRegion: 'shoulder',
+    });
+    expect(response.statusCode).toBe(201);
+    const pom = JSON.parse(response.body) as PomBody;
+    expect(pom.anchorAx).toBe(0.3);
+    expect(pom.anchorAy).toBe(0.25);
+    expect(pom.anchorBx).toBe(0.7);
+    expect(pom.anchorBy).toBe(0.25);
+    // No sketch geometry — the two spaces stay separate.
+    expect(pom.startX).toBeNull();
+    expect(pom.endX).toBeNull();
+    // 0.4 units across, at 200cm per unit.
+    expect(pom.baseValueCm).toBe(80);
+  });
+
+  it('derives the value from the calibration, not from the image', async () => {
+    const spec = await createSpec();
+    // Half the reference distance for the same span => half the scale.
+    await calibrate(spec.id, 'front', { ...CAL, knownCm: 60 });
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    expect((JSON.parse(response.body) as PomBody).baseValueCm).toBe(40);
+  });
+
+  it('measures diagonally in actor space with real Pythagorean distance', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.1, anchorAy: 0.1, anchorBx: 0.4, anchorBy: 0.5,
+    });
+    // 3-4-5 at a tenth scale: 0.5 units => 100cm.
+    expect((JSON.parse(response.body) as PomBody).baseValueCm).toBe(100);
+  });
+
+  /**
+   * FRONT AND SIDE ARE DIFFERENT COORDINATE SPACES WITH DIFFERENT SCALES.
+   * The same normalised span means a different number of centimetres on each,
+   * which is the whole reason calibration is per view rather than per spec.
+   */
+  it('keeps front and side calibrations independent', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    await calibrate(spec.id, 'side', { ...CAL, knownCm: 60 });
+
+    const front = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    const side = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'side', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    expect((JSON.parse(front.body) as PomBody).baseValueCm).toBe(80);
+    expect((JSON.parse(side.body) as PomBody).baseValueCm).toBe(40);
+  });
+
+  it('accepts a mark on an uncalibrated view and values it at 0 rather than refusing it', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    expect(response.statusCode).toBe(201);
+    const pom = JSON.parse(response.body) as PomBody;
+    expect(pom.anchorAx).toBe(0.3);
+    expect(pom.baseValueCm).toBe(0);
+  });
+
+  /** Calibrating afterwards re-measures what was already marked, and says how
+   * many rows moved — otherwise the table and the photograph disagree with
+   * nothing on screen able to tell you which rows are stale. */
+  it('re-measures existing anchored measurements when a view is calibrated', async () => {
+    const spec = await createSpec();
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    const pomId = (JSON.parse(created.body) as PomBody).id;
+
+    const cal = await calibrate(spec.id, 'front', CAL);
+    expect(cal.statusCode).toBe(200);
+    const body = JSON.parse(cal.body) as CalibrationBody;
+    expect(body.remeasured).toBe(1);
+    expect(body.cmPerUnit).toBeCloseTo(200, 6);
+
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const pom = (JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pomId);
+    expect(pom?.baseValueCm).toBe(80);
+  });
+
+  it('re-measures only the calibrated view, leaving the other alone', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'side', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    // One anchored row exists, but it is on SIDE.
+    const cal = await calibrate(spec.id, 'front', CAL);
+    expect((JSON.parse(cal.body) as CalibrationBody).remeasured).toBe(0);
+  });
+
+  it('moving an anchor re-measures that measurement', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    const pom = JSON.parse(created.body) as PomBody;
+    expect(pom.baseValueCm).toBe(80);
+
+    const moved = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      { anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.5, anchorBy: 0.25 },
+    );
+    const updated = JSON.parse(moved.body) as PomBody;
+    expect(updated.anchorBx).toBe(0.5);
+    expect(updated.baseValueCm).toBe(40);
+  });
+
+  /** Editing an unrelated field must not disturb the anchors — the geometry
+   * is not a side effect of the value. */
+  it('changing the value leaves the anchors where they are', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    const pom = JSON.parse(created.body) as PomBody;
+    const patched = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { baseValueCm: 123 },
+    );
+    const updated = JSON.parse(patched.body) as PomBody;
+    expect(updated.baseValueCm).toBe(123);
+    expect(updated.anchorAx).toBe(0.3);
+    expect(updated.anchorBx).toBe(0.7);
+  });
+
+  it('detaches a measurement from the photograph with an explicit null, keeping the row', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    const pom = JSON.parse(created.body) as PomBody;
+    const cleared = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      { anchorAx: null, anchorAy: null, anchorBx: null, anchorBy: null },
+    );
+    const updated = JSON.parse(cleared.body) as PomBody;
+    expect(updated.anchorAx).toBeNull();
+    // The measurement survives detaching; only its place on the photo is gone.
+    expect(updated.baseValueCm).toBe(80);
+  });
+
+  it('deleting a POM removes its anchors with it', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    const pom = JSON.parse(created.body) as PomBody;
+    const removed = await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`);
+    expect(removed.statusCode).toBe(204);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect((JSON.parse(read.body) as { poms: PomBody[] }).poms).toHaveLength(0);
+  });
+
+  it('refuses a half-anchored measurement', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('refuses an anchor outside the image', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 1.4, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('refuses sketch coordinates and actor anchors in one request', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0,
+      anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  /**
+   * Two identical calibration points span zero distance, and knownCm / 0 is
+   * Infinity — every measurement derived from it would be a number nothing
+   * downstream survives. Refused with a sentence, not a 500.
+   */
+  it('refuses a calibration whose two points are the same spot', async () => {
+    const spec = await createSpec();
+    const response = await calibrate(spec.id, 'front', { ax: 0.5, ay: 0.5, bx: 0.5, by: 0.5, knownCm: 60 });
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body).error).toContain('same spot');
+  });
+
+  it('refuses a zero known distance', async () => {
+    const spec = await createSpec();
+    expect((await calibrate(spec.id, 'front', { ...CAL, knownCm: 0 })).statusCode).toBe(400);
+  });
+
+  it('replaces a calibration rather than accumulating rows', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    await calibrate(spec.id, 'front', { ...CAL, knownCm: 60 });
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const cals = (JSON.parse(read.body) as { calibrations: CalibrationBody[] }).calibrations;
+    expect(cals).toHaveLength(1);
+    expect(cals[0]?.knownCm).toBe(60);
+    expect(cals[0]?.cmPerUnit).toBeCloseTo(100, 6);
+  });
+
+  /** Anchors outlive their calibration: where a shoulder is on a photograph
+   * does not stop being true because nobody has said how big the photo is. */
+  it('keeps anchors when a calibration is removed', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      view: 'front', anchorAx: 0.3, anchorAy: 0.25, anchorBx: 0.7, anchorBy: 0.25,
+    });
+    const pomId = (JSON.parse(created.body) as PomBody).id;
+    expect((await asAlice('DELETE', `/v1/measurement-specifications/${spec.id}/calibrations/front`)).statusCode)
+      .toBe(204);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const pom = (JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pomId);
+    expect(pom?.anchorAx).toBe(0.3);
+  });
+
+  it('does not leak a calibration across orgs', async () => {
+    const spec = await createSpec();
+    await calibrate(spec.id, 'front', CAL);
+    const theirs = await asBob('PUT', `/v1/measurement-specifications/${spec.id}/calibrations/front`, CAL);
+    expect(theirs.statusCode).toBe(404);
   });
 
   it('deletes a specification', async () => {

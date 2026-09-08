@@ -935,6 +935,24 @@ export const specificationPoms = pgTable('specification_poms', {
   startLabel: text('start_label'),
   endLabel: text('end_label'),
 
+  /**
+   * WHERE THIS MEASUREMENT SITS ON THE ACTOR REFERENCE IMAGE (0059).
+   *
+   * Normalised to the image: (0,0) top-left, (1,1) bottom-right. No viewport
+   * quantity is stored — zoom, pan, canvas size and layout are applied when
+   * projecting to screen, so none of them can move a stored point.
+   *
+   * Independent of `startX`..`endY`, which are GRID units on the drawn
+   * sketch. A measurement has one or the other, never a projection of one
+   * into the other; converting between them was lossy and is what this
+   * replaces. `view` says which image these are normalised against, which is
+   * what makes Front and Side separate coordinate spaces.
+   */
+  anchorAx: numeric('anchor_ax', { precision: 7, scale: 6 }),
+  anchorAy: numeric('anchor_ay', { precision: 7, scale: 6 }),
+  anchorBx: numeric('anchor_bx', { precision: 7, scale: 6 }),
+  anchorBy: numeric('anchor_by', { precision: 7, scale: 6 }),
+
   createdAt,
   updatedAt,
 }, (t) => [
@@ -967,6 +985,80 @@ export const specificationPoms = pgTable('specification_poms', {
         or (${t.startX} is not null and ${t.startY} is not null
             and ${t.endX} is not null and ${t.endY} is not null)`,
   ),
+  /** All four anchors or none — a point pair is two points or it is not on
+   * the actor at all. Total in both directions, so no arm goes UNKNOWN. */
+  check(
+    'specification_poms_anchors_complete',
+    sql`(${t.anchorAx} is null and ${t.anchorAy} is null
+         and ${t.anchorBx} is null and ${t.anchorBy} is null)
+        or (${t.anchorAx} is not null and ${t.anchorAy} is not null
+            and ${t.anchorBx} is not null and ${t.anchorBy} is not null)`,
+  ),
+  /** Normalised means [0,1], with each arm deciding NULL explicitly so the
+   * predicate is TOTAL rather than UNKNOWN on an unanchored row.
+   *
+   * Checked rather than assumed: the arms are not what refuses a bad value —
+   * `UNKNOWN AND FALSE` is FALSE, so an out-of-range column loses the
+   * conjunction on its own, and removing an arm fails no test. They buy
+   * totality and survive a later restructuring of the expression.
+   * `anchors_complete` is what forbids the half-anchored case. */
+  check(
+    'specification_poms_anchors_in_range',
+    sql`(${t.anchorAx} is null or (${t.anchorAx} >= 0 and ${t.anchorAx} <= 1))
+        and (${t.anchorAy} is null or (${t.anchorAy} >= 0 and ${t.anchorAy} <= 1))
+        and (${t.anchorBx} is null or (${t.anchorBx} >= 0 and ${t.anchorBx} <= 1))
+        and (${t.anchorBy} is null or (${t.anchorBy} >= 0 and ${t.anchorBy} <= 1))`,
+  ),
+]);
+
+/**
+ * WHAT ONE REAL CENTIMETRE IS, ON ONE VIEW'S REFERENCE PHOTOGRAPH.
+ *
+ * A photograph carries no scale of its own. This stores the EVIDENCE — the
+ * two normalised points somebody clicked and the real distance they said lies
+ * between them — and the scale is derived at read time:
+ *
+ *     cmPerUnit = knownCm / hypot(bx - ax, by - ay)
+ *
+ * Storing the quotient instead would be a number nobody could check or
+ * correct. Same reasoning as `specificationPomValues.source`: keep the input,
+ * not only the result.
+ *
+ * One row per (specification, view) — front and side are different
+ * photographs at different distances, and one number cannot describe both.
+ * Distinct from `measurementSpecifications.sketchScaleCmPerUnit`, which
+ * calibrates the drawn GRID and is untouched.
+ */
+export const specificationCalibrations = pgTable('specification_calibrations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  view: text('view').notNull(),
+
+  ax: numeric('ax', { precision: 7, scale: 6 }).notNull(),
+  ay: numeric('ay', { precision: 7, scale: 6 }).notNull(),
+  bx: numeric('bx', { precision: 7, scale: 6 }).notNull(),
+  by: numeric('by', { precision: 7, scale: 6 }).notNull(),
+  knownCm: numeric('known_cm', { precision: 6, scale: 2 }).notNull(),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_calibrations_org_idx').on(t.orgId),
+  uniqueIndex('specification_calibrations_spec_view_key').on(t.specificationId, t.view),
+  check('specification_calibrations_view_valid', sql`${t.view} in ('front','side','back')`),
+  check('specification_calibrations_known_positive', sql`${t.knownCm} > 0`),
+  check(
+    'specification_calibrations_in_range',
+    sql`${t.ax} >= 0 and ${t.ax} <= 1 and ${t.ay} >= 0 and ${t.ay} <= 1
+        and ${t.bx} >= 0 and ${t.bx} <= 1 and ${t.by} >= 0 and ${t.by} <= 1`,
+  ),
+  /** Two identical points have zero distance, and knownCm / 0 is Infinity —
+   * not a bad scale but a value nothing downstream survives. Refused at the
+   * boundary rather than guarded at every call site. Every column here is NOT
+   * NULL, so this comparison is total. */
+  check('specification_calibrations_points_distinct', sql`${t.ax} <> ${t.bx} or ${t.ay} <> ${t.by}`),
 ]);
 
 /**

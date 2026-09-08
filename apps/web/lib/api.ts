@@ -843,6 +843,42 @@ export interface SpecificationPom {
    * never guessed at.
    */
   bodyRegion: BodyRegion | null;
+  /**
+   * WHERE THIS MEASUREMENT SITS ON THE REFERENCE PHOTOGRAPH (0059).
+   *
+   * Normalised to the image: (0,0) is its top-left, (1,1) its bottom-right.
+   * Nothing about a viewport is stored, so zoom, pan, a resized window and a
+   * changed layout cannot move the point — there is no screen quantity in the
+   * value to go stale. `view` says which image the pair belongs to, which is
+   * what makes Front and Side separate coordinate spaces.
+   *
+   * All four null together means "not marked on the actor". Independent of
+   * `startX`..`endY`, which are grid units on the drawn sketch: a measurement
+   * has one or the other, never a projection of one into the other.
+   */
+  anchorAx: number | null;
+  anchorAy: number | null;
+  anchorBx: number | null;
+  anchorBy: number | null;
+}
+
+/**
+ * What one unit of actor space is worth in centimetres, on ONE view.
+ *
+ * The two points somebody clicked and the real distance they said lies
+ * between them are all kept, so a calibration can be read back and corrected;
+ * `cmPerUnit` is derived server-side from exactly those, so the browser never
+ * re-implements the rule.
+ */
+export interface SpecificationCalibration {
+  view: SketchView;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  knownCm: number;
+  /** knownCm / hypot(bx - ax, by - ay). Derived, never stored. */
+  cmPerUnit: number;
 }
 
 /**
@@ -895,6 +931,9 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
   frontImageUrl: string | null;
   sideImageUrl: string | null;
   backImageUrl: string | null;
+  /** One per calibrated view; a view with no entry has no scale yet, and
+   * measurements marked on it read 0cm until one is set. */
+  calibrations: SpecificationCalibration[];
   poms: SpecificationPom[];
 }
 

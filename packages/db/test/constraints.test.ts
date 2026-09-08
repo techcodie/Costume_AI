@@ -1861,16 +1861,21 @@ describe('specification_poms: a base value, and two points or none', () => {
       // untagged, so every test above this line keeps inserting the row it
       // always did and only the two new tests vary them.
       measurement_type: 'point_to_point', body_region: null,
+      // 0059 actor anchors. Unanchored by default, so every test above keeps
+      // inserting the row it always did.
+      anchor_ax: null, anchor_ay: null, anchor_bx: null, anchor_by: null,
       ...over,
     };
     return sql`
       insert into specification_poms
         (org_id, specification_id, base_value_cm, tolerance_cm, view, start_x, start_y, end_x, end_y,
-         measurement_type, body_region)
+         measurement_type, body_region, anchor_ax, anchor_ay, anchor_bx, anchor_by)
       values (${ORG}, ${specificationId}, ${row.base_value_cm as number}, ${row.tolerance_cm as number | null},
               ${row.view as string}, ${row.start_x as number | null}, ${row.start_y as number | null},
               ${row.end_x as number | null}, ${row.end_y as number | null},
-              ${row.measurement_type as string}, ${row.body_region as string | null})`;
+              ${row.measurement_type as string}, ${row.body_region as string | null},
+              ${row.anchor_ax as number | null}, ${row.anchor_ay as number | null},
+              ${row.anchor_bx as number | null}, ${row.anchor_by as number | null})`;
   };
 
   it('accepts a POM with no sketch line at all', async () => {
@@ -1932,6 +1937,98 @@ describe('specification_poms: a base value, and two points or none', () => {
       insert into specification_poms (org_id, specification_id, base_value_cm, body_region)
       values (${ORG}, ${specificationId}, 42, null) returning id`;
     expect(row?.id).toBeDefined();
+  });
+
+  /* ── 0059: anchors on the actor reference image ── */
+
+  it('accepts a fully anchored measurement', async () => {
+    await expect(insert({
+      anchor_ax: 0.4, anchor_ay: 0.3, anchor_bx: 0.6, anchor_by: 0.3,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects a point pair anchored at only one end', async () => {
+    await expectCheckViolation('specification_poms_anchors_complete',
+      insert({ anchor_ax: 0.4, anchor_ay: 0.3, anchor_bx: null, anchor_by: null }));
+  });
+
+  it('rejects a single missing anchor out of four', async () => {
+    await expectCheckViolation('specification_poms_anchors_complete',
+      insert({ anchor_ax: 0.4, anchor_ay: 0.3, anchor_bx: 0.6, anchor_by: null }));
+  });
+
+  /**
+   * Normalised means [0,1]. The `IS NULL OR` arms are what stop this being
+   * UNKNOWN — and therefore satisfied — on the unanchored rows above.
+   */
+  it('rejects an anchor beyond the right edge of the image', async () => {
+    await expectCheckViolation('specification_poms_anchors_in_range',
+      insert({ anchor_ax: 1.4, anchor_ay: 0.3, anchor_bx: 0.6, anchor_by: 0.3 }));
+  });
+
+  it('rejects a negative anchor', async () => {
+    await expectCheckViolation('specification_poms_anchors_in_range',
+      insert({ anchor_ax: 0.4, anchor_ay: -0.01, anchor_bx: 0.6, anchor_by: 0.3 }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_calibrations — what one centimetre is, on one photograph
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_calibrations: two distinct points and a real distance', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Calibrated coat', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { view: 'front', ax: 0.2, ay: 0.2, bx: 0.2, by: 0.8, known_cm: 60, ...over };
+    return sql`
+      insert into specification_calibrations (org_id, specification_id, view, ax, ay, bx, by, known_cm)
+      values (${ORG}, ${specificationId}, ${row.view as string},
+              ${row.ax as number}, ${row.ay as number}, ${row.bx as number}, ${row.by as number},
+              ${row.known_cm as number})`;
+  };
+
+  it('accepts a real calibration', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so `IN (...)` is never UNKNOWN. */
+  it('rejects a view outside front|side|back', async () => {
+    await expectCheckViolation('specification_calibrations_view_valid',
+      insert({ view: 'three-quarter', ay: 0.3 }));
+  });
+
+  /** A zero or negative reference distance is not a scale. NOT NULL, total. */
+  it('rejects a zero known distance', async () => {
+    await expectCheckViolation('specification_calibrations_known_positive',
+      insert({ view: 'side', known_cm: 0 }));
+  });
+
+  it('rejects an out-of-range calibration point', async () => {
+    await expectCheckViolation('specification_calibrations_in_range',
+      insert({ view: 'back', by: 1.2 }));
+  });
+
+  /**
+   * THE ONE THAT IS EASY TO MISS. Two identical points have zero distance,
+   * and `known_cm / 0` is Infinity — not a bad scale but a value nothing
+   * downstream survives. Refused here so no call site has to guard it.
+   */
+  it('rejects two identical calibration points, which would make the scale infinite', async () => {
+    await expectCheckViolation('specification_calibrations_points_distinct',
+      insert({ view: 'side', ax: 0.5, ay: 0.5, bx: 0.5, by: 0.5 }));
+  });
+
+  it('accepts two points that differ on only one axis', async () => {
+    await expect(insert({ view: 'back', ax: 0.5, ay: 0.5, bx: 0.5, by: 0.9 })())
+      .resolves.toBeDefined();
   });
 });
 
@@ -2390,6 +2487,36 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'specification_poms_measurement_type_valid',
       'specification_poms_body_region_valid',
+      /*
+       * 0059, actor anchors and photo calibration.
+       *
+       * `specification_poms_anchors_complete` — all four or none, written as
+       *   two total arms (`is null and ...` / `is not null and ...`) rather
+       *   than a comparison, so neither side can go UNKNOWN. Same shape as
+       *   `..._coords_complete` above.
+       * `specification_poms_anchors_in_range` — the columns ARE nullable, so
+       *   each arm decides NULL explicitly with `IS NULL OR`. Stated
+       *   precisely, because it was tested: those arms do NOT do the
+       *   refusing. `UNKNOWN AND FALSE` is FALSE, so an out-of-range column
+       *   loses the conjunction by itself, and an all-NULL row is accepted
+       *   either way — which is correct for an unanchored measurement.
+       *   The arms make the predicate total and keep it correct if the
+       *   expression is ever restructured; `anchors_complete` is what
+       *   actually forbids a half-anchored row.
+       * `specification_calibrations_view_valid`
+       * `specification_calibrations_known_positive`
+       * `specification_calibrations_in_range` — all three read NOT NULL
+       *   columns only, so none has a NULL to be evaluated against.
+       * `specification_calibrations_points_distinct` — the substantive one:
+       *   identical points give zero distance and `known_cm / 0` is Infinity.
+       *   Both columns NOT NULL, so `<>` is total.
+       */
+      'specification_poms_anchors_complete',
+      'specification_poms_anchors_in_range',
+      'specification_calibrations_view_valid',
+      'specification_calibrations_known_positive',
+      'specification_calibrations_in_range',
+      'specification_calibrations_points_distinct',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint
