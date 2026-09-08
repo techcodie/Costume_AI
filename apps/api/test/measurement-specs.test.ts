@@ -112,6 +112,9 @@ interface PomBody {
   startX: number | null; startY: number | null; endX: number | null; endY: number | null;
   startLabel: string | null; endLabel: string | null;
   values: Record<string, { valueCm: number; source: string }>;
+  /** 0058: the measurement's OWN semantics, independent of its name. */
+  measurementType: string; bodyRegion: string | null;
+  pomBodyRegion: string | null;
 }
 
 /** A fresh spec with a five-size range and M as base, for tests that need one already set up. */
@@ -428,6 +431,110 @@ describe('pom body-region tagging for the simulation panel', () => {
 
   it('rejects an unrecognised bodyRegion', async () => {
     const response = await asAlice('POST', '/v1/pom-definitions', { name: 'Odd POM', bodyRegion: 'elbow' });
+    expect(response.statusCode).toBe(400);
+  });
+
+  /*
+   * ── 0058: A MEASUREMENT'S OWN SEMANTICS ──
+   *
+   * The block above tags the POM LIBRARY. These tag the MEASUREMENT, which is
+   * the difference the whole phase turns on: a measurement created by two
+   * clicks has no library entry at all (`pomDefinitionId` is null until
+   * somebody names it), so a library tag could never reach it.
+   */
+
+  it('creates a measurement carrying its own type and region, with no name at all', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0,
+      measurementType: 'circumference', bodyRegion: 'chest',
+    });
+    expect(response.statusCode).toBe(201);
+    const pom = JSON.parse(response.body) as PomBody;
+    expect(pom.measurementType).toBe('circumference');
+    expect(pom.bodyRegion).toBe('chest');
+    // The point of the exercise: semantics without a name, and without a
+    // library entry to borrow them from.
+    expect(pom.pomName).toBeNull();
+    expect(pom.pomDefinitionId).toBeNull();
+    expect(pom.pomBodyRegion).toBeNull();
+  });
+
+  it('persists type and region across a re-read, not just in the create response', async () => {
+    const spec = await createSpec();
+    await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 4.6, endY: 0,
+      measurementType: 'point_to_point', bodyRegion: 'shoulder',
+    });
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const readPom = (JSON.parse(read.body) as { poms: PomBody[] }).poms[0];
+    expect(readPom?.measurementType).toBe('point_to_point');
+    expect(readPom?.bodyRegion).toBe('shoulder');
+  });
+
+  /** Omitting both keeps the old two-click path working exactly as before:
+   * the column default, and untagged. */
+  it('defaults to point_to_point and no region when neither is sent', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 100);
+    expect(pom.measurementType).toBe('point_to_point');
+    expect(pom.bodyRegion).toBeNull();
+  });
+
+  it('retags a measurement without touching its value or its points', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 100);
+    const patched = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`,
+      { bodyRegion: 'waist', measurementType: 'circumference' },
+    );
+    expect(patched.statusCode).toBe(200);
+    const updated = JSON.parse(patched.body) as PomBody;
+    expect(updated.bodyRegion).toBe('waist');
+    expect(updated.measurementType).toBe('circumference');
+    expect(updated.baseValueCm).toBe(100);
+    expect(updated.endX).toBe(10);
+  });
+
+  /** Clearing is a real intent and is different from omitting the key. */
+  it('clears a region back to untagged with an explicit null', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 100);
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion: 'hip' });
+    const cleared = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion: null },
+    );
+    expect((JSON.parse(cleared.body) as PomBody).bodyRegion).toBeNull();
+  });
+
+  /** Omitting the key leaves the stored value alone — otherwise every
+   * unrelated autosaved edit (grading, tolerance, notes) would silently
+   * untag the measurement it touched. */
+  it('leaves region alone when a different field is patched', async () => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 100);
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion: 'thigh' });
+    const patched = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { toleranceCm: 1.5 },
+    );
+    const updated = JSON.parse(patched.body) as PomBody;
+    expect(updated.bodyRegion).toBe('thigh');
+    expect(updated.measurementType).toBe('point_to_point');
+  });
+
+  it('rejects a measurementType outside the vocabulary', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, measurementType: 'girth',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('rejects a measurement bodyRegion outside the vocabulary', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion: 'elbow',
+    });
     expect(response.statusCode).toBe(400);
   });
 

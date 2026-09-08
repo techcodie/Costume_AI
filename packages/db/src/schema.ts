@@ -901,6 +901,33 @@ export const specificationPoms = pgTable('specification_poms', {
    * column exists so a real front/side/back illustration can be dropped in
    * later without a migration. */
   view: text('view').notNull().default('front'),
+
+  /**
+   * What KIND of measurement this is — a straight span between two points,
+   * or a girth around the body. Stored rather than inferred: the renderer
+   * used to decide this from a hardcoded set of region names, which cannot
+   * describe a custom girth ("Bicep") at all.
+   *
+   * NOT NULL with a default, so the vocabulary check below can never be
+   * UNKNOWN. 'point_to_point' is what every row written before 0058 is: the
+   * create path derives `baseValueCm` from the distance between two points.
+   */
+  measurementType: text('measurement_type').notNull().default('point_to_point'),
+
+  /**
+   * Which part of a body this measurement describes, as DATA.
+   *
+   * NULLABLE on purpose — "nobody has said yet" is a real state and must stay
+   * distinguishable from the nine regions. New measurements are created with
+   * it set; rows predating 0058 carry NULL and fall back to the reader's name
+   * matching, which is legacy-only and is never used for a new row.
+   *
+   * Independent of `pomDefinitions.bodyRegion`, which remains the LIBRARY
+   * default this is copied from — so correcting one measurement's region
+   * never edits an org-wide entry other specifications share.
+   */
+  bodyRegion: text('body_region'),
+
   startX: numeric('start_x', { precision: 6, scale: 2 }),
   startY: numeric('start_y', { precision: 6, scale: 2 }),
   endX: numeric('end_x', { precision: 6, scale: 2 }),
@@ -919,6 +946,19 @@ export const specificationPoms = pgTable('specification_poms', {
   check('specification_poms_base_nonnegative', sql`${t.baseValueCm} >= 0`),
   check('specification_poms_tolerance_nonnegative', sql`${t.toleranceCm} is null or ${t.toleranceCm} >= 0`),
   check('specification_poms_view_valid', sql`${t.view} in ('front','side','back')`),
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN — no NULL hole. */
+  check(
+    'specification_poms_measurement_type_valid',
+    sql`${t.measurementType} in ('point_to_point','circumference')`,
+  ),
+  /** NULLABLE, so the NULL case is decided FIRST with a total predicate.
+   * Without the `is null` arm this would be UNKNOWN — and satisfied — for
+   * every untagged row, which is most of them. */
+  check(
+    'specification_poms_body_region_valid',
+    sql`${t.bodyRegion} is null or ${t.bodyRegion} in
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh','length')`,
+  ),
   /** Either all four coordinates are set, or none are — a measurement is
    * two points or it is not on the sketch at all; it cannot be half-placed. */
   check(

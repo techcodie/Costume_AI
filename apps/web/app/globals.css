@@ -1210,6 +1210,46 @@ html, body {
 .spec-table tbody tr:hover { background: var(--inset); }
 .spec-table tbody tr.is-selected:hover { background: var(--panel); }
 .spec-table__pom-name { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
+
+/*
+ * THE SEMANTICS CELL — what a measurement IS, beside what it is called.
+ *
+ * Two stacked controls rather than two columns: type and region are one
+ * statement ("a circumference, of the chest"), and splitting them across the
+ * header would widen an already wide table for no gain in meaning.
+ */
+.spec-table__semantics { min-width: 11rem; }
+/* `display: block` rather than relying on width alone: `.field__input` sets
+   `flex: 1`, which does nothing in a table cell, and two inline-block selects
+   sat side by side and clipped each other's text instead of stacking. */
+.spec-table__semantics-select {
+  display: block;
+  width: 100%;
+  font-size: var(--size-micro);
+  padding: 3px var(--space-md);
+}
+.spec-table__semantics-select + .spec-table__semantics-select { margin-top: 3px; }
+
+/* An untagged region is a state to notice, not an error to shout about —
+   the row is valid, it simply cannot reach the body simulation yet. */
+.spec-table__semantics-select.is-untagged {
+  color: var(--ink-tertiary);
+  border-bottom-style: dashed;
+}
+
+.spec-table__untagged {
+  margin: 0 0 var(--space-lg);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+  border-left: 2px solid var(--rule);
+  padding-left: var(--space-lg);
+}
+.spec-table__untagged strong { color: var(--ink); }
+
+/* The region a NEW measurement will be created with, in the measure toolbar
+   next to the tool it applies to. */
+.canvas-toolbar__region { display: inline-flex; align-items: center; }
+.canvas-toolbar__region-select { font-size: var(--size-micro); padding-block: 2px; max-width: 9rem; }
 .spec-table__num {
   width: 72px; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums;
 }

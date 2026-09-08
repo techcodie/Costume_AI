@@ -115,8 +115,26 @@ const REGION_WORDS: Record<BodyRegion, readonly string[]> = {
   length: ['length', 'torso'],
 };
 
-/** Which region a POM drives: its own tag first, then a name-word fallback. */
+/**
+ * Which region a POM drives, in strict order of authority:
+ *
+ *   1. the MEASUREMENT's own `bodyRegion`   — chosen at creation (0058)
+ *   2. the LIBRARY entry's `pomBodyRegion`  — the default it was created from
+ *   3. a word in the POM's name             — LEGACY ONLY
+ *
+ * Step 3 is what this whole phase exists to stop depending on. It cannot
+ * simply be deleted: rows written before 0058 carry no region of their own
+ * and would silently stop driving anything, which is a regression on saved
+ * work. So it stays, reachable only by a row that has neither explicit tag —
+ * and no row created from now on is in that state, because the editor sends
+ * a region with every measurement it creates.
+ *
+ * The ordering is the point. A measurement named "My Weird Measurement" and
+ * tagged `chest` drives the chest; one named "Chest" and tagged `waist`
+ * drives the waist. The name is no longer evidence.
+ */
 function regionFor(pom: SpecificationPom): BodyRegion | null {
+  if (pom.bodyRegion !== null) return pom.bodyRegion;
   if (pom.pomBodyRegion !== null) return pom.pomBodyRegion;
   const name = (pom.pomName ?? '').toLowerCase();
   if (name === '') return null;

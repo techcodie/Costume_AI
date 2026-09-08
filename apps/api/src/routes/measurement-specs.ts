@@ -78,6 +78,25 @@ function readView(raw: unknown): SketchView | 'invalid' {
   return typeof raw === 'string' && (VIEWS as readonly string[]).includes(raw) ? (raw as SketchView) : 'invalid';
 }
 
+/**
+ * What kind of measurement a POM is. Stored on the measurement itself rather
+ * than inferred from its name or from a hardcoded set of region names in the
+ * renderer — see migration 0058 for why.
+ */
+const MEASUREMENT_TYPES = ['point_to_point', 'circumference'] as const;
+type MeasurementType = (typeof MEASUREMENT_TYPES)[number];
+
+/** Absent means "unchanged / use the column default", which is why this
+ * returns `undefined` rather than defaulting to a value here: a POST omitting
+ * it takes the column's own default, and a PATCH omitting it leaves the
+ * stored value alone. Only an explicitly supplied value is validated. */
+function readMeasurementType(raw: unknown): MeasurementType | undefined | 'invalid' {
+  if (raw === undefined) return undefined;
+  return typeof raw === 'string' && (MEASUREMENT_TYPES as readonly string[]).includes(raw)
+    ? (raw as MeasurementType)
+    : 'invalid';
+}
+
 const SECTIONS = ['upper', 'bottom'] as const;
 const BODY_KINDS = ['man', 'woman', 'kid'] as const;
 const STATUSES = ['draft', 'final'] as const;
@@ -545,6 +564,22 @@ export function registerMeasurementSpecs(
       });
     }
 
+    /**
+     * Semantics, supplied at creation. Both are optional on the wire so the
+     * two-click path still works exactly as before — omitting them takes the
+     * column default ('point_to_point') and leaves the region untagged. The
+     * editor sends both, which is what makes a new measurement drive its
+     * region without anyone naming it first.
+     */
+    const measurementType = readMeasurementType(body['measurementType']);
+    if (measurementType === 'invalid') {
+      return reply.code(400).send({ error: "measurementType must be 'point_to_point' or 'circumference'" });
+    }
+    const bodyRegion = readNullableEnum(body['bodyRegion'], BODY_REGIONS);
+    if (bodyRegion === 'invalid') {
+      return reply.code(400).send({ error: `bodyRegion must be one of: ${BODY_REGIONS.join(', ')}` });
+    }
+
     const scale = Number(found.sketch_scale_cm_per_unit);
     const baseValueCm = distanceCm(scale, coords.startX, coords.startY, coords.endX, coords.endY);
     if (baseValueCm > 999) {
@@ -561,13 +596,15 @@ export function registerMeasurementSpecs(
     const [row] = await tx<{ id: string }[]>`
       insert into specification_poms (
         org_id, specification_id, base_value_cm, sort_order,
-        view, start_x, start_y, end_x, end_y, start_label, end_label
+        view, start_x, start_y, end_x, end_y, start_label, end_label,
+        measurement_type, body_region
       ) values (
         ${membership.orgId}::uuid, ${specificationId}::uuid, ${baseValueCm},
         (select coalesce(max(sort_order), -1) + 1 from specification_poms
          where specification_id = ${specificationId}::uuid),
         ${view}, ${coords.startX}, ${coords.startY}, ${coords.endX}, ${coords.endY},
-        ${labels.start}, ${labels.end}
+        ${labels.start}, ${labels.end},
+        ${measurementType ?? 'point_to_point'}, ${bodyRegion}
       ) returning id`;
     if (row === undefined) throw new Error('specification pom insert returned no row');
 
@@ -695,6 +732,28 @@ export function registerMeasurementSpecs(
         return reply.code(400).send({ error: 'notes must be a string' });
       }
 
+      /**
+       * Correcting semantics. Independent of everything above, like naming:
+       * changing a measurement's region never touches its value or its
+       * points, so retagging and re-grading are separate autosaved edits.
+       *
+       * `bodyRegion: null` explicitly CLEARS the tag back to untagged, which
+       * is a state a person can legitimately want — it is different from
+       * omitting the key, which leaves the stored value alone.
+       */
+      const measurementType = readMeasurementType(body['measurementType']);
+      if (measurementType === 'invalid') {
+        return reply.code(400).send({ error: "measurementType must be 'point_to_point' or 'circumference'" });
+      }
+      let bodyRegionUpdate: { set: true; value: string | null } | { set: false } = { set: false };
+      if (body['bodyRegion'] !== undefined) {
+        const parsed = readNullableEnum(body['bodyRegion'], BODY_REGIONS);
+        if (parsed === 'invalid') {
+          return reply.code(400).send({ error: `bodyRegion must be one of: ${BODY_REGIONS.join(', ')}` });
+        }
+        bodyRegionUpdate = { set: true, value: parsed };
+      }
+
       const recalcNeeded = coords.present || body['baseValueCm'] !== undefined || body['gradeIncrementCm'] !== undefined;
 
       try {
@@ -711,6 +770,8 @@ export function registerMeasurementSpecs(
             start_y = ${coords.present ? coords.startY : tx`start_y`},
             end_x = ${coords.present ? coords.endX : tx`end_x`},
             end_y = ${coords.present ? coords.endY : tx`end_y`},
+            measurement_type = ${measurementType ?? tx`measurement_type`},
+            body_region = ${bodyRegionUpdate.set ? bodyRegionUpdate.value : tx`body_region`},
             updated_at = now()
           where id = ${pomId}::uuid`;
       } catch (error) {
@@ -871,6 +932,7 @@ interface PomRow {
   notes: string | null; sort_order: number;
   view: string; start_x: string | null; start_y: string | null; end_x: string | null; end_y: string | null;
   start_label: string | null; end_label: string | null;
+  measurement_type: string; body_region: string | null;
 }
 interface CellRow { size_label: string; value_cm: string; source: string }
 
@@ -888,7 +950,8 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
   const [pom] = await tx<PomRow[]>`
     select p.id, p.pom_definition_id, d.name as pom_name, d.code as pom_code, d.body_region as pom_body_region,
            p.base_value_cm, p.grade_increment_cm, p.tolerance_cm, p.notes, p.sort_order,
-           p.view, p.start_x, p.start_y, p.end_x, p.end_y, p.start_label, p.end_label
+           p.view, p.start_x, p.start_y, p.end_x, p.end_y, p.start_label, p.end_label,
+           p.measurement_type, p.body_region
     from specification_poms p
     left join pom_definitions d on d.id = p.pom_definition_id
     where p.id = ${pomId}::uuid`;
@@ -914,6 +977,14 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
     endY: toNullableNumber(pom.end_y),
     startLabel: pom.start_label,
     endLabel: pom.end_label,
+    /**
+     * The measurement's OWN semantics, as data. `bodyRegion` is what the body
+     * simulation reads first; `pomBodyRegion` above is the library entry's
+     * default and stays in the payload so an untagged legacy row can still
+     * resolve through it. See migration 0058.
+     */
+    measurementType: pom.measurement_type,
+    bodyRegion: pom.body_region,
     values: Object.fromEntries(cells.map((c) => [c.size_label, { valueCm: Number(c.value_cm), source: c.source }])),
   };
 }

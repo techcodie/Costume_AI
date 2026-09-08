@@ -1009,8 +1009,11 @@ test.describe('generic size chart vs character-specific measurements: one engine
     // single-size range has nowhere to grade to.
     await expect(page.getByTestId('value-AB')).toHaveValue('100');
     await expect(page.getByTestId('grade-AB')).toHaveCount(0);
+    // 'Type / Region' is present in BOTH presentations (0058): a character's
+    // chest is still a circumference of the chest, so the semantics column is
+    // not part of what collapsing the size grid removes.
     await expect(page.locator('[data-testid="spec-table"] thead th')).toHaveText(
-      ['Points', 'POM', 'Value (cm)', 'Tolerance (±)', 'Notes', 'Remove'],
+      ['Points', 'POM', 'Type / Region', 'Value (cm)', 'Tolerance (±)', 'Notes', 'Remove'],
     );
   });
 

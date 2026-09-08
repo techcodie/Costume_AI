@@ -70,8 +70,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import {
-  sha256,
-  type Character, type MeasurementCategory, type MeasurementSpecificationDetail, type PomCellValue,
+  sha256, CIRCUMFERENCE_BY_CONVENTION,
+  type BodyRegion, type Character, type MeasurementCategory, type MeasurementSpecificationDetail,
+  type MeasurementType, type PomCellValue,
   type PomDefinition, type SceneSummary, type ScriptSummary, type SimulationBodyKind,
   type SketchView, type SpecificationPom, type SpecificationSection,
 } from '../lib/api';
@@ -82,6 +83,41 @@ import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/un
 import { useAutosave, type SaveState } from '../lib/use-autosave';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
+
+/** The nine regions the body simulation can resize, in head-to-toe order so
+ * the picker reads like a body rather than like an alphabetised list. Same
+ * vocabulary as the database CHECK and as BodySimulationPanel — one list,
+ * spelled here once for the controls that offer it. */
+const BODY_REGIONS: readonly BodyRegion[] = [
+  'neck', 'shoulder', 'chest', 'waist', 'hip', 'thigh', 'sleeve', 'inseam', 'length',
+];
+
+const REGION_LABELS: Record<BodyRegion, string> = {
+  neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', waist: 'Waist', hip: 'Hip',
+  thigh: 'Thigh', sleeve: 'Sleeve', inseam: 'Inseam', length: 'Length',
+};
+
+const MEASUREMENT_TYPE_LABELS: Record<MeasurementType, string> = {
+  point_to_point: 'Point-to-point',
+  circumference: 'Circumference',
+};
+
+/**
+ * The type a region is USUALLY measured as, offered when somebody picks a
+ * region and has not said otherwise.
+ *
+ * A proposal, never a derivation: the chosen value is written to the row's
+ * own `measurementType` and shown in the control, so it can be overridden
+ * and so nothing downstream has to re-derive it. That distinction is the
+ * whole reason the column exists — a girth around a bicep is a girth, and no
+ * rule about regions could know that.
+ */
+function proposedTypeFor(region: BodyRegion | null): MeasurementType {
+  return region !== null && CIRCUMFERENCE_BY_CONVENTION.has(region)
+    ? 'circumference'
+    : 'point_to_point';
+}
+
 const ADDED_MESSAGE_MS = 2200;
 const GENERIC_SIZE_LABELS = ['XS', 'S', 'M', 'L', 'XL'];
 const GENERIC_BASE_LABEL = 'M';
@@ -485,6 +521,11 @@ export function MeasurementSpecEditor({
   const [liveEdits, setLiveEdits] = useState<Record<string, LiveEdit>>({});
   const [armed, setArmed] = useState(false);
   const [pendingStart, setPendingStart] = useState<PendingStart | null>(null);
+  /** Which region the NEXT measurement will be created with. Persists across
+   * consecutive measurements on purpose — measuring a chest usually means
+   * measuring several chest-adjacent things in a row, and re-picking every
+   * time is the "large complicated form" this workflow exists to avoid. */
+  const [draftRegion, setDraftRegion] = useState<BodyRegion | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState(false);
   const [gridVisible, setGridVisible] = useState(true);
@@ -637,6 +678,18 @@ export function MeasurementSpecEditor({
   const livePoms = useMemo(
     () => withLiveEdits(spec.poms, liveEdits, spec.sizeLabels, spec.baseSizeLabel),
     [spec.poms, liveEdits, spec.sizeLabels, spec.baseSizeLabel],
+  );
+
+  /**
+   * Measurements with NO region from either explicit source — not their own
+   * `bodyRegion`, not the library entry's. Those, and only those, are the
+   * rows `regionFor` can still reach its name fallback for, which is exactly
+   * what the note below this count claims. Counting anything wider would make
+   * the sentence false for a row the library already tags.
+   */
+  const untaggedCount = useMemo(
+    () => spec.poms.filter((p) => p.bodyRegion === null && p.pomBodyRegion === null).length,
+    [spec.poms],
   );
 
   const locked = spec.status === 'final';
@@ -925,11 +978,21 @@ export function MeasurementSpecEditor({
     view: SketchView, startX: number, startY: number, endX: number, endY: number,
   ): Promise<SpecificationPom> => json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms`, {
     method: 'POST',
-    body: JSON.stringify({ view, startX, startY, endX, endY }),
+    /**
+     * Semantics travel WITH the creation, in the same request that makes the
+     * row — not as a follow-up PATCH. A measurement that exists for even one
+     * render without knowing its own region is the bug this phase fixes; two
+     * requests would reintroduce it as a window rather than a state.
+     */
+    body: JSON.stringify({
+      view, startX, startY, endX, endY,
+      bodyRegion: draftRegion,
+      measurementType: proposedTypeFor(draftRegion),
+    }),
   }).then((created) => {
     setSpec((current) => ({ ...current, poms: [...current.poms, created] }));
     return created;
-  }), [spec.id]);
+  }), [spec.id, draftRegion]);
 
   /**
    * The two-click state machine, spanning three panels. A first click on ANY
@@ -1521,6 +1584,35 @@ export function MeasurementSpecEditor({
                     : '+ Measure'}
                 </button>
 
+                {/*
+                  WHAT AM I ABOUT TO MEASURE — chosen before the two clicks, so
+                  the measurement is created already knowing its own region
+                  rather than waiting to be named into one.
+
+                  Defaults to "Untagged" deliberately. Pre-selecting a region
+                  would be a guess stored as data, and an untagged measurement
+                  is a legitimate thing to draw — it is simply one the body
+                  cannot use yet, which the table and the panel both now say
+                  out loud instead of silently ignoring it.
+                */}
+                <label className="canvas-toolbar__region">
+                  <span className="visually-hidden">Body region for new measurements</span>
+                  <select
+                    className="field__input canvas-toolbar__region-select"
+                    data-testid="measure-region"
+                    disabled={locked}
+                    value={draftRegion ?? ''}
+                    onChange={(e) => setDraftRegion(
+                      e.target.value === '' ? null : e.target.value as BodyRegion,
+                    )}
+                  >
+                    <option value="">Untagged</option>
+                    {BODY_REGIONS.map((r) => (
+                      <option key={r} value={r}>{REGION_LABELS[r]}</option>
+                    ))}
+                  </select>
+                </label>
+
                 <button
                   type="button"
                   className={`button button--ghost toolbar-icon toolbar-icon--grid${gridVisible ? ' is-active' : ''}`}
@@ -1786,12 +1878,32 @@ export function MeasurementSpecEditor({
           ? `Character Measurements — ${spec.characterName ?? 'Unnamed'}`
           : 'Point of Measure / Size Grading'}
       </h2>
+      {/*
+        WHY THE BODY IS NOT RESPONDING, SAID OUT LOUD.
+
+        The defect this phase fixes was not that untagged measurements exist —
+        it is that one could be drawn, land correctly in the table, and be
+        ignored by the simulation with nothing anywhere explaining the gap.
+        A count with a denominator is the honest form: it is a true sentence
+        about work not yet done, and it goes to zero the moment somebody does
+        it. Rendered only when there is something to report.
+      */}
+      {untaggedCount > 0 ? (
+        <p className="spec-table__untagged" data-testid="untagged-note">
+          <strong>{untaggedCount}</strong>
+          {untaggedCount === 1 ? ' measurement has' : ' measurements have'} no body region —
+          neither {untaggedCount === 1 ? 'its' : 'their'} own nor one from the POM library.
+          The simulation can only fall back to matching {untaggedCount === 1 ? 'its' : 'their'} name.
+          Set a region in the <em>Type / Region</em> column.
+        </p>
+      ) : null}
       <div className="table-wrap">
         <table className="spec-table" data-testid="spec-table">
           <thead>
             <tr>
               <th scope="col">Points</th>
               <th scope="col">POM</th>
+              <th scope="col">Type / Region</th>
               {characterTable ? (
                 <>
                   <th scope="col">Value ({unitLabel('length', unit)})</th>
@@ -1820,7 +1932,7 @@ export function MeasurementSpecEditor({
           <tbody>
             {spec.poms.length === 0 ? (
               <tr>
-                <td colSpan={(characterTable ? 4 : spec.sizeLabels.length + 5) + 2} className="spec-table__empty" data-testid="no-poms">
+                <td colSpan={(characterTable ? 4 : spec.sizeLabels.length + 5) + 3} className="spec-table__empty" data-testid="no-poms">
                   <div className="spec-table__empty-title">No measurements yet</div>
                   <div className="spec-table__empty-detail">
                     Select &ldquo;+ Measure&rdquo; above, then click two points on the sketch.
@@ -1955,6 +2067,10 @@ function PomRow({
   const grade = useAutosave<SpecificationPom>();
   const tolerance = useAutosave<SpecificationPom>();
   const notes = useAutosave<SpecificationPom>();
+  /** Type and region share one instance: they are two halves of the same
+   * statement about what this measurement is, and both are discrete controls
+   * with nothing to debounce — `triggerNow` sends on change. */
+  const semantics = useAutosave<SpecificationPom>();
 
   const [nameText, setNameText] = useState(pom.pomName ?? '');
   const [baseText, setBaseText] = useState(toDisplay(pom.baseValueCm, unit, 'length'));
@@ -2056,6 +2172,55 @@ function PomRow({
           onSelect={selectPomDefinition}
         />
         <SaveDot state={name.state} />
+      </td>
+      {/*
+        THE SEMANTICS CELL — what this measurement IS, as data.
+
+        Both controls write straight through to the row's own columns, so a
+        correction here never edits the org-wide POM library entry that other
+        specifications share. A row with no region shows "Needs region" rather
+        than an innocuous blank: an untagged measurement is one the body
+        simulation cannot use, and the whole defect this replaces was that
+        nothing said so.
+      */}
+      <td className="spec-table__semantics">
+        <select
+          className="field__input spec-table__semantics-select"
+          data-testid={`type-${testId}`}
+          aria-label={`Measurement type for ${pom.pomName ?? key}`}
+          disabled={locked}
+          value={pom.measurementType}
+          onChange={(e) => {
+            const next = e.target.value as MeasurementType;
+            semantics.triggerNow(() => patchPom({ measurementType: next }), onChanged);
+          }}
+        >
+          {(Object.keys(MEASUREMENT_TYPE_LABELS) as MeasurementType[]).map((t) => (
+            <option key={t} value={t}>{MEASUREMENT_TYPE_LABELS[t]}</option>
+          ))}
+        </select>
+        <select
+          className={`field__input spec-table__semantics-select${pom.bodyRegion === null ? ' is-untagged' : ''}`}
+          data-testid={`region-${testId}`}
+          aria-label={`Body region for ${pom.pomName ?? key}`}
+          disabled={locked}
+          value={pom.bodyRegion ?? ''}
+          onChange={(e) => {
+            const next = e.target.value === '' ? null : e.target.value as BodyRegion;
+            semantics.triggerNow(() => patchPom({ bodyRegion: next }), onChanged);
+          }}
+        >
+          {/* One option, one meaning. Whether a legacy row currently resolves
+              through its NAME is deliberately not restated here — that rule
+              lives in BodySimulationPanel's `regionFor` and spelling it twice
+              is how the two drift apart. The panel is where a person sees
+              which regions are actually driven. */}
+          <option value="">Needs region</option>
+          {BODY_REGIONS.map((r) => (
+            <option key={r} value={r}>{REGION_LABELS[r]}</option>
+          ))}
+        </select>
+        <SaveDot state={semantics.state} />
       </td>
       {!characterTable ? (
         <>

@@ -1857,14 +1857,20 @@ describe('specification_poms: a base value, and two points or none', () => {
     const row = {
       base_value_cm: 50, tolerance_cm: null, view: 'front',
       start_x: null, start_y: null, end_x: null, end_y: null,
+      // 0058 semantics. Defaulted to the column's own default and to
+      // untagged, so every test above this line keeps inserting the row it
+      // always did and only the two new tests vary them.
+      measurement_type: 'point_to_point', body_region: null,
       ...over,
     };
     return sql`
       insert into specification_poms
-        (org_id, specification_id, base_value_cm, tolerance_cm, view, start_x, start_y, end_x, end_y)
+        (org_id, specification_id, base_value_cm, tolerance_cm, view, start_x, start_y, end_x, end_y,
+         measurement_type, body_region)
       values (${ORG}, ${specificationId}, ${row.base_value_cm as number}, ${row.tolerance_cm as number | null},
               ${row.view as string}, ${row.start_x as number | null}, ${row.start_y as number | null},
-              ${row.end_x as number | null}, ${row.end_y as number | null})`;
+              ${row.end_x as number | null}, ${row.end_y as number | null},
+              ${row.measurement_type as string}, ${row.body_region as string | null})`;
   };
 
   it('accepts a POM with no sketch line at all', async () => {
@@ -1898,6 +1904,34 @@ describe('specification_poms: a base value, and two points or none', () => {
   it('rejects a single missing coordinate out of four', async () => {
     await expectCheckViolation('specification_poms_coords_complete',
       insert({ start_x: 1, start_y: 1, end_x: 4, end_y: null }));
+  });
+
+  /** 0058. NOT NULL with a default, so `IN (...)` is never UNKNOWN — the
+   * same shape as `view` above, and safe for the same reason. */
+  it('rejects a measurement type outside point_to_point|circumference', async () => {
+    await expectCheckViolation('specification_poms_measurement_type_valid',
+      insert({ measurement_type: 'girth' }));
+  });
+
+  /**
+   * 0058, and the one of the pair that HAS a NULL case to get wrong.
+   *
+   * `body_region` is nullable on purpose — untagged is a real state — so
+   * `body_region in (...)` alone would be UNKNOWN for every untagged row and
+   * therefore SATISFIED, admitting anything. The constraint decides NULL
+   * first with `is null or`. Both halves are asserted: the bad word is
+   * refused, and NULL is still accepted.
+   */
+  it('rejects a body region outside the nine-region vocabulary', async () => {
+    await expectCheckViolation('specification_poms_body_region_valid',
+      insert({ body_region: 'elbow' }));
+  });
+
+  it('accepts a NULL body region, which is untagged and not invalid', async () => {
+    const [row] = await sql<{ id: string }[]>`
+      insert into specification_poms (org_id, specification_id, base_value_cm, body_region)
+      values (${ORG}, ${specificationId}, 42, null) returning id`;
+    expect(row?.id).toBeDefined();
   });
 });
 
@@ -2341,6 +2375,21 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'measurement_specifications_sizes_nonempty',
       'measurement_specifications_base_in_sizes',
+      /*
+       * 0058, measurement semantics. The pair is deliberately written on
+       * opposite sides of the UNKNOWN question, because the columns differ:
+       *
+       * `specification_poms_measurement_type_valid` — the column is NOT NULL
+       *   with a default, so `IN (...)` has no NULL to be evaluated against
+       *   and can never be UNKNOWN. Same shape as `..._view_valid` above.
+       * `specification_poms_body_region_valid` — the column IS nullable, on
+       *   purpose: untagged must stay distinguishable from the nine regions.
+       *   So the NULL case is decided FIRST (`is null or ...`), a total
+       *   predicate, rather than falling through as UNKNOWN and admitting
+       *   every value. Both the refusal AND the accepted NULL are asserted.
+       */
+      'specification_poms_measurement_type_valid',
+      'specification_poms_body_region_valid',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

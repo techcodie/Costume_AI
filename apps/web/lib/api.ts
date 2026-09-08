@@ -730,6 +730,22 @@ export interface MeasurementCategory {
 export type BodyRegion =
   | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh' | 'length';
 
+/**
+ * How a measurement was taken, stored per measurement (migration 0058).
+ *
+ * A circumference is not the distance between its two endpoints, so this is
+ * a fact about the measurement, not a property of its region — which is what
+ * lets a custom "Bicep girth" be a girth without the region vocabulary
+ * having to grow a bicep.
+ */
+export type MeasurementType = 'point_to_point' | 'circumference';
+
+/** The regions conventionally measured as a girth. Used to PROPOSE a type
+ * when somebody picks a region — never to decide one that is already
+ * stored. */
+export const CIRCUMFERENCE_BY_CONVENTION: ReadonlySet<BodyRegion> =
+  new Set<BodyRegion>(['neck', 'chest', 'waist', 'hip', 'thigh']);
+
 export type SimulationBodyKind = 'man' | 'woman' | 'kid';
 export type SpecificationSection = 'upper' | 'bottom';
 export type SpecificationStatus = 'draft' | 'final';
@@ -801,8 +817,32 @@ export interface SpecificationPom {
   startLabel: string | null;
   endLabel: string | null;
   /** The body region of the POM this row is named after, if tagged — read
-   * straight through from `pom_definitions.body_region` at fetch time. */
+   * straight through from `pom_definitions.body_region` at fetch time.
+   *
+   * This is the LIBRARY's default, not this measurement's own answer. It is
+   * still consulted, but only after `bodyRegion` below. */
   pomBodyRegion: BodyRegion | null;
+
+  /**
+   * What kind of measurement this is — a straight span, or a girth.
+   *
+   * Stored per measurement (migration 0058) rather than inferred from the
+   * region, so a custom girth like "Bicep" is representable. Rows created
+   * before 0058 read 'point_to_point', which is what they genuinely are.
+   */
+  measurementType: MeasurementType;
+
+  /**
+   * THIS measurement's own body region, set at creation. The body simulation
+   * reads this FIRST — ahead of `pomBodyRegion` and ahead of any name match —
+   * which is what makes a measurement drive its region regardless of what it
+   * is called.
+   *
+   * Null means untagged: either a row predating 0058, or one whose region
+   * nobody has chosen yet. Untagged is a real state and is shown as such,
+   * never guessed at.
+   */
+  bodyRegion: BodyRegion | null;
 }
 
 /**
