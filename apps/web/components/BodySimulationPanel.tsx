@@ -67,9 +67,23 @@
  * points at can never drift out of sync with each other.
  *
  * Side view is a REAL, different silhouette — not the front view redrawn
- * narrower. `DEPTH_RATIO` (below) turns each region's visible width into an
- * approximate front-to-back DEPTH, then the profile path gives chest,
- * abdomen, pelvis, spine, face and foot their own side-view anatomy.
+ * narrower, and since the axis split (below) not even the front view's
+ * PROPORTIONS. A measured circumference is a perimeter, so it is distributed
+ * across the section's width and its depth by different amounts: a waist that
+ * grows pushes the abdomen forward far more than it broadens the body, and
+ * that difference is only visible in profile. The profile path then gives
+ * chest, abdomen, pelvis, spine, face and foot their own side-view anatomy,
+ * built from those depths rather than from fractions of the front widths.
+ *
+ * ── HOW A MEASUREMENT REACHES THE DRAWING, END TO END ──
+ *
+ *     measured cm  ->  ratio against the build's baseline  ->  axisScales
+ *                  ->  { width, depth }  ->  buildFigure  ->  Figure
+ *                  ->  silhouette, garment, rings, callouts, metrics
+ *
+ * Everything downstream of `Figure` reads the SAME object, which is what
+ * keeps a chest ring the width of the chest it is drawn on. Nothing consults
+ * a measurement twice, and nothing describes a shape a second time.
  *
  * ── WHAT'S NEW THIS PASS: OPTIONAL SECTION CONTEXT, STABLE TEST HOOKS ──
  *
@@ -201,23 +215,140 @@ const MAX_SCALE = 1.6;
 const CIRCUMFERENCE_REGIONS: ReadonlySet<SimulationRegion> = new Set(['neck', 'chest', 'waist', 'hip', 'thigh']);
 
 /**
- * Convert a real measurement ratio into a drawing ratio.
+ * ══ CIRCUMFERENCE IS NOT WIDTH, AND IT IS NOT WIDTH-TIMES-A-CONSTANT EITHER ══
  *
- * Circumference is not width. In a body section, extra girth is shared across
- * visible width and front-to-back depth, and soft tissue changes shape before
- * the silhouette edge moves one-for-one. Without measured depth, the least
- * dishonest approximation is a damped power curve: it preserves ordering and
- * keeps big differences visible, but it never treats 120cm chest as literally
- * 20% wider in front view.
+ * A tape goes AROUND a body. What it reads is the perimeter of a cross-section
+ * that has two axes: how wide the body is side-to-side, and how deep it is
+ * front-to-back. A drawing that turns one measured circumference into one
+ * number has already thrown away the distinction, and no amount of care
+ * further down can put it back.
+ *
+ * That is what this used to do. `drawingScale` returned a single damped
+ * scalar, and the side view multiplied it by a FIXED per-region depth ratio —
+ * so a chest gaining 20cm grew exactly as much in profile as in front view,
+ * proportionally. The profile was the front view at another aspect, which is
+ * the one thing a profile must not be.
+ *
+ * ── THE MODEL ──
+ *
+ * Treat the section as an ellipse with half-width `a` and half-depth `b`.
+ * For the modest eccentricities a torso actually has, its perimeter is very
+ * nearly proportional to `a + b` (Ramanujan's approximation departs from this
+ * by under 2% for the axis ratios in `SECTION_ASPECT` below, which is far
+ * inside the honesty of the baselines themselves). So a measured circumference
+ * ratio `r` is a constraint on the SUM:
+ *
+ *     a·ka + b·kb  =  (a + b)·r
+ *
+ * One equation, two unknowns — and the missing information is anatomical, not
+ * mathematical. `GIRTH_SPLIT` supplies it: φ is the share of the CHANGE that
+ * goes into depth rather than width. Solving,
+ *
+ *     kb = 1 + (r − 1)·φ·(a + b)/b
+ *     ka = 1 + (r − 1)·(1 − φ)·(a + b)/a
+ *
+ * which satisfies the constraint exactly, and reduces to ka = kb = r when the
+ * split matches the baseline proportions — i.e. a body that simply scales.
+ *
+ * ── WHY THE DAMPING EXPONENT IS GONE ──
+ *
+ * The old `** 0.72` existed because ALL of a girth change was being pushed
+ * into one visible axis, which overstated the front view; the exponent pulled
+ * it back by an amount nothing justified. With the change split across two
+ * axes there is nothing to compensate for, and the numbers land in the same
+ * region anyway: a 20% chest gain now widens the front view by 16% and deepens
+ * the profile by 25%, where the old curve widened it by 14% and deepened it by
+ * the same 14%. The difference is not the magnitude. It is that the profile
+ * now says something the front view does not.
  */
-function drawingScale(region: SimulationRegion, raw: number): number {
-  const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
-  if (!CIRCUMFERENCE_REGIONS.has(region)) return clamped;
-  return clamped ** 0.72;
+
+/**
+ * Baseline half-depth as a fraction of half-width, per region — the SHAPE of
+ * each cross-section before any measurement moves it. Schematic constants, not
+ * measured data: shoulders are far shallower front-to-back than side-to-side,
+ * a ribcage is relatively deep, a thigh is nearly round.
+ *
+ * This used to be applied as a multiplier to a finished width. It is now an
+ * INPUT to the split above — the `b` in `a + b` — which is the difference
+ * between a profile that is derived from the front view and one that is
+ * derived from the same measurement.
+ */
+const SECTION_ASPECT: Record<SimulationRegion, number> = {
+  neck: 0.86, shoulder: 0.46, chest: 0.78, waist: 0.72, hip: 0.78,
+  sleeve: 1, inseam: 1, thigh: 0.9, length: 1,
+};
+
+/**
+ * φ — how much of a girth change lands in DEPTH rather than width.
+ *
+ * These are anatomy, stated as constants because this product has no measured
+ * depth to derive them from, and saying so is better than hiding the guess
+ * inside a curve. Each is the direction a body actually changes in:
+ *
+ *   waist 0.70 — abdominal change is overwhelmingly front-to-back. A waist
+ *                that gains 15cm reads as a belly in profile and barely
+ *                widens from the front, which is why a fitting needs the
+ *                side view at all.
+ *   chest 0.55 — ribcage and bust change in both axes, depth a little more.
+ *   hip   0.42 — pelvic width is skeletal and gains sit laterally; hips
+ *                broaden more than they deepen.
+ *   neck  0.50 — near-round, so a change divides evenly.
+ *   thigh 0.50 — near-round, same reasoning.
+ *
+ * A region that is not a girth never reaches this table: shoulder is a
+ * point-to-point breadth and sleeve, inseam and length are lengths.
+ */
+const GIRTH_SPLIT: Record<SimulationRegion, number> = {
+  neck: 0.5, chest: 0.55, waist: 0.7, hip: 0.42, thigh: 0.5,
+  shoulder: 0.5, sleeve: 0.5, inseam: 0.5, length: 0.5,
+};
+
+/** Depth swings further than width by construction, so it gets its own, wider
+ * band — narrow enough that a profile stays a body, wide enough that the
+ * amplification the split exists to produce is actually visible. */
+const MIN_DEPTH_SCALE = 0.55;
+const MAX_DEPTH_SCALE = 1.85;
+
+/** How a region's drawn section responds to its measurement: one factor for
+ * the width the front view shows, one for the depth the profile shows. */
+interface AxisScale { width: number; depth: number }
+
+/**
+ * Split one measured ratio across the two axes of a section.
+ *
+ * A NON-GIRTH region gets the ratio on both axes unchanged. A shoulder breadth
+ * or an inseam is already a linear dimension — there is nothing to distribute,
+ * and pretending otherwise would be the same category error in the other
+ * direction.
+ *
+ * Both axes are clamped independently, and DEPTH is clamped harder. The split
+ * deliberately amplifies depth (that is the point), so an extreme waist that
+ * is merely wide in front can be several times deeper in profile, and past a
+ * point that stops being a body. The clamp is a drawing limit and never
+ * touches the number the table and the callout report.
+ */
+function axisScales(region: SimulationRegion, raw: number): AxisScale {
+  const r = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
+  if (!CIRCUMFERENCE_REGIONS.has(region)) return { width: r, depth: r };
+
+  const a = 1;
+  const b = SECTION_ASPECT[region];
+  const phi = GIRTH_SPLIT[region];
+  const sum = a + b;
+  const width = 1 + (r - 1) * (1 - phi) * (sum / a);
+  const depth = 1 + (r - 1) * phi * (sum / b);
+  return {
+    width: Math.min(MAX_SCALE, Math.max(MIN_SCALE, width)),
+    depth: Math.min(MAX_DEPTH_SCALE, Math.max(MIN_DEPTH_SCALE, depth)),
+  };
 }
 
+
 interface ScaleResult {
-  scales: Record<SimulationRegion, number>;
+  /** Per region, how its section is drawn on each axis — see `axisScales`.
+   * The front view reads `width`, the profile reads `depth`, and a girth
+   * change moves them by DIFFERENT amounts on purpose. */
+  scales: Record<SimulationRegion, AxisScale>;
   driven: Set<SimulationRegion>;
   actualCm: Partial<Record<SimulationRegion, number>>;
   /** Which POM to select if the user clicks this region's callout — the
@@ -244,7 +375,7 @@ function computeScales(
     entry.count += 1;
     sums[region] = entry;
   }
-  const scales = {} as Record<SimulationRegion, number>;
+  const scales = {} as Record<SimulationRegion, AxisScale>;
   const actualCm: Partial<Record<SimulationRegion, number>> = {};
   const driven = new Set<SimulationRegion>();
   const firstPomId: Partial<Record<SimulationRegion, string>> = {};
@@ -252,7 +383,7 @@ function computeScales(
   for (const region of Object.keys(baseline) as SimulationRegion[]) {
     const entry = sums[region];
     if (entry === undefined || entry.count === 0) {
-      scales[region] = 1;
+      scales[region] = { width: 1, depth: 1 };
       continue;
     }
     driven.add(region);
@@ -262,7 +393,7 @@ function computeScales(
     const raw = avg / baseline[region];
     const clampedRaw = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
     if (clampedRaw !== raw) clamped.add(region);
-    scales[region] = drawingScale(region, raw);
+    scales[region] = axisScales(region, raw);
   }
   return { scales, driven, actualCm, firstPomId, clamped };
 }
@@ -291,15 +422,6 @@ const CALLOUT_SIDE: Record<SimulationRegion, 'left' | 'right'> = {
 const UPPER_REGIONS: ReadonlySet<SimulationRegion> = new Set(['neck', 'shoulder', 'chest', 'waist', 'sleeve']);
 const BOTTOM_REGIONS: ReadonlySet<SimulationRegion> = new Set(['hip', 'inseam', 'thigh']);
 
-/** Front-view WIDTH → approximate front-to-back DEPTH, fixed constants —
- * a schematic approximation for the side silhouette, never measured data.
- * Shoulders are far shallower front-to-back than side-to-side; a bust/chest
- * is relatively deep; thighs are closer to round. */
-const DEPTH_RATIO: Record<SimulationRegion, number> = {
-  neck: 0.86, shoulder: 0.46, chest: 0.78, waist: 0.72, hip: 0.78,
-  sleeve: 1, inseam: 1, thigh: 0.9, length: 1,
-};
-
 /**
  * Every coordinate the figure is drawn from. One layout, consumed by the
  * silhouette, the on-figure callouts and the selection band alike, so a
@@ -313,6 +435,18 @@ interface Figure {
   chestY: number; chestW: number;
   waistY: number; waistW: number;
   hipY: number; hipW: number;
+  /**
+   * The same four sections on the axis this view does NOT show — depths in
+   * the front view, breadths in the profile. Present in both views on
+   * purpose: the profile torso is built from these rather than from
+   * fractions of the widths above, which is what stops a profile from being
+   * a squashed front view.
+   */
+  chestD: number; waistD: number; hipD: number; neckD: number; shoulderD: number;
+  /** The build's own shape parameters, carried here so the silhouette draws
+   * from ONE object rather than reaching back into a table by kind — the same
+   * reason every coordinate above lives here. */
+  build: BuildProportions;
   /** Where the pelvis closes and the legs begin. Driven by torso length, so
    * a longer body starts its legs lower — never by inseam, which changes how
    * long they are from here down. */
@@ -332,19 +466,107 @@ interface Figure {
   anchor: Record<SimulationRegion, { x: number; y: number }>;
 }
 
-const HEAD_RX: Record<SimulationBodyKind, number> = { man: 13, woman: 12.2, kid: 12.4 };
+/**
+ * ══ THE THREE BASELINE BUILDS, AS PROPORTIONS RATHER THAN AS A SCALE ══
+ *
+ * `BASELINES` already says how many centimetres an average build measures, and
+ * `ratios` turns that into a per-region size. What it cannot say is SHAPE — a
+ * child is not a small adult and a woman is not a narrower man, and dividing
+ * one set of centimetres by another can never produce that difference.
+ *
+ * These are the shape parameters, one row per build, each documented by what
+ * it is claiming about a body. They are schematic and deliberately
+ * unexaggerated: this is a garment-fitting aid, and a caricature would make
+ * the measurements harder to read, not easier.
+ *
+ *   headRx        head width. Read against `torsoLen`/`legLen` below, this is
+ *                 what produces a child's larger head-to-body ratio — the head
+ *                 barely shrinks while the body does.
+ *   shoulderSlope how far the deltoid drops below the neck. Squarer on a man.
+ *   waistShaping  how far the waist indents and the hip flares beyond what the
+ *                 measurements alone give. A child has almost none: a young
+ *                 body is close to a soft tube with no adult waist.
+ *   torsoLen      torso height, against the man's.
+ *   legLen        leg length, against the man's. Kids are shorter-legged in
+ *                 PROPORTION, not merely shorter, which is most of why a
+ *                 scaled-down adult reads as an adult in the distance.
+ *   limbTaper     how much thinner a limb gets from shoulder to wrist.
+ */
+interface BuildProportions {
+  headRx: number;
+  shoulderSlope: number;
+  waistShaping: number;
+  torsoLen: number;
+  legLen: number;
+  limbTaper: number;
+}
+
+const PROPORTIONS: Record<SimulationBodyKind, BuildProportions> = {
+  /** Squarer shoulders, a straighter torso, and the least waist shaping of the
+   * two adults — a man's silhouette runs closer to shoulder-to-hip. */
+  man: {
+    headRx: 13, shoulderSlope: 5, waistShaping: 1, torsoLen: 1, legLen: 1, limbTaper: 1,
+  },
+  /** A sloped shoulder, a defined waist and a hip that carries more of the
+   * silhouette than the shoulder does. Stated as proportion, not as anatomy
+   * for its own sake: these are the relationships a garment is cut around. */
+  woman: {
+    headRx: 12.2, shoulderSlope: 7, waistShaping: 1.35, torsoLen: 0.96, legLen: 1.02, limbTaper: 0.94,
+  },
+  /**
+   * A child, and NOT an adult at 70%.
+   *
+   * The head stays nearly adult-sized while the body does not, which is the
+   * single strongest cue that a figure is a child. The legs are shorter in
+   * proportion to the torso than an adult's, and there is essentially no waist
+   * shaping — the shoulder-waist-hip relationship an adult body has simply has
+   * not developed yet, and drawing one on a child would be inventing it.
+   */
+  kid: {
+    headRx: 12.4, shoulderSlope: 3.4, waistShaping: 0.5, torsoLen: 1, legLen: 0.9, limbTaper: 0.86,
+  },
+};
+
+/** How far the torso curve indents at the waist and flares at the hip beyond
+ * the measured widths — a drawing shape, never a dimension. */
+const SHAPING: Record<SimulationBodyKind, number> =
+  Object.fromEntries(
+    (Object.keys(PROPORTIONS) as SimulationBodyKind[]).map((k) => [k, PROPORTIONS[k].waistShaping]),
+  ) as Record<SimulationBodyKind, number>;
 
 function buildFigure(
-  scales: Record<SimulationRegion, number>, ratios: Record<SimulationRegion, number>,
+  scales: Record<SimulationRegion, AxisScale>, ratios: Record<SimulationRegion, number>,
   view: 'front' | 'side', kind: SimulationBodyKind,
 ): Figure {
   const cx = 100;
+  /**
+   * One region's half-extent IN THE VIEW BEING DRAWN.
+   *
+   * The front view asks for width; the profile asks for depth, and gets its
+   * own scale factor rather than the width's — that is the whole of the
+   * change (see `axisScales`). `SECTION_ASPECT` still sets how deep the
+   * section is to begin with, because a shoulder is genuinely shallower than
+   * it is broad before any measurement says anything.
+   */
   const half = (region: SimulationRegion, artConstant: number): number => {
-    const full = artConstant * ratios[region] * scales[region];
-    return view === 'front' ? full / 2 : (full * DEPTH_RATIO[region]) / 2;
+    const base = artConstant * ratios[region];
+    return view === 'front'
+      ? (base * scales[region].width) / 2
+      : (base * SECTION_ASPECT[region] * scales[region].depth) / 2;
+  };
+  /** The same region's half-extent on the axis the current view does NOT
+   * show. The profile torso needs it to place a bust or a seat correctly
+   * relative to the body's breadth, and the metrics blob reports it so a
+   * test can assert on depth without rendering the other view. */
+  const halfOther = (region: SimulationRegion, artConstant: number): number => {
+    const base = artConstant * ratios[region];
+    return view === 'front'
+      ? (base * SECTION_ASPECT[region] * scales[region].depth) / 2
+      : (base * scales[region].width) / 2;
   };
 
-  const headRX = HEAD_RX[kind];
+  const build = PROPORTIONS[kind];
+  const headRX = build.headRx;
   const headRY = headRX * 1.18;
   const headCy = 8 + headRY;
 
@@ -358,7 +580,7 @@ function buildFigure(
 
   const shoulderY = neckTop + neckH;
   const shoulderW = half('shoulder', 52) * 2;
-  const torsoH = 64 * ratios.length * scales.length;
+  const torsoH = 64 * ratios.length * build.torsoLen * scales.length.width;
   const chestY = shoulderY + torsoH * 0.26;
   const chestW = half('chest', 47) * 2;
   const waistY = shoulderY + torsoH * 0.58;
@@ -368,7 +590,7 @@ function buildFigure(
 
   // The pelvis closes below the hip line; that is where a leg starts.
   const legTopY = hipY + 15 * ratios.length;
-  const legH = 86 * ratios.inseam * scales.inseam;
+  const legH = 86 * ratios.inseam * build.legLen * scales.inseam.width;
   const kneeY = legTopY + legH * 0.5;
   const ankleY = legTopY + legH;
   const footY = ankleY + 6;
@@ -387,20 +609,41 @@ function buildFigure(
   const footLen = (view === 'front' ? 14 : 30) * ratios.inseam;
   const footW = (view === 'front' ? 13 : 7) * ratios.inseam;
 
-  const sleeveLen = 74 * ratios.sleeve * scales.sleeve;
+  const sleeveLen = 74 * ratios.sleeve * scales.sleeve.width;
   const elbowY = shoulderY + sleeveLen * 0.46;
   const wristY = shoulderY + sleeveLen;
   const armKindScale = Math.max(0.62, Math.min(1.05, ratios.sleeve));
+  /**
+   * A limb thins from shoulder to wrist, and by how much is a property of the
+   * BUILD rather than of any measurement — nothing in a garment spec measures
+   * a forearm. `limbTaper` below 1 keeps a child's arm stubbier relative to
+   * its own length, which is what stops a scaled-down adult reading as an
+   * adult seen from further away.
+   */
+  const taper = build.limbTaper;
   const upperArmW = 9.2 * armKindScale;
-  const elbowW = 6.9 * armKindScale;
-  const wristW = 4.8 * armKindScale;
+  const elbowW = 9.2 * armKindScale * (0.75 * taper + (1 - taper) * 0.95);
+  const wristW = 9.2 * armKindScale * (0.52 * taper + (1 - taper) * 0.86);
 
-  // An arm hangs just OUTSIDE the torso edge, not inside it. The old figure
-  // seated the shoulder joint at shoulderW/2 - 9, which for a 52-wide
-  // shoulder against a 47-wide chest put the whole limb behind the torso.
-  const armShoulderX = cx + shoulderW / 2 - upperArmW * 0.45;
-  const armElbowX = cx + shoulderW / 2 + 0.5;
-  const armWristX = cx + shoulderW / 2 + 2;
+  /**
+   * ── AN ARM HANGS BESIDE THE BODY, NOT THROUGH IT ──
+   *
+   * Placing the limb relative to the SHOULDER alone is right only while the
+   * shoulder is the widest thing on the torso. It often is not: a large chest
+   * or a large hip reaches further out, and the arm then ran inside the
+   * ribcage — visible as a limb glued flat to the body with no daylight, on
+   * exactly the fuller figures a fitting cares about most.
+   *
+   * So the elbow and wrist clear whatever the torso's widest half-extent
+   * actually is, plus the arm's own half-width and a small gap. The shoulder
+   * joint still sits ON the deltoid, because that is where an arm attaches;
+   * only the hanging part is pushed clear.
+   */
+  const ARM_GAP = 1.6;
+  const torsoWidestHalf = Math.max(shoulderW, chestW, waistW, hipW) / 2;
+  const armShoulderX = cx + shoulderW / 2 - upperArmW * 0.42;
+  const armElbowX = cx + Math.max(shoulderW / 2 + 0.5, torsoWidestHalf + elbowW / 2 + ARM_GAP);
+  const armWristX = cx + Math.max(shoulderW / 2 + 2, torsoWidestHalf + wristW / 2 + ARM_GAP + 0.6);
   // Thighs converge at the crotch — they are not two columns hung under the
   // hip at hip spacing. Placing them by their OWN width leaves a narrow, tall
   // notch between them; placing them by hipW left an 9-unit gap that no
@@ -411,6 +654,25 @@ function buildFigure(
   // column near the centre — not two at front-view spacing, which pushed the
   // pelvis wider than the hip depth and gave the profile a skirt.
   const legCx = view === 'front' ? cx + thighW * 0.62 : cx + 1.5;
+
+  /**
+   * THE OTHER AXIS, MEASURED THE SAME WAY.
+   *
+   * The profile used to be drawn from fractions of the FRONT widths — the
+   * back of the chest at `chestW * 0.32`, the seat at `hipW * 0.46`. That is
+   * the front view squashed, which is exactly what a profile must not be: a
+   * waist could not deepen without also widening, because there was only one
+   * number.
+   *
+   * These come from `halfOther`, so in the front view they are the depths and
+   * in the profile they are the breadths. Same measurement, same split, the
+   * other axis.
+   */
+  const chestD = halfOther('chest', 47) * 2;
+  const waistD = halfOther('waist', 36) * 2;
+  const hipD = halfOther('hip', 48) * 2;
+  const neckD = halfOther('neck', 19) * 2;
+  const shoulderD = halfOther('shoulder', 52) * 2;
 
   const anchor: Record<SimulationRegion, { x: number; y: number }> = {
     neck: { x: cx + neckBaseW / 2, y: neckTop + neckH * 0.55 },
@@ -437,6 +699,7 @@ function buildFigure(
     legTopY, kneeY, ankleY, footY, thighW, kneeW, calfW, ankleW, footLen, footW,
     elbowY, wristY, upperArmW, elbowW, wristW,
     legCx, armShoulderX, armElbowX, armWristX, anchor,
+    chestD, waistD, hipD, neckD, shoulderD, build,
   };
 }
 
@@ -595,7 +858,7 @@ function CircumferenceGuides({
 function Silhouette({
   view, scales, ratios, driven, selectedRegion, kind,
 }: {
-  view: 'front' | 'side'; scales: Record<SimulationRegion, number>; ratios: Record<SimulationRegion, number>;
+  view: 'front' | 'side'; scales: Record<SimulationRegion, AxisScale>; ratios: Record<SimulationRegion, number>;
   driven: Set<SimulationRegion>;
   selectedRegion: SimulationRegion | null;
   kind: SimulationBodyKind;
@@ -607,7 +870,7 @@ function Silhouette({
   /**
    * SIDE VIEW IS A DIFFERENT SHAPE, NOT A NARROWER ONE.
    *
-   * Widths already become depths through DEPTH_RATIO, but a profile also
+   * Each section is already drawn at its own DEPTH here, but a profile also
    * has features a front view does not: a face, a seat that rounds
    * continuously into the thigh with no crotch to show, and one foot
    * pointing the way the body faces (+1, so everything leans right).
@@ -640,12 +903,43 @@ function Silhouette({
    * closer to a soft tube with no adult waist shaping. Widths remain purely
    * `scales`-driven, so a measured value still sets the actual dimension.
    */
-  const shaping = kind === 'woman' ? 1.35 : kind === 'kid' ? 0.5 : 1;
+  const shaping = SHAPING[kind];
   const waistPull = (f.chestW / 2 - f.waistW / 2) * 0.18 * shaping;
   const hipFlare = (f.hipW / 2 - f.waistW / 2) * 0.12 * shaping;
+
+  /**
+   * ── WHERE ONE LANDMARK'S INFLUENCE ENDS AND THE NEXT BEGINS — §7, §13 ──
+   *
+   * The torso is drawn through points at four measured heights — shoulder,
+   * chest, waist, hip — and the silhouette between them has to come from
+   * somewhere. It used to come from coefficients written inline
+   * (`chestW * 0.47`, `waistW * 0.58 + hipW * 0.42`), which are a falloff,
+   * just an undocumented one nobody could check or reason about.
+   *
+   * `blend` states it: an in-between point is a WEIGHTED SUM of the landmarks
+   * either side of it, weights summing to 1. That is what makes a chest change
+   * fade out before it reaches the waist rather than stopping at an edge, and
+   * it is why the underarm moves most of the way with the chest while the
+   * abdomen moves mostly with the hip.
+   *
+   * The MEASURED landmarks themselves are never blended — the curve passes
+   * exactly through `chestW/2` at `chestY`, which is what keeps the chest ring
+   * and the chest silhouette the same width (§14). Blending them would put the
+   * ring and the body at different places for no gain.
+   */
+  const blend = (parts: [number, number][]): number =>
+    parts.reduce((sum, [halfWidth, weight]) => sum + halfWidth * weight, 0);
+
   const underarmY = f.shoulderY + (f.chestY - f.shoulderY) * 0.62;
+  // Just under the arm: mostly chest, with the deltoid still carrying some of
+  // it. A shoulder change therefore reaches a little way down the ribcage
+  // instead of stopping dead at the armhole.
+  const underarmHalfW = blend([[f.chestW / 2, 0.78], [f.shoulderW / 2, 0.22]]);
+  // Lower ribs: the chest's influence fading as the waist's takes over.
+  const lowerRibY = f.chestY + (f.waistY - f.chestY) * 0.55;
+  const lowerRibHalfW = blend([[f.chestW / 2, 0.42], [f.waistW / 2, 0.58]]);
   const abdomenY = f.waistY + (f.hipY - f.waistY) * 0.48;
-  const abdomenHalfW = (f.waistW * 0.58 + f.hipW * 0.42) / 2;
+  const abdomenHalfW = blend([[f.waistW / 2, 0.58], [f.hipW / 2, 0.42]]);
 
   /**
    * The torso, from the deltoid down to where the pelvis closes.
@@ -660,8 +954,9 @@ function Silhouette({
   const deltoidX = cx + f.shoulderW / 2;
   const torsoRight = [
     { x: deltoidX, y: f.shoulderY + 3 },
-    { x: cx + f.chestW * 0.47, y: underarmY },
+    { x: cx + underarmHalfW, y: underarmY },
     { x: cx + f.chestW / 2, y: f.chestY },
+    { x: cx + lowerRibHalfW, y: lowerRibY },
     { x: cx + f.waistW / 2 - waistPull, y: f.waistY },
     { x: cx + abdomenHalfW, y: abdomenY },
     { x: cx + f.hipW / 2 + hipFlare, y: f.hipY },
@@ -681,7 +976,10 @@ function Silhouette({
   const shoulderSlope = (side: 1 | -1, back = false): string => {
     const nx = cx + side * (neckX - cx);
     const dx = cx + side * (deltoidX - cx);
-    const cp1 = `${nx + (dx - nx) * 0.5} ${f.shoulderY - 5}`;
+    // How far the trapezius rises above the deltoid — squarer on a man,
+    // more sloped on a woman, gentlest on a child. A build parameter, not a
+    // measurement: no tape reads a shoulder slope.
+    const cp1 = `${nx + (dx - nx) * 0.5} ${f.shoulderY - f.build.shoulderSlope}`;
     const cp2 = `${dx - side * 1.5} ${f.shoulderY - 2}`;
     return back
       ? `C ${cp2}, ${cp1}, ${nx} ${f.shoulderY - 4}`
@@ -691,23 +989,57 @@ function Silhouette({
   const outerX = f.legCx + f.thighW / 2;
   const crotchY = f.legTopY + 5;
 
+  /**
+   * ── THE PROFILE IS BUILT FROM DEPTH, AND IT IS NOT SYMMETRIC ──
+   *
+   * In this view `f.chestW` IS the chest depth (see `half`), so the section's
+   * total front-to-back extent is already the right size. What a profile adds
+   * is that the two sides of that extent are different things: the back is a
+   * spine, nearly straight from shoulder to seat, and the front is a chest,
+   * an abdomen and a pelvis, which is where a body actually changes shape.
+   *
+   * So each section's depth is divided between a BACK share and a FRONT
+   * share rather than halved. The back shares are near-constant down the
+   * torso; the front shares carry the variation. The consequence is the one
+   * §6 asks for: a waist that deepens pushes the ABDOMEN forward and leaves
+   * the spine where it was, instead of the whole body fattening evenly in
+   * both directions.
+   *
+   * `backShare + frontShare = 1` for every row, so the total depth at each
+   * height is exactly the measured section — the split decides where it goes,
+   * never how much there is.
+   */
+  const seg = (depth: number, backShare: number): { back: number; front: number } => ({
+    back: cx - depth * backShare,
+    front: cx + depth * (1 - backShare),
+  });
+  const chestSeg = seg(f.chestW, 0.42);
+  // The abdomen carries the largest front share of the torso: a waist gains
+  // forward, not backward, which is the whole reason a fitting looks at a
+  // profile at all.
+  const waistSeg = seg(f.waistW, 0.34);
+  const hipSeg = seg(f.hipW, 0.47);
+  const neckSeg = seg(f.neckBaseW, 0.45);
+  const shoulderSeg = seg(f.chestW, 0.46);
+
+  const back = [
+    { x: neckSeg.back, y: f.shoulderY - 4 },
+    { x: shoulderSeg.back, y: f.shoulderY + 5 },
+    { x: chestSeg.back, y: f.chestY },
+    { x: waistSeg.back, y: f.waistY },
+    { x: hipSeg.back, y: f.hipY },
+    { x: cx - f.thighW * 0.34, y: f.legTopY + 4 },
+  ];
+  const front = [
+    { x: neckSeg.front, y: f.shoulderY - 4 },
+    { x: shoulderSeg.front, y: f.shoulderY + 9 },
+    { x: chestSeg.front, y: f.chestY },
+    { x: waistSeg.front, y: f.waistY },
+    { x: hipSeg.front, y: f.hipY },
+    { x: cx + f.thighW * 0.44, y: f.legTopY + 4 },
+  ];
+
   const profileTorsoD = (): string => {
-    const back = [
-      { x: cx - f.neckBaseW * 0.36, y: f.shoulderY - 4 },
-      { x: cx - f.shoulderW * 0.18, y: f.shoulderY + 5 },
-      { x: cx - f.chestW * 0.32, y: f.chestY },
-      { x: cx - f.waistW * 0.28, y: f.waistY },
-      { x: cx - f.hipW * 0.46, y: f.hipY },
-      { x: cx - f.thighW * 0.34, y: f.legTopY + 4 },
-    ];
-    const front = [
-      { x: cx + f.neckBaseW * 0.40, y: f.shoulderY - 4 },
-      { x: cx + f.chestW * 0.40, y: f.shoulderY + 9 },
-      { x: cx + f.chestW * 0.54, y: f.chestY },
-      { x: cx + f.waistW * 0.52, y: f.waistY },
-      { x: cx + f.hipW * 0.50, y: f.hipY },
-      { x: cx + f.thighW * 0.44, y: f.legTopY + 4 },
-    ];
     return [
       `M ${back[0]!.x} ${back[0]!.y}`,
       edge(back),
@@ -750,37 +1082,98 @@ function Silhouette({
 
   const fillUrl = `url(#${gradientId})`;
 
+  /**
+   * THE GARMENT IS CUT ON THE BODY IT IS SHOWN OVER — §20.
+   *
+   * In profile it now follows the same back and front edges the torso is
+   * drawn from, inset by a small ease, rather than its own set of fractions
+   * of the width. So a waist that deepens carries the garment's front with
+   * it, and the fit reads as a fit rather than as two shapes that happen to
+   * be near each other. `EASE` is a drawing inset, not a claimed allowance.
+   */
+  const EASE = 1.4;
   const fittedTopD = profile ? [
-    `M ${cx - f.shoulderW * 0.12} ${f.shoulderY + 4}`,
-    `C ${cx - f.chestW * 0.32} ${f.chestY - 2}, ${cx - f.waistW * 0.26} ${f.waistY - 8}, ${cx - f.waistW * 0.24} ${f.waistY + 4}`,
-    `C ${cx + f.waistW * 0.42} ${f.waistY + 8}, ${cx + f.chestW * 0.50} ${f.chestY - 2}, ${cx + f.chestW * 0.38} ${f.shoulderY + 8}`,
-    `C ${cx + f.chestW * 0.22} ${f.shoulderY + 3}, ${cx + f.shoulderW * 0.05} ${f.shoulderY + 2}, ${cx - f.shoulderW * 0.12} ${f.shoulderY + 4}`,
+    `M ${chestSeg.back + EASE} ${f.shoulderY + 4}`,
+    `C ${chestSeg.back + EASE} ${f.chestY - 2}, ${waistSeg.back + EASE} ${f.waistY - 8}, ${waistSeg.back + EASE} ${f.waistY + 4}`,
+    `C ${cx} ${f.waistY + 8}, ${waistSeg.front - EASE} ${f.waistY + 6}, ${waistSeg.front - EASE} ${f.waistY + 2}`,
+    `C ${chestSeg.front - EASE} ${f.chestY + 2}, ${chestSeg.front - EASE} ${f.chestY - 6}, ${shoulderSeg.front - EASE} ${f.shoulderY + 8}`,
+    `C ${cx + 2} ${f.shoulderY + 3}, ${cx - 2} ${f.shoulderY + 2}, ${chestSeg.back + EASE} ${f.shoulderY + 4}`,
     'Z',
-  ].join(' ') : [
-    `M ${cx - f.shoulderW * 0.36} ${f.shoulderY + 6}`,
-    `C ${cx - f.chestW * 0.48} ${f.chestY - 1}, ${cx - f.waistW * 0.40} ${f.waistY - 5}, ${cx - f.waistW * 0.46} ${f.waistY + 5}`,
-    `C ${cx - f.waistW * 0.18} ${f.waistY + 10}, ${cx + f.waistW * 0.18} ${f.waistY + 10}, ${cx + f.waistW * 0.46} ${f.waistY + 5}`,
-    `C ${cx + f.waistW * 0.40} ${f.waistY - 5}, ${cx + f.chestW * 0.48} ${f.chestY - 1}, ${cx + f.shoulderW * 0.36} ${f.shoulderY + 6}`,
-    `C ${cx + f.shoulderW * 0.10} ${f.shoulderY + 2}, ${cx - f.shoulderW * 0.10} ${f.shoulderY + 2}, ${cx - f.shoulderW * 0.36} ${f.shoulderY + 6}`,
-    'Z',
-  ].join(' ');
+  ].join(' ') : (() => {
+    /**
+     * IN FRONT VIEW THE TOP IS CUT ON THE TORSO'S OWN EDGE.
+     *
+     * It ran on its own fractions before — `chestW * 0.48`, `waistW * 0.46` —
+     * which is a second description of a shape that already exists, and the
+     * two drifted apart at the underarm and the waist. It now walks the same
+     * blended half-widths the silhouette does, inset by the ease, so the
+     * garment sits ON the body at every height including the ones between
+     * landmarks.
+     */
+    const at = (halfW: number): number => Math.max(2, halfW - EASE);
+    const rightSeam = [
+      { x: cx + at(f.shoulderW / 2 - 4), y: f.shoulderY + 6 },
+      { x: cx + at(underarmHalfW), y: underarmY },
+      { x: cx + at(f.chestW / 2), y: f.chestY },
+      { x: cx + at(lowerRibHalfW), y: lowerRibY },
+      { x: cx + at(f.waistW / 2 - waistPull), y: f.waistY + 4 },
+    ];
+    // Same points, mirrored, still running shoulder -> waist.
+    const leftSeam = rightSeam.map((pt) => ({ x: cx - (pt.x - cx), y: pt.y }));
+    const leftShoulder = leftSeam[0];
+    const leftHem = leftSeam[leftSeam.length - 1];
+    const rightShoulder = rightSeam[0];
+    if (leftShoulder === undefined || leftHem === undefined || rightShoulder === undefined) return '';
+    return [
+      `M ${leftShoulder.x} ${leftShoulder.y}`,
+      edge(leftSeam),                                   // down the left side
+      // The hem: level at the seams, riding a little higher at the centre.
+      `C ${cx - f.waistW * 0.2} ${f.waistY + 8}, ${cx + f.waistW * 0.2} ${f.waistY + 8}, `
+        + `${rightSeam[rightSeam.length - 1]!.x} ${rightSeam[rightSeam.length - 1]!.y}`,
+      edge([...rightSeam].reverse()),                   // back up the right side
+      // The neckline, dipping between the shoulders.
+      `C ${cx + f.neckBaseW * 0.5} ${f.shoulderY + 2}, ${cx - f.neckBaseW * 0.5} ${f.shoulderY + 2}, `
+        + `${leftShoulder.x} ${leftShoulder.y}`,
+      'Z',
+    ].join(' ');
+  })();
 
-  const leggingsD = profile ? [
-    `M ${cx - f.hipW * 0.36} ${f.hipY - 1}`,
-    `C ${cx - f.hipW * 0.34} ${f.legTopY + 8}, ${f.legCx - f.thighW * 0.38} ${f.kneeY - 6}, ${f.legCx - f.kneeW * 0.28} ${f.kneeY}`,
-    `C ${f.legCx - f.calfW * 0.24} ${f.kneeY + 12}, ${f.legCx - f.ankleW * 0.22} ${f.ankleY - 2}, ${f.legCx - f.ankleW * 0.22} ${f.ankleY}`,
-    `L ${f.legCx + f.ankleW * 0.28} ${f.ankleY}`,
-    `C ${f.legCx + f.calfW * 0.30} ${f.kneeY + 12}, ${f.legCx + f.thighW * 0.48} ${f.legTopY + 8}, ${cx + f.hipW * 0.42} ${f.hipY - 1}`,
-    'Z',
-  ].join(' ') : [
-    `M ${cx - f.hipW * 0.46} ${f.hipY - 2}`,
-    `C ${cx - f.hipW * 0.46} ${f.legTopY + 3}, ${cx - f.thighW * 0.52} ${f.legTopY + 2}, ${cx - f.thighW * 0.30} ${f.legTopY + 9}`,
-    `L ${f.legCx - f.thighW * 0.55} ${f.legTopY + 4}`,
-    `C ${f.legCx - f.thighW * 0.48} ${f.kneeY - 6}, ${f.legCx - f.calfW * 0.44} ${f.kneeY + 12}, ${f.legCx - f.ankleW * 0.45} ${f.ankleY}`,
-    `L ${f.legCx + f.ankleW * 0.45} ${f.ankleY}`,
-    `C ${f.legCx + f.calfW * 0.44} ${f.kneeY + 12}, ${f.legCx + f.thighW * 0.48} ${f.kneeY - 6}, ${f.legCx + f.thighW * 0.55} ${f.legTopY + 4}`,
-    `L ${cx + f.thighW * 0.30} ${f.legTopY + 9}`,
-    `C ${cx + f.thighW * 0.52} ${f.legTopY + 2}, ${cx + f.hipW * 0.46} ${f.legTopY + 3}, ${cx + f.hipW * 0.46} ${f.hipY - 2}`,
+  /**
+   * ── THE LEGGINGS FOLLOW THE LEGS, BECAUSE THEY ARE BUILT FROM THEM ──
+   *
+   * This was one path that began at the LEFT hip and then traced the RIGHT
+   * leg — `legCx` is the right leg's centre, and the left half was never
+   * drawn. The result was a diagonal wedge across the pelvis in every front
+   * view, and it had been there long enough to look deliberate.
+   *
+   * It is now what it depicts: a yoke over the pelvis, and one tube per leg
+   * built from the SAME joints as the leg beneath it (`taperedLimb`, the same
+   * call the body makes) with a small ease added. A garment cannot drift off
+   * the limb it is on, because it is not describing the limb a second time.
+   */
+  const legWrapD = (side: 1 | -1): string => {
+    const x = cx + side * (f.legCx - cx);
+    return taperedLimb([
+      { x, y: f.legTopY - 4, hw: f.thighW / 2 + EASE },
+      { x, y: f.kneeY, hw: f.kneeW / 2 + EASE * 0.8 },
+      { x, y: f.kneeY + (f.ankleY - f.kneeY) * 0.35, hw: f.calfW / 2 + EASE * 0.8 },
+      { x, y: f.ankleY - 2, hw: f.ankleW / 2 + EASE * 0.6 },
+    ], 'flat');
+  };
+
+  const outerHipX = profile ? hipSeg.front - EASE : cx + f.hipW / 2 + hipFlare - EASE * 0.5;
+  const innerHipX = profile ? hipSeg.back + EASE : cx - (f.hipW / 2 + hipFlare - EASE * 0.5);
+  /** The yoke over the pelvis — the hip line down to where the legs part,
+   * closing on the same crotch the torso closes on so the two share an edge
+   * rather than overlapping. */
+  const hipYokeD = [
+    `M ${innerHipX} ${f.hipY - 4}`,
+    `C ${innerHipX} ${f.legTopY - 2}, ${cx - f.thighW * 0.5} ${f.legTopY + 2}, ${cx - f.thighW * 0.34} ${f.legTopY + 6}`,
+    ...(profile
+      ? [`C ${cx} ${f.legTopY + 9}, ${cx} ${f.legTopY + 9}, ${cx + f.thighW * 0.34} ${f.legTopY + 6}`]
+      : [`C ${cx - f.thighW * 0.16} ${f.legTopY + 9}, ${cx + f.thighW * 0.16} ${f.legTopY + 9}, `
+        + `${cx + f.thighW * 0.34} ${f.legTopY + 6}`]),
+    `C ${cx + f.thighW * 0.5} ${f.legTopY + 2}, ${outerHipX} ${f.legTopY - 2}, ${outerHipX} ${f.hipY - 4}`,
     'Z',
   ].join(' ');
 
@@ -874,6 +1267,12 @@ function Silhouette({
         legTopY: f.legTopY, kneeY: f.kneeY, ankleY: f.ankleY,
         armShoulderX: f.armShoulderX, armElbowX: f.armElbowX, armWristX: f.armWristX,
         upperArmW: f.upperArmW, elbowW: f.elbowW, wristW: f.wristW,
+        // The axis this view does NOT show. Reported so a test can prove that
+        // a girth change moves width and depth by DIFFERENT amounts without
+        // having to render both views and correlate two renders — which would
+        // be comparing two things that could both be wrong the same way.
+        chestD: f.chestD, waistD: f.waistD, hipD: f.hipD, neckD: f.neckD,
+        waistY: f.waistY, chestY: f.chestY, hipY: f.hipY, headCy: f.headCy,
       })}
     >
       <defs>
@@ -928,7 +1327,13 @@ function Silhouette({
         <path d={torsoD} style={{ fill: fillUrl }} className="bodysim__torso" />
         <path d={torsoD} fill={`url(#${gradientId}-side-shade)`} className="bodysim__torso-shade" />
         <path d={fittedTopD} className="bodysim__fitted-top" />
-        <path d={leggingsD} className="bodysim__leggings" />
+        {/* Yoke first, then one wrap per leg — in profile the far leg is
+            behind the near one, so only one is drawn there, exactly as the
+            body itself does. */}
+        <path d={hipYokeD} className="bodysim__leggings" />
+        {(profile ? [1] : [1, -1] as const).map((side) => (
+          <path key={`wrap${side}`} d={legWrapD(side as 1 | -1)} className="bodysim__leggings" />
+        ))}
         <ellipse
           cx={cx - f.chestW / 7} cy={f.chestY + (f.hipY - f.shoulderY) * 0.14}
           rx={f.chestW * 0.2} ry={(f.hipY - f.shoulderY) * 0.15}
@@ -991,7 +1396,7 @@ function RegionAnnotations({
   view, scales, ratios, driven, actualCm, clamped, unit, selectedRegion, onSelectRegion, section, kind,
 }: {
   view: 'front' | 'side';
-  scales: Record<SimulationRegion, number>;
+  scales: Record<SimulationRegion, AxisScale>;
   ratios: Record<SimulationRegion, number>;
   driven: Set<SimulationRegion>;
   actualCm: Partial<Record<SimulationRegion, number>>;

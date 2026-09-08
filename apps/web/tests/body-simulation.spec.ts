@@ -114,6 +114,11 @@ interface Metrics {
   calfW: number; footLen: number; footW: number;
   shoulderY: number; elbowY: number; wristY: number;
   legTopY: number; kneeY: number; ankleY: number;
+  /** The axis the rendered view does NOT show — depths in front view,
+   * breadths in profile. Lets one render prove that a girth moves the two
+   * axes by different amounts. */
+  chestD: number; waistD: number; hipD: number; neckD: number;
+  waistY: number; chestY: number; hipY: number; headCy: number;
 }
 
 async function metrics(page: Page): Promise<Metrics> {
@@ -121,9 +126,40 @@ async function metrics(page: Page): Promise<Metrics> {
   return JSON.parse(raw ?? '{}') as Metrics;
 }
 
+/**
+ * The drawing ratio a girth produces on the axis the view SHOWS — mirroring
+ * `axisScales` in BodySimulationPanel.tsx.
+ *
+ * A duplicate of production arithmetic, which is a real cost, and it is here
+ * for a reason worth the cost: without it these tests could only say "the
+ * chest got wider", which passes against a body that scales globally. Pinning
+ * the exact factor is what makes them able to fail when the split changes.
+ *
+ * It is kept honest by `the split is not a global scale` below, which asserts
+ * the PROPERTY the formula exists to produce — that width and depth move by
+ * different amounts — rather than the formula itself. If the two ever
+ * disagree, that test fails whatever this function says.
+ */
+const SECTION_ASPECT: Record<string, number> = {
+  neck: 0.86, chest: 0.78, waist: 0.72, hip: 0.78, thigh: 0.9,
+};
+const GIRTH_SPLIT: Record<string, number> = {
+  neck: 0.5, chest: 0.55, waist: 0.7, hip: 0.42, thigh: 0.5,
+};
+
+function girthAxes(region: string, valueRatio: number): { width: number; depth: number } {
+  const r = Math.min(1.6, Math.max(0.65, valueRatio));
+  const b = SECTION_ASPECT[region] ?? 1;
+  const phi = GIRTH_SPLIT[region] ?? 0.5;
+  const sum = 1 + b;
+  return {
+    width: Math.min(1.6, Math.max(0.65, 1 + (r - 1) * (1 - phi) * sum)),
+    depth: Math.min(1.85, Math.max(0.55, 1 + (r - 1) * phi * (sum / b))),
+  };
+}
+
 function circumferenceDrawingRatio(valueRatio: number): number {
-  const clamped = Math.min(1.6, Math.max(0.65, valueRatio));
-  return clamped ** 0.72;
+  return girthAxes('chest', valueRatio).width;
 }
 
 test.describe('body simulation — live, not eventual', () => {
@@ -1232,5 +1268,333 @@ test.describe('body simulation — visual regression smoke checks', () => {
     const xl = await shot(page, '16-xl');
     expectDifferent(xs, xl, 'XS versus XL');
     expect((await metrics(page)).chestW).toBeGreaterThan(xsChest);
+  });
+});
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * PHASE 4 — THE GEOMETRY RESPONDS PER REGION, AND ON TWO AXES.
+ *
+ * ── WHAT THESE EXIST TO CATCH ──
+ *
+ * A body that scales globally passes every "the chest got wider" assertion
+ * ever written. So does a body that applies one measurement to everything.
+ * The claim worth testing is the NEGATIVE one — that changing the chest leaves
+ * the waist and the hip where they were — and it is only testable by measuring
+ * the regions that should NOT have moved.
+ *
+ * The second claim is the axis split: a circumference is a perimeter, and the
+ * front view and the profile must not respond to it by the same factor. Every
+ * girth test below asserts both axes from a SINGLE render, using the metrics
+ * blob's cross-axis fields — comparing two separate renders would compare two
+ * numbers that could both be wrong in the same way.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** One measurement of a known region, at a known centimetre value. */
+async function regionSpec(
+  page: Page, rows: { key: string; name: string; region: string; gy: number; endGx: number }[],
+): Promise<void> {
+  for (const row of rows) {
+    await page.request.post('/api/pom-definitions', { data: { name: row.name, bodyRegion: row.region } });
+  }
+  await createSpecification(page, 'Fitting rig');
+  for (const row of rows) {
+    await measureSegment(page, row.gy, row.endGx);
+    await nameMeasurement(page, row.key, row.name);
+  }
+}
+
+/**
+ * Set a base value and wait for it to be SAVED.
+ *
+ * The read first is not defensive noise. Autosave fires on a change, so
+ * filling a field with the value it already holds sends nothing, and a
+ * `waitForResponse` on that lands on the next unrelated PATCH or, more often,
+ * on nothing at all — which is a ninety-second timeout reported as if the
+ * measurement were broken. Putting a region ON its baseline is exactly the
+ * case that hits it, and that is the first thing every test below does.
+ */
+async function setBase(page: Page, key: string, value: string): Promise<void> {
+  const field = page.getByTestId(`base-${key}`);
+  if ((await field.inputValue()) === value) return;
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/')
+      && r.request().method() === 'PATCH'),
+    field.fill(value),
+  ]);
+}
+
+/** The value a region is raised to, and the ratio that actually produces.
+ * Rounding to a whole centimetre is what a person would type, so the ratio is
+ * derived from the rounded value rather than from the nominal +20% — an
+ * expectation computed from a number the code never saw is a test that fails
+ * on arithmetic nobody got wrong. */
+function raise(baseCm: number, factor: number): { value: string; ratio: number } {
+  const value = Math.round(baseCm * factor);
+  return { value: String(value), ratio: value / baseCm };
+}
+
+/** Man's baselines, which is what a ratio here is measured against. */
+const MAN_BASELINE = {
+  neck: 39, shoulder: 46, chest: 100, waist: 86, hip: 100, sleeve: 63, inseam: 82, thigh: 58, length: 72,
+} as const;
+
+test.describe('body simulation — one measurement moves one region', () => {
+  /**
+   * THE INDEPENDENCE MATRIX.
+   *
+   * Three girths measured at their own baselines, so every drawing ratio
+   * starts at exactly 1 and any movement is attributable. Each case changes
+   * ONE and asserts the other two are where they were — to five decimal
+   * places, because "approximately unchanged" for a value nothing should have
+   * touched is "unchanged".
+   */
+  for (const subject of ['chest', 'waist', 'hip'] as const) {
+    test(`${subject} moves ${subject} and leaves the other girths alone`, async ({ page, context }) => {
+      const org = await seedOrg(`bodysim-independent-${subject}`);
+      await useSession(context, org);
+      await regionSpec(page, [
+        { key: 'AB', name: 'Chest Girth', region: 'chest', gy: 2, endGx: 12 }, // 100cm = baseline
+        { key: 'CD', name: 'Waist Girth', region: 'waist', gy: 4, endGx: 10 },
+        { key: 'EF', name: 'Hip Girth', region: 'hip', gy: 6, endGx: 12 },
+      ]);
+      // Put every region exactly on its baseline first, so each drawing ratio
+      // is 1 and nothing below is measuring a pre-existing offset.
+      await setBase(page, 'AB', String(MAN_BASELINE.chest));
+      await setBase(page, 'CD', String(MAN_BASELINE.waist));
+      await setBase(page, 'EF', String(MAN_BASELINE.hip));
+
+      const before = await metrics(page);
+      const key = { chest: 'AB', waist: 'CD', hip: 'EF' }[subject];
+      const raised = raise(MAN_BASELINE[subject], 1.2);
+      await setBase(page, key, raised.value);
+      const after = await metrics(page);
+
+      const widths = { chest: 'chestW', waist: 'waistW', hip: 'hipW' } as const;
+      const depths = { chest: 'chestD', waist: 'waistD', hip: 'hipD' } as const;
+
+      // 1 · The subject moved, by the amount the split says.
+      const expected = girthAxes(subject, raised.ratio);
+      expect(after[widths[subject]] / before[widths[subject]], `${subject} width`)
+        .toBeCloseTo(expected.width, 2);
+      expect(after[depths[subject]] / before[depths[subject]], `${subject} depth`)
+        .toBeCloseTo(expected.depth, 2);
+
+      // 2 · Nothing else did. This is the assertion a globally-scaling body
+      //     fails, and the reason the whole test exists.
+      for (const other of (['chest', 'waist', 'hip'] as const).filter((r) => r !== subject)) {
+        expect(after[widths[other]], `${subject} changed ${other} width`)
+          .toBeCloseTo(before[widths[other]], 5);
+        expect(after[depths[other]], `${subject} changed ${other} depth`)
+          .toBeCloseTo(before[depths[other]], 5);
+      }
+
+      // 3 · And nothing outside the torso either — a head and a foot are not
+      //     measured by any garment spec and must never follow one.
+      expect(after.headRX, 'the head followed a girth').toBeCloseTo(before.headRX, 5);
+      expect(after.footLen, 'a foot followed a girth').toBeCloseTo(before.footLen, 5);
+      expect(after.shoulderW, 'the shoulder followed a girth').toBeCloseTo(before.shoulderW, 5);
+    });
+  }
+
+  /**
+   * THE SPLIT IS NOT A GLOBAL SCALE — the property, asserted independently of
+   * the formula that produces it.
+   *
+   * `girthAxes` above mirrors production arithmetic, so a test that only used
+   * it would agree with a broken implementation that had been changed in both
+   * places. This asserts what the split is FOR: that the two axes move by
+   * measurably different amounts, and in the direction anatomy says.
+   */
+  test('a girth moves width and depth by different amounts, in the right direction', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-axis-split');
+    await useSession(context, org);
+    await regionSpec(page, [
+      { key: 'AB', name: 'Waist Girth', region: 'waist', gy: 2, endGx: 12 },
+      { key: 'CD', name: 'Hip Girth', region: 'hip', gy: 4, endGx: 12 },
+    ]);
+    await setBase(page, 'AB', String(MAN_BASELINE.waist));
+    await setBase(page, 'CD', String(MAN_BASELINE.hip));
+    const before = await metrics(page);
+
+    await setBase(page, 'AB', raise(MAN_BASELINE.waist, 1.25).value);
+    await setBase(page, 'CD', raise(MAN_BASELINE.hip, 1.25).value);
+    const after = await metrics(page);
+
+    const waistWidth = after.waistW / before.waistW;
+    const waistDepth = after.waistD / before.waistD;
+    const hipWidth = after.hipW / before.hipW;
+    const hipDepth = after.hipD / before.hipD;
+
+    // A WAIST gains front-to-back. Its depth must outrun its width clearly —
+    // not by a rounding margin, or the split is decoration.
+    expect(waistDepth, 'a waist gained no more depth than width').toBeGreaterThan(waistWidth * 1.25);
+    // A HIP broadens laterally: width at least keeps up with depth. The two
+    // regions therefore respond to the SAME +25% in opposite senses, which no
+    // single scalar per region can produce.
+    expect(hipWidth, 'a hip deepened more than it broadened').toBeGreaterThan(hipDepth);
+    // And both actually moved, so none of the above is vacuous.
+    expect(waistWidth).toBeGreaterThan(1.02);
+    expect(hipWidth).toBeGreaterThan(1.02);
+  });
+
+  /**
+   * A LENGTH IS NOT A GIRTH. Inseam and sleeve are linear dimensions, so they
+   * must move their axis one-for-one and must not touch any width at all.
+   */
+  test('inseam changes leg length and sleeve changes arm length, and neither changes a width', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodysim-lengths');
+    await useSession(context, org);
+    await regionSpec(page, [
+      { key: 'AB', name: 'Inseam', region: 'inseam', gy: 2, endGx: 12 },
+      { key: 'CD', name: 'Sleeve', region: 'sleeve', gy: 4, endGx: 12 },
+    ]);
+    await setBase(page, 'AB', String(MAN_BASELINE.inseam));
+    await setBase(page, 'CD', String(MAN_BASELINE.sleeve));
+    const before = await metrics(page);
+
+    const longerInseam = raise(MAN_BASELINE.inseam, 1.2);
+    await setBase(page, 'AB', longerInseam.value);
+    const longerLegs = await metrics(page);
+    const legBefore = before.ankleY - before.legTopY;
+    const legAfter = longerLegs.ankleY - longerLegs.legTopY;
+    expect(legAfter / legBefore, 'inseam did not lengthen the leg').toBeCloseTo(longerInseam.ratio, 2);
+    expect(longerLegs.chestW, 'inseam changed the chest').toBeCloseTo(before.chestW, 5);
+    expect(longerLegs.wristY - longerLegs.shoulderY, 'inseam changed the arm')
+      .toBeCloseTo(before.wristY - before.shoulderY, 5);
+
+    const longerSleeve = raise(MAN_BASELINE.sleeve, 1.2);
+    await setBase(page, 'CD', longerSleeve.value);
+    const longerArms = await metrics(page);
+    const armBefore = before.wristY - before.shoulderY;
+    const armAfter = longerArms.wristY - longerArms.shoulderY;
+    expect(armAfter / armBefore, 'sleeve did not lengthen the arm').toBeCloseTo(longerSleeve.ratio, 2);
+    expect(longerArms.ankleY - longerArms.legTopY, 'sleeve changed the leg')
+      .toBeCloseTo(legAfter, 5);
+  });
+
+  /** Neck, shoulder, thigh and length each move their own geometry. */
+  test('neck, shoulder, thigh and length each drive only their own region', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-remaining-regions');
+    await useSession(context, org);
+    await regionSpec(page, [
+      { key: 'AB', name: 'Neck Girth', region: 'neck', gy: 2, endGx: 12 },
+      { key: 'CD', name: 'Shoulder Width', region: 'shoulder', gy: 4, endGx: 12 },
+      { key: 'EF', name: 'Thigh Girth', region: 'thigh', gy: 6, endGx: 12 },
+      { key: 'GH', name: 'Body Length', region: 'length', gy: 8, endGx: 12 },
+    ]);
+    for (const [key, region] of [['AB', 'neck'], ['CD', 'shoulder'], ['EF', 'thigh'], ['GH', 'length']] as const) {
+      await setBase(page, key, String(MAN_BASELINE[region]));
+    }
+    const before = await metrics(page);
+
+    await setBase(page, 'AB', raise(MAN_BASELINE.neck, 1.2).value);
+    let after = await metrics(page);
+    expect(after.neckBaseW, 'neck did not move').toBeGreaterThan(before.neckBaseW * 1.02);
+    expect(after.chestW, 'neck moved the chest').toBeCloseTo(before.chestW, 5);
+    await setBase(page, 'AB', String(MAN_BASELINE.neck));
+
+    const widerShoulder = raise(MAN_BASELINE.shoulder, 1.2);
+    await setBase(page, 'CD', widerShoulder.value);
+    after = await metrics(page);
+    expect(after.shoulderW / before.shoulderW, 'a shoulder BREADTH is linear, not a girth')
+      .toBeCloseTo(widerShoulder.ratio, 2);
+    expect(after.chestW, 'shoulder moved the chest').toBeCloseTo(before.chestW, 5);
+    await setBase(page, 'CD', String(MAN_BASELINE.shoulder));
+
+    await setBase(page, 'EF', raise(MAN_BASELINE.thigh, 1.2).value);
+    after = await metrics(page);
+    expect(after.thighW, 'thigh did not move').toBeGreaterThan(before.thighW * 1.02);
+    expect(after.hipW, 'thigh moved the hip').toBeCloseTo(before.hipW, 5);
+    expect(after.calfW / before.calfW, 'a calf follows its own thigh')
+      .toBeCloseTo(after.thighW / before.thighW, 4);
+    await setBase(page, 'EF', String(MAN_BASELINE.thigh));
+
+    const longerBody = raise(MAN_BASELINE.length, 1.2);
+    await setBase(page, 'GH', longerBody.value);
+    after = await metrics(page);
+    expect((after.hipY - after.shoulderY) / (before.hipY - before.shoulderY), 'length did not lengthen the torso')
+      .toBeCloseTo(longerBody.ratio, 2);
+    expect(after.chestW, 'length changed the chest width').toBeCloseTo(before.chestW, 5);
+  });
+
+  /**
+   * THE THREE BUILDS ARE THREE SHAPES, NOT ONE SHAPE AT THREE SIZES.
+   *
+   * The distinguishing assertion is the RATIO of head to body: a child's head
+   * is nearly adult-sized on a much shorter body, and that relationship cannot
+   * survive a uniform scale. A test that only compared absolute sizes would
+   * pass against `man × 0.7`.
+   */
+  test('Men, Women and Kids are different proportions, not one body rescaled', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-builds');
+    await useSession(context, org);
+    await createSpecification(page, 'Build comparison');
+
+    const read = async (kind: 'man' | 'woman' | 'kid'): Promise<Metrics> => {
+      await page.getByTestId(`bodysim-kind-${kind}`).click();
+      await expect(page.getByTestId(`bodysim-kind-${kind}`)).toHaveAttribute('aria-pressed', 'true');
+      return metrics(page);
+    };
+    const man = await read('man');
+    const woman = await read('woman');
+    const kid = await read('kid');
+
+    // Head against standing height. A child's is markedly the largest share.
+    const headShare = (m: Metrics): number => m.headRX / (m.ankleY - m.headCy);
+    expect(headShare(kid), "a child's head is not a larger share of its height")
+      .toBeGreaterThan(headShare(man) * 1.15);
+
+    // Shoulder against hip. A man's shoulder leads; a woman's does so less.
+    expect(man.shoulderW / man.hipW, 'a man is not shoulder-led')
+      .toBeGreaterThan(woman.shoulderW / woman.hipW);
+
+    // Legs against torso: a child is proportionally shorter-legged.
+    const legShare = (m: Metrics): number => (m.ankleY - m.legTopY) / (m.hipY - m.shoulderY);
+    expect(legShare(kid), 'a child is not proportionally shorter-legged').toBeLessThan(legShare(man));
+
+    // None of the three is any other one scaled: at least two independent
+    // proportions must differ, which a uniform scale cannot do.
+    expect(woman.shoulderW / woman.waistW).not.toBeCloseTo(man.shoulderW / man.waistW, 2);
+  });
+
+  /**
+   * EXTREMES STAY A BODY — §11.
+   *
+   * Every width finite and positive, the torso still ordered top to bottom,
+   * and the limbs still attached. The clamp is what guarantees this, and the
+   * test asserts the OUTCOME rather than the clamp's constants.
+   */
+  test('extreme girths stay finite, positive and ordered', async ({ page, context }) => {
+    const org = await seedOrg('bodysim-extremes-phase4');
+    await useSession(context, org);
+    await regionSpec(page, [
+      { key: 'AB', name: 'Chest Girth', region: 'chest', gy: 2, endGx: 12 },
+      { key: 'CD', name: 'Waist Girth', region: 'waist', gy: 4, endGx: 12 },
+      { key: 'EF', name: 'Hip Girth', region: 'hip', gy: 6, endGx: 12 },
+    ]);
+    for (const [chest, waist, hip] of [['80', '55', '80'], ['140', '110', '140']] as const) {
+      await setBase(page, 'AB', chest);
+      await setBase(page, 'CD', waist);
+      await setBase(page, 'EF', hip);
+      const m = await metrics(page);
+      for (const [name, value] of Object.entries(m)) {
+        expect(Number.isFinite(value), `${name} is not finite at ${chest}/${waist}/${hip}`).toBe(true);
+      }
+      for (const name of ['chestW', 'waistW', 'hipW', 'chestD', 'waistD', 'hipD', 'neckBaseW', 'thighW'] as const) {
+        expect(m[name], `${name} is not positive at ${chest}/${waist}/${hip}`).toBeGreaterThan(0);
+      }
+      // The body is still assembled in the right order, head to foot.
+      expect(m.shoulderY).toBeLessThan(m.chestY);
+      expect(m.chestY).toBeLessThan(m.waistY);
+      expect(m.waistY).toBeLessThan(m.hipY);
+      expect(m.hipY).toBeLessThan(m.legTopY);
+      expect(m.legTopY).toBeLessThan(m.kneeY);
+      expect(m.kneeY).toBeLessThan(m.ankleY);
+    }
   });
 });
