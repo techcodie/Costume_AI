@@ -80,6 +80,8 @@ import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel } from './BodySimulationPanel';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
+import { easeFor } from '../lib/garment';
+import { bodyByRegion, fitForPom, type FitStatus, type PomFit } from '../lib/fit';
 import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
 
@@ -691,6 +693,40 @@ export function MeasurementSpecEditor({
    * what the note below this count claims. Counting anything wider would make
    * the sentence false for a row the library already tags.
    */
+  /**
+   * ── THE ALLOWANCES THIS TABLE READS, AND WHERE THEY COME FROM ──
+   *
+   * The SAME `easeFor` the simulation and the production sheet call, on the
+   * same three fields of the same specification. The table does not compute an
+   * allowance; it looks one up, and every Body/Ease/Garment figure below comes
+   * out of `fitForPom` rather than out of a `+` written in JSX.
+   *
+   * Recomputed when the costume or the fit changes, which is why picking a
+   * garment in the panel moves these columns without a save landing first.
+   */
+  const ease = useMemo(
+    () => easeFor(spec.garmentType, spec.fitProfile, spec.easeOverrides, BODY_REGIONS_HEAD_TO_TOE),
+    [spec.garmentType, spec.fitProfile, spec.easeOverrides],
+  );
+
+  /**
+   * How many measurements share each region — the count the FIGURE averages.
+   * A row whose region carries more than one measurement says so, because the
+   * croquis has one chest and the table may hold two chest measurements, and
+   * that is a difference in question rather than a disagreement in answer.
+   */
+  const regionCounts = useMemo(() => {
+    const counts: Partial<Record<BodyRegion, number>> = {};
+    for (const [region, entry] of Object.entries(bodyByRegion(livePoms, spec.baseSizeLabel))) {
+      if (entry !== undefined) counts[region as BodyRegion] = entry.count;
+    }
+    return counts;
+  }, [livePoms, spec.baseSizeLabel]);
+
+  /** The live poms by id — so a row can be rendered from `spec.poms` and still
+   * derive its garment figure from the value the user has just typed. */
+  const liveById = useMemo(() => new Map(livePoms.map((p) => [p.id, p])), [livePoms]);
+
   const untaggedCount = useMemo(
     () => spec.poms.filter((p) => p.bodyRegion === null && p.pomBodyRegion === null).length,
     [spec.poms],
@@ -1943,15 +1979,33 @@ export function MeasurementSpecEditor({
               <th scope="col">Points</th>
               <th scope="col">POM</th>
               <th scope="col">Type / Region</th>
+              {/*
+                ── BODY, EASE, GARMENT — AND WHICH OF THE THREE IS TYPED ──
+
+                Body is the actor's measurement and the only editable one of the
+                three: a garment figure is derived, every time, and making it
+                typeable would be inviting somebody to enter a number the
+                allowance then contradicts.
+
+                In the size chart the SIZE COLUMNS are the body values — one per
+                size, each graded from the base — so the garment figure belongs
+                inside each of those cells rather than in a column of its own,
+                which would be five more columns for one fact. The allowance
+                itself is per REGION and identical across sizes, so it appears
+                once.
+              */}
               {characterTable ? (
                 <>
-                  <th scope="col">Value ({unitLabel('length', unit)})</th>
+                  <th scope="col">Body ({unitLabel('length', unit)})</th>
+                  <th scope="col" title="Configured garment allowance for this region">Ease</th>
+                  <th scope="col" title="Body + ease — derived, never typed">Garment</th>
                   <th scope="col">Tolerance (±)</th>
                 </>
               ) : (
                 <>
                   <th scope="col">Base ({unitLabel('length', unit)})</th>
                   <th scope="col">Rules</th>
+                  <th scope="col" title="Configured garment allowance for this region">Ease</th>
                   <th scope="col">Tolerance (±)</th>
                   {spec.sizeLabels.map((label) => (
                     <th
@@ -1960,6 +2014,7 @@ export function MeasurementSpecEditor({
                       className={label === spec.baseSizeLabel ? 'spec-table__base-col' : ''}
                     >
                       {label}
+                      <span className="spec-table__size-sub">body / garment</span>
                     </th>
                   ))}
                 </>
@@ -1971,7 +2026,7 @@ export function MeasurementSpecEditor({
           <tbody>
             {spec.poms.length === 0 ? (
               <tr>
-                <td colSpan={(characterTable ? 4 : spec.sizeLabels.length + 5) + 3} className="spec-table__empty" data-testid="no-poms">
+                <td colSpan={(characterTable ? 6 : spec.sizeLabels.length + 6) + 3} className="spec-table__empty" data-testid="no-poms">
                   <div className="spec-table__empty-title">No measurements yet</div>
                   <div className="spec-table__empty-detail">
                     Select &ldquo;+ Measure&rdquo; above, then click two points on the sketch.
@@ -1979,6 +2034,25 @@ export function MeasurementSpecEditor({
                 </td>
               </tr>
             ) : (
+              /*
+                ── THE ROW READS `spec.poms`; ITS DERIVED CELLS READ `livePoms` ──
+
+                A keystroke has to move the Garment cell before its debounced
+                PATCH lands (§13), and the figure and the table must never show
+                two different bodies (§14). Both are satisfied by handing the
+                row a `fitFor` closed over the LIVE pom — the same object the
+                simulation is rendering — while the row's own INPUTS keep
+                reading `spec.poms`.
+
+                Handing `livePoms` to the row wholesale broke the Rules field,
+                and instructively. Each input re-syncs from `pom` only while its
+                own save is idle; a live edit moves `pom` DURING the save, so by
+                the time the field is idle again the value has not changed and
+                the effect never fires. The user's own "4" therefore never
+                became the "+4" the server's confirmation renders. Nothing about
+                that is specific to grading — it is what feeding a field its own
+                unconfirmed value does to any re-sync gated on staleness.
+              */
               spec.poms.map((pom) => (
                 <PomRow
                   key={pom.id}
@@ -1988,6 +2062,12 @@ export function MeasurementSpecEditor({
                   sizeLabels={spec.sizeLabels}
                   baseSizeLabel={spec.baseSizeLabel}
                   unit={unit}
+                  /* ONE call site for the arithmetic, parameterised by size —
+                     the character row asks for the base size, and each size
+                     cell of a chart asks for its own — and evaluated on the
+                     LIVE pom, so a garment figure moves with the keystroke
+                     rather than with the save. */
+                  fitFor={(label) => fitForPom(liveById.get(pom.id) ?? pom, label, ease, regionCounts)}
                   isSelected={pom.id === selectedPomId}
                   locked={locked}
                   characterTable={characterTable}
@@ -2081,8 +2161,57 @@ export function MeasurementSpecEditor({
   );
 }
 
+/**
+ * WHY A ROW HAS NO GARMENT FIGURE, in the words a costume person would use.
+ * The four reasons are genuinely different facts and a bare dash for all of
+ * them would be the half-applied marker this repository has already paid for —
+ * so each carries its own explanation, on the cell, where the dash is.
+ */
+const FIT_STATUS_NOTE: Record<FitStatus, string> = {
+  applied: 'Covered by this costume.',
+  uncovered: 'This costume does not cover this region, so it carries no allowance.',
+  unregioned: 'No body region set, so there is no allowance to look up.',
+  axis: 'This allowance is a girth, and this measurement is not — or the other way round.',
+  no_body: 'No measurement recorded.',
+};
+
+/** A derived figure, or an em dash carrying the reason it is absent. Never a
+ * zero standing in for "not applicable": an allowance of nothing and a region
+ * this costume does not reach are different instructions to a cutter. */
+function FitCell({
+  cm, fit, unit, testId, className, marked = false,
+}: {
+  cm: number | null;
+  fit: PomFit;
+  unit: MeasurementUnit;
+  testId: string;
+  className?: string;
+  /** Flag a hand-set allowance with an asterisk as well as with weight and
+   * colour. A reader who cannot see the accent still has the mark, and the
+   * production sheet — which is printed in black — carries the same one. */
+  marked?: boolean;
+}): React.ReactElement {
+  const applied = fit.status === 'applied' && cm !== null;
+  const override = marked && applied && fit.source === 'override';
+  return (
+    <td
+      className={`spec-table__derived${className === undefined ? '' : ` ${className}`}${applied ? '' : ' is-na'}`}
+      data-testid={testId}
+      title={
+        !applied ? FIT_STATUS_NOTE[fit.status]
+          : override
+            ? `Custom override — the configured default for this garment and fit is ${
+              toDisplay(fit.profileCm, unit, 'length')}${unit}`
+            : undefined
+      }
+    >
+      {applied ? `${toDisplay(cm, unit, 'length')}${override ? '*' : ''}` : '—'}
+    </td>
+  );
+}
+
 function PomRow({
-  specId, pom, poms, sizeLabels, baseSizeLabel, unit, isSelected, locked, characterTable,
+  specId, pom, poms, sizeLabels, baseSizeLabel, unit, isSelected, locked, characterTable, fitFor,
   onSelect, onChanged, onLiveEdit, onRemove,
 }: {
   specId: string;
@@ -2094,6 +2223,9 @@ function PomRow({
   isSelected: boolean;
   locked: boolean;
   characterTable: boolean;
+  /** This measurement's body/ease/garment at one size — see lib/fit.ts. The
+   * row never adds a body to an ease itself. */
+  fitFor: (sizeLabel: string) => PomFit;
   onSelect: () => void;
   onChanged: (pom: SpecificationPom) => void;
   /** Report a keystroke the moment it happens, so the body simulation can
@@ -2184,6 +2316,9 @@ function PomRow({
   }, [name, patchPom, onChanged]);
 
   const key = rowKey(pom);
+  /** The base size's three numbers. In a character specification there is only
+   * one size, so this simply IS the row. */
+  const fit = fitFor(baseSizeLabel);
   /**
    * The marker-label pair, ALWAYS — never `pom.pomCode`. A code is not a
    * stable identity: renaming "Chest" to "Waist" changes it again, which
@@ -2212,6 +2347,22 @@ function PomRow({
       data-row-key={testId}
       className={isSelected ? 'is-selected' : ''}
       onClick={onSelect}
+      /*
+        THE THREE NUMBERS, IN CENTIMETRES, AT THE BASE SIZE — whatever the
+        display unit is, and empty rather than zero where there is none.
+
+        A size chart's other sizes carry their own on each cell; these describe
+        the base size, which is the one the simulation draws. Stated rather than
+        left to be parsed back out of a formatted string in whichever unit
+        happened to be selected.
+      */
+      data-region={fit.region ?? ''}
+      data-body-cm={fit.bodyCm === null ? '' : fit.bodyCm.toFixed(2)}
+      data-ease-cm={fit.easeCm === null ? '' : fit.easeCm.toFixed(2)}
+      data-garment-cm={fit.garmentCm === null ? '' : fit.garmentCm.toFixed(2)}
+      data-ease-source={fit.source}
+      data-fit-status={fit.status}
+      data-shared={String(fit.shared)}
     >
       <td className="spec-table__points">
         {pom.startLabel !== null && pom.endLabel !== null ? `${pom.startLabel}–${pom.endLabel}` : '—'}
@@ -2263,7 +2414,24 @@ function PomRow({
           value={pom.bodyRegion ?? ''}
           onChange={(e) => {
             const next = e.target.value === '' ? null : e.target.value as BodyRegion;
-            semantics.triggerNow(() => patchPom({ bodyRegion: next }), onChanged);
+            /*
+             * TAGGING AN UNTAGGED ROW ALSO PROPOSES ITS TYPE.
+             *
+             * A row created before anybody said where it was carries the
+             * column's creation default, `point_to_point` — not a choice. Left
+             * alone, tagging it `chest` produces a point-to-point chest, whose
+             * girth allowance therefore cannot apply, and the fit columns go to
+             * "N/A" on a row the user has just finished tagging.
+             *
+             * So the same `proposedTypeFor` the drawing path already uses fires
+             * here, and ONLY on the null → region transition. Changing an
+             * existing region never touches the type: that pair has been looked
+             * at, and a convention does not get to overrule a bicep girth.
+             */
+            const patch = pom.bodyRegion === null && next !== null
+              ? { bodyRegion: next, measurementType: proposedTypeFor(next) }
+              : { bodyRegion: next };
+            semantics.triggerNow(() => patchPom(patch), onChanged);
           }}
         >
           {/* One option, one meaning. Whether a legacy row currently resolves
@@ -2277,6 +2445,21 @@ function PomRow({
           ))}
         </select>
         <SaveDot state={semantics.state} />
+        {/*
+          THE ONE PLACE THE TABLE AND THE FIGURE LEGITIMATELY DIFFER, SAID OUT
+          LOUD.
+
+          The croquis has one chest. Two measurements tagged `chest` are
+          therefore averaged into it, and this row shows its own value — so a
+          reader comparing the number here with the shape beside it is looking
+          at two different questions, not at a disagreement. Unmarked, that is
+          indistinguishable from a bug.
+        */}
+        {fit.shared > 1 ? (
+          <span className="spec-table__shared" data-testid={`shared-${testId}`}>
+            {fit.shared} measurements here — the figure draws their average
+          </span>
+        ) : null}
       </td>
       {!characterTable ? (
         <>
@@ -2317,26 +2500,52 @@ function PomRow({
             />
             <SaveDot state={grade.state} />
           </td>
+          {/* One allowance for the region, identical at every size — so it is
+              one column, and each size's garment figure lives in its own cell
+              beside its own body value. */}
+          <FitCell
+            cm={fit.easeCm}
+            fit={fit}
+            unit={unit}
+            testId={`ease-${testId}`}
+            className={fit.source === 'override' ? 'is-override-ease' : undefined}
+            marked
+          />
         </>
       ) : null}
       {characterTable ? (
-        <td>
-          <input
-            className="field__input spec-table__num"
-            data-testid={`value-${testId}`}
-            value={baseText}
-            disabled={locked}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => {
-              setBaseText(e.target.value);
-              const cm = fromInput(e.target.value, unit, 'length');
-              if (cm === null || Number.isNaN(cm)) return;
-              onLiveEdit(pom.id, { baseValueCm: cm });
-              base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
-            }}
+        <>
+          {/* THE BODY VALUE — the actor's own measurement, and the one thing
+              here anybody types. `data-testid` stays `value-…`: the field has
+              always been the body measurement, and renaming its handle would
+              rewrite every existing test to say the same thing. */}
+          <td>
+            <input
+              className="field__input spec-table__num"
+              data-testid={`value-${testId}`}
+              value={baseText}
+              disabled={locked}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                setBaseText(e.target.value);
+                const cm = fromInput(e.target.value, unit, 'length');
+                if (cm === null || Number.isNaN(cm)) return;
+                onLiveEdit(pom.id, { baseValueCm: cm });
+                base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
+              }}
+            />
+            <SaveDot state={base.state} />
+          </td>
+          <FitCell
+            cm={fit.easeCm}
+            fit={fit}
+            unit={unit}
+            testId={`ease-${testId}`}
+            className={fit.source === 'override' ? 'is-override-ease' : undefined}
+            marked
           />
-          <SaveDot state={base.state} />
-        </td>
+          <FitCell cm={fit.garmentCm} fit={fit} unit={unit} testId={`garment-${testId}`} className="is-garment" />
+        </>
       ) : null}
       <td>
         <input
@@ -2367,6 +2576,7 @@ function PomRow({
           unit={unit}
           locked={locked}
           cell={pom.values[label]}
+          fit={fitFor(label)}
           onLiveEdit={(valueCm) => onLiveEdit(pom.id, { cells: { [label]: valueCm } })}
           onChanged={(cell) => onChanged({ ...pom, values: { ...pom.values, [label]: cell } })}
         />
@@ -2402,7 +2612,7 @@ function PomRow({
 }
 
 function PomCell({
-  specId, pomId, testId, sizeLabel, isBase, unit, locked, cell, onLiveEdit, onChanged,
+  specId, pomId, testId, sizeLabel, isBase, unit, locked, cell, fit, onLiveEdit, onChanged,
 }: {
   specId: string;
   pomId: string;
@@ -2412,6 +2622,10 @@ function PomCell({
   unit: MeasurementUnit;
   locked: boolean;
   cell: PomCellValue | undefined;
+  /** THIS SIZE's body/ease/garment. Each size grades to its own body value and
+   * therefore derives its own garment measurement — the allowance is the same
+   * at every size, the body is not, so the sum is not either. */
+  fit: PomFit;
   /** See PomRow's own `onLiveEdit` — reported per keystroke, in centimetres. */
   onLiveEdit: (valueCm: number) => void;
   onChanged: (cell: PomCellValue) => void;
@@ -2435,6 +2649,9 @@ function PomCell({
   return (
     <td
       className={`spec-table__cell${isBase ? ' spec-table__base-col' : ''}${isOverride ? ' is-override' : ''}`}
+      data-body-cm={fit.bodyCm === null ? '' : fit.bodyCm.toFixed(2)}
+      data-garment-cm={fit.garmentCm === null ? '' : fit.garmentCm.toFixed(2)}
+      data-fit-status={fit.status}
     >
       <input
         className="field__input spec-table__num"
@@ -2472,6 +2689,17 @@ function PomCell({
         </button>
       ) : null}
       {cellSave.state === 'saving' ? <span className="spec-table__saving" aria-hidden="true" /> : null}
+      {/* The garment measurement for THIS size — derived, second, and quieter
+          than the body value it comes from, so the column still reads as one
+          editable number with a consequence under it rather than as two
+          numbers of equal standing. */}
+      <span
+        className={`spec-table__cell-garment${fit.status === 'applied' && fit.garmentCm !== null ? '' : ' is-na'}`}
+        data-testid={`garment-${testId}-${sizeLabel}`}
+        title={fit.status === 'applied' ? 'Garment — body + ease' : FIT_STATUS_NOTE[fit.status]}
+      >
+        {fit.status === 'applied' && fit.garmentCm !== null ? toDisplay(fit.garmentCm, unit, 'length') : '—'}
+      </span>
     </td>
   );
 }

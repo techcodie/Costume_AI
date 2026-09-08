@@ -43,7 +43,7 @@
  * body and the garment, and a garment measurement is meaningless without it.
  * The two are never added to each other anywhere.
  */
-import type { BodyRegion, FitProfile, GarmentType } from './api';
+import type { BodyRegion, FitProfile, GarmentType, MeasurementType } from './api';
 
 export type { FitProfile, GarmentType };
 
@@ -243,6 +243,41 @@ export const FIT_EASE_CM: Record<FitProfile, Record<BodyRegion, number>> = {
     neck: 5, shoulder: 6, chest: 24, waist: 24, hip: 22,
     sleeve: 3, inseam: 2, thigh: 16, knee: 16, ankle: 12, length: 0,
   },
+};
+
+/**
+ * WHAT EACH ALLOWANCE IS ADDED TO — the paragraph above, made machine-readable.
+ *
+ * `FIT_EASE_CM`'s own header says it in prose: the girths are added to a
+ * CIRCUMFERENCE, `shoulder` is a point-to-point breadth, `sleeve` and `inseam`
+ * are lengths. That sentence had no effect on anything, so a measurement taken
+ * as a chest WIDTH could be handed a chest GIRTH's 8cm — wrong by roughly a
+ * factor of π, and invisible, because the sum is a perfectly plausible number.
+ *
+ * This is the same statement as a value, so `fitForPom` can refuse the pairing
+ * rather than produce a garment nobody could cut. It sits here, immediately
+ * below the table it describes, so the two cannot drift.
+ *
+ * NOT THE SAME LIST AS `CIRCUMFERENCE_BY_CONVENTION`, and deliberately so.
+ * That one PROPOSES a measurement type when a user picks a region and is only
+ * ever a suggestion — a bicep girth is a girth whatever any convention says.
+ * This one states what a stored number in the table above means. They must not
+ * contradict each other, and `axisDisagreements()` in lib/fit.ts asserts they
+ * do not; they are still answers to different questions. (Knee and ankle are
+ * girths here and are absent from the convention set, which predates them.)
+ */
+export const EASE_AXIS: Record<BodyRegion, MeasurementType> = {
+  neck: 'circumference',
+  shoulder: 'point_to_point',
+  chest: 'circumference',
+  waist: 'circumference',
+  hip: 'circumference',
+  sleeve: 'point_to_point',
+  inseam: 'point_to_point',
+  thigh: 'circumference',
+  knee: 'circumference',
+  ankle: 'circumference',
+  length: 'point_to_point',
 };
 
 /** Where one region's allowance came from. `none` means this garment does not

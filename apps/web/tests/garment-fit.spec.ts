@@ -108,8 +108,10 @@ async function chooseFit(page: Page, fit: string): Promise<void> {
   ]);
 }
 
-/** One region's three numbers, in centimetres, as the panel computed them. */
-interface EaseRow { body: number; ease: number; garment: number; profile: number; source: string }
+/** One region's ALLOWANCE, as the panel configured it. Phase 7 moved body and
+ * garment out of this table and onto the measurement rows, which is where a
+ * costume person reads a number — see `pomFit` below. */
+interface EaseRow { ease: number; profile: number; source: string }
 
 const attr = async (page: Page, region: string, name: string): Promise<string> => (
   await page.getByTestId(`ease-row-${region}`).getAttribute(name) ?? ''
@@ -117,18 +119,44 @@ const attr = async (page: Page, region: string, name: string): Promise<string> =
 
 /**
  * Every read here is preceded by an auto-retrying `toBeVisible`, which is what
- * makes the four `getAttribute` calls safe: on their own they snapshot the DOM
- * once and never retry, and the row they read arrives when the panel
- * re-renders after a save.
+ * makes the `getAttribute` calls safe: on their own they snapshot the DOM once
+ * and never retry, and the row they read arrives when the panel re-renders
+ * after a save.
  */
 async function easeRow(page: Page, region: string): Promise<EaseRow> {
   const row = page.getByTestId(`ease-row-${region}`);
   await expect(row).toBeVisible();
   return {
-    body: Number(await row.getAttribute('data-body-cm')),
     ease: Number(await row.getAttribute('data-ease-cm')),
-    garment: Number(await row.getAttribute('data-garment-cm')),
     profile: Number(await row.getAttribute('data-profile-cm')),
+    source: await row.getAttribute('data-ease-source') ?? '',
+  };
+}
+
+/** The body value the measurement table shows for one region's row, as a
+ * string — for `expect.poll`, which needs a fresh read each attempt. Keyed on
+ * the row's own marker-label identity via `KEY`, never on a position. */
+const bodyAttr = async (page: Page, region: string): Promise<string> => (
+  await page.locator(`[data-row-key="${KEY[region] ?? ''}"]`).getAttribute('data-body-cm') ?? ''
+);
+
+/** ONE MEASUREMENT's body, ease and garment, off the measurement table — the
+ * authoritative reading after Phase 7, addressed by the row's own marker-label
+ * identity rather than by position. */
+interface PomFitRow { body: number; ease: number; garment: number; status: string; source: string }
+
+async function pomFit(page: Page, key: string): Promise<PomFitRow> {
+  const row = page.locator(`[data-row-key="${key}"]`);
+  await expect(row).toBeVisible();
+  const num = async (name: string): Promise<number> => {
+    const raw = await row.getAttribute(name);
+    return raw === null || raw === '' ? Number.NaN : Number(raw);
+  };
+  return {
+    body: await num('data-body-cm'),
+    ease: await num('data-ease-cm'),
+    garment: await num('data-garment-cm'),
+    status: await row.getAttribute('data-fit-status') ?? '',
     source: await row.getAttribute('data-ease-source') ?? '',
   };
 }
@@ -230,12 +258,15 @@ test.describe('garment fit — the allowance is a number', () => {
     await chooseFit(page, 'regular');
 
     for (const [region, bodyCm] of [['chest', 100], ['waist', 86], ['hip', 100]] as const) {
-      await expect.poll(() => attr(page, region, 'data-body-cm')).toBe(bodyCm.toFixed(2));
-      const row = await easeRow(page, region);
-      expect(row.ease, `${region} has no allowance`).toBeGreaterThan(0);
-      expect(row.garment, `${region}: body + ease is not the garment measurement`)
-        .toBeCloseTo(row.body + row.ease, 5);
-      expect(row.source).toBe('profile');
+      const key = KEY[region] ?? '';
+      await expect.poll(() => bodyAttr(page, region)).toBe(bodyCm.toFixed(2));
+      const fit = await pomFit(page, key);
+      expect(fit.ease, `${region} has no allowance`).toBeGreaterThan(0);
+      expect(fit.garment, `${region}: body + ease is not the garment measurement`)
+        .toBeCloseTo(fit.body + fit.ease, 5);
+      expect(fit.source).toBe('profile');
+      // The panel's allowance and the row's are ONE number, not two that agree.
+      expect((await easeRow(page, region)).ease).toBeCloseTo(fit.ease, 5);
     }
   });
 
@@ -260,7 +291,7 @@ test.describe('garment fit — the allowance is a number', () => {
     for (const fit of ['fitted', 'regular', 'relaxed', 'oversized'] as const) {
       await chooseFit(page, fit);
       await expect(page.getByTestId(`bodysim-fit-${fit}`)).toHaveAttribute('aria-pressed', 'true');
-      const row = await easeRow(page, 'chest');
+      const row = await pomFit(page, KEY.chest ?? '');
       const m = await metrics(page);
       seen.push({
         fit,
@@ -303,7 +334,7 @@ test.describe('garment fit — the allowance is a number', () => {
     await fittingRig(page);
     await chooseGarment(page, 'jacket');
     await chooseFit(page, 'regular');
-    const first = await easeRow(page, 'chest');
+    const first = await pomFit(page, KEY.chest ?? '');
     const start = await metrics(page);
     const firstGap = start.garment.chestW - start.chestW;
     // Non-vacuity, and the assertion that catches an allowance which is
@@ -314,8 +345,8 @@ test.describe('garment fit — the allowance is a number', () => {
 
     for (const chest of ['120', '85', '100']) {
       await setBase(page, KEY['chest'] ?? '', chest);
-      await expect.poll(() => attr(page, 'chest', 'data-body-cm')).toBe(Number(chest).toFixed(2));
-      const row = await easeRow(page, 'chest');
+      await expect.poll(() => bodyAttr(page, 'chest')).toBe(Number(chest).toFixed(2));
+      const row = await pomFit(page, KEY.chest ?? '');
       const m = await metrics(page);
       expect(row.ease, `the allowance changed at ${chest}cm`).toBeCloseTo(first.ease, 5);
       expect(row.garment, `garment is not body + ease at ${chest}cm`)
@@ -374,7 +405,7 @@ test.describe('garment fit — the allowance is regional', () => {
 
       const raised = String(Math.round(subject.baseCm * 1.2));
       await setBase(page, KEY[subject.region] ?? '', raised);
-      await expect.poll(() => attr(page, subject.region, 'data-body-cm')).toBe(Number(raised).toFixed(2));
+      await expect.poll(() => bodyAttr(page, subject.region)).toBe(Number(raised).toFixed(2));
       const after = await metrics(page);
 
       expect(after.garment[subject.key as keyof Garment] as number,
@@ -416,7 +447,7 @@ test.describe('garment fit — the allowance is regional', () => {
     const before = await metrics(page);
 
     await setBase(page, KEY['inseam'] ?? '', '98');
-    await expect.poll(() => attr(page, 'inseam', 'data-body-cm')).toBe('98.00');
+    await expect.poll(() => bodyAttr(page, 'inseam')).toBe('98.00');
     const longer = await metrics(page);
     expect(longer.garment.legHemY, 'a longer inseam did not lengthen the trouser')
       .toBeGreaterThan(before.garment.legHemY);
@@ -425,7 +456,7 @@ test.describe('garment fit — the allowance is regional', () => {
     await setBase(page, KEY['inseam'] ?? '', '82');
 
     await setBase(page, KEY['sleeve'] ?? '', '75');
-    await expect.poll(() => attr(page, 'sleeve', 'data-body-cm')).toBe('75.00');
+    await expect.poll(() => bodyAttr(page, 'sleeve')).toBe('75.00');
     const armed = await metrics(page);
     expect(armed.garment.sleeveEndY, 'a longer sleeve measurement did not lengthen the sleeve')
       .toBeGreaterThan(before.garment.sleeveEndY);
@@ -487,6 +518,7 @@ test.describe('garment fit — overrides, persistence and isolation', () => {
     await chooseFit(page, 'regular');
     const fromProfile = await easeRow(page, 'chest');
     expect(fromProfile.source).toBe('profile');
+    const bodyBefore = await pomFit(page, KEY.chest ?? '');
     const profileDrawn = await metrics(page);
     const beforeGap = profileDrawn.garment.chestW - profileDrawn.chestW;
     expect(beforeGap, 'the profile allowance never reached the drawing').toBeGreaterThan(FLOOR_WIDTH);
@@ -500,7 +532,10 @@ test.describe('garment fit — overrides, persistence and isolation', () => {
     await expect.poll(() => attr(page, 'chest', 'data-ease-source')).toBe('override');
     const overridden = await easeRow(page, 'chest');
     expect(overridden.ease).toBeCloseTo(17, 5);
-    expect(overridden.garment).toBeCloseTo(overridden.body + 17, 5);
+    // And the measurement row, which is where a costume person reads it.
+    const overriddenRow = await pomFit(page, KEY.chest ?? '');
+    expect(overriddenRow.source, 'the row does not know the allowance was overridden').toBe('override');
+    expect(overriddenRow.garment).toBeCloseTo(bodyBefore.body + 17, 5);
     // What was replaced is still reported — that is the difference between an
     // override and a silent substitution.
     expect(overridden.profile).toBeCloseTo(fromProfile.ease, 5);
@@ -645,14 +680,19 @@ test.describe('garment fit — the garment stays outside the body', () => {
     await check('zero allowance everywhere');
     // And the honesty half: the drawing's floor did NOT rewrite the number.
     expect((await easeRow(page, 'chest')).ease).toBe(0);
-    expect((await easeRow(page, 'chest')).garment).toBeCloseTo(100, 5);
+    /* §11 — a covered region with a zero allowance still reports a garment
+       measurement equal to the body, which is a different statement from the
+       em dash an uncovered region gets. */
+    const zeroed = await pomFit(page, KEY.chest ?? '');
+    expect(zeroed.status).toBe('applied');
+    expect(zeroed.garment).toBeCloseTo(100, 5);
 
     // A body past the drawing clamp, where the garment cannot scale further.
     await chooseFit(page, 'oversized');
     await setBase(page, KEY['chest'] ?? '', '190');
     await setBase(page, KEY['waist'] ?? '', '170');
     await setBase(page, KEY['hip'] ?? '', '190');
-    await expect.poll(() => attr(page, 'chest', 'data-body-cm')).toBe('190.00');
+    await expect.poll(() => bodyAttr(page, 'chest')).toBe('190.00');
     await check('a body past the drawing clamp');
 
     await page.getByTestId('actor-view-side').click();
@@ -682,7 +722,7 @@ test.describe('garment fit — the garment stays outside the body', () => {
     const sideBefore = await metrics(page);
 
     await setBase(page, KEY['chest'] ?? '', '130');
-    await expect.poll(() => attr(page, 'chest', 'data-body-cm')).toBe('130.00');
+    await expect.poll(() => bodyAttr(page, 'chest')).toBe('130.00');
     const sideAfter = await metrics(page);
     // In profile `chestW` IS the chest depth — see the figure's own note.
     expect(sideAfter.garment.chestW, 'the garment gained no depth')

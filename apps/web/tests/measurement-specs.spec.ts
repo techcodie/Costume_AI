@@ -1025,7 +1025,7 @@ test.describe('generic size chart vs character-specific measurements: one engine
     // chest is still a circumference of the chest, so the semantics column is
     // not part of what collapsing the size grid removes.
     await expect(page.locator('[data-testid="spec-table"] thead th')).toHaveText(
-      ['Points', 'POM', 'Type / Region', 'Value (cm)', 'Tolerance (±)', 'Notes', 'Remove'],
+      ['Points', 'POM', 'Type / Region', 'Body (cm)', 'Ease', 'Garment', 'Tolerance (±)', 'Notes', 'Remove'],
     );
   });
 
@@ -2254,7 +2254,10 @@ test.describe('the printable production sheet', () => {
     const table = printPage.getByTestId('print-table');
     // Exactly these five columns — no size grid, proven precisely rather
     // than by a fragile substring check against the header text.
-    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Value (cm)', 'Tolerance', 'Notes']);
+    // No costume has been chosen on this specification, so there is no
+    // allowance to state and the sheet stays the five columns it always was —
+    // with the value column named for what it is: the actor's body.
+    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Body (cm)', 'Tolerance', 'Notes']);
     await expect(table).toContainText('A–B');
     await expect(table).toContainText('Chest');
     await expect(table).toContainText('100');

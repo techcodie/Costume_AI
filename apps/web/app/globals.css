@@ -1540,6 +1540,45 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .save-dot.is-good { background: var(--good-ink); }
 .save-dot.is-bad { background: var(--warn-ink); width: 6px; height: 6px; }
 
+/* ── BODY / EASE / GARMENT: THE DERIVED COLUMNS READ AS DERIVED ──
+ *
+ * Not by colour alone. The body value is an <input> — a box, a border, a
+ * caret; a derived figure has none of those, sits in a lighter weight, and
+ * carries no control. The garment figure is the one a cutter works to, so it
+ * is the only derived cell in full ink; the allowance beside it is secondary
+ * because it explains the garment rather than being the answer. A reader who
+ * cannot see colour still has the box, the weight and the column heading.
+ */
+.spec-table__derived {
+  font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums;
+  color: var(--ink-body); white-space: nowrap;
+}
+.spec-table__derived.is-garment { color: var(--ink); font-weight: 600; }
+/* An em dash is not a number, so it does not sit in the numeric weight — and
+   it carries a title saying WHICH of the four reasons it is. */
+.spec-table__derived.is-na { color: var(--ink-tertiary); font-weight: 400; }
+/* A hand-set allowance has to look hand-set wherever it is shown, or the
+   profile's own value is what a reader assumes they are seeing. */
+.spec-table__derived.is-override-ease { color: var(--accent); font-weight: 600; }
+
+/* In a size chart the body value is typed and the garment figure is under it —
+   smaller, quieter, and never mistakable for a second editable number. */
+.spec-table__cell-garment {
+  /* 72px is `.spec-table__num`'s own width, so the derived digits sit directly
+     under the typed ones instead of drifting a few pixels off the column. */
+  display: block; width: 72px; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-body); text-align: right; font-variant-numeric: tabular-nums;
+  padding-right: 5px; margin-top: 1px;
+}
+.spec-table__cell-garment.is-na { color: var(--ink-tertiary); }
+.spec-table__shared {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary); margin-top: 2px;
+}
+.spec-table__size-sub {
+  display: block; font-size: var(--size-micro); font-weight: 400; letter-spacing: 0;
+  text-transform: none; color: var(--ink-tertiary);
+}
+
 /* "ungraded" is 8 characters — wider than the plain numeric columns need,
  * so its placeholder was rendering clipped at the shared 72px width. */
 .spec-table__num--wide { width: 92px; }
@@ -1705,6 +1744,14 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border: 1px solid var(--rule); padding: var(--space-sm) var(--space-md); text-align: left; font-size: var(--size-meta);
 }
 .print-sheet__table thead th { background: var(--inset); font-weight: 700; }
+.print-sheet__note {
+  font-size: var(--size-micro); color: var(--ink-tertiary); margin: 0 0 var(--space-sm);
+}
+.print-sheet__sub {
+  font-size: var(--size-micro); font-weight: 400; color: var(--ink-tertiary); text-transform: none;
+}
+/* The derived garment figure, printed under the body value it comes from. */
+.print-sheet__garment { font-weight: 700; font-variant-numeric: tabular-nums; }
 .print-sheet__footer { margin-top: var(--space-3xl); font-size: var(--size-micro); color: var(--ink-tertiary); text-align: center; }
 
 @media print {
@@ -2095,6 +2142,17 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .bodysim__fit-step:disabled { cursor: default; opacity: .55; }
 .bodysim__fit-note { font-size: 11px; color: var(--ink-tertiary); margin: 0; }
+
+/* The selected measurement's own three numbers — one line, under the figure,
+   because the full detail now lives in the measurement table and two tables
+   computing one sum is two chances to disagree. */
+.bodysim__fit-summary {
+  margin: 0; padding: 4px 6px; font-size: 11px; line-height: 1.5;
+  background: var(--inset); border-left: 2px solid var(--accent);
+  color: var(--ink-body); font-variant-numeric: tabular-nums;
+}
+.bodysim__fit-summary strong { color: var(--ink); }
+.bodysim__ease-source { font-size: 9px; color: var(--ink-tertiary); }
 
 .bodysim__ease { width: 100%; border-collapse: collapse; font-size: 11px; }
 .bodysim__ease-caption {

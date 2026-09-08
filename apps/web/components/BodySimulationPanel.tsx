@@ -131,6 +131,7 @@ import {
   easeFor, patternFor, FIT_LABELS, FIT_PROFILES, GARMENT_PATTERNS, GARMENT_TYPES,
   type GarmentPattern, type Hem, type RegionEase,
 } from '../lib/garment';
+import { bodyByRegion, fitForPom, regionForPom, type FitStatus } from '../lib/fit';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
 
 const BODY_KINDS: readonly SimulationBodyKind[] = ['man', 'woman', 'kid'];
@@ -172,49 +173,6 @@ const BASELINES: Record<SimulationBodyKind, Record<SimulationRegion, number>> = 
  */
 type SimulationRegion = BodyRegion;
 
-const REGION_WORDS: Record<SimulationRegion, readonly string[]> = {
-  neck: ['neck'],
-  shoulder: ['shoulder'],
-  chest: ['chest', 'bust'],
-  waist: ['waist'],
-  hip: ['hip'],
-  sleeve: ['sleeve', 'arm'],
-  inseam: ['inseam', 'leg'],
-  thigh: ['thigh'],
-  knee: ['knee'],
-  ankle: ['ankle'],
-  length: ['length', 'torso'],
-};
-
-/**
- * Which region a POM drives, in strict order of authority:
- *
- *   1. the MEASUREMENT's own `bodyRegion`   — chosen at creation (0058)
- *   2. the LIBRARY entry's `pomBodyRegion`  — the default it was created from
- *   3. a word in the POM's name             — LEGACY ONLY
- *
- * Step 3 is what this whole phase exists to stop depending on. It cannot
- * simply be deleted: rows written before 0058 carry no region of their own
- * and would silently stop driving anything, which is a regression on saved
- * work. So it stays, reachable only by a row that has neither explicit tag —
- * and no row created from now on is in that state, because the editor sends
- * a region with every measurement it creates.
- *
- * The ordering is the point. A measurement named "My Weird Measurement" and
- * tagged `chest` drives the chest; one named "Chest" and tagged `waist`
- * drives the waist. The name is no longer evidence.
- */
-function regionFor(pom: SpecificationPom): BodyRegion | null {
-  if (pom.bodyRegion !== null) return pom.bodyRegion;
-  if (pom.pomBodyRegion !== null) return pom.pomBodyRegion;
-  const name = (pom.pomName ?? '').toLowerCase();
-  if (name === '') return null;
-  for (const [region, words] of Object.entries(REGION_WORDS) as [SimulationRegion, readonly string[]][]) {
-    if (words.some((w) => name.includes(w))) return region;
-  }
-  return null;
-}
-
 /**
  * The same answer, as the drawing's own question.
  *
@@ -230,7 +188,7 @@ function regionFor(pom: SpecificationPom): BodyRegion | null {
  * one, whichever direction the substitution runs.
  */
 function simulationRegionFor(pom: SpecificationPom): SimulationRegion | null {
-  return regionFor(pom);
+  return regionForPom(pom);
 }
 
 /** Every region's ratio to MAN'S OWN baseline for that same region — see
@@ -441,21 +399,23 @@ interface ScaleResult {
    * so the user knows a callout's LINE reflects a clamped drawing, never
    * hidden silently. The legend's and callout's NUMBER is never clamped. */
   clamped: Set<SimulationRegion>;
+  /**
+   * HOW MANY MEASUREMENTS EACH REGION IS DRAWN FROM.
+   *
+   * The croquis has one chest, so two chest measurements are averaged into it
+   * — which is correct for a drawing and is NOT what any single row of the
+   * measurement table says. Carried out of here so that table can mark those
+   * rows rather than appear to disagree with the picture beside it.
+   */
+  regionCounts: Partial<Record<SimulationRegion, number>>;
 }
 
 function computeScales(
   poms: SpecificationPom[], baseSizeLabel: string, baseline: Record<SimulationRegion, number>,
 ): ScaleResult {
-  const sums: Partial<Record<SimulationRegion, { total: number; count: number; firstPomId: string }>> = {};
-  for (const pom of poms) {
-    const region = simulationRegionFor(pom);
-    if (region === null) continue;
-    const valueCm = pom.values[baseSizeLabel]?.valueCm ?? pom.baseValueCm;
-    const entry = sums[region] ?? { total: 0, count: 0, firstPomId: pom.id };
-    entry.total += valueCm;
-    entry.count += 1;
-    sums[region] = entry;
-  }
+  /* ONE aggregation rule, in lib/fit.ts, so the figure and the measurement
+     table can never average the same measurements differently. */
+  const sums = bodyByRegion(poms, baseSizeLabel);
   const scales = {} as Record<SimulationRegion, AxisScale>;
   const actualCm: Partial<Record<SimulationRegion, number>> = {};
   const driven = new Set<SimulationRegion>();
@@ -465,7 +425,7 @@ function computeScales(
   const effectiveCm = {} as Record<SimulationRegion, number>;
   for (const region of Object.keys(baseline) as SimulationRegion[]) {
     const entry = sums[region];
-    if (entry === undefined || entry.count === 0) {
+    if (entry === undefined) {
       scales[region] = { width: 1, depth: 1 };
       // Nobody measured this, so the drawing is showing the baseline body.
       // Recorded rather than left implicit: a garment's allowance is added to
@@ -476,7 +436,7 @@ function computeScales(
     }
     driven.add(region);
     firstPomId[region] = entry.firstPomId;
-    const avg = entry.total / entry.count;
+    const avg = entry.cm;
     actualCm[region] = avg;
     const raw = avg / baseline[region];
     raws[region] = raw;
@@ -501,7 +461,11 @@ function computeScales(
     scales[region] = axisScales(region, inherited);
     effectiveCm[region] = baseline[region] * inherited;
   }
-  return { scales, driven, actualCm, firstPomId, clamped, effectiveCm };
+  const regionCounts: Partial<Record<SimulationRegion, number>> = {};
+  for (const [region, entry] of Object.entries(sums) as [SimulationRegion, { count: number }][]) {
+    regionCounts[region] = entry.count;
+  }
+  return { scales, driven, actualCm, firstPomId, clamped, effectiveCm, regionCounts };
 }
 
 /**
@@ -2285,6 +2249,21 @@ const KIND_LABEL: Record<SimulationBodyKind, string> = { man: 'Men', woman: 'Wom
  * is the source of truth and re-syncs whenever it changes underneath — the
  * same shape every other numeric field in this editor uses.
  */
+/**
+ * WHY A MEASUREMENT HAS NO GARMENT FIGURE, in the words a costume person would
+ * use. One sentence per `FitStatus`, spelled once and read by both the panel's
+ * summary and the measurement table's cell titles — the four reasons are
+ * genuinely different and rendering them all as a bare dash would be the
+ * single-marker mistake this repository has already paid for.
+ */
+const FIT_STATUS_NOTE: Record<FitStatus, string> = {
+  applied: 'Covered by this costume.',
+  uncovered: 'This costume does not cover this region, so it carries no allowance.',
+  unregioned: 'No body region set, so there is no allowance to look up.',
+  axis: 'This allowance is a girth, and this measurement is not — or the other way round.',
+  no_body: 'No measurement recorded.',
+};
+
 function EaseField({
   region, row, unit, onSetEase,
 }: {
@@ -2433,7 +2412,7 @@ export function BodySimulationPanel({
     for (const region of Object.keys(baseline) as SimulationRegion[]) result[region] = regionRatio(baseline, region);
     return result;
   }, [baseline]);
-  const { scales, driven, actualCm, firstPomId, clamped, effectiveCm } = useMemo(
+  const { scales, driven, actualCm, firstPomId, clamped, effectiveCm, regionCounts } = useMemo(
     () => computeScales(poms, activeSize, baseline),
     [poms, activeSize, baseline],
   );
@@ -2469,11 +2448,18 @@ export function BodySimulationPanel({
   );
   const figure = useMemo(() => buildFigure(scales, ratios, view, kind), [scales, ratios, view, kind]);
 
-  const selectedRegion = useMemo(() => {
+  const selectedPom = useMemo(() => {
     if (selectedPomId === null || selectedPomId === undefined) return null;
-    const pom = poms.find((p) => p.id === selectedPomId);
-    return pom === undefined ? null : simulationRegionFor(pom);
+    return poms.find((p) => p.id === selectedPomId) ?? null;
   }, [poms, selectedPomId]);
+  const selectedRegion = selectedPom === null ? null : simulationRegionFor(selectedPom);
+  /** The selected measurement's own three numbers — the SAME call the
+   * measurement table makes for that row, so the summary under the figure and
+   * the row above it cannot be two answers. */
+  const selectedFit = useMemo(
+    () => (selectedPom === null ? null : fitForPom(selectedPom, activeSize, ease, regionCounts)),
+    [selectedPom, activeSize, ease, regionCounts],
+  );
 
   const handleSelectRegion = onSelectPom === undefined ? undefined : (region: SimulationRegion): void => {
     const id = firstPomId[region];
@@ -2588,57 +2574,73 @@ export function BodySimulationPanel({
         </div>
         <p className="bodysim__fit-note" data-testid="bodysim-fit-note">{pattern.note}</p>
 
+        {/*
+          ── THE COMPACT SUMMARY (§19), AND WHY THE COLUMNS BELOW IT SHRANK ──
+
+          This table used to carry Body and Garment columns of its own, per
+          REGION. The measurement table now carries them per MEASUREMENT, which
+          is where a costume person actually reads a number — and two tables
+          computing `body + ease` was two chances to disagree about one fact.
+
+          So the detail moved and this became what it always was underneath: the
+          place a costume's ALLOWANCES are set. The three numbers still appear
+          here for the ONE measurement currently selected, which is the row a
+          reader is looking at anyway.
+        */}
+        {selectedFit !== null && selectedFit.region !== null ? (
+          <p className="bodysim__fit-summary" data-testid="bodysim-fit-summary"
+            data-region={selectedFit.region}
+            data-body-cm={selectedFit.bodyCm === null ? '' : selectedFit.bodyCm.toFixed(2)}
+            data-ease-cm={selectedFit.easeCm === null ? '' : selectedFit.easeCm.toFixed(2)}
+            data-garment-cm={selectedFit.garmentCm === null ? '' : selectedFit.garmentCm.toFixed(2)}
+            data-fit-status={selectedFit.status}
+          >
+            <strong>{REGION_LABEL[selectedFit.region]}</strong>
+            {selectedFit.status === 'applied' && selectedFit.bodyCm !== null && selectedFit.garmentCm !== null ? (
+              <>
+                {' '}{toDisplay(selectedFit.bodyCm, unit, 'length')}{unit} body
+                {' + '}{toDisplay(selectedFit.easeCm ?? 0, unit, 'length')}{unit} ease
+                {' = '}<strong>{toDisplay(selectedFit.garmentCm, unit, 'length')}{unit}</strong> garment
+              </>
+            ) : (
+              <> — {FIT_STATUS_NOTE[selectedFit.status]}</>
+            )}
+          </p>
+        ) : null}
+
         <table className="bodysim__ease" data-testid="bodysim-ease-table">
           <caption className="bodysim__ease-caption">
             {/* Said on the face of the feature, not only in a source comment.
                 These are product defaults a department is expected to adjust,
                 and calling them anything else would be a claim this project
                 has no source for. */}
-            Body + ease = garment. Allowances are configured defaults for this
-            garment and fit; override any of them.
+            Allowances for this garment and fit — configured defaults, and every
+            one of them overridable. Each measurement&rsquo;s own body, ease and
+            garment figures are in the measurement table.
           </caption>
           <thead>
             <tr>
               <th scope="col">Region</th>
-              <th scope="col">Body</th>
               <th scope="col">Ease</th>
-              <th scope="col">Garment</th>
+              <th scope="col">Source</th>
             </tr>
           </thead>
           <tbody>
             {easeRows.map((region) => {
               const row = ease[region];
-              const bodyCm = effectiveCm[region];
-              const measured = driven.has(region);
               return (
                 <tr
                   key={region}
                   data-testid={`ease-row-${region}`}
                   data-ease-source={row.source}
-                  /* The three numbers of `body + ease = garment`, in
-                     centimetres, whatever the display unit is. The ease cell
-                     holds an <input>, so its value is not in the row's text
-                     and a reader — a test, or anything else — needs them
+                  /* The allowance in centimetres, whatever the display unit is.
+                     The cell holds an <input>, so its value is not in the row's
+                     text and a reader — a test, or anything else — needs it
                      stated rather than parsed back out of a rendered string. */
-                  data-body-cm={bodyCm.toFixed(2)}
                   data-ease-cm={row.cm.toFixed(2)}
-                  data-garment-cm={(bodyCm + row.cm).toFixed(2)}
                   data-profile-cm={row.profileCm.toFixed(2)}
-                  data-measured={measured ? 'true' : 'false'}
                 >
                   <th scope="row">{REGION_LABEL[region]}</th>
-                  <td
-                    data-testid={`ease-body-${region}`}
-                    className={measured ? '' : 'is-default'}
-                    /* An unmeasured region is drawn at the baseline body, so
-                       its garment number is real arithmetic on a body nobody
-                       measured. Marked rather than hidden: hiding it would
-                       leave the garment column unexplained. */
-                    title={measured ? 'Measured' : 'No measurement — the default body for this build'}
-                  >
-                    {toDisplay(bodyCm, unit, 'length')}{unit}
-                    {measured ? '' : ' *'}
-                  </td>
                   <td data-testid={`ease-value-${region}`}>
                     {readOnly === true || onSetEase === undefined ? (
                       <span>{toDisplay(row.cm, unit, 'length')}{unit}</span>
@@ -2646,8 +2648,10 @@ export function BodySimulationPanel({
                       <EaseField region={region} row={row} unit={unit} onSetEase={onSetEase} />
                     )}
                   </td>
-                  <td data-testid={`ease-garment-${region}`} className="bodysim__ease-garment">
-                    {toDisplay(bodyCm + row.cm, unit, 'length')}{unit}
+                  <td className="bodysim__ease-source" data-testid={`ease-source-${region}`}>
+                    {row.source === 'override'
+                      ? `Custom override (default ${toDisplay(row.profileCm, unit, 'length')}${unit})`
+                      : 'Configured default'}
                   </td>
                 </tr>
               );
