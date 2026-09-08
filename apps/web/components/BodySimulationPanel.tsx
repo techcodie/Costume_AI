@@ -128,8 +128,8 @@ import type {
   BodyRegion, FitProfile, GarmentType, SimulationBodyKind, SketchView, SpecificationPom, SpecificationSection,
 } from '../lib/api';
 import {
-  easeFor, patternFor, FIT_LABELS, FIT_PROFILES, GARMENT_PATTERNS, GARMENT_TYPES,
-  type GarmentPattern, type Hem, type RegionEase,
+  easeFor, garmentFit, patternFor, FIT_LABELS, FIT_PROFILES, GARMENT_PATTERNS, GARMENT_TYPES,
+  type GarmentConfig, type GarmentPattern, type Hem, type RegionEase,
 } from '../lib/garment';
 import { bodyByRegion, fitForPom, regionForPom, type FitStatus } from '../lib/fit';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
@@ -1080,19 +1080,72 @@ function CircumferenceGuides({
   );
 }
 
-function Silhouette({
-  view, scales, garmentScales, pattern, garmentType, fitProfile, ratios, driven, selectedRegion, kind,
-}: {
-  view: 'front' | 'side'; scales: Record<SimulationRegion, AxisScale>; ratios: Record<SimulationRegion, number>;
-  /** The same regions, at `body + ease` — see `garmentScalesFor`. */
-  garmentScales: Record<SimulationRegion, AxisScale>;
-  /** What the costume IS: which regions it encloses, where it stops, whether
-   * it has sleeves or legs. Never consulted for a SIZE — only for a shape. */
+/**
+ * ONE GARMENT, READY TO DRAW — its own measurements, its own cut, its own
+ * place in the stack.
+ *
+ * `scales` is this garment's `body + ease` on both axes; `pattern` is its cut.
+ * The body it sits on is not here, because there is only one and the drawing
+ * already has it: that is the whole architecture of this phase, and it is why a
+ * costume of three pieces builds three of these and one figure.
+ */
+/**
+ * A garment that has been turned into paths — plus the envelope readers the
+ * NEXT layer up needs to stay outside it.
+ *
+ * Nothing here is a measurement. The reported allowance is `body + ease` and
+ * lives in the measurement table; this is the shape a piece of cloth occupies
+ * in the drawing's own coordinate space.
+ */
+interface GarmentLayer {
+  id: string;
+  name: string;
+  /** Half-width at a height, front view. */
+  halfAt: (y: number) => number;
+  /** The profile's two edges: back is a SMALLER x, front a larger one. */
+  backAt: (y: number) => number;
+  frontAt: (y: number) => number;
+  /** Half-width of a trouser leg at a height. */
+  legHalfAt: (y: number) => number;
+  /** How far a sleeve stands off the arm's own half-width. */
+  sleeveGirth: number;
+  paths: {
+    top: string | null;
+    sleeves: string[];
+    band: string | null;
+    legs: string[];
+    drape: string | null;
+  };
+  metrics: Record<string, unknown>;
+}
+
+interface GarmentLayerInput {
+  id: string;
+  name: string;
+  scales: Record<SimulationRegion, AxisScale>;
   pattern: GarmentPattern;
-  /** Reported in `data-metrics` so a test can say which costume it is looking
-   * at. Neither is consulted for any coordinate. */
   garmentType: GarmentType | null;
   fitProfile: FitProfile;
+}
+
+function Silhouette({
+  view, scales, layers, activeLayerId, ratios, driven, selectedRegion, kind,
+}: {
+  view: 'front' | 'side'; scales: Record<SimulationRegion, AxisScale>; ratios: Record<SimulationRegion, number>;
+  /**
+   * EVERY VISIBLE GARMENT, IN LAYER ORDER — innermost first.
+   *
+   * Each is drawn from the ONE body below, at its own measurements. A jacket is
+   * not derived from the shirt under it: both are derived from the actor, which
+   * is what keeps the model deterministic and what stops a change of shirt
+   * silently resizing a coat. Order decides only what is painted over what, and
+   * how far out a layer is held so it does not vanish inside the one beneath.
+   */
+  layers: readonly GarmentLayerInput[];
+  /** Which garment the panel is inspecting. Reported in `data-metrics` as
+   * `garment`, so a single-garment costume reads exactly as it did before
+   * there was more than one. */
+  activeLayerId: string;
   driven: Set<SimulationRegion>;
   selectedRegion: SimulationRegion | null;
   kind: SimulationBodyKind;
@@ -1100,16 +1153,6 @@ function Silhouette({
   const gradientId = useId();
   const shadowId = useId();
   const f = buildFigure(scales, ratios, view, kind);
-  /**
-   * THE GARMENT'S OWN FIGURE — the same builder, the same art constants, the
-   * same view, evaluated at the garment's measurements instead of the body's.
-   *
-   * Not a second body model: there is one `buildFigure`, and calling it twice
-   * is what guarantees the garment cannot describe a shape the body does not
-   * have. Every region without an allowance has an identical scale in both, so
-   * `g` and `f` coincide there exactly.
-   */
-  const g = buildFigure(garmentScales, ratios, view, kind);
   const { cx } = f;
   /**
    * SIDE VIEW IS A DIFFERENT SHAPE, NOT A NARROWER ONE.
@@ -1245,7 +1288,6 @@ function Silhouette({
   };
 
   const body = shapeOf(f);
-  const garment = shapeOf(g);
   const { waistPull, hipFlare, underarmY, lowerRibY, abdomenY, neckX, deltoidX } = body;
   const underarmHalfW = (body.right[1]?.x ?? cx) - cx;
   const lowerRibHalfW = (body.right[3]?.x ?? cx) - cx;
@@ -1378,84 +1420,6 @@ function Silhouette({
 
   const fillUrl = `url(#${gradientId})`;
 
-  /**
-   * ══ THE GARMENT ══
-   *
-   * ── WHAT THIS REPLACED ──
-   *
-   * `const EASE = 1.4`. One number, in the SVG's own coordinate space, applied
-   * to every garment on every body at every region. It made the clothing
-   * visible and said nothing true: not centimetres, no difference between a
-   * fitted shirt and an oversized coat, no difference between a chest and a
-   * cuff, and nothing a costume person could read, print, or work to.
-   *
-   * ── WHAT IT IS NOW ──
-   *
-   * A garment measurement is `body + ease`, so the garment's SHAPE is what
-   * `buildFigure` produces for those larger measurements — `g` above, built by
-   * the same function from the same art constants. Everything below is
-   * therefore about CUT rather than size: where the garment stops, whether it
-   * has sleeves, what the neckline does. Not one dimension is decided here.
-   *
-   * ── AND IT CANNOT PENETRATE THE BODY (§28) ──
-   *
-   * `GARMENT_FLOOR` is the one drawing quantity left, and it is a floor rather
-   * than an offset: the garment sits wherever its measurements put it, and no
-   * closer to the body than this. It exists for two cases that both produce a
-   * garment exactly ON the skin — an allowance of zero, which is a legal
-   * choice, and a body already at `MAX_SCALE`, where the clamp gives the
-   * garment nowhere further to go. In both the outline would otherwise land on
-   * the body's own and read as a rendering fault. It is a DRAWING minimum and
-   * never touches the centimetres reported anywhere.
-   */
-  const GARMENT_FLOOR = 0.9;
-  /** Clear of the body on the right (front view) or the front (profile). */
-  const outward = (garmentX: number, bodyX: number): number => Math.max(garmentX, bodyX + GARMENT_FLOOR);
-  /** The same floor on a FULL extent rather than a half — both edges clear the
-   * body independently, so a width or a depth gains twice. */
-  const withFloor = (garmentExtent: number, bodyExtent: number): number => Math.max(
-    garmentExtent, bodyExtent + GARMENT_FLOOR * 2,
-  );
-  /** Clear of the body on the BACK, where clear means a smaller x. */
-  const backward = (garmentX: number, bodyX: number): number => Math.min(garmentX, bodyX - GARMENT_FLOOR);
-
-  /**
-   * Where the garment stops, named by a body landmark rather than a number, so
-   * a longer body carries its hem with it instead of leaving it behind. Read
-   * off the GARMENT's figure: an inseam allowance lengthens a trouser leg.
-   */
-  const HEM_Y: Record<Hem, number> = {
-    waist: g.waistY + 6, hip: g.hipY - 1, lowHip: g.legTopY - 3,
-    midThigh: g.midThighY, knee: g.kneeY + 4, calf: g.calfY, ankle: g.ankleY - 2,
-  };
-  const hemY = HEM_Y[pattern.hem];
-  /** How far a skirt or a dress swings out below the pelvis, per unit of
-   * height. A cut, not an allowance — no measurement says how full a skirt is,
-   * and pretending one did would be inventing a fact. */
-  const DRAPE = pattern.legs === 'drape' ? (pattern.coverage === 'bottom' ? 0.26 : 0.1) : 0;
-
-  const pelvisY = garment.right[garment.right.length - 1]?.y ?? g.legTopY;
-  /**
-   * The garment's half-width at any height.
-   *
-   * ── CLOTH HANGS FROM THE HIP; A BODY DOES NOT ──
-   *
-   * Below the hip the torso tapers IN to meet the thighs — that is a pelvis,
-   * and the body silhouette is right to draw it. A skirt does not do that: it
-   * leaves the widest point and falls. Following the body all the way to the
-   * pelvis put an hourglass pinch in every dress and skirt exactly where the
-   * skirt should have been at its straightest, and then flared out of it.
-   *
-   * So a draping garment hinges at the HIP and swings out from there, and a
-   * garment with no drape simply stops following at the pelvis, where its own
-   * hem is anyway.
-   */
-  const gHalfAtY = (y: number): number => {
-    const onBody = (at: number): number => Math.max(garment.halfAtY(at), body.halfAtY(at) + GARMENT_FLOOR);
-    if (DRAPE === 0) return onBody(Math.min(y, pelvisY));
-    return y <= g.hipY ? onBody(y) : onBody(g.hipY) + (y - g.hipY) * DRAPE;
-  };
-
   /** Linear read-off of a point list at one height — the profile's two edges
    * are asymmetric, so they cannot share `halfAtY`. */
   const atY = (pts: { x: number; y: number }[], y: number): number => {
@@ -1470,210 +1434,458 @@ function Silhouette({
     return last.x;
   };
 
-  // The profile's two edges, at the garment's own depths and never inside the
-  // body's. Same landmark heights as `back`/`front` above, so the garment
-  // deepens exactly where and by as much as the body does (§26, §27).
-  const gChestSeg = seg(g.chestW, 0.42);
-  const gWaistSeg = seg(g.waistW, 0.34);
-  const gHipSeg = seg(g.hipW, 0.47);
-  const gBack = [
-    { x: backward(seg(g.neckBaseW, 0.45).back, neckSeg.back), y: f.shoulderY - 4 },
-    { x: backward(seg(g.chestW, 0.46).back, shoulderSeg.back), y: f.shoulderY + 5 },
-    { x: backward(gChestSeg.back, chestSeg.back), y: f.chestY },
-    { x: backward(gWaistSeg.back, waistSeg.back), y: f.waistY },
-    { x: backward(gHipSeg.back, hipSeg.back), y: f.hipY },
-    { x: backward(cx - g.thighW * 0.34, cx - f.thighW * 0.34), y: f.legTopY + 4 },
-  ];
-  const gFront = [
-    { x: outward(seg(g.neckBaseW, 0.45).front, neckSeg.front), y: f.shoulderY - 4 },
-    { x: outward(seg(g.chestW, 0.46).front, shoulderSeg.front), y: f.shoulderY + 9 },
-    { x: outward(gChestSeg.front, chestSeg.front), y: f.chestY },
-    { x: outward(gWaistSeg.front, waistSeg.front), y: f.waistY },
-    { x: outward(gHipSeg.front, hipSeg.front), y: f.hipY },
-    { x: outward(cx + g.thighW * 0.44, cx + f.thighW * 0.44), y: f.legTopY + 4 },
-  ];
-  /** The same hinge as `gHalfAtY`, on the profile's two asymmetric edges. */
-  const drapeFrom = DRAPE === 0 ? f.legTopY + 4 : f.hipY;
-  const gBackAt = (y: number): number => (y <= drapeFrom
-    ? atY(gBack, y)
-    : atY(gBack, drapeFrom) - (y - drapeFrom) * DRAPE);
-  const gFrontAt = (y: number): number => (y <= drapeFrom
-    ? atY(gFront, y)
-    : atY(gFront, drapeFrom) + (y - drapeFrom) * DRAPE);
-
   /**
-   * THE NECKLINE, which is the fastest way a viewer tells one garment from
-   * another. Nothing here is a measurement — a lapel is a cut.
-   */
-  const necklineD = (lx: number, rx: number, topY: number): string => {
-    const half = g.neckBaseW / 2;
-    switch (pattern.neckline) {
-      case 'none':
-        return `L ${rx} ${topY}`;
-      case 'v': {
-        const dip = topY + (g.chestY - topY) * 0.62;
-        return `L ${cx} ${dip} L ${rx} ${topY}`;
-      }
-      case 'lapel': {
-        const dip = topY + (g.chestY - topY) * 0.78;
-        return `L ${cx - half * 0.5} ${dip} L ${cx} ${dip + 2} L ${cx + half * 0.5} ${dip} L ${rx} ${topY}`;
-      }
-      case 'band':
-        return `C ${cx - half * 0.72} ${topY + half * 0.22}, ${cx + half * 0.72} ${topY + half * 0.22}, ${rx} ${topY}`;
-      case 'crew':
-      default:
-        return `C ${cx - half * 0.92} ${topY + half * 0.5}, ${cx + half * 0.92} ${topY + half * 0.5}, ${rx} ${topY}`;
-    }
-    void lx;
-  };
-
-  /**
-   * One piece of cloth over the torso, from `topY` down to `bottomY`, cut on
-   * the garment figure's own edge at every height in between — including the
-   * heights between two measured landmarks, which is most of a torso and is
-   * where a garment built from its own fractions drifts off the body.
-   */
-  const bodyPieceD = (topY: number, bottomY: number, withNeck: boolean): string => {
-    if (bottomY <= topY) return '';
-    const heights = [topY, ...garment.right.map((p) => p.y).filter((y) => y > topY && y < bottomY), bottomY];
-    const right = profile
-      ? heights.map((y) => ({ x: gFrontAt(y), y }))
-      : heights.map((y) => ({ x: cx + gHalfAtY(y), y }));
-    const left = profile
-      ? heights.map((y) => ({ x: gBackAt(y), y }))
-      : heights.map((y) => ({ x: cx - gHalfAtY(y), y }));
-    const rTop = right[0]; const rBot = right[right.length - 1];
-    const lTop = left[0]; const lBot = left[left.length - 1];
-    if (rTop === undefined || rBot === undefined || lTop === undefined || lBot === undefined) return '';
-    return [
-      `M ${rTop.x} ${rTop.y}`,
-      edge(right),
-      // The hem, bowing a little below the seams the way cloth hangs.
-      `C ${cx + (rBot.x - cx) * 0.4} ${bottomY + 2.4}, ${cx + (lBot.x - cx) * 0.4} ${bottomY + 2.4}, `
-        + `${lBot.x} ${lBot.y}`,
-      edge([...left].reverse()),
-      withNeck ? necklineD(lTop.x, rTop.x, topY) : `L ${rTop.x} ${rTop.y}`,
-      'Z',
-    ].join(' ');
-  };
-
-  /**
-   * ── THE SLEEVE IS ON THE ARM, NOT BESIDE IT ──
+   * ══ ONE GARMENT, DRAWN ══
    *
-   * Drawn on the BODY's arm centre line with the garment's own thickness. The
-   * garment figure's arm sits fractionally further from the torso than the
-   * body's does — `armElbowX` clears the widest part of a torso that has just
-   * grown — and following that would slide the sleeve sideways off the limb it
-   * is on. The width is what the allowance changes; the arm has not moved.
+   * ── WHAT THIS REPLACED, TWICE ──
    *
-   * There is no arm-girth measurement in this product, so the sleeve's own
-   * girth allowance is a documented share of the CHEST's: a sleeve is drafted
-   * from the armhole and the armhole from the chest. `sleeve` itself is a
-   * LENGTH region, and it lengthens the sleeve through `g.wristY`.
+   * First `const EASE = 1.4` — one number in the SVG's own coordinate space,
+   * applied to every garment on every body at every region. Then a single
+   * garment per specification, which was honest arithmetic about a costume that
+   * is routinely three pieces.
+   *
+   * A garment measurement is `body + ease`, so a garment's SHAPE is what
+   * `buildFigure` produces for those larger measurements — `g` below, built by
+   * the same function from the same art constants as the body. Everything else
+   * here is about CUT rather than size: where it stops, whether it has sleeves,
+   * what the neckline does. Not one dimension is decided in this function.
+   *
+   * ── ONE BODY, N LAYERS ──
+   *
+   * This is called once per visible garment and closes over the ONE body
+   * figure. There is no second croquis and no second set of measurements: a
+   * shirt and a jacket on the same actor are two evaluations of one builder
+   * over one set of POMs, which is why changing the shirt cannot move the
+   * jacket and why neither can move the actor.
+   *
+   * ── AND IT CANNOT PENETRATE THE BODY, OR THE LAYER UNDER IT (§28, §34) ──
+   *
+   * `GARMENT_FLOOR` is the one drawing quantity left, and it is a floor rather
+   * than an offset: the garment sits wherever its measurements put it, and no
+   * closer than this to what is underneath. Two cases produce a garment exactly
+   * ON the skin — an allowance of zero, which is a legal choice, and a body
+   * already at `MAX_SCALE`, where the clamp gives the garment nowhere further
+   * to go — and in both the outline would otherwise land on the body's own and
+   * read as a rendering fault.
+   *
+   * `below` extends that to the layer underneath. A jacket with LESS room than
+   * the shirt inside it is a real thing a user can configure, and drawing it
+   * inside the shirt is not a fit judgement, it is a picture nobody can read.
+   * So each layer clears the accumulated envelope of the ones under it by the
+   * same floor. This is a DRAWING minimum and it is not collision detection —
+   * it never touches the centimetres reported anywhere, which stay `body +
+   * ease` exactly.
    */
-  const SLEEVE_GIRTH_SHARE = 0.35;
-  const sleeveGirth = Math.max(0, (g.chestW - f.chestW) / 2) * SLEEVE_GIRTH_SHARE + GARMENT_FLOOR;
-  const sleeveEndY = pattern.sleeve === 'short'
-    ? f.shoulderY + (f.elbowY - f.shoulderY) * 0.8
-    : g.wristY - 1;
+  const makeLayer = (
+    layer: GarmentLayerInput,
+    below: GarmentLayer | null,
+  ): GarmentLayer => {
+    const { pattern } = layer;
+    const g = buildFigure(layer.scales, ratios, view, kind);
+    const garment = shapeOf(g);
+    /**
+     * ══ THE GARMENT ══
+     *
+     * ── WHAT THIS REPLACED ──
+     *
+     * `const EASE = 1.4`. One number, in the SVG's own coordinate space, applied
+     * to every garment on every body at every region. It made the clothing
+     * visible and said nothing true: not centimetres, no difference between a
+     * fitted shirt and an oversized coat, no difference between a chest and a
+     * cuff, and nothing a costume person could read, print, or work to.
+     *
+     * ── WHAT IT IS NOW ──
+     *
+     * A garment measurement is `body + ease`, so the garment's SHAPE is what
+     * `buildFigure` produces for those larger measurements — `g` above, built by
+     * the same function from the same art constants. Everything below is
+     * therefore about CUT rather than size: where the garment stops, whether it
+     * has sleeves, what the neckline does. Not one dimension is decided here.
+     *
+     * ── AND IT CANNOT PENETRATE THE BODY (§28) ──
+     *
+     * `GARMENT_FLOOR` is the one drawing quantity left, and it is a floor rather
+     * than an offset: the garment sits wherever its measurements put it, and no
+     * closer to the body than this. It exists for two cases that both produce a
+     * garment exactly ON the skin — an allowance of zero, which is a legal
+     * choice, and a body already at `MAX_SCALE`, where the clamp gives the
+     * garment nowhere further to go. In both the outline would otherwise land on
+     * the body's own and read as a rendering fault. It is a DRAWING minimum and
+     * never touches the centimetres reported anywhere.
+     */
+    const GARMENT_FLOOR = 0.9;
+    /** Clear of the body on the right (front view) or the front (profile). */
+    const outward = (garmentX: number, bodyX: number): number => Math.max(garmentX, bodyX + GARMENT_FLOOR);
+    /**
+     * The same floor on a FULL extent rather than a half — both edges clear
+     * what is underneath independently, so a width or a depth gains twice.
+     *
+     * ── AND IT CLEARS THE LAYER BELOW, NOT ONLY THE BODY ──
+     *
+     * The PATHS have always done this (see `gHalfAtY`), and for one version of
+     * this function the reported extents did not: a jacket configured with less
+     * room than the shirt under it was DRAWN outside it and REPORTED inside it,
+     * and the number was the one a test believed. That is the Phase 6 lesson
+     * arriving on a new surface — a metrics blob that disagrees with the picture
+     * beside it is worse than no metrics at all.
+     *
+     * `key` names the region so the layer below can be asked about the same
+     * one. With no layer below the arm contributes nothing, so a costume of one
+     * garment reports exactly what it reported before there could be several.
+     */
+    const withFloor = (key: string, garmentExtent: number, bodyExtent: number): number => Math.max(
+      garmentExtent,
+      bodyExtent + GARMENT_FLOOR * 2,
+      below === null ? 0 : (below.metrics[key] as number) + GARMENT_FLOOR * 2,
+    );
+    /** Clear of the body on the BACK, where clear means a smaller x. */
+    const backward = (garmentX: number, bodyX: number): number => Math.min(garmentX, bodyX - GARMENT_FLOOR);
 
-  const sleeveD = (side: 1 | -1): string => {
-    const sx = cx + side * (f.armShoulderX - cx);
-    const ex = cx + side * (f.armElbowX - cx);
-    const wx = cx + side * (f.armWristX - cx);
-    const lerp = (from: number, to: number, t: number): number => from + (to - from) * t;
-    const all: Joint[] = [
-      { x: sx, y: f.shoulderY - 1, hw: f.upperArmW / 2 + sleeveGirth },
-      { x: lerp(sx, ex, 0.32), y: f.bicepsY, hw: f.bicepsW / 2 + sleeveGirth },
-      { x: ex, y: f.elbowY, hw: f.elbowW / 2 + sleeveGirth },
-      { x: lerp(ex, wx, 0.3), y: f.forearmY, hw: f.forearmW / 2 + sleeveGirth },
-      { x: wx, y: f.wristY, hw: f.wristW / 2 + sleeveGirth },
+    /**
+     * Where the garment stops, named by a body landmark rather than a number, so
+     * a longer body carries its hem with it instead of leaving it behind. Read
+     * off the GARMENT's figure: an inseam allowance lengthens a trouser leg.
+     */
+    const HEM_Y: Record<Hem, number> = {
+      waist: g.waistY + 6, hip: g.hipY - 1, lowHip: g.legTopY - 3,
+      midThigh: g.midThighY, knee: g.kneeY + 4, calf: g.calfY, ankle: g.ankleY - 2,
+    };
+    const hemY = HEM_Y[pattern.hem];
+    /** How far a skirt or a dress swings out below the pelvis, per unit of
+     * height. A cut, not an allowance — no measurement says how full a skirt is,
+     * and pretending one did would be inventing a fact. */
+    const DRAPE = pattern.legs === 'drape' ? (pattern.coverage === 'bottom' ? 0.26 : 0.1) : 0;
+
+    const pelvisY = garment.right[garment.right.length - 1]?.y ?? g.legTopY;
+    /**
+     * The garment's half-width at any height.
+     *
+     * ── CLOTH HANGS FROM THE HIP; A BODY DOES NOT ──
+     *
+     * Below the hip the torso tapers IN to meet the thighs — that is a pelvis,
+     * and the body silhouette is right to draw it. A skirt does not do that: it
+     * leaves the widest point and falls. Following the body all the way to the
+     * pelvis put an hourglass pinch in every dress and skirt exactly where the
+     * skirt should have been at its straightest, and then flared out of it.
+     *
+     * So a draping garment hinges at the HIP and swings out from there, and a
+     * garment with no drape simply stops following at the pelvis, where its own
+     * hem is anyway.
+     */
+    const gHalfAtY = (y: number): number => {
+      const onBody = (at: number): number => Math.max(
+        garment.halfAtY(at),
+        body.halfAtY(at) + GARMENT_FLOOR,
+        // The layer under this one, if any. Same floor, same reason.
+        below === null ? 0 : below.halfAt(at) + GARMENT_FLOOR,
+      );
+      if (DRAPE === 0) return onBody(Math.min(y, pelvisY));
+      return y <= g.hipY ? onBody(y) : onBody(g.hipY) + (y - g.hipY) * DRAPE;
+    };
+
+
+    // The profile's two edges, at the garment's own depths and never inside the
+    // body's. Same landmark heights as `back`/`front` above, so the garment
+    // deepens exactly where and by as much as the body does (§26, §27).
+    const gChestSeg = seg(g.chestW, 0.42);
+    const gWaistSeg = seg(g.waistW, 0.34);
+    const gHipSeg = seg(g.hipW, 0.47);
+    const gBack = [
+      { x: backward(seg(g.neckBaseW, 0.45).back, neckSeg.back), y: f.shoulderY - 4 },
+      { x: backward(seg(g.chestW, 0.46).back, shoulderSeg.back), y: f.shoulderY + 5 },
+      { x: backward(gChestSeg.back, chestSeg.back), y: f.chestY },
+      { x: backward(gWaistSeg.back, waistSeg.back), y: f.waistY },
+      { x: backward(gHipSeg.back, hipSeg.back), y: f.hipY },
+      { x: backward(cx - g.thighW * 0.34, cx - f.thighW * 0.34), y: f.legTopY + 4 },
     ];
-    const kept = all.filter((j) => j.y < sleeveEndY);
-    const first = all[0];
-    if (first === undefined) return '';
-    if (kept.length === 0) kept.push(first);
-    const xs = all.map((j) => ({ x: j.x, y: j.y }));
-    const hws = all.map((j) => ({ x: j.hw, y: j.y }));
-    kept.push({ x: atY(xs, sleeveEndY), y: sleeveEndY, hw: atY(hws, sleeveEndY) });
-    return taperedLimb(kept, 'flat');
-  };
+    const gFront = [
+      { x: outward(seg(g.neckBaseW, 0.45).front, neckSeg.front), y: f.shoulderY - 4 },
+      { x: outward(seg(g.chestW, 0.46).front, shoulderSeg.front), y: f.shoulderY + 9 },
+      { x: outward(gChestSeg.front, chestSeg.front), y: f.chestY },
+      { x: outward(gWaistSeg.front, waistSeg.front), y: f.waistY },
+      { x: outward(gHipSeg.front, hipSeg.front), y: f.hipY },
+      { x: outward(cx + g.thighW * 0.44, cx + f.thighW * 0.44), y: f.legTopY + 4 },
+    ];
+    /** The same hinge as `gHalfAtY`, on the profile's two asymmetric edges. */
+    const drapeFrom = DRAPE === 0 ? f.legTopY + 4 : f.hipY;
+    const rawBackAt = (y: number): number => (y <= drapeFrom
+      ? atY(gBack, y)
+      : atY(gBack, drapeFrom) - (y - drapeFrom) * DRAPE);
+    const rawFrontAt = (y: number): number => (y <= drapeFrom
+      ? atY(gFront, y)
+      : atY(gFront, drapeFrom) + (y - drapeFrom) * DRAPE);
+    /* Clear of the layer beneath on BOTH profile edges — a coat is in front of
+       the shirt at the chest and behind it at the back, and a floor applied to
+       only one of them would pinch the other closed. */
+    const gBackAt = (y: number): number => (below === null
+      ? rawBackAt(y) : Math.min(rawBackAt(y), below.backAt(y) - GARMENT_FLOOR));
+    const gFrontAt = (y: number): number => (below === null
+      ? rawFrontAt(y) : Math.max(rawFrontAt(y), below.frontAt(y) + GARMENT_FLOOR));
 
-  /**
-   * A trouser leg, on the body's leg centre line at the garment's own width —
-   * same reasoning as the sleeve, and cut at the pattern's hem so shorts stop
-   * at mid-thigh and trousers reach the ankle.
-   */
-  const garmentLegD = (side: 1 | -1): string => {
-    const x = cx + side * (f.legCx - cx);
-    const rows: { y: number; hw: number }[] = [
+    /**
+     * THE NECKLINE, which is the fastest way a viewer tells one garment from
+     * another. Nothing here is a measurement — a lapel is a cut.
+     */
+    const necklineD = (lx: number, rx: number, topY: number): string => {
+      const half = g.neckBaseW / 2;
+      switch (pattern.neckline) {
+        case 'none':
+          return `L ${rx} ${topY}`;
+        case 'v': {
+          const dip = topY + (g.chestY - topY) * 0.62;
+          return `L ${cx} ${dip} L ${rx} ${topY}`;
+        }
+        case 'lapel': {
+          const dip = topY + (g.chestY - topY) * 0.78;
+          return `L ${cx - half * 0.5} ${dip} L ${cx} ${dip + 2} L ${cx + half * 0.5} ${dip} L ${rx} ${topY}`;
+        }
+        case 'band':
+          return `C ${cx - half * 0.72} ${topY + half * 0.22}, ${cx + half * 0.72} ${topY + half * 0.22}, ${rx} ${topY}`;
+        case 'crew':
+        default:
+          return `C ${cx - half * 0.92} ${topY + half * 0.5}, ${cx + half * 0.92} ${topY + half * 0.5}, ${rx} ${topY}`;
+      }
+      void lx;
+    };
+
+    /**
+     * One piece of cloth over the torso, from `topY` down to `bottomY`, cut on
+     * the garment figure's own edge at every height in between — including the
+     * heights between two measured landmarks, which is most of a torso and is
+     * where a garment built from its own fractions drifts off the body.
+     */
+    const bodyPieceD = (topY: number, bottomY: number, withNeck: boolean): string => {
+      if (bottomY <= topY) return '';
+      const heights = [topY, ...garment.right.map((p) => p.y).filter((y) => y > topY && y < bottomY), bottomY];
+      const right = profile
+        ? heights.map((y) => ({ x: gFrontAt(y), y }))
+        : heights.map((y) => ({ x: cx + gHalfAtY(y), y }));
+      const left = profile
+        ? heights.map((y) => ({ x: gBackAt(y), y }))
+        : heights.map((y) => ({ x: cx - gHalfAtY(y), y }));
+      const rTop = right[0]; const rBot = right[right.length - 1];
+      const lTop = left[0]; const lBot = left[left.length - 1];
+      if (rTop === undefined || rBot === undefined || lTop === undefined || lBot === undefined) return '';
+      return [
+        `M ${rTop.x} ${rTop.y}`,
+        edge(right),
+        // The hem, bowing a little below the seams the way cloth hangs.
+        `C ${cx + (rBot.x - cx) * 0.4} ${bottomY + 2.4}, ${cx + (lBot.x - cx) * 0.4} ${bottomY + 2.4}, `
+          + `${lBot.x} ${lBot.y}`,
+        edge([...left].reverse()),
+        withNeck ? necklineD(lTop.x, rTop.x, topY) : `L ${rTop.x} ${rTop.y}`,
+        'Z',
+      ].join(' ');
+    };
+
+    /**
+     * ── THE SLEEVE IS ON THE ARM, NOT BESIDE IT ──
+     *
+     * Drawn on the BODY's arm centre line with the garment's own thickness. The
+     * garment figure's arm sits fractionally further from the torso than the
+     * body's does — `armElbowX` clears the widest part of a torso that has just
+     * grown — and following that would slide the sleeve sideways off the limb it
+     * is on. The width is what the allowance changes; the arm has not moved.
+     *
+     * There is no arm-girth measurement in this product, so the sleeve's own
+     * girth allowance is a documented share of the CHEST's: a sleeve is drafted
+     * from the armhole and the armhole from the chest. `sleeve` itself is a
+     * LENGTH region, and it lengthens the sleeve through `g.wristY`.
+     */
+    const SLEEVE_GIRTH_SHARE = 0.35;
+    const sleeveGirth = Math.max(
+      Math.max(0, (g.chestW - f.chestW) / 2) * SLEEVE_GIRTH_SHARE + GARMENT_FLOOR,
+      below === null ? 0 : below.sleeveGirth + GARMENT_FLOOR,
+    );
+    const sleeveEndY = pattern.sleeve === 'short'
+      ? f.shoulderY + (f.elbowY - f.shoulderY) * 0.8
+      : g.wristY - 1;
+
+    const sleeveD = (side: 1 | -1): string => {
+      const sx = cx + side * (f.armShoulderX - cx);
+      const ex = cx + side * (f.armElbowX - cx);
+      const wx = cx + side * (f.armWristX - cx);
+      const lerp = (from: number, to: number, t: number): number => from + (to - from) * t;
+      const all: Joint[] = [
+        { x: sx, y: f.shoulderY - 1, hw: f.upperArmW / 2 + sleeveGirth },
+        { x: lerp(sx, ex, 0.32), y: f.bicepsY, hw: f.bicepsW / 2 + sleeveGirth },
+        { x: ex, y: f.elbowY, hw: f.elbowW / 2 + sleeveGirth },
+        { x: lerp(ex, wx, 0.3), y: f.forearmY, hw: f.forearmW / 2 + sleeveGirth },
+        { x: wx, y: f.wristY, hw: f.wristW / 2 + sleeveGirth },
+      ];
+      const kept = all.filter((j) => j.y < sleeveEndY);
+      const first = all[0];
+      if (first === undefined) return '';
+      if (kept.length === 0) kept.push(first);
+      const xs = all.map((j) => ({ x: j.x, y: j.y }));
+      const hws = all.map((j) => ({ x: j.hw, y: j.y }));
+      kept.push({ x: atY(xs, sleeveEndY), y: sleeveEndY, hw: atY(hws, sleeveEndY) });
+      return taperedLimb(kept, 'flat');
+    };
+
+    /**
+     * THIS GARMENT'S LEG, as a set of half-widths down the limb.
+     *
+     * Hoisted out of the path builder because the layer ABOVE this one needs to
+     * read it: trousers under a coat that reaches the knee have to be inside
+     * it, and the only way the coat can know where the trouser is is to ask.
+     */
+    const legRows: { y: number; hw: number }[] = [
       { y: f.legTopY - 4, hw: Math.max(g.thighW / 2, f.thighW / 2 + GARMENT_FLOOR) },
       { y: f.midThighY, hw: Math.max(g.midThighW / 2, f.midThighW / 2 + GARMENT_FLOOR) },
       { y: f.kneeY, hw: Math.max(g.kneeW / 2, f.kneeW / 2 + GARMENT_FLOOR) },
       { y: f.calfY, hw: Math.max(g.calfW / 2, f.calfW / 2 + GARMENT_FLOOR) },
       { y: f.ankleY - 2, hw: Math.max(g.ankleW / 2, f.ankleW / 2 + GARMENT_FLOOR) },
-    ];
-    const legHem = HEM_Y[pattern.legHem];
-    const kept = rows.filter((r) => r.y < legHem).map((r) => ({ x, y: r.y, hw: r.hw }));
-    const hws = rows.map((r) => ({ x: r.hw, y: r.y }));
-    const firstRow = rows[0];
-    if (firstRow === undefined) return '';
-    if (kept.length === 0) kept.push({ x, y: firstRow.y, hw: firstRow.hw });
-    kept.push({ x, y: legHem, hw: atY(hws, legHem) });
-    return taperedLimb(kept, 'flat');
+    ].map((row) => ({
+      y: row.y,
+      hw: below === null ? row.hw : Math.max(row.hw, below.legHalfAt(row.y) + GARMENT_FLOOR),
+    }));
+    const legHalfAt = (y: number): number => atY(legRows.map((r) => ({ x: r.hw, y: r.y })), y);
+
+    /**
+     * A trouser leg, on the body's leg centre line at the garment's own width —
+     * same reasoning as the sleeve, and cut at the pattern's hem so shorts stop
+     * at mid-thigh and trousers reach the ankle.
+     */
+    const garmentLegD = (side: 1 | -1): string => {
+      const x = cx + side * (f.legCx - cx);
+      const rows = legRows;
+      const legHem = HEM_Y[pattern.legHem];
+      const kept = rows.filter((r) => r.y < legHem).map((r) => ({ x, y: r.y, hw: r.hw }));
+      const hws = rows.map((r) => ({ x: r.hw, y: r.y }));
+      const firstRow = rows[0];
+      if (firstRow === undefined) return '';
+      if (kept.length === 0) kept.push({ x, y: firstRow.y, hw: firstRow.hw });
+      kept.push({ x, y: legHem, hw: atY(hws, legHem) });
+      return taperedLimb(kept, 'flat');
+    };
+
+    /**
+     * The waistband and the pelvis it sits over. Cut on the garment's own edge
+     * at the band's own height — a band cut to the body's width somewhere ELSE
+     * and drawn here is the defect this replaced, and it stood proud of the
+     * silhouette on both sides.
+     */
+    const bandTopY = f.waistY + (f.hipY - f.waistY) * 0.24;
+    const yokeD = (() => {
+      const bottomY = f.legTopY - 4;
+      const heights = [bandTopY, f.hipY, bottomY];
+      const right = profile
+        ? heights.map((y) => ({ x: gFrontAt(y), y }))
+        : heights.map((y) => ({ x: cx + gHalfAtY(y), y }));
+      const left = profile
+        ? heights.map((y) => ({ x: gBackAt(y), y }))
+        : heights.map((y) => ({ x: cx - gHalfAtY(y), y }));
+      const rTop = right[0]; const rBot = right[right.length - 1];
+      const lTop = left[0]; const lBot = left[left.length - 1];
+      if (rTop === undefined || rBot === undefined || lTop === undefined || lBot === undefined) return '';
+      const bandHalf = rTop.x - cx;
+      return [
+        `M ${lTop.x} ${lTop.y}`,
+        edge(left),
+        // The same inverted V the torso closes on, a touch lower so the two
+        // share the crotch instead of one cutting across the other.
+        ...(profile
+          ? [`C ${cx - g.thighW * 0.2} ${crotchY + 3}, ${cx + g.thighW * 0.3} ${crotchY + 3}, ${rBot.x} ${rBot.y}`]
+          : [
+            `C ${cx - f.thighW * 0.36} ${crotchY + 2}, ${cx - f.thighW * 0.24} ${crotchY + 3}, ${cx} ${crotchY + 3}`,
+            `C ${cx + f.thighW * 0.24} ${crotchY + 3}, ${cx + f.thighW * 0.36} ${crotchY + 2}, `
+              + `${rBot.x} ${rBot.y}`,
+          ]),
+        edge([...right].reverse()),
+        // A waistband that follows the body round rather than cutting across it.
+        `C ${cx + bandHalf * 0.4} ${bandTopY - 2.4}, ${cx - bandHalf * 0.4} ${bandTopY - 2.4}, `
+          + `${lTop.x} ${lTop.y}`,
+        'Z',
+      ].join(' ');
+    })();
+
+    const wearsTop = pattern.coverage !== 'bottom';
+    const wearsBottom = pattern.coverage !== 'top';
+    const hasLegs = wearsBottom && (pattern.legs === 'full' || pattern.legs === 'shorts');
+    /** A dress and a skirt are ONE piece past the waist, so neither gets a
+     * separate waistband — the band is what says "these are two garments". */
+    const hasBand = wearsBottom && pattern.legs !== 'drape';
+    const topTopY = f.shoulderY + 6;
+    /** A top over a bottom stops at its own hem; a dress runs through to its.
+     * A bottom-only garment has no upper piece at all. */
+    const topHemY = wearsTop ? hemY : topTopY;
+    const bottomTopY = pattern.coverage === 'full' ? hemY : bandTopY;
+    /*
+     * WHAT THE NEXT LAYER UP NEEDS, and what the drawing needs. Nothing here is
+     * a centimetre — the reported allowance is `body + ease` and lives in the
+     * measurement table; these are the shape this garment occupies so the one
+     * over it can stay outside it.
+     */
+    return {
+      id: layer.id,
+      name: layer.name,
+      halfAt: gHalfAtY,
+      backAt: gBackAt,
+      frontAt: gFrontAt,
+      legHalfAt,
+      sleeveGirth,
+      paths: {
+        top: wearsTop ? bodyPieceD(topTopY, topHemY, true) : null,
+        sleeves: wearsTop && pattern.sleeve !== 'none'
+          ? [sleeveD(1), sleeveD(-1)] : [],
+        band: hasBand ? yokeD : null,
+        legs: hasLegs ? [garmentLegD(1), garmentLegD(-1)] : [],
+        drape: wearsBottom && pattern.legs === 'drape'
+          ? bodyPieceD(bottomTopY, hemY, false) : null,
+      },
+      metrics: {
+        id: layer.id,
+        name: layer.name,
+        type: layer.garmentType,
+        fit: layer.fitProfile,
+        covers: [...pattern.regions],
+        /*
+         * THE DRAWN EXTENTS, and they are drawn ones: `withFloor` is in them,
+         * and so is the clearance over any layer below. `2 * gHalfAtY(y)` is
+         * the same number by construction in the front view, which is what
+         * makes this a report of the path rather than a second computation
+         * beside it.
+         */
+        chestW: withFloor('chestW', g.chestW, f.chestW),
+        waistW: withFloor('waistW', g.waistW, f.waistW),
+        hipW: withFloor('hipW', g.hipW, f.hipW),
+        neckBaseW: withFloor('neckBaseW', g.neckBaseW, f.neckBaseW),
+        shoulderW: withFloor('shoulderW', g.shoulderW, f.shoulderW),
+        thighW: withFloor('thighW', g.thighW, f.thighW),
+        kneeW: withFloor('kneeW', g.kneeW, f.kneeW),
+        ankleW: withFloor('ankleW', g.ankleW, f.ankleW),
+        chestD: withFloor('chestD', g.chestD, f.chestD),
+        waistD: withFloor('waistD', g.waistD, f.waistD),
+        hipD: withFloor('hipD', g.hipD, f.hipD),
+        hemY, legHemY: HEM_Y[pattern.legHem], sleeveEndY, wristY: g.wristY,
+        bandTopY,
+        wearsTop, wearsBottom, hasLegs, hasBand,
+        sleeve: pattern.sleeve, legs: pattern.legs, neckline: pattern.neckline,
+      },
+    };
   };
 
-  /**
-   * The waistband and the pelvis it sits over. Cut on the garment's own edge
-   * at the band's own height — a band cut to the body's width somewhere ELSE
-   * and drawn here is the defect this replaced, and it stood proud of the
-   * silhouette on both sides.
-   */
-  const bandTopY = f.waistY + (f.hipY - f.waistY) * 0.24;
-  const yokeD = (() => {
-    const bottomY = f.legTopY - 4;
-    const heights = [bandTopY, f.hipY, bottomY];
-    const right = profile
-      ? heights.map((y) => ({ x: gFrontAt(y), y }))
-      : heights.map((y) => ({ x: cx + gHalfAtY(y), y }));
-    const left = profile
-      ? heights.map((y) => ({ x: gBackAt(y), y }))
-      : heights.map((y) => ({ x: cx - gHalfAtY(y), y }));
-    const rTop = right[0]; const rBot = right[right.length - 1];
-    const lTop = left[0]; const lBot = left[left.length - 1];
-    if (rTop === undefined || rBot === undefined || lTop === undefined || lBot === undefined) return '';
-    const bandHalf = rTop.x - cx;
-    return [
-      `M ${lTop.x} ${lTop.y}`,
-      edge(left),
-      // The same inverted V the torso closes on, a touch lower so the two
-      // share the crotch instead of one cutting across the other.
-      ...(profile
-        ? [`C ${cx - g.thighW * 0.2} ${crotchY + 3}, ${cx + g.thighW * 0.3} ${crotchY + 3}, ${rBot.x} ${rBot.y}`]
-        : [
-          `C ${cx - f.thighW * 0.36} ${crotchY + 2}, ${cx - f.thighW * 0.24} ${crotchY + 3}, ${cx} ${crotchY + 3}`,
-          `C ${cx + f.thighW * 0.24} ${crotchY + 3}, ${cx + f.thighW * 0.36} ${crotchY + 2}, `
-            + `${rBot.x} ${rBot.y}`,
-        ]),
-      edge([...right].reverse()),
-      // A waistband that follows the body round rather than cutting across it.
-      `C ${cx + bandHalf * 0.4} ${bandTopY - 2.4}, ${cx - bandHalf * 0.4} ${bandTopY - 2.4}, `
-        + `${lTop.x} ${lTop.y}`,
-      'Z',
-    ].join(' ');
-  })();
 
-  const wearsTop = pattern.coverage !== 'bottom';
-  const wearsBottom = pattern.coverage !== 'top';
-  const hasLegs = wearsBottom && (pattern.legs === 'full' || pattern.legs === 'shorts');
-  /** A dress and a skirt are ONE piece past the waist, so neither gets a
-   * separate waistband — the band is what says "these are two garments". */
-  const hasBand = wearsBottom && pattern.legs !== 'drape';
-  const topTopY = f.shoulderY + 6;
-  /** A top over a bottom stops at its own hem; a dress runs through to its.
-   * A bottom-only garment has no upper piece at all. */
-  const topHemY = wearsTop ? hemY : topTopY;
-  const bottomTopY = pattern.coverage === 'full' ? hemY : bandTopY;
+  /**
+   * EVERY VISIBLE GARMENT, BUILT INNERMOST FIRST.
+   *
+   * Sequential rather than mapped, and that is the point: each layer is handed
+   * the one below it so it can stay outside it. `reduce` would hide that
+   * dependency; the loop says it.
+   *
+   * The BODY is built once, above, and every layer reads it. Three garments do
+   * not mean three croquis — that is the requirement this phase turns on, and
+   * it is a property of `f` being outside this loop rather than something
+   * anybody has to remember.
+   */
+  const drawn: GarmentLayer[] = [];
+  for (const layer of layers) drawn.push(makeLayer(layer, drawn[drawn.length - 1] ?? null));
+  /** The garment the panel is inspecting — reported as `garment` in
+   * `data-metrics`, so a costume of one reads exactly as it did before there
+   * could be more. Falls back to the outermost when the active garment is
+   * hidden, so the blob is never empty while something is on screen. */
+  const active = drawn.find((l) => l.id === activeLayerId) ?? drawn[drawn.length - 1] ?? null;
 
   /**
    * ── A FOOT, FROM THE FRONT AND FROM THE SIDE — §5 ──
@@ -1867,49 +2079,38 @@ function Silhouette({
         // band is a garment now, so it is allowed — required — to sit outside
         // the body; what it must never do is drift off the shape, which is
         // what a band cut at one height and drawn at another did.
-        yokeBandHalf: gHalfAtY(bandTopY), torsoHalfAtBand: body.halfAtY(bandTopY),
+        // The waistband's half-width and the BODY's at the same height, for
+        // the ACTIVE garment. The band is a garment, so it is allowed —
+        // required — to sit outside the body; what it must never do is drift
+        // off the shape, which is what a band cut at one height and drawn at
+        // another did. Front view only: the profile yoke is asymmetric and
+        // comparing it here would compare two different quantities.
+        yokeBandHalf: active === null ? 0 : active.halfAt(active.metrics['bandTopY'] as number),
+        torsoHalfAtBand: body.halfAtY(
+          active === null ? f.waistY : active.metrics['bandTopY'] as number,
+        ),
         /**
          * ── THE GARMENT, AS GEOMETRY ──
          *
-         * The same fields as the body above, from the figure built at
-         * `body + ease`. Reported beside the body's rather than instead of
-         * them, because every claim worth testing here is about the PAIR: the
-         * garment is outside the body, the difference is the allowance, and
-         * the difference survives the body changing. One number on its own
-         * cannot say any of that.
+         * The ACTIVE garment's drawn shape, beside the body's. Reported beside
+         * rather than instead, because every claim worth testing is about the
+         * PAIR: the garment is outside the body, the difference is the
+         * allowance, and the difference survives the body changing. One number
+         * on its own says none of that.
          *
-         * `covers` is the regions this garment encloses — the ones with an
-         * allowance at all. A test that asserts a skirt left the chest alone
-         * needs to know the skirt was never asked about it.
+         * Singular, and it stays singular. A costume of one garment reports
+         * exactly what it reported before there could be more than one, so no
+         * test of the single-garment case had to learn a new shape. `garments`
+         * below is the whole stack, for the claims that are about the stack.
          */
-        garment: {
-          type: garmentType, fit: fitProfile, covers: pattern.regions,
-          // ── AS DRAWN, NOT AS MEASURED ──
-          //
-          // These went out raw at first, and at an allowance of zero every one
-          // of them equalled the body's exactly — while the DRAWING kept the
-          // two outlines apart, because the floor is applied at each edge. A
-          // metrics blob that disagrees with the picture beside it is worse
-          // than none: it is the picture a test believes.
-          //
-          // `withFloor` is that same floor, arithmetically. In the front view
-          // it is identical to `2 * gHalfAtY(y)`, which is what the path is
-          // built from; on the axis this view does not show it is what the
-          // OTHER view's two edges produce, since each of them clears the body
-          // by the floor independently.
-          chestW: withFloor(g.chestW, f.chestW), waistW: withFloor(g.waistW, f.waistW),
-          hipW: withFloor(g.hipW, f.hipW),
-          neckBaseW: withFloor(g.neckBaseW, f.neckBaseW), shoulderW: withFloor(g.shoulderW, f.shoulderW),
-          thighW: withFloor(g.thighW, f.thighW), kneeW: withFloor(g.kneeW, f.kneeW),
-          ankleW: withFloor(g.ankleW, f.ankleW),
-          chestD: withFloor(g.chestD, f.chestD), waistD: withFloor(g.waistD, f.waistD),
-          hipD: withFloor(g.hipD, f.hipD),
-          // Where the cloth actually stops, which is what a hem is.
-          hemY, legHemY: HEM_Y[pattern.legHem], sleeveEndY, wristY: g.wristY,
-          bandTopY,
-          wearsTop, wearsBottom, hasLegs, hasBand,
-          sleeve: pattern.sleeve, legs: pattern.legs, neckline: pattern.neckline,
-        },
+        garment: active === null ? null : active.metrics,
+        /**
+         * EVERY VISIBLE LAYER, INNERMOST FIRST — the claims that are about more
+         * than one garment: that a jacket is outside the shirt under it, that
+         * three pieces move independently, that hiding one removes a layer and
+         * nothing else.
+         */
+        garments: drawn.map((l) => l.metrics),
         // The axis this view does NOT show. Reported so a test can prove that
         // a girth change moves width and depth by DIFFERENT amounts without
         // having to render both views and correlate two renders — which would
@@ -1969,25 +2170,51 @@ function Silhouette({
             draws the selected region at its own coordinates instead. */}
         <path d={torsoD} style={{ fill: fillUrl }} className="bodysim__torso" />
         <path d={torsoD} fill={`url(#${gradientId}-side-shade)`} className="bodysim__torso-shade" />
-        {wearsTop ? <path d={bodyPieceD(topTopY, topHemY, true)} className="bodysim__fitted-top" /> : null}
-        {wearsTop && pattern.sleeve !== 'none'
-          ? (profile ? [1] : [1, -1] as const).map((side) => (
-            <path key={`sleeve${side}`} d={sleeveD(side as 1 | -1)} className="bodysim__fitted-top" />
-          ))
-          : null}
-        {/* Waistband first, then one leg per side — in profile the far leg is
-            behind the near one, so only one is drawn there, exactly as the
-            body itself does. A skirt and a dress have neither: they are one
-            piece past the waist, and the band is what says "two garments". */}
-        {hasBand ? <path d={yokeD} className="bodysim__leggings" /> : null}
-        {hasLegs
-          ? (profile ? [1] : [1, -1] as const).map((side) => (
-            <path key={`wrap${side}`} d={garmentLegD(side as 1 | -1)} className="bodysim__leggings" />
-          ))
-          : null}
-        {wearsBottom && pattern.legs === 'drape'
-          ? <path d={bodyPieceD(bottomTopY, hemY, false)} className="bodysim__leggings" />
-          : null}
+        {/*
+          ── THE COSTUME, INNERMOST FIRST ──
+
+          SVG paints in document order, so the array order IS the layer order: a
+          jacket listed after a shirt is painted over it. No z-index, no sorting
+          at paint time, nothing to get out of step with the list the user
+          reordered — the sequence they see in the garment panel is the sequence
+          these fragments are in.
+
+          Keyed on the GARMENT's id, never on its position. A costume whose
+          garments are reordered or one of which is hidden is exactly the list
+          whose indices shift under React, and keying on `i` there is how a
+          jacket's path ends up reconciled against a shirt's.
+
+          Within one garment: body piece, sleeves, waistband, legs, drape — the
+          same order a single garment was drawn in before there could be
+          several, so a costume of one is pixel-identical to what it was.
+        */}
+        {drawn.map((l) => (
+          <g
+            key={l.id}
+            className={`bodysim__layer${l.id === activeLayerId ? ' is-active' : ''}`}
+            data-testid={`bodysim-layer-${l.id}`}
+            data-garment={l.id}
+            data-garment-name={l.name}
+            data-active={l.id === activeLayerId ? 'true' : 'false'}
+          >
+            {l.paths.top !== null
+              ? <path d={l.paths.top} className="bodysim__fitted-top" /> : null}
+            {(profile ? l.paths.sleeves.slice(0, 1) : l.paths.sleeves).map((d, i) => (
+              <path key={`sleeve${i === 0 ? 'r' : 'l'}`} d={d} className="bodysim__fitted-top" />
+            ))}
+            {/* Waistband first, then one leg per side — in profile the far leg
+                is behind the near one, so only one is drawn there, exactly as
+                the body itself does. A skirt and a dress have neither: they are
+                one piece past the waist, and the band is what says "two
+                garments". */}
+            {l.paths.band !== null ? <path d={l.paths.band} className="bodysim__leggings" /> : null}
+            {(profile ? l.paths.legs.slice(0, 1) : l.paths.legs).map((d, i) => (
+              <path key={`wrap${i === 0 ? 'r' : 'l'}`} d={d} className="bodysim__leggings" />
+            ))}
+            {l.paths.drape !== null
+              ? <path d={l.paths.drape} className="bodysim__leggings" /> : null}
+          </g>
+        ))}
         {/* THE PROFILE ARM IS THE NEAR ONE, so it is drawn OVER the torso and
             over what the torso is wearing. Underneath it would be invisible
             for its whole length — which is what "beside the body" means from
@@ -2264,6 +2491,64 @@ const FIT_STATUS_NOTE: Record<FitStatus, string> = {
   no_body: 'No measurement recorded.',
 };
 
+/**
+ * A garment's NAME, edited in place.
+ *
+ * Committed on BLUR rather than per keystroke, for the same reason the POM name
+ * field is: a debounced save would write a row for every paused-mid-word state
+ * ("Leathe", then "Leather"), and unlike a numeric field there is no sense in
+ * which a partial name is a valid value.
+ *
+ * The draft is local until it commits, so a save landing from anywhere else
+ * cannot overwrite what is being typed — and the key on the surrounding list
+ * item is the garment's ID, never its name, so a keystroke does not remount the
+ * row and take the caret with it. That is the palette-editor defect this
+ * repository has already paid for once.
+ */
+function GarmentName({
+  id, name, active, readOnly, onSelect, onRename,
+}: {
+  id: string;
+  name: string;
+  active: boolean;
+  readOnly: boolean;
+  onSelect: () => void;
+  onRename: (name: string) => void;
+}): React.ReactElement {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? name;
+
+  const commit = (): void => {
+    setDraft(null);
+    if (draft === null) return;
+    const trimmed = draft.trim();
+    // An emptied field is a slip, not an instruction: a garment with no name
+    // cannot be stored and could not be referred to if it could.
+    if (trimmed === '' || trimmed === name) return;
+    onRename(trimmed);
+  };
+
+  if (readOnly) {
+    return <span className={`bodysim__costume-name${active ? ' is-active' : ''}`}>{name}</span>;
+  }
+  return (
+    <input
+      type="text"
+      className={`bodysim__costume-name-input${active ? ' is-active' : ''}`}
+      data-testid={`bodysim-garment-name-${id}`}
+      aria-label={`Name of ${name}`}
+      value={shown}
+      onFocus={onSelect}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+        if (e.key === 'Escape') setDraft(null);
+      }}
+    />
+  );
+}
+
 function EaseField({
   region, row, unit, onSetEase,
 }: {
@@ -2324,34 +2609,45 @@ function EaseField({
 
 export function BodySimulationPanel({
   bodyKind, onSelectBodyKind, poms, baseSizeLabel, sizeLabels, unit, selectedPomId, onSelectPom, section,
-  view, garmentType, fitProfile, easeOverrides, onSelectGarmentType, onSelectFitProfile, onSetEase,
+  view, garments, activeGarmentId, onSelectGarment, onAddGarment, onRemoveGarment,
+  onSetGarmentType, onSetFitProfile, onSetVisible, onRenameGarment, onSetEase,
   readOnly,
 }: {
   bodyKind: SimulationBodyKind | null;
   onSelectBodyKind: (kind: SimulationBodyKind) => void;
   /**
-   * ── THE COSTUME, AND HOW MUCH ROOM IT HAS ──
+   * ── THE COSTUME: EVERY GARMENT, IN LAYER ORDER ──
    *
-   * All three come from the SPECIFICATION, which is what makes fit
+   * Resolved by `resolveGarments` one level up, so this panel never learns
+   * whether a garment came from a row or from the specification's own columns.
+   * That is the point of resolving at all — a `legacy ? … : …` in here would be
+   * the first of a dozen scattered through the drawing, the table, the print
+   * route and their tests.
+   *
+   * All of it belongs to the SPECIFICATION, which is what makes fit
    * scene-specific for free: one character in two scenes is two
-   * specifications, and neither can see the other's garment or its
-   * allowances. There is no per-character fit state anywhere for them to
-   * share (§21).
+   * specifications, and neither can see the other's garments or allowances.
+   * There is no per-character fit state anywhere for them to share (§41).
    *
-   * `garmentType` null is not a twelfth garment and not "no clothes" — it is
-   * "nobody has said", and the figure draws the same neutral base layer it
-   * drew before this existed.
+   * Never empty. A specification nobody has classified resolves to one garment
+   * with a null type — "nobody has said", not "no clothes" — and the figure
+   * draws the same neutral base layer it drew before any of this existed.
    */
-  garmentType: GarmentType | null;
-  fitProfile: FitProfile;
-  /** ONLY the regions overridden by hand. An absent region means the profile
-   * decides; a present `0` means this garment has no allowance there. */
-  easeOverrides: Record<string, number>;
-  onSelectGarmentType?: (type: GarmentType | null) => void;
-  onSelectFitProfile?: (fit: FitProfile) => void;
+  garments: GarmentConfig[];
+  /** Which garment the table, the summary and the metrics are ABOUT. UI state,
+   * owned above; it never reaches a stored measurement. */
+  activeGarmentId: string;
+  onSelectGarment?: (id: string) => void;
+  onAddGarment?: () => void;
+  onRemoveGarment?: (id: string) => void;
+  onSetGarmentType?: (id: string, type: GarmentType | null) => void;
+  onSetFitProfile?: (id: string, fit: FitProfile) => void;
+  onSetVisible?: (id: string, visible: boolean) => void;
+  onRenameGarment?: (id: string, name: string) => void;
   /** `null` clears one region's override back to the profile's own answer,
-   * which is why this is not a plain number. */
-  onSetEase?: (region: BodyRegion, cm: number | null) => void;
+   * which is why this is not a plain number. Scoped to a garment: a shirt's
+   * chest allowance and a jacket's are two numbers about one chest. */
+  onSetEase?: (id: string, region: BodyRegion, cm: number | null) => void;
   /** A finalized specification is read-only everywhere else; the fit controls
    * follow the same lock rather than being the one editable thing left. */
   readOnly?: boolean;
@@ -2425,23 +2721,53 @@ export function BodySimulationPanel({
    * table and a garment outline they see on the figure must not be two
    * calculations that agree by coincidence.
    */
-  const pattern = useMemo(() => patternFor(garmentType), [garmentType]);
+  /**
+   * EVERY GARMENT'S ALLOWANCES, AND THE SHAPE THEY PRODUCE.
+   *
+   * One `garmentFit` per garment, each pairing a configuration with the ease it
+   * gives — so the shirt's allowances travel with the shirt and cannot be
+   * handed to the jacket by a caller that reached for the wrong variable.
+   *
+   * `garmentScalesFor` is the same function it always was, called once per
+   * garment against the SAME `effectiveCm`. That single shared body is what
+   * makes independence free rather than enforced: three garments read one set
+   * of measurements, so a change of fit has nowhere to reach.
+   */
+  const fits = useMemo(
+    () => garments.map((config) => garmentFit(config, REGIONS_TOP_TO_BOTTOM)),
+    [garments],
+  );
+  const active = useMemo(
+    () => fits.find((fit) => fit.config.id === activeGarmentId) ?? fits[0],
+    [fits, activeGarmentId],
+  );
+  const pattern = active?.pattern ?? patternFor(null);
   const ease = useMemo(
-    () => easeFor(garmentType, fitProfile, easeOverrides, REGIONS_TOP_TO_BOTTOM),
-    [garmentType, fitProfile, easeOverrides],
+    () => active?.ease ?? easeFor(null, 'regular', {}, REGIONS_TOP_TO_BOTTOM),
+    [active],
   );
-  const easeCm = useMemo(() => {
-    const out: Partial<Record<SimulationRegion, number>> = {};
-    for (const region of REGIONS_TOP_TO_BOTTOM) out[region] = ease[region].cm;
-    return out;
-  }, [ease]);
-  const garmentScales = useMemo(
-    () => garmentScalesFor(baseline, effectiveCm, easeCm),
-    [baseline, effectiveCm, easeCm],
+  /** Only the VISIBLE garments become layers, innermost first. Hiding one
+   * removes a drawing, never a garment: its configuration, its allowances and
+   * its place in the order are all untouched, which is what makes the checkbox
+   * safe to use while working. */
+  const layers = useMemo(
+    () => fits.filter((fit) => fit.config.visible).map((fit) => {
+      const easeCm: Partial<Record<SimulationRegion, number>> = {};
+      for (const region of REGIONS_TOP_TO_BOTTOM) easeCm[region] = fit.ease[region].cm;
+      return {
+        id: fit.config.id,
+        name: fit.config.name,
+        scales: garmentScalesFor(baseline, effectiveCm, easeCm),
+        pattern: fit.pattern,
+        garmentType: fit.config.type,
+        fitProfile: fit.config.fit,
+      };
+    }),
+    [fits, baseline, effectiveCm],
   );
-  /** The regions this garment actually encloses, head to toe — the only rows
-   * the fit table shows, because an allowance on a region no garment covers
-   * is a number about nothing. */
+  /** The regions the ACTIVE garment encloses, head to toe — the only rows its
+   * allowance table shows, because an allowance on a region a garment does not
+   * cover is a number about nothing. */
   const easeRows = useMemo(
     () => REGIONS_TOP_TO_BOTTOM.filter((r) => ease[r].source !== 'none'),
     [ease],
@@ -2457,14 +2783,27 @@ export function BodySimulationPanel({
    * measurement table makes for that row, so the summary under the figure and
    * the row above it cannot be two answers. */
   const selectedFit = useMemo(
-    () => (selectedPom === null ? null : fitForPom(selectedPom, activeSize, ease, regionCounts)),
-    [selectedPom, activeSize, ease, regionCounts],
+    () => (selectedPom === null || active === undefined
+      ? null : fitForPom(selectedPom, activeSize, active, regionCounts)),
+    [selectedPom, activeSize, active, regionCounts],
   );
 
   const handleSelectRegion = onSelectPom === undefined ? undefined : (region: SimulationRegion): void => {
     const id = firstPomId[region];
     if (id !== undefined) onSelectPom(id);
   };
+
+  /**
+   * §67, §68 — WHEN THE LIST IS WORTH SHOWING.
+   *
+   * A specification nobody has classified resolves to a single garment with no
+   * type: a default, not a decision. Listing it would put a row saying "No
+   * type · Regular" above an empty costume and make the simplest case look like
+   * the most complicated one. Anything else — a chosen costume, or more than
+   * one garment — is a real list.
+   */
+  const showGarmentList = garments.length > 1
+    || (garments[0] !== undefined && !(garments[0].fromSpecification && garments[0].type === null));
 
   const drivenCount = driven.size;
   const totalRegions = REGIONS_TOP_TO_BOTTOM.length;
@@ -2535,15 +2874,121 @@ export function BodySimulationPanel({
         rather than trust it.
       */}
       <div className="bodysim__fit" data-testid="bodysim-fit">
+        {/*
+          ── THE COSTUME: ONE ACTOR, SEVERAL PIECES ──
+
+          The list is the layer order, top of the list nearest the skin. A
+          costume of one garment shows one row and reads almost exactly as it
+          did before there could be more — which is the requirement: nobody
+          measuring a single shirt should have to think about layers.
+
+          `showList` hides the whole block for the one case where it would be
+          noise: a specification nobody has classified, which resolves to a
+          single unnamed base layer. The Add control still shows, because that
+          is how the first garment gets made.
+        */}
+        <div className="bodysim__costume" data-testid="bodysim-costume">
+          <div className="bodysim__costume-head">
+            <span className="bodysim__costume-title">Costume</span>
+            {onAddGarment !== undefined && readOnly !== true ? (
+              <button
+                type="button"
+                className="bodysim__costume-add"
+                data-testid="bodysim-add-garment"
+                onClick={onAddGarment}
+              >
+                + Add garment
+              </button>
+            ) : null}
+          </div>
+          {showGarmentList ? (
+            <ul className="bodysim__costume-list">
+              {garments.map((garment, index) => (
+                /* Keyed on the garment, never on its position — a list the user
+                   can reorder and hide rows in is exactly the list whose
+                   indices move under React. */
+                <li
+                  key={garment.id}
+                  className={`bodysim__costume-item${garment.id === activeGarmentId ? ' is-active' : ''}`}
+                  data-testid={`bodysim-garment-${garment.id}`}
+                  data-garment-name={garment.name}
+                  data-visible={garment.visible ? 'true' : 'false'}
+                  data-order={String(index)}
+                >
+                  <input
+                    type="checkbox"
+                    className="bodysim__costume-eye"
+                    data-testid={`bodysim-garment-visible-${garment.id}`}
+                    aria-label={`Show ${garment.name}`}
+                    checked={garment.visible}
+                    disabled={readOnly === true || onSetVisible === undefined}
+                    onChange={(e) => onSetVisible?.(garment.id, e.target.checked)}
+                  />
+                  <GarmentName
+                    id={garment.id}
+                    name={garment.name}
+                    active={garment.id === activeGarmentId}
+                    readOnly={readOnly === true || onRenameGarment === undefined}
+                    onSelect={() => onSelectGarment?.(garment.id)}
+                    onRename={(next) => onRenameGarment?.(garment.id, next)}
+                  />
+                  <button
+                    type="button"
+                    className="bodysim__costume-pick"
+                    data-testid={`bodysim-garment-select-${garment.id}`}
+                    aria-pressed={garment.id === activeGarmentId}
+                    onClick={() => onSelectGarment?.(garment.id)}
+                  >
+                    {/* Selecting and RENAMING are two acts, so they are two
+                        controls. A name is what gets said in a fitting room —
+                        "the leather one" — and a garment nobody can name is a
+                        row in a database editor. */}
+                    <span className="bodysim__costume-meta">
+                      {garment.type === null ? 'No type' : GARMENT_PATTERNS[garment.type].label}
+                      {' · '}
+                      {FIT_LABELS[garment.fit]}
+                    </span>
+                  </button>
+                  {onRemoveGarment !== undefined && readOnly !== true && !garment.fromSpecification ? (
+                    <button
+                      type="button"
+                      className="bodysim__costume-remove"
+                      data-testid={`bodysim-garment-remove-${garment.id}`}
+                      aria-label={`Remove ${garment.name}`}
+                      title={`Remove ${garment.name} — its allowances go with it, the measurements stay`}
+                      onClick={() => onRemoveGarment(garment.id)}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="bodysim__costume-empty" data-testid="bodysim-costume-empty">
+              No garments yet — the figure is wearing a neutral base layer.
+            </p>
+          )}
+        </div>
+
+        {/* Everything below is about the ACTIVE garment, and says so, because
+            "Fit: Relaxed" with three garments on screen is a sentence with no
+            subject. */}
+        <p className="bodysim__fit-subject" data-testid="bodysim-active-garment" data-garment={activeGarmentId}>
+          Editing <strong>{active?.config.name ?? 'the costume'}</strong>
+        </p>
         <div className="bodysim__fit-row">
-          <label className="bodysim__fit-label" htmlFor={`${fitId}-garment`}>Garment</label>
+          <label className="bodysim__fit-label" htmlFor={`${fitId}-garment`}>Type</label>
           <select
             id={`${fitId}-garment`}
             className="bodysim__fit-select"
             data-testid="bodysim-garment-type"
-            value={garmentType ?? ''}
-            disabled={readOnly === true || onSelectGarmentType === undefined}
-            onChange={(e) => onSelectGarmentType?.(e.target.value === '' ? null : e.target.value as GarmentType)}
+            value={active?.config.type ?? ''}
+            disabled={readOnly === true || onSetGarmentType === undefined || active === undefined}
+            onChange={(e) => {
+              if (active === undefined) return;
+              onSetGarmentType?.(active.config.id, e.target.value === '' ? null : e.target.value as GarmentType);
+            }}
           >
             {/* "Not set" is a real state and the FIRST one: it is what every
                 specification written before there was a garment type holds,
@@ -2561,11 +3006,11 @@ export function BodySimulationPanel({
               <button
                 key={p}
                 type="button"
-                className={`bodysim__fit-step${fitProfile === p ? ' is-active' : ''}`}
-                aria-pressed={fitProfile === p}
-                disabled={readOnly === true || onSelectFitProfile === undefined}
+                className={`bodysim__fit-step${active?.config.fit === p ? ' is-active' : ''}`}
+                aria-pressed={active?.config.fit === p}
+                disabled={readOnly === true || onSetFitProfile === undefined || active === undefined}
                 data-testid={`bodysim-fit-${p}`}
-                onClick={() => onSelectFitProfile?.(p)}
+                onClick={() => { if (active !== undefined) onSetFitProfile?.(active.config.id, p); }}
               >
                 {FIT_LABELS[p]}
               </button>
@@ -2645,7 +3090,14 @@ export function BodySimulationPanel({
                     {readOnly === true || onSetEase === undefined ? (
                       <span>{toDisplay(row.cm, unit, 'length')}{unit}</span>
                     ) : (
-                      <EaseField region={region} row={row} unit={unit} onSetEase={onSetEase} />
+                      <EaseField
+                        region={region}
+                        row={row}
+                        unit={unit}
+                        onSetEase={(r, cm) => {
+                          if (active !== undefined) onSetEase(active.config.id, r, cm);
+                        }}
+                      />
                     )}
                   </td>
                   <td className="bodysim__ease-source" data-testid={`ease-source-${region}`}>
@@ -2695,8 +3147,7 @@ export function BodySimulationPanel({
       <div className="bodysim__stage" data-testid="bodysim-stage">
         <div className="bodysim__stage-content">
           <Silhouette
-            view={view} scales={scales} garmentScales={garmentScales} pattern={pattern}
-            garmentType={garmentType} fitProfile={fitProfile}
+            view={view} scales={scales} layers={layers} activeLayerId={activeGarmentId}
             ratios={ratios} driven={driven}
             selectedRegion={selectedRegion} kind={kind}
           />

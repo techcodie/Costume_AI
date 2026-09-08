@@ -1470,3 +1470,254 @@ describe('per-region ease overrides', () => {
     expect(b.easeOverrides).toEqual({});
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * A COSTUME IS SEVERAL GARMENTS, AND THEY SHARE ONE BODY
+ *
+ * The storage layer's half of the phase. Every claim about arithmetic is made
+ * in the browser suite, against the real figure and the real table; these are
+ * the ones only the API can make — that a garment's allowance is its own row,
+ * that promotion carries the old costume across rather than dropping it, and
+ * that deleting a garment takes nothing else with it.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+interface GarmentBody {
+  id: string; name: string; garmentType: string | null; fitProfile: string;
+  sortOrder: number; visible: boolean; notes: string | null;
+  easeOverrides: Record<string, number>;
+}
+interface SpecWithGarments {
+  id: string; garmentType: string | null; fitProfile: string;
+  easeOverrides: Record<string, number>; garments: GarmentBody[];
+}
+
+const addGarment = async (
+  specId: string, payload: Record<string, unknown>,
+): Promise<SpecWithGarments> => {
+  const response = await asAlice('POST', `/v1/measurement-specifications/${specId}/garments`, payload);
+  expect(response.statusCode).toBe(200);
+  return JSON.parse(response.body) as SpecWithGarments;
+};
+
+describe('costume garments', () => {
+  it('a specification starts with no garment rows, and still reports its own costume', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse((await asAlice(
+      'GET', `/v1/measurement-specifications/${spec.id}`,
+    )).body) as SpecWithGarments;
+    /* Empty is the ordinary state, not a missing feature: the specification's
+       own two columns describe its one garment, and `resolveGarments` on the
+       client is the single place that becomes a garment. */
+    expect(body.garments).toEqual([]);
+    expect(body.fitProfile).toBe('regular');
+  });
+
+  it('adds garments in order, each with its own name, type and fit', async () => {
+    const spec = await createSpec();
+    await addGarment(spec.id, { name: 'White Shirt', garmentType: 'top', fitProfile: 'fitted' });
+    await addGarment(spec.id, { name: 'Leather Jacket', garmentType: 'jacket', fitProfile: 'regular' });
+    const body = await addGarment(spec.id, {
+      name: 'Black Trousers', garmentType: 'trousers', fitProfile: 'relaxed',
+    });
+
+    expect(body.garments.map((g) => g.name)).toEqual(['White Shirt', 'Leather Jacket', 'Black Trousers']);
+    expect(body.garments.map((g) => g.garmentType)).toEqual(['top', 'jacket', 'trousers']);
+    expect(body.garments.map((g) => g.fitProfile)).toEqual(['fitted', 'regular', 'relaxed']);
+    // Distinct, ascending, and assigned by the server — not the order they
+    // happen to come back in.
+    const orders = body.garments.map((g) => g.sortOrder);
+    expect(orders).toEqual([...orders].sort((a, b) => a - b));
+    expect(new Set(orders).size).toBe(3);
+    expect(body.garments.every((g) => g.visible)).toBe(true);
+  });
+
+  /**
+   * PROMOTION. The failure this prevents is silent: a specification that was a
+   * jacket gains a shirt, the jacket's columns stop being read, and a costume
+   * person's chosen fit — and any allowance they set on it — is simply gone
+   * from the screen with nothing saying so.
+   */
+  it('carries an existing costume across when the first explicit garment is added', async () => {
+    const spec = await createSpec();
+    await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      garmentType: 'jacket', fitProfile: 'oversized',
+    });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 17 });
+
+    const body = await addGarment(spec.id, { name: 'White Shirt', garmentType: 'top', fitProfile: 'fitted' });
+
+    expect(body.garments).toHaveLength(2);
+    const [carried, added] = body.garments;
+    expect(carried?.garmentType, 'the existing costume was dropped').toBe('jacket');
+    expect(carried?.fitProfile).toBe('oversized');
+    // Named from its type so it arrives recognisable rather than as `jacket`.
+    expect(carried?.name).toBe('Jacket / Coat');
+    // AND ITS ALLOWANCE CAME WITH IT. A promotion that moved the garment and
+    // left the override behind would look correct until somebody noticed a
+    // number they typed had reverted to the profile's.
+    expect(carried?.easeOverrides).toEqual({ chest: 17 });
+    expect(added?.name).toBe('White Shirt');
+    expect(added?.easeOverrides).toEqual({});
+    // The specification's own columns are untouched — 0062 preserves them.
+    expect(body.garmentType).toBe('jacket');
+    expect(body.fitProfile).toBe('oversized');
+    // And the spec-level override map is now empty, because that override
+    // belongs to a garment that exists.
+    expect(body.easeOverrides).toEqual({});
+  });
+
+  it('does not invent a garment for a specification that never had one', async () => {
+    const spec = await createSpec();
+    const body = await addGarment(spec.id, { name: 'White Shirt', garmentType: 'top' });
+    /* No costume was chosen and no allowance was set, so there was nothing to
+       carry — promoting here would put a "Base layer" nobody asked for above
+       the garment they did ask for. */
+    expect(body.garments).toHaveLength(1);
+    expect(body.garments[0]?.name).toBe('White Shirt');
+  });
+
+  it('promotes an unclassified costume when a hand-set allowance would otherwise be lost', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/waist`, { easeCm: 3 });
+    const body = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket' });
+    expect(body.garments).toHaveLength(2);
+    expect(body.garments[0]?.name).toBe('Base layer');
+    expect(body.garments[0]?.garmentType).toBeNull();
+    expect(body.garments[0]?.easeOverrides).toEqual({ waist: 3 });
+  });
+
+  /** §47 — a shirt's chest and a jacket's chest are two numbers about one
+   * chest. Before 0062 the unique key made this impossible. */
+  it('keeps each garment allowance to that garment alone', async () => {
+    const spec = await createSpec();
+    let body = await addGarment(spec.id, { name: 'Shirt', garmentType: 'top', fitProfile: 'fitted' });
+    body = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket', fitProfile: 'regular' });
+    const [shirt, jacket] = body.garments;
+
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/garments/${shirt?.id}/ease/chest`, { easeCm: 5 });
+    const after = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacket?.id}/ease/chest`, { easeCm: 14 },
+    )).body) as SpecWithGarments;
+
+    expect(after.garments[0]?.easeOverrides).toEqual({ chest: 5 });
+    expect(after.garments[1]?.easeOverrides).toEqual({ chest: 14 });
+    // And neither reached the specification's own map.
+    expect(after.easeOverrides).toEqual({});
+
+    // Clearing one returns THAT garment to its profile and touches no other.
+    const cleared = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacket?.id}/ease/chest`, { easeCm: null },
+    )).body) as SpecWithGarments;
+    expect(cleared.garments[0]?.easeOverrides).toEqual({ chest: 5 });
+    expect(cleared.garments[1]?.easeOverrides).toEqual({});
+  });
+
+  it('edits a garment without touching its siblings', async () => {
+    const spec = await createSpec();
+    await addGarment(spec.id, { name: 'Shirt', garmentType: 'top', fitProfile: 'fitted' });
+    let body = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket', fitProfile: 'regular' });
+    const jacketId = body.garments[1]?.id ?? '';
+
+    body = JSON.parse((await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}`,
+      { name: 'Long Coat', garmentType: 'costume_top', fitProfile: 'oversized', visible: false },
+    )).body) as SpecWithGarments;
+
+    expect(body.garments[1]).toMatchObject({
+      name: 'Long Coat', garmentType: 'costume_top', fitProfile: 'oversized', visible: false,
+    });
+    expect(body.garments[0]).toMatchObject({ name: 'Shirt', garmentType: 'top', fitProfile: 'fitted', visible: true });
+  });
+
+  it('reorders by sort order, and the list comes back in the new order', async () => {
+    const spec = await createSpec();
+    await addGarment(spec.id, { name: 'Trousers', garmentType: 'trousers' });
+    await addGarment(spec.id, { name: 'Shirt', garmentType: 'top' });
+    let body = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket' });
+    expect(body.garments.map((g) => g.name)).toEqual(['Trousers', 'Shirt', 'Jacket']);
+
+    const byName = new Map(body.garments.map((g) => [g.name, g.id]));
+    for (const [name, order] of [['Shirt', 0], ['Jacket', 1], ['Trousers', 2]] as const) {
+      body = JSON.parse((await asAlice(
+        'PATCH', `/v1/measurement-specifications/${spec.id}/garments/${byName.get(name)}`,
+        { sortOrder: order },
+      )).body) as SpecWithGarments;
+    }
+    expect(body.garments.map((g) => g.name)).toEqual(['Shirt', 'Jacket', 'Trousers']);
+  });
+
+  /** §21 — deleting a garment removes a layer, not a body. */
+  it('deleting a garment leaves the measurements, the specification and the other garments', async () => {
+    const spec = await createSpec();
+    await addPom(spec.id, 100);
+    await addGarment(spec.id, { name: 'Shirt', garmentType: 'top' });
+    const withBoth = await addGarment(spec.id, { name: 'Jacket', garmentType: 'jacket' });
+    const jacketId = withBoth.garments[1]?.id ?? '';
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}/ease/chest`, { easeCm: 14 });
+
+    const body = JSON.parse((await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/garments/${jacketId}`,
+    )).body) as SpecWithGarments & { poms: unknown[] };
+
+    expect(body.garments.map((g) => g.name)).toEqual(['Shirt']);
+    expect(body.poms, 'deleting a garment deleted the body measurements').toHaveLength(1);
+  });
+
+  it('refuses a blank name, an unknown type, an unknown fit and an absurd order', async () => {
+    const spec = await createSpec();
+    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments`,
+      { name: '   ', garmentType: 'top' })).statusCode).toBe(400);
+    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments`,
+      { name: 'X', garmentType: 'cape' })).statusCode).toBe(400);
+    expect((await asAlice('POST', `/v1/measurement-specifications/${spec.id}/garments`,
+      { name: 'X', garmentType: 'top', fitProfile: 'snug' })).statusCode).toBe(400);
+
+    const body = await addGarment(spec.id, { name: 'Shirt', garmentType: 'top' });
+    const id = body.garments[0]?.id ?? '';
+    expect((await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/garments/${id}`,
+      { sortOrder: 1000 })).statusCode).toBe(400);
+    expect((await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/garments/${id}`,
+      { visible: 'yes' })).statusCode).toBe(400);
+  });
+
+  /** A garment belongs to ITS specification. Reaching one through another's id
+   * is a 404, not a silent success against the wrong costume. */
+  it('will not reach a garment through a different specification, or another org', async () => {
+    const mine = await createSpec();
+    const other = await createSpec();
+    const body = await addGarment(mine.id, { name: 'Shirt', garmentType: 'top' });
+    const id = body.garments[0]?.id ?? '';
+
+    expect((await asAlice('PATCH', `/v1/measurement-specifications/${other.id}/garments/${id}`,
+      { name: 'Nope' })).statusCode).toBe(404);
+    expect((await asAlice('DELETE', `/v1/measurement-specifications/${other.id}/garments/${id}`)).statusCode).toBe(404);
+    expect((await asAlice('PUT',
+      `/v1/measurement-specifications/${other.id}/garments/${id}/ease/chest`, { easeCm: 4 })).statusCode).toBe(404);
+    // And RLS: another org cannot see the specification at all.
+    expect((await asBob('POST', `/v1/measurement-specifications/${mine.id}/garments`,
+      { name: 'Theirs', garmentType: 'top' })).statusCode).toBe(404);
+  });
+
+  /**
+   * §41, §42 · TWO SPECIFICATIONS ARE TWO COSTUMES.
+   *
+   * Asserted at the storage layer because it is a property of where the rows
+   * live, and the browser can only ever demonstrate it for the pair it happens
+   * to open.
+   */
+  it('one specification’s garments never reach another', async () => {
+    const sceneA = await createSpec();
+    const sceneB = await createSpec();
+    await addGarment(sceneA.id, { name: 'Shirt', garmentType: 'top', fitProfile: 'regular' });
+    const b = await addGarment(sceneB.id, { name: 'Shirt', garmentType: 'top', fitProfile: 'oversized' });
+
+    await asAlice('PATCH', `/v1/measurement-specifications/${sceneB.id}/garments/${b.garments[0]?.id}`,
+      { fitProfile: 'fitted' });
+
+    const a = JSON.parse((await asAlice(
+      'GET', `/v1/measurement-specifications/${sceneA.id}`,
+    )).body) as SpecWithGarments;
+    expect(a.garments).toHaveLength(1);
+    expect(a.garments[0]?.fitProfile, 'scene B reached scene A').toBe('regular');
+  });
+});

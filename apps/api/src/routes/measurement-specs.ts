@@ -113,6 +113,31 @@ const GARMENT_TYPES = [
 ] as const;
 /** HOW MUCH room. NOT NULL in the database with a default of 'regular'. */
 const FIT_PROFILES = ['fitted', 'regular', 'relaxed', 'oversized'] as const;
+
+/**
+ * What to call a garment carried across from a specification's own columns.
+ *
+ * The user-facing labels live in the web app; these are the same words, needed
+ * here only so a promoted garment arrives with a name a person recognises
+ * rather than `costume_top`. A garment NAME is free text a costume person
+ * chooses, so this is a starting point they can immediately rewrite — not a
+ * second vocabulary anything computes from.
+ */
+const GARMENT_TYPE_LABELS: Record<string, string> = {
+  top: 'Shirt / Top', tshirt: 'T-Shirt', blouse: 'Blouse', jacket: 'Jacket / Coat',
+  dress: 'Dress', trousers: 'Trousers / Pants', skirt: 'Skirt', shorts: 'Shorts',
+  costume_top: 'Costume Top', costume_bottom: 'Costume Bottom', custom: 'Custom',
+};
+
+/** A garment's name: present, trimmed, and short enough to sit in a list. The
+ * CHECK in 0062 refuses the same things; this turns a would-be 500 into a 400
+ * that says what was wrong. */
+function readName(raw: unknown): string | 'invalid' {
+  if (typeof raw !== 'string') return 'invalid';
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed.length > 120) return 'invalid';
+  return trimmed;
+}
 /** The sanity band `specification_ease_overrides_in_range` enforces. Repeated
  * here so a bad value comes back as a named 400 rather than a raw
  * constraint-violation 500 — the same reason `readCoordinates` mirrors
@@ -652,6 +677,240 @@ export function registerMeasurementSpecs(
     return reply.code(204).send(undefined);
   }));
 
+  /* ── garments: the pieces of one costume ── */
+
+  /**
+   * ── PROMOTION, AND WHY ADDING A GARMENT SOMETIMES ADDS TWO ──
+   *
+   * A specification with no garment rows wears the one its own
+   * `garment_type`/`fit_profile` describe. The moment it gains a row, those
+   * columns stop being read — so adding a jacket to a specification that was
+   * already a shirt would make the shirt vanish, along with any allowance
+   * somebody had set on it.
+   *
+   * So the existing garment is carried across first, in the same transaction,
+   * and its overrides come with it. This is not a backfill: it runs only for
+   * the specification the user is acting on, only when there is something to
+   * lose, and it leaves `garment_type`/`fit_profile` exactly where they are.
+   *
+   * "Something to lose" is a chosen costume OR a hand-set allowance. A
+   * specification with neither has nothing to carry — its base layer is a
+   * default, not a decision — and promoting it would put a garment nobody asked
+   * for at the top of an empty list.
+   */
+  async function promoteLegacyGarment(
+    tx: OrgTx, orgId: string, specId: string,
+  ): Promise<void> {
+    const existing = await tx<{ n: number }[]>`
+      select count(*)::int as n from specification_garments
+      where specification_id = ${specId}::uuid`;
+    if ((existing[0]?.n ?? 0) > 0) return;
+
+    const rows = await tx<{ garment_type: string | null; fit_profile: string }[]>`
+      select garment_type, fit_profile from measurement_specifications
+      where id = ${specId}::uuid`;
+    const spec = rows[0];
+    if (spec === undefined) return;
+    const overrides = await tx<{ n: number }[]>`
+      select count(*)::int as n from specification_ease_overrides
+      where specification_id = ${specId}::uuid and garment_id is null`;
+    const worthKeeping = spec.garment_type !== null || (overrides[0]?.n ?? 0) > 0;
+    if (!worthKeeping) return;
+
+    const name = spec.garment_type === null
+      ? 'Base layer'
+      : GARMENT_TYPE_LABELS[spec.garment_type] ?? 'Costume';
+    const created = await tx<{ id: string }[]>`
+      insert into specification_garments
+        (org_id, specification_id, name, garment_type, fit_profile, sort_order)
+      values (${orgId}::uuid, ${specId}::uuid, ${name}, ${spec.garment_type},
+              ${spec.fit_profile}, 0)
+      returning id`;
+    const promotedId = created[0]?.id;
+    if (promotedId === undefined) return;
+    /* The allowances follow the garment they were always about. */
+    await tx`
+      update specification_ease_overrides set garment_id = ${promotedId}::uuid, updated_at = now()
+      where specification_id = ${specId}::uuid and garment_id is null`;
+  }
+
+  /** The next free slot, so a new garment lands at the bottom of the list
+   * rather than colliding with an existing one and being ordered by a tiebreak
+   * nobody chose. */
+  async function nextSortOrder(tx: OrgTx, specId: string): Promise<number> {
+    const rows = await tx<{ next: number | null }[]>`
+      select max(sort_order) + 1 as next from specification_garments
+      where specification_id = ${specId}::uuid`;
+    return Math.min(999, Math.max(0, rows[0]?.next ?? 0));
+  }
+
+  app.post('/v1/measurement-specifications/:id/garments', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const name = readName(body['name']);
+    if (name === 'invalid') {
+      return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+    }
+    const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+    if (garmentType === 'invalid') {
+      return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+    }
+    let fitProfile: (typeof FIT_PROFILES)[number] = 'regular';
+    if (body['fitProfile'] !== undefined) {
+      if (typeof body['fitProfile'] !== 'string'
+        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      fitProfile = body['fitProfile'] as (typeof FIT_PROFILES)[number];
+    }
+
+    await promoteLegacyGarment(tx, membership.orgId, id);
+    const sortOrder = await nextSortOrder(tx, id);
+    await tx`
+      insert into specification_garments
+        (org_id, specification_id, name, garment_type, fit_profile, sort_order)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${name}, ${garmentType},
+              ${fitProfile}, ${sortOrder})`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  app.patch('/v1/measurement-specifications/:id/garments/:garmentId', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, garmentId } = request.params as { id: string; garmentId: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from specification_garments
+      where id = ${garmentId}::uuid and specification_id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    if (body['name'] !== undefined) {
+      const name = readName(body['name']);
+      if (name === 'invalid') {
+        return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+      }
+      await tx`update specification_garments set name = ${name}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['garmentType'] !== undefined) {
+      const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (garmentType === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+      await tx`update specification_garments set garment_type = ${garmentType}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['fitProfile'] !== undefined) {
+      if (typeof body['fitProfile'] !== 'string'
+        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      await tx`update specification_garments set fit_profile = ${body['fitProfile'] as string}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['visible'] !== undefined) {
+      if (typeof body['visible'] !== 'boolean') {
+        return reply.code(400).send({ error: 'visible must be a boolean' });
+      }
+      await tx`update specification_garments set visible = ${body['visible']}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['notes'] !== undefined) {
+      const notes = body['notes'] === null || body['notes'] === '' ? null : body['notes'];
+      if (notes !== null && (typeof notes !== 'string' || notes.length > 500)) {
+        return reply.code(400).send({ error: 'notes must be a string of at most 500 characters, or null' });
+      }
+      await tx`update specification_garments set notes = ${notes}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['sortOrder'] !== undefined) {
+      const order = body['sortOrder'];
+      if (typeof order !== 'number' || !Number.isInteger(order) || order < 0 || order > 999) {
+        return reply.code(400).send({ error: 'sortOrder must be an integer between 0 and 999' });
+      }
+      await tx`update specification_garments set sort_order = ${order}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  app.delete('/v1/measurement-specifications/:id/garments/:garmentId', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, garmentId } = request.params as { id: string; garmentId: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    /*
+     * The garment and its allowances, and nothing else. The FK cascade takes
+     * the overrides; the POMs, the calibrations, the character, the scene and
+     * the specification are all untouched, because none of them belongs to a
+     * garment — the body is measured once and worn by all of them.
+     */
+    const rows = await tx<{ id: string }[]>`
+      delete from specification_garments
+      where id = ${garmentId}::uuid and specification_id = ${id}::uuid
+      returning id`;
+    if (rows[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * ONE GARMENT'S ALLOWANCE FOR ONE REGION.
+   *
+   * The same shape as the specification-level route below it and for the same
+   * reason — a PUT per region, so two ease fields edited inside one autosave
+   * window cannot overwrite each other. What differs is only WHOSE allowance it
+   * is: a shirt's chest and a jacket's chest are two numbers about one chest,
+   * and 0062's partial unique index is what keeps them apart.
+   */
+  app.put('/v1/measurement-specifications/:id/garments/:garmentId/ease/:region', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, garmentId, region } = request.params as
+      { id: string; garmentId: string; region: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    if (!(BODY_REGIONS as readonly string[]).includes(region)) {
+      return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from specification_garments
+      where id = ${garmentId}::uuid and specification_id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const raw = body['easeCm'];
+    if (raw === null) {
+      await tx`
+        delete from specification_ease_overrides
+        where garment_id = ${garmentId}::uuid and body_region = ${region}`;
+      return await loadSpecDetail(tx, id, storage);
+    }
+    const easeCm = readRequiredNumber(raw, EASE_MIN_CM, EASE_MAX_CM);
+    if (easeCm === 'invalid') {
+      return reply.code(400).send({
+        error: `easeCm must be a number between ${EASE_MIN_CM} and ${EASE_MAX_CM}, or null to clear it`,
+      });
+    }
+    await tx`
+      insert into specification_ease_overrides
+        (org_id, specification_id, garment_id, body_region, ease_cm)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${garmentId}::uuid, ${region}, ${easeCm})
+      on conflict (garment_id, body_region) where garment_id is not null
+        do update set ease_cm = excluded.ease_cm, updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
   /**
    * ── ONE REGION'S EASE, WRITTEN ON ITS OWN ──
    *
@@ -685,7 +944,8 @@ export function registerMeasurementSpecs(
     if (raw === null) {
       await tx`
         delete from specification_ease_overrides
-        where specification_id = ${id}::uuid and body_region = ${region}`;
+        where specification_id = ${id}::uuid and body_region = ${region}
+          and garment_id is null`;
       return await loadSpecDetail(tx, id, storage);
     }
     const easeCm = readRequiredNumber(raw, EASE_MIN_CM, EASE_MAX_CM);
@@ -694,10 +954,16 @@ export function registerMeasurementSpecs(
         error: `easeCm must be a number between ${EASE_MIN_CM} and ${EASE_MAX_CM}, or null to clear it`,
       });
     }
+    /*
+     * `garment_id is null` on both the row and the arbiter — this route is the
+     * SPECIFICATION's own allowance, which 0062 named as the legacy garment's.
+     * The index it conflicts on is partial, so the predicate is not decoration:
+     * without it Postgres has no arbiter and the statement is a 42P10.
+     */
     await tx`
       insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
       values (${membership.orgId}::uuid, ${id}::uuid, ${region}, ${easeCm})
-      on conflict (specification_id, body_region)
+      on conflict (specification_id, body_region) where garment_id is null
         do update set ease_cm = excluded.ease_cm, updated_at = now()`;
     return await loadSpecDetail(tx, id, storage);
   }));
@@ -1468,11 +1734,52 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
    * distinction on the wire and leave the client unable to say which numbers a
    * person chose.
    */
-  const overrideRows = await tx<{ body_region: string; ease_cm: string }[]>`
-    select body_region, ease_cm from specification_ease_overrides
+  const overrideRows = await tx<{ garment_id: string | null; body_region: string; ease_cm: string }[]>`
+    select garment_id, body_region, ease_cm from specification_ease_overrides
     where specification_id = ${id}::uuid order by body_region asc`;
+  /**
+   * `garment_id is null` is the SPECIFICATION's own garment — the one described
+   * by its `garment_type`/`fit_profile` columns and having no row of its own.
+   * Every override written before 0062 is that, and always was, so this split
+   * is not a migration of meaning; it is the meaning made addressable.
+   */
   const easeOverrides: Record<string, number> = {};
-  for (const row of overrideRows) easeOverrides[row.body_region] = Number(row.ease_cm);
+  const overridesByGarment = new Map<string, Record<string, number>>();
+  for (const row of overrideRows) {
+    if (row.garment_id === null) { easeOverrides[row.body_region] = Number(row.ease_cm); continue; }
+    const bucket = overridesByGarment.get(row.garment_id) ?? {};
+    bucket[row.body_region] = Number(row.ease_cm);
+    overridesByGarment.set(row.garment_id, bucket);
+  }
+
+  /**
+   * EVERY GARMENT OF THIS COSTUME, IN LAYER ORDER.
+   *
+   * Ordered in SQL by the index's own columns, and broken on `created_at` then
+   * `id` so two garments sharing a sort order still come back in one fixed
+   * sequence rather than whichever the planner reached first. An empty array is
+   * the ordinary case and means the specification's own two columns describe
+   * its one garment — `resolveGarments` on the client is the single place that
+   * is turned back into a garment.
+   */
+  const garmentRows = await tx<{
+    id: string; name: string; garment_type: string | null; fit_profile: string;
+    sort_order: number; visible: boolean; notes: string | null;
+  }[]>`
+    select id, name, garment_type, fit_profile, sort_order, visible, notes
+    from specification_garments
+    where specification_id = ${id}::uuid
+    order by sort_order asc, created_at asc, id asc`;
+  const garments = garmentRows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    garmentType: row.garment_type,
+    fitProfile: row.fit_profile,
+    sortOrder: row.sort_order,
+    visible: row.visible,
+    notes: row.notes,
+    easeOverrides: overridesByGarment.get(row.id) ?? {},
+  }));
 
   const imageUrl = (key: string | null): string | null =>
     key === null ? null : storage.presignDownload(key).url;
@@ -1499,6 +1806,7 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     garmentType: spec.garment_type,
     fitProfile: spec.fit_profile,
     easeOverrides,
+    garments,
     sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
     frontImageUrl: imageUrl(spec.front_image_key),
     sideImageUrl: imageUrl(spec.side_image_key),

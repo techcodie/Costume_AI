@@ -45,7 +45,7 @@
 import {
   CIRCUMFERENCE_BY_CONVENTION, type BodyRegion, type MeasurementType, type SpecificationPom,
 } from './api';
-import { EASE_AXIS, type EaseSource, type RegionEase } from './garment';
+import { EASE_AXIS, type EaseSource, type GarmentFit, type RegionEase } from './garment';
 
 /**
  * LEGACY NAME MATCHING — the last resort of `regionForPom`, and nothing else.
@@ -215,7 +215,16 @@ const NOTHING = {
 export function fitForPom(
   pom: SpecificationPom,
   sizeLabel: string,
-  ease: Readonly<Partial<Record<BodyRegion, RegionEase>>>,
+  /**
+   * THE GARMENT, not a loose table of allowances.
+   *
+   * A `GarmentFit` holds one garment's configuration and the ease it produces,
+   * built together from one config. Taking the pair rather than the table is
+   * what makes it impossible to ask "what does the jacket measure" and be
+   * answered with the shirt's allowances — with three garments on one body that
+   * is no longer a hypothetical mistake, it is the obvious one.
+   */
+  garment: GarmentFit,
   regionCounts: Readonly<Partial<Record<BodyRegion, number>>> = {},
 ): PomFit {
   const region = regionForPom(pom);
@@ -224,7 +233,7 @@ export function fitForPom(
   const base = { region, bodyCm, shared };
 
   if (region === null) return { ...base, ...NOTHING, status: 'unregioned' };
-  const row = ease[region];
+  const row = garment.ease[region];
   if (row === undefined || row.source === 'none') {
     return { ...base, ...NOTHING, profileCm: row?.profileCm ?? null, status: 'uncovered' };
   }

@@ -793,7 +793,7 @@ test.describe('garment fit — the production sheet', () => {
     ]);
     await bare.waitForLoadState();
     await expect(bare.getByTestId('print-table')).toBeVisible();
-    await expect(bare.getByTestId('print-ease-table')).toHaveCount(0);
+    await expect(bare.getByTestId('print-fit-table-specification')).toHaveCount(0);
     await expect(bare.getByTestId('print-garment')).toHaveCount(0);
     await bare.close();
 
@@ -812,24 +812,32 @@ test.describe('garment fit — the production sheet', () => {
       page.getByTestId('generate-printable').click(),
     ]);
     await sheet.waitForLoadState();
+    /*
+     * Phase 8 gave every garment its own block on the sheet, so a skirt's
+     * allowances are in the skirt's table rather than in one headed "Fit
+     * Allowance". The claims are unchanged: only what the garment encloses,
+     * and an override marked as one.
+     */
     await expect(sheet.getByTestId('print-garment')).toHaveText('Skirt');
     await expect(sheet.getByTestId('print-fit')).toHaveText('Relaxed');
-    const easeTable = sheet.getByTestId('print-ease-table');
-    await expect(easeTable).toBeVisible();
+    const fitTable = sheet.getByTestId('print-fit-table-specification');
+    await expect(fitTable).toBeVisible();
     // Only what a skirt encloses. A chest row here would be a decision about a
     // skirt's chest that nobody made.
-    await expect(sheet.getByTestId('print-ease-waist')).toBeVisible();
-    await expect(sheet.getByTestId('print-ease-hip')).toBeVisible();
-    await expect(sheet.getByTestId('print-ease-chest')).toHaveCount(0);
-    await expect(sheet.getByTestId('print-ease-thigh')).toHaveCount(0);
-    // An override is printed AS an override, with what it replaced — a
-    // hand-set number that prints identically to an inherited one is a silent
-    // substitution, and a workroom cannot tell which numbers were chosen.
-    await expect(sheet.getByTestId('print-ease-waist')).toContainText('Override');
-    await expect(sheet.getByTestId('print-ease-hip')).toContainText('Configured default');
+    await expect(sheet.getByTestId('print-fit-specification-CD')).toBeVisible(); // waist
+    await expect(sheet.getByTestId('print-fit-specification-EF')).toBeVisible(); // hip
+    await expect(sheet.getByTestId('print-fit-specification-AB')).toHaveCount(0); // chest
+    await expect(sheet.getByTestId('print-fit-specification-GH')).toHaveCount(0); // thigh
+    // An override is printed AS an override — a hand-set number that prints
+    // identically to an inherited one is a silent substitution, and a workroom
+    // cannot tell which numbers were chosen.
+    await expect(sheet.getByTestId('print-fit-specification-CD'))
+      .toHaveAttribute('data-ease-cm', '11.00');
+    await expect(fitTable).toContainText('11*');
     // And the sheet says these are configured defaults rather than a standard,
     // because this project has no pattern book behind them.
-    await expect(easeTable).toContainText('11');
+    await expect(sheet.getByTestId('print-garment-specification')).toContainText('configured defaults');
+    await expect(sheet.getByTestId('print-garment-specification')).toContainText('set by hand');
     await sheet.close();
   });
 });

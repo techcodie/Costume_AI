@@ -4,10 +4,10 @@ import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../lib/proxy';
 import { toDisplay, unitLabel } from '../../../../../lib/units';
-import { BODY_REGIONS_HEAD_TO_TOE, REGION_LABELS } from '../../../../../lib/api';
+import { BODY_REGIONS_HEAD_TO_TOE } from '../../../../../lib/api';
 import type { MeasurementSpecificationDetail } from '../../../../../lib/api';
-import { easeFor, FIT_LABELS, GARMENT_PATTERNS } from '../../../../../lib/garment';
-import { bodyByRegion, fitForPom } from '../../../../../lib/fit';
+import { garmentFit, resolveGarments, FIT_LABELS, GARMENT_PATTERNS } from '../../../../../lib/garment';
+import { bodyByRegion, fitForPom, pomBodyCm } from '../../../../../lib/fit';
 import { PrintButtonClient } from './PrintButtonClient';
 
 export const dynamic = 'force-dynamic';
@@ -105,36 +105,47 @@ export default async function PrintableSpecPage(
    * that was never asked about are different facts, and only one of them
    * belongs on a production sheet.
    */
-  const ease = easeFor(spec.garmentType, spec.fitProfile, spec.easeOverrides, BODY_REGIONS_HEAD_TO_TOE);
-  const easeRows = Object.values(ease).filter((row) => row.source !== 'none');
   /**
-   * ── AND THE SAME `fitForPom` THE TABLE AND THE FIGURE CALL ──
+   * ── EVERY GARMENT OF THIS COSTUME, AND THE SAME `fitForPom` THE SCREEN CALLS ──
+   *
+   * `resolveGarments` is the one place a specification becomes a list of
+   * garments, whether it has explicit rows or only its own two columns — so
+   * this route has no idea which kind it is printing, exactly like the editor.
    *
    * The sheet does not add a body to an ease. It asks the one function, per
-   * measurement, per size, exactly as the editor does — which is what makes
-   * "the print output matches the UI" a property of there being one
-   * calculation rather than a thing anybody has to keep checking.
+   * garment, per measurement, per size, which is what makes "the print output
+   * matches the UI" a property of there being one calculation rather than a
+   * thing anybody has to keep checking.
    */
+  const garments = resolveGarments(spec).map((config) => garmentFit(config, BODY_REGIONS_HEAD_TO_TOE));
   const counts: Partial<Record<string, number>> = {};
   for (const [region, entry] of Object.entries(bodyByRegion(spec.poms, spec.baseSizeLabel))) {
     if (entry !== undefined) counts[region] = entry.count;
   }
-  const fitAt = (pom: typeof spec.poms[number], label: string) => fitForPom(pom, label, ease, counts);
+  const fitAt = (
+    garment: typeof garments[number], pom: typeof spec.poms[number], label: string,
+  ) => fitForPom(pom, label, garment, counts);
   /** A derived figure, or an em dash. Never a zero standing in for a region
    * this costume does not reach — a cutter reads those differently. */
   const derived = (cm: number | null, applied: boolean): string =>
     applied && cm !== null ? toDisplay(cm, unit, 'length') : '—';
   /** An allowance somebody set by hand, marked the same way the editor marks it
    * — an asterisk, because this page prints in black and a colour is not a
-   * marker on paper. Explained under the allowance table below. */
+   * marker on paper. Explained under each garment's own table. */
   const easeText = (fit: ReturnType<typeof fitAt>): string =>
     fit.status !== 'applied' || fit.easeCm === null
       ? '—'
       : `${toDisplay(fit.easeCm, unit, 'length')}${fit.source === 'override' ? '*' : ''}`;
-  /* Only worth three columns when a costume has actually been chosen; with no
-     garment type there is nothing to derive and the sheet stays the size chart
-     it has always been. */
-  const showsFit = spec.garmentType !== null;
+  /**
+   * A garment is worth its own section when there is something to derive.
+   *
+   * A specification nobody has classified resolves to one garment with no type
+   * — a default, not a decision — and a section for it would be a page of em
+   * dashes under a heading saying "Not set". The sheet stays the size chart it
+   * has always been for those, which is most of them.
+   */
+  const printed = garments.filter((g) => g.config.type !== null);
+  const showsFit = printed.length > 0;
 
   return (
     <main className="print-sheet">
@@ -178,12 +189,18 @@ export default async function PrintableSpecPage(
               printed "Garment: Not set" on every specification would be a row
               of noise on the ones nobody has classified, which is most of
               them. */}
-          {spec.garmentType !== null ? (
+          {showsFit ? (
             <>
-              <dt>Garment</dt>
-              <dd data-testid="print-garment">{GARMENT_PATTERNS[spec.garmentType].label}</dd>
+              <dt>{printed.length === 1 ? 'Garment' : 'Garments'}</dt>
+              <dd data-testid="print-garment">
+                {printed.map((g) => g.config.name).join(', ')}
+              </dd>
               <dt>Fit</dt>
-              <dd data-testid="print-fit">{FIT_LABELS[spec.fitProfile]}</dd>
+              <dd data-testid="print-fit">
+                {printed.length === 1
+                  ? FIT_LABELS[printed[0]?.config.fit ?? 'regular']
+                  : printed.map((g) => `${g.config.name}: ${FIT_LABELS[g.config.fit]}`).join(' · ')}
+              </dd>
             </>
           ) : null}
           <dt>Status</dt>
@@ -214,18 +231,9 @@ export default async function PrintableSpecPage(
             <th>Point of Measure</th>
             <th>Points</th>
             {characterTable ? (
-              <>
-                <th>Body ({unitLabel('length', unit)})</th>
-                {showsFit ? <th>Ease</th> : null}
-                {showsFit ? <th>Garment</th> : null}
-              </>
+              <th>Body ({unitLabel('length', unit)})</th>
             ) : (
-              <>
-                {showsFit ? <th>Ease</th> : null}
-                {spec.sizeLabels.map((label) => (
-                  <th key={label}>{label}{showsFit ? <div className="print-sheet__sub">body / garment</div> : null}</th>
-                ))}
-              </>
+              spec.sizeLabels.map((label) => <th key={label}>{label}</th>)
             )}
             <th>Tolerance</th>
             <th>Notes</th>
@@ -234,46 +242,22 @@ export default async function PrintableSpecPage(
         <tbody>
           {spec.poms.length === 0 ? (
             <tr><td colSpan={5}>No measurements recorded.</td></tr>
-          ) : spec.poms.map((pom) => {
-            const fit = fitAt(pom, spec.baseSizeLabel);
-            return (
+          ) : spec.poms.map((pom) => (
             <tr
               key={pom.id}
               data-testid={`print-pom-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}
-              data-body-cm={fit.bodyCm === null ? '' : fit.bodyCm.toFixed(2)}
-              data-ease-cm={fit.easeCm === null ? '' : fit.easeCm.toFixed(2)}
-              data-garment-cm={fit.garmentCm === null ? '' : fit.garmentCm.toFixed(2)}
-              data-fit-status={fit.status}
+              data-body-cm={(pomBodyCm(pom, spec.baseSizeLabel) ?? Number.NaN).toFixed(2)}
             >
               <td>{pom.pomName ?? '—'}</td>
               {/* Same en-dash pairing the editor's own table uses for "A–B" — the
                   production sheet and the editor must read as the same points. */}
               <td>{pom.startLabel !== null ? `${pom.startLabel}–${pom.endLabel}` : '—'}</td>
               {characterTable ? (
-                <>
-                  <td>{toDisplay(fit.bodyCm, unit, 'length')}</td>
-                  {showsFit ? <td>{easeText(fit)}</td> : null}
-                  {showsFit ? (
-                    <td className="print-sheet__garment">{derived(fit.garmentCm, fit.status === 'applied')}</td>
-                  ) : null}
-                </>
+                <td>{toDisplay(pomBodyCm(pom, spec.baseSizeLabel), unit, 'length')}</td>
               ) : (
-                <>
-                  {showsFit ? <td>{easeText(fit)}</td> : null}
-                  {spec.sizeLabels.map((label) => {
-                    const sized = fitAt(pom, label);
-                    return (
-                      <td key={label} data-garment-cm={sized.garmentCm === null ? '' : sized.garmentCm.toFixed(2)}>
-                        {toDisplay(pom.values[label]?.valueCm ?? null, unit, 'length')}
-                        {showsFit ? (
-                          <div className="print-sheet__garment">
-                            {derived(sized.garmentCm, sized.status === 'applied')}
-                          </div>
-                        ) : null}
-                      </td>
-                    );
-                  })}
-                </>
+                spec.sizeLabels.map((label) => (
+                  <td key={label}>{toDisplay(pom.values[label]?.valueCm ?? null, unit, 'length')}</td>
+                ))
               )}
               {/*
                 TOLERANCE IS NOT PART OF THE SUM. It is a manufacturing
@@ -284,60 +268,80 @@ export default async function PrintableSpecPage(
               <td>{pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}</td>
               <td>{pom.notes ?? ''}</td>
             </tr>
-            );
-          })}
+          ))}
         </tbody>
       </table>
 
       {/*
-        ── WHERE THE ALLOWANCES CAME FROM (§31, §49) ──
+        ── ONE SECTION PER GARMENT (§36) ──
 
-        NOT a second copy of the calculation. The measurement table above is
-        this sheet's one detailed source: body, ease and garment, per
-        measurement. This block answers the other question — what this COSTUME
-        is configured to carry, and which of those figures somebody set by hand
-        — and it covers regions no measurement on this sheet uses, which the
-        table above has no row for.
+        The table above is the ACTOR: measured once, printed once, belonging to
+        no garment. Each block below is one piece of the costume and repeats the
+        body value it starts from, because a cutter working on the jacket should
+        not have to hold the shirt's page open to see what 100 was.
 
-        Only for a specification whose costume has been chosen, and only the
-        regions THAT costume encloses: a skirt's sheet has no chest allowance
-        on it, because a skirt has no chest.
+        That repetition is a rendering choice and nothing else — there is one
+        stored body, and every figure on this page comes from the same
+        `fitForPom` the screen calls. The proof is arithmetic a reader can do:
+        the Body column is identical in every block.
 
-        The heading says "configured", not "standard". These are product
-        defaults a department is expected to adjust, and an override is marked
-        as one so a reader can tell a chosen number from an inherited one.
+        Only the regions a garment encloses appear in its block. A skirt's
+        section has no chest row, because a skirt has no chest.
       */}
-      {spec.garmentType !== null && easeRows.length > 0 ? (
-        <>
-          <h2 className="print-sheet__section-title">Fit Allowance</h2>
-          <p className="print-sheet__note">
-            Configured defaults for this garment and fit. An allowance marked
-            <strong> *</strong> above was set by hand for this specification.
-          </p>
-          <table className="print-sheet__table" data-testid="print-ease-table">
-            <thead>
-              <tr>
-                <th>Region</th>
-                <th>Ease ({unitLabel('length', unit)})</th>
-                <th>Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {easeRows.map((row) => (
-                <tr key={row.region} data-testid={`print-ease-${row.region}`}>
-                  <td>{REGION_LABELS[row.region]}</td>
-                  <td>{toDisplay(row.cm, unit, 'length')}</td>
-                  <td>
-                    {row.source === 'override'
-                      ? `Override (configured ${toDisplay(row.profileCm, unit, 'length')})`
-                      : 'Configured default'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      ) : null}
+      {printed.map((garment) => {
+        const rows = spec.poms
+          .map((pom) => ({ pom, fit: fitAt(garment, pom, spec.baseSizeLabel) }))
+          .filter((row) => row.fit.status === 'applied');
+        const hasOverride = rows.some((row) => row.fit.source === 'override');
+        return (
+          <section key={garment.config.id} data-testid={`print-garment-${garment.config.id}`}>
+            <h2 className="print-sheet__section-title">{garment.config.name}</h2>
+            <p className="print-sheet__note">
+              {garment.config.type === null ? 'No type' : GARMENT_PATTERNS[garment.config.type].label}
+              {' · '}
+              {FIT_LABELS[garment.config.fit]} fit
+              {' · '}
+              allowances are configured defaults for this garment and fit
+              {hasOverride ? <>, and one marked <strong>*</strong> was set by hand</> : null}.
+            </p>
+            {rows.length === 0 ? (
+              <p className="print-sheet__note" data-testid={`print-garment-empty-${garment.config.id}`}>
+                No measurement on this sheet is in a region this garment covers.
+              </p>
+            ) : (
+              <table className="print-sheet__table" data-testid={`print-fit-table-${garment.config.id}`}>
+                <thead>
+                  <tr>
+                    <th>Point of Measure</th>
+                    <th>Body ({unitLabel('length', unit)})</th>
+                    <th>Ease</th>
+                    <th>Garment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ pom, fit }) => (
+                    <tr
+                      key={pom.id}
+                      data-testid={`print-fit-${garment.config.id}-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}
+                      data-body-cm={fit.bodyCm === null ? '' : fit.bodyCm.toFixed(2)}
+                      data-ease-cm={fit.easeCm === null ? '' : fit.easeCm.toFixed(2)}
+                      data-garment-cm={fit.garmentCm === null ? '' : fit.garmentCm.toFixed(2)}
+                      data-fit-status={fit.status}
+                    >
+                      <td>{pom.pomName ?? '—'}</td>
+                      <td>{toDisplay(fit.bodyCm, unit, 'length')}</td>
+                      <td>{easeText(fit)}</td>
+                      <td className="print-sheet__garment">
+                        {derived(fit.garmentCm, fit.status === 'applied')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        );
+      })}
 
       <footer className="print-sheet__footer">
         Generated by Costume AI — not a substitute for a fitting. Values in {unit === 'cm' ? 'centimetres' : 'inches'}.

@@ -879,25 +879,34 @@ test.describe('the unified model — the whole workflow', () => {
       return printed;
     };
 
+    /*
+     * The sheet's shape changed in Phase 8: the measurement table is the ACTOR,
+     * printed once, and each garment gets its own block repeating the body it
+     * starts from. So a body value is read from the measurement row and the
+     * three-number arithmetic from the garment's own — which is the structure
+     * being asserted, not an incidental selector change.
+     */
     const check = async (): Promise<void> => {
       const onScreen = { AB: await fitOf(page, 'AB'), CD: await fitOf(page, 'CD'), EF: await fitOf(page, 'EF') };
       const printed = await openPrint();
       for (const [key, fit] of Object.entries(onScreen)) {
-        const printedRow = printed.getByTestId(`print-pom-${key}`);
-        await expect(printedRow).toBeVisible();
-        await expect(printedRow, `${key}: the sheet's body`).toHaveAttribute('data-body-cm', fit.body.toFixed(2));
-        await expect(printedRow, `${key}: the sheet's fit status`).toHaveAttribute('data-fit-status', fit.status);
+        await expect(printed.getByTestId(`print-pom-${key}`), `${key}: the sheet's body`)
+          .toHaveAttribute('data-body-cm', fit.body.toFixed(2));
+        const fitRow = printed.getByTestId(`print-fit-specification-${key}`);
         if (fit.status === 'applied') {
-          await expect(printedRow, `${key}: the sheet's allowance`).toHaveAttribute('data-ease-cm', fit.ease.toFixed(2));
-          await expect(printedRow, `${key}: the sheet's garment`).toHaveAttribute('data-garment-cm', fit.garment.toFixed(2));
+          await expect(fitRow, `${key}: the sheet's body, inside the garment block`)
+            .toHaveAttribute('data-body-cm', fit.body.toFixed(2));
+          await expect(fitRow, `${key}: the sheet's allowance`).toHaveAttribute('data-ease-cm', fit.ease.toFixed(2));
+          await expect(fitRow, `${key}: the sheet's garment`).toHaveAttribute('data-garment-cm', fit.garment.toFixed(2));
         } else {
-          await expect(printedRow).toHaveAttribute('data-garment-cm', '');
+          // A region this garment does not enclose has no row in its block at
+          // all — not a row of dashes, and certainly not a row of zeroes.
+          await expect(fitRow, `${key}: an uncovered region was printed anyway`).toHaveCount(0);
         }
       }
       // Non-vacuity: the sheet actually carried a derived figure.
       expect(onScreen.AB.status).toBe('applied');
       expect(onScreen.AB.garment).toBeCloseTo(onScreen.AB.body + 13, 5);
-      // And a region this top does not enclose prints nothing rather than zero.
       expect(onScreen.EF.status).toBe('uncovered');
       await printed.close();
     };

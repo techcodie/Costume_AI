@@ -1968,6 +1968,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
   fill: rgba(45, 52, 55, .22); stroke: rgba(45, 52, 55, .48); stroke-width: .85;
   stroke-linejoin: round; pointer-events: none;
 }
+/* ── WHICH GARMENT IS SELECTED, ON THE FIGURE AND NOT ONLY IN THE LIST ──
+ *
+ * With three outlines on one body, a list highlight tells the user which row
+ * they clicked and not which shape it is. The active layer's edge is drawn
+ * heavier — a weight change, not a colour change, so it survives a monochrome
+ * print and a viewer who cannot separate the two reds.
+ */
+.bodysim__layer.is-active .bodysim__fitted-top,
+.bodysim__layer.is-active .bodysim__leggings { stroke-width: 1.7; }
+
 .bodysim__hairline {
   fill: none; stroke: rgba(42, 34, 28, .58); stroke-width: 1.2; stroke-linecap: round;
   pointer-events: none;
@@ -2142,6 +2152,69 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .bodysim__fit-step:disabled { cursor: default; opacity: .55; }
 .bodysim__fit-note { font-size: 11px; color: var(--ink-tertiary); margin: 0; }
+
+/* ── THE COSTUME LIST: ONE ACTOR, SEVERAL PIECES ──
+ *
+ * Reads top-down as layer order, nearest the skin first, which is the same
+ * order the SVG paints in — so the list is not a legend for the picture, it is
+ * the same sequence twice. The active garment is marked by a rule and a weight
+ * as well as by colour, because "which one am I editing" is the question the
+ * whole panel below it answers.
+ */
+.bodysim__costume { border-bottom: 1px solid var(--rule); padding-bottom: 6px; margin-bottom: 6px; }
+.bodysim__costume-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bodysim__costume-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__costume-add {
+  font: inherit; font-size: 10px; cursor: pointer; padding: 1px 5px;
+  color: var(--accent); background: transparent;
+  border: 1px solid var(--accent); border-radius: 2px;
+}
+.bodysim__costume-add:hover { background: var(--inset); }
+.bodysim__costume-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 1px; }
+.bodysim__costume-item {
+  display: flex; align-items: center; gap: 5px;
+  padding: 2px 3px; border-left: 2px solid transparent; border-radius: 2px;
+}
+.bodysim__costume-item.is-active { border-left-color: var(--accent); background: var(--inset); }
+.bodysim__costume-eye { margin: 0; flex: none; cursor: pointer; }
+/* A hidden garment is still there and still editable — dimmed, never removed,
+   because the checkbox must never read as a delete. */
+.bodysim__costume-item[data-visible='false'] .bodysim__costume-name,
+.bodysim__costume-item[data-visible='false'] .bodysim__costume-name-input { opacity: .5; }
+.bodysim__costume-pick {
+  flex: none; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  font: inherit; text-align: left; cursor: pointer;
+  background: transparent; border: none; padding: 1px 2px; color: var(--ink-body);
+}
+.bodysim__costume-name {
+  font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The name is editable in place, and looks it only on hover and focus — a list
+   of five boxed inputs reads as a form, and this is a costume. */
+.bodysim__costume-name-input {
+  flex: 1; min-width: 0; font: inherit; font-size: 11px; color: var(--ink-body);
+  background: transparent; border: 1px solid transparent; border-radius: 2px;
+  padding: 1px 3px;
+}
+.bodysim__costume-name-input:hover { border-color: var(--rule); }
+.bodysim__costume-name-input:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.bodysim__costume-name-input.is-active, .bodysim__costume-name.is-active {
+  color: var(--ink); font-weight: 600;
+}
+.bodysim__costume-meta { font-size: 9px; color: var(--ink-tertiary); white-space: nowrap; }
+.bodysim__costume-remove {
+  flex: none; font: inherit; font-size: 12px; line-height: 1; cursor: pointer;
+  background: transparent; border: none; color: var(--ink-tertiary); padding: 0 2px;
+}
+.bodysim__costume-remove:hover { color: var(--warn-ink); }
+.bodysim__costume-empty { margin: 4px 0 0; font-size: 10px; color: var(--ink-tertiary); }
+/* Which garment everything below is about. Not decoration: "Fit: Relaxed" with
+   three garments on screen is a sentence with no subject. */
+.bodysim__fit-subject { margin: 0 0 4px; font-size: 10px; color: var(--ink-tertiary); }
+.bodysim__fit-subject strong { color: var(--ink); font-weight: 600; }
 
 /* The selected measurement's own three numbers — one line, under the figure,
    because the full detail now lives in the measurement table and two tables

@@ -80,7 +80,7 @@ import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel } from './BodySimulationPanel';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
-import { easeFor } from '../lib/garment';
+import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
 import { bodyByRegion, fitForPom, type FitStatus, type PomFit } from '../lib/fit';
 import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
@@ -576,6 +576,11 @@ export function MeasurementSpecEditor({
    * in flight is a real save of a real value either way, because each names
    * its own region in the URL. */
   const easeSave = useAutosave<MeasurementSpecificationDetail>();
+  /** Its own instance: adding, renaming, retyping, hiding and reordering a
+   * garment are discrete acts on discrete controls, and sharing one autosave
+   * with the allowance fields would let a garment change cancel a pending ease
+   * save that was already on its way. */
+  const garmentSave = useAutosave<MeasurementSpecificationDetail>();
   const range = useAutosave<MeasurementSpecificationDetail>();
 
   useEffect(() => () => {
@@ -612,7 +617,9 @@ export function MeasurementSpecEditor({
    * Ordered by what a user needs to know first: an error outranks work in
    * progress, which outranks unsent keystrokes.
    */
-  const headerState: SaveState = [nameSave, locationSave, scaleSave, headerNow, moveSave, easeSave]
+  const headerState: SaveState = [
+    nameSave, locationSave, scaleSave, headerNow, moveSave, easeSave, garmentSave,
+  ]
     .map((f) => f.state)
     .reduce<SaveState>((worst, s2) => {
       if (worst === 'error' || s2 === 'error') return 'error';
@@ -659,15 +666,87 @@ export function MeasurementSpecEditor({
    * `null` clears the override back to the fit profile's own answer, which is
    * a different state from a stored `0`.
    */
-  const setEase = useCallback((region: BodyRegion, cm: number | null) => {
+  /**
+   * ── WHICH ENDPOINT AN ALLOWANCE GOES TO, AND THE ONE PLACE THAT IS DECIDED ──
+   *
+   * A garment whose id is `LEGACY_GARMENT_ID` has no row: it IS the
+   * specification's own `garmentType`/`fitProfile`, so its allowance is written
+   * on the specification. Every other garment writes on itself.
+   *
+   * This function and `saveGarment` below are the ONLY two places in the whole
+   * application that know the difference. Everything else — the panel, the
+   * table, the figure, the print sheet, the tests — is handed a resolved
+   * `GarmentConfig` and never asks where it came from.
+   */
+  const setEase = useCallback((garmentId: string, region: BodyRegion, cm: number | null) => {
+    const url = garmentId === LEGACY_GARMENT_ID
+      ? `/api/measurement-specs/${spec.id}/ease/${region}`
+      : `/api/measurement-specs/${spec.id}/garments/${garmentId}/ease/${region}`;
     easeSave.triggerNow(
-      () => json<MeasurementSpecificationDetail>(
-        `/api/measurement-specs/${spec.id}/ease/${region}`,
-        { method: 'PUT', body: JSON.stringify({ easeCm: cm }) },
-      ),
+      () => json<MeasurementSpecificationDetail>(url, {
+        method: 'PUT', body: JSON.stringify({ easeCm: cm }),
+      }),
       (result) => setSpec(result),
     );
   }, [easeSave, spec.id]);
+
+  /**
+   * ADD A GARMENT.
+   *
+   * The name is the type's label to start with, because that is what a costume
+   * person would type first and renaming it is one click away. The server may
+   * return TWO new garments rather than one — it carries an existing costume
+   * across when the first explicit garment is added — which is why the whole
+   * specification comes back rather than the created row.
+   *
+   * The new garment becomes the active one. Adding something and then having to
+   * find it in a list is the kind of small friction that makes a feature feel
+   * like a database editor.
+   */
+  const addGarment = useCallback(() => {
+    garmentSave.triggerNow(
+      () => json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${spec.id}/garments`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ name: 'New garment', garmentType: null, fitProfile: 'regular' }),
+        },
+      ),
+      (result) => {
+        setSpec(result);
+        const added = result.garments[result.garments.length - 1];
+        if (added !== undefined) setSelectedGarmentId(added.id);
+      },
+    );
+  }, [garmentSave, spec.id]);
+
+  /** Remove one garment. Its allowances go with it and nothing else does — the
+   * measurements are the actor's and belong to no garment. */
+  const removeGarment = useCallback((garmentId: string) => {
+    garmentSave.triggerNow(
+      () => json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${spec.id}/garments/${garmentId}`, { method: 'DELETE' },
+      ),
+      (result) => {
+        setSpec(result);
+        setSelectedGarmentId((current) => (current === garmentId ? null : current));
+      },
+    );
+  }, [garmentSave, spec.id]);
+
+  /** A garment's own name, type, fit, order or visibility. The legacy garment
+   * writes to the specification's columns; the same patch, a different URL. */
+  const saveGarment = useCallback((garmentId: string, patch: Record<string, unknown>) => {
+    const url = garmentId === LEGACY_GARMENT_ID
+      ? `/api/measurement-specs/${spec.id}`
+      : `/api/measurement-specs/${spec.id}/garments/${garmentId}`;
+    garmentSave.triggerNow(
+      () => json<MeasurementSpecificationDetail>(url, {
+        method: 'PATCH', body: JSON.stringify(patch),
+      }),
+      (result) => setSpec(result),
+    );
+  }, [garmentSave, spec.id]);
 
   const saveRange = useCallback((patch: Record<string, unknown>) => {
     range.triggerNow(
@@ -704,9 +783,42 @@ export function MeasurementSpecEditor({
    * Recomputed when the costume or the fit changes, which is why picking a
    * garment in the panel moves these columns without a save landing first.
    */
-  const ease = useMemo(
-    () => easeFor(spec.garmentType, spec.fitProfile, spec.easeOverrides, BODY_REGIONS_HEAD_TO_TOE),
-    [spec.garmentType, spec.fitProfile, spec.easeOverrides],
+  /**
+   * ── THE COSTUME, RESOLVED ONCE ──
+   *
+   * `resolveGarments` turns a specification into a list of garments whether it
+   * has explicit rows or only its own two columns, so nothing below this line —
+   * not the table, not the panel, not the print sheet — ever branches on which
+   * kind it is.
+   */
+  const garments = useMemo(() => resolveGarments(spec), [spec]);
+
+  /**
+   * WHICH GARMENT THE TABLE IS ABOUT. Pure UI state (§43): it never reaches a
+   * POM value, a body measurement, an anchor, a calibration or a grade. It
+   * decides which allowances the Ease and Garment columns show, and nothing
+   * else.
+   *
+   * Held as an id and RESOLVED against the current list on every render rather
+   * than kept as an object, so deleting the active garment falls back to the
+   * first one instead of leaving a selection pointing at a row that is gone.
+   */
+  const [selectedGarmentId, setSelectedGarmentId] = useState<string | null>(null);
+  const activeGarment = useMemo(
+    () => garments.find((g) => g.id === selectedGarmentId) ?? garments[0],
+    [garments, selectedGarmentId],
+  );
+  const activeGarmentId = activeGarment?.id ?? LEGACY_GARMENT_ID;
+
+  /** The active garment paired with the allowances it produces — the unit
+   * `fitForPom` takes, so the table's Ease and Garment columns are that
+   * garment's and cannot be another's. */
+  const activeFit = useMemo(
+    () => garmentFit(activeGarment ?? {
+      id: LEGACY_GARMENT_ID, name: 'Costume', type: null, fit: 'regular',
+      visible: true, overrides: {}, fromSpecification: true,
+    }, BODY_REGIONS_HEAD_TO_TOE),
+    [activeGarment],
   );
 
   /**
@@ -1603,27 +1715,34 @@ export function MeasurementSpecEditor({
               section={spec.section}
               view={view}
               /*
-               * ── THE COSTUME BELONGS TO THIS SPECIFICATION (§21) ──
+               * ── THE COSTUME BELONGS TO THIS SPECIFICATION (§41) ──
                *
-               * Straight off `spec`, saved straight back onto it. One
-               * character in two scenes is two specifications, so a fit
-               * chosen here cannot reach the other one — there is no
-               * per-character fit state for them to share, and that is a
-               * property of where these three fields live rather than a rule
-               * anything has to enforce.
+               * Resolved off `spec`, saved straight back onto it. One character
+               * in two scenes is two specifications, so a garment added here
+               * cannot reach the other one — there is no per-character costume
+               * state for them to share, and that is a property of where these
+               * rows live rather than a rule anything has to enforce.
                */
-              garmentType={spec.garmentType}
-              fitProfile={spec.fitProfile}
-              easeOverrides={spec.easeOverrides}
+              garments={garments}
+              activeGarmentId={activeGarmentId}
               readOnly={locked}
-              onSelectGarmentType={(garmentType) => {
-                setSpec((c) => ({ ...c, garmentType }));
-                saveHeaderNow({ garmentType });
+              onSelectGarment={setSelectedGarmentId}
+              onAddGarment={addGarment}
+              onRemoveGarment={removeGarment}
+              onSetGarmentType={(id, garmentType) => saveGarment(id, { garmentType })}
+              onSetFitProfile={(id, fitProfile) => saveGarment(id, { fitProfile })}
+              /* Optimistic, because it is a view control: a checkbox that
+                 stays ticked until a round trip completes reads as broken, and
+                 the value it writes is a boolean nothing else can conflict
+                 with. The response replaces the spec either way. */
+              onSetVisible={(id, visible) => {
+                setSpec((c) => ({
+                  ...c,
+                  garments: c.garments.map((g) => (g.id === id ? { ...g, visible } : g)),
+                }));
+                saveGarment(id, { visible });
               }}
-              onSelectFitProfile={(fitProfile) => {
-                setSpec((c) => ({ ...c, fitProfile }));
-                saveHeaderNow({ fitProfile });
-              }}
+              onRenameGarment={(id, name) => saveGarment(id, { name })}
               onSetEase={setEase}
             />
           )}
@@ -1997,7 +2116,21 @@ export function MeasurementSpecEditor({
               {characterTable ? (
                 <>
                   <th scope="col">Body ({unitLabel('length', unit)})</th>
-                  <th scope="col" title="Configured garment allowance for this region">Ease</th>
+                  {/* WHOSE allowance — but only once there is more than one
+                      answer. With three garments on one body, "Ease" alone is a
+                      column with no subject and its values change under the
+                      reader when they pick a different garment. With one, the
+                      subject is never in doubt and naming it would put "Not
+                      set" under a heading on every unclassified specification,
+                      which is most of them. */}
+                  <th scope="col" title="Configured garment allowance for this region">
+                    Ease
+                    {garments.length > 1 ? (
+                      <span className="spec-table__size-sub" data-testid="table-active-garment">
+                        {activeGarment?.name}
+                      </span>
+                    ) : null}
+                  </th>
                   <th scope="col" title="Body + ease — derived, never typed">Garment</th>
                   <th scope="col">Tolerance (±)</th>
                 </>
@@ -2005,7 +2138,14 @@ export function MeasurementSpecEditor({
                 <>
                   <th scope="col">Base ({unitLabel('length', unit)})</th>
                   <th scope="col">Rules</th>
-                  <th scope="col" title="Configured garment allowance for this region">Ease</th>
+                  <th scope="col" title="Configured garment allowance for this region">
+                    Ease
+                    {garments.length > 1 ? (
+                      <span className="spec-table__size-sub" data-testid="table-active-garment">
+                        {activeGarment?.name}
+                      </span>
+                    ) : null}
+                  </th>
                   <th scope="col">Tolerance (±)</th>
                   {spec.sizeLabels.map((label) => (
                     <th
@@ -2067,7 +2207,7 @@ export function MeasurementSpecEditor({
                      cell of a chart asks for its own — and evaluated on the
                      LIVE pom, so a garment figure moves with the keystroke
                      rather than with the save. */
-                  fitFor={(label) => fitForPom(liveById.get(pom.id) ?? pom, label, ease, regionCounts)}
+                  fitFor={(label) => fitForPom(liveById.get(pom.id) ?? pom, label, activeFit, regionCounts)}
                   isSelected={pom.id === selectedPomId}
                   locked={locked}
                   characterTable={characterTable}

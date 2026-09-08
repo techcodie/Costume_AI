@@ -801,6 +801,32 @@ export function proposedTypeFor(region: BodyRegion | null): MeasurementType {
     : 'point_to_point';
 }
 
+/**
+ * One garment of a costume (0062) — a shirt, a jacket, a pair of trousers.
+ *
+ * It carries no measurements, deliberately. The body is `specification_poms`,
+ * once, and every garment derives from it: a garment measurement is
+ * `body + ease`, computed and never stored. A measurement here would be the
+ * second body this whole model refuses.
+ */
+export interface SpecificationGarment {
+  id: string;
+  /** What a costume person calls it — "Black Leather Jacket". Never the type's
+   * label by necessity: the name is what gets said in a fitting room, the type
+   * is what decides which regions carry an allowance. */
+  name: string;
+  /** Null means the neutral base layer, the same as on the specification. */
+  garmentType: GarmentType | null;
+  fitProfile: FitProfile;
+  sortOrder: number;
+  /** Whether this layer is DRAWN — never whether it exists. */
+  visible: boolean;
+  notes: string | null;
+  /** This garment's own hand-set allowances, same shape and same meaning as
+   * the specification's: absent means the fit profile decides. */
+  easeOverrides: Record<string, number>;
+}
+
 export type SimulationBodyKind = 'man' | 'woman' | 'kid';
 export type SpecificationSection = 'upper' | 'bottom';
 export type SpecificationStatus = 'draft' | 'final';
@@ -1007,6 +1033,15 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
    * destroy the distinction on arrival.
    */
   easeOverrides: Record<string, number>;
+  /**
+   * EVERY GARMENT OF THIS COSTUME, in layer order.
+   *
+   * EMPTY IS THE ORDINARY CASE and it does not mean "no clothes": it means this
+   * specification's own `garmentType`/`fitProfile` describe its one garment.
+   * `resolveGarments` in lib/garment.ts is the single place that is turned back
+   * into a garment, so nothing downstream ever branches on which kind it has.
+   */
+  garments: SpecificationGarment[];
   name: string;
   sizeLabels: string[];
   baseSizeLabel: string;

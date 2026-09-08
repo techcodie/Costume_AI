@@ -1145,11 +1145,93 @@ export const specificationCalibrations = pgTable('specification_calibrations', {
  * garment, and the garment measurement is meaningless without it. Two
  * different questions, two columns, and neither is ever added to the other.
  */
+/**
+ * ONE GARMENT OF A COSTUME — a shirt, a jacket, a pair of trousers — all of
+ * them fitted to the SAME actor.
+ *
+ * ── WHY THIS IS A TABLE AND NOT MORE COLUMNS ──
+ *
+ * 0061 put `garment_type` and `fit_profile` on the specification itself, which
+ * says one specification, one garment. A scene's costume is routinely three,
+ * each with its own cut and its own allowance, and there is no number of
+ * columns that expresses "several of these".
+ *
+ * ── AND WHY IT CARRIES NO MEASUREMENTS ──
+ *
+ * Deliberately. The body is `specification_poms`, once, and every garment
+ * derives from it — that is the whole architecture of this phase. A garment
+ * measurement is `body + ease`, computed, never stored; storing one here would
+ * create the second body the rest of this schema spends its comments refusing,
+ * and the two would drift the first time somebody edited a POM.
+ *
+ * `measurement_specifications.garment_type` and `.fit_profile` are still read,
+ * by a specification that has NO rows here. That is not a deprecated path — it
+ * is what a single-garment specification is, and most of them are.
+ */
+export const specificationGarments = pgTable('specification_garments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /** What a costume person calls it. Distinct from `garmentType`, which is the
+   * structured vocabulary the fit engine reads: a name is what gets said in a
+   * fitting room, a type is what decides which regions carry an allowance. */
+  name: text('name').notNull(),
+  /** Nullable, meaning exactly what it means on the specification: nobody has
+   * said, so it draws the neutral base layer. Present so a legacy garment whose
+   * type was never set survives being carried across intact. */
+  garmentType: text('garment_type'),
+  fitProfile: text('fit_profile').notNull().default('regular'),
+  /** Explicit, because insertion order is not an order. Ties break on
+   * (createdAt, id) in the query, so the sequence is total. */
+  sortOrder: integer('sort_order').notNull().default(0),
+  /** Whether this layer is DRAWN — never whether it exists. Hiding a jacket to
+   * see the shirt under it must not be a way to lose the jacket. */
+  visible: boolean('visible').notNull().default(true),
+  notes: text('notes'),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_garments_org_idx').on(t.orgId),
+  index('specification_garments_spec_order_idx').on(t.specificationId, t.sortOrder, t.createdAt),
+  /** `name` is NOT NULL, so `length(btrim(...))` cannot return NULL and this
+   * cannot be admitted by UNKNOWN. */
+  check(
+    'specification_garments_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`,
+  ),
+  /** The NULL arm makes the predicate TOTAL — it is not what refuses a bad
+   * value, which loses on its own because `UNKNOWN AND FALSE` is FALSE. */
+  check(
+    'specification_garments_type_valid',
+    sql`${t.garmentType} is null or ${t.garmentType} in
+      ('top','tshirt','blouse','jacket','dress','trousers','skirt','shorts',
+       'costume_top','costume_bottom','custom')`,
+  ),
+  check(
+    'specification_garments_fit_profile_valid',
+    sql`${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
+  /** A costume is a handful of pieces; a five-figure sort order is a bug
+   * rather than a wardrobe. */
+  check('specification_garments_sort_order_sane', sql`${t.sortOrder} >= 0 and ${t.sortOrder} <= 999`),
+]);
+
 export const specificationEaseOverrides = pgTable('specification_ease_overrides', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   specificationId: uuid('specification_id').notNull()
     .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /**
+   * WHICH GARMENT'S ALLOWANCE THIS IS.
+   *
+   * NULL is not "unknown" — it is the specification's own legacy garment, the
+   * one described by `measurement_specifications.garment_type`/`.fit_profile`
+   * and having no row of its own. Every override written before 0062 is that,
+   * and always was.
+   */
+  garmentId: uuid('garment_id').references(() => specificationGarments.id, { onDelete: 'cascade' }),
   /** 0060's vocabulary in full, including the knee and ankle a hem needs. */
   bodyRegion: text('body_region').notNull(),
   easeCm: numeric('ease_cm', { precision: 5, scale: 2 }).notNull(),
@@ -1158,9 +1240,20 @@ export const specificationEaseOverrides = pgTable('specification_ease_overrides'
   updatedAt,
 }, (t) => [
   index('specification_ease_overrides_org_idx').on(t.orgId),
-  /** One override per region per spec: a second row is not a second opinion,
-   * it is two answers to one question with nothing to say which is current. */
-  uniqueIndex('specification_ease_overrides_spec_region_key').on(t.specificationId, t.bodyRegion),
+  /**
+   * One override per region per GARMENT, and one per region for the legacy
+   * garment that has no record. A second row is not a second opinion; it is two
+   * answers to one question with nothing to say which is current.
+   *
+   * Two partial indexes rather than one over (specification, garment, region),
+   * because NULLs are distinct in a unique index — that version would admit any
+   * number of legacy rows for one region, which is the ambiguity this exists to
+   * refuse.
+   */
+  uniqueIndex('specification_ease_overrides_garment_region_key')
+    .on(t.garmentId, t.bodyRegion).where(sql`${t.garmentId} is not null`),
+  uniqueIndex('specification_ease_overrides_legacy_region_key')
+    .on(t.specificationId, t.bodyRegion).where(sql`${t.garmentId} is null`),
   /** Both columns are NOT NULL, so neither of these can evaluate to UNKNOWN
    * and be admitted by it. That is a property of the column definitions
    * above, not of the expressions here. */

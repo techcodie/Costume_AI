@@ -332,3 +332,135 @@ export function easeFor(
   }
   return out;
 }
+
+/**
+ * ══ ONE COSTUME, SEVERAL GARMENTS, ONE ACTOR ══
+ *
+ * ── THE SHAPE EVERYTHING DOWNSTREAM SEES ──
+ *
+ * A specification's costume reaches the rest of the application as a list of
+ * these, and NOTHING downstream knows or cares where a garment came from. That
+ * is the entire point: a specification made before multi-garment existed has
+ * its `garment_type`/`fit_profile` resolved into one of these, and a
+ * specification with three rows resolves into three. No `if (legacy)` anywhere
+ * in a component, a path builder, a print route or a test.
+ *
+ * ── AND THE EASE TRAVELS WITH THE GARMENT ──
+ *
+ * `GarmentFit` below pairs a config with the allowances it produces, and
+ * `fitForPom` takes that pair rather than a loose ease table. It costs nothing
+ * and it removes a whole class of mistake: a caller cannot hand the jacket's
+ * configuration to the shirt's allowances, because there is only ever one
+ * object holding both.
+ */
+export interface GarmentConfig {
+  /** A row id, or `LEGACY_GARMENT_ID` for a specification with no rows. */
+  id: string;
+  /** What a costume person calls it. Never the type's label by accident — a
+   * garment named "Black Leather Jacket" of type `jacket` is the ordinary
+   * case, and the two are different facts. */
+  name: string;
+  type: GarmentType | null;
+  fit: FitProfile;
+  /** Whether this layer is DRAWN. Never whether it exists. */
+  visible: boolean;
+  overrides: Readonly<Record<string, number>>;
+  /**
+   * True when this garment IS the specification's own two columns rather than a
+   * row of its own. Read by exactly one thing — the panel, to decide whether to
+   * show the "no garments yet" state — and by nothing that computes a number.
+   */
+  fromSpecification: boolean;
+}
+
+/**
+ * The id of the garment a specification has by virtue of its own columns.
+ *
+ * A sentinel rather than a null id, so every consumer can key a list, mark a
+ * selection and address a garment the same way whichever kind it is. It is
+ * never sent to the API as a garment id: the routes that take one take a uuid,
+ * and this is deliberately not uuid-shaped so a mistake is a 400 rather than a
+ * lookup that quietly finds nothing.
+ */
+export const LEGACY_GARMENT_ID = 'specification';
+
+/** The minimum a specification has to expose to be resolved. Structural rather
+ * than the full detail type, so this module does not depend on the wire shape
+ * of everything else on a specification. */
+export interface GarmentSource {
+  garmentType: GarmentType | null;
+  fitProfile: FitProfile;
+  easeOverrides: Readonly<Record<string, number>>;
+  garments?: readonly {
+    id: string;
+    name: string;
+    garmentType: GarmentType | null;
+    fitProfile: FitProfile;
+    sortOrder: number;
+    visible: boolean;
+    easeOverrides: Readonly<Record<string, number>>;
+  }[];
+}
+
+/**
+ * EVERY GARMENT OF A COSTUME, IN LAYER ORDER — and never an empty list.
+ *
+ * A specification with no garment rows resolves to exactly one garment built
+ * from its own columns. That includes a specification whose `garmentType` is
+ * NULL: null has meant "the neutral base layer" since 0061, the croquis has
+ * drawn it since long before that, and returning nothing here would strip the
+ * clothing off every specification nobody has classified — which is most of
+ * them. The "no garments yet" state belongs in the garment LIST, where
+ * `fromSpecification` and a null type say it, not in the drawing.
+ *
+ * Ordering is `sortOrder`, then creation, then id. The API returns rows in that
+ * order already; sorting again here is not distrust of it, it is what makes
+ * this function's contract independent of who calls it — a caller assembling a
+ * list by hand for a test gets the same order the server would have given.
+ */
+export function resolveGarments(spec: GarmentSource): GarmentConfig[] {
+  const rows = spec.garments ?? [];
+  if (rows.length === 0) {
+    return [{
+      id: LEGACY_GARMENT_ID,
+      name: spec.garmentType === null ? BASE_LAYER.label : GARMENT_PATTERNS[spec.garmentType].label,
+      type: spec.garmentType,
+      fit: spec.fitProfile,
+      visible: true,
+      overrides: spec.easeOverrides,
+      fromSpecification: true,
+    }];
+  }
+  return [...rows]
+    .sort((a, b) => (a.sortOrder - b.sortOrder) || a.id.localeCompare(b.id))
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      type: row.garmentType,
+      fit: row.fitProfile,
+      visible: row.visible,
+      overrides: row.easeOverrides,
+      fromSpecification: false,
+    }));
+}
+
+/**
+ * A garment and the allowances it carries — the unit `fitForPom` takes.
+ *
+ * `pattern` decides coverage and cut; `ease` is what those, the fit profile and
+ * any hand-set overrides produce for every region. Built together, from one
+ * config, so the three can never describe different garments.
+ */
+export interface GarmentFit {
+  config: GarmentConfig;
+  pattern: GarmentPattern;
+  ease: Record<BodyRegion, RegionEase>;
+}
+
+export function garmentFit(config: GarmentConfig, regions: readonly BodyRegion[]): GarmentFit {
+  return {
+    config,
+    pattern: patternFor(config.type),
+    ease: easeFor(config.type, config.fit, config.overrides, regions),
+  };
+}
