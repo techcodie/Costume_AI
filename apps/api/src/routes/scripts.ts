@@ -2204,11 +2204,35 @@ export function registerScripts(
     const story = storyDayState(breakdown.scenes, log);
     const boundaries = await userBoundaries(tx, scriptId, breakdown.scenes, log);
     const costumes = deriveCostumes(breakdown.scenes, boundaries);
+    const report = continuityQuestions(
+      costumes, breakdown.scenes.map((s) => s.id), story.candidates,
+    );
+
+    /*
+     * CAN THIS QUESTION ACTUALLY BE ANSWERED BY A SPLIT?
+     *
+     * `costume_split` refuses to anchor to a hand-added scene — 409
+     * `anchor_not_parsed`, because a boundary must replay onto the next draft
+     * and an added scene has no parsed identity to replay onto. So a question
+     * whose anchor is an added scene has no split available.
+     *
+     * Decided HERE rather than in the panel: scene origin is server-side, and a
+     * client that guessed would draw a control that 409s on click. Drawing a
+     * button that cannot work is the defect this whole change is undoing, one
+     * layer down.
+     *
+     * Computed by identity — a Set of scene ids — never by position.
+     */
+    const addedSceneIds = new Set(
+      breakdown.scenes.filter((s) => s.origin === 'added').map((s) => s.id),
+    );
     return {
       scriptId,
-      ...continuityQuestions(
-        costumes, breakdown.scenes.map((s) => s.id), story.candidates,
-      ),
+      ...report,
+      questions: report.questions.map((q) => ({
+        ...q,
+        splittable: !addedSceneIds.has(q.splitAtSceneId),
+      })),
     };
   }));
 

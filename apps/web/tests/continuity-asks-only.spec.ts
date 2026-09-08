@@ -130,12 +130,32 @@ test.describe('§5 continuity questions', () => {
       if (state === 'exposed') {
         await expect(q.getByTestId('continuity-ask'))
           .toContainText(/day boundary is open too/);
+        /*
+         * UPDATED WITH THE COPY, AND DELIBERATELY NOT LOOSENED.
+         *
+         * This read `/whether a night passed/`, pinning a sentence that offered
+         * three actions the panel had no control for. The line now names the
+         * one action that exists and says where the story-day answer lives, so
+         * the assertion follows it — same intent, which is that an exposed
+         * boundary must not be presented as though only the costume were open.
+         */
         await expect(q.getByTestId('continuity-answers'))
-          .toContainText(/whether a night passed/);
+          .toContainText(/story-day question/);
       } else {
         await expect(q.getByTestId('continuity-ask'))
           .toContainText(/puts a night between these scenes/);
       }
+
+      /*
+       * AND NEITHER STATE MAY OFFER AN ACTION IT HAS NO CONTROL FOR. The panel
+       * used to say "Confirm it" in both states, with nothing to click — the
+       * defect this whole change exists to remove. Pinned here so the sentence
+       * cannot come back while the control is still missing.
+       */
+      await expect(
+        q.getByTestId('continuity-answers'),
+        'the panel must not offer a confirm it cannot record',
+      ).not.toContainText(/\bConfirm it\b/);
 
       if (state !== null && !seen.has(state)) {
         seen.add(state);
