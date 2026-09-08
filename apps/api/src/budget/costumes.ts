@@ -123,6 +123,36 @@ export interface Costume {
    * undescribed until somebody asks again.
    */
   id: string;
+  /**
+   * WHERE THE CHANGE BEGINS — `c:<CHARACTER>:<first scene's derived key>`.
+   *
+   * A SECOND identity, deliberately, and not a replacement for `id`. The two
+   * answer different questions and the comment above `id` is the reason both
+   * are needed:
+   *
+   *   `id`         which SPAN is this — extent-sensitive, so a look describing
+   *                four scenes stops matching when the span becomes one.
+   *   `changeKey`  which CHANGE is this — where the character's new costume
+   *                starts, unchanged when the extent is edited.
+   *
+   * A costume plot lists a CHANGE, its description, and the scenes it is worn
+   * in. The description belongs to the change; the scene list is an attribute
+   * of it. So a LOOK — an answer computed across a specific set of scenes — is
+   * correctly keyed on the extent, and a designer's CHOICE about a garment is
+   * correctly keyed on the change. Keying the choice on the extent is what made
+   * splitting a span destroy it: measured, 3 rows on one split, silently.
+   *
+   * Two different belts are two changes, told apart by where each begins.
+   *
+   * THE KNOWN FAILURE OF THIS SHAPE, kept in view rather than rediscovered:
+   * `id` used to be character + first scene and was moved off it because after
+   * a split the FIRST half kept its key and therefore kept the parent's stored
+   * outfit. That is a real defect for a look and is the intended behaviour for
+   * a choice — the first half is still the same change, and the second half is
+   * a new one with nothing said about it yet. Which is why this is an
+   * additional field and `id` is untouched.
+   */
+  changeKey: string;
   character: string;
   /**
    * The scene ROW UUIDS this costume is worn in, in document order.
@@ -279,7 +309,9 @@ export function deriveCostumes(
 
       if (span === undefined || previous === undefined) {
         const fresh: Costume = {
+          // Both filled by the loop at the end, once every span is closed.
           id: '',
+          changeKey: '',
           character,
           sceneRowIds: [scene.id],
           garments: [...items],
@@ -309,6 +341,7 @@ export function deriveCostumes(
         } else {
           const fresh: Costume = {
             id: '',
+            changeKey: '',
             character,
             sceneRowIds: [scene.id],
             garments: [...items],
@@ -353,12 +386,38 @@ export function deriveCostumes(
    */
   const derivedKey = new Map(scenes.map((s) => [s.id, breakdownKeyOf(s)]));
   for (const costume of out) {
-    costume.id = costumeKey(
-      costume.character,
-      costume.sceneRowIds.map((k) => derivedKey.get(k) ?? k),
-    );
+    const derived = costume.sceneRowIds.map((k) => derivedKey.get(k) ?? k);
+    costume.id = costumeKey(costume.character, derived);
+    /*
+     * THE ANCHOR IS THE FIRST DERIVED KEY, and the span is already in document
+     * order — `sceneRowIds` says so and the sort that produced it is above.
+     *
+     * `derived[0]` is asserted rather than defaulted: a span with no scenes
+     * cannot exist (it is dropped before this loop), and an anchor silently
+     * falling back to '' would key every empty span together — one row in the
+     * unique index for every character at once, which is a collision that
+     * destroys data rather than reporting it.
+     */
+    const anchor = derived[0];
+    if (anchor === undefined) {
+      throw new Error(`impossible: costume ${costume.id} has no scenes to anchor on`);
+    }
+    costume.changeKey = changeKey(costume.character, anchor);
   }
   return out;
+}
+
+/**
+ * `c:CHARACTER:<the derived key of the scene the change begins at>`.
+ *
+ * Deliberately the shape a `choose_garment` operation would carry as its
+ * target: a character plus a scene reference is exactly what `costume_split`
+ * already anchors on, and what replays onto the next draft. So when the choice
+ * moves onto the operation log, that migration is writing the EVENT — it is not
+ * re-keying the record a second time.
+ */
+export function changeKey(character: string, firstSceneKey: string): string {
+  return `c:${character}:${firstSceneKey}`;
 }
 
 /**

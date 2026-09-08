@@ -32,7 +32,7 @@ export interface GarmentChoice {
 
 /** Every choice recorded for one costume, by aggregation key. */
 export async function choicesFor(
-  tx: OrgTx, input: { scriptId: string; costumeKey: string },
+  tx: OrgTx, input: { scriptId: string; changeKey: string },
 ): Promise<Map<string, GarmentChoice>> {
   const rows = await tx<{
     aggregation_key: string; chosen: SpecifiedAttribute[] | null;
@@ -41,7 +41,7 @@ export async function choicesFor(
   }[]>`
     select aggregation_key, chosen, chosen_source, state, reason, repairs
     from garment_choices
-    where script_id = ${input.scriptId}::uuid and costume_key = ${input.costumeKey}`;
+    where script_id = ${input.scriptId}::uuid and change_key = ${input.changeKey}`;
   return new Map(rows.map((r) => [r.aggregation_key, {
     aggregationKey: r.aggregation_key,
     chosen: r.chosen,
@@ -61,7 +61,7 @@ export async function choicesFor(
 export async function storeProposed(
   tx: OrgTx,
   input: {
-    orgId: string; scriptId: string; costumeKey: string;
+    orgId: string; scriptId: string; changeKey: string;
     outcomes: readonly {
       key: string; item: string; chosen: SpecifiedAttribute[];
       rejected: string[]; repairs: number; emptyBatch?: boolean;
@@ -140,13 +140,13 @@ export async function storeProposed(
      */
     const rows = await tx<{ id: string }[]>`
       insert into garment_choices (
-        org_id, script_id, costume_key, aggregation_key,
+        org_id, script_id, change_key, aggregation_key,
         chosen, chosen_source, state, reason, repairs
       ) values (
-        ${input.orgId}::uuid, ${input.scriptId}::uuid, ${input.costumeKey},
+        ${input.orgId}::uuid, ${input.scriptId}::uuid, ${input.changeKey},
         ${outcome.key}, ${chosen}, ${source}, ${state}, ${reason}, ${outcome.repairs}
       )
-      on conflict (script_id, costume_key, aggregation_key) do update
+      on conflict (script_id, change_key, aggregation_key) do update
         set chosen = excluded.chosen,
             chosen_source = excluded.chosen_source,
             state = excluded.state,
@@ -169,18 +169,18 @@ export async function storeProposed(
 export async function storeEdited(
   tx: OrgTx,
   input: {
-    orgId: string; scriptId: string; costumeKey: string;
+    orgId: string; scriptId: string; changeKey: string;
     aggregationKey: string; chosen: readonly SpecifiedAttribute[];
   },
 ): Promise<void> {
   await tx`
     insert into garment_choices (
-      org_id, script_id, costume_key, aggregation_key, chosen, chosen_source, state
+      org_id, script_id, change_key, aggregation_key, chosen, chosen_source, state
     ) values (
-      ${input.orgId}::uuid, ${input.scriptId}::uuid, ${input.costumeKey},
+      ${input.orgId}::uuid, ${input.scriptId}::uuid, ${input.changeKey},
       ${input.aggregationKey}, ${tx.json(input.chosen as never)}, 'user_edited', 'chosen'
     )
-    on conflict (script_id, costume_key, aggregation_key) do update
+    on conflict (script_id, change_key, aggregation_key) do update
       set chosen = excluded.chosen,
           chosen_source = 'user_edited',
           state = 'chosen',

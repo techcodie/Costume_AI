@@ -36,7 +36,11 @@ import { OWNER_URL } from './db-url.js';
 
 const ORG = 'e2e0e2e0-e2e0-4e20-8e20-e2e0e2e0e2e0';
 const SCRIPT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-const COSTUME = 'c:e2e:0001';
+// An ANCHOR, not a span hash: `c:<character>:<derived scene key>` (0058).
+// The CHECK refuses anything else, so a test fixture that drifted back to a
+// hash would fail at insert rather than pass against a shape production
+// cannot store.
+const COSTUME = 'c:e2e:p:0001';
 
 /** Two garments the script says nothing about, and one it specifies. */
 const PLAIN_A = 'work trousers';
@@ -215,9 +219,9 @@ describe('1 · proposing', () => {
     ).toEqual(['wool']);
 
     await inOrg((tx) => storeProposed(tx, {
-      orgId: ORG, scriptId: SCRIPT, costumeKey: COSTUME, outcomes: run.outcomes,
+      orgId: ORG, scriptId: SCRIPT, changeKey: COSTUME, outcomes: run.outcomes,
     }));
-    const stored = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: COSTUME }));
+    const stored = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, changeKey: COSTUME }));
     expect(stored.get(aggregationKey(PLAIN_A))?.chosenSource).toBe('proposed');
     expect(stored.get(aggregationKey(PLAIN_A))?.chosen?.map((c) => c.word)).toEqual(['cream']);
     expect(stored.get(aggregationKey(PLAIN_A))?.state).toBe('chosen');
@@ -305,11 +309,11 @@ describe('1b · an empty batch is a recorded outcome', () => {
     expect(run.outcomes.every((o) => o.emptyBatch === true)).toBe(true);
 
     const stored = await inOrg((tx) => storeProposed(tx, {
-      orgId: ORG, scriptId: SCRIPT, costumeKey: 'c:e2e:empty', outcomes: run.outcomes,
+      orgId: ORG, scriptId: SCRIPT, changeKey: 'c:e2e:p:empty01', outcomes: run.outcomes,
     }));
     expect(stored.emptyBatch).toBe(2);
 
-    const back = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: 'c:e2e:empty' }));
+    const back = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, changeKey: 'c:e2e:p:empty01' }));
     expect(back.get('empty-a')?.state).toBe('proposal_empty');
     expect(back.get('empty-a')?.reason, 'the outcome is recorded without saying what it was')
       .toContain('chose nothing');
@@ -511,10 +515,10 @@ describe('5 · a labelled non-garment is never asked about', () => {
     expect(run.outcomes.find((o) => o.key === 'lab-b')?.chosen.map((c) => c.word)).toEqual(['cream']);
 
     const stored = await inOrg((tx) => storeProposed(tx, {
-      orgId: ORG, scriptId: SCRIPT, costumeKey: 'c:e2e:labelled', outcomes: run.outcomes,
+      orgId: ORG, scriptId: SCRIPT, changeKey: 'c:e2e:p:label01', outcomes: run.outcomes,
     }));
     expect(stored.labelled).toBe(1);
-    const back = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: 'c:e2e:labelled' }));
+    const back = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, changeKey: 'c:e2e:p:label01' }));
     expect(back.get('lab-a')?.state).toBe('not_applicable');
     expect(back.get('lab-a')?.chosen, 'a labelled entry stored a value').toBeNull();
     expect(back.get('lab-a')?.reason).toContain('not clothing');
@@ -543,18 +547,18 @@ describe('3 · an edit outranks a proposal', () => {
   it('survives a re-run, and keeps its source', async () => {
     const key = aggregationKey(PLAIN_A);
     await inOrg((tx) => storeEdited(tx, {
-      orgId: ORG, scriptId: SCRIPT, costumeKey: COSTUME,
+      orgId: ORG, scriptId: SCRIPT, changeKey: COSTUME,
       aggregationKey: key, chosen: [{ kind: 'colour', word: 'oxblood' }],
     }));
 
     const result = await inOrg((tx) => storeProposed(tx, {
-      orgId: ORG, scriptId: SCRIPT, costumeKey: COSTUME,
+      orgId: ORG, scriptId: SCRIPT, changeKey: COSTUME,
       outcomes: [{ key, item: PLAIN_A, chosen: [{ kind: 'colour', word: 'cream' }], rejected: [], repairs: 0 }],
     }));
     expect(result.written, 'the proposal overwrote a designer').toBe(0);
     expect(result.keptEdited).toBe(1);
 
-    const stored = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: COSTUME }));
+    const stored = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, changeKey: COSTUME }));
     expect(stored.get(key)?.chosen?.map((c) => c.word)).toEqual(['oxblood']);
     expect(stored.get(key)?.chosenSource).toBe('user_edited');
   });
@@ -567,9 +571,9 @@ describe('3 · an edit outranks a proposal', () => {
      */
     const key = aggregationKey(PLAIN_B);
     await inOrg((tx) => storeEdited(tx, {
-      orgId: ORG, scriptId: SCRIPT, costumeKey: COSTUME, aggregationKey: key, chosen: [],
+      orgId: ORG, scriptId: SCRIPT, changeKey: COSTUME, aggregationKey: key, chosen: [],
     }));
-    const stored = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, costumeKey: COSTUME }));
+    const stored = await inOrg((tx) => choicesFor(tx, { scriptId: SCRIPT, changeKey: COSTUME }));
     expect(stored.get(key)?.chosen, 'a cleared choice became "never proposed"').toEqual([]);
     expect(stored.get('never-touched')).toBeUndefined();
   });

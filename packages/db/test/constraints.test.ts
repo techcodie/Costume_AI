@@ -1456,7 +1456,9 @@ describe('garment_choices: a decision, and who made it', () => {
   const choice = (over: Record<string, unknown> = {}) => () => {
     c += 1;
     return sql`insert into garment_choices ${sql({
-      org_id: ORG, script_id: scriptId, costume_key: `c:CH:${c}`, aggregation_key: 'shirt',
+      org_id: ORG, script_id: scriptId,
+      // Anchored on where the change begins (0058), never on the span's extent.
+      change_key: `c:CH:p:${'0'.repeat(4)}${c}`, aggregation_key: 'shirt',
       chosen: sql.json([{ kind: 'colour', word: 'cream' }] as never),
       chosen_source: 'proposed', state: 'chosen',
       ...over,
@@ -1465,6 +1467,45 @@ describe('garment_choices: a decision, and who made it', () => {
 
   it('accepts a well-formed choice', async () => {
     await expect(choice()()).resolves.toBeDefined();
+  });
+
+  /*
+   * ── THE KEY SHAPE, WATCHED REJECTING EACH THING IT EXISTS TO REFUSE ──
+   *
+   * 0058 moved this table off the span-extent hash because splitting a span
+   * destroyed the designer's choices — measured at 3 rows on one split, with
+   * no error anywhere. The constraint is what stops a future writer putting an
+   * extent hash or a row uuid back, and each shape gets its own assertion
+   * because "something threw" would pass on a typo in the column list.
+   */
+  it('rejects a SPAN HASH — the key shape this table was moved off', async () => {
+    await expectCheckViolation(
+      'garment_choices_change_key_is_anchored',
+      choice({ change_key: 'c:CH:1cb34db62f6a' }),
+    );
+  });
+
+  it('rejects a SCENE ROW UUID, the 0021/0032 failure one table over', async () => {
+    await expectCheckViolation(
+      'garment_choices_change_key_is_anchored',
+      choice({ change_key: 'c:CH:98fe6915-692e-4e94-ac56-0ee24ece0954' }),
+    );
+  });
+
+  it('rejects an anchor with no derived-key prefix', async () => {
+    await expectCheckViolation(
+      'garment_choices_change_key_is_anchored',
+      choice({ change_key: 'c:CH:abc123' }),
+    );
+  });
+
+  it('accepts every derived scene-key kind — parsed, merged and added', async () => {
+    for (const kind of ['p', 'm', 'a']) {
+      await expect(
+        choice({ change_key: `c:CH:${kind}:9f8e7d6c5b4a` })(),
+        `a ${kind}: anchor must be accepted`,
+      ).resolves.toBeDefined();
+    }
   });
 
   it('accepts NOT YET PROPOSED — no value, no source', async () => {
@@ -2470,6 +2511,8 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    * suggestion. This is the test that notices.
    */
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
+    // 0058: the CHECK is a bare regex, sound only while this cannot be NULL.
+    ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
     ['scene_analyses', 'mood_declined', 'scene_analyses_mood_declined_exclusive'],
     ['scene_analyses', 'mood_applicable', 'scene_analyses_mood_applicable'],
     ['scene_analyses', 'status', 'scene_analyses_status_valid'],
@@ -2731,6 +2774,22 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'garment_choices_chosen_is_array',
       'garment_choices_reason_matches_state',
       'garment_choices_valueless_states_have_no_value',
+      /*
+       * 0058, audited. TOTAL BY CONSTRUCTION, and it says which line makes it
+       * so: `change_key` is set NOT NULL in the same migration, one statement
+       * before the constraint is added, so the regex is never applied to NULL
+       * and the expression can never be UNKNOWN. Written this way rather than
+       * leading with `change_key IS NOT NULL` because a redundant arm invites
+       * the next reader to relax the NOT NULL believing the CHECK still holds
+       * — the coupling this block exists to make visible. It is pinned in the
+       * NOT NULL section below.
+       *
+       * It refuses a span-extent hash and a scene row uuid, which are the two
+       * shapes that have destroyed records in this schema before: 0021/0032
+       * for row uuids, and 0058 for the extent hash — three of a designer's
+       * choices lost to a single costume split, silently.
+       */
+      'garment_choices_change_key_is_anchored',
       /*
        * 0037, all four audited.
        *
