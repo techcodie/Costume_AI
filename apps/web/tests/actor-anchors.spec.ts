@@ -93,12 +93,24 @@ async function newSpec(page: Page, name: string): Promise<string> {
   return page.url();
 }
 
-/** Upload the reference for the CURRENT view and wait for it to be on screen. */
+/**
+ * Upload the reference for the CURRENT view and wait for the workspace to be
+ * ready to be clicked on.
+ *
+ * THE IMAGE APPEARING IS NOT THE END OF THE UPLOAD. The workspace re-reads the
+ * specification afterwards — it has to, to pick up the new URL and to know
+ * whether the anchors were cleared — and it refuses clicks until that lands.
+ * Waiting only for the image left the next click inside that window, where it
+ * is dropped on purpose, and the failure surfaced somewhere else entirely: a
+ * calibration whose first point never registered, reported as a missing input
+ * field two steps later.
+ */
 async function uploadReference(page: Page, view: 'front' | 'side'): Promise<void> {
   await page.getByTestId(`actor-photo-input-${view}`).setInputFiles({
     name: `${view}.png`, mimeType: 'image/png', buffer: REFERENCE_PNG,
   });
   await expect(page.getByTestId('actor-image')).toBeVisible();
+  await settled(page);
 }
 
 /** Click at a normalised position on the frame, in actor space. */
@@ -356,6 +368,8 @@ test.describe('actor anchors persist and project', () => {
     ]);
 
     await expect(page.getByTestId('region-AB')).toHaveValue('chest');
+    // The legend is on the croquis, which is the workspace's Simulation mode.
+    await page.getByTestId('actor-mode-simulation').click();
     await expect(page.getByTestId('bodysim-legend').locator('li[data-region="chest"]'))
       .toHaveClass(/is-driven/);
     await expect(page.getByTestId('bodysim-legend').locator('li[data-region="waist"]'))
@@ -427,5 +441,436 @@ test.describe('actor anchors persist and project', () => {
     await page.getByTestId('actor-known-cm').fill('40');
     await page.getByTestId('actor-apply-calibration').click();
     await expect(page.getByTestId('actor-error')).toContainText('same spot');
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * PHASE 3 — ONE WORKSPACE: modes, selection both ways, dragging, girth.
+ *
+ * These are about the CONSOLIDATION, not about coordinates: that the two actor
+ * surfaces became one, that a selection means the same thing everywhere, and
+ * that a point can be corrected without deleting and re-marking it.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+/** Drag a marker to a normalised position and wait for the write to land. */
+async function dragMarker(
+  page: Page, testId: string, to: { x: number; y: number },
+): Promise<void> {
+  const frame = page.getByTestId('actor-frame');
+  const frameBox = await frame.boundingBox();
+  const marker = await page.getByTestId(testId).boundingBox();
+  if (frameBox === null || marker === null) throw new Error('frame or marker has no box');
+  await page.mouse.move(marker.x + marker.width / 2, marker.y + marker.height / 2);
+  await page.mouse.down();
+  // Two moves, not one. A single move can be delivered before the pointer
+  // capture is established, and a drag that never moved is treated as a
+  // selection — so a one-move version of this test would pass against a
+  // component that had no drag at all.
+  await page.mouse.move(frameBox.x + to.x * frameBox.width, frameBox.y + to.y * frameBox.height, { steps: 6 });
+  await page.mouse.move(frameBox.x + to.x * frameBox.width, frameBox.y + to.y * frameBox.height);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH'),
+    page.mouse.up(),
+  ]);
+  await settled(page);
+}
+
+/**
+ * A table row BY ITS OWN KEY, never by position.
+ *
+ * `pom-row` is the counting handle and reaching one row through it means
+ * `nth(i)` — an index taken from one ordering and applied to another, which is
+ * the failure this codebase keeps re-finding. `data-row-key` is the same
+ * marker-label identity the row's own fields use.
+ */
+function row(page: Page, key: string): Locator {
+  return page.locator(`tr[data-row-key="${key}"]`);
+}
+
+/**
+ * Click a row WHERE IT IS SAFE TO CLICK.
+ *
+ * `row.click()` aims at the row's centre, and what sits there is whatever cell
+ * the layout happens to put in the middle — a name field, a number input, a
+ * select. Those swallow the click, so the row's own handler never runs and the
+ * selection silently does not change. Which cell is central depends on column
+ * widths, so this passes or fails according to how wide somebody's measurement
+ * name is.
+ *
+ * The points cell is the row's identity column: never editable, always
+ * present, always first.
+ */
+async function clickRow(page: Page, key: string): Promise<void> {
+  await row(page, key).locator('.spec-table__points').click();
+}
+
+async function storedAnchor(page: Page, testId: string): Promise<{ x: number; y: number }> {
+  const marker = page.getByTestId(testId);
+  return {
+    x: Number(await marker.getAttribute('data-actor-x')),
+    y: Number(await marker.getAttribute('data-actor-y')),
+  };
+}
+
+test.describe('one actor workspace — Photo and Simulation are two views of one state', () => {
+  /** A · Photo mode renders the actor reference. */
+  test('Photo mode shows the actor reference and the tools that act on it', async ({ page }) => {
+    await newSpec(page, 'Photo mode');
+    await uploadReference(page, 'front');
+
+    await expect(page.getByTestId('actor-workspace')).toHaveAttribute('data-mode', 'photo');
+    await expect(page.getByTestId('actor-image')).toBeVisible();
+    await expect(page.getByTestId('actor-tool-measure')).toBeEnabled();
+    // The croquis is a mode, not a second panel sitting alongside.
+    await expect(page.getByTestId('body-simulation-panel')).toHaveCount(0);
+  });
+
+  /** B · Simulation mode renders the deformable model — and only it. */
+  test('Simulation mode shows the croquis, and the photograph is not underneath it', async ({ page }) => {
+    await newSpec(page, 'Simulation mode');
+    await uploadReference(page, 'front');
+    await page.getByTestId('actor-mode-simulation').click();
+
+    await expect(page.getByTestId('actor-workspace')).toHaveAttribute('data-mode', 'simulation');
+    await expect(page.getByTestId('bodysim-figure')).toBeVisible();
+    /*
+     * THE PHOTOGRAPH IS GONE, NOT FADED.
+     *
+     * The surface this replaced drew the croquis ON TOP of the actor's
+     * photograph at reduced opacity, which reads as one deforming to match the
+     * other. Nothing here deforms a photograph, so nothing should imply it.
+     */
+    await expect(page.getByTestId('actor-image')).toHaveCount(0);
+  });
+
+  /** C · The selection survives the mode switch — the whole point of one state. */
+  test('switching Photo to Simulation and back keeps the same measurement selected', async ({ page }) => {
+    await newSpec(page, 'Mode keeps selection');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'chest', { x: 0.3, y: 0.4 }, { x: 0.7, y: 0.4 });
+    await page.getByTestId('actor-point-AB-a').click();
+    await expect(page.getByTestId('actor-selected')).toContainText('Chest region');
+
+    await page.getByTestId('actor-mode-simulation').click();
+    // Same selection, and the croquis is showing it: the chest region is the
+    // one the figure has drawn as selected.
+    await expect(page.getByTestId('actor-selected')).toContainText('Chest region');
+    await expect(page.locator('.bodysim__legend li.is-selected')).toHaveAttribute('data-region', 'chest');
+
+    await page.getByTestId('actor-mode-photo').click();
+    await expect(page.getByTestId('actor-selected')).toContainText('Chest region');
+    await expect(page.getByTestId('actor-point-AB-a')).toHaveClass(/is-selected/);
+  });
+
+  /** D · Table row -> actor mark. */
+  test('selecting a row in the measurement table highlights its mark on the actor', async ({ page }) => {
+    await newSpec(page, 'Table selects actor');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+    await markMeasurement(page, 'waist', { x: 0.3, y: 0.6 }, { x: 0.7, y: 0.6 });
+
+    /*
+     * Marking selects what it just made, so CD is already selected here and
+     * clicking its row would TOGGLE it off. Go to AB first — which is the
+     * stronger assertion anyway, because it makes the selection MOVE rather
+     * than confirming one that was already there.
+     *
+     * Addressed by its own key, never by row position.
+     */
+    await clickRow(page, 'AB');
+    await expect(page.getByTestId('actor-point-AB-a')).toHaveClass(/is-selected/);
+    await expect(page.getByTestId('actor-point-CD-a')).not.toHaveClass(/is-selected/);
+    await expect(page.getByTestId('actor-selected')).toContainText('Shoulder region');
+
+    await clickRow(page, 'CD');
+    await expect(page.getByTestId('actor-point-CD-a')).toHaveClass(/is-selected/);
+    await expect(page.getByTestId('actor-point-AB-a')).not.toHaveClass(/is-selected/);
+    await expect(page.getByTestId('actor-selected')).toContainText('Waist region');
+  });
+
+  /** E · Actor mark -> table row. The same relationship, read the other way. */
+  test('selecting a mark on the actor highlights its row in the measurement table', async ({ page }) => {
+    await newSpec(page, 'Actor selects table');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+    await markMeasurement(page, 'waist', { x: 0.3, y: 0.6 }, { x: 0.7, y: 0.6 });
+
+    await page.getByTestId('actor-point-AB-b').click();
+    await expect(row(page, 'AB')).toHaveClass(/is-selected/);
+    await expect(row(page, 'CD')).not.toHaveClass(/is-selected/);
+  });
+
+  /** F · Dragging point A moves the stored anchor, and only point A. */
+  test('dragging point A rewrites its actor-space anchor and leaves point B alone', async ({ page }) => {
+    await newSpec(page, 'Drag A');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+
+    const beforeA = await storedAnchor(page, 'actor-point-AB-a');
+    const beforeB = await storedAnchor(page, 'actor-point-AB-b');
+    await dragMarker(page, 'actor-point-AB-a', { x: 0.15, y: 0.3 });
+
+    const afterA = await storedAnchor(page, 'actor-point-AB-a');
+    const afterB = await storedAnchor(page, 'actor-point-AB-b');
+    expect(afterA.x, 'point A did not move').toBeCloseTo(0.15, 2);
+    expect(afterA.x).not.toBeCloseTo(beforeA.x, 2);
+    expect(afterB.x, 'point B moved and should not have').toBeCloseTo(beforeB.x, 5);
+    expect(afterB.y).toBeCloseTo(beforeB.y, 5);
+    // Drawn where it is stored, still — the projection claim, after an edit.
+    await expectRenderedWhereStored(page, 'actor-point-AB-a');
+
+    /*
+     * AND THE VALUE FOLLOWED. The span went from 0.4 of the image to 0.55, and
+     * the calibration says 0.6 of the image is 120cm — so 80cm becomes 110cm.
+     * Asserting the value RECOMPUTED is what separates a drag that moved a
+     * marker from a drag that moved a measurement.
+     */
+    await expect.poll(() => labelCm(page, 'AB')).toBeCloseTo(110, 0);
+  });
+
+  /** G · The same for point B, because "it works for A" is not the claim. */
+  test('dragging point B rewrites its actor-space anchor and leaves point A alone', async ({ page }) => {
+    await newSpec(page, 'Drag B');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+
+    const beforeA = await storedAnchor(page, 'actor-point-AB-a');
+    await dragMarker(page, 'actor-point-AB-b', { x: 0.9, y: 0.3 });
+
+    const afterA = await storedAnchor(page, 'actor-point-AB-a');
+    const afterB = await storedAnchor(page, 'actor-point-AB-b');
+    expect(afterB.x, 'point B did not move').toBeCloseTo(0.9, 2);
+    expect(afterA.x, 'point A moved and should not have').toBeCloseTo(beforeA.x, 5);
+    await expectRenderedWhereStored(page, 'actor-point-AB-b');
+    // 0.3 -> 0.9 is 0.6 of the image, which is exactly the calibrated 120cm.
+    await expect.poll(() => labelCm(page, 'AB')).toBeCloseTo(120, 0);
+  });
+
+  /**
+   * H · Zoomed in, a drag still lands where the pointer is.
+   *
+   * This is the one that would catch a coordinate bug: at 200% a naive
+   * implementation that subtracted an untransformed origin, or that added a
+   * screen-space delta to a normalised anchor, lands at roughly half the
+   * intended fraction. The assertion is against the ABSOLUTE target rather
+   * than against "it moved", so being wrong by a scale factor fails.
+   */
+  test('a drag under zoom stores the fraction the pointer is actually over', async ({ page }) => {
+    await newSpec(page, 'Drag zoomed');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+
+    await page.getByTestId('actor-zoom-in').click();
+    await page.getByTestId('actor-zoom-in').click();
+    await page.getByTestId('actor-zoom-in').click();
+    await page.getByTestId('actor-zoom-in').click();
+    await expect(page.getByTestId('actor-zoom-label')).toHaveText('200%');
+
+    await dragMarker(page, 'actor-point-AB-a', { x: 0.2, y: 0.5 });
+    const after = await storedAnchor(page, 'actor-point-AB-a');
+    expect(after.x, 'x is off by a scale factor').toBeCloseTo(0.2, 1);
+    expect(after.y, 'y is off by a scale factor').toBeCloseTo(0.5, 1);
+    await expectRenderedWhereStored(page, 'actor-point-AB-a');
+  });
+
+  /** I · A girth does not look like an A-to-B line. */
+  test('a circumference is drawn as a band and a point-to-point as a span', async ({ page }) => {
+    await newSpec(page, 'Girth looks different');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.25 }, { x: 0.7, y: 0.25 });
+    await markMeasurement(page, 'chest', { x: 0.3, y: 0.55 }, { x: 0.7, y: 0.55 });
+
+    // Shoulder proposes point-to-point, chest proposes circumference — the
+    // Phase 1 convention, which is why these two are marked the same shape and
+    // drawn differently.
+    /*
+     * COUNTS, NOT `toBeVisible`. A horizontal <line> has a zero-height
+     * bounding box and Playwright calls that hidden — it is on screen and
+     * drawn. The claim here is which SHAPE was rendered, and a count says
+     * exactly that without depending on how a box is measured.
+     */
+    await expect(page.getByTestId('actor-span-AB')).toHaveCount(1);
+    await expect(page.getByTestId('actor-girth-AB')).toHaveCount(0);
+
+    const girth = page.getByTestId('actor-girth-CD');
+    await expect(girth).toHaveCount(1);
+    await expect(page.getByTestId('actor-span-CD')).toHaveCount(0);
+    // Two arcs of one ellipse: the camera-facing half and the half behind the
+    // body. A straight line has neither.
+    await expect(girth.locator('.actorws__girth-front')).toHaveCount(1);
+    await expect(girth.locator('.actorws__girth-back')).toHaveCount(1);
+    const d = await girth.locator('.actorws__girth-front').getAttribute('d');
+    expect(d, 'a girth must be drawn with an arc, not a straight segment').toContain('A ');
+    await expect(page.getByTestId('actor-label-CD')).toContainText('girth');
+    await expect(page.getByTestId('actor-label-AB')).not.toContainText('girth');
+  });
+
+  /**
+   * J · The name decides nothing. Phase 1's rule, asserted on Phase 3's
+   * surface, because a new drawing path is a new chance to read a name.
+   */
+  test('a custom name does not decide how a measurement is drawn or classified', async ({ page }) => {
+    await newSpec(page, 'Name decides nothing');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+
+    // A thigh girth, deliberately named after a DIFFERENT region entirely.
+    await page.getByTestId('actor-tool-measure').click();
+    await page.getByTestId('actor-region').selectOption('thigh');
+    await expect(page.getByTestId('actor-type')).toHaveValue('circumference');
+    await clickActor(page, 0.3, 0.7);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
+      clickActor(page, 0.7, 0.7),
+    ]);
+    await settled(page);
+    await page.getByTestId('name-AB').fill('Shoulder Seam Detail');
+    await expect(page.getByTestId('actor-selected')).toContainText('Thigh region');
+
+    // Named for the shoulder, drawn as the thigh girth it was declared to be.
+    await expect(page.getByTestId('actor-girth-AB')).toBeVisible();
+    await expect(page.getByTestId('region-AB')).toHaveValue('thigh');
+    await expect(page.getByTestId('type-AB')).toHaveValue('circumference');
+  });
+
+  /** K · Replacing a reference asks before it keeps or discards the points. */
+  test('replacing the actor photo asks, and can clear the points it would invalidate', async ({ page }) => {
+    await newSpec(page, 'Replace asks');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+
+    await page.getByTestId('actor-upload').click();
+    const confirm = page.getByTestId('actor-replace-confirm');
+    await expect(confirm).toContainText('may invalidate existing measurement points');
+    await expect(confirm).toContainText('1 point pair is');
+    await expect(confirm).toContainText('along with its calibration');
+
+    // Cancelling changes nothing at all.
+    await page.getByTestId('actor-replace-cancel').click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId('actor-point-AB-a')).toBeVisible();
+
+    // Clearing takes the calibration with the anchors: a scale measured on one
+    // photograph is not a scale for another.
+    await page.getByTestId('actor-upload').click();
+    await page.getByTestId('actor-replace-clear').click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/calibrations/') && r.request().method() === 'DELETE'),
+      page.getByTestId('actor-photo-input-front').setInputFiles({
+        name: 'front-2.png', mimeType: 'image/png', buffer: REFERENCE_PNG,
+      }),
+    ]);
+    await settled(page);
+    await expect(page.getByTestId('actor-point-AB-a')).toHaveCount(0);
+    await expect(page.getByTestId('actor-calibration-state')).toContainText('not calibrated');
+    // The MEASUREMENT is still there — only its geometry was cleared. Losing
+    // the row would be deleting somebody's work to answer a question about a
+    // photograph.
+    await expect(row(page, 'AB')).toBeVisible();
+  });
+
+  /** L · Front and Side stay separate through all of the above. */
+  test('front and side keep their own marks after the workspace has been used on both', async ({ page }) => {
+    await newSpec(page, 'Views stay separate');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+
+    await page.getByTestId('actor-view-side').click();
+    await expect(page.getByTestId('actor-empty')).toBeVisible();
+    await uploadReference(page, 'side');
+    await calibrate(page, '60');
+    await markMeasurement(page, 'chest', { x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 });
+
+    // The side's own scale: 0.2 of the image where 0.6 is 60cm, so 20cm.
+    await expect.poll(() => labelCm(page, 'CD')).toBeCloseTo(20, 0);
+    await expect(page.getByTestId('actor-point-AB-a')).toHaveCount(0);
+
+    await page.getByTestId('actor-view-front').click();
+    await expect(page.getByTestId('actor-calibration-state')).toContainText('120cm reference');
+    await expect(page.getByTestId('actor-point-CD-a')).toHaveCount(0);
+    await expect.poll(() => labelCm(page, 'AB')).toBeCloseTo(80, 0);
+  });
+
+  /**
+   * M · The Phase 1 mapping still holds through the consolidated surface.
+   *
+   * `knee` is the interesting half: 0060 added it as a place a tape goes, and
+   * the croquis has no knee geometry. It must be storable, tagged, drawn and
+   * reported — and must move nothing on the figure, rather than quietly
+   * driving a neighbouring region.
+   */
+  test('an explicit region drives the croquis, and a landmark it cannot draw drives nothing', async ({ page }) => {
+    await newSpec(page, 'Region drives figure');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'chest', { x: 0.3, y: 0.4 }, { x: 0.7, y: 0.4 });
+    await markMeasurement(page, 'knee', { x: 0.35, y: 0.8 }, { x: 0.65, y: 0.8 });
+
+    await page.getByTestId('actor-mode-simulation').click();
+    // The chest measurement drives the chest.
+    await expect(page.locator('.bodysim__legend li[data-region="chest"]')).toHaveClass(/is-driven/);
+    // The knee is measured and reported, and the figure does not pretend.
+    await page.getByTestId('actor-mode-photo').click();
+    await expect(page.getByTestId('region-CD')).toHaveValue('knee');
+    await expect.poll(() => labelCm(page, 'CD')).toBeCloseTo(60, 0);
+    await page.getByTestId('actor-mode-simulation').click();
+    await expect(page.locator('.bodysim__legend li[data-region="thigh"]')).not.toHaveClass(/is-driven/);
+  });
+
+  /**
+   * THE CROQUIS'S OWN CONTROLS ARE REACHABLE, ZOOMED IN.
+   *
+   * Two defects, both found by driving the application and neither visible in
+   * the markup, made Men/Women/Kids visible, enabled and impossible to click:
+   *
+   *  - the workspace's zoom transform wrapped the whole panel, so above 100%
+   *    the buttons scaled out past the stage's clip;
+   *  - the stage's `max-height` — right for a photograph of unknown size —
+   *    put a panel that brings its own controls inside a scroll container.
+   *
+   * A click is the only assertion that catches either. `toBeVisible` passes
+   * against both: the element is on screen, it is simply underneath the thing
+   * that clips it.
+   */
+  test('the body-kind controls can actually be clicked in Simulation, at zoom', async ({ page }) => {
+    await newSpec(page, 'Simulation controls reachable');
+    await page.getByTestId('actor-mode-simulation').click();
+    await page.getByTestId('actor-zoom-in').click();
+    await page.getByTestId('actor-zoom-in').click();
+    await expect(page.getByTestId('actor-zoom-label')).toHaveText('150%');
+
+    await page.getByTestId('bodysim-kind-woman').click({ timeout: 5_000 });
+    await expect(page.getByTestId('bodysim-kind-woman')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('bodysim-kind-kid').click({ timeout: 5_000 });
+    await expect(page.getByTestId('bodysim-kind-kid')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  /** Keyboard reach for the same edit — §19. A point is not mouse-only. */
+  test('a focused marker moves with the arrow keys', async ({ page }) => {
+    await newSpec(page, 'Keyboard nudge');
+    await uploadReference(page, 'front');
+    await calibrate(page, '120');
+    await markMeasurement(page, 'shoulder', { x: 0.3, y: 0.3 }, { x: 0.7, y: 0.3 });
+
+    const before = await storedAnchor(page, 'actor-point-AB-a');
+    await page.getByTestId('actor-point-AB-a').focus();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH'),
+      page.keyboard.press('ArrowLeft'),
+    ]);
+    await settled(page);
+    const after = await storedAnchor(page, 'actor-point-AB-a');
+    expect(after.x, 'ArrowLeft did not move the anchor').toBeCloseTo(before.x - 0.005, 4);
+    expect(after.y, 'ArrowLeft moved the anchor vertically').toBeCloseTo(before.y, 5);
+    await expectRenderedWhereStored(page, 'actor-point-AB-a');
   });
 });

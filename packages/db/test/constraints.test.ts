@@ -1837,6 +1837,15 @@ describe('pom_definitions: body_region is a small fixed vocabulary, nullable', (
   it('rejects a body region outside the fixed vocabulary', async () => {
     await expectCheckViolation('pom_definitions_body_region_valid', insert({ body_region: 'elbow' }));
   });
+
+  /** 0060 widened this in step with `specification_poms`. Asserted on the
+   * library table too, because a region a person can tag a MEASUREMENT with
+   * but cannot save on the LIBRARY ENTRY that proposes it fails at exactly the
+   * moment somebody is tidying up. */
+  it('accepts knee and ankle, which 0060 added to both tables at once', async () => {
+    await expect(insert({ body_region: 'knee' })()).resolves.toBeDefined();
+    await expect(insert({ body_region: 'ankle' })()).resolves.toBeDefined();
+  });
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -1927,9 +1936,23 @@ describe('specification_poms: a base value, and two points or none', () => {
    * first with `is null or`. Both halves are asserted: the bad word is
    * refused, and NULL is still accepted.
    */
-  it('rejects a body region outside the nine-region vocabulary', async () => {
+  it('rejects a body region outside the landmark vocabulary', async () => {
     await expectCheckViolation('specification_poms_body_region_valid',
       insert({ body_region: 'elbow' }));
+  });
+
+  /**
+   * 0060. The vocabulary is where a TAPE goes, not what the croquis can
+   * RESIZE — those were one list only while the croquis was its only reader.
+   *
+   * Asserted rather than assumed, because widening a CHECK is the edit most
+   * likely to be written and never exercised: `'knee'` reaching the column is
+   * the whole of the change, and a migration that dropped and re-added the
+   * constraint with the old list would look identical in review.
+   */
+  it('accepts knee and ankle, which the croquis cannot draw and a tape still reaches', async () => {
+    await expect(insert({ body_region: 'knee' })()).resolves.toBeDefined();
+    await expect(insert({ body_region: 'ankle' })()).resolves.toBeDefined();
   });
 
   it('accepts a NULL body region, which is untagged and not invalid', async () => {

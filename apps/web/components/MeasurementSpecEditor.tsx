@@ -70,7 +70,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import {
-  sha256, CIRCUMFERENCE_BY_CONVENTION,
+  sha256, BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS, proposedTypeFor,
   type BodyRegion, type Character, type MeasurementCategory, type MeasurementSpecificationDetail,
   type MeasurementType, type PomCellValue,
   type PomDefinition, type SceneSummary, type ScriptSummary, type SimulationBodyKind,
@@ -85,39 +85,13 @@ import { useAutosave, type SaveState } from '../lib/use-autosave';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
-/** The nine regions the body simulation can resize, in head-to-toe order so
- * the picker reads like a body rather than like an alphabetised list. Same
- * vocabulary as the database CHECK and as BodySimulationPanel — one list,
- * spelled here once for the controls that offer it. */
-const BODY_REGIONS: readonly BodyRegion[] = [
-  'neck', 'shoulder', 'chest', 'waist', 'hip', 'thigh', 'sleeve', 'inseam', 'length',
-];
-
-const REGION_LABELS: Record<BodyRegion, string> = {
-  neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', waist: 'Waist', hip: 'Hip',
-  thigh: 'Thigh', sleeve: 'Sleeve', inseam: 'Inseam', length: 'Length',
-};
-
-const MEASUREMENT_TYPE_LABELS: Record<MeasurementType, string> = {
-  point_to_point: 'Point-to-point',
-  circumference: 'Circumference',
-};
-
-/**
- * The type a region is USUALLY measured as, offered when somebody picks a
- * region and has not said otherwise.
- *
- * A proposal, never a derivation: the chosen value is written to the row's
- * own `measurementType` and shown in the control, so it can be overridden
- * and so nothing downstream has to re-derive it. That distinction is the
- * whole reason the column exists — a girth around a bicep is a girth, and no
- * rule about regions could know that.
+/*
+ * The landmark vocabulary, its labels and `proposedTypeFor` used to be spelled
+ * out here AND again in the actor workspace. Two lists that must agree, edited
+ * in two files, is the drift this codebase keeps re-finding in other clothes —
+ * so they live in lib/api.ts beside the `BodyRegion` type they enumerate, and
+ * both surfaces import them.
  */
-function proposedTypeFor(region: BodyRegion | null): MeasurementType {
-  return region !== null && CIRCUMFERENCE_BY_CONVENTION.has(region)
-    ? 'circumference'
-    : 'point_to_point';
-}
 
 const ADDED_MESSAGE_MS = 2200;
 const GENERIC_SIZE_LABELS = ['XS', 'S', 'M', 'L', 'XL'];
@@ -358,9 +332,10 @@ type CanvasAction =
 
 /**
  * A collapsible chrome shared by the three main workspace blocks
- * (Measurement Canvas / Measurement Table / Body Simulation) — purely a UI
- * grouping, no effect on what any of them do. Defaults OPEN: nothing in this
- * feature is ever hidden behind a click the first time a spec loads.
+ * (Actor Fitting & Measurement / Technical Sketch / Measurement Table) —
+ * purely a UI grouping, no effect on what any of them do. Defaults OPEN:
+ * nothing in this feature is ever hidden behind a click the first time a spec
+ * loads.
  */
 function CollapsibleSection({
   title, defaultOpen = true, actions, children,
@@ -533,7 +508,6 @@ export function MeasurementSpecEditor({
   const [openPopover, setOpenPopover] = useState<'guide' | 'howto' | null>(null);
   const [layout, setLayoutState] = useState<CanvasLayout>('triple');
   const [activeViews, setActiveViews] = useState<SketchView[]>(['front', 'side', 'back']);
-  const [bodysimWide, setBodysimWide] = useState(false);
   const [uploadBusy, setUploadBusy] = useState<SketchView | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const frontFileInput = useRef<HTMLInputElement>(null);
@@ -1524,12 +1498,20 @@ export function MeasurementSpecEditor({
       ) : null}
 
       {/*
-        THE ACTOR REFERENCE IS THE PRIMARY WORKSPACE, and it is full width
-        rather than a card in a rail — a photograph somebody has to click
-        precisely on cannot be 200px wide. The drawn sketch and the croquis
-        stay below it, unchanged: this adds a surface, it does not replace one.
+        ── ONE ACTOR WORKSPACE, FULL WIDTH, ABOVE EVERYTHING ──
+
+        This used to be two sections: an actor reference here, and a "Body
+        Simulation" panel down in the rail carrying its own photograph, its own
+        tools and its own points. The rail is why the duplicate existed at all —
+        a photograph somebody has to click precisely on cannot be 200px wide, so
+        the second surface grew where there was room for it.
+
+        Now the croquis is passed INTO the workspace as its Simulation mode, so
+        both renderings share one selection, one view and one set of controls.
+        The technical sketch below is a different subject — a garment, not a
+        body — and stays where it is.
       */}
-      <CollapsibleSection title="Actor Model">
+      <CollapsibleSection title="Actor Fitting & Measurement">
         <ActorReferenceWorkspace
           spec={spec}
           unit={unit}
@@ -1540,11 +1522,35 @@ export function MeasurementSpecEditor({
           onSelectPom={setSelectedPomId}
           onUploadPhoto={uploadSketchImage}
           onRemovePhoto={removeSketchImage}
+          simulation={(view) => (
+            <BodySimulationPanel
+              bodyKind={spec.simulationBodyKind}
+              onSelectBodyKind={(kind: SimulationBodyKind) => {
+                setSpec((c) => ({ ...c, simulationBodyKind: kind }));
+                saveHeaderNow({ simulationBodyKind: kind });
+              }}
+              poms={livePoms}
+              baseSizeLabel={spec.baseSizeLabel}
+              sizeLabels={spec.sizeLabels}
+              unit={unit}
+              selectedPomId={selectedPomId}
+              onSelectPom={setSelectedPomId}
+              section={spec.section}
+              view={view}
+            />
+          )}
         />
       </CollapsibleSection>
 
-      <div className={`spec-editor__workspace${bodysimWide ? ' is-bodysim-wide' : ''}`}>
-        <CollapsibleSection title="Reference & Measurement Workspace">
+      {/*
+        The sketch stands alone now. It used to share a two-column grid with
+        the body-simulation panel, and that RAIL is what made the duplicate
+        actor surface possible — a 300px column beside the sketch is exactly
+        the wrong shape for a photograph and exactly the right shape for a
+        second, smaller copy of one. With the croquis moved into the workspace
+        above, the grid would leave a 300px column of nothing.
+      */}
+      <CollapsibleSection title="Technical Sketch & Measurement Grid">
           <div className="spec-editor__canvas-block">
             <div className="canvas-layout-row">
               <div className="canvas-layout-row__group" role="group" aria-label="Layout">
@@ -1628,7 +1634,7 @@ export function MeasurementSpecEditor({
                     )}
                   >
                     <option value="">Untagged</option>
-                    {BODY_REGIONS.map((r) => (
+                    {BODY_REGIONS_HEAD_TO_TOE.map((r) => (
                       <option key={r} value={r}>{REGION_LABELS[r]}</option>
                     ))}
                   </select>
@@ -1851,47 +1857,7 @@ export function MeasurementSpecEditor({
               {locked ? 'This specification is finalized — reopen it to keep measuring.' : statusText}
             </div>
           </div>
-        </CollapsibleSection>
-
-        <CollapsibleSection
-          title="Body Simulation"
-          actions={(
-            <button type="button" className="panel-widen" onClick={() => setBodysimWide((w) => !w)}>
-              {bodysimWide ? 'Compact' : 'Widen'}
-            </button>
-          )}
-        >
-          <BodySimulationPanel
-            bodyKind={spec.simulationBodyKind}
-            onSelectBodyKind={(kind: SimulationBodyKind) => {
-              setSpec((c) => ({ ...c, simulationBodyKind: kind }));
-              saveHeaderNow({ simulationBodyKind: kind });
-            }}
-            poms={livePoms}
-            baseSizeLabel={spec.baseSizeLabel}
-            sizeLabels={spec.sizeLabels}
-            unit={unit}
-            selectedPomId={selectedPomId}
-            onSelectPom={setSelectedPomId}
-            section={spec.section}
-            onCreateMeasurementFromBody={locked ? undefined : (
-              view: SketchView, startX: number, startY: number, endX: number, endY: number,
-            ) => createPom(view, startX, startY, endX, endY).then((created) => {
-              recordAction({ kind: 'create', view, startX, startY, endX, endY, pomId: created.id });
-              setSelectedPomId(created.id);
-              flashAdded();
-              return created;
-            })}
-            actorImageUrls={{
-              front: imageUrlForView(spec, 'front'),
-              side: imageUrlForView(spec, 'side'),
-            }}
-            onUploadActorPhoto={locked ? undefined : (view, file) => uploadSketchImage(view, file)}
-            actorPhotoBusy={uploadBusy === 'front' || uploadBusy === 'side' ? uploadBusy : null}
-            actorPhotoDisabled={locked || uploadBusy !== null}
-          />
-        </CollapsibleSection>
-      </div>
+      </CollapsibleSection>
 
       <CollapsibleSection title="Measurement Table">
       <h2 className="spec-table__heading">
@@ -2177,7 +2143,24 @@ function PomRow({
   const testId = key;
 
   return (
-    <tr data-testid="pom-row" className={isSelected ? 'is-selected' : ''} onClick={onSelect}>
+    /*
+     * TWO TEST HANDLES, AND THE SECOND IS THE ONE THAT MEANS ANYTHING.
+     *
+     * `pom-row` counts rows, which is all it can honestly do. Reaching ONE row
+     * through it means `nth(i)`, and the index a caller has is the API's array
+     * order rather than the render's — this repo has already paid for that once
+     * with a test that seeded one costume and clicked a different one.
+     *
+     * `row-${key}` is the same marker-label identity every other field in the
+     * row already keys on, so a test names the row it means. Adding the
+     * attribute is a smaller change than an assertion nobody can trust.
+     */
+    <tr
+      data-testid="pom-row"
+      data-row-key={testId}
+      className={isSelected ? 'is-selected' : ''}
+      onClick={onSelect}
+    >
       <td className="spec-table__points">
         {pom.startLabel !== null && pom.endLabel !== null ? `${pom.startLabel}–${pom.endLabel}` : '—'}
         <span className="spec-table__view-badge">{pom.view}</span>
@@ -2237,7 +2220,7 @@ function PomRow({
               is how the two drift apart. The panel is where a person sees
               which regions are actually driven. */}
           <option value="">Needs region</option>
-          {BODY_REGIONS.map((r) => (
+          {BODY_REGIONS_HEAD_TO_TOE.map((r) => (
             <option key={r} value={r}>{REGION_LABELS[r]}</option>
           ))}
         </select>

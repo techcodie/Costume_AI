@@ -100,7 +100,17 @@ function readMeasurementType(raw: unknown): MeasurementType | undefined | 'inval
 const SECTIONS = ['upper', 'bottom'] as const;
 const BODY_KINDS = ['man', 'woman', 'kid'] as const;
 const STATUSES = ['draft', 'final'] as const;
-const BODY_REGIONS = ['neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh', 'length'] as const;
+/** WHERE ON A BODY a measurement is taken. Must stay in step with the CHECK on
+ * both `pom_definitions.body_region` and `specification_poms.body_region`
+ * (0054, 0058, widened by 0060) and with `BodyRegion` in the web client.
+ *
+ * `knee` and `ankle` are measured constantly and the croquis can resize
+ * neither; the figure narrows this list to what it can draw rather than this
+ * list shrinking to what the figure knows. See 0060. */
+const BODY_REGIONS = [
+  'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh',
+  'knee', 'ankle', 'length',
+] as const;
 
 /** `null` clears an optional enum field back to "ungrouped" — the same
  * explicit-null-clears convention `readImageKey` already uses. */

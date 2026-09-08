@@ -725,10 +725,22 @@ export interface MeasurementCategory {
   name: string;
 }
 
-/** A fixed, small vocabulary — the schematic body-simulation panel only
- * knows how to resize these regions. See BodySimulationPanel.tsx. */
+/**
+ * WHERE ON A BODY a measurement is taken — a fixed, small vocabulary, matching
+ * the CHECK on both region columns (0054, 0058, widened by 0060).
+ *
+ * THIS IS NOT THE LIST THE CROQUIS CAN RESIZE, and the difference is the point.
+ * It used to be: the schematic figure was the only reader, so "somewhere a tape
+ * goes" and "a shape the drawing can stretch" were the same nine words. A knee
+ * and an ankle are measured on every trouser and every boot, and the figure has
+ * geometry for neither. `SimulationRegion` in BodySimulationPanel.tsx narrows
+ * this to the nine it can draw; a measurement outside that narrowing is stored,
+ * typed, tagged, drawn on the actor photograph and reported in the table, and
+ * moves nothing on the croquis.
+ */
 export type BodyRegion =
-  | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh' | 'length';
+  | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh'
+  | 'knee' | 'ankle' | 'length';
 
 /**
  * How a measurement was taken, stored per measurement (migration 0058).
@@ -745,6 +757,49 @@ export type MeasurementType = 'point_to_point' | 'circumference';
  * stored. */
 export const CIRCUMFERENCE_BY_CONVENTION: ReadonlySet<BodyRegion> =
   new Set<BodyRegion>(['neck', 'chest', 'waist', 'hip', 'thigh']);
+
+/**
+ * Every landmark, HEAD TO TOE — so a picker reads like a body rather than like
+ * an alphabetised list, which is how anybody scanning for "waist" actually
+ * looks for it.
+ *
+ * Spelled here once. Both the table's region column and the actor workspace's
+ * measure bar offer this list, and they used to hold a copy each: two lists
+ * that must agree, edited in two files, is the drift this codebase keeps
+ * finding in other clothes. `Record<BodyRegion, string>` below makes the
+ * labels exhaustive by construction, so a region added to the type cannot
+ * reach a control unnamed.
+ */
+export const BODY_REGIONS_HEAD_TO_TOE: readonly BodyRegion[] = [
+  'neck', 'shoulder', 'chest', 'sleeve', 'waist', 'hip', 'thigh', 'inseam',
+  'knee', 'ankle', 'length',
+];
+
+export const REGION_LABELS: Record<BodyRegion, string> = {
+  neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', sleeve: 'Sleeve / Arm',
+  waist: 'Waist', hip: 'Hip', thigh: 'Thigh', inseam: 'Inseam',
+  knee: 'Knee', ankle: 'Ankle', length: 'Length',
+};
+
+export const MEASUREMENT_TYPE_LABELS: Record<MeasurementType, string> = {
+  point_to_point: 'Point-to-point',
+  circumference: 'Circumference',
+};
+
+/**
+ * The type a region is USUALLY measured as — a proposal for a control's
+ * initial value, never a derivation of one already stored.
+ *
+ * The distinction is the whole of Phase 1: a bicep girth is a girth, and no
+ * rule about regions could ever know that, so what a person chose beats what a
+ * convention expects. This exists only so the common case needs one click
+ * instead of two.
+ */
+export function proposedTypeFor(region: BodyRegion | null): MeasurementType {
+  return region !== null && CIRCUMFERENCE_BY_CONVENTION.has(region)
+    ? 'circumference'
+    : 'point_to_point';
+}
 
 export type SimulationBodyKind = 'man' | 'woman' | 'kid';
 export type SpecificationSection = 'upper' | 'bottom';

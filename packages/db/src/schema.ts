@@ -688,13 +688,21 @@ export const pomDefinitions = pgTable('pom_definitions', {
    */
   categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
   /**
-   * Which schematic body-simulation region this POM drives, when the
-   * placeholder body silhouette (see BodySimulationPanel) resizes in
-   * response to a measurement change. Nullable and best-effort: the
-   * simulation still falls back to matching the POM's NAME against the same
-   * region words when this is unset, so tagging it is an improvement, not a
-   * requirement. Deliberately a small fixed vocabulary rather than free text
-   * — a region the silhouette can't render is a region nothing can respond to.
+   * WHERE ON A BODY this POM is taken — the library's default answer, which a
+   * specification's own measurement may override (see
+   * `specificationPoms.bodyRegion`). Nullable and best-effort: the reader
+   * still falls back to matching the POM's NAME against the same region words
+   * when this is unset, so tagging it is an improvement, not a requirement.
+   *
+   * A SMALL FIXED VOCABULARY, AND IT IS NOT THE CROQUIS'S LIST (0060). It used
+   * to be: the silhouette was the only reader, so "a place on a body" and "a
+   * shape the drawing can resize" were the same nine words. They are not the
+   * same question, and `knee` and `ankle` are the two that prove it — a hem
+   * and a boot opening are measured constantly and the schematic figure has
+   * no geometry for either. `BodySimulationPanel` narrows this list to the
+   * shapes it can draw; everything else is measured, stored and shown, and
+   * moves nothing. Free text is still refused, because a region nothing has
+   * agreed on is a region no reader can act on.
    */
   bodyRegion: text('body_region'),
   createdAt,
@@ -704,7 +712,8 @@ export const pomDefinitions = pgTable('pom_definitions', {
   check(
     'pom_definitions_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
-      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh','length')`,
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
   ),
 ]);
 
@@ -975,7 +984,8 @@ export const specificationPoms = pgTable('specification_poms', {
   check(
     'specification_poms_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
-      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh','length')`,
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
   ),
   /** Either all four coordinates are set, or none are — a measurement is
    * two points or it is not on the sketch at all; it cannot be half-placed. */

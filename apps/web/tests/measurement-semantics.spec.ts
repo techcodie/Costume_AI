@@ -47,6 +47,13 @@ async function newSpec(page: Page, name: string): Promise<void> {
     page.waitForURL(/\/measurements\/specs\/[0-9a-f-]+$/),
     page.getByTestId('create-spec').click(),
   ]);
+  /*
+   * The croquis is the actor workspace's Simulation mode now — one workspace
+   * with two renderings, rather than a photo surface and a body panel side by
+   * side. These tests read the figure and its legend, so they ask for it.
+   * Photo is what opens, because this is a screen for measuring an actor.
+   */
+  await page.getByTestId('actor-mode-simulation').click();
   await expect(page.getByTestId('body-simulation-panel')).toBeVisible();
 }
 
@@ -220,6 +227,10 @@ test.describe('measurement semantics are explicit, not inferred', () => {
     await expect(page.getByTestId('type-AB')).toHaveValue('circumference');
 
     await page.reload();
+    // The workspace opens in Photo every time — mode, view, tool and zoom are
+    // all deliberately unpersisted, so a specification looks the same however
+    // the last person left it. The croquis is one click away.
+    await page.getByTestId('actor-mode-simulation').click();
     await expect(page.getByTestId('body-simulation-panel')).toBeVisible();
     await expect(page.getByTestId('region-AB')).toHaveValue('waist');
     await expect(page.getByTestId('type-AB')).toHaveValue('circumference');

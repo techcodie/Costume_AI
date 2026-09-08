@@ -54,11 +54,19 @@ async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
   await canvas.click({ position: { x: (gx / GRID_WIDTH) * box.width, y: (gy / GRID_HEIGHT) * box.height } });
 }
 
-async function bodyClick(page: Page, vx: number, vy: number): Promise<void> {
-  const overlay = page.getByTestId('bodysim-actor-overlay');
-  const box = await overlay.boundingBox();
-  if (box === null) throw new Error('body simulation overlay not found');
-  await overlay.click({ position: { x: (vx / 200) * box.width, y: (vy / 250) * box.height } });
+/**
+ * THE CROQUIS IS THE WORKSPACE'S SIMULATION MODE NOW, so every test here has
+ * to be in it.
+ *
+ * It used to be a panel of its own, always on screen, beside a second actor
+ * surface that duplicated it. One workspace with two modes is the fix, and the
+ * cost is exactly this line: the figure is behind a labelled control, and a
+ * test that wants the figure presses it. Photo is what opens, because this is
+ * a screen for measuring an actor.
+ */
+async function showSimulation(page: Page): Promise<void> {
+  await page.getByTestId('actor-mode-simulation').click();
+  await expect(page.getByTestId('body-simulation-panel')).toBeVisible();
 }
 
 async function createSpecification(page: Page, name: string): Promise<void> {
@@ -69,6 +77,7 @@ async function createSpecification(page: Page, name: string): Promise<void> {
     page.waitForURL(/\/measurements\/specs\/[0-9a-f-]+$/),
     page.getByTestId('create-spec').click(),
   ]);
+  await showSimulation(page);
 }
 
 async function measureSegment(page: Page, gy: number, endGx: number, startGx = 2): Promise<void> {
@@ -410,160 +419,22 @@ test.describe('body simulation — the selected region is drawn as its own measu
   });
 });
 
-test.describe('body simulation — actor-model point selection', () => {
-  test('shows a default actor profile without embedding an unlicensed photo', async ({ page, context }) => {
-    const org = await seedOrg('bodysim-default-actor');
-    await useSession(context, org);
-    await createSpecification(page, 'Actor Profile Demo');
-
-    await expect(page.getByTestId('bodysim-actor-name')).toContainText('Katrina Kaif');
-    await expect(page.getByTestId('bodysim-actor-profile-katrina-kaif')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('bodysim-photo-placeholder')).toContainText('Licensed actor photo not supplied yet');
-    await expect(page.getByTestId('bodysim-photo-image')).toHaveCount(0);
-    await expect(page.getByTestId('bodysim-measurement-details')).toContainText('Point-to-point marks');
-  });
-
-  test('uploading an actor photo uses the body workspace and enables uploaded profile selection', async ({
-    page, context,
-  }) => {
-    const org = await seedOrg('bodysim-uploaded-actor');
-    await useSession(context, org);
-    await createSpecification(page, 'Uploaded Actor Demo');
-
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/uploads') && r.request().method() === 'POST'),
-      page.getByTestId('bodysim-actor-photo-input-front').setInputFiles({
-        name: 'actor-front.png', mimeType: 'image/png', buffer: ONE_PIXEL_PNG,
-      }),
-    ]);
-    await expect(page.getByTestId('bodysim-actor-name')).toContainText('Uploaded Actor Photo');
-    await expect(page.getByTestId('bodysim-actor-profile-uploaded')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('bodysim-photo-image')).toBeVisible();
-    await expect(page.getByTestId('bodysim-photo-workspace')).toBeVisible();
-  });
-
-  test('Measure mode creates real Point A and Point B data with a visible line and distance', async ({
-    page, context,
-  }) => {
-    const org = await seedOrg('bodysim-actor-points');
-    await useSession(context, org);
-    await createSpecification(page, 'Actor Fitting');
-
-    await page.getByTestId('bodysim-tool-measure').click();
-    await bodyClick(page, 74, 92);
-    await expect(page.getByTestId('bodysim-point-A')).toBeVisible();
-    await expect(page.getByTestId('bodysim-point-readout')).toContainText('Point A placed');
-
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
-      bodyClick(page, 126, 92),
-    ]);
-    const measurement = page.locator('[data-testid^="bodysim-actor-measurement-"]');
-    await expect(measurement).toHaveCount(1);
-    await expect(measurement.locator('.bodysim__actor-line')).toHaveCount(1);
-    await expect(measurement.locator('.bodysim__actor-value')).toContainText('cm · Linear');
-    await expect(measurement).not.toHaveAttribute('data-measurement-id', '');
-    await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
-    await expect(page.getByTestId('base-AB')).toHaveValue('103');
-    await expect(page.getByTestId('bodysim-point-readout')).toContainText('linked to selected POM');
-    await expect(page.getByTestId('bodysim-detail-point-to-point')).toContainText('Point-to-point');
-
-    const pointA = page.getByTestId('bodysim-point-A');
-    const pointB = page.getByTestId('bodysim-point-B');
-    expect(Number(await pointA.getAttribute('data-model-x'))).toBeCloseTo(0.37, 2);
-    expect(Number(await pointB.getAttribute('data-model-x'))).toBeCloseTo(0.63, 2);
-    await expect(pointA).toHaveAttribute('data-region');
-    await expect(pointB).toHaveAttribute('data-region');
-  });
-
-  test('a body-created measurement can be relabelled for the overlay without deleting the real POM row', async ({
-    page, context,
-  }) => {
-    const org = await seedOrg('bodysim-actor-overlay-tools');
-    await useSession(context, org);
-    await createSpecification(page, 'Actor Fitting');
-
-    await page.getByTestId('bodysim-tool-measure').click();
-    await bodyClick(page, 74, 92);
-    await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
-      bodyClick(page, 126, 92),
-    ]);
-
-    await expect(page.getByTestId('bodysim-point-tools')).toBeVisible();
-    await page.getByTestId('bodysim-point-name-input').fill('Chest actor span');
-    await expect(page.locator('.bodysim__actor-label')).toContainText('Chest actor span');
-
-    await page.getByTestId('bodysim-delete-actor-measurement').click();
-    await expect(page.locator('[data-testid^="bodysim-actor-measurement-"]')).toHaveCount(0);
-    await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
-    await expect(page.getByTestId('base-AB')).toHaveValue('103');
-  });
-
-  test('actor points stay anchored to the chest when the chest deforms live', async ({
-    page, context,
-  }) => {
-    const org = await seedOrg('bodysim-actor-point-anchor');
-    await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
-    await createSpecification(page, 'Actor Fitting');
-    await measureSegment(page, 2, 12); // A-B, 100cm
-    await nameMeasurement(page, 'AB', 'Chest Width');
-
-    await page.getByTestId('bodysim-tool-measure').click();
-    await bodyClick(page, 123, 73);
-    const pointA = page.getByTestId('bodysim-point-A');
-    const beforeX = Number(await pointA.getAttribute('data-screen-x'));
-
-    // The PATCH is held, so movement proves the point is anchored to the
-    // live local body geometry rather than to a stale screen pixel.
-    await page.route('**/api/measurement-specs/**/poms/**', async () => { /* held open */ });
-    await page.getByTestId('base-AB').fill('140');
-
-    await expect.poll(async () => Number(await pointA.getAttribute('data-screen-x')), {
-      timeout: 2_000,
-      message: 'the actor point did not move with the live chest deformation',
-    }).toBeGreaterThan(beforeX);
-  });
-
-  test('actor points keep normalized coordinates through viewport resize and page zoom', async ({
-    page, context,
-  }) => {
-    const org = await seedOrg('bodysim-actor-point-resize-zoom');
-    await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
-    await createSpecification(page, 'Actor point viewport rig');
-    await measureSegment(page, 5, 10);
-    await nameMeasurement(page, 'AB', 'Waist Width');
-
-    await page.getByTestId('bodysim-tool-measure').click();
-    await bodyClick(page, 76, 110);
-    await Promise.all([
-      page.waitForResponse((response) => response.request().method() === 'POST'
-        && response.url().includes('/poms')),
-      bodyClick(page, 124, 110),
-    ]);
-
-    const pointA = page.getByTestId('bodysim-point-A');
-    const before = {
-      x: await pointA.getAttribute('data-model-x'),
-      y: await pointA.getAttribute('data-model-y'),
-      region: await pointA.getAttribute('data-region'),
-    };
-
-    await page.setViewportSize({ width: 1080, height: 760 });
-    await expect(pointA).toHaveAttribute('data-model-x', before.x ?? '');
-    await expect(pointA).toHaveAttribute('data-model-y', before.y ?? '');
-    await expect(pointA).toHaveAttribute('data-region', before.region ?? '');
-
-    await page.evaluate(() => { document.documentElement.style.zoom = '125%'; });
-    await expect(pointA).toHaveAttribute('data-model-x', before.x ?? '');
-    await expect(pointA).toHaveAttribute('data-model-y', before.y ?? '');
-    await expect(pointA).toHaveAttribute('data-region', before.region ?? '');
-    await expect(pointA).toHaveAttribute('data-screen-x');
-    await expect(pointA).toHaveAttribute('data-screen-y');
-  });
-
+/*
+ * WHAT USED TO BE HERE, AND WHERE IT WENT.
+ *
+ * Eight tests covered a SECOND actor surface inside this panel: a photo layer,
+ * a Select/Measure tool pair, an Upload button and point markers held in React
+ * state. All of it duplicated the actor workspace, and the copy here forgot
+ * every point on reload — so these tests were green about a feature that did
+ * not survive a refresh.
+ *
+ * The panel is the croquis now. The equivalent coverage lives in
+ * actor-anchors.spec.ts, against anchors that are actually persisted, and the
+ * two tests worth keeping from this block moved with their subject: this one,
+ * which is about the FIGURE's own girth guides and never involved a
+ * photograph, stayed.
+ */
+test.describe('body simulation — girth guides belong to the figure', () => {
   test('measured circumference guides share the body geometry and resize by region', async ({
     page, context,
   }) => {
@@ -623,10 +494,10 @@ test.describe('body simulation — front and side are the same figure, redrawn',
     await expect(legs).toHaveCount(2);
 
     for (let i = 0; i < 3; i += 1) {
-      await page.getByTestId('bodysim-view-side').click();
+      await page.getByTestId('actor-view-side').click();
       await expect(arms).toHaveCount(1);
       await expect(legs).toHaveCount(1);
-      await page.getByTestId('bodysim-view-front').click();
+      await page.getByTestId('actor-view-front').click();
       await expect(arms).toHaveCount(2);
       await expect(legs).toHaveCount(2);
     }
@@ -1337,13 +1208,13 @@ test.describe('body simulation — visual regression smoke checks', () => {
     expectDifferent(woman, kid, 'women versus kids');
 
     await page.getByTestId('bodysim-kind-man').click();
-    await page.getByTestId('bodysim-view-front').click();
+    await page.getByTestId('actor-view-front').click();
     const front = await shot(page, '10-front');
-    await page.getByTestId('bodysim-view-side').click();
+    await page.getByTestId('actor-view-side').click();
     const side = await shot(page, '11-side');
     expectDifferent(front, side, 'front versus side');
 
-    await page.getByTestId('bodysim-view-front').click();
+    await page.getByTestId('actor-view-front').click();
     await page.getByTestId('bodysim-callout-chest').locator('.bodysim__callout-label').click();
     const selectedChest = await shot(page, '12-selected-chest');
     await page.getByTestId('bodysim-callout-waist').locator('.bodysim__callout-label').click();

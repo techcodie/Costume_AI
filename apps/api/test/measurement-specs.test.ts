@@ -546,6 +546,24 @@ describe('pom body-region tagging for the simulation panel', () => {
     expect(response.statusCode).toBe(400);
   });
 
+  /**
+   * 0060, ASSERTED HERE AND NOT ONLY AGAINST THE COLUMN.
+   *
+   * The route holds its OWN copy of the vocabulary in `BODY_REGIONS`, and a
+   * value the CHECK admits but the route's list does not comes back 400 with
+   * the database entirely willing. Two lists that must agree is the drift this
+   * codebase keeps re-finding, and only a test that crosses both catches a
+   * widening applied to one of them.
+   */
+  it.each(['knee', 'ankle'])('accepts %s, which 0060 added to the landmark vocabulary', async (bodyRegion) => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion,
+    });
+    expect(response.statusCode).toBe(201);
+    expect((JSON.parse(response.body) as PomBody).bodyRegion).toBe(bodyRegion);
+  });
+
   /*
    * ── 0059: ACTOR ANCHORS AND PHOTO CALIBRATION ──
    *

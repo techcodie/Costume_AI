@@ -1,5 +1,21 @@
 /**
  * The body simulation panel — a measurement-driven fashion croquis.
+ *
+ * ── THE FIGURE, AND NOTHING ELSE ──
+ *
+ * This file used to carry a SECOND actor surface as well: a photo layer, a
+ * Select/Measure tool pair, an upload button, a named default actor profile,
+ * and measurement points held in React state. All of it duplicated
+ * ActorReferenceWorkspace, and this copy kept nothing across a reload — so the
+ * more finished-looking of the two surfaces was the one that forgot.
+ *
+ * It is gone. What is left is the one thing only this file can do: redraw a
+ * body from the specification's own measurements. It is now rendered INSIDE
+ * that workspace, as its Simulation mode, and takes `view` and `selectedPomId`
+ * from it — so the photograph and the drawing cannot disagree about which way
+ * the body faces or what is selected. The deformation mathematics below is
+ * untouched by that move.
+ *
  * This repository ships no Three.js, no WebGL, no body mesh, and no approved
  * Man/Woman/Kid art. Building a fake one would satisfy the letter of "there
  * is a body simulation panel" while failing the actual requirement: a NUMBER
@@ -13,8 +29,11 @@
  * Each body region (chest, waist, hip, shoulder, sleeve, inseam, neck,
  * thigh, garment length) has a BASELINE centimetre value per body kind
  * (`BASELINES` below — ordinary sizing-chart figures, not measured from
- * anyone real). A POM drives a region when either `pom.pomBodyRegion` says
- * so, or, absent a tag, its NAME contains that region's word. Length/span
+ * anyone real). Which region a POM drives is decided by `regionFor` in strict
+ * order of authority — see its own comment — and then NARROWED by
+ * `simulationRegionFor` to the nine shapes this drawing has geometry for. A
+ * knee or an ankle is a real, stored, reported measurement that moves nothing
+ * here, which is what "not built yet" should look like. Length/span
  * measurements drive length/span directly. Circumference measurements do not:
  * a girth is distributed across width and depth, so this panel maps
  * circumference → estimated visible width with a damped power curve before
@@ -72,26 +91,9 @@ import { toDisplay, type MeasurementUnit } from '../lib/units';
 
 const BODY_KINDS: readonly SimulationBodyKind[] = ['man', 'woman', 'kid'];
 
-type ActorView = 'front' | 'side';
-type ActorProfileId = 'katrina-kaif' | 'uploaded';
-
-interface ActorProfile {
-  id: ActorProfileId;
-  name: string;
-  referenceLabel: string;
-  note: string;
-}
-
-const DEFAULT_ACTOR_PROFILE: ActorProfile = {
-  id: 'katrina-kaif',
-  name: 'Katrina Kaif',
-  referenceLabel: 'Default actor reference',
-  note: 'Licensed actor photo not supplied yet',
-};
-
 /** Ordinary sizing-chart figures for an "average" adult/child build, in
  * centimetres — NOT measured from any real person or asset. */
-const BASELINES: Record<SimulationBodyKind, Record<BodyRegion, number>> = {
+const BASELINES: Record<SimulationBodyKind, Record<SimulationRegion, number>> = {
   man: {
     neck: 39, shoulder: 46, chest: 100, waist: 86, hip: 100, sleeve: 63, inseam: 82, thigh: 58, length: 72,
   },
@@ -103,7 +105,21 @@ const BASELINES: Record<SimulationBodyKind, Record<BodyRegion, number>> = {
   },
 };
 
-const REGION_WORDS: Record<BodyRegion, readonly string[]> = {
+/**
+ * THE NINE SHAPES THIS DRAWING CAN RESIZE — a subset of `BodyRegion`, which is
+ * the wider vocabulary of places a tape goes (see lib/api.ts and 0060).
+ *
+ * Written as an `Exclude` rather than as its own nine-word list on purpose.
+ * Two independent lists drift, and they drift toward the figure claiming a
+ * shape it has no geometry for. This way a region added to `BodyRegion` later
+ * lands INSIDE `SimulationRegion`, and every `Record<SimulationRegion, …>`
+ * below — baselines, ratios, depth, callout sides, labels — stops compiling
+ * until somebody has either drawn it or excluded it here. A build error is the
+ * right outcome: it is a decision, made once, in the open.
+ */
+type SimulationRegion = Exclude<BodyRegion, 'knee' | 'ankle'>;
+
+const REGION_WORDS: Record<SimulationRegion, readonly string[]> = {
   neck: ['neck'],
   shoulder: ['shoulder'],
   chest: ['chest', 'bust'],
@@ -138,21 +154,51 @@ function regionFor(pom: SpecificationPom): BodyRegion | null {
   if (pom.pomBodyRegion !== null) return pom.pomBodyRegion;
   const name = (pom.pomName ?? '').toLowerCase();
   if (name === '') return null;
-  for (const [region, words] of Object.entries(REGION_WORDS) as [BodyRegion, readonly string[]][]) {
+  for (const [region, words] of Object.entries(REGION_WORDS) as [SimulationRegion, readonly string[]][]) {
     if (words.some((w) => name.includes(w))) return region;
   }
   return null;
 }
 
+/** The nine words above, as a runtime set. Derived from `REGION_WORDS` rather
+ * than written out again, because that record is `Record<SimulationRegion, …>`
+ * and so the compiler already guarantees it holds exactly these keys — a
+ * second hand-written list would be the drift this file just refused. */
+const SIMULATION_REGIONS: ReadonlySet<string> = new Set(Object.keys(REGION_WORDS));
+
+function isSimulationRegion(region: BodyRegion): region is SimulationRegion {
+  return SIMULATION_REGIONS.has(region);
+}
+
+/**
+ * The same answer, narrowed to what this figure can actually draw (0060).
+ *
+ * A knee and an ankle are ordinary places to put a tape and this croquis has
+ * geometry for neither, so they resolve to null HERE and nowhere else: the
+ * measurement keeps its region, the table prints it, the actor photograph
+ * draws it, and the drawing does not pretend to respond.
+ *
+ * Null therefore means two different things to this function's callers —
+ * "nobody has said where this is" and "somewhere this drawing has no shape
+ * for" — and neither is a reason to deform anything, which is why one return
+ * value is honest for both. What would NOT be honest is falling back to a
+ * neighbouring region: a knee silently driving the thigh is a wrong body
+ * presented as a measured one.
+ */
+function simulationRegionFor(pom: SpecificationPom): SimulationRegion | null {
+  const region = regionFor(pom);
+  return region !== null && isSimulationRegion(region) ? region : null;
+}
+
 /** Every region's ratio to MAN'S OWN baseline for that same region — see
  * this file's header comment for the full reasoning; unchanged. */
-function regionRatio(baseline: Record<BodyRegion, number>, region: BodyRegion): number {
+function regionRatio(baseline: Record<SimulationRegion, number>, region: SimulationRegion): number {
   return baseline[region] / BASELINES.man[region];
 }
 
 const MIN_SCALE = 0.65;
 const MAX_SCALE = 1.6;
-const CIRCUMFERENCE_REGIONS: ReadonlySet<BodyRegion> = new Set(['neck', 'chest', 'waist', 'hip', 'thigh']);
+const CIRCUMFERENCE_REGIONS: ReadonlySet<SimulationRegion> = new Set(['neck', 'chest', 'waist', 'hip', 'thigh']);
 
 /**
  * Convert a real measurement ratio into a drawing ratio.
@@ -164,33 +210,33 @@ const CIRCUMFERENCE_REGIONS: ReadonlySet<BodyRegion> = new Set(['neck', 'chest',
  * keeps big differences visible, but it never treats 120cm chest as literally
  * 20% wider in front view.
  */
-function drawingScale(region: BodyRegion, raw: number): number {
+function drawingScale(region: SimulationRegion, raw: number): number {
   const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, raw));
   if (!CIRCUMFERENCE_REGIONS.has(region)) return clamped;
   return clamped ** 0.72;
 }
 
 interface ScaleResult {
-  scales: Record<BodyRegion, number>;
-  driven: Set<BodyRegion>;
-  actualCm: Partial<Record<BodyRegion, number>>;
+  scales: Record<SimulationRegion, number>;
+  driven: Set<SimulationRegion>;
+  actualCm: Partial<Record<SimulationRegion, number>>;
   /** Which POM to select if the user clicks this region's callout — the
    * FIRST pom driving it, when several average into one region. Purely
    * additive over the previous return shape; the arithmetic above it is
    * untouched. */
-  firstPomId: Partial<Record<BodyRegion, string>>;
+  firstPomId: Partial<Record<SimulationRegion, string>>;
   /** Regions whose real value sits outside [MIN_SCALE, MAX_SCALE] — shown
    * so the user knows a callout's LINE reflects a clamped drawing, never
    * hidden silently. The legend's and callout's NUMBER is never clamped. */
-  clamped: Set<BodyRegion>;
+  clamped: Set<SimulationRegion>;
 }
 
 function computeScales(
-  poms: SpecificationPom[], baseSizeLabel: string, baseline: Record<BodyRegion, number>,
+  poms: SpecificationPom[], baseSizeLabel: string, baseline: Record<SimulationRegion, number>,
 ): ScaleResult {
-  const sums: Partial<Record<BodyRegion, { total: number; count: number; firstPomId: string }>> = {};
+  const sums: Partial<Record<SimulationRegion, { total: number; count: number; firstPomId: string }>> = {};
   for (const pom of poms) {
-    const region = regionFor(pom);
+    const region = simulationRegionFor(pom);
     if (region === null) continue;
     const valueCm = pom.values[baseSizeLabel]?.valueCm ?? pom.baseValueCm;
     const entry = sums[region] ?? { total: 0, count: 0, firstPomId: pom.id };
@@ -198,12 +244,12 @@ function computeScales(
     entry.count += 1;
     sums[region] = entry;
   }
-  const scales = {} as Record<BodyRegion, number>;
-  const actualCm: Partial<Record<BodyRegion, number>> = {};
-  const driven = new Set<BodyRegion>();
-  const firstPomId: Partial<Record<BodyRegion, string>> = {};
-  const clamped = new Set<BodyRegion>();
-  for (const region of Object.keys(baseline) as BodyRegion[]) {
+  const scales = {} as Record<SimulationRegion, number>;
+  const actualCm: Partial<Record<SimulationRegion, number>> = {};
+  const driven = new Set<SimulationRegion>();
+  const firstPomId: Partial<Record<SimulationRegion, string>> = {};
+  const clamped = new Set<SimulationRegion>();
+  for (const region of Object.keys(baseline) as SimulationRegion[]) {
     const entry = sums[region];
     if (entry === undefined || entry.count === 0) {
       scales[region] = 1;
@@ -224,13 +270,13 @@ function computeScales(
 /* ── geometry: one shared layout consumed by both the silhouette and the
    on-figure callouts, so a label can never point at a stale coordinate ── */
 
-const REGIONS_TOP_TO_BOTTOM: readonly BodyRegion[] = [
+const REGIONS_TOP_TO_BOTTOM: readonly SimulationRegion[] = [
   'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh', 'length',
 ];
 /** Which side of the figure each region's callout column lives in — chosen
  * so every region on one side already sits at a different body height,
  * never so two callouts fight for the same row. */
-const CALLOUT_SIDE: Record<BodyRegion, 'left' | 'right'> = {
+const CALLOUT_SIDE: Record<SimulationRegion, 'left' | 'right'> = {
   neck: 'right', shoulder: 'right', chest: 'right', waist: 'right', hip: 'right',
   length: 'left', sleeve: 'left', thigh: 'left', inseam: 'left',
 };
@@ -242,14 +288,14 @@ const CALLOUT_SIDE: Record<BodyRegion, 'left' | 'right'> = {
  * is genuinely ambiguous between a jacket's body length and a trouser's
  * length, and guessing one convention over the other would be exactly the
  * kind of unverified industry-convention guess CLAUDE.md says not to make. */
-const UPPER_REGIONS: ReadonlySet<BodyRegion> = new Set(['neck', 'shoulder', 'chest', 'waist', 'sleeve']);
-const BOTTOM_REGIONS: ReadonlySet<BodyRegion> = new Set(['hip', 'inseam', 'thigh']);
+const UPPER_REGIONS: ReadonlySet<SimulationRegion> = new Set(['neck', 'shoulder', 'chest', 'waist', 'sleeve']);
+const BOTTOM_REGIONS: ReadonlySet<SimulationRegion> = new Set(['hip', 'inseam', 'thigh']);
 
 /** Front-view WIDTH → approximate front-to-back DEPTH, fixed constants —
  * a schematic approximation for the side silhouette, never measured data.
  * Shoulders are far shallower front-to-back than side-to-side; a bust/chest
  * is relatively deep; thighs are closer to round. */
-const DEPTH_RATIO: Record<BodyRegion, number> = {
+const DEPTH_RATIO: Record<SimulationRegion, number> = {
   neck: 0.86, shoulder: 0.46, chest: 0.78, waist: 0.72, hip: 0.78,
   sleeve: 1, inseam: 1, thigh: 0.9, length: 1,
 };
@@ -283,114 +329,17 @@ interface Figure {
   /** Per-region anchor points on the RIGHT half of the figure — mirrored
    * for the left, used both to draw the silhouette and to aim a callout
    * leader line at the true edge of the body. */
-  anchor: Record<BodyRegion, { x: number; y: number }>;
+  anchor: Record<SimulationRegion, { x: number; y: number }>;
 }
 
-type BodySimTool = 'select' | 'measure';
-
-interface ActorPoint {
-  id: string;
-  name: string;
-  x: number;
-  y: number;
-  side: 'front' | 'side';
-  region: BodyRegion;
-  measurementId: string | null;
-  offsetX: number;
-  offsetY: number;
-}
-
-interface ActorMeasurement {
-  id: string;
-  name: string;
-  side: 'front' | 'side';
-  type: 'linear';
-  pointA: ActorPoint;
-  pointB: ActorPoint;
-  measurementId: string | null;
-}
-
-function bodyViewToSketchView(view: 'front' | 'side'): SketchView {
-  return view;
-}
-
-function bodyPointToGrid(point: ActorPoint): { x: number; y: number } {
-  return {
-    x: Math.round(point.x * 40 * 10) / 10,
-    y: Math.round(point.y * 56 * 10) / 10,
-  };
-}
-
-function ActorPhotoLayer({
-  profile, view, imageUrl,
-}: {
-  profile: ActorProfile;
-  view: ActorView;
-  imageUrl: string | null;
-}): React.ReactElement {
-  return (
-    <div className="bodysim__photo-layer" data-testid="bodysim-photo-layer" data-view={view} data-profile-id={profile.id}>
-      {imageUrl !== null ? (
-        <img
-          src={imageUrl}
-          alt={`${profile.name} ${view} actor reference`}
-          className="bodysim__photo-image"
-          data-testid="bodysim-photo-image"
-        />
-      ) : (
-        <div className="bodysim__photo-placeholder" data-testid="bodysim-photo-placeholder">
-          <span className="bodysim__photo-label">Actor Model</span>
-          <strong>{profile.name}</strong>
-          <span>{profile.referenceLabel}</span>
-          <small>{profile.note}</small>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function pointFromAnchor(point: ActorPoint, f: Figure): { x: number; y: number } {
-  const anchor = f.anchor[point.region];
-  return { x: anchor.x + point.offsetX, y: anchor.y + point.offsetY };
-}
-
-function nearestAnchor(x: number, y: number, f: Figure): BodyRegion {
-  let best: BodyRegion = 'chest';
-  let bestDistance = Infinity;
-  for (const region of REGIONS_TOP_TO_BOTTOM) {
-    const anchor = f.anchor[region];
-    const distance = Math.hypot(anchor.x - x, anchor.y - y);
-    if (distance < bestDistance) {
-      best = region;
-      bestDistance = distance;
-    }
-  }
-  return best;
-}
-
-/**
- * Head size by body kind, as a RADIUS in view units — deliberately a near
- * constant rather than something that shrinks with the body.
- *
- * This is what makes a child read as a child. Every other dimension of the
- * Kid figure comes from Kid's own baselines, which are roughly two thirds of
- * Man's, so the body shortens by about a third while the head barely moves:
- * the Man lays out around 7.2 head-heights tall and the Kid around 5.3,
- * which is the actual difference between an adult and a young child. The old
- * head scaled with the same ratios as everything else, so all three kinds
- * came out at adult proportions and the Kid was just a smaller adult.
- *
- * `ratios` are kind-derived and no POM can reach them, so no measurement
- * changes the head — a 130cm chest must not inflate a skull.
- */
 const HEAD_RX: Record<SimulationBodyKind, number> = { man: 13, woman: 12.2, kid: 12.4 };
 
 function buildFigure(
-  scales: Record<BodyRegion, number>, ratios: Record<BodyRegion, number>,
+  scales: Record<SimulationRegion, number>, ratios: Record<SimulationRegion, number>,
   view: 'front' | 'side', kind: SimulationBodyKind,
 ): Figure {
   const cx = 100;
-  const half = (region: BodyRegion, artConstant: number): number => {
+  const half = (region: SimulationRegion, artConstant: number): number => {
     const full = artConstant * ratios[region] * scales[region];
     return view === 'front' ? full / 2 : (full * DEPTH_RATIO[region]) / 2;
   };
@@ -463,7 +412,7 @@ function buildFigure(
   // pelvis wider than the hip depth and gave the profile a skirt.
   const legCx = view === 'front' ? cx + thighW * 0.62 : cx + 1.5;
 
-  const anchor: Record<BodyRegion, { x: number; y: number }> = {
+  const anchor: Record<SimulationRegion, { x: number; y: number }> = {
     neck: { x: cx + neckBaseW / 2, y: neckTop + neckH * 0.55 },
     shoulder: { x: cx + shoulderW / 2, y: shoulderY },
     chest: { x: cx + chestW / 2, y: chestY },
@@ -541,11 +490,11 @@ function taperedLimb(joints: Joint[], round: 'cap' | 'flat'): string {
  * It is the convention a tailoring diagram already uses, and it never
  * touches a shared shape.
  */
-function MeasurementBand({ region, f }: { region: BodyRegion; f: Figure }): React.ReactElement | null {
+function MeasurementBand({ region, f }: { region: SimulationRegion; f: Figure }): React.ReactElement | null {
   const { cx } = f;
 
   /** Girths: an elliptical plane at one height, given as half-width. */
-  const across: Partial<Record<BodyRegion, { y: number; half: number; centre: number }>> = {
+  const across: Partial<Record<SimulationRegion, { y: number; half: number; centre: number }>> = {
     neck: { y: f.neckTop + f.neckH * 0.55, half: f.neckBaseW / 2, centre: cx },
     shoulder: { y: f.shoulderY, half: f.shoulderW / 2, centre: cx },
     chest: { y: f.chestY, half: f.chestW / 2, centre: cx },
@@ -554,7 +503,7 @@ function MeasurementBand({ region, f }: { region: BodyRegion; f: Figure }): Reac
     thigh: { y: f.anchor.thigh.y, half: f.thighW / 2, centre: f.legCx },
   };
   /** Lengths: a vertical span down one line. */
-  const along: Partial<Record<BodyRegion, { x: number; y1: number; y2: number }>> = {
+  const along: Partial<Record<SimulationRegion, { x: number; y1: number; y2: number }>> = {
     sleeve: { x: f.armElbowX + f.elbowW / 2 + 4, y1: f.shoulderY, y2: f.wristY },
     inseam: { x: f.legCx, y1: f.legTopY, y2: f.ankleY },
     length: { x: cx + f.hipW / 2 + 6, y1: f.shoulderY, y2: f.hipY },
@@ -595,10 +544,10 @@ function MeasurementBand({ region, f }: { region: BodyRegion; f: Figure }): Reac
 function CircumferenceGuides({
   driven, f,
 }: {
-  driven: Set<BodyRegion>;
+  driven: Set<SimulationRegion>;
   f: Figure;
 }): React.ReactElement {
-  const rings: Partial<Record<BodyRegion, { cx: number; cy: number; rx: number; ry: number }>> = {
+  const rings: Partial<Record<SimulationRegion, { cx: number; cy: number; rx: number; ry: number }>> = {
     neck: {
       cx: f.cx, cy: f.neckTop + f.neckH * 0.55,
       rx: f.neckBaseW / 2, ry: Math.max(2.2, f.neckBaseW * 0.1),
@@ -646,9 +595,9 @@ function CircumferenceGuides({
 function Silhouette({
   view, scales, ratios, driven, selectedRegion, kind,
 }: {
-  view: 'front' | 'side'; scales: Record<BodyRegion, number>; ratios: Record<BodyRegion, number>;
-  driven: Set<BodyRegion>;
-  selectedRegion: BodyRegion | null;
+  view: 'front' | 'side'; scales: Record<SimulationRegion, number>; ratios: Record<SimulationRegion, number>;
+  driven: Set<SimulationRegion>;
+  selectedRegion: SimulationRegion | null;
   kind: SimulationBodyKind;
 }): React.ReactElement {
   const gradientId = useId();
@@ -1026,7 +975,7 @@ function Silhouette({
   );
 }
 
-const REGION_LABEL: Record<BodyRegion, string> = {
+const REGION_LABEL: Record<SimulationRegion, string> = {
   neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', waist: 'Waist', hip: 'Hip',
   sleeve: 'Sleeve', inseam: 'Inseam', thigh: 'Thigh', length: 'Length',
 };
@@ -1042,14 +991,14 @@ function RegionAnnotations({
   view, scales, ratios, driven, actualCm, clamped, unit, selectedRegion, onSelectRegion, section, kind,
 }: {
   view: 'front' | 'side';
-  scales: Record<BodyRegion, number>;
-  ratios: Record<BodyRegion, number>;
-  driven: Set<BodyRegion>;
-  actualCm: Partial<Record<BodyRegion, number>>;
-  clamped: Set<BodyRegion>;
+  scales: Record<SimulationRegion, number>;
+  ratios: Record<SimulationRegion, number>;
+  driven: Set<SimulationRegion>;
+  actualCm: Partial<Record<SimulationRegion, number>>;
+  clamped: Set<SimulationRegion>;
   unit: MeasurementUnit;
-  selectedRegion: BodyRegion | null;
-  onSelectRegion: ((region: BodyRegion) => void) | undefined;
+  selectedRegion: SimulationRegion | null;
+  onSelectRegion: ((region: SimulationRegion) => void) | undefined;
   /** Which optional section is active, if any — only ever DIMS the other
    * group's callouts, never hides or disables a measurement that exists. */
   section: SpecificationSection | null;
@@ -1086,7 +1035,7 @@ function RegionAnnotations({
    */
   const TOP = 22;
   const BOTTOM = 236;
-  const layout = (regions: BodyRegion[]): Map<BodyRegion, number> => {
+  const layout = (regions: SimulationRegion[]): Map<SimulationRegion, number> => {
     const rows = regions
       .map((region) => ({ region, y: f.anchor[region].y }))
       .sort((a, b) => a.y - b.y);
@@ -1102,7 +1051,7 @@ function RegionAnnotations({
   const leftRows = layout(leftRegions);
   const rightRows = layout(rightRegions);
 
-  const callout = (region: BodyRegion, side: 'left' | 'right'): React.ReactElement => {
+  const callout = (region: SimulationRegion, side: 'left' | 'right'): React.ReactElement => {
     const value = actualCm[region];
     const labelY = (side === 'left' ? leftRows : rightRows).get(region) ?? TOP;
     const labelX = side === 'left' ? leftLabelX : rightLabelX;
@@ -1192,111 +1141,11 @@ function RegionAnnotations({
   );
 }
 
-function ActorMeasurementOverlay({
-  view, figure, tool, pendingPoint, measurements, unit, selectedMeasurementId,
-  onStageClick, onSelectMeasurement,
-}: {
-  view: 'front' | 'side';
-  figure: Figure;
-  tool: BodySimTool;
-  pendingPoint: ActorPoint | null;
-  measurements: ActorMeasurement[];
-  unit: MeasurementUnit;
-  selectedMeasurementId: string | null;
-  onStageClick: (x: number, y: number) => void;
-  onSelectMeasurement: (id: string) => void;
-}): React.ReactElement {
-  const handleClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-    const x = ((e.clientX - rect.left) / rect.width) * 200;
-    const y = ((e.clientY - rect.top) / rect.height) * 250;
-    onStageClick(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
-  }, [onStageClick]);
-
-  const visible = measurements.filter((m) => m.side === view);
-  const scaleCmPerUnit = 0.74;
-
-  const point = (p: ActorPoint): { x: number; y: number } => pointFromAnchor(p, figure);
-  const renderPoint = (p: ActorPoint, letter: string, key: string): React.ReactElement => {
-    const placed = point(p);
-    return (
-      <g
-        key={key}
-        className="bodysim__actor-point"
-        data-testid={`bodysim-point-${p.id}`}
-        data-point-name={p.name}
-        data-region={p.region}
-        data-model-x={p.x}
-        data-model-y={p.y}
-        data-screen-x={placed.x}
-        data-screen-y={placed.y}
-      >
-        <circle cx={placed.x} cy={placed.y} r="3.2" />
-        <text x={placed.x} y={placed.y - 5.2} textAnchor="middle">{letter}</text>
-      </g>
-    );
-  };
-
-  return (
-    <svg
-      viewBox="0 0 200 250"
-      className={`bodysim__actor-overlay${tool === 'measure' ? ' is-measuring' : ''}`}
-      data-testid="bodysim-actor-overlay"
-      data-tool={tool}
-      onClick={handleClick}
-    >
-      {visible.map((measurement) => {
-        const a = point(measurement.pointA);
-        const b = point(measurement.pointB);
-        const midX = (a.x + b.x) / 2;
-        const midY = (a.y + b.y) / 2;
-        const distanceCm = Math.hypot(b.x - a.x, b.y - a.y) * scaleCmPerUnit;
-        const selected = selectedMeasurementId === measurement.id;
-        return (
-          <g
-            key={measurement.id}
-            className={`bodysim__actor-measurement${selected ? ' is-selected' : ''}`}
-            data-testid={`bodysim-actor-measurement-${measurement.id}`}
-            data-measurement-id={measurement.measurementId ?? ''}
-            data-measurement-type={measurement.type}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectMeasurement(measurement.id);
-            }}
-          >
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="bodysim__actor-line" />
-            {renderPoint(measurement.pointA, 'A', `${measurement.id}-a`)}
-            {renderPoint(measurement.pointB, 'B', `${measurement.id}-b`)}
-            <rect x={midX - 23} y={midY - 17} width="46" height="16" rx="3" className="bodysim__actor-label-card" />
-            <text x={midX} y={midY - 10.8} textAnchor="middle" className="bodysim__actor-label">
-              {measurement.name}
-            </text>
-            <text x={midX} y={midY - 3.4} textAnchor="middle" className="bodysim__actor-value">
-              {toDisplay(distanceCm, unit, 'length')}{unit} · Linear
-            </text>
-          </g>
-        );
-      })}
-
-      {pendingPoint !== null && pendingPoint.side === view ? renderPoint(pendingPoint, 'A', 'pending') : null}
-
-      {tool === 'measure' ? (
-        <text x="100" y="240" textAnchor="middle" className="bodysim__actor-hint">
-          {pendingPoint === null ? 'Click Point A on the actor model' : 'Click Point B to create a point-to-point measurement'}
-        </text>
-      ) : null}
-    </svg>
-  );
-}
-
-/** Display text only — `data-testid="bodysim-kind-${k}"` and the value sent
- * to the API both stay the raw `SimulationBodyKind` ('man'/'woman'/'kid'). */
 const KIND_LABEL: Record<SimulationBodyKind, string> = { man: 'Men', woman: 'Women', kid: 'Kids' };
 
 export function BodySimulationPanel({
   bodyKind, onSelectBodyKind, poms, baseSizeLabel, sizeLabels, unit, selectedPomId, onSelectPom, section,
-  onCreateMeasurementFromBody, actorImageUrls, onUploadActorPhoto, actorPhotoBusy, actorPhotoDisabled = false,
+  view,
 }: {
   bodyKind: SimulationBodyKind | null;
   onSelectBodyKind: (kind: SimulationBodyKind) => void;
@@ -1315,27 +1164,22 @@ export function BodySimulationPanel({
    * too: select a POM anywhere, its region highlights everywhere. */
   selectedPomId?: string | null;
   onSelectPom?: (id: string | null) => void;
-  onCreateMeasurementFromBody?: (
-    view: SketchView, startX: number, startY: number, endX: number, endY: number,
-  ) => Promise<SpecificationPom>;
-  actorImageUrls?: Partial<Record<ActorView, string | null>>;
-  onUploadActorPhoto?: (view: ActorView, file: File) => Promise<void>;
-  actorPhotoBusy?: ActorView | null;
-  actorPhotoDisabled?: boolean;
+  /**
+   * WHICH SIDE OF THE BODY, OWNED BY THE WORKSPACE ABOVE — not by this panel.
+   *
+   * This used to be local state with its own Front/Side buttons, which is what
+   * made the croquis feel like a separate tool: switching to Side on the
+   * photograph left the figure facing front, and there were two controls for
+   * one question. The workspace owns the answer now and both renderings read
+   * it, so Photo and Simulation cannot disagree about which way the body is
+   * turned. Same reasoning as `selectedPomId`, one level up.
+   */
+  view: 'front' | 'side';
   /** The spec's own optional Upper Body / Bottom toggle — reused as-is, no
    * new field. Purely a visual emphasis cue (see `RegionAnnotations`'s doc
    * comment): every measurement stays visible whether or not this is set. */
   section?: SpecificationSection | null;
 }): React.ReactElement {
-  const [view, setView] = useState<'front' | 'side'>('front');
-  const [tool, setTool] = useState<BodySimTool>('select');
-  const [actorProfileId, setActorProfileId] = useState<ActorProfileId>('katrina-kaif');
-  const [stageZoom, setStageZoom] = useState(1);
-  const [pendingActorPoint, setPendingActorPoint] = useState<ActorPoint | null>(null);
-  const [actorMeasurements, setActorMeasurements] = useState<ActorMeasurement[]>([]);
-  const [selectedActorMeasurementId, setSelectedActorMeasurementId] = useState<string | null>(null);
-  const [actorMeasurementError, setActorMeasurementError] = useState<string | null>(null);
-  const actorUploadRef = useRef<HTMLInputElement | null>(null);
   /**
    * ── WHICH SIZE THE FIGURE IS SHOWING, WHICH IS NOT THE BASE SIZE ──
    *
@@ -1357,8 +1201,8 @@ export function BodySimulationPanel({
   const kind = bodyKind ?? 'man';
   const baseline = BASELINES[kind];
   const ratios = useMemo(() => {
-    const result = {} as Record<BodyRegion, number>;
-    for (const region of Object.keys(baseline) as BodyRegion[]) result[region] = regionRatio(baseline, region);
+    const result = {} as Record<SimulationRegion, number>;
+    for (const region of Object.keys(baseline) as SimulationRegion[]) result[region] = regionRatio(baseline, region);
     return result;
   }, [baseline]);
   const { scales, driven, actualCm, firstPomId, clamped } = useMemo(
@@ -1370,116 +1214,13 @@ export function BodySimulationPanel({
   const selectedRegion = useMemo(() => {
     if (selectedPomId === null || selectedPomId === undefined) return null;
     const pom = poms.find((p) => p.id === selectedPomId);
-    return pom === undefined ? null : regionFor(pom);
+    return pom === undefined ? null : simulationRegionFor(pom);
   }, [poms, selectedPomId]);
 
-  const selectedActorMeasurement = useMemo(
-    () => actorMeasurements.find((m) => m.id === selectedActorMeasurementId) ?? null,
-    [actorMeasurements, selectedActorMeasurementId],
-  );
-
-  const uploadedActorPhotoUrl = actorImageUrls?.[view] ?? null;
-  const hasUploadedActorPhoto = (actorImageUrls?.front ?? null) !== null || (actorImageUrls?.side ?? null) !== null;
-  const activeActorProfile: ActorProfile = actorProfileId === 'uploaded' && hasUploadedActorPhoto
-    ? {
-      id: 'uploaded',
-      name: 'Uploaded Actor Photo',
-      referenceLabel: `${view === 'front' ? 'Front' : 'Side'} reference`,
-      note: uploadedActorPhotoUrl === null ? `Upload the ${view} view to map points on this side` : 'User-supplied fitting image',
-    }
-    : DEFAULT_ACTOR_PROFILE;
-  const activeActorPhotoUrl = activeActorProfile.id === 'uploaded' ? uploadedActorPhotoUrl : null;
-  const canUploadActorPhoto = onUploadActorPhoto !== undefined && !actorPhotoDisabled && (actorPhotoBusy ?? null) === null;
-
-  const handleActorPhotoInput = useCallback((file: File | undefined) => {
-    if (file === undefined || onUploadActorPhoto === undefined) return;
-    onUploadActorPhoto(view, file).then(() => {
-      setActorProfileId('uploaded');
-    }).catch((cause: unknown) => {
-      setActorMeasurementError(cause instanceof Error ? cause.message : String(cause));
-    });
-  }, [onUploadActorPhoto, view]);
-
-  const handleSelectRegion = onSelectPom === undefined ? undefined : (region: BodyRegion): void => {
+  const handleSelectRegion = onSelectPom === undefined ? undefined : (region: SimulationRegion): void => {
     const id = firstPomId[region];
     if (id !== undefined) onSelectPom(id);
   };
-
-  const handleActorStageClick = useCallback((x: number, y: number) => {
-    let region = nearestAnchor(x, y, figure);
-    if (tool === 'measure' && pendingActorPoint !== null && pendingActorPoint.side === view) {
-      const sameBand = Math.abs(y - figure.anchor[pendingActorPoint.region].y) < 15;
-      if (sameBand) region = pendingActorPoint.region;
-    }
-    if (tool === 'select') {
-      handleSelectRegion?.(region);
-      return;
-    }
-
-    const anchor = figure.anchor[region];
-    const point: ActorPoint = {
-      id: pendingActorPoint === null ? 'A' : 'B',
-      name: pendingActorPoint === null ? 'Point A' : 'Point B',
-      x: Math.round((x / 200) * 1000) / 1000,
-      y: Math.round((y / 250) * 1000) / 1000,
-      side: view,
-      region,
-      measurementId: firstPomId[region] ?? null,
-      offsetX: Math.round((x - anchor.x) * 10) / 10,
-      offsetY: Math.round((y - anchor.y) * 10) / 10,
-    };
-
-    if (pendingActorPoint === null || pendingActorPoint.side !== view) {
-      setPendingActorPoint(point);
-      return;
-    }
-
-    const existingPomId = pendingActorPoint.measurementId ?? point.measurementId;
-    const nextIndex = actorMeasurements.length + 1;
-    const draft: ActorMeasurement = {
-      id: `actor-${Date.now()}-${nextIndex}`,
-      name: existingPomId !== null
-        ? `${poms.find((pom) => pom.id === existingPomId)?.pomName ?? 'POM'} points`
-        : `${REGION_LABEL[pendingActorPoint.region]} to ${REGION_LABEL[point.region]}`,
-      side: view,
-      type: 'linear',
-      pointA: pendingActorPoint,
-      pointB: point,
-      measurementId: existingPomId,
-    };
-    setActorMeasurements((current) => [...current, draft]);
-    setSelectedActorMeasurementId(draft.id);
-    if (existingPomId !== null) onSelectPom?.(existingPomId);
-    setPendingActorPoint(null);
-    setTool('select');
-    setActorMeasurementError(null);
-
-    if (onCreateMeasurementFromBody !== undefined) {
-      const a = bodyPointToGrid(pendingActorPoint);
-      const b = bodyPointToGrid(point);
-      onCreateMeasurementFromBody(bodyViewToSketchView(view), a.x, a.y, b.x, b.y)
-        .then((pom) => {
-          setActorMeasurements((current) => current.map((m) => (
-            m.id === draft.id
-              ? {
-                ...m,
-                name: pom.pomName ?? `${pom.startLabel ?? 'A'}-${pom.endLabel ?? 'B'} actor points`,
-                measurementId: pom.id,
-                pointA: { ...m.pointA, measurementId: pom.id },
-                pointB: { ...m.pointB, measurementId: pom.id },
-              }
-              : m
-          )));
-          onSelectPom?.(pom.id);
-        })
-        .catch((cause: unknown) => {
-          setActorMeasurementError(cause instanceof Error ? cause.message : String(cause));
-        });
-    }
-  }, [
-    actorMeasurements.length, figure, firstPomId, handleSelectRegion, onCreateMeasurementFromBody, onSelectPom,
-    pendingActorPoint, poms, tool, view,
-  ]);
 
   const drivenCount = driven.size;
   const totalRegions = REGIONS_TOP_TO_BOTTOM.length;
@@ -1489,7 +1230,7 @@ export function BodySimulationPanel({
   // region is in the OPPOSITE group, so `length` (in neither) stays neutral
   // under both Upper Body and Bottom, matching the comment on UPPER_REGIONS
   // / BOTTOM_REGIONS above rather than contradicting it.
-  const isRegionDimmed = (region: BodyRegion): boolean => (
+  const isRegionDimmed = (region: SimulationRegion): boolean => (
     activeSection === 'upper' ? BOTTOM_REGIONS.has(region)
       : activeSection === 'bottom' ? UPPER_REGIONS.has(region) : false
   );
@@ -1498,9 +1239,12 @@ export function BodySimulationPanel({
   const defaultCount = totalRegions - drivenCount;
 
   return (
-    <div className={`bodysim${activeActorPhotoUrl !== null ? ' has-photo' : ''}`} data-testid="body-simulation-panel">
+    <div className="bodysim" data-testid="body-simulation-panel">
       <div className="bodysim__head">
-        <h3 className="bodysim__title">Actor Model</h3>
+        {/* Not "Actor Model" any more: this is a drawing, and the workspace
+            around it is where the actor is. Saying so is the difference
+            between a fitting aid and a claim about a person. */}
+        <h3 className="bodysim__title">Fitting croquis · drawn from the measurements</h3>
         <p className="bodysim__status" data-testid="bodysim-status">
           {drivenCount} of {totalRegions} regions measured
           {sizeLabels.length > 1 ? (
@@ -1515,35 +1259,6 @@ export function BodySimulationPanel({
             </span>
           ) : null}
         </p>
-      </div>
-
-      <div className="bodysim__actor-head">
-        <div>
-          <span className="bodysim__eyebrow">Selected actor</span>
-          <strong data-testid="bodysim-actor-name">{activeActorProfile.name}</strong>
-          <span>{activeActorProfile.referenceLabel}</span>
-        </div>
-        <div className="bodysim__actor-profiles" role="group" aria-label="Actor profile">
-          <button
-            type="button"
-            className={`bodysim__profile${actorProfileId === 'katrina-kaif' ? ' is-active' : ''}`}
-            aria-pressed={actorProfileId === 'katrina-kaif'}
-            data-testid="bodysim-actor-profile-katrina-kaif"
-            onClick={() => setActorProfileId('katrina-kaif')}
-          >
-            Default Actor
-          </button>
-          <button
-            type="button"
-            className={`bodysim__profile${actorProfileId === 'uploaded' ? ' is-active' : ''}`}
-            aria-pressed={actorProfileId === 'uploaded'}
-            data-testid="bodysim-actor-profile-uploaded"
-            disabled={!hasUploadedActorPhoto}
-            onClick={() => setActorProfileId('uploaded')}
-          >
-            Uploaded Photo
-          </button>
-        </div>
       </div>
 
       <div className="bodysim__controls">
@@ -1561,72 +1276,6 @@ export function BodySimulationPanel({
             </button>
           ))}
         </div>
-        <div className="bodysim__view-row" role="group" aria-label="View">
-          {(['front', 'side'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={`bodysim__view${view === v ? ' is-active' : ''}`}
-              aria-pressed={view === v}
-              data-testid={`bodysim-view-${v}`}
-              onClick={() => setView(v)}
-            >
-              {v === 'front' ? 'Front' : 'Side'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="bodysim__tool-row" role="group" aria-label="Actor measurement tool">
-        <input
-          ref={actorUploadRef}
-          type="file"
-          accept="image/*"
-          className="visually-hidden"
-          data-testid={`bodysim-actor-photo-input-${view}`}
-          disabled={!canUploadActorPhoto}
-          onChange={(e) => {
-            handleActorPhotoInput(e.target.files?.[0]);
-            e.currentTarget.value = '';
-          }}
-        />
-        {(['select', 'measure'] as const).map((nextTool) => (
-          <button
-            key={nextTool}
-            type="button"
-            className={`bodysim__tool${tool === nextTool ? ' is-active' : ''}`}
-            aria-pressed={tool === nextTool}
-            data-testid={`bodysim-tool-${nextTool}`}
-            onClick={() => {
-              setTool(nextTool);
-              if (nextTool === 'select') setPendingActorPoint(null);
-            }}
-          >
-            {nextTool === 'select' ? 'Select' : 'Measure'}
-          </button>
-        ))}
-        <span className="bodysim__tool-note" data-testid="bodysim-actor-model-note">
-          {kind === 'woman' || sizeLabels.length === 1 ? 'Actor Model · fitted reference' : 'Generic Model · fitted reference'}
-        </span>
-        <button
-          type="button"
-          className="bodysim__tool"
-          data-testid="bodysim-upload-actor-photo"
-          disabled={!canUploadActorPhoto}
-          onClick={() => actorUploadRef.current?.click()}
-        >
-          {actorPhotoBusy === view ? 'Uploading...' : 'Upload Actor Photo'}
-        </button>
-        {pendingActorPoint !== null ? (
-          <button
-            type="button"
-            className="bodysim__tool bodysim__tool--ghost"
-            data-testid="bodysim-cancel-point"
-            onClick={() => setPendingActorPoint(null)}
-          >
-            Cancel
-          </button>
-        ) : null}
       </div>
 
       {sizeLabels.length > 1 ? (
@@ -1648,107 +1297,32 @@ export function BodySimulationPanel({
         </div>
       ) : null}
 
-      <div className="bodysim__zoom-row" role="group" aria-label="Actor model zoom">
-        <button type="button" className="bodysim__tool" data-testid="bodysim-zoom-out" onClick={() => setStageZoom((z) => Math.max(0.82, Math.round((z - 0.08) * 100) / 100))}>-</button>
-        <span data-testid="bodysim-zoom-label">{Math.round(stageZoom * 100)}%</span>
-        <button type="button" className="bodysim__tool" data-testid="bodysim-zoom-in" onClick={() => setStageZoom((z) => Math.min(1.24, Math.round((z + 0.08) * 100) / 100))}>+</button>
-        <button type="button" className="bodysim__tool bodysim__tool--ghost" data-testid="bodysim-fit" onClick={() => setStageZoom(1)}>Fit</button>
-      </div>
+      {/*
+        THE CROQUIS, AND NOTHING ELSE ON TOP OF IT.
 
-      <div className="bodysim__workspace">
-        <div className="bodysim__stage" data-testid="bodysim-photo-workspace">
-          <div className="bodysim__stage-content" style={{ transform: `scale(${stageZoom})` }}>
-            <ActorPhotoLayer profile={activeActorProfile} view={view} imageUrl={activeActorPhotoUrl} />
-            <Silhouette
-              view={view} scales={scales} ratios={ratios} driven={driven}
-              selectedRegion={selectedRegion} kind={kind}
-            />
-            <ActorMeasurementOverlay
-              view={view}
-              figure={figure}
-              tool={tool}
-              pendingPoint={pendingActorPoint}
-              measurements={actorMeasurements}
-              unit={unit}
-              selectedMeasurementId={selectedActorMeasurementId}
-              onStageClick={handleActorStageClick}
-              onSelectMeasurement={setSelectedActorMeasurementId}
-            />
-            <RegionAnnotations
-              view={view} scales={scales} ratios={ratios} driven={driven} actualCm={actualCm} clamped={clamped}
-              unit={unit} selectedRegion={selectedRegion} onSelectRegion={handleSelectRegion}
-              section={activeSection} kind={kind}
-            />
-          </div>
-        </div>
+        This stage used to carry a photograph, an ephemeral point overlay and
+        its own zoom, all of which the actor workspace above now owns for both
+        modes at once. What is left is the one thing only this file can do:
+        redraw a body from the specification's own measurements.
 
-        <aside className="bodysim__measurement-details" data-testid="bodysim-measurement-details">
-          <span className="bodysim__eyebrow">Measurement map</span>
-          <strong>{view === 'front' ? 'Front body points' : 'Side profile points'}</strong>
-          <p>Point-to-point marks are selected directly on the actor photo layer; girth values come from the table and reshape the fitting outline.</p>
-          {selectedActorMeasurement !== null ? (
-            <p data-testid="bodysim-detail-point-to-point">
-              Point-to-point: {selectedActorMeasurement.pointA.region} to {selectedActorMeasurement.pointB.region}
-            </p>
-          ) : (
-            <p data-testid="bodysim-detail-point-to-point">Point-to-point: choose Measure, then click A and B.</p>
-          )}
-          <div className="bodysim__detail-list">
-            {(['chest', 'waist', 'hip', 'shoulder', 'thigh', 'sleeve', 'inseam'] as const).map((region) => (
-              <span key={region} data-testid={`bodysim-detail-${region}`}>
-                {REGION_LABEL[region]}: {driven.has(region) && actualCm[region] !== undefined
-                  ? `${toDisplay(actualCm[region], unit, 'length')}${unit}`
-                  : 'default'}
-              </span>
-            ))}
-          </div>
-        </aside>
-      </div>
-
-      <div className="bodysim__point-readout" data-testid="bodysim-point-readout">
-        {selectedActorMeasurementId !== null
-          ? (() => {
-            const selected = selectedActorMeasurement;
-            if (selected === null) return 'No actor measurement selected.';
-            return `${selected.name}: Point A ${selected.pointA.region} (${selected.pointA.x}, ${selected.pointA.y}) → Point B ${selected.pointB.region} (${selected.pointB.x}, ${selected.pointB.y}) · ${selected.measurementId !== null ? 'linked to selected POM' : 'custom linear measurement'}`;
-          })()
-          : pendingActorPoint !== null
-            ? `Point A placed on ${REGION_LABEL[pendingActorPoint.region]} at model coordinate (${pendingActorPoint.x}, ${pendingActorPoint.y}).`
-            : 'Measure mode stores normalized actor-model points and anchors them to the nearest body region.'}
-      </div>
-      {actorMeasurementError !== null ? (
-        <div className="bodysim__point-readout is-error" data-testid="bodysim-point-error">
-          {actorMeasurementError}
+        There is no transform here on purpose. The workspace's zoom and pan act
+        on an ANCESTOR of this element, which is the same reason a mark cannot
+        drift off the photograph — one transform, applied above everything it
+        has to keep together.
+      */}
+      <div className="bodysim__stage" data-testid="bodysim-stage">
+        <div className="bodysim__stage-content">
+          <Silhouette
+            view={view} scales={scales} ratios={ratios} driven={driven}
+            selectedRegion={selectedRegion} kind={kind}
+          />
+          <RegionAnnotations
+            view={view} scales={scales} ratios={ratios} driven={driven} actualCm={actualCm} clamped={clamped}
+            unit={unit} selectedRegion={selectedRegion} onSelectRegion={handleSelectRegion}
+            section={activeSection} kind={kind}
+          />
         </div>
-      ) : null}
-      {selectedActorMeasurement !== null ? (
-        <div className="bodysim__point-tools" data-testid="bodysim-point-tools">
-          <label className="bodysim__point-name">
-            <span>Overlay name</span>
-            <input
-              data-testid="bodysim-point-name-input"
-              value={selectedActorMeasurement.name}
-              onChange={(e) => {
-                const name = e.target.value;
-                setActorMeasurements((current) => current.map((m) => (
-                  m.id === selectedActorMeasurement.id ? { ...m, name } : m
-                )));
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="bodysim__tool bodysim__tool--ghost"
-            data-testid="bodysim-delete-actor-measurement"
-            onClick={() => {
-              setActorMeasurements((current) => current.filter((m) => m.id !== selectedActorMeasurement.id));
-              setSelectedActorMeasurementId(null);
-            }}
-          >
-            Delete overlay
-          </button>
-        </div>
-      ) : null}
+      </div>
 
       <div className="bodysim__summary" data-testid="bodysim-summary">
         <span className="bodysim__stat bodysim__stat--measured">
