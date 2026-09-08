@@ -967,9 +967,46 @@ export interface MeasurementSpecificationSummary extends SpecificationContext {
   updatedAt: string;
 }
 
+/**
+ * WHAT a costume is (0061). A CONTROLLED vocabulary, and not a second spelling
+ * of `categoryName` — a category is free text a department invents to organise
+ * its own specs, while this decides which body regions get an allowance at
+ * all. The product defaults for each are in `lib/garment.ts`; this is only the
+ * wire type, and it must stay in step with the CHECK on
+ * `measurement_specifications.garment_type` and with the API's own list.
+ */
+export type GarmentType =
+  | 'top' | 'tshirt' | 'blouse' | 'jacket' | 'dress'
+  | 'trousers' | 'skirt' | 'shorts'
+  | 'costume_top' | 'costume_bottom' | 'custom';
+
+/** HOW MUCH room a garment has. No null: every garment has a fit whether or
+ * not anybody chose one, which is why the column is NOT NULL with a default. */
+export type FitProfile = 'fitted' | 'regular' | 'relaxed' | 'oversized';
+
 export interface MeasurementSpecificationDetail extends SpecificationContext {
   id: string;
   projectId: string;
+  /**
+   * WHAT the costume is, and HOW MUCH room it has (0061).
+   *
+   * Deliberately on the DETAIL and not on `SpecificationContext`, which the
+   * list summary also extends: the list query does not select these, and a
+   * type that promised them there would be a field the summary never has.
+   *
+   * `garmentType` null means nobody has said, which is neither a garment nor
+   * "no clothes" — the simulation draws its neutral base layer for it.
+   */
+  garmentType: GarmentType | null;
+  fitProfile: FitProfile;
+  /**
+   * ONLY the regions somebody has overridden by hand. An ABSENT region means
+   * "use the fit profile's own allowance", and that is a different fact from a
+   * stored `0`, which means "this garment has no allowance here". Both are
+   * legal and storable, so filling this map out with profile values would
+   * destroy the distinction on arrival.
+   */
+  easeOverrides: Record<string, number>;
   name: string;
   sizeLabels: string[];
   baseSizeLabel: string;

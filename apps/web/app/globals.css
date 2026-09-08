@@ -2063,6 +2063,71 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); border-color: var(--accent); }
 .bodysim__legend li.is-driven .bodysim__legend-value { color: var(--accent); font-weight: 600; }
 .bodysim__legend li.is-dimmed { opacity: .55; }
+
+/* ── GARMENT FIT ─────────────────────────────────────────────────────────
+   New classes only. Nothing above is redefined: this file is a shared
+   surface, and changing what an existing rule MEANS moves every screen at
+   once, while adding one moves only the markup that asks for it. */
+.bodysim__fit {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: var(--space-sm) 0 0; border-top: 1px solid var(--rule);
+}
+.bodysim__fit-row { display: flex; align-items: center; gap: var(--space-sm); }
+.bodysim__fit-label {
+  font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); min-width: 58px;
+}
+.bodysim__fit-select {
+  flex: 1; font: inherit; font-size: 12px; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule-strong);
+  border-radius: 3px; padding: 3px 6px;
+}
+.bodysim__fit-select:disabled { color: var(--ink-tertiary); background: var(--inset); }
+.bodysim__fit-seg { display: flex; gap: 2px; flex-wrap: wrap; }
+.bodysim__fit-step {
+  font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer;
+  color: var(--ink-tertiary); background: transparent;
+  border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodysim__fit-step:hover:not(:disabled) { color: var(--ink); }
+.bodysim__fit-step.is-active {
+  color: var(--accent); border-color: var(--accent); font-weight: 600;
+}
+.bodysim__fit-step:disabled { cursor: default; opacity: .55; }
+.bodysim__fit-note { font-size: 11px; color: var(--ink-tertiary); margin: 0; }
+
+.bodysim__ease { width: 100%; border-collapse: collapse; font-size: 11px; }
+.bodysim__ease-caption {
+  caption-side: top; text-align: left; font-size: 10px; color: var(--ink-tertiary);
+  padding-bottom: 4px; line-height: 1.4;
+}
+.bodysim__ease th, .bodysim__ease td {
+  text-align: right; padding: 2px 4px; border-bottom: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.bodysim__ease thead th {
+  font-size: 9px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__ease tbody th { text-align: left; font-weight: 500; color: var(--ink-body); }
+.bodysim__ease td.is-default { color: var(--ink-tertiary); }
+.bodysim__ease-garment { font-weight: 600; color: var(--ink); }
+.bodysim__ease-field { display: inline-flex; align-items: baseline; gap: 3px; justify-content: flex-end; }
+.bodysim__ease-input {
+  width: 44px; font: inherit; font-family: var(--font-mono); font-size: 11px;
+  text-align: right; color: var(--ink-body); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 2px; padding: 1px 3px;
+}
+/* An override has to LOOK like one — the profile's own value is what a
+   reader assumes they are seeing, and a hand-set number that renders
+   identically is a silent replacement. */
+.bodysim__ease-input.is-override { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.bodysim__ease-unit { font-size: 9px; color: var(--ink-tertiary); }
+.bodysim__ease-reset {
+  font: inherit; font-size: 8px; letter-spacing: .06em; text-transform: uppercase;
+  cursor: pointer; padding: 0 3px; color: var(--accent);
+  background: transparent; border: 1px solid var(--accent); border-radius: 2px;
+}
 .bodysim__legend li.is-selected { background: var(--inset); }
 .bodysim__legend li.is-selected .bodysim__legend-label { color: var(--accent); font-weight: 600; }
 

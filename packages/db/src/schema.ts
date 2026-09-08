@@ -776,6 +776,36 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   section: text('section'),
   simulationBodyKind: text('simulation_body_kind'),
   status: text('status').notNull().default('draft'),
+  /**
+   * WHAT the costume is — a controlled vocabulary, and NOT a second spelling
+   * of `categoryId` above.
+   *
+   * A category is free text a department invents to organise its own specs
+   * ("Period Drama", "Jackets & Coats"), and its own comment says the database
+   * has no reason to know which of those two framings a given name means.
+   * This column exists because something DOES need to know: the garment type
+   * decides which body regions get an ease allowance at all. A skirt has no
+   * chest ease; a t-shirt has no inseam. A free-text label cannot answer that
+   * and should not be asked to.
+   *
+   * NULL means nobody has said, which is every row that predates 0061. The
+   * simulation renders a neutral base layer for NULL — exactly what it
+   * rendered before there was a garment type — so no existing specification
+   * changed appearance when this column appeared.
+   */
+  garmentType: text('garment_type'),
+  /**
+   * HOW MUCH room the garment has, in four steps. NOT NULL with a default,
+   * because every garment has a fit whether or not anybody has chosen one and
+   * 'regular' is the least surprising answer to a question nobody asked.
+   *
+   * What each step MEANS in centimetres is not stored here — see
+   * `apps/web/lib/garment.ts`, where the per-region allowances live as
+   * documented product defaults. They are configurable assumptions rather
+   * than industry standards, and freezing a guess into the schema would make
+   * every future adjustment a migration.
+   */
+  fitProfile: text('fit_profile').notNull().default('regular'),
 
   name: text('name').notNull(),
   sizeLabels: text('size_labels').array().notNull(),
@@ -835,6 +865,23 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
     sql`${t.simulationBodyKind} is null or ${t.simulationBodyKind} in ('man','woman','kid')`,
   ),
   check('measurement_specifications_status_valid', sql`${t.status} in ('draft','final')`),
+  /** The NULL arm makes the predicate TOTAL — see 0061. It is not what
+   * refuses a bad value; `UNKNOWN AND FALSE` is FALSE, so a wrong string
+   * loses the conjunction on its own. Without the arm, every pre-0061 row
+   * would be refused. */
+  check(
+    'measurement_specifications_garment_type_valid',
+    sql`${t.garmentType} is null or ${t.garmentType} in
+      ('top','tshirt','blouse','jacket','dress','trousers','skirt','shorts',
+       'costume_top','costume_bottom','custom')`,
+  ),
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. Said out loud
+   * because this constraint's soundness rests on that NOT NULL and not on
+   * anything written here. */
+  check(
+    'measurement_specifications_fit_profile_valid',
+    sql`${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
 ]);
 
 /**
@@ -1069,6 +1116,65 @@ export const specificationCalibrations = pgTable('specification_calibrations', {
    * boundary rather than guarded at every call site. Every column here is NOT
    * NULL, so this comparison is total. */
   check('specification_calibrations_points_distinct', sql`${t.ax} <> ${t.bx} or ${t.ay} <> ${t.by}`),
+]);
+
+/**
+ * ONE REGION'S EASE, SET BY HAND — the exception to the fit profile, not a
+ * second copy of it.
+ *
+ * `measurement_specifications.fit_profile` already answers "how much room does
+ * this garment have" for every region at once. This table exists for the case
+ * that answer is wrong somewhere specific: a coat cut generously through the
+ * chest but close at the neck, a trouser with a deliberately narrow hem. Only
+ * the regions somebody has actually overridden get a row, so an empty set
+ * means "the profile's answer, everywhere" rather than "no ease".
+ *
+ * A TABLE RATHER THAN A JSONB COLUMN, and this schema's own header says why it
+ * usually prefers a table: these values are individually addressable. One
+ * region is written at a time, by one control, and the write is a PUT on that
+ * region rather than a rewrite of a blob — so two controls edited inside one
+ * debounce window cannot overwrite each other, which a merged-object PATCH
+ * makes possible and easy to miss. A CHECK can also refuse a bad region or an
+ * absurd allowance here, and no jsonb blob can do that at all.
+ *
+ * ── AND IT IS NOT `specification_poms.tolerance_cm` ──
+ *
+ * Tolerance is a MANUFACTURING allowance a tailor works to and is deliberately
+ * never blended into any value — that column's own comment says so. Ease is
+ * the opposite kind of number: it IS the difference between the body and the
+ * garment, and the garment measurement is meaningless without it. Two
+ * different questions, two columns, and neither is ever added to the other.
+ */
+export const specificationEaseOverrides = pgTable('specification_ease_overrides', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /** 0060's vocabulary in full, including the knee and ankle a hem needs. */
+  bodyRegion: text('body_region').notNull(),
+  easeCm: numeric('ease_cm', { precision: 5, scale: 2 }).notNull(),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_ease_overrides_org_idx').on(t.orgId),
+  /** One override per region per spec: a second row is not a second opinion,
+   * it is two answers to one question with nothing to say which is current. */
+  uniqueIndex('specification_ease_overrides_spec_region_key').on(t.specificationId, t.bodyRegion),
+  /** Both columns are NOT NULL, so neither of these can evaluate to UNKNOWN
+   * and be admitted by it. That is a property of the column definitions
+   * above, not of the expressions here. */
+  check(
+    'specification_ease_overrides_region_valid',
+    sql`${t.bodyRegion} in
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
+  ),
+  /** Zero is a real answer — "this garment has no ease here". Negative is not:
+   * a garment smaller than the body would render inside the figure, and this
+   * product has no stretch model to make that mean anything. The upper bound
+   * is a sanity limit on a hand-typed field, never a tailoring claim. */
+  check('specification_ease_overrides_in_range', sql`${t.easeCm} >= 0 and ${t.easeCm} <= 60`),
 ]);
 
 /**

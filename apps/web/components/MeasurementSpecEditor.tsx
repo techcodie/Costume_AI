@@ -568,6 +568,12 @@ export function MeasurementSpecEditor({
    * text save, and vice versa — the rule the rest of this component now follows.
    */
   const moveSave = useAutosave<SpecificationPom>();
+  /** The ease fields' own instance. Discrete-ish — committed on blur, never
+   * mid-keystroke — so it shares one instance the way `headerNow` does rather
+   * than needing one per region: a second commit landing while the first is
+   * in flight is a real save of a real value either way, because each names
+   * its own region in the URL. */
+  const easeSave = useAutosave<MeasurementSpecificationDetail>();
   const range = useAutosave<MeasurementSpecificationDetail>();
 
   useEffect(() => () => {
@@ -604,7 +610,7 @@ export function MeasurementSpecEditor({
    * Ordered by what a user needs to know first: an error outranks work in
    * progress, which outranks unsent keystrokes.
    */
-  const headerState: SaveState = [nameSave, locationSave, scaleSave, headerNow, moveSave]
+  const headerState: SaveState = [nameSave, locationSave, scaleSave, headerNow, moveSave, easeSave]
     .map((f) => f.state)
     .reduce<SaveState>((worst, s2) => {
       if (worst === 'error' || s2 === 'error') return 'error';
@@ -637,6 +643,29 @@ export function MeasurementSpecEditor({
       (result) => setSpec(result),
     );
   }, [headerNow, spec.id]);
+
+  /**
+   * ONE REGION'S ALLOWANCE, ADDRESSED DIRECTLY.
+   *
+   * A PUT on the region rather than a merged `easeOverrides` object on the
+   * spec PATCH. With a merged object every ease control has to send the WHOLE
+   * map, so two of them edited inside one autosave window each send their own
+   * snapshot and the later silently discards the earlier — the same defect
+   * that cost this editor a typed name once already, in a shape nothing would
+   * flag. Addressing the region makes it impossible instead of unlikely.
+   *
+   * `null` clears the override back to the fit profile's own answer, which is
+   * a different state from a stored `0`.
+   */
+  const setEase = useCallback((region: BodyRegion, cm: number | null) => {
+    easeSave.triggerNow(
+      () => json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${spec.id}/ease/${region}`,
+        { method: 'PUT', body: JSON.stringify({ easeCm: cm }) },
+      ),
+      (result) => setSpec(result),
+    );
+  }, [easeSave, spec.id]);
 
   const saveRange = useCallback((patch: Record<string, unknown>) => {
     range.triggerNow(
@@ -1537,6 +1566,29 @@ export function MeasurementSpecEditor({
               onSelectPom={setSelectedPomId}
               section={spec.section}
               view={view}
+              /*
+               * ── THE COSTUME BELONGS TO THIS SPECIFICATION (§21) ──
+               *
+               * Straight off `spec`, saved straight back onto it. One
+               * character in two scenes is two specifications, so a fit
+               * chosen here cannot reach the other one — there is no
+               * per-character fit state for them to share, and that is a
+               * property of where these three fields live rather than a rule
+               * anything has to enforce.
+               */
+              garmentType={spec.garmentType}
+              fitProfile={spec.fitProfile}
+              easeOverrides={spec.easeOverrides}
+              readOnly={locked}
+              onSelectGarmentType={(garmentType) => {
+                setSpec((c) => ({ ...c, garmentType }));
+                saveHeaderNow({ garmentType });
+              }}
+              onSelectFitProfile={(fitProfile) => {
+                setSpec((c) => ({ ...c, fitProfile }));
+                saveHeaderNow({ fitProfile });
+              }}
+              onSetEase={setEase}
             />
           )}
         />

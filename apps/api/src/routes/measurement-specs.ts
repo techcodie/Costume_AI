@@ -98,6 +98,27 @@ function readMeasurementType(raw: unknown): MeasurementType | undefined | 'inval
 }
 
 const SECTIONS = ['upper', 'bottom'] as const;
+/**
+ * WHAT the costume is. Must stay in step with the CHECK on
+ * `measurement_specifications.garment_type` (0061) and with `GARMENT_TYPES` in
+ * the web client, which is where the per-type ease defaults live.
+ *
+ * NOT a duplicate of `measurement_categories`. A category is free text a
+ * department invents to organise its own specs; this decides which body
+ * regions get an allowance at all, which free text cannot answer.
+ */
+const GARMENT_TYPES = [
+  'top', 'tshirt', 'blouse', 'jacket', 'dress', 'trousers', 'skirt', 'shorts',
+  'costume_top', 'costume_bottom', 'custom',
+] as const;
+/** HOW MUCH room. NOT NULL in the database with a default of 'regular'. */
+const FIT_PROFILES = ['fitted', 'regular', 'relaxed', 'oversized'] as const;
+/** The sanity band `specification_ease_overrides_in_range` enforces. Repeated
+ * here so a bad value comes back as a named 400 rather than a raw
+ * constraint-violation 500 — the same reason `readCoordinates` mirrors
+ * `specification_poms_coords_complete`. */
+const EASE_MIN_CM = 0;
+const EASE_MAX_CM = 60;
 const BODY_KINDS = ['man', 'woman', 'kid'] as const;
 const STATUSES = ['draft', 'final'] as const;
 /** WHERE ON A BODY a measurement is taken. Must stay in step with the CHECK on
@@ -384,6 +405,25 @@ export function registerMeasurementSpecs(
       return reply.code(400).send({ error: "simulationBodyKind must be 'man', 'woman', 'kid', or null" });
     }
 
+    const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+    if (garmentType === 'invalid') {
+      return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+    }
+    /**
+     * `fit_profile` is NOT NULL in the database, so an omitted one takes the
+     * column's own default rather than being written as null — which is why
+     * this reads the raw value instead of going through `readNullableEnum`,
+     * whose whole convention is that an absent field CLEARS the column.
+     */
+    let fitProfile: (typeof FIT_PROFILES)[number] = 'regular';
+    if (body['fitProfile'] !== undefined && body['fitProfile'] !== null) {
+      if (typeof body['fitProfile'] !== 'string'
+        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      fitProfile = body['fitProfile'] as (typeof FIT_PROFILES)[number];
+    }
+
     let sketchScaleCmPerUnit = 10;
     if (body['sketchScaleCmPerUnit'] !== undefined) {
       const parsed = readRequiredNumber(body['sketchScaleCmPerUnit'], 0.01, 999);
@@ -396,11 +436,13 @@ export function registerMeasurementSpecs(
     const [row] = await tx<{ id: string }[]>`
       insert into measurement_specifications (
         org_id, project_id, category_id, character_id, scene_id, location_note, section,
-        simulation_body_kind, name, size_labels, base_size_label, sketch_scale_cm_per_unit
+        simulation_body_kind, name, size_labels, base_size_label, sketch_scale_cm_per_unit,
+        garment_type, fit_profile
       ) values (
         ${membership.orgId}::uuid, ${projectId}::uuid, ${categoryId}, ${characterId}, ${sceneId},
         ${locationNote}, ${section}, ${simulationBodyKind},
-        ${name}, ${tx.array(sizeLabels)}, ${baseSizeLabel}, ${sketchScaleCmPerUnit}
+        ${name}, ${tx.array(sizeLabels)}, ${baseSizeLabel}, ${sketchScaleCmPerUnit},
+        ${garmentType}, ${fitProfile}
       ) returning id`;
     if (row === undefined) throw new Error('specification insert returned no row');
 
@@ -541,6 +583,25 @@ export function registerMeasurementSpecs(
       }
     }
 
+    let garmentType: (typeof GARMENT_TYPES)[number] | null | 'unchanged' | 'invalid' = 'unchanged';
+    if (body['garmentType'] !== undefined) {
+      garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (garmentType === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+    }
+
+    /** NOT NULL in the database, so unlike every neighbour here an explicit
+     * null is a bad request rather than a clear. There is no "no fit". */
+    let fitProfile: (typeof FIT_PROFILES)[number] | 'unchanged' = 'unchanged';
+    if (body['fitProfile'] !== undefined) {
+      if (typeof body['fitProfile'] !== 'string'
+        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      fitProfile = body['fitProfile'] as (typeof FIT_PROFILES)[number];
+    }
+
     let status: (typeof STATUSES)[number] | 'unchanged' = 'unchanged';
     if (body['status'] !== undefined) {
       if (typeof body['status'] !== 'string' || !(STATUSES as readonly string[]).includes(body['status'])) {
@@ -560,6 +621,8 @@ export function registerMeasurementSpecs(
         location_note = ${locationNote === 'unchanged' ? tx`location_note` : locationNote},
         section = ${section === 'unchanged' ? tx`section` : section},
         simulation_body_kind = ${simulationBodyKind === 'unchanged' ? tx`simulation_body_kind` : simulationBodyKind},
+        garment_type = ${garmentType === 'unchanged' ? tx`garment_type` : garmentType},
+        fit_profile = ${fitProfile === 'unchanged' ? tx`fit_profile` : fitProfile},
         status = ${status === 'unchanged' ? tx`status` : status},
         size_labels = ${tx.array(sizeLabels)},
         base_size_label = ${baseSizeLabel},
@@ -587,6 +650,56 @@ export function registerMeasurementSpecs(
       delete from measurement_specifications where id = ${id}::uuid returning id`;
     if (rows[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
     return reply.code(204).send(undefined);
+  }));
+
+  /**
+   * ── ONE REGION'S EASE, WRITTEN ON ITS OWN ──
+   *
+   * A PUT per region rather than an `easeOverrides` object on the spec PATCH,
+   * and the difference is not stylistic. A merged-object PATCH means every
+   * control has to send the WHOLE map, so two ease fields edited inside one
+   * autosave window each send their own snapshot and the later one silently
+   * discards the earlier one's change. Addressing the region directly makes
+   * that impossible rather than unlikely — the same reason the per-size cell
+   * values are their own PUT and not a column on the POM.
+   *
+   * `easeCm: null` DELETES the override, which is how a user returns a region
+   * to the fit profile's own answer. That is a different state from `0`, which
+   * is a deliberate "no allowance here" — and both are storable, so the two
+   * can never be confused.
+   */
+  app.put('/v1/measurement-specifications/:id/ease/:region', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, region } = request.params as { id: string; region: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(BODY_REGIONS as readonly string[]).includes(region)) {
+      return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const raw = body['easeCm'];
+    if (raw === null) {
+      await tx`
+        delete from specification_ease_overrides
+        where specification_id = ${id}::uuid and body_region = ${region}`;
+      return await loadSpecDetail(tx, id, storage);
+    }
+    const easeCm = readRequiredNumber(raw, EASE_MIN_CM, EASE_MAX_CM);
+    if (easeCm === 'invalid') {
+      return reply.code(400).send({
+        error: `easeCm must be a number between ${EASE_MIN_CM} and ${EASE_MAX_CM}, or null to clear it`,
+      });
+    }
+    await tx`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${region}, ${easeCm})
+      on conflict (specification_id, body_region)
+        do update set ease_cm = excluded.ease_cm, updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
   }));
 
   /* ── POM rows within a specification ── */
@@ -1300,13 +1413,14 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     front_image_key: string | null; side_image_key: string | null; back_image_key: string | null;
     scene_id: string | null; scene_slug: string | null; scene_location: string | null;
     location_note: string | null; section: string | null; simulation_body_kind: string | null;
-    status: string;
+    status: string; garment_type: string | null; fit_profile: string;
   }[]>`
     select s.id, s.project_id, s.name, s.size_labels, s.base_size_label, s.preferred_unit,
            s.category_id, c.name as category_name, s.character_id, ch.canonical_name as character_name,
            s.sketch_scale_cm_per_unit, s.front_image_key, s.side_image_key, s.back_image_key,
            s.scene_id, sc.slug as scene_slug, sc.location as scene_location,
-           s.location_note, s.section, s.simulation_body_kind, s.status
+           s.location_note, s.section, s.simulation_body_kind, s.status,
+           s.garment_type, s.fit_profile
     from measurement_specifications s
     left join measurement_categories c on c.id = s.category_id
     left join characters ch on ch.id = s.character_id
@@ -1346,6 +1460,20 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     };
   });
 
+  /**
+   * Only the regions somebody has actually overridden come back. An ABSENT
+   * region means "use the profile's answer", which is a different fact from
+   * "zero ease" — and zero is a legal, storable override. Sending a full
+   * eleven-region map with the profile's values filled in would erase that
+   * distinction on the wire and leave the client unable to say which numbers a
+   * person chose.
+   */
+  const overrideRows = await tx<{ body_region: string; ease_cm: string }[]>`
+    select body_region, ease_cm from specification_ease_overrides
+    where specification_id = ${id}::uuid order by body_region asc`;
+  const easeOverrides: Record<string, number> = {};
+  for (const row of overrideRows) easeOverrides[row.body_region] = Number(row.ease_cm);
+
   const imageUrl = (key: string | null): string | null =>
     key === null ? null : storage.presignDownload(key).url;
 
@@ -1368,6 +1496,9 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     section: spec.section,
     simulationBodyKind: spec.simulation_body_kind,
     status: spec.status,
+    garmentType: spec.garment_type,
+    fitProfile: spec.fit_profile,
+    easeOverrides,
     sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
     frontImageUrl: imageUrl(spec.front_image_key),
     sideImageUrl: imageUrl(spec.side_image_key),

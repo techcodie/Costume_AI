@@ -1281,3 +1281,192 @@ describe('organization isolation', () => {
     expect(response.statusCode).toBe(404);
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * GARMENT FIT — the third number
+ *
+ * A specification has always held a garment's measurements. What it could not
+ * hold until 0061 is how much room that garment has over the body it is cut
+ * for, so the simulation drew its clothing at a fixed offset in the SVG's own
+ * coordinate space: not centimetres, not per region, and not a number anybody
+ * could print or work to.
+ *
+ * These tests are about the two stored columns and the one stored exception.
+ * What each fit profile MEANS in centimetres is a product default in
+ * `apps/web/lib/garment.ts` and is deliberately not in the database — see
+ * 0061's own header.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('garment type and fit profile', () => {
+  it('a new specification has no garment type and a regular fit', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { garmentType: string | null; fitProfile: string; easeOverrides: Record<string, number> };
+    // NULL means "nobody has said what this costume is", which is a different
+    // fact from any particular garment and is what every pre-0061 row holds.
+    expect(body.garmentType).toBeNull();
+    // NOT NULL in the database: every garment has a fit whether or not anybody
+    // chose one, so the column defaults rather than being nullable.
+    expect(body.fitProfile).toBe('regular');
+    expect(body.easeOverrides).toEqual({});
+  });
+
+  it('accepts a garment type and a fit profile at creation', async () => {
+    const response = await asAlice('POST', `/v1/projects/${ids.projectA}/measurement-specifications`, {
+      name: 'Greatcoat', sizeLabels: ['M'], baseSizeLabel: 'M',
+      garmentType: 'jacket', fitProfile: 'oversized',
+    });
+    expect(response.statusCode).toBe(201);
+    const body = JSON.parse(response.body) as { garmentType: string; fitProfile: string };
+    expect(body.garmentType).toBe('jacket');
+    expect(body.fitProfile).toBe('oversized');
+  });
+
+  it('PATCHes each independently, and null clears the garment type', async () => {
+    const spec = await createSpec();
+    let body = JSON.parse((await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}`, { garmentType: 'trousers' },
+    )).body) as { garmentType: string | null; fitProfile: string };
+    expect(body.garmentType).toBe('trousers');
+    expect(body.fitProfile).toBe('regular');
+
+    body = JSON.parse((await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}`, { fitProfile: 'relaxed' },
+    )).body) as { garmentType: string | null; fitProfile: string };
+    // The garment type is untouched by a write that did not name it.
+    expect(body.garmentType).toBe('trousers');
+    expect(body.fitProfile).toBe('relaxed');
+
+    body = JSON.parse((await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}`, { garmentType: null },
+    )).body) as { garmentType: string | null; fitProfile: string };
+    expect(body.garmentType).toBeNull();
+    expect(body.fitProfile).toBe('relaxed');
+  });
+
+  it('refuses a garment type outside the vocabulary, with a named error', async () => {
+    const spec = await createSpec();
+    const response = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}`, { garmentType: 'cape' },
+    );
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body).error).toContain('garmentType');
+  });
+
+  /**
+   * There is no "no fit", so an explicit null is a bad request here rather
+   * than a clear — the opposite of every neighbouring optional field, and the
+   * reason this route does not run `fitProfile` through `readNullableEnum`.
+   */
+  it('refuses a null fit profile, because the column is NOT NULL', async () => {
+    const spec = await createSpec();
+    const response = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${spec.id}`, { fitProfile: null },
+    );
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body).error).toContain('fitProfile');
+  });
+});
+
+describe('per-region ease overrides', () => {
+  it('stores an override for one region and leaves the others absent', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 12 },
+    )).body) as { easeOverrides: Record<string, number> };
+    // ONLY the overridden region. An absent region means "use the profile's
+    // answer", which is a different fact from any number — including zero.
+    expect(body.easeOverrides).toEqual({ chest: 12 });
+  });
+
+  it('keeps zero, because zero ease is a real answer and not an absent one', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/waist`, { easeCm: 0 },
+    )).body) as { easeOverrides: Record<string, number> };
+    expect(body.easeOverrides).toEqual({ waist: 0 });
+    // The distinction the whole shape exists for: `0` is present, and only an
+    // ABSENT key means the profile decides.
+    expect(Object.hasOwn(body.easeOverrides, 'waist')).toBe(true);
+  });
+
+  it('null clears one region back to the profile, and touches no other', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 12 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/hip`, { easeCm: 9 });
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: null },
+    )).body) as { easeOverrides: Record<string, number> };
+    expect(body.easeOverrides).toEqual({ hip: 9 });
+  });
+
+  /**
+   * The reason this is a PUT per region rather than a map on the spec PATCH:
+   * two regions written one after the other must both survive. A merged-object
+   * write is where the second snapshot silently discards the first.
+   */
+  it('two regions written separately both survive', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 10 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/thigh`, { easeCm: 7.5 });
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { easeOverrides: Record<string, number> };
+    expect(body.easeOverrides).toEqual({ chest: 10, thigh: 7.5 });
+  });
+
+  it('refuses an unknown region and a negative allowance', async () => {
+    const spec = await createSpec();
+    const region = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/bicep`, { easeCm: 4 },
+    );
+    expect(region.statusCode).toBe(400);
+    const negative = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: -1 },
+    );
+    expect(negative.statusCode).toBe(400);
+  });
+
+  it('404s on another org\'s specification', async () => {
+    const spec = await createSpec();
+    const response = await asBob(
+      'PUT', `/v1/measurement-specifications/${spec.id}/ease/chest`, { easeCm: 4 },
+    );
+    expect(response.statusCode).toBe(404);
+  });
+
+  /**
+   * §21 · SCENE-SPECIFIC FIT, AT THE STORAGE LAYER.
+   *
+   * The same character wears a different costume in a different scene, and
+   * each costume is its own specification. Nothing here is shared between two
+   * specs, so this holds by construction — which is exactly why it is worth an
+   * assertion: a later refactor that hangs fit off the CHARACTER instead would
+   * pass every other test in this file.
+   */
+  it('one specification\'s fit and ease never reach another', async () => {
+    const scene1 = await createSpec(['M'], 'M');
+    const scene2 = await createSpec(['M'], 'M');
+    await asAlice('PATCH', `/v1/measurement-specifications/${scene1.id}`, {
+      garmentType: 'top', fitProfile: 'fitted',
+    });
+    await asAlice('PUT', `/v1/measurement-specifications/${scene1.id}/ease/chest`, { easeCm: 2 });
+    await asAlice('PATCH', `/v1/measurement-specifications/${scene2.id}`, {
+      garmentType: 'jacket', fitProfile: 'oversized',
+    });
+
+    const a = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${scene1.id}`)).body) as {
+      garmentType: string; fitProfile: string; easeOverrides: Record<string, number>;
+    };
+    const b = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${scene2.id}`)).body) as {
+      garmentType: string; fitProfile: string; easeOverrides: Record<string, number>;
+    };
+    expect(a.garmentType).toBe('top');
+    expect(a.fitProfile).toBe('fitted');
+    expect(a.easeOverrides).toEqual({ chest: 2 });
+    expect(b.garmentType).toBe('jacket');
+    expect(b.fitProfile).toBe('oversized');
+    expect(b.easeOverrides).toEqual({});
+  });
+});

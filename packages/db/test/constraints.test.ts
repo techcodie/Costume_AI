@@ -1722,17 +1722,20 @@ describe('measurement_specifications: the size chart, and the base it grades fro
       name: 'Field jacket', size_labels: ['S', 'M', 'L'], base_size_label: 'M',
       preferred_unit: 'cm', sketch_scale_cm_per_unit: 10, section: null,
       simulation_body_kind: null, status: 'draft',
+      garment_type: null, fit_profile: 'regular',
       ...over,
     };
     return sql`
       insert into measurement_specifications
         (org_id, project_id, name, size_labels, base_size_label, preferred_unit,
-         sketch_scale_cm_per_unit, section, simulation_body_kind, status)
+         sketch_scale_cm_per_unit, section, simulation_body_kind, status,
+         garment_type, fit_profile)
       values (${ORG}, ${projectId}, ${row.name as string},
               ${sql.array(row.size_labels as (string | null)[])},
               ${row.base_size_label as string}, ${row.preferred_unit as string},
               ${row.sketch_scale_cm_per_unit as number}, ${row.section as string | null},
-              ${row.simulation_body_kind as string | null}, ${row.status as string})`;
+              ${row.simulation_body_kind as string | null}, ${row.status as string},
+              ${row.garment_type as string | null}, ${row.fit_profile as string})`;
   };
 
   it('accepts a well-formed size chart', async () => {
@@ -1814,6 +1817,85 @@ describe('measurement_specifications: the size chart, and the base it grades fro
   /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. */
   it('rejects a status outside draft|final', async () => {
     await expectCheckViolation('measurement_specifications_status_valid', insert({ status: 'locked' }));
+  });
+
+  /**
+   * The NULL arm is what admits every pre-0061 row, and it is the arm that
+   * makes the predicate total. `UNKNOWN AND FALSE` is FALSE, so the bad string
+   * below loses the conjunction on its own — the arm is not what refuses it.
+   * Both halves are asserted, because a constraint that admits the NULL and a
+   * constraint that admits everything look the same from one test.
+   */
+  it('accepts a NULL garment type, and rejects one outside the vocabulary', async () => {
+    await expect(insert({ garment_type: null })()).resolves.toBeDefined();
+    await expect(insert({ garment_type: 'jacket' })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_garment_type_valid',
+      insert({ garment_type: 'cape' }));
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN — the soundness
+   * of this one rests on that NOT NULL, not on the expression. */
+  it('rejects a fit profile outside fitted|regular|relaxed|oversized', async () => {
+    await expect(insert({ fit_profile: 'oversized' })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_fit_profile_valid',
+      insert({ fit_profile: 'snug' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_ease_overrides — one region's allowance, set by hand
+ *
+ * Both columns are NOT NULL, so neither CHECK here has a NULL to be satisfied
+ * by. That is a property of the column definitions rather than of the
+ * expressions, which is why it is written down: relaxing either NOT NULL would
+ * open a hole in a constraint that still reads as if it were closed.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_ease_overrides: how much room, for one region', () => {
+  let specId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Ease rig', ${sql.array(['M'])}, 'M')
+      returning id`;
+    specId = rows[0]?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { body_region: 'chest', ease_cm: 8, ...over };
+    return sql`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${ORG}, ${specId}::uuid, ${row.body_region as string}, ${row.ease_cm as number})
+      on conflict (specification_id, body_region) do update set ease_cm = excluded.ease_cm`;
+  };
+
+  it('accepts an ordinary override', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** 0060's vocabulary in full — a knee and an ankle are places a hem needs. */
+  it('accepts knee and ankle, and rejects a region outside the vocabulary', async () => {
+    await expect(insert({ body_region: 'knee' })()).resolves.toBeDefined();
+    await expect(insert({ body_region: 'ankle' })()).resolves.toBeDefined();
+    await expectCheckViolation('specification_ease_overrides_region_valid',
+      insert({ body_region: 'bicep' }));
+  });
+
+  /**
+   * Zero is a real answer and must go in. Negative is the row this constraint
+   * exists for: a garment smaller than the body renders INSIDE the figure, and
+   * there is no stretch model here to make that mean anything.
+   */
+  it('accepts zero ease and rejects a negative allowance', async () => {
+    await expect(insert({ body_region: 'waist', ease_cm: 0 })()).resolves.toBeDefined();
+    await expectCheckViolation('specification_ease_overrides_in_range',
+      insert({ body_region: 'hip', ease_cm: -1 }));
+  });
+
+  it('rejects an allowance past the sanity limit', async () => {
+    await expectCheckViolation('specification_ease_overrides_in_range',
+      insert({ body_region: 'thigh', ease_cm: 61 }));
   });
 });
 
@@ -2472,6 +2554,10 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'measurement_specifications_section_valid',
       'measurement_specifications_body_kind_valid',
       'measurement_specifications_status_valid',
+      'measurement_specifications_garment_type_valid',
+      'measurement_specifications_fit_profile_valid',
+      'specification_ease_overrides_region_valid',
+      'specification_ease_overrides_in_range',
       'pom_definitions_body_region_valid',
       'specification_poms_base_nonnegative',
       'specification_poms_tolerance_nonnegative',

@@ -124,6 +124,11 @@ interface Metrics {
   bicepsY: number; forearmY: number; handTipY: number;
   legCx: number; cx: number;
   yokeBandHalf: number; torsoHalfAtBand: number;
+  /** The garment, as drawn — see the figure's own note on why these carry the
+   * drawing floor rather than the raw `body + ease` figure. */
+  garment: Record<string, number | string | boolean | string[] | null> & {
+    chestW: number; waistW: number; hipW: number; thighW: number;
+  };
   armShoulderX: number; armElbowX: number; armWristX: number;
   upperArmW: number; elbowW: number; wristW: number;
   /** The axis the rendered view does NOT show — depths in front view,
@@ -970,11 +975,30 @@ test.describe('body simulation — extreme values stay coherent', () => {
       await nameMeasurement(page, key, name);
     }
 
+    /**
+     * EVERY NUMBER, AND THE GARMENT'S NUMBERS TOO.
+     *
+     * This walked the whole blob when every field in it was a scalar. The
+     * garment arrived as a nested object, and `Number.isFinite({...})` is
+     * false — so the sweep started failing on a shape change rather than on a
+     * value. Descending into it is the right answer rather than skipping it:
+     * a garment with an infinite width is exactly the failure this guards.
+     */
     const finiteAndPositive = (m: Metrics): void => {
-      for (const [key, value] of Object.entries(m) as [string, number][]) {
-        expect(Number.isFinite(value), `${key} is not finite: ${value}`).toBe(true);
-        expect(value, `${key} is not positive: ${value}`).toBeGreaterThan(0);
-      }
+      const walk = (source: Record<string, unknown>, prefix: string): void => {
+        for (const [key, value] of Object.entries(source)) {
+          const name = `${prefix}${key}`;
+          if (typeof value === 'number') {
+            expect(Number.isFinite(value), `${name} is not finite: ${value}`).toBe(true);
+            expect(value, `${name} is not positive: ${value}`).toBeGreaterThan(0);
+          } else if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+            walk(value as Record<string, unknown>, `${name}.`);
+          }
+          // Strings and booleans (the garment's type, fit and cut) carry no
+          // arithmetic and are checked by the garment suite, not here.
+        }
+      };
+      walk(m as unknown as Record<string, unknown>, '');
     };
     finiteAndPositive(await metrics(page));
 
@@ -1639,7 +1663,18 @@ test.describe('body simulation — one measurement moves one region', () => {
       await setBase(page, 'EF', hip);
       const m = await metrics(page);
       for (const [name, value] of Object.entries(m)) {
+        if (typeof value !== 'number') continue;
         expect(Number.isFinite(value), `${name} is not finite at ${chest}/${waist}/${hip}`).toBe(true);
+      }
+      // The garment lives one level down and has to survive the same extremes
+      // — a `continue` above that quietly dropped it would leave the widest
+      // and narrowest bodies' clothing unchecked.
+      for (const [name, value] of Object.entries(m.garment)) {
+        if (typeof value !== 'number') continue;
+        expect(Number.isFinite(value), `garment.${name} is not finite at ${chest}/${waist}/${hip}`)
+          .toBe(true);
+        expect(value, `garment.${name} is not positive at ${chest}/${waist}/${hip}`)
+          .toBeGreaterThan(0);
       }
       for (const name of ['chestW', 'waistW', 'hipW', 'chestD', 'waistD', 'hipD', 'neckBaseW', 'thighW'] as const) {
         expect(m[name], `${name} is not positive at ${chest}/${waist}/${hip}`).toBeGreaterThan(0);
@@ -1755,21 +1790,34 @@ test.describe('body simulation — the figure is one connected body', () => {
 
         if (view === 'front') {
           /**
-           * §27 · THE WAISTBAND IS INSIDE THE BODY AT ITS OWN HEIGHT.
+           * THIS ASSERTION USED TO SAY THE OPPOSITE, AND IT WAS RIGHT THEN.
            *
-           * It was cut to the body's width at one height and drawn at another,
-           * so both of its top corners stood proud of the silhouette and the
-           * straight line between them read as shorts pulled on over the
-           * figure. Neither number looks wrong alone — the defect only exists
-           * in the relationship, which is why it survived until somebody
-           * looked at the render.
+           * The waistband was cut to the BODY's width, so being inside the
+           * silhouette was the whole claim — it had been cut at one height and
+           * drawn at another and stood proud of the figure on both sides.
            *
-           * Front view only: the profile yoke is asymmetric and is inset from
-           * the profile's own back/front points, so this pair does not
+           * The band is a GARMENT now, and a garment that sits inside the body
+           * is the defect rather than the guarantee. So the claim inverts: it
+           * clears the body, by at least the drawing floor.
+           *
+           * The original defect is not merely re-guarded, it is gone: the band
+           * is `gHalfAtY(bandTopY)`, a function that takes the height as its
+           * argument, so cutting it at one height and drawing it at another is
+           * no longer something the code can express. What remains worth
+           * asserting is that it is still ON the garment's edge — strictly
+           * between the garment's waist and its hip, which is where a height
+           * between those two must land.
+           *
+           * Front view only: the profile yoke is asymmetric, built from the
+           * profile's own back and front points, so this pair does not
            * describe it. See the metrics blob's own note.
            */
-          expect(m.yokeBandHalf, 'the waistband is wider than the body it is on')
-            .toBeLessThan(m.torsoHalfAtBand);
+          expect(m.yokeBandHalf, 'the waistband is inside the body it is worn on')
+            .toBeGreaterThan(m.torsoHalfAtBand);
+          expect(m.yokeBandHalf, 'the waistband is not on the garment edge (wider than its own hip)')
+            .toBeLessThan(m.garment.hipW / 2);
+          expect(m.yokeBandHalf, 'the waistband is not on the garment edge (narrower than its own waist)')
+            .toBeGreaterThan(m.garment.waistW / 2 - 0.01);
         } else {
           /**
            * §6 · IN PROFILE AN ARM HANGS *OVER* THE BODY, NOT IN FRONT OF IT.
