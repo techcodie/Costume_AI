@@ -85,6 +85,45 @@ WHERE cl."script_id" = gc."script_id"
   AND cl."costume_key" = gc."costume_key"
   AND cl."scene_keys"[1] IS NOT NULL;--> statement-breakpoint
 
+-- FAIL WITH THE COUNT AND THE REASON, not with a bare constraint violation.
+--
+-- The backfill above recovers the anchor from `costume_looks.scene_keys[1]`, so
+-- a choice whose look is gone — deleted, superseded without `is_current`, or
+-- never written — recovers nothing and stays NULL. That is the correct outcome:
+-- a row that cannot be anchored must not ship, because a table where some
+-- choices are reachable and some are silently are not is worse than a migration
+-- that refused to run.
+--
+-- But `SET NOT NULL` alone reports `column "change_key" contains null values`,
+-- which says nothing about how many, which script, or what to do. This is run
+-- on databases nobody here has seen. So it raises first, with the count and the
+-- remedy, and the NOT NULL below stays as the belt to this braces.
+DO $$
+DECLARE
+  stranded bigint;
+  scripts  bigint;
+BEGIN
+  SELECT count(*), count(DISTINCT "script_id") INTO stranded, scripts
+    FROM "garment_choices" WHERE "change_key" IS NULL;
+
+  IF stranded > 0 THEN
+    RAISE EXCEPTION
+      '0058 cannot anchor % garment_choices row(s) across % script(s).',
+      stranded, scripts
+      USING HINT =
+        'A choice is anchored to the scene its costume change begins at, and '
+        'that scene is recovered from the current costume_looks row for the '
+        'same costume_key (its scene_keys[1]). These rows have no current look '
+        'under their costume_key, so there is nothing to anchor them to. '
+        'Inspect them with:  SELECT script_id, costume_key, aggregation_key '
+        'FROM garment_choices WHERE change_key IS NULL;  Then either restore a '
+        'current costume_looks row for those costumes and re-run, or delete the '
+        'rows if the costume they describe no longer exists. This migration '
+        'refuses to make some choices reachable and leave others silently '
+        'unreachable, which is the defect it exists to remove.';
+  END IF;
+END $$;--> statement-breakpoint
+
 ALTER TABLE "garment_choices" ALTER COLUMN "change_key" SET NOT NULL;--> statement-breakpoint
 
 -- THE VOCABULARY IS THE ENFORCEMENT, the same argument as 0032's.
