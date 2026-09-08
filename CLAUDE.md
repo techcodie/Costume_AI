@@ -404,6 +404,14 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   key shape, opposite verdict, because the two records mean different things.
   See `docs/costume-identity.md`.
 
+  **AND FIXING WHAT IS UNDERNEATH CAN TURN A TRUE MESSAGE FALSE. WHEN YOU
+  CHANGE WHAT IS STORED, RE-READ WHAT THE SCREEN SAYS ABOUT IT.** "No outfit
+  described yet" was accurate for as long as a split really did destroy the
+  garment choices, and became a lie the moment they survived — the words did not
+  change, so nothing that reads them failed, and the screen went on describing
+  the old behaviour. A storage change has a blast radius in the COPY, and it is
+  invisible to every test that asserts the copy is still there.
+
   **AND "THE ROW IS STILL IN THE TABLE" IS A PROXY FOR "THE DESIGNER STILL SEES
   THEIR CHOICE". ASSERT THE READ PATH.** Every row the old key orphaned was
   still in the table; that is what made the loss silent. Naming the endpoint and

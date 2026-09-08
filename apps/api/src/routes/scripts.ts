@@ -3406,6 +3406,25 @@ export function registerScripts(
          * payload it is rendering.
          */
         changeKey: c.changeKey,
+        /*
+         * HOW MANY GARMENT CHOICES THIS CHANGE IS HOLDING.
+         *
+         * A COUNT, NOT A "was split" FLAG. The flag would be a proxy: what the
+         * screen needs to know is whether anything is held, and a split is only
+         * one of the ways that becomes true. The count is the premise itself.
+         *
+         * It counts rows that would RENDER — `chosen` present and non-empty —
+         * not every row resolving to the anchor. That is narrower than "rows
+         * with this change_key" on purpose: a row with `chosen: []` is a
+         * cleared or empty-proposal row that shows a designer nothing, and a
+         * message promising held choices on the strength of one would be the
+         * same false claim in a new place. On the dev database that is the
+         * difference between 4 and 0 for the two continuity spans that carry
+         * rows at all.
+         */
+        heldChoices: choiceRows.filter(
+          (r) => r.change_key === c.changeKey && (r.chosen?.length ?? 0) > 0,
+        ).length,
         character: c.character,
         sceneRowIds: c.sceneRowIds,
         /**

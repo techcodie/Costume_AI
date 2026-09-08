@@ -269,6 +269,22 @@ export interface CostumeEstimate {
 export interface CostumeView {
   id: string; character: string; sceneRowIds: string[]; sceneCount: number;
   /**
+   * Where this change begins. Choices are stored against it, not against the
+   * span's extent — see migration 0058 and docs/costume-identity.md.
+   */
+  changeKey?: string;
+  /**
+   * HOW MANY GARMENT CHOICES THIS CHANGE IS HOLDING, counted server-side.
+   *
+   * Only rows that would render — a `chosen` array with something in it. The
+   * screen makes a claim about what a designer will see, so the count behind it
+   * has to be the count of visible things.
+   *
+   * Optional because an older payload does not carry it; the copy treats
+   * `undefined` as "not stated" and says nothing rather than "none".
+   */
+  heldChoices?: number;
+  /**
    * WHAT GENERATING WOULD COST, RENDERED BY THE SERVER.
    *
    * A string, not coefficients. Coefficients invite a second implementation —

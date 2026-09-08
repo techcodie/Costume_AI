@@ -362,6 +362,20 @@ export function BudgetPanel({
       .map((c) => ({ costume: c, uncostedReason: uncosted.get(c.id) ?? null }));
   }, [data.costumes, data.budget]);
 
+  /*
+   * WHAT THE COSTUMES IN THIS QUOTE ARE HOLDING.
+   *
+   * Counted from the payload's own `heldChoices`, over exactly the costumes the
+   * quote covers — never re-derived here. A browser that counted its own would
+   * be a second opinion on a number the server resolves through the change
+   * anchor, and free to disagree with the costume screen beside it.
+   */
+  const quoted = quote === null
+    ? []
+    : data.costumes.filter((c) => quote.keys.includes(c.id));
+  const heldInQuote = quoted.reduce((n, c) => n + (c.heldChoices ?? 0), 0);
+  const heldCostumesInQuote = quoted.filter((c) => (c.heldChoices ?? 0) > 0).length;
+
   if (data.budget.status === 'cannot_estimate') {
     return (
       <section className="budget" data-testid="budget-panel">
@@ -566,14 +580,36 @@ export function BudgetPanel({
             out silently would read as complete.
           </p>
           <ul>
-            {budget.notCosted.map((n) => (
-              <li key={n.costumeId} data-testid="not-costed-row">
+            {budget.notCosted.map((n) => {
+              /*
+               * ── WHAT THIS CHANGE IS STILL HOLDING ──
+               *
+               * "no outfit described yet" was true while a split destroyed the
+               * choices along with the look. Since 0058 it does not: the half
+               * that keeps the change keeps its garment choices, and the same
+               * sentence now reads identically to a costume nobody ever
+               * described. Fixing the storage turned a true message false.
+               *
+               * Keyed off the COUNT, never off "was this split". A split is one
+               * way to arrive here and not the only one; what the reader needs
+               * to know is whether anything is held, which is what the count
+               * says. `heldChoices` is counted server-side over rows that would
+               * actually render.
+               *
+               * Undefined — an older payload — says nothing rather than "none".
+               */
+              const held = data.costumes.find((c) => c.id === n.costumeId)?.heldChoices;
+              return (
+              <li key={n.costumeId} data-testid="not-costed-row" data-held={held ?? ''}>
                 <b>{n.character}</b>
                 <span className="budget__worklist-scenes">
                   {n.sceneCount} scene{n.sceneCount === 1 ? '' : 's'}
                 </span>
                 <span className="budget__uncosted-reason" data-reason={n.reason}>
-                  {n.reason === 'not_described' ? 'no outfit described yet'
+                  {n.reason === 'not_described'
+                    ? (held !== undefined && held > 0
+                      ? `no outfit described yet — ${held} garment choice${held === 1 ? '' : 's'} still held`
+                      : 'no outfit described yet')
                     : n.reason === 'look_invalid' ? 'we refused the outfit that came back'
                       : n.reason === 'all_contingent' ? 'every garment listed is conditional'
                         : 'the model failed on this one'}
@@ -591,7 +627,8 @@ export function BudgetPanel({
                   </span>
                 ) : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       ) : null}
@@ -609,6 +646,31 @@ export function BudgetPanel({
           <span>
             <b>{quote.estimate.costumes}</b> costume{quote.estimate.costumes === 1 ? '' : 's'} now
             have no outfit.
+            {/*
+              ── AND WHAT THEY ARE STILL HOLDING ──
+
+              This block is what a designer reads immediately after a split, and
+              "now have no outfit" is the whole of what it used to say. That was
+              complete while a split destroyed the garment choices with the
+              look. Since 0058 the half that keeps the change keeps its choices,
+              and the sentence became true-but-misleading by standing still: it
+              describes a loss that no longer happens and says nothing about
+              what survived.
+
+              THE COUNT IS THE CLAIM. `heldChoices` is counted server-side over
+              rows that would render, so "holding N garment choice(s)" is backed
+              by the same number the costume screen resolves. Nothing here names
+              an action: Generate is already in this block and describing the
+              outfit again is the recovery, so a second control would be a
+              second promise for one act.
+            */}
+            {heldInQuote > 0 ? (
+              <span data-testid="quote-held" data-held={heldInQuote}>
+                {' '}
+                {heldCostumesInQuote === 1 ? 'One of them is' : `${heldCostumesInQuote} of them are`}
+                {' '}still holding {heldInQuote} garment choice{heldInQuote === 1 ? '' : 's'}.
+              </span>
+            ) : null}
             {' '}
             {quote.estimate.isFake
               ? 'The FAKE provider would write empty outfits over them.'
@@ -1018,6 +1080,23 @@ const UNCOSTED_WORDING: Record<string, string> = {
   all_contingent: 'not costed — every garment is conditional',
 };
 
+/**
+ * The same wording, plus what the change is still holding.
+ *
+ * Only `not_described` varies: it is the reason a split produces, and the one
+ * that used to read the same whether the choices had survived or not. The other
+ * three describe a look that CAME BACK and was rejected, where the choices were
+ * never at risk and mentioning them would be noise.
+ *
+ * The count is the whole claim. Nothing here says a split happened, because the
+ * screen does not know that and does not need to.
+ */
+function uncostedWording(reason: string, held: number | undefined): string {
+  const base = UNCOSTED_WORDING[reason] ?? 'not costed';
+  if (reason !== 'not_described' || held === undefined || held === 0) return base;
+  return `${base}, ${held} choice${held === 1 ? '' : 's'} held`;
+}
+
 function Worklist(
   { costumes }: {
     costumes: { costume: CostumeView; uncostedReason: string | null }[];
@@ -1040,6 +1119,9 @@ function Worklist(
             key={c.id}
             data-testid="worklist-item"
             data-uncosted={uncostedReason === null ? 'false' : 'true'}
+            /* The premise the wording is keyed off, exposed so a test asserts
+               the count rather than matching the sentence built from it. */
+            data-held={c.heldChoices ?? ''}
           >
             <span className="budget__conf" data-confidence={c.agreement}>
               {uncostedReason !== null ? '!' : c.agreement === null ? '—' : c.agreement.toFixed(2)}
@@ -1050,7 +1132,7 @@ function Worklist(
             </span>
             <span className="budget__worklist-items">
               {uncostedReason !== null
-                ? UNCOSTED_WORDING[uncostedReason] ?? 'not costed'
+                ? uncostedWording(uncostedReason, c.heldChoices)
                 : `${c.garments.length} item${c.garments.length === 1 ? '' : 's'}`}
             </span>
           </li>
