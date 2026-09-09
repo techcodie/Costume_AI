@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200"
+     role="img" aria-label="Neutral drawn stand-in figure, front view, for the body projection surface">
+  <!--
+    A DRAWN STAND-IN, NOT A PHOTOGRAPH OF ANYONE.
+
+    Authored for this repository: no photograph, no likeness, no third-party
+    asset. It exists so the Live Body surface can be demonstrated before an
+    actor's own reference has been uploaded, and the caption on that surface
+    says which of the two is on screen.
+
+    NO BAKED-IN MEASUREMENT LABELS. The annotations on that surface are live and
+    move with the body; a second set painted into the image would sit still
+    while the body changed, which is the kind of number this product refuses to
+    render.
+
+    The silhouette's half-widths are placed to match DEFAULT_BANDS in
+    apps/web/lib/body-warp.ts — shoulder .205, chest .285, waist .395, hip .495,
+    thigh .620 of the frame height — so the default bands land on the body even
+    when nobody has marked a point.
+  -->
+  <defs>
+    <linearGradient id="ground" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#f6f2ec"/>
+      <stop offset="1" stop-color="#e2dad0"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#d8ab90"/>
+      <stop offset="1" stop-color="#c08e73"/>
+    </linearGradient>
+    <linearGradient id="fabric" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#4a4f57"/>
+      <stop offset="1" stop-color="#333941"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="900" height="1200" fill="url(#ground)"/>
+  <ellipse cx="450" cy="1136" rx="196" ry="26" fill="#2b2926" opacity=".13"/>
+
+  <!-- hair mass, behind the head -->
+  <path d="M450 58c-64 0-104 44-106 106-1 34 6 62 14 84 10-42 22-62 30-70 26 12 96 12 124 0 8 8 20 28 30 70 8-22 15-50 14-84-2-62-42-106-106-106Z" fill="#3a2f2a"/>
+  <!-- head and neck -->
+  <ellipse cx="450" cy="132" rx="60" ry="74" fill="url(#skin)"/>
+  <path d="M424 192h52v42c0 14-52 14-52 0Z" fill="#c08e73"/>
+
+  <!-- arms, drawn before the torso so the torso edge stays clean -->
+  <path d="M352 250c-34 16-56 48-66 96l-22 232c-2 18 24 22 28 4l34-206 40-64Z" fill="url(#skin)"/>
+  <path d="M548 250c34 16 56 48 66 96l22 232c2 18-24 22-28 4l-34-206-40-64Z" fill="url(#skin)"/>
+
+  <!--
+    TORSO. The silhouette passes through the band half-widths:
+    shoulder ±108 at y246, chest ±97 at y342, waist ±81 at y474, hip ±99 at y594.
+  -->
+  <path d="M450 226c-40 0-76 8-108 20
+           -6 34-3 66 5 96
+           -8 44-11 88-6 132
+           -6 40-8 80-1 120
+           36 16 74 24 110 24
+           36 0 74-8 110-24
+           7-40 5-80-1-120
+           5-44 2-88-6-132
+           8-30 11-62 5-96
+           -32-12-68-20-108-20Z"
+        fill="url(#fabric)"/>
+
+  <!-- legs: thigh ±67 at y744, tapering to the ankle -->
+  <path d="M444 596h-93c-4 52-4 104 2 156l6 148c2 46 6 92 12 138h74c-4-46-6-92-6-138l5-148c2-52 1-104 0-156Z"
+        fill="url(#skin)"/>
+  <path d="M456 596h93c4 52 4 104-2 156l-6 148c-2 46-6 92-12 138h-74c4-46 6-92 6-138l-5-148c-2-52-1-104 0-156Z"
+        fill="url(#skin)"/>
+  <path d="M362 1038h74l-2 62h-74Zm102 0h74l2 62h-74Z" fill="#cfa085" opacity=".55"/>
+  <path d="M356 1100h84c10 16 6 30-14 38h-90c-8-18-2-30 20-38Zm104 0h84c22 8 28 20 20 38h-90c-20-8-24-22-14-38Z" fill="#2b2724"/>
+</svg>

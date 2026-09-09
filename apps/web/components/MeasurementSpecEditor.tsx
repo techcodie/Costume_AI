@@ -79,6 +79,7 @@ import {
 } from '../lib/api';
 import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
+import { ActorBodySimulator } from './ActorBodySimulator';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
 import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
@@ -131,6 +132,17 @@ function defaultScaleForCategory(categoryName: string | null): number {
   if (categoryName === null) return 10;
   return CATEGORY_DEFAULT_SCALE_CM[categoryName.trim().toLowerCase()] ?? 10;
 }
+
+/**
+ * The figure the Live Body surface falls back to when no photograph has been
+ * uploaded, so the projection is demonstrable before anybody has taken one.
+ *
+ * A DRAWN figure, authored for this repository and served from our own origin —
+ * not a photograph of a real person, and deliberately not named after one. It
+ * is a stand-in for the actor's own reference, and the caption on that surface
+ * says which of the two is on screen.
+ */
+const FALLBACK_ACTOR_IMAGE = '/actor-references/reference-front.svg';
 
 async function json<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
@@ -1192,6 +1204,32 @@ export function MeasurementSpecEditor({
     });
   }, []);
 
+  /**
+   * ── A MEASUREMENT WRITTEN FROM THE BODY SIMULATOR ──
+   *
+   * The same two steps the table's own value field takes: note the keystroke
+   * so every surface renders it immediately, then save. There is no second
+   * measurement state — the slider does not hold a number, it moves the POM.
+   *
+   * PENDING SAVES ARE KEYED BY POM, not held as one. `useAutosave` keeps a
+   * single pending task, so dragging the chest slider and then the waist one
+   * inside the same window would REPLACE the chest's save rather than delay it,
+   * and the chest change would be live on screen and absent from the database
+   * until something else happened to write it. A map keyed on the measurement
+   * lets a later edit supersede only its own predecessor, which is the same
+   * identity-not-position rule the rest of this codebase is built on.
+   *
+   * Stale responses need no handling here: `replacePom` below drops the live
+   * overlay only where the server AGREES with it, so an older answer landing
+   * late cannot pull a newer number backwards.
+   */
+  const pendingBodyValues = useRef<Map<string, number>>(new Map());
+  const bodyValueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (bodyValueTimer.current !== null) clearTimeout(bodyValueTimer.current);
+  }, []);
+
   const replacePom = useCallback((updated: SpecificationPom) => {
     setSpec((current) => ({
       ...current, poms: current.poms.map((p) => (p.id === updated.id ? updated : p)),
@@ -1249,6 +1287,25 @@ export function MeasurementSpecEditor({
    */
   const [past, setPast] = useState<CanvasAction[]>([]);
   const [future, setFuture] = useState<CanvasAction[]>([]);
+
+  const setBodyValue = useCallback((pomId: string, valueCm: number) => {
+    noteLiveEdit(pomId, { baseValueCm: valueCm });
+    pendingBodyValues.current.set(pomId, valueCm);
+    if (bodyValueTimer.current !== null) clearTimeout(bodyValueTimer.current);
+    bodyValueTimer.current = setTimeout(() => {
+      const batch = [...pendingBodyValues.current.entries()];
+      pendingBodyValues.current.clear();
+      for (const [id, cm] of batch) {
+        void json<SpecificationPom>(
+          `/api/measurement-specs/${spec.id}/poms/${id}`,
+          { method: 'PATCH', body: JSON.stringify({ baseValueCm: cm }) },
+        ).then(replacePom).catch(() => {
+          /* The live overlay still holds the value, so the screen stays
+             truthful about what the user asked for; the next edit retries. */
+        });
+      }
+    }, 400);
+  }, [noteLiveEdit, replacePom, spec.id]);
 
   const recordAction = useCallback((action: CanvasAction) => {
     setPast((p) => [...p, action]);
@@ -1850,6 +1907,19 @@ export function MeasurementSpecEditor({
           onSelectPom={setSelectedPomId}
           onUploadPhoto={uploadSketchImage}
           onRemovePhoto={removeSketchImage}
+          /* The photograph projected to the current measurements. `livePoms` —
+             the same array the croquis and the table read — so the slider, the
+             callout and the deformation are three renderings of one number. */
+          bodySimulator={(imageUrl) => (
+            <ActorBodySimulator
+              imageUrl={imageUrl ?? FALLBACK_ACTOR_IMAGE}
+              poms={livePoms}
+              sizeLabel={spec.baseSizeLabel}
+              unit={unit}
+              readOnly={locked}
+              onSetValue={locked ? undefined : setBodyValue}
+            />
+          )}
           simulation={(view) => (
             <BodySimulationPanel
               bodyKind={spec.simulationBodyKind}
@@ -2641,6 +2711,10 @@ function PomRow({
     <tr
       data-testid="pom-row"
       data-row-key={testId}
+      /* The row's own identity, not its marker labels: `data-row-key` is
+         readable but a person can retype it, and anything writing to this
+         measurement needs the handle the API takes. */
+      data-pom-id={pom.id}
       className={isSelected ? 'is-selected' : ''}
       onClick={onSelect}
       /*

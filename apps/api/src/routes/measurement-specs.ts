@@ -1629,8 +1629,24 @@ export function registerMeasurementSpecs(
         // not by the one it used to have.
         const effectiveView = view === 'unchanged' ? found.view : view;
         const calibration = await loadCalibration(tx, specId, effectiveView);
+        /*
+         * NO RULER MEANS NO NEW ANSWER — NOT AN ANSWER OF ZERO.
+         *
+         * This used to write 0 when the view had no calibration, so marking a
+         * measurement onto an uncalibrated photograph DESTROYED the number
+         * somebody had already entered. It destroyed it silently, and 0cm is
+         * not an absence: it is a confident claim that a chest measures
+         * nothing, and it propagates — the region drops out of the body
+         * aggregate, the figure stops responding to it, and no error is raised
+         * anywhere along the way.
+         *
+         * Keeping the stored value is the honest outcome of "the points moved
+         * and we cannot yet convert them": the anchors are still saved, so the
+         * mark is on the photograph and re-derives the moment a calibration
+         * exists.
+         */
         baseValueCm = calibration === null
-          ? 0
+          ? Number(found.base_value_cm)
           : distanceCm(
             calibrationCmPerUnit(
               calibration.ax, calibration.ay, calibration.bx, calibration.by, calibration.knownCm,

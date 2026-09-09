@@ -4372,3 +4372,97 @@ th.spec-table__base-col { background: var(--rule-strong); }
    sixteen garments in four states is not sixty-four cells — so this says how
    many states exist and the states themselves live in the detail. */
 .grid__states { color: var(--accent); opacity: 0.8; }
+
+/* ── THE ACTOR PROJECTED TO A DIFFERENT SET OF MEASUREMENTS ──
+ *
+ * A canvas beside its controls. The comparison buttons sit ABOVE the picture
+ * rather than beside the sliders, because "is this the original or the
+ * projection" is a question about what you are looking at, and the answer
+ * belongs next to the thing it describes.
+ */
+.bodyphoto { display: grid; gap: 10px; }
+.bodyphoto__bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bodyphoto__modes { display: flex; gap: 2px; }
+.bodyphoto__mode {
+  font: inherit; font-size: 11px; cursor: pointer; padding: 3px 10px;
+  color: var(--ink-tertiary); background: transparent;
+  border: 1px solid var(--rule); border-radius: 2px;
+}
+.bodyphoto__mode.is-active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.bodyphoto__split { flex: 1; min-width: 120px; max-width: 260px; accent-color: var(--accent); }
+
+.bodyphoto__grid {
+  display: grid; gap: 16px; align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+}
+@media (max-width: 900px) { .bodyphoto__grid { grid-template-columns: minmax(0, 1fr); } }
+
+.bodyphoto__stage {
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 3px;
+  padding: 12px; display: flex; justify-content: center;
+}
+.bodyphoto__stage .bodyphoto__frame { max-width: 420px; }
+/* The frame is exactly the canvas box, so a marker positioned in percent lands
+   on the pixel it names — the same reason the reference workspace does it. */
+.bodyphoto__frame { position: relative; line-height: 0; max-width: 100%; }
+.bodyphoto__canvas { display: block; width: 100%; height: auto; border-radius: 2px; }
+
+.bodyphoto__point { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+.bodyphoto__point-dot {
+  display: block; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 3px rgba(255, 255, 255, .75);
+}
+.bodyphoto__point-label {
+  position: absolute; left: 14px; top: -8px; white-space: nowrap;
+  font-size: 10px; line-height: 1.5; letter-spacing: .02em; color: var(--ink);
+  background: rgba(255, 255, 255, .86); border: 1px solid var(--rule);
+  border-radius: 2px; padding: 1px 5px; font-variant-numeric: tabular-nums;
+}
+/* A point the user actually placed reads differently from one sitting at its
+   default height — the mark is the difference between a measurement of THIS
+   person and a guess at where a chest usually is. */
+.bodyphoto__point:not(.is-placed) .bodyphoto__point-dot { background: var(--ink-tertiary); }
+
+.bodyphoto__panel {
+  display: grid; gap: 12px; padding: 12px 14px;
+  border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodyphoto__panel-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  border-bottom: 1px solid var(--rule); padding-bottom: 8px;
+}
+.bodyphoto__panel-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodyphoto__reset {
+  font: inherit; font-size: 10px; cursor: pointer; padding: 1px 6px;
+  color: var(--accent); background: transparent;
+  border: 1px solid var(--accent); border-radius: 2px;
+}
+.bodyphoto__reset:disabled { cursor: default; opacity: .4; color: var(--ink-tertiary); border-color: var(--rule); }
+
+.bodyphoto__sliders { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+/* A grid rather than flow: the note under a slider and the name above the next
+   one are two different rows of meaning, and letting inline boxes decide the
+   gap put them a couple of pixels apart. */
+.bodyphoto__slider-row { display: grid; gap: 4px; }
+.bodyphoto__slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.bodyphoto__slider-name {
+  font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodyphoto__slider-value {
+  font-size: 15px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.bodyphoto__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
+.bodyphoto__slider-note { font-size: 9px; line-height: 1.4; color: var(--ink-tertiary); }
+.bodyphoto__empty { margin: 0; font-size: 11px; color: var(--ink-tertiary); line-height: 1.5; }
+/* Said on the face of the feature. A projection that does not say it is one is
+   a photograph as far as anybody reading it is concerned. */
+.bodyphoto__caption {
+  margin: 0; font-size: 9px; line-height: 1.6; color: var(--ink-tertiary);
+  border-top: 1px solid var(--rule); padding-top: 8px;
+}
+.actorws__frame--body { width: 100%; padding: 4px; }

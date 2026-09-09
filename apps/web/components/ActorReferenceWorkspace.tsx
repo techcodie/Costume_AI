@@ -85,7 +85,19 @@ type ActorView = (typeof ACTOR_VIEWS)[number];
 const VIEW_LABEL: Record<string, string> = { front: 'Front', side: 'Side', back: 'Back' };
 
 type ActorTool = 'select' | 'measure' | 'calibrate';
-type ActorMode = 'photo' | 'simulation';
+/**
+ * THREE SURFACES, AND THE DIFFERENCE BETWEEN THEM IS THE POINT.
+ *
+ *   photo       the photograph, marked up and NEVER reshaped
+ *   simulation  the drawn croquis, which responds to a number and is honest
+ *               about being a drawing
+ *   body        the photograph PROJECTED to different measurements — a
+ *               redrawing, labelled as one, always offered beside the original
+ *
+ * The third is new and does not weaken the first: `photo` still refuses to
+ * stretch anything, which is what keeps a photograph usable as evidence.
+ */
+type ActorMode = 'photo' | 'simulation' | 'body';
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
@@ -166,7 +178,7 @@ function girthArcs(a: Point, b: Point): { front: string; back: string } | null {
 
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
-  onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation,
+  onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation, bodySimulator,
 }: {
   spec: MeasurementSpecificationDetail;
   unit: MeasurementUnit;
@@ -189,6 +201,10 @@ export function ActorReferenceWorkspace({
    * state belongs here, and the editor gains nothing to keep in step.
    */
   simulation: (view: ActorView) => React.ReactNode;
+  /** The photograph projected to the current measurements. Optional: without
+   * it the third tab simply does not appear, which is what a surface that is
+   * not wired up should do rather than render an empty frame. */
+  bodySimulator?: (imageUrl: string | null) => React.ReactNode;
 }): React.ReactElement {
   /**
    * ── PHOTO OPENS, EVEN WITH NO PHOTOGRAPH IN IT ──
@@ -571,7 +587,10 @@ export function ActorReferenceWorkspace({
     >
       <div className="actorws__bar">
         <div className="actorws__group" role="group" aria-label="Reference">
-          {(['photo', 'simulation'] as const).map((m) => (
+          {(bodySimulator === undefined
+            ? (['photo', 'simulation'] as const)
+            : (['photo', 'simulation', 'body'] as const)
+          ).map((m) => (
             <button
               key={m}
               type="button"
@@ -580,7 +599,7 @@ export function ActorReferenceWorkspace({
               data-testid={`actor-mode-${m}`}
               onClick={() => chooseMode(m)}
             >
-              {m === 'photo' ? 'Photo' : 'Simulation'}
+              {m === 'photo' ? 'Photo' : m === 'simulation' ? 'Simulation' : 'Live Body'}
             </button>
           ))}
         </div>
@@ -735,7 +754,14 @@ export function ActorReferenceWorkspace({
       ) : null}
 
       <div className="actorws__stage" data-testid="actor-stage">
-        {mode === 'simulation' ? (
+        {mode === 'body' && bodySimulator !== undefined ? (
+          /* No zoom transform here: this surface owns a canvas that redraws at
+             its own displayed resolution, and scaling it afterwards would blur
+             exactly the edges somebody is looking at to judge a fit. */
+          <div className="actorws__frame actorws__frame--body" data-testid="actor-body-frame">
+            {bodySimulator(imageUrl)}
+          </div>
+        ) : mode === 'simulation' ? (
           /*
            * ── THE TRANSFORM GOES ON WHAT YOU LOOK AT, NOT ON THE CONTROLS ──
            *
