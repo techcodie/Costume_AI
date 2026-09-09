@@ -605,11 +605,16 @@ test.describe('a garment that is worn in more than one scene', () => {
     // Hide the jacket here, and only here.
     await openSpec(page, fourteen);
     const hiddenId = await rowId(page, 'Leather Jacket');
+    /* ARMED BEFORE THE CLICK. Visibility is optimistic, so the attribute flips
+       instantly and the PATCH can complete while that assertion runs — a
+       listener attached afterwards would then wait for a response that has
+       already been and gone. It timed out at 90s in CI and passed locally. */
+    const hiddenSaved = page.waitForResponse((r) => r.url().includes(`/garments/${hiddenId}`)
+      && r.request().method() === 'PATCH');
     await page.getByTestId(`bodysim-garment-visible-${hiddenId}`).click();
     await expect(page.getByTestId(`bodysim-garment-${hiddenId}`))
       .toHaveAttribute('data-visible', 'false');
-    await page.waitForResponse((r) => r.url().includes(`/garments/${hiddenId}`)
-      && r.request().method() === 'PATCH');
+    await hiddenSaved;
 
     expect(await order(fourteen)).toEqual(['White Shirt']);
     /* Hidden, not lost — it is still in the list, still configurable, and the

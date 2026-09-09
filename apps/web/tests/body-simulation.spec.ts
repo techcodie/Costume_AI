@@ -389,14 +389,20 @@ test.describe('body simulation — a canvas drag moves the body as it happens', 
     expect(during, 'the figure did not follow the drag — it is waiting for pointerup')
       .not.toBe(before);
 
+    // ARMED BEFORE THE RELEASE THAT CAUSES IT. `mouse.up()` sends the PATCH,
+    // so a listener attached on the line after it is racing the response: on a
+    // slow runner the round trip can finish first and the wait then never
+    // resolves. Found in CI, where it timed out at 90s while passing locally
+    // every time.
+    const saved = page.waitForResponse(
+      (r) => r.url().includes('/poms/') && r.request().method() === 'PATCH',
+    );
     await page.mouse.up();
 
     // And releasing does not undo it: the value the server computes from the
     // dropped coordinates is the one already on screen, so the figure holds
     // still through the round trip instead of flicking back and forward.
-    await page.waitForResponse(
-      (r) => r.url().includes('/poms/') && r.request().method() === 'PATCH',
-    );
+    await saved;
     await expect.poll(async () => (await metrics(page)).chestW).toBe(during);
   });
 });
