@@ -1140,18 +1140,6 @@ html, body {
 .workspace-section__actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-sm); }
 .workspace-section__body { padding-top: var(--space-lg); }
 .workspace-section.is-collapsed .workspace-section__head { border-bottom-color: var(--rule); }
-.panel-widen {
-  height: 22px; padding: 0 var(--space-md); border: 1px solid var(--rule-soft); border-radius: var(--radius);
-  background: var(--surface); color: var(--ink-tertiary); font-family: var(--font-mono); font-size: var(--size-micro);
-  letter-spacing: .5px; cursor: pointer;
-}
-.panel-widen:hover { border-color: var(--accent); color: var(--accent); }
-
-.spec-editor__workspace {
-  display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-2xl); align-items: start;
-}
-.spec-editor__workspace.is-bodysim-wide { grid-template-columns: minmax(0, 1fr) 440px; }
-@media (max-width: 960px) { .spec-editor__workspace, .spec-editor__workspace.is-bodysim-wide { grid-template-columns: 1fr; } }
 
 .spec-editor__foot {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-md);
@@ -1210,6 +1198,311 @@ html, body {
 .spec-table tbody tr:hover { background: var(--inset); }
 .spec-table tbody tr.is-selected:hover { background: var(--panel); }
 .spec-table__pom-name { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
+
+/*
+ * THE SEMANTICS CELL — what a measurement IS, beside what it is called.
+ *
+ * Two stacked controls rather than two columns: type and region are one
+ * statement ("a circumference, of the chest"), and splitting them across the
+ * header would widen an already wide table for no gain in meaning.
+ */
+.spec-table__semantics { min-width: 11rem; }
+/* `display: block` rather than relying on width alone: `.field__input` sets
+   `flex: 1`, which does nothing in a table cell, and two inline-block selects
+   sat side by side and clipped each other's text instead of stacking. */
+.spec-table__semantics-select {
+  display: block;
+  width: 100%;
+  font-size: var(--size-micro);
+  padding: 3px var(--space-md);
+}
+.spec-table__semantics-select + .spec-table__semantics-select { margin-top: 3px; }
+
+/* An untagged region is a state to notice, not an error to shout about —
+   the row is valid, it simply cannot reach the body simulation yet. */
+.spec-table__semantics-select.is-untagged {
+  color: var(--ink-tertiary);
+  border-bottom-style: dashed;
+}
+
+.spec-table__untagged {
+  margin: 0 0 var(--space-lg);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+  border-left: 2px solid var(--rule);
+  padding-left: var(--space-lg);
+}
+.spec-table__untagged strong { color: var(--ink); }
+
+/* The region a NEW measurement will be created with, in the measure toolbar
+   next to the tool it applies to. */
+.canvas-toolbar__region { display: inline-flex; align-items: center; }
+.canvas-toolbar__region-select { font-size: var(--size-micro); padding-block: 2px; max-width: 9rem; }
+
+/* ── actor reference workspace ──────────────────────────────────────────────
+ *
+ * The whole coordinate guarantee lives in ONE rule below: `.actorws__frame`
+ * is `position: relative` and carries the zoom/pan transform, and every
+ * marker is `position: absolute` with a PERCENTAGE offset inside it. A
+ * transform on an ancestor moves the image and the markers together, and a
+ * percentage offset is unaffected by the ancestor's rendered size — so no
+ * amount of zooming, panning or resizing can separate a mark from the pixel
+ * of the photograph it was placed on. There is no JavaScript in that path.
+ */
+.actorws { display: flex; flex-direction: column; gap: var(--space-lg); }
+/* A write is in flight and clicks on the photograph are being refused — shown
+   rather than left to look like an unresponsive surface. */
+.actorws.is-busy .actorws__frame { cursor: progress; opacity: .75; }
+
+/* ── controls ──
+ * One bar, four groups, one visual language: mode, view, tool, viewport. They
+ * are segmented controls rather than buttons because each is a choice among a
+ * fixed few, and a person should be able to see which one is live without
+ * reading it. */
+.actorws__bar {
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center;
+  border-bottom: 1px solid var(--rule); padding-bottom: var(--space-md);
+}
+.actorws__group {
+  display: inline-flex; align-items: center; gap: 1px;
+  background: var(--inset); border: 1px solid var(--rule); padding: 1px;
+}
+.actorws__group--end { margin-left: auto; }
+.actorws__seg {
+  appearance: none; border: 0; background: transparent; cursor: pointer;
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .04em; text-transform: uppercase;
+  color: var(--ink-tertiary); padding: 5px 10px; line-height: 1.4;
+  white-space: nowrap;
+}
+.actorws__seg:hover:not(:disabled) { color: var(--ink); }
+.actorws__seg.is-active { background: var(--ink); color: var(--surface); }
+.actorws__seg.is-primary { background: var(--accent); color: var(--on-accent); }
+.actorws__seg.is-danger { color: var(--warn-ink); }
+.actorws__seg:disabled { cursor: not-allowed; opacity: .45; }
+.actorws__seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The foot's and the dialog's buttons stand alone rather than inside a
+   segmented group, so they carry their own edge. */
+.actorws__photo-actions .actorws__seg,
+.actorws__confirm-actions .actorws__seg {
+  border: 1px solid var(--rule); background: var(--surface);
+}
+.actorws__zoom {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); min-width: 3.2rem; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.actorws__prompt {
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: flex-end;
+  background: var(--inset); border: 1px solid var(--rule);
+  padding: var(--space-md) var(--space-lg);
+}
+.actorws__field { display: inline-flex; flex-direction: column; gap: 2px; }
+.actorws__field-label {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  text-transform: uppercase; letter-spacing: .06em; color: var(--ink-tertiary);
+}
+.actorws__select, .actorws__input {
+  border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+  font-family: var(--font-sans); font-size: var(--size-meta);
+  padding: 4px 6px; max-width: 12rem;
+}
+.actorws__input { max-width: 7rem; font-family: var(--font-mono); }
+.actorws__hint { font-size: var(--size-meta); color: var(--ink-tertiary); padding-bottom: 4px; }
+/* Says what is missing at the moment it matters, not after a table of zeros
+   has been discovered. */
+.actorws__warn {
+  flex-basis: 100%; font-size: var(--size-micro); color: var(--warn-ink);
+  border-left: 2px solid var(--warn-ink); padding-left: var(--space-md);
+}
+
+/* ── the stage ──
+ * The photograph is the subject of this screen, so it gets the height. Tall
+ * enough that a full-length reference is workable, capped against the viewport
+ * so the table below stays reachable. */
+.actorws__stage {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--inset); border: 1px solid var(--rule);
+  min-height: 30rem; max-height: 78vh; padding: var(--space-lg); overflow: auto;
+}
+/*
+ * THE HEIGHT CAP IS FOR A PHOTOGRAPH, NOT FOR THE CROQUIS.
+ *
+ * A reference image can be any size, so the photo stage is a viewport onto it
+ * and scrolls. The croquis panel is not an image being framed — it is a panel
+ * that brings its OWN controls, and capping it put Men/Women/Kids and the size
+ * row inside a scroll clip where they were visible, enabled and unclickable.
+ * Found by driving the application; nothing about reading the markup suggests
+ * a control is out of reach.
+ */
+.actorws[data-mode="simulation"] .actorws__stage {
+  max-height: none; align-items: flex-start; overflow: visible;
+}
+
+.actorws__empty {
+  text-align: center; max-width: 32rem; color: var(--ink-tertiary);
+  font-size: var(--size-meta);
+}
+.actorws__empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-md);
+}
+.actorws__empty strong { color: var(--ink); font-size: var(--size-body-lg); }
+.actorws__empty p { margin: 0; line-height: 1.5; }
+.actorws__empty-alt { font-size: var(--size-micro); }
+.actorws__empty-alt strong { font-size: inherit; }
+
+/*
+ * The transformed frame. Both the image and every marker are its children.
+ *
+ * THE FRAME SHRINK-WRAPS THE IMAGE, and the image is sized by the frame's
+ * width rather than by its own pixel dimensions. Two things follow, and both
+ * matter:
+ *
+ *  - The frame's box IS the image's box, exactly. Percentage offsets on a
+ *    marker therefore address the photograph itself, with no second box to
+ *    reconcile and no letterboxing to correct for.
+ *  - A reference is shown at a usable size whatever its source resolution.
+ *    `width: auto` let a small image render at its natural size — a 4x3 PNG
+ *    came out FOUR PIXELS WIDE, which quantised every click to a corner of
+ *    the image. A workspace people click precisely on cannot be sized by
+ *    whatever the camera happened to produce.
+ *
+ * The SIMULATION frame carries the same transform for the same reason: one
+ * transform, on the ancestor of everything that has to stay together. The
+ * croquis draws itself, so it needs no width pinned here.
+ */
+.actorws__frame {
+  position: relative;
+  width: min(100%, 34rem);
+  flex: none;
+  transform-origin: center center;
+  line-height: 0;
+}
+/* No transform of its own: it PASSES one down (see the component's comment).
+   Scaling this element would scale the croquis panel's own body-kind and size
+   buttons, and at any zoom above 100% the stage clips them out of reach. */
+.actorws__frame--sim { width: min(100%, 40rem); line-height: normal; }
+.actorws__frame--sim .bodysim__stage-content {
+  transform: scale(var(--actor-zoom, 1))
+             translate(var(--actor-pan-x, 0), var(--actor-pan-y, 0));
+}
+.actorws__frame.is-marking { cursor: crosshair; }
+/* Mid-drag the cursor must not flicker between the marker's grab and the
+   frame's crosshair as the pointer leaves the handle. */
+.actorws__frame.is-dragging, .actorws__frame.is-dragging * { cursor: grabbing; }
+.actorws__image { display: block; width: 100%; height: auto; user-select: none; }
+
+.actorws__lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.actorws__line {
+  stroke: var(--accent); stroke-width: 1.5; opacity: .9;
+  paint-order: stroke;
+}
+.actorws__line.is-selected { stroke-width: 2.5; opacity: 1; }
+.actorws__line.is-calibration { stroke: var(--good-ink); stroke-dasharray: 2 3; }
+
+/* ── a girth reads as a band, not as a span ──
+ * One ellipse through both marks: the camera-facing half solid, the half
+ * behind the body dashed and faint. That is a claim about what is visible,
+ * which is true, rather than about depth, which nothing here knows. */
+.actorws__girth-front { stroke-width: 1.8; }
+.actorws__girth-back { stroke-dasharray: 3 3; opacity: .42; }
+.actorws__line.is-selected.actorws__girth-front { stroke-width: 2.8; }
+.actorws__line.is-selected.actorws__girth-back { opacity: .6; }
+
+.actorws__marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 18px; height: 18px; padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-mono); font-size: 9px; line-height: 1;
+  display: grid; place-items: center;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 1px 3px rgba(28,24,20,.3);
+}
+/* Selection is a ring AND a fill AND an announced `aria-pressed`, so it does
+   not rest on colour alone. */
+.actorws__marker.is-selected {
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--ink);
+}
+/* A handle that can be grabbed says so before it is grabbed. */
+.actorws__marker:hover { transform: translate(-50%, -50%) scale(1.15); border-color: var(--ink); }
+.actorws__marker.is-dragging { cursor: grabbing; transform: translate(-50%, -50%) scale(1.15); }
+/* The measurement under the pointer brings its own label forward, so a
+   crowded reference can still be read one mark at a time. Only the label —
+   the line and the girth arcs live in a sibling <svg>, out of reach of this
+   selector, and a rule that cannot match is worse than no rule. */
+.actorws__measurement:hover .actorws__label {
+  border-color: var(--ink); color: var(--ink); z-index: 2;
+}
+.actorws__marker.is-pending { background: var(--ink-tertiary); cursor: default; }
+.actorws__marker.is-calibration { background: var(--good-ink); cursor: default; }
+.actorws__marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.actorws__label {
+  position: absolute;
+  transform: translate(-50%, -180%);
+  display: inline-flex; align-items: baseline; gap: 5px;
+  white-space: nowrap;
+  font-family: var(--font-mono); font-size: var(--size-micro); line-height: 1.4;
+  background: var(--surface); border: 1px solid var(--rule);
+  padding: 2px 6px;
+  color: var(--ink-tertiary);
+  box-shadow: 0 1px 4px rgba(28,24,20,.14);
+  pointer-events: none;
+}
+.actorws__label.is-selected { border-color: var(--ink); color: var(--ink); }
+.actorws__label-name { color: var(--ink); }
+.actorws__label-value { font-variant-numeric: tabular-nums; }
+.actorws__label-tag {
+  text-transform: uppercase; letter-spacing: .06em; font-size: 9px;
+  color: var(--accent); border-left: 1px solid var(--rule); padding-left: 5px;
+}
+
+.actorws__foot {
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: center;
+}
+.actorws__photo-actions { display: inline-flex; gap: var(--space-xs); }
+.actorws__calibration {
+  margin: 0; font-size: var(--size-micro); color: var(--ink-tertiary);
+  margin-left: auto;
+}
+
+.actorws__error {
+  margin: 0; font-size: var(--size-meta);
+  color: var(--warn-ink); background: var(--warn-bg);
+  border-left: 2px solid var(--warn-ink); padding: var(--space-md) var(--space-lg);
+}
+
+/* Replacing a reference is not reversible from here, so the choice is a panel
+   with three real answers rather than a browser confirm with two. */
+.actorws__confirm {
+  border: 1px solid var(--warn-ink); background: var(--warn-bg);
+  padding: var(--space-lg);
+  display: flex; flex-direction: column; gap: var(--space-md);
+}
+.actorws__confirm-body {
+  margin: 0; font-size: var(--size-meta); color: var(--ink); line-height: 1.5; max-width: 60ch;
+}
+.actorws__confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+
+.actorws__selected {
+  display: flex; flex-wrap: wrap; gap: var(--space-lg); align-items: baseline;
+  border-top: 1px solid var(--rule); padding-top: var(--space-md);
+  font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.actorws__selected-name { color: var(--ink); font-size: var(--size-body-lg); }
+.actorws__selected-meta { white-space: nowrap; }
+.actorws__selected-value {
+  font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.actorws__selected-where { margin-left: auto; font-size: var(--size-micro); }
+
 .spec-table__num {
   width: 72px; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums;
 }
@@ -1246,6 +1539,45 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .save-dot.is-saving { background: var(--accent); animation: pulse 1.2s infinite; }
 .save-dot.is-good { background: var(--good-ink); }
 .save-dot.is-bad { background: var(--warn-ink); width: 6px; height: 6px; }
+
+/* ── BODY / EASE / GARMENT: THE DERIVED COLUMNS READ AS DERIVED ──
+ *
+ * Not by colour alone. The body value is an <input> — a box, a border, a
+ * caret; a derived figure has none of those, sits in a lighter weight, and
+ * carries no control. The garment figure is the one a cutter works to, so it
+ * is the only derived cell in full ink; the allowance beside it is secondary
+ * because it explains the garment rather than being the answer. A reader who
+ * cannot see colour still has the box, the weight and the column heading.
+ */
+.spec-table__derived {
+  font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums;
+  color: var(--ink-body); white-space: nowrap;
+}
+.spec-table__derived.is-garment { color: var(--ink); font-weight: 600; }
+/* An em dash is not a number, so it does not sit in the numeric weight — and
+   it carries a title saying WHICH of the four reasons it is. */
+.spec-table__derived.is-na { color: var(--ink-tertiary); font-weight: 400; }
+/* A hand-set allowance has to look hand-set wherever it is shown, or the
+   profile's own value is what a reader assumes they are seeing. */
+.spec-table__derived.is-override-ease { color: var(--accent); font-weight: 600; }
+
+/* In a size chart the body value is typed and the garment figure is under it —
+   smaller, quieter, and never mistakable for a second editable number. */
+.spec-table__cell-garment {
+  /* 72px is `.spec-table__num`'s own width, so the derived digits sit directly
+     under the typed ones instead of drifting a few pixels off the column. */
+  display: block; width: 72px; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-body); text-align: right; font-variant-numeric: tabular-nums;
+  padding-right: 5px; margin-top: 1px;
+}
+.spec-table__cell-garment.is-na { color: var(--ink-tertiary); }
+.spec-table__shared {
+  display: block; font-size: var(--size-micro); color: var(--ink-tertiary); margin-top: 2px;
+}
+.spec-table__size-sub {
+  display: block; font-size: var(--size-micro); font-weight: 400; letter-spacing: 0;
+  text-transform: none; color: var(--ink-tertiary);
+}
 
 /* "ungraded" is 8 characters — wider than the plain numeric columns need,
  * so its placeholder was rendering clipped at the shared 72px width. */
@@ -1412,6 +1744,14 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border: 1px solid var(--rule); padding: var(--space-sm) var(--space-md); text-align: left; font-size: var(--size-meta);
 }
 .print-sheet__table thead th { background: var(--inset); font-weight: 700; }
+.print-sheet__note {
+  font-size: var(--size-micro); color: var(--ink-tertiary); margin: 0 0 var(--space-sm);
+}
+.print-sheet__sub {
+  font-size: var(--size-micro); font-weight: 400; color: var(--ink-tertiary); text-transform: none;
+}
+/* The derived garment figure, printed under the body value it comes from. */
+.print-sheet__garment { font-weight: 700; font-variant-numeric: tabular-nums; }
 .print-sheet__footer { margin-top: var(--space-3xl); font-size: var(--size-micro); color: var(--ink-tertiary); text-align: center; }
 
 @media print {
@@ -1551,69 +1891,18 @@ th.spec-table__base-col { background: var(--rule-strong); }
   letter-spacing: .3px; text-transform: uppercase; color: var(--ink-body);
 }
 .bodysim__controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
-.bodysim__actor-head {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap;
-  padding: 8px 10px; border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
-  background: rgba(255,255,255,.5);
-}
-.bodysim__actor-head > div:first-child {
-  display: grid; gap: 1px; min-width: 170px;
-}
-.bodysim__actor-head strong {
-  font-size: 15px; color: var(--ink-body);
-}
-.bodysim__actor-head span:not(.bodysim__eyebrow) {
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-  text-transform: uppercase; letter-spacing: .04em;
-}
-.bodysim__eyebrow {
-  display: block; font-family: var(--font-mono); font-size: 9px; color: var(--ink-tertiary);
-  text-transform: uppercase; letter-spacing: .08em;
-}
-.bodysim__actor-profiles {
+.bodysim__kind-row {
   display: flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--radius);
 }
-.bodysim__profile {
-  border: none; background: transparent; border-radius: var(--radius-sharp); cursor: pointer;
-  padding: 6px 9px; font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 700;
-  color: var(--ink-tertiary);
-}
-.bodysim__profile:hover:not(:disabled) { color: var(--ink); }
-.bodysim__profile.is-active {
-  background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
-}
-.bodysim__profile:disabled { cursor: not-allowed; opacity: .5; }
-.bodysim__kind-row, .bodysim__view-row {
-  display: flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--radius);
-}
-.bodysim__kind, .bodysim__view {
+.bodysim__kind {
   cursor: pointer; border: none; background: none; border-radius: var(--radius-sharp);
   padding: var(--space-sm) var(--space-lg); font-family: var(--font-sans); font-size: var(--size-meta);
   font-weight: 600; color: var(--ink-tertiary); white-space: nowrap;
 }
-.bodysim__kind:hover, .bodysim__view:hover { color: var(--ink); }
-.bodysim__kind.is-active, .bodysim__view.is-active {
+.bodysim__kind:hover { color: var(--ink); }
+.bodysim__kind.is-active {
   background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(28,24,20,.15);
 }
-.bodysim__tool-row {
-  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
-  padding: 6px; border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
-  background: rgba(255,255,255,.46);
-}
-.bodysim__tool {
-  border: 1px solid var(--rule); background: var(--surface); color: var(--ink-muted);
-  border-radius: var(--radius-sharp); padding: 5px 9px; cursor: pointer;
-  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 700;
-}
-.bodysim__tool:hover { color: var(--ink); border-color: var(--rule-strong); }
-.bodysim__tool.is-active { background: var(--accent); border-color: var(--accent); color: var(--surface); }
-.bodysim__tool:disabled { cursor: not-allowed; opacity: .52; }
-.bodysim__tool--ghost { margin-left: auto; background: transparent; }
-.bodysim__tool-note {
-  margin-left: 4px; font-family: var(--font-mono); font-size: var(--size-micro);
-  color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .04em;
-}
-
 .bodysim__size-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .bodysim__size-caption {
   font-size: 10px; text-transform: uppercase; letter-spacing: .08em;
@@ -1629,16 +1918,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__size.is-active {
   background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600;
 }
-.bodysim__zoom-row {
-  display: flex; align-items: center; justify-content: center; gap: var(--space-sm);
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-}
-.bodysim__workspace {
-  display: grid; grid-template-columns: minmax(230px, 1fr) minmax(150px, .58fr);
-  gap: var(--space-md); align-items: stretch;
-}
 .bodysim__stage {
-  position: relative; width: 100%; max-width: 330px; margin: 0 auto; overflow: hidden;
+  position: relative; width: 100%; max-width: 460px; margin: 0 auto; overflow: hidden;
   border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
   background:
     linear-gradient(90deg, transparent 49.8%, rgba(185,60,38,.12) 50%, transparent 50.2%),
@@ -1649,57 +1930,12 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-area: 1 / 1; width: 100%; transform-origin: center center;
   transition: transform .14s ease-out;
 }
-.bodysim__photo-layer, .bodysim__figure, .bodysim__annotations, .bodysim__actor-overlay {
-  width: 100%; display: block; grid-area: 1 / 1;
-}
-.bodysim__stage { display: grid; }
-.bodysim__photo-layer {
-  aspect-ratio: 200 / 250; overflow: hidden; position: relative; background:
-    radial-gradient(circle at 50% 20%, rgba(255,255,255,.76), rgba(255,255,255,0) 34%),
-    linear-gradient(180deg, rgba(58,70,65,.12), rgba(185,60,38,.06));
-  pointer-events: none;
-}
-.bodysim__photo-image {
-  width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(.9) contrast(.98);
-}
-.bodysim__photo-placeholder {
-  height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 4px; text-align: center; padding: 20px; color: var(--ink-muted);
-}
-.bodysim__photo-placeholder::before {
-  content: ""; width: 74px; height: 118px; border-radius: 46% 46% 40% 40% / 25% 25% 18% 18%;
-  border: 1px solid rgba(60,52,44,.24); background:
-    radial-gradient(circle at 50% 10%, rgba(60,52,44,.2) 0 16px, transparent 17px),
-    linear-gradient(90deg, transparent 0 19px, rgba(60,52,44,.14) 20px 53px, transparent 54px),
-    linear-gradient(180deg, transparent 0 25px, rgba(185,60,38,.12) 26px 72px, rgba(60,52,44,.1) 73px);
-}
-.bodysim__photo-placeholder strong { color: var(--ink-body); font-size: 16px; }
-.bodysim__photo-placeholder span, .bodysim__photo-placeholder small {
-  font-family: var(--font-mono); font-size: var(--size-micro); text-transform: uppercase; letter-spacing: .06em;
-}
-.bodysim__photo-label { color: var(--accent); font-weight: 800; }
-.bodysim.has-photo .bodysim__figure { opacity: .68; mix-blend-mode: multiply; }
+/* The figure and its callout layer are two SVGs occupying the SAME cell, so
+   a leader line can point at an edge the figure drew. Both must claim the
+   one grid area or they stack vertically and the callouts detach. */
+.bodysim__figure, .bodysim__annotations { grid-area: 1 / 1; width: 100%; height: auto; }
 .bodysim__annotations { pointer-events: none; }
 .bodysim__callout { pointer-events: auto; }
-.bodysim__actor-overlay { pointer-events: auto; cursor: default; }
-.bodysim__actor-overlay.is-measuring { cursor: crosshair; }
-.bodysim__measurement-details {
-  border: 1px solid var(--rule-soft); border-radius: var(--radius-sm);
-  background: rgba(255,255,255,.5); padding: 10px; display: flex; flex-direction: column; gap: 8px;
-  min-width: 0;
-}
-.bodysim__measurement-details strong { color: var(--ink-body); font-size: 14px; }
-.bodysim__measurement-details p {
-  margin: 0; color: var(--ink-tertiary); font-size: var(--size-micro); line-height: 1.45;
-}
-.bodysim__detail-list {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-}
-.bodysim__detail-list span {
-  border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp);
-  background: rgba(255,255,255,.42); padding: 4px 5px; white-space: nowrap;
-}
 /*
  * A keyboard user tabbing to a callout needs a visible focus ring — that is
  * a real accessibility requirement, not decoration. But the same element is
@@ -1720,14 +1956,6 @@ th.spec-table__base-col { background: var(--rule-strong); }
   outline-offset: 2px;
   border-radius: 3px;
 }
-/* Widening the panel used to leave the figure exactly the same size, with
-   the extra width just sitting empty — the stage now grows with the panel,
-   and the legend below picks up a third column so the extra room is
-   actually used rather than becoming dead space. */
-.is-bodysim-wide .bodysim__stage { max-width: 460px; }
-.is-bodysim-wide .bodysim__workspace { grid-template-columns: minmax(280px, 1fr) minmax(180px, .5fr); }
-.is-bodysim-wide .bodysim__legend { grid-template-columns: repeat(3, 1fr); }
-
 .bodysim__head, .bodysim__neck, .bodysim__torso,
 .bodysim__leg, .bodysim__foot, .bodysim__arm, .bodysim__hand {
   stroke: var(--ink-muted); stroke-width: 1.45; stroke-linejoin: round;
@@ -1740,6 +1968,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
   fill: rgba(45, 52, 55, .22); stroke: rgba(45, 52, 55, .48); stroke-width: .85;
   stroke-linejoin: round; pointer-events: none;
 }
+/* ── WHICH GARMENT IS SELECTED, ON THE FIGURE AND NOT ONLY IN THE LIST ──
+ *
+ * With three outlines on one body, a list highlight tells the user which row
+ * they clicked and not which shape it is. The active layer's edge is drawn
+ * heavier — a weight change, not a colour change, so it survives a monochrome
+ * print and a viewer who cannot separate the two reds.
+ */
+.bodysim__layer.is-active .bodysim__fitted-top,
+.bodysim__layer.is-active .bodysim__leggings { stroke-width: 1.7; }
+
 .bodysim__hairline {
   fill: none; stroke: rgba(42, 34, 28, .58); stroke-width: 1.2; stroke-linecap: round;
   pointer-events: none;
@@ -1863,6 +2101,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: var(--size-micro); color: var(--ink-tertiary); font-style: italic; margin: 0;
   text-align: center; line-height: 1.5;
 }
+
 .bodysim__legend {
   list-style: none; margin: 0; padding: var(--space-md) 0 0; border-top: 1px solid var(--rule-soft);
   display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px var(--space-md);
@@ -1881,66 +2120,242 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__legend li.is-driven .bodysim__legend-dot { background: var(--accent); border-color: var(--accent); }
 .bodysim__legend li.is-driven .bodysim__legend-value { color: var(--accent); font-weight: 600; }
 .bodysim__legend li.is-dimmed { opacity: .55; }
+
+/* ── GARMENT FIT ─────────────────────────────────────────────────────────
+   New classes only. Nothing above is redefined: this file is a shared
+   surface, and changing what an existing rule MEANS moves every screen at
+   once, while adding one moves only the markup that asks for it. */
+.bodysim__fit {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: var(--space-sm) 0 0; border-top: 1px solid var(--rule);
+}
+.bodysim__fit-row { display: flex; align-items: center; gap: var(--space-sm); }
+.bodysim__fit-label {
+  font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); min-width: 58px;
+}
+.bodysim__fit-select {
+  flex: 1; font: inherit; font-size: 12px; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule-strong);
+  border-radius: 3px; padding: 3px 6px;
+}
+.bodysim__fit-select:disabled { color: var(--ink-tertiary); background: var(--inset); }
+.bodysim__fit-seg { display: flex; gap: 2px; flex-wrap: wrap; }
+.bodysim__fit-step {
+  font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer;
+  color: var(--ink-tertiary); background: transparent;
+  border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodysim__fit-step:hover:not(:disabled) { color: var(--ink); }
+.bodysim__fit-step.is-active {
+  color: var(--accent); border-color: var(--accent); font-weight: 600;
+}
+.bodysim__fit-step:disabled { cursor: default; opacity: .55; }
+.bodysim__fit-note { font-size: 11px; color: var(--ink-tertiary); margin: 0; }
+
+/* ── THE COSTUME LIST: ONE ACTOR, SEVERAL PIECES ──
+ *
+ * Reads top-down as layer order, nearest the skin first, which is the same
+ * order the SVG paints in — so the list is not a legend for the picture, it is
+ * the same sequence twice. The active garment is marked by a rule and a weight
+ * as well as by colour, because "which one am I editing" is the question the
+ * whole panel below it answers.
+ */
+.bodysim__costume { border-bottom: 1px solid var(--rule); padding-bottom: 6px; margin-bottom: 6px; }
+.bodysim__costume-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bodysim__costume-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__costume-add {
+  font: inherit; font-size: 10px; cursor: pointer; padding: 1px 5px;
+  color: var(--accent); background: transparent;
+  border: 1px solid var(--accent); border-radius: 2px;
+}
+.bodysim__costume-add:hover { background: var(--inset); }
+.bodysim__costume-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 1px; }
+.bodysim__costume-item {
+  display: flex; align-items: center; gap: 5px;
+  padding: 2px 3px; border-left: 2px solid transparent; border-radius: 2px;
+}
+.bodysim__costume-item.is-active { border-left-color: var(--accent); background: var(--inset); }
+.bodysim__costume-eye { margin: 0; flex: none; cursor: pointer; }
+/* A hidden garment is still there and still editable — dimmed, never removed,
+   because the checkbox must never read as a delete. */
+.bodysim__costume-item[data-visible='false'] .bodysim__costume-name,
+.bodysim__costume-item[data-visible='false'] .bodysim__costume-name-input { opacity: .5; }
+.bodysim__costume-pick {
+  flex: none; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  font: inherit; text-align: left; cursor: pointer;
+  background: transparent; border: none; padding: 1px 2px; color: var(--ink-body);
+}
+.bodysim__costume-name {
+  font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The name is editable in place, and looks it only on hover and focus — a list
+   of five boxed inputs reads as a form, and this is a costume. */
+.bodysim__costume-name-input {
+  flex: 1; min-width: 0; font: inherit; font-size: 11px; color: var(--ink-body);
+  background: transparent; border: 1px solid transparent; border-radius: 2px;
+  padding: 1px 3px;
+}
+.bodysim__costume-name-input:hover { border-color: var(--rule); }
+.bodysim__costume-name-input:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.bodysim__costume-name-input.is-active, .bodysim__costume-name.is-active {
+  color: var(--ink); font-weight: 600;
+}
+.bodysim__costume-meta { font-size: 9px; color: var(--ink-tertiary); white-space: nowrap; }
+.bodysim__costume-remove {
+  flex: none; font: inherit; font-size: 12px; line-height: 1; cursor: pointer;
+  background: transparent; border: none; color: var(--ink-tertiary); padding: 0 2px;
+}
+.bodysim__costume-remove:hover { color: var(--warn-ink); }
+.bodysim__costume-empty { margin: 4px 0 0; font-size: 10px; color: var(--ink-tertiary); }
+/* Which garment everything below is about. Not decoration: "Fit: Relaxed" with
+   three garments on screen is a sentence with no subject. */
+.bodysim__fit-subject { margin: 0 0 4px; font-size: 10px; color: var(--ink-tertiary); }
+.bodysim__fit-subject strong { color: var(--ink); font-weight: 600; }
+
+/* The selected measurement's own three numbers — one line, under the figure,
+   because the full detail now lives in the measurement table and two tables
+   computing one sum is two chances to disagree. */
+.bodysim__fit-summary {
+  margin: 0; padding: 4px 6px; font-size: 11px; line-height: 1.5;
+  background: var(--inset); border-left: 2px solid var(--accent);
+  color: var(--ink-body); font-variant-numeric: tabular-nums;
+}
+.bodysim__fit-summary strong { color: var(--ink); }
+.bodysim__ease-source { font-size: 9px; color: var(--ink-tertiary); }
+
+/* ── A GARMENT THAT RECURS, AND THE SCENE THAT IS USING IT ──
+ *
+ * Two panels, kept visibly apart, because everything in the first changes one
+ * scene and everything in the second changes every scene the garment appears
+ * in. A single merged panel would make "what did I just alter" something to
+ * reason about rather than something to read.
+ */
+.bodysim__add {
+  margin: 6px 0 0; padding: 6px; display: grid; gap: 8px;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodysim__add-section { display: grid; gap: 4px; }
+.bodysim__add-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__add-empty { margin: 0; font-size: 10px; color: var(--ink-tertiary); }
+.bodysim__add-search, .bodysim__add-name, .bodysim__add-type {
+  font: inherit; font-size: 11px; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px;
+  padding: 2px 4px; width: 100%;
+}
+.bodysim__add-list {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 1px;
+  max-height: 140px; overflow-y: auto;
+}
+.bodysim__add-existing {
+  width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+  font: inherit; text-align: left; cursor: pointer; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px;
+  padding: 3px 5px;
+}
+.bodysim__add-existing:hover { border-color: var(--accent); }
+.bodysim__add-existing-name { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bodysim__add-existing-meta { font-size: 9px; color: var(--ink-tertiary); white-space: nowrap; }
+.bodysim__add-actions { display: flex; gap: 4px; }
+.bodysim__add-go {
+  flex: 1; font: inherit; font-size: 10px; cursor: pointer; padding: 3px 5px;
+  color: var(--accent); background: transparent;
+  border: 1px solid var(--accent); border-radius: 2px;
+}
+.bodysim__add-go--quiet { color: var(--ink-tertiary); border-color: var(--rule); }
+.bodysim__add-go:disabled { cursor: default; opacity: .5; }
+.bodysim__add-cancel {
+  justify-self: start; font: inherit; font-size: 10px; cursor: pointer;
+  background: transparent; border: none; padding: 0; color: var(--ink-tertiary);
+  text-decoration: underline;
+}
+
+/* The piece itself. Boxed and labelled, because a change in here reaches
+   scenes that are not on screen. */
+.bodysim__piece {
+  margin: 6px 0; padding: 6px; display: grid; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodysim__piece-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bodysim__piece-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__piece-usage-count { font-size: 9px; color: var(--ink-tertiary); }
+.bodysim__piece-name {
+  flex: 1; min-width: 0; font: inherit; font-size: 11px; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px; padding: 1px 4px;
+}
+.bodysim__piece-notes-label { font-size: 9px; color: var(--ink-tertiary); }
+.bodysim__piece-notes {
+  font: inherit; font-size: 11px; color: var(--ink-body); resize: vertical;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px; padding: 2px 4px;
+}
+.bodysim__piece-usage { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.bodysim__piece-usage li {
+  font-size: 10px; color: var(--ink-tertiary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bodysim__piece-usage li.is-current { color: var(--ink-body); font-weight: 600; }
+.bodysim__piece-here { font-weight: 400; color: var(--ink-tertiary); }
+.bodysim__piece-unlink {
+  justify-self: start; font: inherit; font-size: 10px; cursor: pointer;
+  background: transparent; border: none; padding: 0; color: var(--ink-tertiary);
+  text-decoration: underline;
+}
+.bodysim__piece-unlink:hover { color: var(--warn-ink); }
+/* Where this scene's fit came from. Following the garment and having chosen the
+   same value by hand are different states, and only one of them moves when the
+   garment's default does. */
+.bodysim__fit-source { margin: 0; font-size: 10px; color: var(--ink-tertiary); line-height: 1.5; }
+.bodysim__fit-source strong { color: var(--ink); font-weight: 600; }
+.bodysim__fit-subject-note { color: var(--ink-tertiary); }
+.bodysim__fit-inherit {
+  font: inherit; font-size: 10px; cursor: pointer; color: var(--accent);
+  background: transparent; border: none; padding: 0; text-decoration: underline;
+}
+.bodysim__ease-scope { display: flex; gap: 2px; margin-bottom: 4px; }
+
+.bodysim__ease { width: 100%; border-collapse: collapse; font-size: 11px; }
+.bodysim__ease-caption {
+  caption-side: top; text-align: left; font-size: 10px; color: var(--ink-tertiary);
+  padding-bottom: 4px; line-height: 1.4;
+}
+.bodysim__ease th, .bodysim__ease td {
+  text-align: right; padding: 2px 4px; border-bottom: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.bodysim__ease thead th {
+  font-size: 9px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__ease tbody th { text-align: left; font-weight: 500; color: var(--ink-body); }
+.bodysim__ease td.is-default { color: var(--ink-tertiary); }
+.bodysim__ease-garment { font-weight: 600; color: var(--ink); }
+.bodysim__ease-field { display: inline-flex; align-items: baseline; gap: 3px; justify-content: flex-end; }
+.bodysim__ease-input {
+  width: 44px; font: inherit; font-family: var(--font-mono); font-size: 11px;
+  text-align: right; color: var(--ink-body); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 2px; padding: 1px 3px;
+}
+/* An override has to LOOK like one — the profile's own value is what a
+   reader assumes they are seeing, and a hand-set number that renders
+   identically is a silent replacement. */
+.bodysim__ease-input.is-override { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.bodysim__ease-unit { font-size: 9px; color: var(--ink-tertiary); }
+.bodysim__ease-reset {
+  font: inherit; font-size: 8px; letter-spacing: .06em; text-transform: uppercase;
+  cursor: pointer; padding: 0 3px; color: var(--accent);
+  background: transparent; border: 1px solid var(--accent); border-radius: 2px;
+}
 .bodysim__legend li.is-selected { background: var(--inset); }
 .bodysim__legend li.is-selected .bodysim__legend-label { color: var(--accent); font-weight: 600; }
-
-.bodysim__actor-measurement { cursor: pointer; }
-.bodysim__actor-line {
-  stroke: var(--accent); stroke-width: 1.25; stroke-linecap: round;
-  stroke-dasharray: 4 2; filter: drop-shadow(0 1px 1px rgba(255,255,255,.8));
-}
-.bodysim__actor-measurement.is-selected .bodysim__actor-line {
-  stroke-width: 1.8; stroke-dasharray: none;
-}
-.bodysim__actor-point circle {
-  fill: var(--surface); stroke: var(--accent); stroke-width: 1.45;
-  filter: drop-shadow(0 1px 1px rgba(28,24,20,.24));
-}
-.bodysim__actor-point text {
-  font-family: var(--font-mono); font-size: 8px; font-weight: 800; fill: var(--accent);
-  paint-order: stroke; stroke: var(--surface); stroke-width: 2.2px; stroke-linejoin: round;
-}
-.bodysim__actor-label-card {
-  fill: rgba(255,255,255,.92); stroke: var(--accent); stroke-width: .55;
-}
-.bodysim__actor-label {
-  font-family: var(--font-mono); font-size: 6.4px; font-weight: 700; fill: var(--ink-body);
-  text-transform: uppercase;
-}
-.bodysim__actor-value {
-  font-family: var(--font-mono); font-size: 6.6px; font-weight: 800; fill: var(--accent);
-}
-.bodysim__actor-hint {
-  font-family: var(--font-mono); font-size: 7px; font-weight: 700; fill: var(--ink-tertiary);
-  paint-order: stroke; stroke: var(--surface); stroke-width: 2.5px; stroke-linejoin: round;
-}
-.bodysim__point-readout {
-  border: 1px dashed var(--rule); border-radius: var(--radius-sm);
-  padding: 7px 9px; background: rgba(255,255,255,.45);
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-  line-height: 1.45;
-}
-.bodysim__point-readout.is-error {
-  color: var(--accent); border-color: rgba(185, 60, 38, .45); background: rgba(185, 60, 38, .06);
-}
-.bodysim__point-tools {
-  display: flex; align-items: flex-end; gap: var(--space-sm); flex-wrap: wrap;
-}
-.bodysim__point-name {
-  flex: 1 1 180px; display: flex; flex-direction: column; gap: 3px;
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-  text-transform: uppercase; letter-spacing: .04em;
-}
-.bodysim__point-name input {
-  width: 100%; border: 1px solid var(--rule); border-radius: var(--radius-sharp);
-  background: var(--surface); color: var(--ink); padding: 6px 8px;
-  font-family: var(--font-sans); font-size: var(--size-meta); text-transform: none; letter-spacing: 0;
-}
-
-@media (max-width: 780px) {
-  .bodysim__workspace { grid-template-columns: 1fr; }
-  .bodysim__measurement-details { order: 2; }
-}
 
 /* ── the categorized POM picker ── */
 .pom-picker { position: relative; display: inline-block; width: 100%; }
@@ -3957,3 +4372,97 @@ th.spec-table__base-col { background: var(--rule-strong); }
    sixteen garments in four states is not sixty-four cells — so this says how
    many states exist and the states themselves live in the detail. */
 .grid__states { color: var(--accent); opacity: 0.8; }
+
+/* ── THE ACTOR PROJECTED TO A DIFFERENT SET OF MEASUREMENTS ──
+ *
+ * A canvas beside its controls. The comparison buttons sit ABOVE the picture
+ * rather than beside the sliders, because "is this the original or the
+ * projection" is a question about what you are looking at, and the answer
+ * belongs next to the thing it describes.
+ */
+.bodyphoto { display: grid; gap: 10px; }
+.bodyphoto__bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bodyphoto__modes { display: flex; gap: 2px; }
+.bodyphoto__mode {
+  font: inherit; font-size: 11px; cursor: pointer; padding: 3px 10px;
+  color: var(--ink-tertiary); background: transparent;
+  border: 1px solid var(--rule); border-radius: 2px;
+}
+.bodyphoto__mode.is-active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.bodyphoto__split { flex: 1; min-width: 120px; max-width: 260px; accent-color: var(--accent); }
+
+.bodyphoto__grid {
+  display: grid; gap: 16px; align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+}
+@media (max-width: 900px) { .bodyphoto__grid { grid-template-columns: minmax(0, 1fr); } }
+
+.bodyphoto__stage {
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 3px;
+  padding: 12px; display: flex; justify-content: center;
+}
+.bodyphoto__stage .bodyphoto__frame { max-width: 420px; }
+/* The frame is exactly the canvas box, so a marker positioned in percent lands
+   on the pixel it names — the same reason the reference workspace does it. */
+.bodyphoto__frame { position: relative; line-height: 0; max-width: 100%; }
+.bodyphoto__canvas { display: block; width: 100%; height: auto; border-radius: 2px; }
+
+.bodyphoto__point { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+.bodyphoto__point-dot {
+  display: block; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 3px rgba(255, 255, 255, .75);
+}
+.bodyphoto__point-label {
+  position: absolute; left: 14px; top: -8px; white-space: nowrap;
+  font-size: 10px; line-height: 1.5; letter-spacing: .02em; color: var(--ink);
+  background: rgba(255, 255, 255, .86); border: 1px solid var(--rule);
+  border-radius: 2px; padding: 1px 5px; font-variant-numeric: tabular-nums;
+}
+/* A point the user actually placed reads differently from one sitting at its
+   default height — the mark is the difference between a measurement of THIS
+   person and a guess at where a chest usually is. */
+.bodyphoto__point:not(.is-placed) .bodyphoto__point-dot { background: var(--ink-tertiary); }
+
+.bodyphoto__panel {
+  display: grid; gap: 12px; padding: 12px 14px;
+  border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodyphoto__panel-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  border-bottom: 1px solid var(--rule); padding-bottom: 8px;
+}
+.bodyphoto__panel-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodyphoto__reset {
+  font: inherit; font-size: 10px; cursor: pointer; padding: 1px 6px;
+  color: var(--accent); background: transparent;
+  border: 1px solid var(--accent); border-radius: 2px;
+}
+.bodyphoto__reset:disabled { cursor: default; opacity: .4; color: var(--ink-tertiary); border-color: var(--rule); }
+
+.bodyphoto__sliders { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+/* A grid rather than flow: the note under a slider and the name above the next
+   one are two different rows of meaning, and letting inline boxes decide the
+   gap put them a couple of pixels apart. */
+.bodyphoto__slider-row { display: grid; gap: 4px; }
+.bodyphoto__slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.bodyphoto__slider-name {
+  font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodyphoto__slider-value {
+  font-size: 15px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.bodyphoto__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
+.bodyphoto__slider-note { font-size: 9px; line-height: 1.4; color: var(--ink-tertiary); }
+.bodyphoto__empty { margin: 0; font-size: 11px; color: var(--ink-tertiary); line-height: 1.5; }
+/* Said on the face of the feature. A projection that does not say it is one is
+   a photograph as far as anybody reading it is concerned. */
+.bodyphoto__caption {
+  margin: 0; font-size: 9px; line-height: 1.6; color: var(--ink-tertiary);
+  border-top: 1px solid var(--rule); padding-top: 8px;
+}
+.actorws__frame--body { width: 100%; padding: 4px; }

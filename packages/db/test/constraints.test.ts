@@ -1722,17 +1722,20 @@ describe('measurement_specifications: the size chart, and the base it grades fro
       name: 'Field jacket', size_labels: ['S', 'M', 'L'], base_size_label: 'M',
       preferred_unit: 'cm', sketch_scale_cm_per_unit: 10, section: null,
       simulation_body_kind: null, status: 'draft',
+      garment_type: null, fit_profile: 'regular',
       ...over,
     };
     return sql`
       insert into measurement_specifications
         (org_id, project_id, name, size_labels, base_size_label, preferred_unit,
-         sketch_scale_cm_per_unit, section, simulation_body_kind, status)
+         sketch_scale_cm_per_unit, section, simulation_body_kind, status,
+         garment_type, fit_profile)
       values (${ORG}, ${projectId}, ${row.name as string},
               ${sql.array(row.size_labels as (string | null)[])},
               ${row.base_size_label as string}, ${row.preferred_unit as string},
               ${row.sketch_scale_cm_per_unit as number}, ${row.section as string | null},
-              ${row.simulation_body_kind as string | null}, ${row.status as string})`;
+              ${row.simulation_body_kind as string | null}, ${row.status as string},
+              ${row.garment_type as string | null}, ${row.fit_profile as string})`;
   };
 
   it('accepts a well-formed size chart', async () => {
@@ -1815,6 +1818,359 @@ describe('measurement_specifications: the size chart, and the base it grades fro
   it('rejects a status outside draft|final', async () => {
     await expectCheckViolation('measurement_specifications_status_valid', insert({ status: 'locked' }));
   });
+
+  /**
+   * The NULL arm is what admits every pre-0061 row, and it is the arm that
+   * makes the predicate total. `UNKNOWN AND FALSE` is FALSE, so the bad string
+   * below loses the conjunction on its own — the arm is not what refuses it.
+   * Both halves are asserted, because a constraint that admits the NULL and a
+   * constraint that admits everything look the same from one test.
+   */
+  it('accepts a NULL garment type, and rejects one outside the vocabulary', async () => {
+    await expect(insert({ garment_type: null })()).resolves.toBeDefined();
+    await expect(insert({ garment_type: 'jacket' })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_garment_type_valid',
+      insert({ garment_type: 'cape' }));
+  });
+
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN — the soundness
+   * of this one rests on that NOT NULL, not on the expression. */
+  it('rejects a fit profile outside fitted|regular|relaxed|oversized', async () => {
+    await expect(insert({ fit_profile: 'oversized' })()).resolves.toBeDefined();
+    await expectCheckViolation('measurement_specifications_fit_profile_valid',
+      insert({ fit_profile: 'snug' }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_garments — one garment of a costume
+ *
+ * `sort_order` is NOT NULL with a default, so its CHECK has no NULL to be
+ * admitted by. `garment_type` has been nullable since 0062, and `name` and
+ * `fit_profile` became nullable in 0063 — for all three the constraint decides
+ * the NULL case first, with a total `is null` arm. That is the shape 0061
+ * already used for the same column on the specification, and the shape this
+ * repository has now had three holes in.
+ *
+ * 0063's two new constraints are the OTHER kind: they exist because widening
+ * those columns admitted a row that must not exist — a garment with no piece
+ * to inherit from and no answer of its own.
+ *
+ * Every test below watches a constraint REJECT a row and names the constraint
+ * that did it. A test that queried `pg_constraint` and found the row would pass
+ * against a constraint that never fires, which is what two of those three holes
+ * looked like.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_garments: one garment of a costume', () => {
+  let garmentSpecId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Garment rig', ${sql.array(['M'])}, 'M')
+      returning id`;
+    garmentSpecId = rows[0]?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      name: 'Leather Jacket', garment_type: 'jacket', fit_profile: 'regular', sort_order: 0,
+      ...over,
+    };
+    return sql`
+      insert into specification_garments
+        (org_id, specification_id, name, garment_type, fit_profile, sort_order)
+      values (${ORG}, ${garmentSpecId}::uuid, ${row.name as string},
+              ${row.garment_type as string | null}, ${row.fit_profile as string},
+              ${row.sort_order as number})
+      returning id`;
+  };
+
+  it('accepts an ordinary garment', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** NULL is the neutral base layer, exactly as on the specification — a
+   * legacy garment whose type nobody ever set has to survive being carried
+   * across, and it can only do that if the column admits the same absence. */
+  it('accepts a garment with no type, and rejects one outside the vocabulary', async () => {
+    await expect(insert({ garment_type: null, name: 'Base layer' })()).resolves.toBeDefined();
+    await expectCheckViolation('specification_garments_type_valid',
+      insert({ garment_type: 'cape' }));
+  });
+
+  it('rejects a blank name and an absurdly long one', async () => {
+    await expectCheckViolation('specification_garments_name_present', insert({ name: '' }));
+    await expectCheckViolation('specification_garments_name_present', insert({ name: '   ' }));
+    await expectCheckViolation('specification_garments_name_present',
+      insert({ name: 'x'.repeat(121) }));
+  });
+
+  it('rejects a fit profile outside the four', async () => {
+    await expectCheckViolation('specification_garments_fit_profile_valid',
+      insert({ fit_profile: 'snug' }));
+  });
+
+  it('rejects a negative or absurd sort order', async () => {
+    await expectCheckViolation('specification_garments_sort_order_sane',
+      insert({ sort_order: -1 }));
+    await expectCheckViolation('specification_garments_sort_order_sane',
+      insert({ sort_order: 1000 }));
+  });
+
+  /**
+   * THE KEY THAT 0062 MOVED.
+   *
+   * Before it, one override per region per SPECIFICATION — which is exactly the
+   * single-garment assumption, and would refuse a jacket's chest allowance
+   * because a shirt already had one. The two partial indexes must admit that
+   * pair and still refuse a genuine duplicate on either side.
+   */
+  it('allows two garments their own allowance for one region, and still refuses a duplicate', async () => {
+    const [shirt] = await sql<{ id: string }[]>`
+      insert into specification_garments (org_id, specification_id, name, garment_type, fit_profile, sort_order)
+      values (${ORG}, ${garmentSpecId}::uuid, 'Shirt', 'top', 'fitted', 10) returning id`;
+    const [jacket] = await sql<{ id: string }[]>`
+      insert into specification_garments (org_id, specification_id, name, garment_type, fit_profile, sort_order)
+      values (${ORG}, ${garmentSpecId}::uuid, 'Jacket', 'jacket', 'regular', 11) returning id`;
+
+    const add = (garmentId: string, cm: number) => sql`
+      insert into specification_ease_overrides (org_id, specification_id, garment_id, body_region, ease_cm)
+      values (${ORG}, ${garmentSpecId}::uuid, ${garmentId}::uuid, 'chest', ${cm})`;
+
+    await expect(add(shirt?.id ?? '', 5)).resolves.toBeDefined();
+    await expect(add(jacket?.id ?? '', 11)).resolves.toBeDefined();
+    // Two answers about one chest, which is the whole point — and neither is a
+    // duplicate of the other.
+    await expect(add(jacket?.id ?? '', 14)).rejects.toMatchObject({ code: '23505' });
+
+    /* And the legacy row — no garment at all — is still unique per region. Its
+       index is a DIFFERENT partial one, so this is not the same assertion. */
+    await sql`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${ORG}, ${garmentSpecId}::uuid, 'waist', 4)`;
+    await expect(sql`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${ORG}, ${garmentSpecId}::uuid, 'waist', 6)`)
+      .rejects.toMatchObject({ code: '23505' });
+  });
+
+  /** Deleting a garment takes its allowances and nothing else — the POMs, the
+   * specification and the body it was measured from all survive. */
+  it('cascades its allowances away when the garment goes, and leaves the specification', async () => {
+    const [g] = await sql<{ id: string }[]>`
+      insert into specification_garments (org_id, specification_id, name, garment_type, fit_profile, sort_order)
+      values (${ORG}, ${garmentSpecId}::uuid, 'Doomed', 'top', 'regular', 20) returning id`;
+    await sql`
+      insert into specification_ease_overrides (org_id, specification_id, garment_id, body_region, ease_cm)
+      values (${ORG}, ${garmentSpecId}::uuid, ${g?.id ?? ''}::uuid, 'hip', 9)`;
+    await sql`delete from specification_garments where id = ${g?.id ?? ''}::uuid`;
+    const left = await sql<{ n: number }[]>`
+      select count(*)::int as n from specification_ease_overrides
+      where garment_id = ${g?.id ?? ''}::uuid`;
+    expect(left[0]?.n).toBe(0);
+    const spec = await sql<{ n: number }[]>`
+      select count(*)::int as n from measurement_specifications where id = ${garmentSpecId}::uuid`;
+    expect(spec[0]?.n, 'deleting a garment deleted its specification').toBe(1);
+  });
+
+  /*
+   * ── 0063: A NULL MUST HAVE SOMEWHERE TO INHERIT FROM ──
+   *
+   * Widening `name` and `fit_profile` to nullable is what makes a rename
+   * impossible to miss — the fitting stores no second spelling to keep in step.
+   * It also admits, on its own, a garment that answers nothing and inherits
+   * from nowhere. These two watch that row be refused.
+   */
+  it('refuses a garment with no name and no piece to get one from', async () => {
+    await expectCheckViolation('specification_garments_named', insert({ name: null }));
+  });
+
+  it('refuses a garment with no fit and no piece to inherit one from', async () => {
+    await expectCheckViolation('specification_garments_fit_resolvable',
+      insert({ fit_profile: null }));
+  });
+
+  /** And with a piece to answer, both absences are legal — which is what a
+   * fitting of a recurring costume piece IS. */
+  it('accepts a garment that names neither, once it points at a piece', async () => {
+    const [piece] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Wool Coat', 'jacket', 'relaxed') returning id`;
+    await expect(sql`
+      insert into specification_garments
+        (org_id, specification_id, identity_id, name, garment_type, fit_profile, sort_order)
+      values (${ORG}, ${garmentSpecId}::uuid, ${piece?.id ?? ''}::uuid, null, null, null, 30)
+      returning id`).resolves.toBeDefined();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * garment_identities — the recurring costume piece (0063)
+ *
+ * `name` and `default_fit_profile` are NOT NULL, so their CHECKs have no NULL
+ * to be admitted by. `garment_type` and `notes` ARE nullable and both
+ * constraints decide that case first with a total `is null` arm — NULL is
+ * deliberately permitted in both, so the arm is the PERMISSION and not an
+ * accident.
+ *
+ * Each test watches a constraint REJECT a row and names the constraint that did
+ * it. A test that found the row in `pg_constraint` would pass against a
+ * constraint that never fires.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('garment_identities: a costume piece that recurs', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      name: 'Leather Jacket', garment_type: 'jacket',
+      default_fit_profile: 'regular', notes: null, ...over,
+    };
+    return sql`
+      insert into garment_identities
+        (org_id, project_id, name, garment_type, default_fit_profile, notes)
+      values (${ORG}, ${projectId}, ${row.name as string},
+              ${row.garment_type as string | null}, ${row.default_fit_profile as string},
+              ${row.notes as string | null})
+      returning id`;
+  };
+
+  it('accepts an ordinary piece', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a piece nobody has classified, and rejects one outside the vocabulary', async () => {
+    await expect(insert({ garment_type: null, name: 'Unlabelled piece' })()).resolves.toBeDefined();
+    await expectCheckViolation('garment_identities_type_valid', insert({ garment_type: 'cape' }));
+  });
+
+  it('rejects a blank name and an absurdly long one', async () => {
+    await expectCheckViolation('garment_identities_name_present', insert({ name: '' }));
+    await expectCheckViolation('garment_identities_name_present', insert({ name: '   ' }));
+    await expectCheckViolation('garment_identities_name_present',
+      insert({ name: 'x'.repeat(121) }));
+  });
+
+  it('rejects a default fit outside the four', async () => {
+    await expectCheckViolation('garment_identities_fit_profile_valid',
+      insert({ default_fit_profile: 'snug' }));
+  });
+
+  it('accepts absent notes, and rejects notes too long to be a note', async () => {
+    await expect(insert({ notes: null })()).resolves.toBeDefined();
+    await expectCheckViolation('garment_identities_notes_short',
+      insert({ notes: 'x'.repeat(501) }));
+  });
+
+  /**
+   * ON DELETE restrict, and it is the whole reason the FK is written that way.
+   * A cascade here would delete a jacket out of three scenes at once, and a
+   * costume missing from a scene nobody was looking at reads exactly like a
+   * costume nobody ever added.
+   */
+  it('refuses to be deleted while a scene still uses it', async () => {
+    const [piece] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Still worn', 'jacket', 'regular') returning id`;
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Scene using it', ${sql.array(['M'])}, 'M') returning id`;
+    await sql`
+      insert into specification_garments (org_id, specification_id, identity_id, sort_order)
+      values (${ORG}, ${spec?.id ?? ''}::uuid, ${piece?.id ?? ''}::uuid, 0)`;
+
+    await expect(sql`delete from garment_identities where id = ${piece?.id ?? ''}::uuid`)
+      .rejects.toMatchObject({ code: '23503' });
+
+    /* And once the last fitting is gone it can be deleted — a restrict that
+       never releases would be a piece nobody can retire. */
+    await sql`delete from specification_garments where identity_id = ${piece?.id ?? ''}::uuid`;
+    await expect(sql`delete from garment_identities where id = ${piece?.id ?? ''}::uuid`)
+      .resolves.toBeDefined();
+  });
+
+  /** A piece's own allowances: one per region, and gone when the piece is. */
+  it('keeps one allowance per region and takes them with it', async () => {
+    const [piece] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Allowanced', 'jacket', 'regular') returning id`;
+    const id = piece?.id ?? '';
+    const add = (region: string, cm: number) => sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${id}::uuid, ${region}, ${cm})`;
+
+    await expect(add('chest', 13)).resolves.toBeDefined();
+    await expect(add('waist', 9)).resolves.toBeDefined();
+    await expect(add('chest', 15)).rejects.toMatchObject({ code: '23505' });
+
+    await expectCheckViolation('garment_identity_ease_region_valid', () => add('elbow', 3));
+    await expectCheckViolation('garment_identity_ease_in_range', () => add('hip', -1));
+    await expectCheckViolation('garment_identity_ease_in_range', () => add('hip', 61));
+
+    await sql`delete from garment_identities where id = ${id}::uuid`;
+    const left = await sql<{ n: number }[]>`
+      select count(*)::int as n from garment_identity_ease where identity_id = ${id}::uuid`;
+    expect(left[0]?.n).toBe(0);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_ease_overrides — one region's allowance, set by hand
+ *
+ * Both columns are NOT NULL, so neither CHECK here has a NULL to be satisfied
+ * by. That is a property of the column definitions rather than of the
+ * expressions, which is why it is written down: relaxing either NOT NULL would
+ * open a hole in a constraint that still reads as if it were closed.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_ease_overrides: how much room, for one region', () => {
+  let specId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Ease rig', ${sql.array(['M'])}, 'M')
+      returning id`;
+    specId = rows[0]?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { body_region: 'chest', ease_cm: 8, ...over };
+    return sql`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${ORG}, ${specId}::uuid, ${row.body_region as string}, ${row.ease_cm as number})
+      on conflict (specification_id, body_region) where garment_id is null
+        do update set ease_cm = excluded.ease_cm`;
+  };
+
+  it('accepts an ordinary override', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** 0060's vocabulary in full — a knee and an ankle are places a hem needs. */
+  it('accepts knee and ankle, and rejects a region outside the vocabulary', async () => {
+    await expect(insert({ body_region: 'knee' })()).resolves.toBeDefined();
+    await expect(insert({ body_region: 'ankle' })()).resolves.toBeDefined();
+    await expectCheckViolation('specification_ease_overrides_region_valid',
+      insert({ body_region: 'bicep' }));
+  });
+
+  /**
+   * Zero is a real answer and must go in. Negative is the row this constraint
+   * exists for: a garment smaller than the body renders INSIDE the figure, and
+   * there is no stretch model here to make that mean anything.
+   */
+  it('accepts zero ease and rejects a negative allowance', async () => {
+    await expect(insert({ body_region: 'waist', ease_cm: 0 })()).resolves.toBeDefined();
+    await expectCheckViolation('specification_ease_overrides_in_range',
+      insert({ body_region: 'hip', ease_cm: -1 }));
+  });
+
+  it('rejects an allowance past the sanity limit', async () => {
+    await expectCheckViolation('specification_ease_overrides_in_range',
+      insert({ body_region: 'thigh', ease_cm: 61 }));
+  });
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -1837,6 +2193,15 @@ describe('pom_definitions: body_region is a small fixed vocabulary, nullable', (
   it('rejects a body region outside the fixed vocabulary', async () => {
     await expectCheckViolation('pom_definitions_body_region_valid', insert({ body_region: 'elbow' }));
   });
+
+  /** 0060 widened this in step with `specification_poms`. Asserted on the
+   * library table too, because a region a person can tag a MEASUREMENT with
+   * but cannot save on the LIBRARY ENTRY that proposes it fails at exactly the
+   * moment somebody is tidying up. */
+  it('accepts knee and ankle, which 0060 added to both tables at once', async () => {
+    await expect(insert({ body_region: 'knee' })()).resolves.toBeDefined();
+    await expect(insert({ body_region: 'ankle' })()).resolves.toBeDefined();
+  });
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -1857,14 +2222,25 @@ describe('specification_poms: a base value, and two points or none', () => {
     const row = {
       base_value_cm: 50, tolerance_cm: null, view: 'front',
       start_x: null, start_y: null, end_x: null, end_y: null,
+      // 0058 semantics. Defaulted to the column's own default and to
+      // untagged, so every test above this line keeps inserting the row it
+      // always did and only the two new tests vary them.
+      measurement_type: 'point_to_point', body_region: null,
+      // 0059 actor anchors. Unanchored by default, so every test above keeps
+      // inserting the row it always did.
+      anchor_ax: null, anchor_ay: null, anchor_bx: null, anchor_by: null,
       ...over,
     };
     return sql`
       insert into specification_poms
-        (org_id, specification_id, base_value_cm, tolerance_cm, view, start_x, start_y, end_x, end_y)
+        (org_id, specification_id, base_value_cm, tolerance_cm, view, start_x, start_y, end_x, end_y,
+         measurement_type, body_region, anchor_ax, anchor_ay, anchor_bx, anchor_by)
       values (${ORG}, ${specificationId}, ${row.base_value_cm as number}, ${row.tolerance_cm as number | null},
               ${row.view as string}, ${row.start_x as number | null}, ${row.start_y as number | null},
-              ${row.end_x as number | null}, ${row.end_y as number | null})`;
+              ${row.end_x as number | null}, ${row.end_y as number | null},
+              ${row.measurement_type as string}, ${row.body_region as string | null},
+              ${row.anchor_ax as number | null}, ${row.anchor_ay as number | null},
+              ${row.anchor_bx as number | null}, ${row.anchor_by as number | null})`;
   };
 
   it('accepts a POM with no sketch line at all', async () => {
@@ -1898,6 +2274,140 @@ describe('specification_poms: a base value, and two points or none', () => {
   it('rejects a single missing coordinate out of four', async () => {
     await expectCheckViolation('specification_poms_coords_complete',
       insert({ start_x: 1, start_y: 1, end_x: 4, end_y: null }));
+  });
+
+  /** 0058. NOT NULL with a default, so `IN (...)` is never UNKNOWN — the
+   * same shape as `view` above, and safe for the same reason. */
+  it('rejects a measurement type outside point_to_point|circumference', async () => {
+    await expectCheckViolation('specification_poms_measurement_type_valid',
+      insert({ measurement_type: 'girth' }));
+  });
+
+  /**
+   * 0058, and the one of the pair that HAS a NULL case to get wrong.
+   *
+   * `body_region` is nullable on purpose — untagged is a real state — so
+   * `body_region in (...)` alone would be UNKNOWN for every untagged row and
+   * therefore SATISFIED, admitting anything. The constraint decides NULL
+   * first with `is null or`. Both halves are asserted: the bad word is
+   * refused, and NULL is still accepted.
+   */
+  it('rejects a body region outside the landmark vocabulary', async () => {
+    await expectCheckViolation('specification_poms_body_region_valid',
+      insert({ body_region: 'elbow' }));
+  });
+
+  /**
+   * 0060. The vocabulary is where a TAPE goes, not what the croquis can
+   * RESIZE — those were one list only while the croquis was its only reader.
+   *
+   * Asserted rather than assumed, because widening a CHECK is the edit most
+   * likely to be written and never exercised: `'knee'` reaching the column is
+   * the whole of the change, and a migration that dropped and re-added the
+   * constraint with the old list would look identical in review.
+   */
+  it('accepts knee and ankle, which the croquis cannot draw and a tape still reaches', async () => {
+    await expect(insert({ body_region: 'knee' })()).resolves.toBeDefined();
+    await expect(insert({ body_region: 'ankle' })()).resolves.toBeDefined();
+  });
+
+  it('accepts a NULL body region, which is untagged and not invalid', async () => {
+    const [row] = await sql<{ id: string }[]>`
+      insert into specification_poms (org_id, specification_id, base_value_cm, body_region)
+      values (${ORG}, ${specificationId}, 42, null) returning id`;
+    expect(row?.id).toBeDefined();
+  });
+
+  /* ── 0059: anchors on the actor reference image ── */
+
+  it('accepts a fully anchored measurement', async () => {
+    await expect(insert({
+      anchor_ax: 0.4, anchor_ay: 0.3, anchor_bx: 0.6, anchor_by: 0.3,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects a point pair anchored at only one end', async () => {
+    await expectCheckViolation('specification_poms_anchors_complete',
+      insert({ anchor_ax: 0.4, anchor_ay: 0.3, anchor_bx: null, anchor_by: null }));
+  });
+
+  it('rejects a single missing anchor out of four', async () => {
+    await expectCheckViolation('specification_poms_anchors_complete',
+      insert({ anchor_ax: 0.4, anchor_ay: 0.3, anchor_bx: 0.6, anchor_by: null }));
+  });
+
+  /**
+   * Normalised means [0,1]. The `IS NULL OR` arms are what stop this being
+   * UNKNOWN — and therefore satisfied — on the unanchored rows above.
+   */
+  it('rejects an anchor beyond the right edge of the image', async () => {
+    await expectCheckViolation('specification_poms_anchors_in_range',
+      insert({ anchor_ax: 1.4, anchor_ay: 0.3, anchor_bx: 0.6, anchor_by: 0.3 }));
+  });
+
+  it('rejects a negative anchor', async () => {
+    await expectCheckViolation('specification_poms_anchors_in_range',
+      insert({ anchor_ax: 0.4, anchor_ay: -0.01, anchor_bx: 0.6, anchor_by: 0.3 }));
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * specification_calibrations — what one centimetre is, on one photograph
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('specification_calibrations: two distinct points and a real distance', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Calibrated coat', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { view: 'front', ax: 0.2, ay: 0.2, bx: 0.2, by: 0.8, known_cm: 60, ...over };
+    return sql`
+      insert into specification_calibrations (org_id, specification_id, view, ax, ay, bx, by, known_cm)
+      values (${ORG}, ${specificationId}, ${row.view as string},
+              ${row.ax as number}, ${row.ay as number}, ${row.bx as number}, ${row.by as number},
+              ${row.known_cm as number})`;
+  };
+
+  it('accepts a real calibration', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so `IN (...)` is never UNKNOWN. */
+  it('rejects a view outside front|side|back', async () => {
+    await expectCheckViolation('specification_calibrations_view_valid',
+      insert({ view: 'three-quarter', ay: 0.3 }));
+  });
+
+  /** A zero or negative reference distance is not a scale. NOT NULL, total. */
+  it('rejects a zero known distance', async () => {
+    await expectCheckViolation('specification_calibrations_known_positive',
+      insert({ view: 'side', known_cm: 0 }));
+  });
+
+  it('rejects an out-of-range calibration point', async () => {
+    await expectCheckViolation('specification_calibrations_in_range',
+      insert({ view: 'back', by: 1.2 }));
+  });
+
+  /**
+   * THE ONE THAT IS EASY TO MISS. Two identical points have zero distance,
+   * and `known_cm / 0` is Infinity — not a bad scale but a value nothing
+   * downstream survives. Refused here so no call site has to guard it.
+   */
+  it('rejects two identical calibration points, which would make the scale infinite', async () => {
+    await expectCheckViolation('specification_calibrations_points_distinct',
+      insert({ view: 'side', ax: 0.5, ay: 0.5, bx: 0.5, by: 0.5 }));
+  });
+
+  it('accepts two points that differ on only one axis', async () => {
+    await expect(insert({ view: 'back', ax: 0.5, ay: 0.5, bx: 0.5, by: 0.9 })())
+      .resolves.toBeDefined();
   });
 });
 
@@ -2318,6 +2828,74 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'measurement_specifications_section_valid',
       'measurement_specifications_body_kind_valid',
       'measurement_specifications_status_valid',
+      'measurement_specifications_garment_type_valid',
+      'measurement_specifications_fit_profile_valid',
+      /*
+       * 0062, all four audited.
+       *
+       * `specification_garments_name_present` — `name` is NOT NULL, so
+       *   `length(btrim(...))` cannot return NULL and neither comparison can go
+       *   UNKNOWN.
+       * `specification_garments_type_valid` — `garment_type` IS nullable, and
+       *   the `is null` arm is evaluated FIRST and is total. NULL is permitted
+       *   deliberately: it is the neutral base layer, the same meaning the
+       *   column has on `measurement_specifications`.
+       * `specification_garments_fit_profile_valid` — NOT NULL with a default,
+       *   so `IN (...)` over non-null literals is TRUE or FALSE.
+       * `specification_garments_sort_order_sane` — NOT NULL with a default, so
+       *   neither comparison can be UNKNOWN.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'specification_garments_name_present',
+      'specification_garments_type_valid',
+      'specification_garments_fit_profile_valid',
+      'specification_garments_sort_order_sane',
+      /*
+       * 0063, all six audited — and the first four differ in KIND from the
+       * last two, which is the thing worth reading before adding to this list.
+       *
+       * The first four are vocabulary and range guards on a new table:
+       *
+       * `garment_identities_name_present` — `name` is NOT NULL, so
+       *   `length(btrim(...))` cannot return NULL and neither comparison can go
+       *   UNKNOWN.
+       * `garment_identities_type_valid` — `garment_type` IS nullable and the
+       *   `is null` arm is first and total. NULL is deliberately permitted: it
+       *   is the neutral base layer, the same meaning the column carries on
+       *   `measurement_specifications` and `specification_garments`.
+       * `garment_identities_fit_profile_valid` — NOT NULL with a default, so
+       *   `IN (...)` over non-null literals is TRUE or FALSE.
+       * `garment_identities_notes_short` — `notes` IS nullable and the `is
+       *   null` arm is first and total; absent notes are the ordinary case.
+       *
+       * The last two exist because 0063 WIDENED two columns. Dropping NOT NULL
+       * from `specification_garments.name` and `.fit_profile` is what makes a
+       * rename impossible to miss — the fitting keeps no second spelling — but
+       * on its own it admits a garment that inherits from nowhere and answers
+       * nothing:
+       *
+       * `specification_garments_named`
+       * `specification_garments_fit_resolvable`
+       *   Both are written as `IS NULL` / `IS NOT NULL` tests, which are TOTAL
+       *   predicates — TRUE or FALSE for every input, NULL included — so
+       *   neither can be admitted by UNKNOWN. Written as comparisons against
+       *   the columns' values they could have been.
+       *
+       * Every one has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'garment_identities_name_present',
+      'garment_identities_type_valid',
+      'garment_identities_fit_profile_valid',
+      'garment_identities_notes_short',
+      'garment_identity_ease_region_valid',
+      'garment_identity_ease_in_range',
+      'specification_garments_named',
+      'specification_garments_fit_resolvable',
+      'specification_ease_overrides_region_valid',
+      'specification_ease_overrides_in_range',
       'pom_definitions_body_region_valid',
       'specification_poms_base_nonnegative',
       'specification_poms_tolerance_nonnegative',
@@ -2341,6 +2919,51 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'measurement_specifications_sizes_nonempty',
       'measurement_specifications_base_in_sizes',
+      /*
+       * 0058, measurement semantics. The pair is deliberately written on
+       * opposite sides of the UNKNOWN question, because the columns differ:
+       *
+       * `specification_poms_measurement_type_valid` — the column is NOT NULL
+       *   with a default, so `IN (...)` has no NULL to be evaluated against
+       *   and can never be UNKNOWN. Same shape as `..._view_valid` above.
+       * `specification_poms_body_region_valid` — the column IS nullable, on
+       *   purpose: untagged must stay distinguishable from the nine regions.
+       *   So the NULL case is decided FIRST (`is null or ...`), a total
+       *   predicate, rather than falling through as UNKNOWN and admitting
+       *   every value. Both the refusal AND the accepted NULL are asserted.
+       */
+      'specification_poms_measurement_type_valid',
+      'specification_poms_body_region_valid',
+      /*
+       * 0059, actor anchors and photo calibration.
+       *
+       * `specification_poms_anchors_complete` — all four or none, written as
+       *   two total arms (`is null and ...` / `is not null and ...`) rather
+       *   than a comparison, so neither side can go UNKNOWN. Same shape as
+       *   `..._coords_complete` above.
+       * `specification_poms_anchors_in_range` — the columns ARE nullable, so
+       *   each arm decides NULL explicitly with `IS NULL OR`. Stated
+       *   precisely, because it was tested: those arms do NOT do the
+       *   refusing. `UNKNOWN AND FALSE` is FALSE, so an out-of-range column
+       *   loses the conjunction by itself, and an all-NULL row is accepted
+       *   either way — which is correct for an unanchored measurement.
+       *   The arms make the predicate total and keep it correct if the
+       *   expression is ever restructured; `anchors_complete` is what
+       *   actually forbids a half-anchored row.
+       * `specification_calibrations_view_valid`
+       * `specification_calibrations_known_positive`
+       * `specification_calibrations_in_range` — all three read NOT NULL
+       *   columns only, so none has a NULL to be evaluated against.
+       * `specification_calibrations_points_distinct` — the substantive one:
+       *   identical points give zero distance and `known_cm / 0` is Infinity.
+       *   Both columns NOT NULL, so `<>` is total.
+       */
+      'specification_poms_anchors_complete',
+      'specification_poms_anchors_in_range',
+      'specification_calibrations_view_valid',
+      'specification_calibrations_known_positive',
+      'specification_calibrations_in_range',
+      'specification_calibrations_points_distinct',
     ]);
     const live = await sql<{ conname: string }[]>`
       select conname from pg_constraint

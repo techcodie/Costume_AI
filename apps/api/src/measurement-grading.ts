@@ -68,6 +68,40 @@ export function roundCm(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * What one unit of ACTOR SPACE is worth in centimetres, from a calibration.
+ *
+ * Actor space is the reference image normalised to [0,1] on both axes, so a
+ * "unit" is the full width (or height) of the photograph. The scale is the
+ * known real distance divided by the normalised distance the two calibration
+ * points span:
+ *
+ *     cmPerUnit = knownCm / hypot(bx - ax, by - ay)
+ *
+ * Derived here rather than stored, so the numbers a person entered stay
+ * readable and correctable — `specification_calibrations` keeps the evidence.
+ *
+ * The zero-distance case cannot arrive from the database:
+ * `specification_calibrations_points_distinct` refuses two identical points,
+ * precisely because this division would otherwise produce Infinity and every
+ * measurement derived from it would be a number no arithmetic survives. It is
+ * re-checked here anyway and THROWS rather than returning Infinity — a scale
+ * that is not a number makes every value computed from it confidently wrong,
+ * which is the throw case rather than the count case.
+ */
+export function calibrationCmPerUnit(
+  ax: number, ay: number, bx: number, by: number, knownCm: number,
+): number {
+  const span = Math.hypot(bx - ax, by - ay);
+  if (span === 0) {
+    throw new Error(
+      'impossible: a calibration with two identical points reached calibrationCmPerUnit — '
+      + 'specification_calibrations_points_distinct exists to make this unreachable',
+    );
+  }
+  return knownCm / span;
+}
+
 export function calculateSizeValues(
   sizeLabels: string[],
   baseSizeLabel: string,

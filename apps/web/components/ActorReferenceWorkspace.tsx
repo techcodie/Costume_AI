@@ -1,0 +1,1062 @@
+'use client';
+
+/**
+ * THE ACTOR FITTING & MEASUREMENT WORKSPACE — one surface, two renderings.
+ *
+ * ── WHAT THIS REPLACED, AND WHY IT HAD TO ──
+ *
+ * There were two actor surfaces. This one, holding persistent anchors on a
+ * photograph; and a second one inside `BodySimulationPanel` with its own
+ * photo layer, its own Select/Measure tools, its own upload button and its own
+ * points — points which lived in React state and were gone on reload. Two
+ * tools for one job, and the one that looked more finished was the one that
+ * remembered nothing.
+ *
+ * The croquis was worth keeping and the duplicate surface around it was not.
+ * So `BodySimulationPanel` is now the figure and only the figure, and this
+ * workspace owns everything a person operates: which way the body faces, which
+ * measurement is selected, what the tools do, zoom, pan, and the photograph.
+ * `Photo` and `Simulation` are two renderings of ONE state — switching modes
+ * cannot lose a selection, because there is nothing to lose it to.
+ *
+ * ── THE ONE INVARIANT THIS COMPONENT EXISTS TO HOLD ──
+ *
+ * A mark is stored in ACTOR SPACE: normalised to the reference image, (0,0) at
+ * its top-left and (1,1) at its bottom-right. No pixel, no zoom level, no pan
+ * offset and no container size is ever persisted. Screen position is DERIVED
+ * on every render:
+ *
+ *     actor space  ->  the frame's own box  ->  the viewport transform
+ *
+ * and never the other way round. That is what makes the guarantee structural
+ * rather than something to remember: zoom, pan, a resized window and a
+ * different layout all act on `.actorws__frame`, which is a common ANCESTOR of
+ * the image and of every marker. A transform on an ancestor cannot change a
+ * child's position relative to its siblings, so a point cannot drift off the
+ * shoulder it was placed on. There is no code that could get this wrong,
+ * because there is no code that computes it.
+ *
+ * The corollary matters for reading a click back: `getBoundingClientRect()`
+ * returns the POST-transform box, and the pointer is in the same post-transform
+ * space, so `(clientX - rect.left) / rect.width` recovers the untransformed
+ * normalised coordinate exactly. True for scale and translate, which is all
+ * this uses; it would stop being true under rotation or skew, which is why
+ * neither is offered.
+ *
+ * A DRAG IS THE SAME ARITHMETIC, REPEATED. `toActorSpace` is the only place a
+ * pixel becomes a stored number, for a click and for every frame of a drag
+ * alike — which is why dragging under zoom needs no separate reasoning and no
+ * separate test of the maths. The one thing a drag adds is that the pointer
+ * may leave the marker, so it captures the pointer and reads coordinates from
+ * the FRAME rather than from the element under the cursor.
+ *
+ * ── WHY MARKERS ARE HTML AND THE GEOMETRY IS SVG ──
+ *
+ * The frame is whatever aspect ratio the photograph is, so an SVG stretched to
+ * fill it would scale non-uniformly and turn every marker circle into an
+ * ellipse. Markers are therefore absolutely positioned in PERCENT, which is
+ * exactly linear in both axes and immune to that. Lines and girth arcs are SVG
+ * with `preserveAspectRatio="none"` — they are meant to follow the photograph's
+ * proportions — plus `vector-effect="non-scaling-stroke"` so strokes do not
+ * thicken as the frame grows.
+ *
+ * ── WHAT THIS COMPONENT DOES NOT DO ──
+ *
+ * It never reshapes the photograph. Not by width, not by height, not by
+ * transform, and not in response to a measurement changing. A photograph is
+ * evidence of one body on one day; stretching it to 110cm would produce a
+ * picture of nobody, presented with all the authority of a picture of someone.
+ * The croquis is the surface that responds to a number, and it is drawn, which
+ * is what makes it honest about being a drawing.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS, proposedTypeFor,
+  type BodyRegion, type MeasurementSpecificationDetail, type MeasurementType,
+  type SketchView, type SpecificationPom,
+} from '../lib/api';
+import { toDisplay, type MeasurementUnit } from '../lib/units';
+
+/** Front and Side only. Back is storable and has no reference workflow yet;
+ * offering a tab that leads nowhere would be the stub this product refuses. */
+const ACTOR_VIEWS = ['front', 'side'] as const;
+type ActorView = (typeof ACTOR_VIEWS)[number];
+const VIEW_LABEL: Record<string, string> = { front: 'Front', side: 'Side', back: 'Back' };
+
+type ActorTool = 'select' | 'measure' | 'calibrate';
+/**
+ * THREE SURFACES, AND THE DIFFERENCE BETWEEN THEM IS THE POINT.
+ *
+ *   photo       the photograph, marked up and NEVER reshaped
+ *   simulation  the drawn croquis, which responds to a number and is honest
+ *               about being a drawing
+ *   body        the photograph PROJECTED to different measurements — a
+ *               redrawing, labelled as one, always offered beside the original
+ *
+ * The third is new and does not weaken the first: `photo` still refuses to
+ * stretch anything, which is what keeps a photograph usable as evidence.
+ */
+type ActorMode = 'photo' | 'simulation' | 'body';
+
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 4;
+const ZOOM_STEP = 0.25;
+
+/** One arrow-key press, in actor space. Half a percent of the reference — fine
+ * enough to correct a mark, coarse enough that reaching the other side of a
+ * photograph by keyboard is not the intended route. */
+const NUDGE = 0.005;
+
+interface Point { x: number; y: number }
+
+/** A measurement that has been marked on THIS view's photograph. */
+interface Placed {
+  pom: SpecificationPom;
+  a: Point;
+  b: Point;
+}
+
+/** Which end of which measurement the pointer is currently carrying. */
+interface Drag {
+  pomId: string;
+  end: 'a' | 'b';
+  at: Point;
+}
+
+function placedOn(poms: SpecificationPom[], view: SketchView): Placed[] {
+  const out: Placed[] = [];
+  for (const pom of poms) {
+    if (pom.view !== view) continue;
+    const { anchorAx, anchorAy, anchorBx, anchorBy } = pom;
+    // All four or none — the API and a CHECK both enforce it, so a partial
+    // pair here would mean something upstream broke rather than a normal state.
+    if (anchorAx === null || anchorAy === null || anchorBx === null || anchorBy === null) continue;
+    out.push({ pom, a: { x: anchorAx, y: anchorAy }, b: { x: anchorBx, y: anchorBy } });
+  }
+  return out;
+}
+
+function pomKey(pom: SpecificationPom): string {
+  return pom.startLabel !== null && pom.endLabel !== null
+    ? `${pom.startLabel}${pom.endLabel}` : pom.id.slice(0, 8);
+}
+
+/**
+ * A GIRTH IS NOT THE DISTANCE BETWEEN ITS TWO MARKS, so it must not be drawn
+ * as one.
+ *
+ * The two marks say where a tape crosses the visible silhouette; the
+ * measurement is the loop that goes round the body between them, and most of
+ * that loop is behind the actor. So a circumference is drawn as the band it
+ * is: an ellipse through both marks, with the half that faces the camera solid
+ * and the half behind the body dashed. That is a claim about visibility, which
+ * is true, rather than about depth, which this product has no way of knowing.
+ *
+ * Both halves are arcs of ONE ellipse — same radii, same rotation, opposite
+ * sweep — so they meet exactly at the marks however the frame is proportioned.
+ * `ry` is a fixed fraction of the span rather than anything measured: nothing
+ * here knows how deep a body is, and a drawing that varied with the numbers
+ * would be inventing one.
+ */
+function girthArcs(a: Point, b: Point): { front: string; back: string } | null {
+  const ax = a.x * 100; const ay = a.y * 100;
+  const bx = b.x * 100; const by = b.y * 100;
+  const dx = bx - ax; const dy = by - ay;
+  const span = Math.hypot(dx, dy);
+  // Two marks in the same spot span nothing and there is no ellipse through
+  // one point. It cannot be created (the API rejects it) but it can be dragged
+  // into, mid-gesture, and a NaN path would take the whole overlay down.
+  if (span < 0.01) return null;
+  const rx = span / 2;
+  const ry = Math.max(1.2, span * 0.34);
+  const rot = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const arc = (sweep: 0 | 1): string =>
+    `M ${ax.toFixed(3)} ${ay.toFixed(3)} A ${rx.toFixed(3)} ${ry.toFixed(3)} ${rot.toFixed(3)} 0 ${sweep} ${bx.toFixed(3)} ${by.toFixed(3)}`;
+  return { front: arc(1), back: arc(0) };
+}
+
+export function ActorReferenceWorkspace({
+  spec, unit, locked, selectedPomId, uploadBusy,
+  onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation, bodySimulator,
+}: {
+  spec: MeasurementSpecificationDetail;
+  unit: MeasurementUnit;
+  locked: boolean;
+  selectedPomId: string | null;
+  /** Which view's photo is mid-upload, so the button can say so. */
+  uploadBusy: SketchView | null;
+  onSpecChanged: (spec: MeasurementSpecificationDetail) => void;
+  onSelectPom: (id: string | null) => void;
+  /** The editor already owns the presigned-upload path scripts use; this
+   * workspace borrows it rather than growing a second storage client. */
+  onUploadPhoto: (view: SketchView, file: File) => Promise<void> | void;
+  onRemovePhoto: (view: SketchView) => void;
+  /**
+   * The croquis, as a function of the view this workspace has chosen.
+   *
+   * A render prop rather than a node, because the figure must face the same
+   * way as the photograph and this component is where Front/Side is decided.
+   * Passing the view down beats lifting it up: the buttons are here, so the
+   * state belongs here, and the editor gains nothing to keep in step.
+   */
+  simulation: (view: ActorView) => React.ReactNode;
+  /** The photograph projected to the current measurements. Optional: without
+   * it the third tab simply does not appear, which is what a surface that is
+   * not wired up should do rather than render an empty frame. */
+  bodySimulator?: (imageUrl: string | null) => React.ReactNode;
+}): React.ReactElement {
+  /**
+   * ── PHOTO OPENS, EVEN WITH NO PHOTOGRAPH IN IT ──
+   *
+   * Deriving this from whether a reference exists was tried and is wrong.
+   * Opening a specification with no upload onto the croquis says this screen
+   * is a body drawing, which is precisely the misconception the consolidation
+   * removes: it is a screen for measuring an ACTOR, and the drawing is a
+   * fitting aid beside that.
+   *
+   * The cost is landing on an empty frame, and the empty state pays it — it
+   * says what is missing and carries the upload, so the first screen is also
+   * the instruction. Simulation is one labelled click away and needs no
+   * reference at all.
+   */
+  const [modeChoice, setModeChoice] = useState<ActorMode | null>(null);
+  const [view, setView] = useState<ActorView>('front');
+  const [tool, setTool] = useState<ActorTool>('select');
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
+
+  const [pendingA, setPendingA] = useState<Point | null>(null);
+  const [calibA, setCalibA] = useState<Point | null>(null);
+  const [calibB, setCalibB] = useState<Point | null>(null);
+  const [knownCmText, setKnownCmText] = useState('');
+
+  const [region, setRegion] = useState<BodyRegion | null>(null);
+  const [type, setType] = useState<MeasurementType>('point_to_point');
+
+  const [drag, setDrag] = useState<Drag | null>(null);
+  /** What "Replace photo" is waiting for an answer about. Null when nothing is
+   * being replaced; a decision once one has been made and the file picker is
+   * about to open. */
+  const [replace, setReplace] = useState<'asking' | 'keep' | 'clear' | null>(null);
+  /**
+   * THE SAME DECISION, IN A REF, BECAUSE STATE IS TOO LATE HERE.
+   *
+   * Choosing "clear" sets the state and opens the file picker in the same
+   * click. `setInputFiles` — and a real person picking a file quickly — can
+   * fire `onChange` before React has re-rendered, so the upload handler's
+   * closure still holds the PREVIOUS decision. That is not a slow path being
+   * unlucky: it is a value being written and read inside one turn, which state
+   * cannot do and a ref can.
+   *
+   * Both exist on purpose. The state drives what is on screen; the ref carries
+   * the answer to the handler. Keeping only the ref would make the dialog
+   * unable to render itself.
+   */
+  const replaceRef = useRef<'keep' | 'clear'>('keep');
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const imageUrl = view === 'front' ? spec.frontImageUrl : spec.sideImageUrl;
+  const mode: ActorMode = modeChoice ?? 'photo';
+  const calibration = useMemo(
+    () => spec.calibrations.find((c) => c.view === view) ?? null,
+    [spec.calibrations, view],
+  );
+  const placed = useMemo(() => placedOn(spec.poms, view), [spec.poms, view]);
+  const selected = useMemo(
+    () => placed.find((p) => p.pom.id === selectedPomId) ?? null,
+    [placed, selectedPomId],
+  );
+  /** The selection is shared with the table and the croquis, so it can point at
+   * a measurement that is not marked on THIS view — or not marked at all. That
+   * is a normal state and worth saying, rather than showing an empty panel. */
+  const selectedPom = useMemo(
+    () => spec.poms.find((p) => p.id === selectedPomId) ?? null,
+    [spec.poms, selectedPomId],
+  );
+
+  const refresh = useCallback(async () => {
+    const fresh = await fetch(`/api/measurement-specs/${spec.id}`).then((r) => {
+      if (!r.ok) throw new Error('Could not reload the specification.');
+      return r.json() as Promise<MeasurementSpecificationDetail>;
+    });
+    onSpecChanged(fresh);
+    return fresh;
+  }, [spec.id, onSpecChanged]);
+
+  const resetTool = useCallback(() => {
+    setPendingA(null); setCalibA(null); setCalibB(null); setKnownCmText(''); setError(null);
+  }, []);
+
+  const chooseTool = useCallback((next: ActorTool) => { resetTool(); setTool(next); }, [resetTool]);
+
+  /**
+   * Screen -> actor space. The ONLY place a pixel becomes a stored number, and
+   * it divides by the frame's own box so the result is independent of that
+   * box's size and of the transform applied to it.
+   */
+  const toActorSpace = useCallback((clientX: number, clientY: number): Point | null => {
+    const frame = frameRef.current;
+    if (frame === null) return null;
+    const rect = frame.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const clamp = (n: number): number => Math.min(1, Math.max(0, n));
+    return {
+      x: Number(clamp((clientX - rect.left) / rect.width).toFixed(6)),
+      y: Number(clamp((clientY - rect.top) / rect.height).toFixed(6)),
+    };
+  }, []);
+
+  const createMeasurement = useCallback(async (a: Point, b: Point) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/measurement-specs/${spec.id}/poms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          view,
+          anchorAx: a.x, anchorAy: a.y, anchorBx: b.x, anchorBy: b.y,
+          bodyRegion: region,
+          measurementType: type,
+        }),
+      });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => ({}));
+        throw new Error(typeof problem.error === 'string' ? problem.error : 'Could not save the measurement.');
+      }
+      const created = await response.json() as SpecificationPom;
+      await refresh();
+      onSelectPom(created.id);
+      setTool('select');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+      setPendingA(null);
+    }
+  }, [spec.id, view, region, type, refresh, onSelectPom]);
+
+  /**
+   * Move ONE end of an existing measurement. The whole pair is sent because
+   * `readAnchors` takes all four or none — a half-anchored row is refused by a
+   * CHECK, so a partial write is not a shape the API is willing to accept, and
+   * that is the constraint doing its job rather than an inconvenience.
+   *
+   * The value re-derives server-side from the calibration, which is why this
+   * sends coordinates and not a length: a client that computed centimetres
+   * would be a second measuring rule to keep in step with the first.
+   */
+  const moveAnchor = useCallback(async (target: Placed, end: 'a' | 'b', to: Point) => {
+    const a = end === 'a' ? to : target.a;
+    const b = end === 'b' ? to : target.b;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/measurement-specs/${spec.id}/poms/${target.pom.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          anchorAx: a.x, anchorAy: a.y, anchorBx: b.x, anchorBy: b.y,
+        }),
+      });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => ({}));
+        throw new Error(typeof problem.error === 'string' ? problem.error : 'Could not move the point.');
+      }
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }, [spec.id, refresh]);
+
+  const applyCalibration = useCallback(async () => {
+    if (calibA === null || calibB === null) return;
+    const knownCm = Number(knownCmText.trim());
+    if (!Number.isFinite(knownCm) || knownCm <= 0) {
+      setError('Enter the real distance between the two points, in centimetres.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/measurement-specs/${spec.id}/calibrations/${view}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ax: calibA.x, ay: calibA.y, bx: calibB.x, by: calibB.y, knownCm }),
+      });
+      if (!response.ok) {
+        const problem = await response.json().catch(() => ({}));
+        throw new Error(typeof problem.error === 'string' ? problem.error : 'Could not save the calibration.');
+      }
+      await refresh();
+      resetTool();
+      setTool('select');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }, [spec.id, view, calibA, calibB, knownCmText, refresh, resetTool]);
+
+  /**
+   * ── REPLACING THE REFERENCE, WHICH IS NOT A NEUTRAL ACT ──
+   *
+   * Anchors are normalised to the image, so they survive a replacement
+   * PERFECTLY when the new photograph is framed like the old one — a re-export,
+   * a better scan, the same shot at a higher resolution — and are NONSENSE when
+   * it is not. A shoulder mark at (0.37, 0.28) lands on a shoulder or in the
+   * air, and both look equally settled on screen.
+   *
+   * Nothing available here can tell those apart. The previous behaviour was to
+   * keep them silently, which is the answer that is right about half the time
+   * and never says which half you got. So the person who can see both
+   * photographs is asked, and both answers are offered as actions rather than
+   * one being the default with the other left as cleanup.
+   *
+   * Clearing takes the CALIBRATION with the anchors, deliberately. A scale is
+   * "this many centimetres per unit of THIS image"; if the marks no longer mean
+   * anything on the new photograph, neither does the ruler that measured them,
+   * and leaving it would let the next mark be measured with the old picture's
+   * ruler.
+   */
+  const clearViewGeometry = useCallback(async (marks: Placed[]) => {
+    for (const target of marks) {
+      const response = await fetch(`/api/measurement-specs/${spec.id}/poms/${target.pom.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          anchorAx: null, anchorAy: null, anchorBx: null, anchorBy: null,
+        }),
+      });
+      if (!response.ok) throw new Error('Could not clear the old measurement points.');
+    }
+    const dropped = await fetch(`/api/measurement-specs/${spec.id}/calibrations/${view}`, { method: 'DELETE' });
+    // 404 means there was no calibration on this view, which is a fine state to
+    // arrive at "cleared" from.
+    if (!dropped.ok && dropped.status !== 404) throw new Error('Could not clear the old calibration.');
+  }, [spec.id, view]);
+
+  const handleFile = useCallback(async (file: File) => {
+    const decision = replaceRef.current;
+    const marks = placed;
+    setReplace(null);
+    setBusy(true);
+    setError(null);
+    try {
+      await onUploadPhoto(view, file);
+      if (decision === 'clear') await clearViewGeometry(marks);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }, [placed, onUploadPhoto, view, clearViewGeometry, refresh]);
+
+  const handleFrameClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (locked || busy || tool === 'select' || imageUrl === null) return;
+    const point = toActorSpace(e.clientX, e.clientY);
+    if (point === null) return;
+
+    if (tool === 'calibrate') {
+      if (calibA === null) { setCalibA(point); return; }
+      if (calibB === null) { setCalibB(point); return; }
+      // A third click restarts rather than silently doing nothing.
+      setCalibA(point); setCalibB(null);
+      return;
+    }
+    if (pendingA === null) { setPendingA(point); return; }
+    void createMeasurement(pendingA, point);
+  }, [locked, busy, tool, imageUrl, toActorSpace, calibA, calibB, pendingA, createMeasurement]);
+
+  const fitView = useCallback(() => { setZoom(1); setPan({ x: 0, y: 0 }); }, []);
+
+  const nudge = useCallback((dx: number, dy: number) => {
+    setPan((p) => ({ x: p.x + dx, y: p.y + dy }));
+  }, []);
+
+  const chooseView = useCallback((next: ActorView) => {
+    resetTool(); setTool('select'); setReplace(null); setView(next); fitView();
+  }, [resetTool, fitView]);
+
+  const chooseMode = useCallback((next: ActorMode) => {
+    // The photo tools do not apply to a drawing, so switching to Simulation
+    // puts them down. The SELECTION is untouched on purpose — it is the one
+    // thing both renderings share, and carrying it across is the point.
+    resetTool(); setTool('select'); setReplace(null); setModeChoice(next);
+  }, [resetTool]);
+
+  /* ── Dragging one end of a measurement ── */
+
+  const startDrag = useCallback((e: React.PointerEvent<HTMLElement>, p: Placed, end: 'a' | 'b') => {
+    if (locked || busy) return;
+    e.stopPropagation();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    onSelectPom(p.pom.id);
+    setDrag({ pomId: p.pom.id, end, at: end === 'a' ? p.a : p.b });
+  }, [locked, busy, onSelectPom]);
+
+  const moveDrag = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    if (drag === null) return;
+    const point = toActorSpace(e.clientX, e.clientY);
+    if (point === null) return;
+    setDrag({ ...drag, at: point });
+  }, [drag, toActorSpace]);
+
+  const endDrag = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    if (drag === null) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    const target = placed.find((p) => p.pom.id === drag.pomId);
+    const at = drag.at;
+    const end = drag.end;
+    setDrag(null);
+    if (target === undefined) return;
+    const from = end === 'a' ? target.a : target.b;
+    // A click that never moved is a selection, not an edit. Writing anyway
+    // would put a PATCH and a re-grade behind every click on a marker.
+    if (Math.abs(from.x - at.x) < 1e-6 && Math.abs(from.y - at.y) < 1e-6) return;
+    void moveAnchor(target, end, at);
+  }, [drag, placed, moveAnchor]);
+
+  /** Keyboard equivalent of the drag, so a mark is reachable without a pointer.
+   * One press, one write — chatty by design, because the alternative is an
+   * uncommitted offset that a person can walk away from mid-edit. */
+  const nudgeAnchor = useCallback((e: React.KeyboardEvent, p: Placed, end: 'a' | 'b') => {
+    const delta: Record<string, Point> = {
+      ArrowLeft: { x: -NUDGE, y: 0 }, ArrowRight: { x: NUDGE, y: 0 },
+      ArrowUp: { x: 0, y: -NUDGE }, ArrowDown: { x: 0, y: NUDGE },
+    };
+    const step = delta[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    if (locked || busy) return;
+    const from = end === 'a' ? p.a : p.b;
+    void moveAnchor(p, end, {
+      x: Number(Math.min(1, Math.max(0, from.x + step.x)).toFixed(6)),
+      y: Number(Math.min(1, Math.max(0, from.y + step.y)).toFixed(6)),
+    });
+  }, [locked, busy, moveAnchor]);
+
+  /** A drag in flight when the photo, the view or the lock changes has nothing
+   * left to land on. Dropping it is the honest end; keeping it would write a
+   * point read from one photograph onto another. */
+  useEffect(() => { setDrag(null); }, [view, imageUrl, locked]);
+
+  const valueOf = (pom: SpecificationPom): string =>
+    `${toDisplay(pom.values[spec.baseSizeLabel]?.valueCm ?? pom.baseValueCm, unit, 'length')}${unit}`;
+
+  const markerStyle = (p: Point): React.CSSProperties => ({
+    left: `${p.x * 100}%`, top: `${p.y * 100}%`,
+  });
+
+  /** Where an end is RIGHT NOW — the dragged position while a drag is in
+   * flight, the stored one otherwise. One function, so the marker, the line,
+   * the girth arc and the label cannot disagree about it mid-gesture. */
+  const liveEnd = (p: Placed, end: 'a' | 'b'): Point => (
+    drag !== null && drag.pomId === p.pom.id && drag.end === end ? drag.at : (end === 'a' ? p.a : p.b)
+  );
+
+  const canMark = !locked && imageUrl !== null;
+  const uncalibrated = calibration === null;
+
+  return (
+    <div
+      className={`actorws${busy ? ' is-busy' : ''}`}
+      data-testid="actor-workspace"
+      data-mode={mode}
+      data-view={view}
+      data-tool={tool}
+      /*
+       * A CLICK DURING A SAVE IS DROPPED, SO THE SAVE IS VISIBLE.
+       *
+       * `handleFrameClick` returns early while a write is in flight —
+       * otherwise a second mark could be placed against a specification the
+       * browser is about to replace. That is correct, and silently ignoring a
+       * click is not: the surface says it is busy, so a dropped click looks
+       * like a busy control rather than like nothing happening.
+       */
+      data-busy={busy ? 'true' : 'false'}
+    >
+      <div className="actorws__bar">
+        <div className="actorws__group" role="group" aria-label="Reference">
+          {(bodySimulator === undefined
+            ? (['photo', 'simulation'] as const)
+            : (['photo', 'simulation', 'body'] as const)
+          ).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`actorws__seg${mode === m ? ' is-active' : ''}`}
+              aria-pressed={mode === m}
+              data-testid={`actor-mode-${m}`}
+              onClick={() => chooseMode(m)}
+            >
+              {m === 'photo' ? 'Photo' : m === 'simulation' ? 'Simulation' : 'Live Body'}
+            </button>
+          ))}
+        </div>
+
+        <div className="actorws__group" role="group" aria-label="Actor view">
+          {ACTOR_VIEWS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={`actorws__seg${view === v ? ' is-active' : ''}`}
+              aria-pressed={view === v}
+              data-testid={`actor-view-${v}`}
+              onClick={() => chooseView(v)}
+            >
+              {VIEW_LABEL[v]}
+            </button>
+          ))}
+        </div>
+
+        {mode === 'photo' ? (
+          <div className="actorws__group" role="group" aria-label="Actor tool">
+            {(['select', 'measure', 'calibrate'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`actorws__seg${tool === t ? ' is-active' : ''}`}
+                aria-pressed={tool === t}
+                data-testid={`actor-tool-${t}`}
+                disabled={locked || (t !== 'select' && imageUrl === null)}
+                onClick={() => chooseTool(t)}
+              >
+                {t === 'select' ? 'Select' : t === 'measure' ? 'Measure' : 'Calibrate'}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="actorws__group actorws__group--end" role="group" aria-label="Zoom">
+          <button
+            type="button" className="actorws__seg" data-testid="actor-zoom-out"
+            aria-label="Zoom out"
+            onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Math.round((z - ZOOM_STEP) * 100) / 100))}
+          >
+            −
+          </button>
+          <span className="actorws__zoom" data-testid="actor-zoom-label">{Math.round(zoom * 100)}%</span>
+          <button
+            type="button" className="actorws__seg" data-testid="actor-zoom-in"
+            aria-label="Zoom in"
+            onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Math.round((z + ZOOM_STEP) * 100) / 100))}
+          >
+            +
+          </button>
+          <button type="button" className="actorws__seg" data-testid="actor-pan-left"
+            aria-label="Pan left" onClick={() => nudge(-4, 0)}>←</button>
+          <button type="button" className="actorws__seg" data-testid="actor-pan-right"
+            aria-label="Pan right" onClick={() => nudge(4, 0)}>→</button>
+          <button type="button" className="actorws__seg" data-testid="actor-fit"
+            onClick={fitView}>Fit</button>
+        </div>
+      </div>
+
+      {/*
+        The MEASURE bar carries the Phase 1 semantics — a mark made here is
+        created with its type and region already set, exactly as one drawn on
+        the sketch grid is. Nothing about the actor workspace reintroduces
+        name inference.
+      */}
+      {mode === 'photo' && tool === 'measure' ? (
+        <div className="actorws__prompt" data-testid="actor-measure-bar">
+          <label className="actorws__field">
+            <span className="actorws__field-label">Landmark</span>
+            <select
+              className="actorws__select"
+              data-testid="actor-region"
+              value={region ?? ''}
+              onChange={(e) => {
+                const next = e.target.value === '' ? null : e.target.value as BodyRegion;
+                setRegion(next);
+                setType(proposedTypeFor(next));
+              }}
+            >
+              <option value="">Untagged</option>
+              {BODY_REGIONS_HEAD_TO_TOE.map((r) => <option key={r} value={r}>{REGION_LABELS[r]}</option>)}
+            </select>
+          </label>
+          <label className="actorws__field">
+            <span className="actorws__field-label">Type</span>
+            <select
+              className="actorws__select"
+              data-testid="actor-type"
+              value={type}
+              onChange={(e) => setType(e.target.value as MeasurementType)}
+            >
+              {(Object.keys(MEASUREMENT_TYPE_LABELS) as MeasurementType[]).map((t) => (
+                <option key={t} value={t}>{MEASUREMENT_TYPE_LABELS[t]}</option>
+              ))}
+            </select>
+          </label>
+          <span className="actorws__hint" data-testid="actor-measure-hint">
+            {pendingA === null ? 'Click point A on the actor' : 'Click point B'}
+          </span>
+          {/*
+            SAY WHAT IS MISSING, AT THE MOMENT IT MATTERS. The mark itself is
+            fine without a scale — where a shoulder is does not depend on
+            knowing how big the actor is — but the centimetres are not, and a
+            table of zeros discovered afterwards is a worse way to learn this.
+          */}
+          {uncalibrated ? (
+            <span className="actorws__warn" data-testid="actor-uncalibrated-warning">
+              {VIEW_LABEL[view]} has no scale yet — this mark will be saved and will measure 0{unit}.
+              Calibrate to give it a real length.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {mode === 'photo' && tool === 'calibrate' ? (
+        <div className="actorws__prompt" data-testid="actor-calibrate-bar">
+          {calibA === null || calibB === null ? (
+            <span className="actorws__hint" data-testid="actor-calibrate-hint">
+              {calibA === null
+                ? 'Click the first point of something you know the size of'
+                : 'Click the second point'}
+            </span>
+          ) : (
+            <>
+              <label className="actorws__field">
+                <span className="actorws__field-label">Known distance</span>
+                <input
+                  className="actorws__input"
+                  data-testid="actor-known-cm"
+                  inputMode="decimal"
+                  value={knownCmText}
+                  placeholder="cm"
+                  onChange={(e) => setKnownCmText(e.target.value)}
+                />
+              </label>
+              <button
+                type="button" className="actorws__seg is-primary"
+                data-testid="actor-apply-calibration"
+                disabled={busy}
+                onClick={() => void applyCalibration()}
+              >
+                Apply calibration
+              </button>
+              <button type="button" className="actorws__seg" data-testid="actor-cancel-calibration"
+                onClick={resetTool}>Start over</button>
+            </>
+          )}
+        </div>
+      ) : null}
+
+      <div className="actorws__stage" data-testid="actor-stage">
+        {mode === 'body' && bodySimulator !== undefined ? (
+          /* No zoom transform here: this surface owns a canvas that redraws at
+             its own displayed resolution, and scaling it afterwards would blur
+             exactly the edges somebody is looking at to judge a fit. */
+          <div className="actorws__frame actorws__frame--body" data-testid="actor-body-frame">
+            {bodySimulator(imageUrl)}
+          </div>
+        ) : mode === 'simulation' ? (
+          /*
+           * ── THE TRANSFORM GOES ON WHAT YOU LOOK AT, NOT ON THE CONTROLS ──
+           *
+           * The first version scaled this whole element, which contains the
+           * croquis AND the panel's own Men/Women/Kids and size buttons. At
+           * 150% the panel outgrew the stage and those buttons were clipped
+           * out of reach: visible, enabled, and impossible to click, because
+           * the scrolling stage covered them. Found by driving it, not by
+           * reading it.
+           *
+           * So the zoom is handed down as custom properties and the panel's
+           * stylesheet applies it to `.bodysim__stage-content` — still ONE
+           * transform on ONE common ancestor of the figure and its callouts,
+           * which is what keeps a leader line attached to the edge it points
+           * at. The controls stay where the person's hand is.
+           */
+          <div
+            className="actorws__frame actorws__frame--sim"
+            data-testid="actor-simulation-frame"
+            style={{
+              '--actor-zoom': zoom,
+              '--actor-pan-x': `${pan.x}%`,
+              '--actor-pan-y': `${pan.y}%`,
+            } as React.CSSProperties}
+          >
+            {simulation(view)}
+          </div>
+        ) : imageUrl === null ? (
+          <div className="actorws__empty" data-testid="actor-empty">
+            <strong>No {VIEW_LABEL[view]?.toLowerCase()} reference yet</strong>
+            <p>
+              Upload a photograph of the actor to mark measurements on it. Nothing
+              is marked on a reference that is not there.
+            </p>
+            <button
+              type="button" className="actorws__seg is-primary"
+              data-testid="actor-empty-upload"
+              disabled={locked || uploadBusy !== null || busy}
+              onClick={() => { replaceRef.current = 'keep'; fileRef.current?.click(); }}
+            >
+              Upload {VIEW_LABEL[view]?.toLowerCase()} photo
+            </button>
+            <p className="actorws__empty-alt">
+              Or switch to <strong>Simulation</strong> to work against the fitting
+              croquis, which needs no reference.
+            </p>
+          </div>
+        ) : (
+          <div
+            className={`actorws__frame${tool !== 'select' ? ' is-marking' : ''}${drag !== null ? ' is-dragging' : ''}`}
+            data-testid="actor-frame"
+            ref={frameRef}
+            style={{
+              // ONE transform, on the ancestor of both the image and every
+              // marker — which is what makes zoom and pan structurally unable
+              // to separate them.
+              transform: `scale(${zoom}) translate(${pan.x}%, ${pan.y}%)`,
+            }}
+            onClick={handleFrameClick}
+          >
+            <img
+              className="actorws__image"
+              data-testid="actor-image"
+              src={imageUrl}
+              alt={`Actor reference, ${VIEW_LABEL[view]?.toLowerCase()} view`}
+              draggable={false}
+            />
+
+            <svg
+              className="actorws__lines"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {placed.map((p) => {
+                const a = liveEnd(p, 'a');
+                const b = liveEnd(p, 'b');
+                const isSelected = p.pom.id === selectedPomId;
+                const cls = `actorws__line${isSelected ? ' is-selected' : ''}`;
+                if (p.pom.measurementType === 'circumference') {
+                  const arcs = girthArcs(a, b);
+                  if (arcs === null) return null;
+                  return (
+                    <g key={p.pom.id} data-testid={`actor-girth-${pomKey(p.pom)}`}>
+                      <path className={`${cls} actorws__girth-back`} d={arcs.back}
+                        fill="none" vectorEffect="non-scaling-stroke" />
+                      <path className={`${cls} actorws__girth-front`} d={arcs.front}
+                        fill="none" vectorEffect="non-scaling-stroke" />
+                    </g>
+                  );
+                }
+                return (
+                  <line
+                    key={p.pom.id}
+                    className={cls}
+                    data-testid={`actor-span-${pomKey(p.pom)}`}
+                    x1={a.x * 100} y1={a.y * 100} x2={b.x * 100} y2={b.y * 100}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                );
+              })}
+              {calibA !== null && calibB !== null ? (
+                <line
+                  className="actorws__line is-calibration"
+                  x1={calibA.x * 100} y1={calibA.y * 100} x2={calibB.x * 100} y2={calibB.y * 100}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null}
+            </svg>
+
+            {placed.map((p) => {
+              const key = pomKey(p.pom);
+              const isSelected = p.pom.id === selectedPomId;
+              const a = liveEnd(p, 'a');
+              const b = liveEnd(p, 'b');
+              const girth = p.pom.measurementType === 'circumference';
+              const handle = (end: 'a' | 'b', at: Point, letter: string): React.ReactElement => (
+                <button
+                  type="button"
+                  className={`actorws__marker${isSelected ? ' is-selected' : ''}${
+                    drag !== null && drag.pomId === p.pom.id && drag.end === end ? ' is-dragging' : ''}`}
+                  style={markerStyle(at)}
+                  data-testid={`actor-point-${key}-${end}`}
+                  data-actor-x={at.x}
+                  data-actor-y={at.y}
+                  /* Selection is announced, not only coloured — §19. */
+                  aria-pressed={isSelected}
+                  aria-label={`${p.pom.pomName ?? key} point ${letter}. Arrow keys move it.`}
+                  onPointerDown={(e) => startDrag(e, p, end)}
+                  onPointerMove={moveDrag}
+                  onPointerUp={endDrag}
+                  onPointerCancel={endDrag}
+                  onKeyDown={(e) => nudgeAnchor(e, p, end)}
+                  onClick={(e) => { e.stopPropagation(); onSelectPom(p.pom.id); }}
+                >
+                  <span aria-hidden="true">{letter}</span>
+                </button>
+              );
+              return (
+                <div key={p.pom.id} className="actorws__measurement">
+                  {handle('a', a, p.pom.startLabel ?? 'A')}
+                  {handle('b', b, p.pom.endLabel ?? 'B')}
+                  <span
+                    className={`actorws__label${isSelected ? ' is-selected' : ''}${girth ? ' is-girth' : ''}`}
+                    style={markerStyle({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })}
+                    data-testid={`actor-label-${key}`}
+                  >
+                    <span className="actorws__label-name">{p.pom.pomName ?? key}</span>
+                    <span className="actorws__label-value">{valueOf(p.pom)}</span>
+                    {/* A girth is not the distance between its two marks, so
+                        the label says which it is rather than letting the
+                        drawing carry the whole claim. */}
+                    {girth ? <span className="actorws__label-tag">girth</span> : null}
+                  </span>
+                </div>
+              );
+            })}
+
+            {pendingA !== null ? (
+              <span className="actorws__marker is-pending" style={markerStyle(pendingA)}
+                data-testid="actor-pending-a"><span aria-hidden="true">A</span></span>
+            ) : null}
+            {calibA !== null ? (
+              <span className="actorws__marker is-calibration" style={markerStyle(calibA)}
+                data-testid="actor-calib-a"><span aria-hidden="true">1</span></span>
+            ) : null}
+            {calibB !== null ? (
+              <span className="actorws__marker is-calibration" style={markerStyle(calibB)}
+                data-testid="actor-calib-b"><span aria-hidden="true">2</span></span>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {/* §8 of the Phase 2 brief, kept: what IS this, when something is chosen. */}
+      {selectedPom !== null ? (
+        <div className="actorws__selected" data-testid="actor-selected">
+          <strong className="actorws__selected-name">{selectedPom.pomName ?? pomKey(selectedPom)}</strong>
+          <span className="actorws__selected-meta">{MEASUREMENT_TYPE_LABELS[selectedPom.measurementType]}</span>
+          <span className="actorws__selected-meta">
+            {selectedPom.bodyRegion === null
+              ? 'No landmark'
+              : `${REGION_LABELS[selectedPom.bodyRegion]} region`}
+          </span>
+          <span className="actorws__selected-value">{valueOf(selectedPom)}</span>
+          <span className="actorws__selected-where" data-testid="actor-selected-where">
+            {selected !== null
+              ? locked
+                // A finalized spec refuses the drag, so it must not be offered.
+                ? `Marked on ${VIEW_LABEL[view]?.toLowerCase()}`
+                : `Marked on ${VIEW_LABEL[view]?.toLowerCase()} — drag either point to adjust`
+              : selectedPom.view !== view
+                ? `Marked on the ${VIEW_LABEL[selectedPom.view]?.toLowerCase()} reference`
+                : 'Not marked on the actor yet'}
+          </span>
+        </div>
+      ) : null}
+
+      {mode === 'photo' ? (
+        <div className="actorws__foot">
+          <div className="actorws__photo-actions">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="visually-hidden"
+              data-testid={`actor-photo-input-${view}`}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file !== undefined) void handleFile(file);
+              }}
+            />
+            <button
+              type="button" className="actorws__seg"
+              data-testid="actor-upload"
+              disabled={locked || uploadBusy !== null || busy}
+              onClick={() => {
+                if (imageUrl === null) { replaceRef.current = 'keep'; fileRef.current?.click(); return; }
+                setReplace('asking');
+              }}
+            >
+              {uploadBusy === view
+                ? 'Uploading…'
+                : imageUrl === null ? `Upload ${VIEW_LABEL[view]?.toLowerCase()} photo` : 'Replace photo'}
+            </button>
+            {imageUrl !== null ? (
+              <button
+                type="button" className="actorws__seg"
+                data-testid="actor-remove-photo"
+                disabled={locked || busy}
+                onClick={() => onRemovePhoto(view)}
+              >
+                Remove photo
+              </button>
+            ) : null}
+          </div>
+
+          {/*
+            CALIBRATION STATE, SAID PLAINLY. An uncalibrated view still accepts
+            marks — where a shoulder is does not depend on knowing the scale —
+            but every value on it reads 0cm, and that needs saying rather than
+            leaving a table of zeros to be discovered.
+          */}
+          <p className="actorws__calibration" data-testid="actor-calibration-state">
+            {calibration === null
+              ? `${VIEW_LABEL[view]} is not calibrated — marks are stored, but measure 0cm until it is.`
+              : `${VIEW_LABEL[view]} calibrated: ${calibration.knownCm}cm reference.`}
+          </p>
+        </div>
+      ) : null}
+
+      {replace === 'asking' ? (
+        /*
+          `role="group"`, NOT `alertdialog`. An alertdialog promises modality —
+          a focus trap, and the rest of the page inert — and this panel
+          implements none of that. Claiming the role would tell a screen
+          reader something untrue about how the page now behaves. It is an
+          inline choice, so it is announced as one, and focus moves to Cancel
+          so a keyboard user lands on the answer that changes nothing.
+        */
+        <div className="actorws__confirm" role="group" aria-label="Replace reference photo"
+          data-testid="actor-replace-confirm">
+          <p className="actorws__confirm-body">
+            Replacing this reference may invalidate existing measurement points.
+            {' '}
+            {placed.length === 1 ? '1 point pair is' : `${placed.length} point pairs are`} marked on the
+            {' '}{VIEW_LABEL[view]?.toLowerCase()} view
+            {calibration !== null ? ', along with its calibration' : ''}.
+            {' '}
+            Points are stored relative to the image, so they stay correct only if the new
+            photograph is framed the same way.
+          </p>
+          <div className="actorws__confirm-actions">
+            <button type="button" className="actorws__seg" data-testid="actor-replace-cancel"
+              autoFocus onClick={() => setReplace(null)}>Cancel</button>
+            <button
+              type="button" className="actorws__seg" data-testid="actor-replace-keep"
+              onClick={() => { replaceRef.current = 'keep'; setReplace(null); fileRef.current?.click(); }}
+            >
+              Replace &amp; keep points
+            </button>
+            <button
+              type="button" className="actorws__seg is-danger" data-testid="actor-replace-clear"
+              onClick={() => { replaceRef.current = 'clear'; setReplace(null); fileRef.current?.click(); }}
+            >
+              Replace &amp; clear points
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {error !== null ? (
+        <p className="actorws__error" role="alert" data-testid="actor-error">{error}</p>
+      ) : null}
+    </div>
+  );
+}

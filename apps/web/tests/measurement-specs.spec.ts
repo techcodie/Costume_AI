@@ -57,6 +57,17 @@ async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; sc
   }
 }
 
+/**
+ * The croquis lives in the actor workspace's Simulation mode. Photo is what
+ * opens — this is a screen for measuring an actor — so a test that wants the
+ * figure asks for it, which is one labelled click rather than a second panel
+ * permanently on screen.
+ */
+async function showSimulation(page: Page): Promise<void> {
+  await page.getByTestId('actor-mode-simulation').click();
+  await expect(page.getByTestId('body-simulation-panel')).toBeVisible();
+}
+
 async function createSpecification(page: Page, name: string): Promise<void> {
   await page.goto('/measurements/specs');
   await page.getByTestId('new-spec').click();
@@ -764,6 +775,7 @@ test.describe('undo and redo', () => {
     await useSession(context, org);
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureOnCanvas(page); // A-B, 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
 
@@ -1009,8 +1021,11 @@ test.describe('generic size chart vs character-specific measurements: one engine
     // single-size range has nowhere to grade to.
     await expect(page.getByTestId('value-AB')).toHaveValue('100');
     await expect(page.getByTestId('grade-AB')).toHaveCount(0);
+    // 'Type / Region' is present in BOTH presentations (0058): a character's
+    // chest is still a circumference of the chest, so the semantics column is
+    // not part of what collapsing the size grid removes.
     await expect(page.locator('[data-testid="spec-table"] thead th')).toHaveText(
-      ['Points', 'POM', 'Value (cm)', 'Tolerance (±)', 'Notes', 'Remove'],
+      ['Points', 'POM', 'Type / Region', 'Body (cm)', 'Ease', 'Garment', 'Tolerance (±)', 'Notes', 'Remove'],
     );
   });
 
@@ -1201,6 +1216,7 @@ test.describe('character mode reuses the same canvas, selection, and body simula
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     const { characterId } = await seedSceneAndCharacter(org);
     await createSpecification(page, 'Hero Costume');
+    await showSimulation(page);
     await page.getByTestId('spec-editor-character').selectOption(characterId);
     await measureOnCanvas(page); // 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -1227,6 +1243,7 @@ test.describe('character mode reuses the same canvas, selection, and body simula
     await useSession(context, org);
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureOnCanvas(page); // base (M) = 100cm, every size starts at 100 with no grade set
     await nameMeasurement(page, 'AB', 'Chest Width');
 
@@ -1275,6 +1292,7 @@ test.describe('optional scene and location — independent of each other', () =>
     const org = await seedOrg('standalone-pipeline'); // no script, scene, or character exists anywhere in this org
     await useSession(context, org);
     await createSpecification(page, 'Standalone Bomber');
+    await showSimulation(page);
 
     // Nothing to pick, and the UI says so rather than erroring.
     await expect(page.getByTestId('scene-picker-script')).toHaveCount(0);
@@ -1417,6 +1435,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     const org = await seedOrg('bodysim-kind');
     await useSession(context, org);
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
 
     await expect(page.getByTestId('bodysim-kind-man')).toHaveAttribute('aria-pressed', 'true'); // default fallback
     await Promise.all([
@@ -1426,6 +1445,10 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await expect(page.getByTestId('bodysim-kind-kid')).toHaveAttribute('aria-pressed', 'true');
 
     await page.reload();
+    // Mode, view, tool and zoom are deliberately unpersisted — a specification
+    // opens the same way however the last person left it. The body KIND is a
+    // property of the spec and does persist, which is what this asserts.
+    await showSimulation(page);
     await expect(page.getByTestId('bodysim-kind-kid')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -1436,6 +1459,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await useSession(context, org);
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureOnCanvas(page); // base = 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
 
@@ -1466,6 +1490,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     const org = await seedOrg('bodysim-undriven');
     await useSession(context, org);
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureOnCanvas(page);
     await nameMeasurement(page, 'AB', 'Something Unrelated Xyz');
 
@@ -1482,6 +1507,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await page.request.post('/api/pom-definitions', { data: { name: 'Shoulder Width', bodyRegion: 'shoulder' } });
     await page.request.post('/api/pom-definitions', { data: { name: 'Hip Width', bodyRegion: 'hip' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
 
     // 5 units = 50cm — deliberately WITHIN the [0.65x, 1.6x] geometry clamp
     // band around Man's 46cm shoulder baseline (29.9–73.6cm). The default
@@ -1586,6 +1612,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
       await useSession(context, org);
       await page.request.post('/api/pom-definitions', { data: { name: c.label, bodyRegion: c.region } });
       await createSpecification(page, 'Bomber Jacket');
+      await showSimulation(page);
       await measureSegment(page, 'front', 2, c.beforeGx);
       await nameMeasurement(page, 'AB', c.label);
 
@@ -1616,6 +1643,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await page.request.post('/api/pom-definitions', { data: { name: 'Hip Width', bodyRegion: 'hip' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureSegment(page, 'front', 2, 12); // A-B, chest, 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
     await measureSegment(page, 'front', 10, 12); // C-D, hip, 100cm
@@ -1675,6 +1703,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     const org = await seedOrg('bodysim-kinds-distinct');
     await useSession(context, org);
     await createSpecification(page, 'Bomber Jacket'); // no POMs — pure baseline geometry per kind
+    await showSimulation(page);
 
     const figure = page.getByTestId('bodysim-figure');
     async function widths(): Promise<{ shoulderW: number; hipW: number; headR: number }> {
@@ -1714,12 +1743,13 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     const org = await seedOrg('bodysim-front-side');
     await useSession(context, org);
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
 
-    await expect(page.getByTestId('bodysim-view-front')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('actor-view-front')).toHaveAttribute('aria-pressed', 'true');
     const frontD = await page.locator('.bodysim__torso').getAttribute('d');
 
-    await page.getByTestId('bodysim-view-side').click();
-    await expect(page.getByTestId('bodysim-view-side')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('actor-view-side').click();
+    await expect(page.getByTestId('actor-view-side')).toHaveAttribute('aria-pressed', 'true');
     const sideD = await page.locator('.bodysim__torso').getAttribute('d');
     expect(sideD).not.toBe(frontD);
   });
@@ -1731,6 +1761,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await useSession(context, org);
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureOnCanvas(page); // base = 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
 
@@ -1758,19 +1789,23 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
 
+    // Eleven, not nine: `knee` and `ankle` were places a tape goes with no
+    // geometry to drive, and the croquis draws both now. The pair of counts
+    // still has to SUM to the vocabulary, which is what this test is for.
     await expect(page.getByTestId('bodysim-measured-count')).toHaveText('0');
-    await expect(page.getByTestId('bodysim-default-count')).toHaveText('9');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('11');
 
     await measureSegment(page, 'front', 2, 12); // A-B, chest
     await nameMeasurement(page, 'AB', 'Chest Width');
     await expect(page.getByTestId('bodysim-measured-count')).toHaveText('1');
-    await expect(page.getByTestId('bodysim-default-count')).toHaveText('8');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('10');
 
     await measureSegment(page, 'front', 6, 11); // C-D, waist
     await nameMeasurement(page, 'CD', 'Waist Width');
     await expect(page.getByTestId('bodysim-measured-count')).toHaveText('2');
-    await expect(page.getByTestId('bodysim-default-count')).toHaveText('7');
+    await expect(page.getByTestId('bodysim-default-count')).toHaveText('9');
   });
 
   test('selecting a region that shares the torso path (shoulder) marks ONLY shoulder as selected — chest and neck stay unselected', async ({
@@ -1781,6 +1816,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await page.request.post('/api/pom-definitions', { data: { name: 'Shoulder Width', bodyRegion: 'shoulder' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureSegment(page, 'front', 2, 12); // A-B, chest
     await nameMeasurement(page, 'AB', 'Chest Width');
     await measureSegment(page, 'front', 6, 7); // C-D, shoulder — selected on creation
@@ -1807,6 +1843,7 @@ test.describe('body simulation: a real, redrawn placeholder — not a picture wi
     await useSession(context, org);
     await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
+    await showSimulation(page);
     await measureOnCanvas(page);
     await nameMeasurement(page, 'AB', 'Chest Width');
 
@@ -2217,7 +2254,10 @@ test.describe('the printable production sheet', () => {
     const table = printPage.getByTestId('print-table');
     // Exactly these five columns — no size grid, proven precisely rather
     // than by a fragile substring check against the header text.
-    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Value (cm)', 'Tolerance', 'Notes']);
+    // No costume has been chosen on this specification, so there is no
+    // allowance to state and the sheet stays the five columns it always was —
+    // with the value column named for what it is: the actor's body.
+    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Body (cm)', 'Tolerance', 'Notes']);
     await expect(table).toContainText('A–B');
     await expect(table).toContainText('Chest');
     await expect(table).toContainText('100');

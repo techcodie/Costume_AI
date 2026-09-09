@@ -18,8 +18,8 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
 import {
-  distanceCm, nextMarkerLabels, recalculateAllPomsForSpecification, recalculatePomValues,
-  relabelSketchPoms,
+  calibrationCmPerUnit, distanceCm, nextMarkerLabels, recalculateAllPomsForSpecification,
+  recalculatePomValues, relabelSketchPoms,
 } from '../measurement-grading.js';
 import type { Storage } from '../storage.js';
 
@@ -78,10 +78,109 @@ function readView(raw: unknown): SketchView | 'invalid' {
   return typeof raw === 'string' && (VIEWS as readonly string[]).includes(raw) ? (raw as SketchView) : 'invalid';
 }
 
+/**
+ * What kind of measurement a POM is. Stored on the measurement itself rather
+ * than inferred from its name or from a hardcoded set of region names in the
+ * renderer — see migration 0058 for why.
+ */
+const MEASUREMENT_TYPES = ['point_to_point', 'circumference'] as const;
+type MeasurementType = (typeof MEASUREMENT_TYPES)[number];
+
+/** Absent means "unchanged / use the column default", which is why this
+ * returns `undefined` rather than defaulting to a value here: a POST omitting
+ * it takes the column's own default, and a PATCH omitting it leaves the
+ * stored value alone. Only an explicitly supplied value is validated. */
+function readMeasurementType(raw: unknown): MeasurementType | undefined | 'invalid' {
+  if (raw === undefined) return undefined;
+  return typeof raw === 'string' && (MEASUREMENT_TYPES as readonly string[]).includes(raw)
+    ? (raw as MeasurementType)
+    : 'invalid';
+}
+
 const SECTIONS = ['upper', 'bottom'] as const;
+/**
+ * WHAT the costume is. Must stay in step with the CHECK on
+ * `measurement_specifications.garment_type` (0061) and with `GARMENT_TYPES` in
+ * the web client, which is where the per-type ease defaults live.
+ *
+ * NOT a duplicate of `measurement_categories`. A category is free text a
+ * department invents to organise its own specs; this decides which body
+ * regions get an allowance at all, which free text cannot answer.
+ */
+const GARMENT_TYPES = [
+  'top', 'tshirt', 'blouse', 'jacket', 'dress', 'trousers', 'skirt', 'shorts',
+  'costume_top', 'costume_bottom', 'custom',
+] as const;
+/** HOW MUCH room. NOT NULL in the database with a default of 'regular'. */
+const FIT_PROFILES = ['fitted', 'regular', 'relaxed', 'oversized'] as const;
+
+/**
+ * What to call a garment carried across from a specification's own columns.
+ *
+ * The user-facing labels live in the web app; these are the same words, needed
+ * here only so a promoted garment arrives with a name a person recognises
+ * rather than `costume_top`. A garment NAME is free text a costume person
+ * chooses, so this is a starting point they can immediately rewrite — not a
+ * second vocabulary anything computes from.
+ */
+const GARMENT_TYPE_LABELS: Record<string, string> = {
+  top: 'Shirt / Top', tshirt: 'T-Shirt', blouse: 'Blouse', jacket: 'Jacket / Coat',
+  dress: 'Dress', trousers: 'Trousers / Pants', skirt: 'Skirt', shorts: 'Shorts',
+  costume_top: 'Costume Top', costume_bottom: 'Costume Bottom', custom: 'Custom',
+};
+
+/** A garment's name: present, trimmed, and short enough to sit in a list. The
+ * CHECK in 0062 refuses the same things; this turns a would-be 500 into a 400
+ * that says what was wrong. */
+function readName(raw: unknown): string | 'invalid' {
+  if (typeof raw !== 'string') return 'invalid';
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed.length > 120) return 'invalid';
+  return trimmed;
+}
+/**
+ * A fit profile, or NULL meaning "the piece answers this" (0063).
+ *
+ * `null` is a REAL value here and not an absence: a fitting that stores no fit
+ * of its own inherits the piece's default, and inheriting is something a caller
+ * asks for by name. `undefined` — the field not sent at all — is a different
+ * thing again and is decided at each call site, because it means "leave it" on
+ * a PATCH and "use the ordinary answer" on a POST.
+ */
+function readFitProfile(raw: unknown): (typeof FIT_PROFILES)[number] | null | 'invalid' {
+  if (raw === null) return null;
+  if (typeof raw !== 'string' || !(FIT_PROFILES as readonly string[]).includes(raw)) return 'invalid';
+  return raw as (typeof FIT_PROFILES)[number];
+}
+
+/** Free text a costume person writes about a piece or about one scene's use of
+ * it. Empty is stored as NULL so "written and then cleared" and "never written"
+ * are one state rather than two that render the same. */
+function readNotes(raw: unknown): string | null | 'invalid' {
+  if (raw === null || raw === '') return null;
+  if (typeof raw !== 'string' || raw.length > 500) return 'invalid';
+  return raw;
+}
+
+/** The sanity band `specification_ease_overrides_in_range` enforces. Repeated
+ * here so a bad value comes back as a named 400 rather than a raw
+ * constraint-violation 500 — the same reason `readCoordinates` mirrors
+ * `specification_poms_coords_complete`. */
+const EASE_MIN_CM = 0;
+const EASE_MAX_CM = 60;
 const BODY_KINDS = ['man', 'woman', 'kid'] as const;
 const STATUSES = ['draft', 'final'] as const;
-const BODY_REGIONS = ['neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh', 'length'] as const;
+/** WHERE ON A BODY a measurement is taken. Must stay in step with the CHECK on
+ * both `pom_definitions.body_region` and `specification_poms.body_region`
+ * (0054, 0058, widened by 0060) and with `BodyRegion` in the web client.
+ *
+ * `knee` and `ankle` are measured constantly and the croquis can resize
+ * neither; the figure narrows this list to what it can draw rather than this
+ * list shrinking to what the figure knows. See 0060. */
+const BODY_REGIONS = [
+  'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh',
+  'knee', 'ankle', 'length',
+] as const;
 
 /** `null` clears an optional enum field back to "ungrouped" — the same
  * explicit-null-clears convention `readImageKey` already uses. */
@@ -122,6 +221,56 @@ function readCoordinates(
   return { present: true, startX: values['startX'] ?? 0, startY: values['startY'] ?? 0, endX: values['endX'] ?? 0, endY: values['endY'] ?? 0 };
 }
 
+/**
+ * The four ACTOR-SPACE anchors, all four or none — mirrors
+ * `specification_poms_anchors_complete` so a half-anchored request is refused
+ * here with a field name rather than as a raw constraint violation.
+ *
+ * `null` on all four CLEARS the anchors, which is how a measurement stops
+ * being attached to the photograph without being deleted. That is distinct
+ * from omitting them, which leaves the stored pair alone.
+ *
+ * Range is [0,1]: these are normalised to the reference image, never pixels.
+ */
+type AnchorRead =
+  | { present: false }
+  | { present: true; clear: true }
+  | { present: true; clear: false; ax: number; ay: number; bx: number; by: number };
+
+function readAnchors(body: Record<string, unknown>): AnchorRead | 'invalid' {
+  const keys = ['anchorAx', 'anchorAy', 'anchorBx', 'anchorBy'] as const;
+  const provided = keys.filter((k) => body[k] !== undefined);
+  if (provided.length === 0) return { present: false };
+  if (provided.length !== keys.length) return 'invalid';
+  if (keys.every((k) => body[k] === null)) return { present: true, clear: true };
+
+  const values: Record<string, number> = {};
+  for (const key of keys) {
+    const n = readRequiredNumber(body[key], 0, 1);
+    if (n === 'invalid') return 'invalid';
+    values[key] = n;
+  }
+  return {
+    present: true, clear: false,
+    ax: values['anchorAx'] ?? 0, ay: values['anchorAy'] ?? 0,
+    bx: values['anchorBx'] ?? 0, by: values['anchorBy'] ?? 0,
+  };
+}
+
+/** The calibration for one view, or null when that view has none yet. */
+async function loadCalibration(
+  tx: OrgTx, specificationId: string, view: string,
+): Promise<{ ax: number; ay: number; bx: number; by: number; knownCm: number } | null> {
+  const [row] = await tx<{ ax: string; ay: string; bx: string; by: string; known_cm: string }[]>`
+    select ax, ay, bx, by, known_cm from specification_calibrations
+    where specification_id = ${specificationId}::uuid and view = ${view}`;
+  if (row === undefined) return null;
+  return {
+    ax: Number(row.ax), ay: Number(row.ay), bx: Number(row.bx), by: Number(row.by),
+    knownCm: Number(row.known_cm),
+  };
+}
+
 function slugify(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
 }
@@ -132,6 +281,37 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 /* ── measurement categories: reusable, org-scoped labels ── */
+
+/**
+ * A RECURRING COSTUME PIECE as the client sees it (0063).
+ *
+ * `usage` is what makes the piece answer the question it exists for — where
+ * else is this jacket worn — and it is a plain list rather than a count,
+ * because a count cannot be shown to somebody who then asks "which ones".
+ */
+interface GarmentIdentityUsage {
+  specificationId: string;
+  specificationName: string;
+  sceneId: string | null;
+  sceneSlug: string | null;
+  /** The number AS PRINTED in the script, or null. Never a position: a spec
+   * script has none, and inventing one puts a scene number on a costume sheet
+   * that exists nowhere in the production's paperwork. */
+  sceneDisplayNumber: string | null;
+}
+
+interface GarmentIdentity {
+  id: string;
+  projectId: string;
+  name: string;
+  garmentType: string | null;
+  defaultFitProfile: string;
+  notes: string | null;
+  /** Only the regions somebody set on the PIECE. Absent means the fit profile
+   * answers — the same convention, and the same reason, as everywhere else. */
+  easeDefaults: Record<string, number>;
+  usage: GarmentIdentityUsage[];
+}
 
 interface CategoryRow { id: string; name: string }
 interface PomDefinitionRow {
@@ -305,6 +485,25 @@ export function registerMeasurementSpecs(
       return reply.code(400).send({ error: "simulationBodyKind must be 'man', 'woman', 'kid', or null" });
     }
 
+    const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+    if (garmentType === 'invalid') {
+      return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+    }
+    /**
+     * `fit_profile` is NOT NULL in the database, so an omitted one takes the
+     * column's own default rather than being written as null — which is why
+     * this reads the raw value instead of going through `readNullableEnum`,
+     * whose whole convention is that an absent field CLEARS the column.
+     */
+    let fitProfile: (typeof FIT_PROFILES)[number] = 'regular';
+    if (body['fitProfile'] !== undefined && body['fitProfile'] !== null) {
+      if (typeof body['fitProfile'] !== 'string'
+        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      fitProfile = body['fitProfile'] as (typeof FIT_PROFILES)[number];
+    }
+
     let sketchScaleCmPerUnit = 10;
     if (body['sketchScaleCmPerUnit'] !== undefined) {
       const parsed = readRequiredNumber(body['sketchScaleCmPerUnit'], 0.01, 999);
@@ -317,11 +516,13 @@ export function registerMeasurementSpecs(
     const [row] = await tx<{ id: string }[]>`
       insert into measurement_specifications (
         org_id, project_id, category_id, character_id, scene_id, location_note, section,
-        simulation_body_kind, name, size_labels, base_size_label, sketch_scale_cm_per_unit
+        simulation_body_kind, name, size_labels, base_size_label, sketch_scale_cm_per_unit,
+        garment_type, fit_profile
       ) values (
         ${membership.orgId}::uuid, ${projectId}::uuid, ${categoryId}, ${characterId}, ${sceneId},
         ${locationNote}, ${section}, ${simulationBodyKind},
-        ${name}, ${tx.array(sizeLabels)}, ${baseSizeLabel}, ${sketchScaleCmPerUnit}
+        ${name}, ${tx.array(sizeLabels)}, ${baseSizeLabel}, ${sketchScaleCmPerUnit},
+        ${garmentType}, ${fitProfile}
       ) returning id`;
     if (row === undefined) throw new Error('specification insert returned no row');
 
@@ -462,6 +663,25 @@ export function registerMeasurementSpecs(
       }
     }
 
+    let garmentType: (typeof GARMENT_TYPES)[number] | null | 'unchanged' | 'invalid' = 'unchanged';
+    if (body['garmentType'] !== undefined) {
+      garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (garmentType === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+    }
+
+    /** NOT NULL in the database, so unlike every neighbour here an explicit
+     * null is a bad request rather than a clear. There is no "no fit". */
+    let fitProfile: (typeof FIT_PROFILES)[number] | 'unchanged' = 'unchanged';
+    if (body['fitProfile'] !== undefined) {
+      if (typeof body['fitProfile'] !== 'string'
+        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      fitProfile = body['fitProfile'] as (typeof FIT_PROFILES)[number];
+    }
+
     let status: (typeof STATUSES)[number] | 'unchanged' = 'unchanged';
     if (body['status'] !== undefined) {
       if (typeof body['status'] !== 'string' || !(STATUSES as readonly string[]).includes(body['status'])) {
@@ -481,6 +701,8 @@ export function registerMeasurementSpecs(
         location_note = ${locationNote === 'unchanged' ? tx`location_note` : locationNote},
         section = ${section === 'unchanged' ? tx`section` : section},
         simulation_body_kind = ${simulationBodyKind === 'unchanged' ? tx`simulation_body_kind` : simulationBodyKind},
+        garment_type = ${garmentType === 'unchanged' ? tx`garment_type` : garmentType},
+        fit_profile = ${fitProfile === 'unchanged' ? tx`fit_profile` : fitProfile},
         status = ${status === 'unchanged' ? tx`status` : status},
         size_labels = ${tx.array(sizeLabels)},
         base_size_label = ${baseSizeLabel},
@@ -508,6 +730,635 @@ export function registerMeasurementSpecs(
       delete from measurement_specifications where id = ${id}::uuid returning id`;
     if (rows[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
     return reply.code(204).send(undefined);
+  }));
+
+  /* ── garment identities: the costume pieces a production owns ── */
+
+  /**
+   * ══ THE WARDROBE OF ONE PRODUCTION ══
+   *
+   * Project-scoped, not org-scoped, and the read path a picker uses. A jacket
+   * recurs across the scenes of one film; org scope would put one production's
+   * wardrobe in another production's list.
+   */
+  app.get('/v1/projects/:id/garment-identities', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const rows = await tx<{ id: string }[]>`
+      select id from garment_identities where project_id = ${projectId}::uuid
+      order by name asc, id asc`;
+    const loaded = await loadIdentities(tx, rows.map((r) => r.id));
+    /* Ordered by the QUERY and read back by id, not by whatever order the map
+       happens to iterate in — the list a person reads is the list SQL sorted. */
+    const identities = rows
+      .map((r) => loaded.get(r.id))
+      .filter((v): v is GarmentIdentity => v !== undefined);
+    return { projectId, identities };
+  }));
+
+  app.post('/v1/projects/:id/garment-identities', orgRoute(async ({
+    tx, membership, request, reply,
+  }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const name = readName(body['name']);
+    if (name === 'invalid') {
+      return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+    }
+    const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+    if (garmentType === 'invalid') {
+      return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+    }
+    const fit = body['defaultFitProfile'] === undefined
+      ? 'regular' : readFitProfile(body['defaultFitProfile']);
+    if (fit === 'invalid' || fit === null) {
+      return reply.code(400).send({ error: `defaultFitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+    }
+    const notes = body['notes'] === undefined ? null : readNotes(body['notes']);
+    if (notes === 'invalid') {
+      return reply.code(400).send({ error: 'notes must be a string of at most 500 characters, or null' });
+    }
+    /*
+     * NO NAME MATCHING. Two pieces in one production may genuinely both be
+     * called "Leather Jacket" — a hero and its stunt double, a clean one and a
+     * distressed one — and refusing the second would force somebody to invent a
+     * name for a real piece. Reuse is made EASY by the picker; it is never made
+     * compulsory by guessing that two strings are one object.
+     */
+    const rows = await tx<{ id: string }[]>`
+      insert into garment_identities
+        (org_id, project_id, name, garment_type, default_fit_profile, notes)
+      values (${membership.orgId}::uuid, ${projectId}::uuid, ${name}, ${garmentType},
+              ${fit}, ${notes})
+      returning id`;
+    const loaded = await loadIdentities(tx, [rows[0]?.id ?? '']);
+    return reply.code(201).send(loaded.get(rows[0]?.id ?? '') ?? null);
+  }));
+
+  /**
+   * The piece itself: its name, its type, its default fit, its notes.
+   *
+   * A rename here reaches every scene by being the only place the name is
+   * stored — no propagation step exists to be missed, because a fitting of a
+   * piece keeps no name of its own.
+   */
+  app.patch('/v1/garment-identities/:identityId', orgRoute(async ({ tx, request, reply }) => {
+    const { identityId } = request.params as { identityId: string };
+    if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from garment_identities where id = ${identityId}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    if (body['name'] !== undefined) {
+      const name = readName(body['name']);
+      if (name === 'invalid') {
+        return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+      }
+      await tx`update garment_identities set name = ${name}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    if (body['garmentType'] !== undefined) {
+      const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (garmentType === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+      /*
+       * CHANGING THE TYPE CHANGES WHAT THE PIECE COVERS, in every scene at
+       * once — a jacket has chest ease and a skirt does not. The API does not
+       * refuse it: a piece genuinely misclassified has to be correctable. What
+       * it does is make the blast radius legible, by returning the usage list
+       * with the answer, so the client can say "this changes 3 scenes" BEFORE
+       * asking rather than after.
+       */
+      await tx`update garment_identities set garment_type = ${garmentType}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    if (body['defaultFitProfile'] !== undefined) {
+      const fit = readFitProfile(body['defaultFitProfile']);
+      if (fit === 'invalid' || fit === null) {
+        return reply.code(400).send({ error: `defaultFitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      /* Moves every fitting that INHERITS and no fitting that does not — which
+         is a property of where the value is read, not of an update written
+         carefully here. A fitting with its own `fit_profile` is not touched by
+         this statement because this statement does not mention that table. */
+      await tx`update garment_identities set default_fit_profile = ${fit}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    if (body['notes'] !== undefined) {
+      const notes = readNotes(body['notes']);
+      if (notes === 'invalid') {
+        return reply.code(400).send({ error: 'notes must be a string of at most 500 characters, or null' });
+      }
+      await tx`update garment_identities set notes = ${notes}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    const loaded = await loadIdentities(tx, [identityId]);
+    return loaded.get(identityId) ?? null;
+  }));
+
+  /**
+   * A PIECE'S OWN ALLOWANCE FOR ONE REGION — the tier between a scene's
+   * override and the fit profile's table.
+   *
+   * A PUT per region for the same reason every other ease route is one: two
+   * fields edited inside one autosave window must not overwrite each other.
+   * `easeCm: null` clears it, which returns the region to the profile's answer
+   * — a different state from `0`, which is a deliberate "no allowance here".
+   */
+  app.put('/v1/garment-identities/:identityId/ease/:region', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { identityId, region } = request.params as { identityId: string; region: string };
+    if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
+    if (!(BODY_REGIONS as readonly string[]).includes(region)) {
+      return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from garment_identities where id = ${identityId}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const raw = ((request.body ?? {}) as Record<string, unknown>)['easeCm'];
+    if (raw === null) {
+      await tx`
+        delete from garment_identity_ease
+        where identity_id = ${identityId}::uuid and body_region = ${region}`;
+    } else {
+      const easeCm = readRequiredNumber(raw, EASE_MIN_CM, EASE_MAX_CM);
+      if (easeCm === 'invalid') {
+        return reply.code(400).send({
+          error: `easeCm must be a number between ${EASE_MIN_CM} and ${EASE_MAX_CM}, or null to clear it`,
+        });
+      }
+      await tx`
+        insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+        values (${membership.orgId}::uuid, ${identityId}::uuid, ${region}, ${easeCm})
+        on conflict (identity_id, body_region)
+          do update set ease_cm = excluded.ease_cm, updated_at = now()`;
+    }
+    const loaded = await loadIdentities(tx, [identityId]);
+    return loaded.get(identityId) ?? null;
+  }));
+
+  /**
+   * Retiring a piece, and REFUSING to when scenes still use it.
+   *
+   * The FK is `ON DELETE restrict`, so the database refuses this on its own;
+   * the route's job is to turn a raw 23503 into a message naming the scenes,
+   * because "cannot delete" without "these three scenes wear it" sends somebody
+   * hunting through a production for the fittings they would have to remove.
+   */
+  app.delete('/v1/garment-identities/:identityId', orgRoute(async ({ tx, request, reply }) => {
+    const { identityId } = request.params as { identityId: string };
+    if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from garment_identities where id = ${identityId}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const loaded = await loadIdentities(tx, [identityId]);
+    const usage = loaded.get(identityId)?.usage ?? [];
+    if (usage.length > 0) {
+      return reply.code(409).send({
+        error: 'this garment is still used in a costume',
+        usage,
+      });
+    }
+    await tx`delete from garment_identities where id = ${identityId}::uuid`;
+    return reply.code(204).send(undefined);
+  }));
+
+  /* ── garments: the pieces of one costume ── */
+
+  /**
+   * ── PROMOTION, AND WHY ADDING A GARMENT SOMETIMES ADDS TWO ──
+   *
+   * A specification with no garment rows wears the one its own
+   * `garment_type`/`fit_profile` describe. The moment it gains a row, those
+   * columns stop being read — so adding a jacket to a specification that was
+   * already a shirt would make the shirt vanish, along with any allowance
+   * somebody had set on it.
+   *
+   * So the existing garment is carried across first, in the same transaction,
+   * and its overrides come with it. This is not a backfill: it runs only for
+   * the specification the user is acting on, only when there is something to
+   * lose, and it leaves `garment_type`/`fit_profile` exactly where they are.
+   *
+   * "Something to lose" is a chosen costume OR a hand-set allowance. A
+   * specification with neither has nothing to carry — its base layer is a
+   * default, not a decision — and promoting it would put a garment nobody asked
+   * for at the top of an empty list.
+   */
+  async function promoteLegacyGarment(
+    tx: OrgTx, orgId: string, specId: string,
+  ): Promise<void> {
+    const existing = await tx<{ n: number }[]>`
+      select count(*)::int as n from specification_garments
+      where specification_id = ${specId}::uuid`;
+    if ((existing[0]?.n ?? 0) > 0) return;
+
+    const rows = await tx<{ garment_type: string | null; fit_profile: string }[]>`
+      select garment_type, fit_profile from measurement_specifications
+      where id = ${specId}::uuid`;
+    const spec = rows[0];
+    if (spec === undefined) return;
+    const overrides = await tx<{ n: number }[]>`
+      select count(*)::int as n from specification_ease_overrides
+      where specification_id = ${specId}::uuid and garment_id is null`;
+    const worthKeeping = spec.garment_type !== null || (overrides[0]?.n ?? 0) > 0;
+    if (!worthKeeping) return;
+
+    const name = spec.garment_type === null
+      ? 'Base layer'
+      : GARMENT_TYPE_LABELS[spec.garment_type] ?? 'Costume';
+    const created = await tx<{ id: string }[]>`
+      insert into specification_garments
+        (org_id, specification_id, name, garment_type, fit_profile, sort_order)
+      values (${orgId}::uuid, ${specId}::uuid, ${name}, ${spec.garment_type},
+              ${spec.fit_profile}, 0)
+      returning id`;
+    const promotedId = created[0]?.id;
+    if (promotedId === undefined) return;
+    /* The allowances follow the garment they were always about. */
+    await tx`
+      update specification_ease_overrides set garment_id = ${promotedId}::uuid, updated_at = now()
+      where specification_id = ${specId}::uuid and garment_id is null`;
+  }
+
+  /**
+   * A piece id from the request, checked against the SPECIFICATION'S OWN
+   * PRODUCTION.
+   *
+   * RLS already stops another organisation's piece being reached at all. This
+   * is the tighter question underneath it: a piece belongs to one production,
+   * and a costume in this film must not be able to point at a jacket from
+   * another one on the same account. `undefined` means the field was not sent.
+   */
+  async function resolveIdentityId(
+    tx: OrgTx, raw: unknown, specId: string,
+  ): Promise<string | null | 'invalid' | 'not-found'> {
+    if (raw === undefined || raw === null) return null;
+    if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
+    const rows = await tx<{ id: string }[]>`
+      select i.id from garment_identities i
+      join measurement_specifications s on s.project_id = i.project_id
+      where i.id = ${raw}::uuid and s.id = ${specId}::uuid`;
+    return rows[0] === undefined ? 'not-found' : raw;
+  }
+
+  /** The next free slot, so a new garment lands at the bottom of the list
+   * rather than colliding with an existing one and being ordered by a tiebreak
+   * nobody chose. */
+  async function nextSortOrder(tx: OrgTx, specId: string): Promise<number> {
+    const rows = await tx<{ next: number | null }[]>`
+      select max(sort_order) + 1 as next from specification_garments
+      where specification_id = ${specId}::uuid`;
+    return Math.min(999, Math.max(0, rows[0]?.next ?? 0));
+  }
+
+  app.post('/v1/measurement-specifications/:id/garments', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const id = (request.params as { id: string }).id;
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    /*
+     * ══ TWO WAYS TO ADD A GARMENT, AND THEY ARE NOT THE SAME ACT ══
+     *
+     * With an `identityId`, this scene starts using a piece the production
+     * ALREADY OWNS. Nothing is created but the fitting: the name, the type and
+     * the default fit stay where they are, so adding the leather jacket to a
+     * fourth scene leaves one jacket and not four.
+     *
+     * Without one, this is a garment that exists only here — Phase 8's
+     * behaviour, unchanged, and still the right answer for a piece nobody
+     * expects to see again.
+     */
+    const identityId = await resolveIdentityId(tx, body['identityId'], id);
+    if (identityId === 'invalid') {
+      return reply.code(400).send({ error: 'identityId must be a uuid, or null' });
+    }
+    if (identityId === 'not-found') {
+      return reply.code(404).send({ error: 'garment not found in this production' });
+    }
+
+    const fit = body['fitProfile'] === undefined ? undefined : readFitProfile(body['fitProfile']);
+    if (fit === 'invalid') {
+      return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}, or null to follow the garment` });
+    }
+
+    let name: string | null = null;
+    let garmentType: string | null = null;
+    if (identityId === null) {
+      const read = readName(body['name']);
+      if (read === 'invalid') {
+        return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+      }
+      name = read;
+      const type = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (type === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+      garmentType = type;
+    }
+    /* A fitting of a piece stores no fit unless this scene wants a different
+       one; a garment of its own has nowhere to inherit from and must have one.
+       The CHECK in 0063 refuses the other combination outright. */
+    const fitProfile = identityId === null ? (fit ?? 'regular') : (fit ?? null);
+
+    await promoteLegacyGarment(tx, membership.orgId, id);
+    const sortOrder = await nextSortOrder(tx, id);
+    await tx`
+      insert into specification_garments
+        (org_id, specification_id, identity_id, name, garment_type, fit_profile, sort_order)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${identityId}, ${name}, ${garmentType},
+              ${fitProfile}, ${sortOrder})`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  app.patch('/v1/measurement-specifications/:id/garments/:garmentId', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, garmentId } = request.params as { id: string; garmentId: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from specification_garments
+      where id = ${garmentId}::uuid and specification_id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    /*
+     * ══ LINKING AND UNLINKING, DONE FIRST ══
+     *
+     * Before anything else in this request, because linking NULLS OUT the
+     * fitting's own name and type — the piece owns both from that moment — and
+     * a `name` sent in the same PATCH would otherwise be written and then
+     * silently erased, or erased and then written, depending on statement
+     * order. Deciding it here makes the order irrelevant: after this block the
+     * row's shape is settled and the rest of the request is refused if it
+     * disagrees with it.
+     */
+    if (body['identityId'] !== undefined) {
+      if (body['identityId'] === null) {
+        /* Unlinking has to LEAVE SOMETHING BEHIND. The fitting stops being a
+           use of a piece and becomes a garment of its own, so the piece's name,
+           type and effective fit are written into it — the values it was
+           already showing, now stored where they are read from. Without this
+           the row would satisfy nothing: 0063's two CHECKs refuse a garment
+           that answers nothing and inherits from nowhere. */
+        await tx`
+          update specification_garments g
+          set identity_id = null,
+              name = coalesce(g.name, i.name),
+              garment_type = coalesce(g.garment_type, i.garment_type),
+              fit_profile = coalesce(g.fit_profile, i.default_fit_profile),
+              updated_at = now()
+          from garment_identities i
+          where g.id = ${garmentId}::uuid and i.id = g.identity_id`;
+      } else {
+        const linked = await resolveIdentityId(tx, body['identityId'], id);
+        if (linked === 'invalid') {
+          return reply.code(400).send({ error: 'identityId must be a uuid, or null' });
+        }
+        if (linked === 'not-found' || linked === null) {
+          return reply.code(404).send({ error: 'garment not found in this production' });
+        }
+        /* The fitting's own name and type GO, because the piece answers both
+           now and two spellings of one name is the failure this phase exists to
+           remove. Its fit is kept only where it DISAGREES with the piece's
+           default: an equal value is stored as an inheritance instead, which
+           changes no number today and means a later change to the default
+           reaches this scene as it should. */
+        await tx`
+          update specification_garments g
+          set identity_id = ${linked}::uuid,
+              name = null,
+              garment_type = null,
+              fit_profile = case when g.fit_profile = i.default_fit_profile then null
+                                 else g.fit_profile end,
+              updated_at = now()
+          from garment_identities i
+          where g.id = ${garmentId}::uuid and i.id = ${linked}::uuid`;
+      }
+    }
+
+    /* What the row is NOW — after any link above, not as the request found it.
+       Every check below is about the settled shape. */
+    const [current] = await tx<{ identity_id: string | null }[]>`
+      select identity_id from specification_garments where id = ${garmentId}::uuid`;
+    const linkedNow = (current?.identity_id ?? null) !== null;
+
+    if (body['name'] !== undefined) {
+      if (linkedNow) {
+        return reply.code(409).send({
+          error: 'this garment is named by the costume piece it is; rename the piece instead',
+        });
+      }
+      const name = readName(body['name']);
+      if (name === 'invalid') {
+        return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+      }
+      await tx`update specification_garments set name = ${name}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['garmentType'] !== undefined) {
+      /* A jacket is a jacket in every scene it appears in. A scene needing a
+         genuinely different type needs a different piece — allowing this would
+         let one costume be a jacket in scene 12 and a skirt in scene 14, which
+         is two pieces wearing one name. */
+      if (linkedNow) {
+        return reply.code(409).send({
+          error: 'this garment takes its type from the costume piece it is; change the piece instead',
+        });
+      }
+      const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (garmentType === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+      await tx`update specification_garments set garment_type = ${garmentType}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['fitProfile'] !== undefined) {
+      const fit = readFitProfile(body['fitProfile']);
+      if (fit === 'invalid') {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}, or null to follow the garment` });
+      }
+      /* NULL is "follow the piece", and a garment with no piece has nothing to
+         follow. 0063's CHECK refuses it; this turns that into a sentence. */
+      if (fit === null && !linkedNow) {
+        return reply.code(400).send({
+          error: 'this garment has no costume piece to follow, so it needs a fit of its own',
+        });
+      }
+      await tx`update specification_garments set fit_profile = ${fit}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['visible'] !== undefined) {
+      if (typeof body['visible'] !== 'boolean') {
+        return reply.code(400).send({ error: 'visible must be a boolean' });
+      }
+      await tx`update specification_garments set visible = ${body['visible']}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['notes'] !== undefined) {
+      const notes = readNotes(body['notes']);
+      if (notes === 'invalid') {
+        return reply.code(400).send({ error: 'notes must be a string of at most 500 characters, or null' });
+      }
+      /* THIS SCENE'S note, never the piece's. "Sleeves rolled" is true of one
+         use of a jacket and false of the others, so it belongs on the fitting
+         — and writing it here cannot reach `garment_identities.notes`. */
+      await tx`update specification_garments set notes = ${notes}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    if (body['sortOrder'] !== undefined) {
+      const order = body['sortOrder'];
+      if (typeof order !== 'number' || !Number.isInteger(order) || order < 0 || order > 999) {
+        return reply.code(400).send({ error: 'sortOrder must be an integer between 0 and 999' });
+      }
+      await tx`update specification_garments set sort_order = ${order}, updated_at = now()
+               where id = ${garmentId}::uuid`;
+    }
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  app.delete('/v1/measurement-specifications/:id/garments/:garmentId', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, garmentId } = request.params as { id: string; garmentId: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    /*
+     * The garment and its allowances, and nothing else. The FK cascade takes
+     * the overrides; the POMs, the calibrations, the character, the scene and
+     * the specification are all untouched, because none of them belongs to a
+     * garment — the body is measured once and worn by all of them.
+     */
+    const rows = await tx<{ id: string }[]>`
+      delete from specification_garments
+      where id = ${garmentId}::uuid and specification_id = ${id}::uuid
+      returning id`;
+    if (rows[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * ONE GARMENT'S ALLOWANCE FOR ONE REGION.
+   *
+   * The same shape as the specification-level route below it and for the same
+   * reason — a PUT per region, so two ease fields edited inside one autosave
+   * window cannot overwrite each other. What differs is only WHOSE allowance it
+   * is: a shirt's chest and a jacket's chest are two numbers about one chest,
+   * and 0062's partial unique index is what keeps them apart.
+   */
+  app.put('/v1/measurement-specifications/:id/garments/:garmentId/ease/:region', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, garmentId, region } = request.params as
+      { id: string; garmentId: string; region: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(garmentId)) return reply.code(400).send({ error: 'garment id must be a uuid' });
+    if (!(BODY_REGIONS as readonly string[]).includes(region)) {
+      return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from specification_garments
+      where id = ${garmentId}::uuid and specification_id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const raw = body['easeCm'];
+    if (raw === null) {
+      await tx`
+        delete from specification_ease_overrides
+        where garment_id = ${garmentId}::uuid and body_region = ${region}`;
+      return await loadSpecDetail(tx, id, storage);
+    }
+    const easeCm = readRequiredNumber(raw, EASE_MIN_CM, EASE_MAX_CM);
+    if (easeCm === 'invalid') {
+      return reply.code(400).send({
+        error: `easeCm must be a number between ${EASE_MIN_CM} and ${EASE_MAX_CM}, or null to clear it`,
+      });
+    }
+    await tx`
+      insert into specification_ease_overrides
+        (org_id, specification_id, garment_id, body_region, ease_cm)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${garmentId}::uuid, ${region}, ${easeCm})
+      on conflict (garment_id, body_region) where garment_id is not null
+        do update set ease_cm = excluded.ease_cm, updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * ── ONE REGION'S EASE, WRITTEN ON ITS OWN ──
+   *
+   * A PUT per region rather than an `easeOverrides` object on the spec PATCH,
+   * and the difference is not stylistic. A merged-object PATCH means every
+   * control has to send the WHOLE map, so two ease fields edited inside one
+   * autosave window each send their own snapshot and the later one silently
+   * discards the earlier one's change. Addressing the region directly makes
+   * that impossible rather than unlikely — the same reason the per-size cell
+   * values are their own PUT and not a column on the POM.
+   *
+   * `easeCm: null` DELETES the override, which is how a user returns a region
+   * to the fit profile's own answer. That is a different state from `0`, which
+   * is a deliberate "no allowance here" — and both are storable, so the two
+   * can never be confused.
+   */
+  app.put('/v1/measurement-specifications/:id/ease/:region', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, region } = request.params as { id: string; region: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(BODY_REGIONS as readonly string[]).includes(region)) {
+      return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const raw = body['easeCm'];
+    if (raw === null) {
+      await tx`
+        delete from specification_ease_overrides
+        where specification_id = ${id}::uuid and body_region = ${region}
+          and garment_id is null`;
+      return await loadSpecDetail(tx, id, storage);
+    }
+    const easeCm = readRequiredNumber(raw, EASE_MIN_CM, EASE_MAX_CM);
+    if (easeCm === 'invalid') {
+      return reply.code(400).send({
+        error: `easeCm must be a number between ${EASE_MIN_CM} and ${EASE_MAX_CM}, or null to clear it`,
+      });
+    }
+    /*
+     * `garment_id is null` on both the row and the arbiter — this route is the
+     * SPECIFICATION's own allowance, which 0062 named as the legacy garment's.
+     * The index it conflicts on is partial, so the predicate is not decoration:
+     * without it Postgres has no arbiter and the statement is a 42P10.
+     */
+    await tx`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${region}, ${easeCm})
+      on conflict (specification_id, body_region) where garment_id is null
+        do update set ease_cm = excluded.ease_cm, updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
   }));
 
   /* ── POM rows within a specification ── */
@@ -538,36 +1389,122 @@ export function registerMeasurementSpecs(
     const view = readView(body['view']);
     if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
 
-    const coords = readCoordinates(body);
-    if (coords === 'invalid' || !coords.present) {
+    /**
+     * TWO WAYS TO PLACE A MEASUREMENT, AND EXACTLY ONE IS REQUIRED.
+     *
+     * Sketch coordinates put it on the drawn grid; actor anchors put it on the
+     * reference photograph. They are different coordinate spaces with
+     * different scales, and neither is derived from the other — the lossy
+     * `bodyPointToGrid` round-trip this replaces is why. A request carries one
+     * or the other, never both.
+     */
+    const anchors = readAnchors(body);
+    if (anchors === 'invalid') {
       return reply.code(400).send({
-        error: 'startX, startY, endX and endY are all required — a measurement is two points',
+        error: 'anchorAx, anchorAy, anchorBx and anchorBy must all be provided together, each between 0 and 1',
+      });
+    }
+    const anchored = anchors.present && !anchors.clear;
+
+    const coords = readCoordinates(body);
+    if (coords === 'invalid' || (!coords.present && !anchored)) {
+      return reply.code(400).send({
+        error: 'a measurement is two points — send startX/startY/endX/endY, or anchorAx/anchorAy/anchorBx/anchorBy',
+      });
+    }
+    if (coords.present && anchored) {
+      return reply.code(400).send({
+        error: 'send sketch coordinates or actor anchors, not both — they are different coordinate spaces',
       });
     }
 
-    const scale = Number(found.sketch_scale_cm_per_unit);
-    const baseValueCm = distanceCm(scale, coords.startX, coords.startY, coords.endX, coords.endY);
+    /**
+     * Semantics, supplied at creation. Both are optional on the wire so the
+     * two-click path still works exactly as before — omitting them takes the
+     * column default ('point_to_point') and leaves the region untagged. The
+     * editor sends both, which is what makes a new measurement drive its
+     * region without anyone naming it first.
+     */
+    const measurementType = readMeasurementType(body['measurementType']);
+    if (measurementType === 'invalid') {
+      return reply.code(400).send({ error: "measurementType must be 'point_to_point' or 'circumference'" });
+    }
+    const bodyRegion = readNullableEnum(body['bodyRegion'], BODY_REGIONS);
+    if (bodyRegion === 'invalid') {
+      return reply.code(400).send({ error: `bodyRegion must be one of: ${BODY_REGIONS.join(', ')}` });
+    }
+
+    /**
+     * THE VALUE COMES FROM WHICHEVER SPACE THE POINTS ARE IN.
+     *
+     * Sketch points use the spec's grid scale. Actor anchors use THIS VIEW's
+     * calibration, because a front photograph and a side photograph are taken
+     * at different distances and one scale cannot describe both.
+     *
+     * An uncalibrated view is not an error and does not block the mark: the
+     * anchors are stored and the value is 0 until a calibration exists, at
+     * which point re-deriving is a single explicit action. Refusing the click
+     * would mean losing the one thing the user actually observed — where the
+     * shoulder is — over a number that can be supplied later.
+     */
+    let baseValueCm: number;
+    if (coords.present) {
+      baseValueCm = distanceCm(
+        Number(found.sketch_scale_cm_per_unit),
+        coords.startX, coords.startY, coords.endX, coords.endY,
+      );
+    } else if (anchors.present && !anchors.clear) {
+      const calibration = await loadCalibration(tx, specificationId, view);
+      baseValueCm = calibration === null
+        ? 0
+        : distanceCm(
+          calibrationCmPerUnit(
+            calibration.ax, calibration.ay, calibration.bx, calibration.by, calibration.knownCm,
+          ),
+          anchors.ax, anchors.ay, anchors.bx, anchors.by,
+        );
+    } else {
+      // The guard above returns 400 unless exactly one space is present, so
+      // reaching here means that guard stopped agreeing with this branch.
+      // Continuing would store a value derived from nothing, which is the
+      // throw case: a measurement that is confidently wrong about its size.
+      throw new Error('impossible: a POM reached value derivation with neither sketch points nor anchors');
+    }
     if (baseValueCm > 999) {
       return reply.code(400).send({
         error: 'that measurement is longer than this spec can store — check the two points',
       });
     }
 
-    const sketchCountRows = await tx<{ sketch_count: number }[]>`
-      select count(*)::int as sketch_count from specification_poms
+    /**
+     * Marker labels (A/B, C/D, ...) are the queue position of a PLACED
+     * measurement, and an actor-anchored one is placed just as much as a
+     * sketch one is — a person needs to be able to say "point C" about a mark
+     * on a photograph. So the count spans both, keyed on having any geometry
+     * rather than on having sketch geometry specifically.
+     */
+    const placedCountRows = await tx<{ placed_count: number }[]>`
+      select count(*)::int as placed_count from specification_poms
       where specification_id = ${specificationId}::uuid and start_label is not null`;
-    const labels = nextMarkerLabels(sketchCountRows[0]?.sketch_count ?? 0);
+    const labels = nextMarkerLabels(placedCountRows[0]?.placed_count ?? 0);
 
     const [row] = await tx<{ id: string }[]>`
       insert into specification_poms (
         org_id, specification_id, base_value_cm, sort_order,
-        view, start_x, start_y, end_x, end_y, start_label, end_label
+        view, start_x, start_y, end_x, end_y, start_label, end_label,
+        measurement_type, body_region,
+        anchor_ax, anchor_ay, anchor_bx, anchor_by
       ) values (
         ${membership.orgId}::uuid, ${specificationId}::uuid, ${baseValueCm},
         (select coalesce(max(sort_order), -1) + 1 from specification_poms
          where specification_id = ${specificationId}::uuid),
-        ${view}, ${coords.startX}, ${coords.startY}, ${coords.endX}, ${coords.endY},
-        ${labels.start}, ${labels.end}
+        ${view},
+        ${coords.present ? coords.startX : null}, ${coords.present ? coords.startY : null},
+        ${coords.present ? coords.endX : null}, ${coords.present ? coords.endY : null},
+        ${labels.start}, ${labels.end},
+        ${measurementType ?? 'point_to_point'}, ${bodyRegion},
+        ${anchored ? anchors.ax : null}, ${anchored ? anchors.ay : null},
+        ${anchored ? anchors.bx : null}, ${anchored ? anchors.by : null}
       ) returning id`;
     if (row === undefined) throw new Error('specification pom insert returned no row');
 
@@ -594,8 +1531,9 @@ export function registerMeasurementSpecs(
       const rows = await tx<{
         id: string; base_value_cm: string; grade_increment_cm: string | null;
         size_labels: string[]; base_size_label: string; sketch_scale_cm_per_unit: string;
+        view: string;
       }[]>`
-        select p.id, p.base_value_cm, p.grade_increment_cm,
+        select p.id, p.base_value_cm, p.grade_increment_cm, p.view,
                s.size_labels, s.base_size_label, s.sketch_scale_cm_per_unit
         from specification_poms p
         join measurement_specifications s on s.id = p.specification_id
@@ -655,6 +1593,21 @@ export function registerMeasurementSpecs(
       if (coords === 'invalid') {
         return reply.code(400).send({ error: 'startX, startY, endX and endY must all be provided together' });
       }
+
+      /**
+       * MOVING AN ANCHOR MOVES THE MEASUREMENT, exactly as dragging a sketch
+       * endpoint does — the geometry is what the value means, so a drag on the
+       * photograph re-derives from this view's calibration. Sending all four
+       * as null detaches the measurement from the photograph without deleting
+       * it; the row, its value and its semantics survive.
+       */
+      const anchors = readAnchors(body);
+      if (anchors === 'invalid') {
+        return reply.code(400).send({
+          error: 'anchorAx, anchorAy, anchorBx and anchorBy must all be provided together, each between 0 and 1',
+        });
+      }
+
       let view: SketchView | 'unchanged' = 'unchanged';
       if (body['view'] !== undefined) {
         const parsed = readView(body['view']);
@@ -667,6 +1620,39 @@ export function registerMeasurementSpecs(
         baseValueCm = distanceCm(
           Number(found.sketch_scale_cm_per_unit), coords.startX, coords.startY, coords.endX, coords.endY,
         );
+        if (baseValueCm > 999) {
+          return reply.code(400).send({ error: 'that measurement is longer than this spec can store' });
+        }
+      } else if (anchors.present && !anchors.clear) {
+        // The view being moved TO, if this request also changes it — a mark
+        // dragged onto the side photograph is measured by the side's scale,
+        // not by the one it used to have.
+        const effectiveView = view === 'unchanged' ? found.view : view;
+        const calibration = await loadCalibration(tx, specId, effectiveView);
+        /*
+         * NO RULER MEANS NO NEW ANSWER — NOT AN ANSWER OF ZERO.
+         *
+         * This used to write 0 when the view had no calibration, so marking a
+         * measurement onto an uncalibrated photograph DESTROYED the number
+         * somebody had already entered. It destroyed it silently, and 0cm is
+         * not an absence: it is a confident claim that a chest measures
+         * nothing, and it propagates — the region drops out of the body
+         * aggregate, the figure stops responding to it, and no error is raised
+         * anywhere along the way.
+         *
+         * Keeping the stored value is the honest outcome of "the points moved
+         * and we cannot yet convert them": the anchors are still saved, so the
+         * mark is on the photograph and re-derives the moment a calibration
+         * exists.
+         */
+        baseValueCm = calibration === null
+          ? Number(found.base_value_cm)
+          : distanceCm(
+            calibrationCmPerUnit(
+              calibration.ax, calibration.ay, calibration.bx, calibration.by, calibration.knownCm,
+            ),
+            anchors.ax, anchors.ay, anchors.bx, anchors.by,
+          );
         if (baseValueCm > 999) {
           return reply.code(400).send({ error: 'that measurement is longer than this spec can store' });
         }
@@ -695,7 +1681,30 @@ export function registerMeasurementSpecs(
         return reply.code(400).send({ error: 'notes must be a string' });
       }
 
-      const recalcNeeded = coords.present || body['baseValueCm'] !== undefined || body['gradeIncrementCm'] !== undefined;
+      /**
+       * Correcting semantics. Independent of everything above, like naming:
+       * changing a measurement's region never touches its value or its
+       * points, so retagging and re-grading are separate autosaved edits.
+       *
+       * `bodyRegion: null` explicitly CLEARS the tag back to untagged, which
+       * is a state a person can legitimately want — it is different from
+       * omitting the key, which leaves the stored value alone.
+       */
+      const measurementType = readMeasurementType(body['measurementType']);
+      if (measurementType === 'invalid') {
+        return reply.code(400).send({ error: "measurementType must be 'point_to_point' or 'circumference'" });
+      }
+      let bodyRegionUpdate: { set: true; value: string | null } | { set: false } = { set: false };
+      if (body['bodyRegion'] !== undefined) {
+        const parsed = readNullableEnum(body['bodyRegion'], BODY_REGIONS);
+        if (parsed === 'invalid') {
+          return reply.code(400).send({ error: `bodyRegion must be one of: ${BODY_REGIONS.join(', ')}` });
+        }
+        bodyRegionUpdate = { set: true, value: parsed };
+      }
+
+      const recalcNeeded = coords.present || (anchors.present && !anchors.clear)
+        || body['baseValueCm'] !== undefined || body['gradeIncrementCm'] !== undefined;
 
       try {
         await tx`
@@ -711,6 +1720,12 @@ export function registerMeasurementSpecs(
             start_y = ${coords.present ? coords.startY : tx`start_y`},
             end_x = ${coords.present ? coords.endX : tx`end_x`},
             end_y = ${coords.present ? coords.endY : tx`end_y`},
+            anchor_ax = ${anchors.present ? (anchors.clear ? null : anchors.ax) : tx`anchor_ax`},
+            anchor_ay = ${anchors.present ? (anchors.clear ? null : anchors.ay) : tx`anchor_ay`},
+            anchor_bx = ${anchors.present ? (anchors.clear ? null : anchors.bx) : tx`anchor_bx`},
+            anchor_by = ${anchors.present ? (anchors.clear ? null : anchors.by) : tx`anchor_by`},
+            measurement_type = ${measurementType ?? tx`measurement_type`},
+            body_region = ${bodyRegionUpdate.set ? bodyRegionUpdate.value : tx`body_region`},
             updated_at = now()
           where id = ${pomId}::uuid`;
       } catch (error) {
@@ -756,6 +1771,123 @@ export function registerMeasurementSpecs(
       // Close the gap: the queue re-sequences so a deleted "C-D" does not
       // leave "A-B, E-F" behind it.
       await relabelSketchPoms(tx, specId);
+      return reply.code(204).send(undefined);
+    }),
+  );
+
+  /* ── Calibration: what one centimetre is, on one view's photograph ── */
+
+  /**
+   * PUT the calibration for ONE view. Idempotent by (specification, view):
+   * re-calibrating replaces the row rather than accumulating history, because
+   * a photograph has one true scale and an old wrong one is not evidence of
+   * anything.
+   *
+   * RE-DERIVING EXISTING MEASUREMENTS IS PART OF THE WRITE, not a follow-up.
+   * Every anchored measurement on this view was measured with the OLD scale;
+   * leaving them would mean the table and the photograph disagree, silently,
+   * with no way for a person to tell which rows are stale. So they are
+   * recomputed here and the response says how many moved.
+   */
+  app.put(
+    '/v1/measurement-specifications/:id/calibrations/:view',
+    orgRoute(async ({ tx, membership, request, reply }) => {
+      const { id, view: rawView } = request.params as { id: string; view: string };
+      if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+      const view = readView(rawView);
+      if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+
+      const spec = await tx<{ id: string; size_labels: string[]; base_size_label: string }[]>`
+        select id, size_labels, base_size_label from measurement_specifications where id = ${id}::uuid`;
+      const found = spec[0];
+      if (found === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const coords: Record<string, number> = {};
+      for (const key of ['ax', 'ay', 'bx', 'by'] as const) {
+        const n = readRequiredNumber(body[key], 0, 1);
+        if (n === 'invalid') {
+          return reply.code(400).send({ error: `${key} must be a number between 0 and 1` });
+        }
+        coords[key] = n;
+      }
+      const knownCm = readRequiredNumber(body['knownCm'], 0.1, 999);
+      if (knownCm === 'invalid') {
+        return reply.code(400).send({ error: 'knownCm must be a number between 0.1 and 999' });
+      }
+      const ax = coords['ax'] ?? 0; const ay = coords['ay'] ?? 0;
+      const bx = coords['bx'] ?? 0; const by = coords['by'] ?? 0;
+      /**
+       * Refused HERE as well as by the CHECK, because this is the one a person
+       * can actually cause: clicking the same spot twice. The constraint stops
+       * it reaching the table; this stops it reaching the constraint, so the
+       * caller gets a sentence instead of a 500. `calibrationCmPerUnit` would
+       * otherwise divide by zero.
+       */
+      if (ax === bx && ay === by) {
+        return reply.code(400).send({
+          error: 'the two calibration points are the same spot — click two different places',
+        });
+      }
+
+      await tx`
+        insert into specification_calibrations (org_id, specification_id, view, ax, ay, bx, by, known_cm)
+        values (${membership.orgId}::uuid, ${id}::uuid, ${view}, ${ax}, ${ay}, ${bx}, ${by}, ${knownCm})
+        on conflict (specification_id, view) do update set
+          ax = excluded.ax, ay = excluded.ay, bx = excluded.bx, by = excluded.by,
+          known_cm = excluded.known_cm, updated_at = now()`;
+
+      const cmPerUnit = calibrationCmPerUnit(ax, ay, bx, by, knownCm);
+
+      const anchored = await tx<{
+        id: string; anchor_ax: string; anchor_ay: string; anchor_bx: string; anchor_by: string;
+        grade_increment_cm: string | null;
+      }[]>`
+        select id, anchor_ax, anchor_ay, anchor_bx, anchor_by, grade_increment_cm
+        from specification_poms
+        where specification_id = ${id}::uuid and view = ${view} and anchor_ax is not null`;
+
+      let remeasured = 0;
+      for (const pom of anchored) {
+        const valueCm = distanceCm(
+          cmPerUnit,
+          Number(pom.anchor_ax), Number(pom.anchor_ay), Number(pom.anchor_bx), Number(pom.anchor_by),
+        );
+        if (valueCm > 999) continue;
+        await tx`update specification_poms set base_value_cm = ${valueCm}, updated_at = now()
+                 where id = ${pom.id}::uuid`;
+        await recalculatePomValues(tx, {
+          orgId: membership.orgId,
+          specificationPomId: pom.id,
+          sizeLabels: found.size_labels,
+          baseSizeLabel: found.base_size_label,
+          baseValueCm: valueCm,
+          gradeIncrementCm: pom.grade_increment_cm === null ? null : Number(pom.grade_increment_cm),
+        });
+        remeasured += 1;
+      }
+
+      return reply.code(200).send({ view, ax, ay, bx, by, knownCm, cmPerUnit, remeasured });
+    }),
+  );
+
+  /**
+   * Remove one view's calibration. The anchors STAY — where a shoulder is on a
+   * photograph is an observation, and it does not stop being true because
+   * nobody has said how big the photograph is. Their values are left as last
+   * derived rather than zeroed, and re-calibrating recomputes them.
+   */
+  app.delete(
+    '/v1/measurement-specifications/:id/calibrations/:view',
+    orgRoute(async ({ tx, request, reply }) => {
+      const { id, view: rawView } = request.params as { id: string; view: string };
+      if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+      const view = readView(rawView);
+      if (view === 'invalid') return reply.code(400).send({ error: "view must be 'front', 'side', or 'back'" });
+      const rows = await tx<{ id: string }[]>`
+        delete from specification_calibrations
+        where specification_id = ${id}::uuid and view = ${view} returning id`;
+      if (rows[0] === undefined) return reply.code(404).send({ error: 'no calibration for that view' });
       return reply.code(204).send(undefined);
     }),
   );
@@ -871,6 +2003,9 @@ interface PomRow {
   notes: string | null; sort_order: number;
   view: string; start_x: string | null; start_y: string | null; end_x: string | null; end_y: string | null;
   start_label: string | null; end_label: string | null;
+  measurement_type: string; body_region: string | null;
+  anchor_ax: string | null; anchor_ay: string | null;
+  anchor_bx: string | null; anchor_by: string | null;
 }
 interface CellRow { size_label: string; value_cm: string; source: string }
 
@@ -888,7 +2023,9 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
   const [pom] = await tx<PomRow[]>`
     select p.id, p.pom_definition_id, d.name as pom_name, d.code as pom_code, d.body_region as pom_body_region,
            p.base_value_cm, p.grade_increment_cm, p.tolerance_cm, p.notes, p.sort_order,
-           p.view, p.start_x, p.start_y, p.end_x, p.end_y, p.start_label, p.end_label
+           p.view, p.start_x, p.start_y, p.end_x, p.end_y, p.start_label, p.end_label,
+           p.measurement_type, p.body_region,
+           p.anchor_ax, p.anchor_ay, p.anchor_bx, p.anchor_by
     from specification_poms p
     left join pom_definitions d on d.id = p.pom_definition_id
     where p.id = ${pomId}::uuid`;
@@ -914,6 +2051,24 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
     endY: toNullableNumber(pom.end_y),
     startLabel: pom.start_label,
     endLabel: pom.end_label,
+    /**
+     * The measurement's OWN semantics, as data. `bodyRegion` is what the body
+     * simulation reads first; `pomBodyRegion` above is the library entry's
+     * default and stays in the payload so an untagged legacy row can still
+     * resolve through it. See migration 0058.
+     */
+    measurementType: pom.measurement_type,
+    bodyRegion: pom.body_region,
+    /**
+     * Where this measurement sits on the reference PHOTOGRAPH, normalised to
+     * that image. Independent of `startX`..`endY` above, which are grid units
+     * on the drawn sketch — a measurement has one or the other, and neither is
+     * projected into the other. `view` says which image these belong to.
+     */
+    anchorAx: toNullableNumber(pom.anchor_ax),
+    anchorAy: toNullableNumber(pom.anchor_ay),
+    anchorBx: toNullableNumber(pom.anchor_bx),
+    anchorBy: toNullableNumber(pom.anchor_by),
     values: Object.fromEntries(cells.map((c) => [c.size_label, { valueCm: Number(c.value_cm), source: c.source }])),
   };
 }
@@ -925,6 +2080,80 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
  * URL carries its own expiry, and a URL saved in 2024 would already be dead
  * by the time anyone reads this row. The column holds the key; this
  * function is where the key becomes something a browser can load. */
+/**
+ * ══ A RECURRING COSTUME PIECE, AND EVERY SCENE IT IS IN (0063) ══
+ *
+ * Three queries rather than one join, and deliberately: a piece's allowances
+ * and its usages are both one-to-many off the same row, so a single join
+ * would multiply them together and leave the caller de-duplicating a cross
+ * product. Two extra round trips is the cheaper end of that trade.
+ *
+ * The usage list carries the scene's SLUG and its PRINTED number, and never a
+ * position. A spec script has no scene numbers at all — the parser refuses to
+ * invent them — so `#{index + 1}` here would put a number on a costume sheet
+ * that exists nowhere in the production's own paperwork.
+ */
+async function loadIdentities(tx: OrgTx, ids: readonly string[]) {
+  const out = new Map<string, GarmentIdentity>();
+  if (ids.length === 0) return out;
+
+  const rows = await tx<{
+    id: string; project_id: string; name: string; garment_type: string | null;
+    default_fit_profile: string; notes: string | null;
+  }[]>`
+    select id, project_id, name, garment_type, default_fit_profile, notes
+    from garment_identities where id = any(${ids as string[]}::uuid[])`;
+  for (const row of rows) {
+    out.set(row.id, {
+      id: row.id,
+      projectId: row.project_id,
+      name: row.name,
+      garmentType: row.garment_type,
+      defaultFitProfile: row.default_fit_profile,
+      notes: row.notes,
+      easeDefaults: {},
+      usage: [],
+    });
+  }
+
+  /* The piece's own allowances — the tier between a scene's override and the
+     fit profile's table. Absent means "the profile answers", exactly as on a
+     specification, so only the regions somebody set come back. */
+  const easeRows = await tx<{ identity_id: string; body_region: string; ease_cm: string }[]>`
+    select identity_id, body_region, ease_cm from garment_identity_ease
+    where identity_id = any(${ids as string[]}::uuid[]) order by body_region asc`;
+  for (const row of easeRows) {
+    const identity = out.get(row.identity_id);
+    if (identity !== undefined) identity.easeDefaults[row.body_region] = Number(row.ease_cm);
+  }
+
+  const usageRows = await tx<{
+    identity_id: string; specification_id: string; specification_name: string;
+    scene_id: string | null; scene_slug: string | null; scene_display_number: string | null;
+    scene_index: number | null;
+  }[]>`
+    select g.identity_id, g.specification_id, s.name as specification_name,
+           s.scene_id, sc.slug as scene_slug, sc.display_number as scene_display_number,
+           sc.scene_index
+    from specification_garments g
+    join measurement_specifications s on s.id = g.specification_id
+    left join scenes sc on sc.id = s.scene_id
+    where g.identity_id = any(${ids as string[]}::uuid[])
+    order by sc.scene_index asc nulls last, s.name asc, g.id asc`;
+  for (const row of usageRows) {
+    const identity = out.get(row.identity_id);
+    if (identity === undefined) continue;
+    identity.usage.push({
+      specificationId: row.specification_id,
+      specificationName: row.specification_name,
+      sceneId: row.scene_id,
+      sceneSlug: row.scene_slug,
+      sceneDisplayNumber: row.scene_display_number,
+    });
+  }
+  return out;
+}
+
 async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
   const rows = await tx<{
     id: string; project_id: string; name: string; size_labels: string[]; base_size_label: string;
@@ -933,13 +2162,14 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     front_image_key: string | null; side_image_key: string | null; back_image_key: string | null;
     scene_id: string | null; scene_slug: string | null; scene_location: string | null;
     location_note: string | null; section: string | null; simulation_body_kind: string | null;
-    status: string;
+    status: string; garment_type: string | null; fit_profile: string;
   }[]>`
     select s.id, s.project_id, s.name, s.size_labels, s.base_size_label, s.preferred_unit,
            s.category_id, c.name as category_name, s.character_id, ch.canonical_name as character_name,
            s.sketch_scale_cm_per_unit, s.front_image_key, s.side_image_key, s.back_image_key,
            s.scene_id, sc.slug as scene_slug, sc.location as scene_location,
-           s.location_note, s.section, s.simulation_body_kind, s.status
+           s.location_note, s.section, s.simulation_body_kind, s.status,
+           s.garment_type, s.fit_profile
     from measurement_specifications s
     left join measurement_categories c on c.id = s.category_id
     left join characters ch on ch.id = s.character_id
@@ -956,12 +2186,109 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     if (loaded !== null) poms.push(loaded);
   }
 
+  /**
+   * Calibrations come back with the derived scale ALONGSIDE the evidence, not
+   * instead of it. The browser needs `cmPerUnit` to draw a live length while
+   * somebody is dragging; a person needs the two points and the distance they
+   * entered in order to check or correct it. Deriving it here rather than in
+   * the client keeps one definition of the rule — the same reason grading
+   * lives in measurement-grading.ts.
+   */
+  const calibrationRows = await tx<{
+    view: string; ax: string; ay: string; bx: string; by: string; known_cm: string;
+  }[]>`
+    select view, ax, ay, bx, by, known_cm from specification_calibrations
+    where specification_id = ${id}::uuid`;
+  const calibrations = calibrationRows.map((c) => {
+    const ax = Number(c.ax); const ay = Number(c.ay);
+    const bx = Number(c.bx); const by = Number(c.by);
+    const knownCm = Number(c.known_cm);
+    return {
+      view: c.view, ax, ay, bx, by, knownCm,
+      cmPerUnit: calibrationCmPerUnit(ax, ay, bx, by, knownCm),
+    };
+  });
+
+  /**
+   * Only the regions somebody has actually overridden come back. An ABSENT
+   * region means "use the profile's answer", which is a different fact from
+   * "zero ease" — and zero is a legal, storable override. Sending a full
+   * eleven-region map with the profile's values filled in would erase that
+   * distinction on the wire and leave the client unable to say which numbers a
+   * person chose.
+   */
+  const overrideRows = await tx<{ garment_id: string | null; body_region: string; ease_cm: string }[]>`
+    select garment_id, body_region, ease_cm from specification_ease_overrides
+    where specification_id = ${id}::uuid order by body_region asc`;
+  /**
+   * `garment_id is null` is the SPECIFICATION's own garment — the one described
+   * by its `garment_type`/`fit_profile` columns and having no row of its own.
+   * Every override written before 0062 is that, and always was, so this split
+   * is not a migration of meaning; it is the meaning made addressable.
+   */
+  const easeOverrides: Record<string, number> = {};
+  const overridesByGarment = new Map<string, Record<string, number>>();
+  for (const row of overrideRows) {
+    if (row.garment_id === null) { easeOverrides[row.body_region] = Number(row.ease_cm); continue; }
+    const bucket = overridesByGarment.get(row.garment_id) ?? {};
+    bucket[row.body_region] = Number(row.ease_cm);
+    overridesByGarment.set(row.garment_id, bucket);
+  }
+
+  /**
+   * EVERY GARMENT OF THIS COSTUME, IN LAYER ORDER.
+   *
+   * Ordered in SQL by the index's own columns, and broken on `created_at` then
+   * `id` so two garments sharing a sort order still come back in one fixed
+   * sequence rather than whichever the planner reached first. An empty array is
+   * the ordinary case and means the specification's own two columns describe
+   * its one garment — `resolveGarments` on the client is the single place that
+   * is turned back into a garment.
+   */
+  const garmentRows = await tx<{
+    id: string; identity_id: string | null; name: string | null;
+    garment_type: string | null; fit_profile: string | null;
+    sort_order: number; visible: boolean; notes: string | null;
+  }[]>`
+    select id, identity_id, name, garment_type, fit_profile, sort_order, visible, notes
+    from specification_garments
+    where specification_id = ${id}::uuid
+    order by sort_order asc, created_at asc, id asc`;
+
+  /**
+   * THE PIECE EACH FITTING POINTS AT, AND EVERY SCENE THAT PIECE IS IN (0063).
+   *
+   * Sent WITH the fitting rather than as a separate top-level list, because
+   * every consumer needs them together: a fitting whose `name` is NULL is
+   * unreadable without its piece, and `resolveGarments` is the one place either
+   * is turned into a garment. Two fittings of one piece each carry a copy of
+   * it, which is a few hundred bytes and removes a join from every caller.
+   */
+  const identityIds = [...new Set(garmentRows
+    .map((r) => r.identity_id)
+    .filter((v): v is string => v !== null))];
+  const identities = await loadIdentities(tx, identityIds);
+
+  const garments = garmentRows.map((row) => ({
+    id: row.id,
+    identityId: row.identity_id,
+    identity: row.identity_id === null ? null : identities.get(row.identity_id) ?? null,
+    name: row.name,
+    garmentType: row.garment_type,
+    fitProfile: row.fit_profile,
+    sortOrder: row.sort_order,
+    visible: row.visible,
+    notes: row.notes,
+    easeOverrides: overridesByGarment.get(row.id) ?? {},
+  }));
+
   const imageUrl = (key: string | null): string | null =>
     key === null ? null : storage.presignDownload(key).url;
 
   return {
     id: spec.id,
     projectId: spec.project_id,
+    calibrations,
     name: spec.name,
     sizeLabels: spec.size_labels,
     baseSizeLabel: spec.base_size_label,
@@ -977,6 +2304,10 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     section: spec.section,
     simulationBodyKind: spec.simulation_body_kind,
     status: spec.status,
+    garmentType: spec.garment_type,
+    fitProfile: spec.fit_profile,
+    easeOverrides,
+    garments,
     sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
     frontImageUrl: imageUrl(spec.front_image_key),
     sideImageUrl: imageUrl(spec.side_image_key),

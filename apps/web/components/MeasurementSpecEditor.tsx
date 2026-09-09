@@ -70,18 +70,33 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import {
-  sha256,
-  type Character, type MeasurementCategory, type MeasurementSpecificationDetail, type PomCellValue,
+  sha256, BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS, proposedTypeFor,
+  type BodyRegion, type Character, type FitProfile, type GarmentIdentity, type GarmentType,
+  type MeasurementCategory, type MeasurementSpecificationDetail,
+  type MeasurementType, type PomCellValue,
   type PomDefinition, type SceneSummary, type ScriptSummary, type SimulationBodyKind,
   type SketchView, type SpecificationPom, type SpecificationSection,
 } from '../lib/api';
-import { BodySimulationPanel } from './BodySimulationPanel';
+import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
+import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
+import { ActorBodySimulator } from './ActorBodySimulator';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
+import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
+import { bodyByRegion, fitForPom, type FitStatus, type PomFit } from '../lib/fit';
 import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
+
+/*
+ * The landmark vocabulary, its labels and `proposedTypeFor` used to be spelled
+ * out here AND again in the actor workspace. Two lists that must agree, edited
+ * in two files, is the drift this codebase keeps re-finding in other clothes —
+ * so they live in lib/api.ts beside the `BodyRegion` type they enumerate, and
+ * both surfaces import them.
+ */
+
 const ADDED_MESSAGE_MS = 2200;
 const GENERIC_SIZE_LABELS = ['XS', 'S', 'M', 'L', 'XL'];
 const GENERIC_BASE_LABEL = 'M';
@@ -118,7 +133,18 @@ function defaultScaleForCategory(categoryName: string | null): number {
   return CATEGORY_DEFAULT_SCALE_CM[categoryName.trim().toLowerCase()] ?? 10;
 }
 
-async function json<T>(url: string, init: RequestInit): Promise<T> {
+/**
+ * The figure the Live Body surface falls back to when no photograph has been
+ * uploaded, so the projection is demonstrable before anybody has taken one.
+ *
+ * A DRAWN figure, authored for this repository and served from our own origin —
+ * not a photograph of a real person, and deliberately not named after one. It
+ * is a stand-in for the actor's own reference, and the caption on that surface
+ * says which of the two is on screen.
+ */
+const FALLBACK_ACTOR_IMAGE = '/actor-references/reference-front.svg';
+
+async function json<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
@@ -321,9 +347,10 @@ type CanvasAction =
 
 /**
  * A collapsible chrome shared by the three main workspace blocks
- * (Measurement Canvas / Measurement Table / Body Simulation) — purely a UI
- * grouping, no effect on what any of them do. Defaults OPEN: nothing in this
- * feature is ever hidden behind a click the first time a spec loads.
+ * (Actor Fitting & Measurement / Technical Sketch / Measurement Table) —
+ * purely a UI grouping, no effect on what any of them do. Defaults OPEN:
+ * nothing in this feature is ever hidden behind a click the first time a spec
+ * loads.
  */
 function CollapsibleSection({
   title, defaultOpen = true, actions, children,
@@ -485,13 +512,17 @@ export function MeasurementSpecEditor({
   const [liveEdits, setLiveEdits] = useState<Record<string, LiveEdit>>({});
   const [armed, setArmed] = useState(false);
   const [pendingStart, setPendingStart] = useState<PendingStart | null>(null);
+  /** Which region the NEXT measurement will be created with. Persists across
+   * consecutive measurements on purpose — measuring a chest usually means
+   * measuring several chest-adjacent things in a row, and re-picking every
+   * time is the "large complicated form" this workflow exists to avoid. */
+  const [draftRegion, setDraftRegion] = useState<BodyRegion | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState(false);
   const [gridVisible, setGridVisible] = useState(true);
   const [openPopover, setOpenPopover] = useState<'guide' | 'howto' | null>(null);
   const [layout, setLayoutState] = useState<CanvasLayout>('triple');
   const [activeViews, setActiveViews] = useState<SketchView[]>(['front', 'side', 'back']);
-  const [bodysimWide, setBodysimWide] = useState(false);
   const [uploadBusy, setUploadBusy] = useState<SketchView | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const frontFileInput = useRef<HTMLInputElement>(null);
@@ -552,7 +583,35 @@ export function MeasurementSpecEditor({
    * text save, and vice versa — the rule the rest of this component now follows.
    */
   const moveSave = useAutosave<SpecificationPom>();
+  /** The ease fields' own instance. Discrete-ish — committed on blur, never
+   * mid-keystroke — so it shares one instance the way `headerNow` does rather
+   * than needing one per region: a second commit landing while the first is
+   * in flight is a real save of a real value either way, because each names
+   * its own region in the URL. */
+  const easeSave = useAutosave<MeasurementSpecificationDetail>();
+  /** Its own instance: adding, renaming, retyping, hiding and reordering a
+   * garment are discrete acts on discrete controls, and sharing one autosave
+   * with the allowance fields would let a garment change cancel a pending ease
+   * save that was already on its way. */
+  const garmentSave = useAutosave<MeasurementSpecificationDetail>();
+  /** Its own instance again, for the same reason `garmentSave` is separate from
+   * `easeSave`: editing the PIECE and editing this scene's use of it are
+   * discrete acts, and one must not cancel the other's pending save. */
+  const identitySave = useAutosave<MeasurementSpecificationDetail>();
   const range = useAutosave<MeasurementSpecificationDetail>();
+
+  /**
+   * ── THE PRODUCTION'S WARDROBE ──
+   *
+   * Every recurring costume piece this project owns, for the picker. Held apart
+   * from `spec` because it is not part of one costume: it is the list a costume
+   * person chooses FROM, and most of it is worn in other scenes.
+   *
+   * It is never what gets drawn. Only the garments of THIS specification become
+   * layers, so a piece nobody has added here has no allowance and no effect on
+   * any number on screen.
+   */
+  const [identities, setIdentities] = useState<readonly GarmentIdentity[]>([]);
 
   useEffect(() => () => {
     if (addedTimeout.current !== null) clearTimeout(addedTimeout.current);
@@ -588,7 +647,9 @@ export function MeasurementSpecEditor({
    * Ordered by what a user needs to know first: an error outranks work in
    * progress, which outranks unsent keystrokes.
    */
-  const headerState: SaveState = [nameSave, locationSave, scaleSave, headerNow, moveSave]
+  const headerState: SaveState = [
+    nameSave, locationSave, scaleSave, headerNow, moveSave, easeSave, garmentSave,
+  ]
     .map((f) => f.state)
     .reduce<SaveState>((worst, s2) => {
       if (worst === 'error' || s2 === 'error') return 'error';
@@ -622,6 +683,233 @@ export function MeasurementSpecEditor({
     );
   }, [headerNow, spec.id]);
 
+  /**
+   * ONE REGION'S ALLOWANCE, ADDRESSED DIRECTLY.
+   *
+   * A PUT on the region rather than a merged `easeOverrides` object on the
+   * spec PATCH. With a merged object every ease control has to send the WHOLE
+   * map, so two of them edited inside one autosave window each send their own
+   * snapshot and the later silently discards the earlier — the same defect
+   * that cost this editor a typed name once already, in a shape nothing would
+   * flag. Addressing the region makes it impossible instead of unlikely.
+   *
+   * `null` clears the override back to the fit profile's own answer, which is
+   * a different state from a stored `0`.
+   */
+  /**
+   * ── WHICH ENDPOINT AN ALLOWANCE GOES TO, AND THE ONE PLACE THAT IS DECIDED ──
+   *
+   * A garment whose id is `LEGACY_GARMENT_ID` has no row: it IS the
+   * specification's own `garmentType`/`fitProfile`, so its allowance is written
+   * on the specification. Every other garment writes on itself.
+   *
+   * This function and `saveGarment` below are the ONLY two places in the whole
+   * application that know the difference. Everything else — the panel, the
+   * table, the figure, the print sheet, the tests — is handed a resolved
+   * `GarmentConfig` and never asks where it came from.
+   */
+  const setEase = useCallback((garmentId: string, region: BodyRegion, cm: number | null) => {
+    const url = garmentId === LEGACY_GARMENT_ID
+      ? `/api/measurement-specs/${spec.id}/ease/${region}`
+      : `/api/measurement-specs/${spec.id}/garments/${garmentId}/ease/${region}`;
+    easeSave.triggerNow(
+      () => json<MeasurementSpecificationDetail>(url, {
+        method: 'PUT', body: JSON.stringify({ easeCm: cm }),
+      }),
+      (result) => setSpec(result),
+    );
+  }, [easeSave, spec.id]);
+
+  /**
+   * ADD A GARMENT.
+   *
+   * The name is the type's label to start with, because that is what a costume
+   * person would type first and renaming it is one click away. The server may
+   * return TWO new garments rather than one — it carries an existing costume
+   * across when the first explicit garment is added — which is why the whole
+   * specification comes back rather than the created row.
+   *
+   * The new garment becomes the active one. Adding something and then having to
+   * find it in a list is the kind of small friction that makes a feature feel
+   * like a database editor.
+   */
+  const refreshIdentities = useCallback(async () => {
+    const result = await json<{ identities: GarmentIdentity[] }>(
+      `/api/projects/${spec.projectId}/garment-identities`,
+    );
+    setIdentities(result.identities);
+  }, [spec.projectId]);
+
+  useEffect(() => { void refreshIdentities(); }, [refreshIdentities]);
+
+  /**
+   * THE PIECE ITSELF — its name, its type, its default fit, its notes.
+   *
+   * Two reads follow the write, and both are necessary. The piece's own row
+   * comes back from the PATCH, but every garment in THIS costume carries a copy
+   * of it for rendering, so the specification has to be re-read or the panel
+   * would keep showing the old name while the database held the new one. This
+   * is the cost of sending the piece with the fitting, and it is paid here, in
+   * one place, rather than by every consumer doing a join.
+   */
+  const saveIdentity = useCallback((identityId: string, patch: {
+    name?: string; garmentType?: GarmentType | null;
+    defaultFitProfile?: FitProfile; notes?: string | null;
+  }) => {
+    identitySave.triggerNow(
+      async () => {
+        await json<GarmentIdentity>(`/api/garment-identities/${identityId}`, {
+          method: 'PATCH', body: JSON.stringify(patch),
+        });
+        const [detail] = await Promise.all([
+          json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`),
+          refreshIdentities(),
+        ]);
+        return detail;
+      },
+      (result) => setSpec(result),
+    );
+  }, [identitySave, spec.id, refreshIdentities]);
+
+  /** A PIECE'S own allowance for one region — the tier between this scene's
+   * override and the fit profile's table. Same PUT-per-region shape as every
+   * other ease write, so two fields edited close together cannot overwrite one
+   * another. */
+  const setIdentityEase = useCallback((
+    identityId: string, region: BodyRegion, cm: number | null,
+  ) => {
+    identitySave.triggerNow(
+      async () => {
+        await json<GarmentIdentity>(`/api/garment-identities/${identityId}/ease/${region}`, {
+          method: 'PUT', body: JSON.stringify({ easeCm: cm }),
+        });
+        const [detail] = await Promise.all([
+          json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`),
+          refreshIdentities(),
+        ]);
+        return detail;
+      },
+      (result) => setSpec(result),
+    );
+  }, [identitySave, spec.id, refreshIdentities]);
+
+  /** Cut a garment loose from its recurring piece, or attach it to one. The
+   * server writes the piece's name, type and effective fit into the row on the
+   * way out, so nothing a person can see changes at the moment of unlinking —
+   * only what a later change to the piece would reach. */
+  const linkGarment = useCallback((garmentId: string, identityId: string | null) => {
+    garmentSave.triggerNow(
+      async () => {
+        const result = await json<MeasurementSpecificationDetail>(
+          `/api/measurement-specs/${spec.id}/garments/${garmentId}`,
+          { method: 'PATCH', body: JSON.stringify({ identityId }) },
+        );
+        /* Same reason as `addGarment`: the costume on screen is fully
+           described by `result`, and the picker can catch up. */
+        void refreshIdentities();
+        return result;
+      },
+      (result) => setSpec(result),
+    );
+  }, [garmentSave, spec.id, refreshIdentities]);
+
+  const addGarment = useCallback((request: AddGarmentRequest) => {
+    const before = new Set(spec.garments.map((g) => g.id));
+    /* Assigned inside the task and read in the callback that runs after it, so
+       "which garment did I just ask for" survives a piece being created on the
+       way. */
+    let wanted: string | null = 'identityId' in request ? request.identityId : null;
+    garmentSave.triggerNow(
+      async () => {
+        /*
+         * A REUSABLE GARMENT IS CREATED ONCE AND USED MANY TIMES, and those are
+         * two requests because they are two facts. Choosing an existing one
+         * makes only the second — which is what stops "add the jacket to scene
+         * 27" from minting a fourth jacket.
+         */
+        if (!('identityId' in request) && request.reusable) {
+          const created = await json<GarmentIdentity>(
+            `/api/projects/${spec.projectId}/garment-identities`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ name: request.name, garmentType: request.garmentType }),
+            },
+          );
+          wanted = created.id;
+        }
+        const body = wanted !== null
+          ? { identityId: wanted }
+          : { name: 'name' in request ? request.name : 'New garment',
+            garmentType: 'garmentType' in request ? request.garmentType : null,
+            fitProfile: 'regular' };
+        const result = await json<MeasurementSpecificationDetail>(
+          `/api/measurement-specs/${spec.id}/garments`,
+          { method: 'POST', body: JSON.stringify(body) },
+        );
+        /*
+         * NOT AWAITED, AND THAT IS THE POINT.
+         *
+         * The wardrobe list is a PICKER — every number the screen shows about
+         * this costume is already in `result`. Awaiting a second round trip
+         * here delays the moment the editor learns its new garment exists, and
+         * during that gap the panel still resolves the specification's own
+         * legacy garment: a click landing in it writes the fit onto the
+         * SPECIFICATION instead of onto the garment, and nothing errors.
+         *
+         * Found exactly that way — the Phase 8 suite went red on a fit change
+         * that had been correct for a phase, because a response arriving is not
+         * the same instant as a component knowing about it.
+         */
+        void refreshIdentities();
+        return result;
+      },
+      (result) => {
+        setSpec(result);
+        /*
+         * WHICH ROW WE JUST MADE, FOUND BY WHAT WE ASKED FOR — not by taking
+         * the last one. The server may return TWO new garments rather than
+         * one: adding the first explicit garment to a classified specification
+         * carries the existing costume across in the same transaction, and
+         * which of the two lands last is a fact about `sort_order` that this
+         * callback has no business assuming.
+         */
+        const fresh = result.garments.filter((g) => !before.has(g.id));
+        const mine = wanted !== null
+          ? fresh.find((g) => g.identityId === wanted)
+          : fresh.find((g) => g.name === ('name' in request ? request.name : 'New garment'));
+        if (mine !== undefined) setSelectedGarmentId(mine.id);
+      },
+    );
+  }, [garmentSave, spec.id, spec.projectId, spec.garments, refreshIdentities]);
+
+  /** Remove one garment. Its allowances go with it and nothing else does — the
+   * measurements are the actor's and belong to no garment. */
+  const removeGarment = useCallback((garmentId: string) => {
+    garmentSave.triggerNow(
+      () => json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${spec.id}/garments/${garmentId}`, { method: 'DELETE' },
+      ),
+      (result) => {
+        setSpec(result);
+        setSelectedGarmentId((current) => (current === garmentId ? null : current));
+      },
+    );
+  }, [garmentSave, spec.id]);
+
+  /** A garment's own name, type, fit, order or visibility. The legacy garment
+   * writes to the specification's columns; the same patch, a different URL. */
+  const saveGarment = useCallback((garmentId: string, patch: Record<string, unknown>) => {
+    const url = garmentId === LEGACY_GARMENT_ID
+      ? `/api/measurement-specs/${spec.id}`
+      : `/api/measurement-specs/${spec.id}/garments/${garmentId}`;
+    garmentSave.triggerNow(
+      () => json<MeasurementSpecificationDetail>(url, {
+        method: 'PATCH', body: JSON.stringify(patch),
+      }),
+      (result) => setSpec(result),
+    );
+  }, [garmentSave, spec.id]);
+
   const saveRange = useCallback((patch: Record<string, unknown>) => {
     range.triggerNow(
       () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
@@ -637,6 +925,86 @@ export function MeasurementSpecEditor({
   const livePoms = useMemo(
     () => withLiveEdits(spec.poms, liveEdits, spec.sizeLabels, spec.baseSizeLabel),
     [spec.poms, liveEdits, spec.sizeLabels, spec.baseSizeLabel],
+  );
+
+  /**
+   * Measurements with NO region from either explicit source — not their own
+   * `bodyRegion`, not the library entry's. Those, and only those, are the
+   * rows `regionFor` can still reach its name fallback for, which is exactly
+   * what the note below this count claims. Counting anything wider would make
+   * the sentence false for a row the library already tags.
+   */
+  /**
+   * ── THE ALLOWANCES THIS TABLE READS, AND WHERE THEY COME FROM ──
+   *
+   * The SAME `easeFor` the simulation and the production sheet call, on the
+   * same three fields of the same specification. The table does not compute an
+   * allowance; it looks one up, and every Body/Ease/Garment figure below comes
+   * out of `fitForPom` rather than out of a `+` written in JSX.
+   *
+   * Recomputed when the costume or the fit changes, which is why picking a
+   * garment in the panel moves these columns without a save landing first.
+   */
+  /**
+   * ── THE COSTUME, RESOLVED ONCE ──
+   *
+   * `resolveGarments` turns a specification into a list of garments whether it
+   * has explicit rows or only its own two columns, so nothing below this line —
+   * not the table, not the panel, not the print sheet — ever branches on which
+   * kind it is.
+   */
+  const garments = useMemo(() => resolveGarments(spec), [spec]);
+
+  /**
+   * WHICH GARMENT THE TABLE IS ABOUT. Pure UI state (§43): it never reaches a
+   * POM value, a body measurement, an anchor, a calibration or a grade. It
+   * decides which allowances the Ease and Garment columns show, and nothing
+   * else.
+   *
+   * Held as an id and RESOLVED against the current list on every render rather
+   * than kept as an object, so deleting the active garment falls back to the
+   * first one instead of leaving a selection pointing at a row that is gone.
+   */
+  const [selectedGarmentId, setSelectedGarmentId] = useState<string | null>(null);
+  const activeGarment = useMemo(
+    () => garments.find((g) => g.id === selectedGarmentId) ?? garments[0],
+    [garments, selectedGarmentId],
+  );
+  const activeGarmentId = activeGarment?.id ?? LEGACY_GARMENT_ID;
+
+  /** The active garment paired with the allowances it produces — the unit
+   * `fitForPom` takes, so the table's Ease and Garment columns are that
+   * garment's and cannot be another's. */
+  const activeFit = useMemo(
+    () => garmentFit(activeGarment ?? {
+      id: LEGACY_GARMENT_ID, name: 'Costume', type: null, fit: 'regular',
+      visible: true, overrides: {}, fromSpecification: true,
+      identity: null, identityDefaults: {}, fitSource: 'own',
+    }, BODY_REGIONS_HEAD_TO_TOE),
+    [activeGarment],
+  );
+
+  /**
+   * How many measurements share each region — the count the FIGURE averages.
+   * A row whose region carries more than one measurement says so, because the
+   * croquis has one chest and the table may hold two chest measurements, and
+   * that is a difference in question rather than a disagreement in answer.
+   */
+  const regionCounts = useMemo(() => {
+    const counts: Partial<Record<BodyRegion, number>> = {};
+    for (const [region, entry] of Object.entries(bodyByRegion(livePoms, spec.baseSizeLabel))) {
+      if (entry !== undefined) counts[region as BodyRegion] = entry.count;
+    }
+    return counts;
+  }, [livePoms, spec.baseSizeLabel]);
+
+  /** The live poms by id — so a row can be rendered from `spec.poms` and still
+   * derive its garment figure from the value the user has just typed. */
+  const liveById = useMemo(() => new Map(livePoms.map((p) => [p.id, p])), [livePoms]);
+
+  const untaggedCount = useMemo(
+    () => spec.poms.filter((p) => p.bodyRegion === null && p.pomBodyRegion === null).length,
+    [spec.poms],
   );
 
   const locked = spec.status === 'final';
@@ -836,6 +1204,32 @@ export function MeasurementSpecEditor({
     });
   }, []);
 
+  /**
+   * ── A MEASUREMENT WRITTEN FROM THE BODY SIMULATOR ──
+   *
+   * The same two steps the table's own value field takes: note the keystroke
+   * so every surface renders it immediately, then save. There is no second
+   * measurement state — the slider does not hold a number, it moves the POM.
+   *
+   * PENDING SAVES ARE KEYED BY POM, not held as one. `useAutosave` keeps a
+   * single pending task, so dragging the chest slider and then the waist one
+   * inside the same window would REPLACE the chest's save rather than delay it,
+   * and the chest change would be live on screen and absent from the database
+   * until something else happened to write it. A map keyed on the measurement
+   * lets a later edit supersede only its own predecessor, which is the same
+   * identity-not-position rule the rest of this codebase is built on.
+   *
+   * Stale responses need no handling here: `replacePom` below drops the live
+   * overlay only where the server AGREES with it, so an older answer landing
+   * late cannot pull a newer number backwards.
+   */
+  const pendingBodyValues = useRef<Map<string, number>>(new Map());
+  const bodyValueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (bodyValueTimer.current !== null) clearTimeout(bodyValueTimer.current);
+  }, []);
+
   const replacePom = useCallback((updated: SpecificationPom) => {
     setSpec((current) => ({
       ...current, poms: current.poms.map((p) => (p.id === updated.id ? updated : p)),
@@ -894,6 +1288,25 @@ export function MeasurementSpecEditor({
   const [past, setPast] = useState<CanvasAction[]>([]);
   const [future, setFuture] = useState<CanvasAction[]>([]);
 
+  const setBodyValue = useCallback((pomId: string, valueCm: number) => {
+    noteLiveEdit(pomId, { baseValueCm: valueCm });
+    pendingBodyValues.current.set(pomId, valueCm);
+    if (bodyValueTimer.current !== null) clearTimeout(bodyValueTimer.current);
+    bodyValueTimer.current = setTimeout(() => {
+      const batch = [...pendingBodyValues.current.entries()];
+      pendingBodyValues.current.clear();
+      for (const [id, cm] of batch) {
+        void json<SpecificationPom>(
+          `/api/measurement-specs/${spec.id}/poms/${id}`,
+          { method: 'PATCH', body: JSON.stringify({ baseValueCm: cm }) },
+        ).then(replacePom).catch(() => {
+          /* The live overlay still holds the value, so the screen stays
+             truthful about what the user asked for; the next edit retries. */
+        });
+      }
+    }, 400);
+  }, [noteLiveEdit, replacePom, spec.id]);
+
   const recordAction = useCallback((action: CanvasAction) => {
     setPast((p) => [...p, action]);
     setFuture([]);
@@ -925,11 +1338,21 @@ export function MeasurementSpecEditor({
     view: SketchView, startX: number, startY: number, endX: number, endY: number,
   ): Promise<SpecificationPom> => json<SpecificationPom>(`/api/measurement-specs/${spec.id}/poms`, {
     method: 'POST',
-    body: JSON.stringify({ view, startX, startY, endX, endY }),
+    /**
+     * Semantics travel WITH the creation, in the same request that makes the
+     * row — not as a follow-up PATCH. A measurement that exists for even one
+     * render without knowing its own region is the bug this phase fixes; two
+     * requests would reintroduce it as a window rather than a state.
+     */
+    body: JSON.stringify({
+      view, startX, startY, endX, endY,
+      bodyRegion: draftRegion,
+      measurementType: proposedTypeFor(draftRegion),
+    }),
   }).then((created) => {
     setSpec((current) => ({ ...current, poms: [...current.poms, created] }));
     return created;
-  }), [spec.id]);
+  }), [spec.id, draftRegion]);
 
   /**
    * The two-click state machine, spanning three panels. A first click on ANY
@@ -1459,8 +1882,108 @@ export function MeasurementSpecEditor({
         </div>
       ) : null}
 
-      <div className={`spec-editor__workspace${bodysimWide ? ' is-bodysim-wide' : ''}`}>
-        <CollapsibleSection title="Reference & Measurement Workspace">
+      {/*
+        ── ONE ACTOR WORKSPACE, FULL WIDTH, ABOVE EVERYTHING ──
+
+        This used to be two sections: an actor reference here, and a "Body
+        Simulation" panel down in the rail carrying its own photograph, its own
+        tools and its own points. The rail is why the duplicate existed at all —
+        a photograph somebody has to click precisely on cannot be 200px wide, so
+        the second surface grew where there was room for it.
+
+        Now the croquis is passed INTO the workspace as its Simulation mode, so
+        both renderings share one selection, one view and one set of controls.
+        The technical sketch below is a different subject — a garment, not a
+        body — and stays where it is.
+      */}
+      <CollapsibleSection title="Actor Fitting & Measurement">
+        <ActorReferenceWorkspace
+          spec={spec}
+          unit={unit}
+          locked={locked}
+          selectedPomId={selectedPomId}
+          uploadBusy={uploadBusy}
+          onSpecChanged={setSpec}
+          onSelectPom={setSelectedPomId}
+          onUploadPhoto={uploadSketchImage}
+          onRemovePhoto={removeSketchImage}
+          /* The photograph projected to the current measurements. `livePoms` —
+             the same array the croquis and the table read — so the slider, the
+             callout and the deformation are three renderings of one number. */
+          bodySimulator={(imageUrl) => (
+            <ActorBodySimulator
+              imageUrl={imageUrl ?? FALLBACK_ACTOR_IMAGE}
+              poms={livePoms}
+              sizeLabel={spec.baseSizeLabel}
+              unit={unit}
+              readOnly={locked}
+              onSetValue={locked ? undefined : setBodyValue}
+            />
+          )}
+          simulation={(view) => (
+            <BodySimulationPanel
+              bodyKind={spec.simulationBodyKind}
+              onSelectBodyKind={(kind: SimulationBodyKind) => {
+                setSpec((c) => ({ ...c, simulationBodyKind: kind }));
+                saveHeaderNow({ simulationBodyKind: kind });
+              }}
+              poms={livePoms}
+              baseSizeLabel={spec.baseSizeLabel}
+              sizeLabels={spec.sizeLabels}
+              unit={unit}
+              selectedPomId={selectedPomId}
+              onSelectPom={setSelectedPomId}
+              section={spec.section}
+              view={view}
+              /*
+               * ── THE COSTUME BELONGS TO THIS SPECIFICATION (§41) ──
+               *
+               * Resolved off `spec`, saved straight back onto it. One character
+               * in two scenes is two specifications, so a garment added here
+               * cannot reach the other one — there is no per-character costume
+               * state for them to share, and that is a property of where these
+               * rows live rather than a rule anything has to enforce.
+               */
+              garments={garments}
+              activeGarmentId={activeGarmentId}
+              readOnly={locked}
+              onSelectGarment={setSelectedGarmentId}
+              onAddGarment={addGarment}
+              onRemoveGarment={removeGarment}
+              onSetGarmentType={(id, garmentType) => saveGarment(id, { garmentType })}
+              onSetFitProfile={(id, fitProfile) => saveGarment(id, { fitProfile })}
+              /* Optimistic, because it is a view control: a checkbox that
+                 stays ticked until a round trip completes reads as broken, and
+                 the value it writes is a boolean nothing else can conflict
+                 with. The response replaces the spec either way. */
+              onSetVisible={(id, visible) => {
+                setSpec((c) => ({
+                  ...c,
+                  garments: c.garments.map((g) => (g.id === id ? { ...g, visible } : g)),
+                }));
+                saveGarment(id, { visible });
+              }}
+              onRenameGarment={(id, name) => saveGarment(id, { name })}
+              onSetEase={setEase}
+              identities={identities}
+              specificationId={spec.id}
+              onSaveIdentity={saveIdentity}
+              onSetIdentityEase={setIdentityEase}
+              onLinkGarment={linkGarment}
+            />
+          )}
+        />
+      </CollapsibleSection>
+
+      {/*
+        The sketch stands alone now. It used to share a two-column grid with
+        the body-simulation panel, and that RAIL is what made the duplicate
+        actor surface possible — a 300px column beside the sketch is exactly
+        the wrong shape for a photograph and exactly the right shape for a
+        second, smaller copy of one. With the croquis moved into the workspace
+        above, the grid would leave a 300px column of nothing.
+      */}
+      <CollapsibleSection title="Technical Sketch & Measurement Grid">
           <div className="spec-editor__canvas-block">
             <div className="canvas-layout-row">
               <div className="canvas-layout-row__group" role="group" aria-label="Layout">
@@ -1520,6 +2043,35 @@ export function MeasurementSpecEditor({
                     ? (pendingStart === null ? 'Click the first point…' : 'Click the second point…')
                     : '+ Measure'}
                 </button>
+
+                {/*
+                  WHAT AM I ABOUT TO MEASURE — chosen before the two clicks, so
+                  the measurement is created already knowing its own region
+                  rather than waiting to be named into one.
+
+                  Defaults to "Untagged" deliberately. Pre-selecting a region
+                  would be a guess stored as data, and an untagged measurement
+                  is a legitimate thing to draw — it is simply one the body
+                  cannot use yet, which the table and the panel both now say
+                  out loud instead of silently ignoring it.
+                */}
+                <label className="canvas-toolbar__region">
+                  <span className="visually-hidden">Body region for new measurements</span>
+                  <select
+                    className="field__input canvas-toolbar__region-select"
+                    data-testid="measure-region"
+                    disabled={locked}
+                    value={draftRegion ?? ''}
+                    onChange={(e) => setDraftRegion(
+                      e.target.value === '' ? null : e.target.value as BodyRegion,
+                    )}
+                  >
+                    <option value="">Untagged</option>
+                    {BODY_REGIONS_HEAD_TO_TOE.map((r) => (
+                      <option key={r} value={r}>{REGION_LABELS[r]}</option>
+                    ))}
+                  </select>
+                </label>
 
                 <button
                   type="button"
@@ -1738,47 +2290,7 @@ export function MeasurementSpecEditor({
               {locked ? 'This specification is finalized — reopen it to keep measuring.' : statusText}
             </div>
           </div>
-        </CollapsibleSection>
-
-        <CollapsibleSection
-          title="Body Simulation"
-          actions={(
-            <button type="button" className="panel-widen" onClick={() => setBodysimWide((w) => !w)}>
-              {bodysimWide ? 'Compact' : 'Widen'}
-            </button>
-          )}
-        >
-          <BodySimulationPanel
-            bodyKind={spec.simulationBodyKind}
-            onSelectBodyKind={(kind: SimulationBodyKind) => {
-              setSpec((c) => ({ ...c, simulationBodyKind: kind }));
-              saveHeaderNow({ simulationBodyKind: kind });
-            }}
-            poms={livePoms}
-            baseSizeLabel={spec.baseSizeLabel}
-            sizeLabels={spec.sizeLabels}
-            unit={unit}
-            selectedPomId={selectedPomId}
-            onSelectPom={setSelectedPomId}
-            section={spec.section}
-            onCreateMeasurementFromBody={locked ? undefined : (
-              view: SketchView, startX: number, startY: number, endX: number, endY: number,
-            ) => createPom(view, startX, startY, endX, endY).then((created) => {
-              recordAction({ kind: 'create', view, startX, startY, endX, endY, pomId: created.id });
-              setSelectedPomId(created.id);
-              flashAdded();
-              return created;
-            })}
-            actorImageUrls={{
-              front: imageUrlForView(spec, 'front'),
-              side: imageUrlForView(spec, 'side'),
-            }}
-            onUploadActorPhoto={locked ? undefined : (view, file) => uploadSketchImage(view, file)}
-            actorPhotoBusy={uploadBusy === 'front' || uploadBusy === 'side' ? uploadBusy : null}
-            actorPhotoDisabled={locked || uploadBusy !== null}
-          />
-        </CollapsibleSection>
-      </div>
+      </CollapsibleSection>
 
       <CollapsibleSection title="Measurement Table">
       <h2 className="spec-table__heading">
@@ -1786,21 +2298,80 @@ export function MeasurementSpecEditor({
           ? `Character Measurements — ${spec.characterName ?? 'Unnamed'}`
           : 'Point of Measure / Size Grading'}
       </h2>
+      {/*
+        WHY THE BODY IS NOT RESPONDING, SAID OUT LOUD.
+
+        The defect this phase fixes was not that untagged measurements exist —
+        it is that one could be drawn, land correctly in the table, and be
+        ignored by the simulation with nothing anywhere explaining the gap.
+        A count with a denominator is the honest form: it is a true sentence
+        about work not yet done, and it goes to zero the moment somebody does
+        it. Rendered only when there is something to report.
+      */}
+      {untaggedCount > 0 ? (
+        <p className="spec-table__untagged" data-testid="untagged-note">
+          <strong>{untaggedCount}</strong>
+          {untaggedCount === 1 ? ' measurement has' : ' measurements have'} no body region —
+          neither {untaggedCount === 1 ? 'its' : 'their'} own nor one from the POM library.
+          The simulation can only fall back to matching {untaggedCount === 1 ? 'its' : 'their'} name.
+          Set a region in the <em>Type / Region</em> column.
+        </p>
+      ) : null}
       <div className="table-wrap">
         <table className="spec-table" data-testid="spec-table">
           <thead>
             <tr>
               <th scope="col">Points</th>
               <th scope="col">POM</th>
+              <th scope="col">Type / Region</th>
+              {/*
+                ── BODY, EASE, GARMENT — AND WHICH OF THE THREE IS TYPED ──
+
+                Body is the actor's measurement and the only editable one of the
+                three: a garment figure is derived, every time, and making it
+                typeable would be inviting somebody to enter a number the
+                allowance then contradicts.
+
+                In the size chart the SIZE COLUMNS are the body values — one per
+                size, each graded from the base — so the garment figure belongs
+                inside each of those cells rather than in a column of its own,
+                which would be five more columns for one fact. The allowance
+                itself is per REGION and identical across sizes, so it appears
+                once.
+              */}
               {characterTable ? (
                 <>
-                  <th scope="col">Value ({unitLabel('length', unit)})</th>
+                  <th scope="col">Body ({unitLabel('length', unit)})</th>
+                  {/* WHOSE allowance — but only once there is more than one
+                      answer. With three garments on one body, "Ease" alone is a
+                      column with no subject and its values change under the
+                      reader when they pick a different garment. With one, the
+                      subject is never in doubt and naming it would put "Not
+                      set" under a heading on every unclassified specification,
+                      which is most of them. */}
+                  <th scope="col" title="Configured garment allowance for this region">
+                    Ease
+                    {garments.length > 1 ? (
+                      <span className="spec-table__size-sub" data-testid="table-active-garment">
+                        {activeGarment?.name}
+                      </span>
+                    ) : null}
+                  </th>
+                  <th scope="col" title="Body + ease — derived, never typed">Garment</th>
                   <th scope="col">Tolerance (±)</th>
                 </>
               ) : (
                 <>
                   <th scope="col">Base ({unitLabel('length', unit)})</th>
                   <th scope="col">Rules</th>
+                  <th scope="col" title="Configured garment allowance for this region">
+                    Ease
+                    {garments.length > 1 ? (
+                      <span className="spec-table__size-sub" data-testid="table-active-garment">
+                        {activeGarment?.name}
+                      </span>
+                    ) : null}
+                  </th>
                   <th scope="col">Tolerance (±)</th>
                   {spec.sizeLabels.map((label) => (
                     <th
@@ -1809,6 +2380,7 @@ export function MeasurementSpecEditor({
                       className={label === spec.baseSizeLabel ? 'spec-table__base-col' : ''}
                     >
                       {label}
+                      <span className="spec-table__size-sub">body / garment</span>
                     </th>
                   ))}
                 </>
@@ -1820,7 +2392,7 @@ export function MeasurementSpecEditor({
           <tbody>
             {spec.poms.length === 0 ? (
               <tr>
-                <td colSpan={(characterTable ? 4 : spec.sizeLabels.length + 5) + 2} className="spec-table__empty" data-testid="no-poms">
+                <td colSpan={(characterTable ? 6 : spec.sizeLabels.length + 6) + 3} className="spec-table__empty" data-testid="no-poms">
                   <div className="spec-table__empty-title">No measurements yet</div>
                   <div className="spec-table__empty-detail">
                     Select &ldquo;+ Measure&rdquo; above, then click two points on the sketch.
@@ -1828,6 +2400,25 @@ export function MeasurementSpecEditor({
                 </td>
               </tr>
             ) : (
+              /*
+                ── THE ROW READS `spec.poms`; ITS DERIVED CELLS READ `livePoms` ──
+
+                A keystroke has to move the Garment cell before its debounced
+                PATCH lands (§13), and the figure and the table must never show
+                two different bodies (§14). Both are satisfied by handing the
+                row a `fitFor` closed over the LIVE pom — the same object the
+                simulation is rendering — while the row's own INPUTS keep
+                reading `spec.poms`.
+
+                Handing `livePoms` to the row wholesale broke the Rules field,
+                and instructively. Each input re-syncs from `pom` only while its
+                own save is idle; a live edit moves `pom` DURING the save, so by
+                the time the field is idle again the value has not changed and
+                the effect never fires. The user's own "4" therefore never
+                became the "+4" the server's confirmation renders. Nothing about
+                that is specific to grading — it is what feeding a field its own
+                unconfirmed value does to any re-sync gated on staleness.
+              */
               spec.poms.map((pom) => (
                 <PomRow
                   key={pom.id}
@@ -1837,6 +2428,12 @@ export function MeasurementSpecEditor({
                   sizeLabels={spec.sizeLabels}
                   baseSizeLabel={spec.baseSizeLabel}
                   unit={unit}
+                  /* ONE call site for the arithmetic, parameterised by size —
+                     the character row asks for the base size, and each size
+                     cell of a chart asks for its own — and evaluated on the
+                     LIVE pom, so a garment figure moves with the keystroke
+                     rather than with the save. */
+                  fitFor={(label) => fitForPom(liveById.get(pom.id) ?? pom, label, activeFit, regionCounts)}
                   isSelected={pom.id === selectedPomId}
                   locked={locked}
                   characterTable={characterTable}
@@ -1930,8 +2527,57 @@ export function MeasurementSpecEditor({
   );
 }
 
+/**
+ * WHY A ROW HAS NO GARMENT FIGURE, in the words a costume person would use.
+ * The four reasons are genuinely different facts and a bare dash for all of
+ * them would be the half-applied marker this repository has already paid for —
+ * so each carries its own explanation, on the cell, where the dash is.
+ */
+const FIT_STATUS_NOTE: Record<FitStatus, string> = {
+  applied: 'Covered by this costume.',
+  uncovered: 'This costume does not cover this region, so it carries no allowance.',
+  unregioned: 'No body region set, so there is no allowance to look up.',
+  axis: 'This allowance is a girth, and this measurement is not — or the other way round.',
+  no_body: 'No measurement recorded.',
+};
+
+/** A derived figure, or an em dash carrying the reason it is absent. Never a
+ * zero standing in for "not applicable": an allowance of nothing and a region
+ * this costume does not reach are different instructions to a cutter. */
+function FitCell({
+  cm, fit, unit, testId, className, marked = false,
+}: {
+  cm: number | null;
+  fit: PomFit;
+  unit: MeasurementUnit;
+  testId: string;
+  className?: string;
+  /** Flag a hand-set allowance with an asterisk as well as with weight and
+   * colour. A reader who cannot see the accent still has the mark, and the
+   * production sheet — which is printed in black — carries the same one. */
+  marked?: boolean;
+}): React.ReactElement {
+  const applied = fit.status === 'applied' && cm !== null;
+  const override = marked && applied && fit.source === 'override';
+  return (
+    <td
+      className={`spec-table__derived${className === undefined ? '' : ` ${className}`}${applied ? '' : ' is-na'}`}
+      data-testid={testId}
+      title={
+        !applied ? FIT_STATUS_NOTE[fit.status]
+          : override
+            ? `Custom override — the configured default for this garment and fit is ${
+              toDisplay(fit.profileCm, unit, 'length')}${unit}`
+            : undefined
+      }
+    >
+      {applied ? `${toDisplay(cm, unit, 'length')}${override ? '*' : ''}` : '—'}
+    </td>
+  );
+}
+
 function PomRow({
-  specId, pom, poms, sizeLabels, baseSizeLabel, unit, isSelected, locked, characterTable,
+  specId, pom, poms, sizeLabels, baseSizeLabel, unit, isSelected, locked, characterTable, fitFor,
   onSelect, onChanged, onLiveEdit, onRemove,
 }: {
   specId: string;
@@ -1943,6 +2589,9 @@ function PomRow({
   isSelected: boolean;
   locked: boolean;
   characterTable: boolean;
+  /** This measurement's body/ease/garment at one size — see lib/fit.ts. The
+   * row never adds a body to an ease itself. */
+  fitFor: (sizeLabel: string) => PomFit;
   onSelect: () => void;
   onChanged: (pom: SpecificationPom) => void;
   /** Report a keystroke the moment it happens, so the body simulation can
@@ -1955,6 +2604,10 @@ function PomRow({
   const grade = useAutosave<SpecificationPom>();
   const tolerance = useAutosave<SpecificationPom>();
   const notes = useAutosave<SpecificationPom>();
+  /** Type and region share one instance: they are two halves of the same
+   * statement about what this measurement is, and both are discrete controls
+   * with nothing to debounce — `triggerNow` sends on change. */
+  const semantics = useAutosave<SpecificationPom>();
 
   const [nameText, setNameText] = useState(pom.pomName ?? '');
   const [baseText, setBaseText] = useState(toDisplay(pom.baseValueCm, unit, 'length'));
@@ -2029,6 +2682,9 @@ function PomRow({
   }, [name, patchPom, onChanged]);
 
   const key = rowKey(pom);
+  /** The base size's three numbers. In a character specification there is only
+   * one size, so this simply IS the row. */
+  const fit = fitFor(baseSizeLabel);
   /**
    * The marker-label pair, ALWAYS — never `pom.pomCode`. A code is not a
    * stable identity: renaming "Chest" to "Waist" changes it again, which
@@ -2040,7 +2696,44 @@ function PomRow({
   const testId = key;
 
   return (
-    <tr data-testid="pom-row" className={isSelected ? 'is-selected' : ''} onClick={onSelect}>
+    /*
+     * TWO TEST HANDLES, AND THE SECOND IS THE ONE THAT MEANS ANYTHING.
+     *
+     * `pom-row` counts rows, which is all it can honestly do. Reaching ONE row
+     * through it means `nth(i)`, and the index a caller has is the API's array
+     * order rather than the render's — this repo has already paid for that once
+     * with a test that seeded one costume and clicked a different one.
+     *
+     * `row-${key}` is the same marker-label identity every other field in the
+     * row already keys on, so a test names the row it means. Adding the
+     * attribute is a smaller change than an assertion nobody can trust.
+     */
+    <tr
+      data-testid="pom-row"
+      data-row-key={testId}
+      /* The row's own identity, not its marker labels: `data-row-key` is
+         readable but a person can retype it, and anything writing to this
+         measurement needs the handle the API takes. */
+      data-pom-id={pom.id}
+      className={isSelected ? 'is-selected' : ''}
+      onClick={onSelect}
+      /*
+        THE THREE NUMBERS, IN CENTIMETRES, AT THE BASE SIZE — whatever the
+        display unit is, and empty rather than zero where there is none.
+
+        A size chart's other sizes carry their own on each cell; these describe
+        the base size, which is the one the simulation draws. Stated rather than
+        left to be parsed back out of a formatted string in whichever unit
+        happened to be selected.
+      */
+      data-region={fit.region ?? ''}
+      data-body-cm={fit.bodyCm === null ? '' : fit.bodyCm.toFixed(2)}
+      data-ease-cm={fit.easeCm === null ? '' : fit.easeCm.toFixed(2)}
+      data-garment-cm={fit.garmentCm === null ? '' : fit.garmentCm.toFixed(2)}
+      data-ease-source={fit.source}
+      data-fit-status={fit.status}
+      data-shared={String(fit.shared)}
+    >
       <td className="spec-table__points">
         {pom.startLabel !== null && pom.endLabel !== null ? `${pom.startLabel}–${pom.endLabel}` : '—'}
         <span className="spec-table__view-badge">{pom.view}</span>
@@ -2056,6 +2749,87 @@ function PomRow({
           onSelect={selectPomDefinition}
         />
         <SaveDot state={name.state} />
+      </td>
+      {/*
+        THE SEMANTICS CELL — what this measurement IS, as data.
+
+        Both controls write straight through to the row's own columns, so a
+        correction here never edits the org-wide POM library entry that other
+        specifications share. A row with no region shows "Needs region" rather
+        than an innocuous blank: an untagged measurement is one the body
+        simulation cannot use, and the whole defect this replaces was that
+        nothing said so.
+      */}
+      <td className="spec-table__semantics">
+        <select
+          className="field__input spec-table__semantics-select"
+          data-testid={`type-${testId}`}
+          aria-label={`Measurement type for ${pom.pomName ?? key}`}
+          disabled={locked}
+          value={pom.measurementType}
+          onChange={(e) => {
+            const next = e.target.value as MeasurementType;
+            semantics.triggerNow(() => patchPom({ measurementType: next }), onChanged);
+          }}
+        >
+          {(Object.keys(MEASUREMENT_TYPE_LABELS) as MeasurementType[]).map((t) => (
+            <option key={t} value={t}>{MEASUREMENT_TYPE_LABELS[t]}</option>
+          ))}
+        </select>
+        <select
+          className={`field__input spec-table__semantics-select${pom.bodyRegion === null ? ' is-untagged' : ''}`}
+          data-testid={`region-${testId}`}
+          aria-label={`Body region for ${pom.pomName ?? key}`}
+          disabled={locked}
+          value={pom.bodyRegion ?? ''}
+          onChange={(e) => {
+            const next = e.target.value === '' ? null : e.target.value as BodyRegion;
+            /*
+             * TAGGING AN UNTAGGED ROW ALSO PROPOSES ITS TYPE.
+             *
+             * A row created before anybody said where it was carries the
+             * column's creation default, `point_to_point` — not a choice. Left
+             * alone, tagging it `chest` produces a point-to-point chest, whose
+             * girth allowance therefore cannot apply, and the fit columns go to
+             * "N/A" on a row the user has just finished tagging.
+             *
+             * So the same `proposedTypeFor` the drawing path already uses fires
+             * here, and ONLY on the null → region transition. Changing an
+             * existing region never touches the type: that pair has been looked
+             * at, and a convention does not get to overrule a bicep girth.
+             */
+            const patch = pom.bodyRegion === null && next !== null
+              ? { bodyRegion: next, measurementType: proposedTypeFor(next) }
+              : { bodyRegion: next };
+            semantics.triggerNow(() => patchPom(patch), onChanged);
+          }}
+        >
+          {/* One option, one meaning. Whether a legacy row currently resolves
+              through its NAME is deliberately not restated here — that rule
+              lives in BodySimulationPanel's `regionFor` and spelling it twice
+              is how the two drift apart. The panel is where a person sees
+              which regions are actually driven. */}
+          <option value="">Needs region</option>
+          {BODY_REGIONS_HEAD_TO_TOE.map((r) => (
+            <option key={r} value={r}>{REGION_LABELS[r]}</option>
+          ))}
+        </select>
+        <SaveDot state={semantics.state} />
+        {/*
+          THE ONE PLACE THE TABLE AND THE FIGURE LEGITIMATELY DIFFER, SAID OUT
+          LOUD.
+
+          The croquis has one chest. Two measurements tagged `chest` are
+          therefore averaged into it, and this row shows its own value — so a
+          reader comparing the number here with the shape beside it is looking
+          at two different questions, not at a disagreement. Unmarked, that is
+          indistinguishable from a bug.
+        */}
+        {fit.shared > 1 ? (
+          <span className="spec-table__shared" data-testid={`shared-${testId}`}>
+            {fit.shared} measurements here — the figure draws their average
+          </span>
+        ) : null}
       </td>
       {!characterTable ? (
         <>
@@ -2096,26 +2870,52 @@ function PomRow({
             />
             <SaveDot state={grade.state} />
           </td>
+          {/* One allowance for the region, identical at every size — so it is
+              one column, and each size's garment figure lives in its own cell
+              beside its own body value. */}
+          <FitCell
+            cm={fit.easeCm}
+            fit={fit}
+            unit={unit}
+            testId={`ease-${testId}`}
+            className={fit.source === 'override' ? 'is-override-ease' : undefined}
+            marked
+          />
         </>
       ) : null}
       {characterTable ? (
-        <td>
-          <input
-            className="field__input spec-table__num"
-            data-testid={`value-${testId}`}
-            value={baseText}
-            disabled={locked}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => {
-              setBaseText(e.target.value);
-              const cm = fromInput(e.target.value, unit, 'length');
-              if (cm === null || Number.isNaN(cm)) return;
-              onLiveEdit(pom.id, { baseValueCm: cm });
-              base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
-            }}
+        <>
+          {/* THE BODY VALUE — the actor's own measurement, and the one thing
+              here anybody types. `data-testid` stays `value-…`: the field has
+              always been the body measurement, and renaming its handle would
+              rewrite every existing test to say the same thing. */}
+          <td>
+            <input
+              className="field__input spec-table__num"
+              data-testid={`value-${testId}`}
+              value={baseText}
+              disabled={locked}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                setBaseText(e.target.value);
+                const cm = fromInput(e.target.value, unit, 'length');
+                if (cm === null || Number.isNaN(cm)) return;
+                onLiveEdit(pom.id, { baseValueCm: cm });
+                base.trigger(() => patchPom({ baseValueCm: cm }), onChanged);
+              }}
+            />
+            <SaveDot state={base.state} />
+          </td>
+          <FitCell
+            cm={fit.easeCm}
+            fit={fit}
+            unit={unit}
+            testId={`ease-${testId}`}
+            className={fit.source === 'override' ? 'is-override-ease' : undefined}
+            marked
           />
-          <SaveDot state={base.state} />
-        </td>
+          <FitCell cm={fit.garmentCm} fit={fit} unit={unit} testId={`garment-${testId}`} className="is-garment" />
+        </>
       ) : null}
       <td>
         <input
@@ -2146,6 +2946,7 @@ function PomRow({
           unit={unit}
           locked={locked}
           cell={pom.values[label]}
+          fit={fitFor(label)}
           onLiveEdit={(valueCm) => onLiveEdit(pom.id, { cells: { [label]: valueCm } })}
           onChanged={(cell) => onChanged({ ...pom, values: { ...pom.values, [label]: cell } })}
         />
@@ -2181,7 +2982,7 @@ function PomRow({
 }
 
 function PomCell({
-  specId, pomId, testId, sizeLabel, isBase, unit, locked, cell, onLiveEdit, onChanged,
+  specId, pomId, testId, sizeLabel, isBase, unit, locked, cell, fit, onLiveEdit, onChanged,
 }: {
   specId: string;
   pomId: string;
@@ -2191,6 +2992,10 @@ function PomCell({
   unit: MeasurementUnit;
   locked: boolean;
   cell: PomCellValue | undefined;
+  /** THIS SIZE's body/ease/garment. Each size grades to its own body value and
+   * therefore derives its own garment measurement — the allowance is the same
+   * at every size, the body is not, so the sum is not either. */
+  fit: PomFit;
   /** See PomRow's own `onLiveEdit` — reported per keystroke, in centimetres. */
   onLiveEdit: (valueCm: number) => void;
   onChanged: (cell: PomCellValue) => void;
@@ -2214,6 +3019,9 @@ function PomCell({
   return (
     <td
       className={`spec-table__cell${isBase ? ' spec-table__base-col' : ''}${isOverride ? ' is-override' : ''}`}
+      data-body-cm={fit.bodyCm === null ? '' : fit.bodyCm.toFixed(2)}
+      data-garment-cm={fit.garmentCm === null ? '' : fit.garmentCm.toFixed(2)}
+      data-fit-status={fit.status}
     >
       <input
         className="field__input spec-table__num"
@@ -2251,6 +3059,17 @@ function PomCell({
         </button>
       ) : null}
       {cellSave.state === 'saving' ? <span className="spec-table__saving" aria-hidden="true" /> : null}
+      {/* The garment measurement for THIS size — derived, second, and quieter
+          than the body value it comes from, so the column still reads as one
+          editable number with a consequence under it rather than as two
+          numbers of equal standing. */}
+      <span
+        className={`spec-table__cell-garment${fit.status === 'applied' && fit.garmentCm !== null ? '' : ' is-na'}`}
+        data-testid={`garment-${testId}-${sizeLabel}`}
+        title={fit.status === 'applied' ? 'Garment — body + ease' : FIT_STATUS_NOTE[fit.status]}
+      >
+        {fit.status === 'applied' && fit.garmentCm !== null ? toDisplay(fit.garmentCm, unit, 'length') : '—'}
+      </span>
     </td>
   );
 }

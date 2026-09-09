@@ -688,13 +688,21 @@ export const pomDefinitions = pgTable('pom_definitions', {
    */
   categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
   /**
-   * Which schematic body-simulation region this POM drives, when the
-   * placeholder body silhouette (see BodySimulationPanel) resizes in
-   * response to a measurement change. Nullable and best-effort: the
-   * simulation still falls back to matching the POM's NAME against the same
-   * region words when this is unset, so tagging it is an improvement, not a
-   * requirement. Deliberately a small fixed vocabulary rather than free text
-   * — a region the silhouette can't render is a region nothing can respond to.
+   * WHERE ON A BODY this POM is taken — the library's default answer, which a
+   * specification's own measurement may override (see
+   * `specificationPoms.bodyRegion`). Nullable and best-effort: the reader
+   * still falls back to matching the POM's NAME against the same region words
+   * when this is unset, so tagging it is an improvement, not a requirement.
+   *
+   * A SMALL FIXED VOCABULARY, AND IT IS NOT THE CROQUIS'S LIST (0060). It used
+   * to be: the silhouette was the only reader, so "a place on a body" and "a
+   * shape the drawing can resize" were the same nine words. They are not the
+   * same question, and `knee` and `ankle` are the two that prove it — a hem
+   * and a boot opening are measured constantly and the schematic figure has
+   * no geometry for either. `BodySimulationPanel` narrows this list to the
+   * shapes it can draw; everything else is measured, stored and shown, and
+   * moves nothing. Free text is still refused, because a region nothing has
+   * agreed on is a region no reader can act on.
    */
   bodyRegion: text('body_region'),
   createdAt,
@@ -704,7 +712,8 @@ export const pomDefinitions = pgTable('pom_definitions', {
   check(
     'pom_definitions_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
-      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh','length')`,
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
   ),
 ]);
 
@@ -767,6 +776,36 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   section: text('section'),
   simulationBodyKind: text('simulation_body_kind'),
   status: text('status').notNull().default('draft'),
+  /**
+   * WHAT the costume is — a controlled vocabulary, and NOT a second spelling
+   * of `categoryId` above.
+   *
+   * A category is free text a department invents to organise its own specs
+   * ("Period Drama", "Jackets & Coats"), and its own comment says the database
+   * has no reason to know which of those two framings a given name means.
+   * This column exists because something DOES need to know: the garment type
+   * decides which body regions get an ease allowance at all. A skirt has no
+   * chest ease; a t-shirt has no inseam. A free-text label cannot answer that
+   * and should not be asked to.
+   *
+   * NULL means nobody has said, which is every row that predates 0061. The
+   * simulation renders a neutral base layer for NULL — exactly what it
+   * rendered before there was a garment type — so no existing specification
+   * changed appearance when this column appeared.
+   */
+  garmentType: text('garment_type'),
+  /**
+   * HOW MUCH room the garment has, in four steps. NOT NULL with a default,
+   * because every garment has a fit whether or not anybody has chosen one and
+   * 'regular' is the least surprising answer to a question nobody asked.
+   *
+   * What each step MEANS in centimetres is not stored here — see
+   * `apps/web/lib/garment.ts`, where the per-region allowances live as
+   * documented product defaults. They are configurable assumptions rather
+   * than industry standards, and freezing a guess into the schema would make
+   * every future adjustment a migration.
+   */
+  fitProfile: text('fit_profile').notNull().default('regular'),
 
   name: text('name').notNull(),
   sizeLabels: text('size_labels').array().notNull(),
@@ -826,6 +865,23 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
     sql`${t.simulationBodyKind} is null or ${t.simulationBodyKind} in ('man','woman','kid')`,
   ),
   check('measurement_specifications_status_valid', sql`${t.status} in ('draft','final')`),
+  /** The NULL arm makes the predicate TOTAL — see 0061. It is not what
+   * refuses a bad value; `UNKNOWN AND FALSE` is FALSE, so a wrong string
+   * loses the conjunction on its own. Without the arm, every pre-0061 row
+   * would be refused. */
+  check(
+    'measurement_specifications_garment_type_valid',
+    sql`${t.garmentType} is null or ${t.garmentType} in
+      ('top','tshirt','blouse','jacket','dress','trousers','skirt','shorts',
+       'costume_top','costume_bottom','custom')`,
+  ),
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN. Said out loud
+   * because this constraint's soundness rests on that NOT NULL and not on
+   * anything written here. */
+  check(
+    'measurement_specifications_fit_profile_valid',
+    sql`${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
 ]);
 
 /**
@@ -901,12 +957,57 @@ export const specificationPoms = pgTable('specification_poms', {
    * column exists so a real front/side/back illustration can be dropped in
    * later without a migration. */
   view: text('view').notNull().default('front'),
+
+  /**
+   * What KIND of measurement this is — a straight span between two points,
+   * or a girth around the body. Stored rather than inferred: the renderer
+   * used to decide this from a hardcoded set of region names, which cannot
+   * describe a custom girth ("Bicep") at all.
+   *
+   * NOT NULL with a default, so the vocabulary check below can never be
+   * UNKNOWN. 'point_to_point' is what every row written before 0058 is: the
+   * create path derives `baseValueCm` from the distance between two points.
+   */
+  measurementType: text('measurement_type').notNull().default('point_to_point'),
+
+  /**
+   * Which part of a body this measurement describes, as DATA.
+   *
+   * NULLABLE on purpose — "nobody has said yet" is a real state and must stay
+   * distinguishable from the nine regions. New measurements are created with
+   * it set; rows predating 0058 carry NULL and fall back to the reader's name
+   * matching, which is legacy-only and is never used for a new row.
+   *
+   * Independent of `pomDefinitions.bodyRegion`, which remains the LIBRARY
+   * default this is copied from — so correcting one measurement's region
+   * never edits an org-wide entry other specifications share.
+   */
+  bodyRegion: text('body_region'),
+
   startX: numeric('start_x', { precision: 6, scale: 2 }),
   startY: numeric('start_y', { precision: 6, scale: 2 }),
   endX: numeric('end_x', { precision: 6, scale: 2 }),
   endY: numeric('end_y', { precision: 6, scale: 2 }),
   startLabel: text('start_label'),
   endLabel: text('end_label'),
+
+  /**
+   * WHERE THIS MEASUREMENT SITS ON THE ACTOR REFERENCE IMAGE (0059).
+   *
+   * Normalised to the image: (0,0) top-left, (1,1) bottom-right. No viewport
+   * quantity is stored — zoom, pan, canvas size and layout are applied when
+   * projecting to screen, so none of them can move a stored point.
+   *
+   * Independent of `startX`..`endY`, which are GRID units on the drawn
+   * sketch. A measurement has one or the other, never a projection of one
+   * into the other; converting between them was lossy and is what this
+   * replaces. `view` says which image these are normalised against, which is
+   * what makes Front and Side separate coordinate spaces.
+   */
+  anchorAx: numeric('anchor_ax', { precision: 7, scale: 6 }),
+  anchorAy: numeric('anchor_ay', { precision: 7, scale: 6 }),
+  anchorBx: numeric('anchor_bx', { precision: 7, scale: 6 }),
+  anchorBy: numeric('anchor_by', { precision: 7, scale: 6 }),
 
   createdAt,
   updatedAt,
@@ -919,6 +1020,20 @@ export const specificationPoms = pgTable('specification_poms', {
   check('specification_poms_base_nonnegative', sql`${t.baseValueCm} >= 0`),
   check('specification_poms_tolerance_nonnegative', sql`${t.toleranceCm} is null or ${t.toleranceCm} >= 0`),
   check('specification_poms_view_valid', sql`${t.view} in ('front','side','back')`),
+  /** NOT NULL with a default, so `IN (...)` is never UNKNOWN — no NULL hole. */
+  check(
+    'specification_poms_measurement_type_valid',
+    sql`${t.measurementType} in ('point_to_point','circumference')`,
+  ),
+  /** NULLABLE, so the NULL case is decided FIRST with a total predicate.
+   * Without the `is null` arm this would be UNKNOWN — and satisfied — for
+   * every untagged row, which is most of them. */
+  check(
+    'specification_poms_body_region_valid',
+    sql`${t.bodyRegion} is null or ${t.bodyRegion} in
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
+  ),
   /** Either all four coordinates are set, or none are — a measurement is
    * two points or it is not on the sketch at all; it cannot be half-placed. */
   check(
@@ -927,6 +1042,371 @@ export const specificationPoms = pgTable('specification_poms', {
         or (${t.startX} is not null and ${t.startY} is not null
             and ${t.endX} is not null and ${t.endY} is not null)`,
   ),
+  /** All four anchors or none — a point pair is two points or it is not on
+   * the actor at all. Total in both directions, so no arm goes UNKNOWN. */
+  check(
+    'specification_poms_anchors_complete',
+    sql`(${t.anchorAx} is null and ${t.anchorAy} is null
+         and ${t.anchorBx} is null and ${t.anchorBy} is null)
+        or (${t.anchorAx} is not null and ${t.anchorAy} is not null
+            and ${t.anchorBx} is not null and ${t.anchorBy} is not null)`,
+  ),
+  /** Normalised means [0,1], with each arm deciding NULL explicitly so the
+   * predicate is TOTAL rather than UNKNOWN on an unanchored row.
+   *
+   * Checked rather than assumed: the arms are not what refuses a bad value —
+   * `UNKNOWN AND FALSE` is FALSE, so an out-of-range column loses the
+   * conjunction on its own, and removing an arm fails no test. They buy
+   * totality and survive a later restructuring of the expression.
+   * `anchors_complete` is what forbids the half-anchored case. */
+  check(
+    'specification_poms_anchors_in_range',
+    sql`(${t.anchorAx} is null or (${t.anchorAx} >= 0 and ${t.anchorAx} <= 1))
+        and (${t.anchorAy} is null or (${t.anchorAy} >= 0 and ${t.anchorAy} <= 1))
+        and (${t.anchorBx} is null or (${t.anchorBx} >= 0 and ${t.anchorBx} <= 1))
+        and (${t.anchorBy} is null or (${t.anchorBy} >= 0 and ${t.anchorBy} <= 1))`,
+  ),
+]);
+
+/**
+ * WHAT ONE REAL CENTIMETRE IS, ON ONE VIEW'S REFERENCE PHOTOGRAPH.
+ *
+ * A photograph carries no scale of its own. This stores the EVIDENCE — the
+ * two normalised points somebody clicked and the real distance they said lies
+ * between them — and the scale is derived at read time:
+ *
+ *     cmPerUnit = knownCm / hypot(bx - ax, by - ay)
+ *
+ * Storing the quotient instead would be a number nobody could check or
+ * correct. Same reasoning as `specificationPomValues.source`: keep the input,
+ * not only the result.
+ *
+ * One row per (specification, view) — front and side are different
+ * photographs at different distances, and one number cannot describe both.
+ * Distinct from `measurementSpecifications.sketchScaleCmPerUnit`, which
+ * calibrates the drawn GRID and is untouched.
+ */
+export const specificationCalibrations = pgTable('specification_calibrations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  view: text('view').notNull(),
+
+  ax: numeric('ax', { precision: 7, scale: 6 }).notNull(),
+  ay: numeric('ay', { precision: 7, scale: 6 }).notNull(),
+  bx: numeric('bx', { precision: 7, scale: 6 }).notNull(),
+  by: numeric('by', { precision: 7, scale: 6 }).notNull(),
+  knownCm: numeric('known_cm', { precision: 6, scale: 2 }).notNull(),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_calibrations_org_idx').on(t.orgId),
+  uniqueIndex('specification_calibrations_spec_view_key').on(t.specificationId, t.view),
+  check('specification_calibrations_view_valid', sql`${t.view} in ('front','side','back')`),
+  check('specification_calibrations_known_positive', sql`${t.knownCm} > 0`),
+  check(
+    'specification_calibrations_in_range',
+    sql`${t.ax} >= 0 and ${t.ax} <= 1 and ${t.ay} >= 0 and ${t.ay} <= 1
+        and ${t.bx} >= 0 and ${t.bx} <= 1 and ${t.by} >= 0 and ${t.by} <= 1`,
+  ),
+  /** Two identical points have zero distance, and knownCm / 0 is Infinity —
+   * not a bad scale but a value nothing downstream survives. Refused at the
+   * boundary rather than guarded at every call site. Every column here is NOT
+   * NULL, so this comparison is total. */
+  check('specification_calibrations_points_distinct', sql`${t.ax} <> ${t.bx} or ${t.ay} <> ${t.by}`),
+]);
+
+/**
+ * ONE REGION'S EASE, SET BY HAND — the exception to the fit profile, not a
+ * second copy of it.
+ *
+ * `measurement_specifications.fit_profile` already answers "how much room does
+ * this garment have" for every region at once. This table exists for the case
+ * that answer is wrong somewhere specific: a coat cut generously through the
+ * chest but close at the neck, a trouser with a deliberately narrow hem. Only
+ * the regions somebody has actually overridden get a row, so an empty set
+ * means "the profile's answer, everywhere" rather than "no ease".
+ *
+ * A TABLE RATHER THAN A JSONB COLUMN, and this schema's own header says why it
+ * usually prefers a table: these values are individually addressable. One
+ * region is written at a time, by one control, and the write is a PUT on that
+ * region rather than a rewrite of a blob — so two controls edited inside one
+ * debounce window cannot overwrite each other, which a merged-object PATCH
+ * makes possible and easy to miss. A CHECK can also refuse a bad region or an
+ * absurd allowance here, and no jsonb blob can do that at all.
+ *
+ * ── AND IT IS NOT `specification_poms.tolerance_cm` ──
+ *
+ * Tolerance is a MANUFACTURING allowance a tailor works to and is deliberately
+ * never blended into any value — that column's own comment says so. Ease is
+ * the opposite kind of number: it IS the difference between the body and the
+ * garment, and the garment measurement is meaningless without it. Two
+ * different questions, two columns, and neither is ever added to the other.
+ */
+/**
+ * ══ A RECURRING COSTUME PIECE (0063) ══
+ *
+ * The same leather jacket worn in scenes 12, 14 and 27. One row here; three
+ * fittings below, each pointing at it.
+ *
+ * ── WHAT IT OWNS, AND WHAT IT DELIBERATELY DOES NOT ──
+ *
+ * It owns what is TRUE OF THE PIECE WHEREVER IT GOES: its name, its type, and
+ * the fit a scene gets when it has expressed no preference. It owns no
+ * measurements — the body belongs to the specification, once, and a piece worn
+ * by two characters is measured against each of their bodies.
+ *
+ * It also owns no per-scene state. Visibility, layer order, scene notes and an
+ * overriding fit all live on the fitting, because all four legitimately differ
+ * between two uses of one jacket and putting any of them here would make
+ * changing scene 14 change scene 12.
+ *
+ * Project-scoped: a jacket recurs across the scenes of one production, not
+ * across productions.
+ */
+export const garmentIdentities = pgTable('garment_identities', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** The one place this piece's name lives. A fitting that references it stores
+   * no name of its own, so a rename is one UPDATE and cannot miss a scene. */
+  name: text('name').notNull(),
+  /** Nullable, meaning what it means everywhere else: nobody has said, so the
+   * neutral base layer is drawn. Describes the PIECE, so a fitting never
+   * overrides it — a scene needing a different type needs a different piece. */
+  garmentType: text('garment_type'),
+  /** What a fitting INHERITS when it has expressed no preference. Changing it
+   * moves every scene that inherited and no scene that did not. */
+  defaultFitProfile: text('default_fit_profile').notNull().default('regular'),
+  notes: text('notes'),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('garment_identities_org_idx').on(t.orgId),
+  index('garment_identities_project_name_idx').on(t.projectId, t.name),
+  /** `name` is NOT NULL, so `length(btrim(...))` cannot return NULL and this
+   * cannot be admitted by UNKNOWN. */
+  check(
+    'garment_identities_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`,
+  ),
+  /** The NULL arm makes the predicate TOTAL — it is not what refuses a bad
+   * value, which loses on its own because `UNKNOWN AND FALSE` is FALSE. */
+  check(
+    'garment_identities_type_valid',
+    sql`${t.garmentType} is null or ${t.garmentType} in
+      ('top','tshirt','blouse','jacket','dress','trousers','skirt','shorts',
+       'costume_top','costume_bottom','custom')`,
+  ),
+  check(
+    'garment_identities_fit_profile_valid',
+    sql`${t.defaultFitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
+  check('garment_identities_notes_short', sql`${t.notes} is null or length(${t.notes}) <= 500`),
+]);
+
+/**
+ * A PIECE'S OWN ALLOWANCES (0063) — the middle tier of one ease lookup.
+ *
+ * The order is fitting override → this → the fit profile's table in
+ * apps/web/lib/garment.ts, and `easeFor` there is still the only code that
+ * turns any tier into a number. This is not a second ease system; it is a
+ * second place a number can come FROM.
+ *
+ * Its own table rather than a nullable `identity_id` on
+ * `specification_ease_overrides`, because that table's `specification_id` is
+ * NOT NULL and an identity's allowance belongs to no specification.
+ */
+export const garmentIdentityEase = pgTable('garment_identity_ease', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  identityId: uuid('identity_id').notNull()
+    .references(() => garmentIdentities.id, { onDelete: 'cascade' }),
+  bodyRegion: text('body_region').notNull(),
+  easeCm: numeric('ease_cm', { precision: 5, scale: 2 }).notNull(),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('garment_identity_ease_org_idx').on(t.orgId),
+  /** A plain unique index, not a partial one: both columns are NOT NULL, so
+   * there is no NULL here to be distinct from itself — the trap that made
+   * 0062's overrides need two partial indexes. */
+  uniqueIndex('garment_identity_ease_region_key').on(t.identityId, t.bodyRegion),
+  /** Both columns are NOT NULL, so neither check can evaluate to UNKNOWN. */
+  check(
+    'garment_identity_ease_region_valid',
+    sql`${t.bodyRegion} in
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
+  ),
+  /** Zero is a real answer; negative is not. Same band as the specification's
+   * own overrides. */
+  check('garment_identity_ease_in_range', sql`${t.easeCm} >= 0 and ${t.easeCm} <= 60`),
+]);
+
+/**
+ * ONE GARMENT OF A COSTUME — a shirt, a jacket, a pair of trousers — all of
+ * them fitted to the SAME actor.
+ *
+ * ── WHY THIS IS A TABLE AND NOT MORE COLUMNS ──
+ *
+ * 0061 put `garment_type` and `fit_profile` on the specification itself, which
+ * says one specification, one garment. A scene's costume is routinely three,
+ * each with its own cut and its own allowance, and there is no number of
+ * columns that expresses "several of these".
+ *
+ * ── AND WHY IT CARRIES NO MEASUREMENTS ──
+ *
+ * Deliberately. The body is `specification_poms`, once, and every garment
+ * derives from it — that is the whole architecture of this phase. A garment
+ * measurement is `body + ease`, computed, never stored; storing one here would
+ * create the second body the rest of this schema spends its comments refusing,
+ * and the two would drift the first time somebody edited a POM.
+ *
+ * `measurement_specifications.garment_type` and `.fit_profile` are still read,
+ * by a specification that has NO rows here. That is not a deprecated path — it
+ * is what a single-garment specification is, and most of them are.
+ */
+export const specificationGarments = pgTable('specification_garments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /**
+   * WHICH RECURRING PIECE THIS IS (0063), or NULL for a garment that exists
+   * only in this scene. `ON DELETE restrict`: a piece three scenes still use
+   * cannot be deleted out from under them, because a costume disappearing from
+   * a scene nobody was looking at reads exactly like one nobody ever added.
+   */
+  identityId: uuid('identity_id').references(() => garmentIdentities.id, { onDelete: 'restrict' }),
+  /**
+   * What a costume person calls it — when this garment has no piece to get the
+   * name from. NULL means `identityId` answers, and that is why it is NULL
+   * rather than a copy: a copy has to be kept in step with a rename, and a
+   * rename that misses one scene leaves two sheets naming one jacket
+   * differently with nothing to say which is current.
+   *
+   * Distinct from `garmentType` either way: a name is what gets said in a
+   * fitting room, a type is what decides which regions carry an allowance.
+   */
+  name: text('name'),
+  /** The garment's own type, for a garment with no piece. When `identityId` is
+   * set the piece's type is authoritative and this is NULL — a jacket is a
+   * jacket in every scene, so a fitting has no business disagreeing. */
+  garmentType: text('garment_type'),
+  /** THIS SCENE'S fit, or NULL to inherit the piece's default. The DEFAULT is
+   * kept, so an insert that omits this still gets 'regular' exactly as it did
+   * before 0063 — inheriting is something a writer asks for by name. */
+  fitProfile: text('fit_profile').default('regular'),
+  /** Explicit, because insertion order is not an order. Ties break on
+   * (createdAt, id) in the query, so the sequence is total. */
+  sortOrder: integer('sort_order').notNull().default(0),
+  /** Whether this layer is DRAWN — never whether it exists. Hiding a jacket to
+   * see the shirt under it must not be a way to lose the jacket. */
+  visible: boolean('visible').notNull().default(true),
+  notes: text('notes'),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_garments_org_idx').on(t.orgId),
+  index('specification_garments_spec_order_idx').on(t.specificationId, t.sortOrder, t.createdAt),
+  /** The reverse read: every scene one piece is used in. */
+  index('specification_garments_identity_idx').on(t.identityId),
+  /** The `is null` arm is evaluated first and is TOTAL. It does not weaken the
+   * refusal of a blank name — `UNKNOWN AND FALSE` is FALSE, so '' still loses
+   * on its own. */
+  check(
+    'specification_garments_name_present',
+    sql`${t.name} is null or (length(btrim(${t.name})) > 0 and length(${t.name}) <= 120)`,
+  ),
+  /**
+   * A NULL MUST HAVE SOMEWHERE TO INHERIT FROM.
+   *
+   * Nullable `name` and `fitProfile` admit one row they must not: a garment
+   * with no piece and no answer of its own, which resolves to nothing at all.
+   * `IS NULL` is a TOTAL predicate — TRUE or FALSE for every input, NULL
+   * included — so neither of these can be admitted by UNKNOWN. That is why
+   * they are written as null tests and not as comparisons.
+   */
+  check('specification_garments_named', sql`${t.name} is not null or ${t.identityId} is not null`),
+  check(
+    'specification_garments_fit_resolvable',
+    sql`${t.fitProfile} is not null or ${t.identityId} is not null`,
+  ),
+  /** The NULL arm makes the predicate TOTAL — it is not what refuses a bad
+   * value, which loses on its own because `UNKNOWN AND FALSE` is FALSE. */
+  check(
+    'specification_garments_type_valid',
+    sql`${t.garmentType} is null or ${t.garmentType} in
+      ('top','tshirt','blouse','jacket','dress','trousers','skirt','shorts',
+       'costume_top','costume_bottom','custom')`,
+  ),
+  /** Widened by 0063: NULL is "the piece answers". The `is null` arm is total
+   * and first; a misspelt profile still loses on the `in` test. */
+  check(
+    'specification_garments_fit_profile_valid',
+    sql`${t.fitProfile} is null or ${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
+  /** A costume is a handful of pieces; a five-figure sort order is a bug
+   * rather than a wardrobe. */
+  check('specification_garments_sort_order_sane', sql`${t.sortOrder} >= 0 and ${t.sortOrder} <= 999`),
+]);
+
+export const specificationEaseOverrides = pgTable('specification_ease_overrides', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /**
+   * WHICH GARMENT'S ALLOWANCE THIS IS.
+   *
+   * NULL is not "unknown" — it is the specification's own legacy garment, the
+   * one described by `measurement_specifications.garment_type`/`.fit_profile`
+   * and having no row of its own. Every override written before 0062 is that,
+   * and always was.
+   */
+  garmentId: uuid('garment_id').references(() => specificationGarments.id, { onDelete: 'cascade' }),
+  /** 0060's vocabulary in full, including the knee and ankle a hem needs. */
+  bodyRegion: text('body_region').notNull(),
+  easeCm: numeric('ease_cm', { precision: 5, scale: 2 }).notNull(),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_ease_overrides_org_idx').on(t.orgId),
+  /**
+   * One override per region per GARMENT, and one per region for the legacy
+   * garment that has no record. A second row is not a second opinion; it is two
+   * answers to one question with nothing to say which is current.
+   *
+   * Two partial indexes rather than one over (specification, garment, region),
+   * because NULLs are distinct in a unique index — that version would admit any
+   * number of legacy rows for one region, which is the ambiguity this exists to
+   * refuse.
+   */
+  uniqueIndex('specification_ease_overrides_garment_region_key')
+    .on(t.garmentId, t.bodyRegion).where(sql`${t.garmentId} is not null`),
+  uniqueIndex('specification_ease_overrides_legacy_region_key')
+    .on(t.specificationId, t.bodyRegion).where(sql`${t.garmentId} is null`),
+  /** Both columns are NOT NULL, so neither of these can evaluate to UNKNOWN
+   * and be admitted by it. That is a property of the column definitions
+   * above, not of the expressions here. */
+  check(
+    'specification_ease_overrides_region_valid',
+    sql`${t.bodyRegion} in
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
+  ),
+  /** Zero is a real answer — "this garment has no ease here". Negative is not:
+   * a garment smaller than the body would render inside the figure, and this
+   * product has no stretch model to make that mean anything. The upper bound
+   * is a sanity limit on a hand-typed field, never a tailoring claim. */
+  check('specification_ease_overrides_in_range', sql`${t.easeCm} >= 0 and ${t.easeCm} <= 60`),
 ]);
 
 /**

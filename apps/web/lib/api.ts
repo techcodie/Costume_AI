@@ -725,10 +725,168 @@ export interface MeasurementCategory {
   name: string;
 }
 
-/** A fixed, small vocabulary — the schematic body-simulation panel only
- * knows how to resize these regions. See BodySimulationPanel.tsx. */
+/**
+ * WHERE ON A BODY a measurement is taken — a fixed, small vocabulary, matching
+ * the CHECK on both region columns (0054, 0058, widened by 0060).
+ *
+ * THIS IS NOT THE LIST THE CROQUIS CAN RESIZE, and the difference is the point.
+ * It used to be: the schematic figure was the only reader, so "somewhere a tape
+ * goes" and "a shape the drawing can stretch" were the same nine words. A knee
+ * and an ankle are measured on every trouser and every boot, and the figure has
+ * geometry for neither. `SimulationRegion` in BodySimulationPanel.tsx narrows
+ * this to the nine it can draw; a measurement outside that narrowing is stored,
+ * typed, tagged, drawn on the actor photograph and reported in the table, and
+ * moves nothing on the croquis.
+ */
 export type BodyRegion =
-  | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh' | 'length';
+  | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh'
+  | 'knee' | 'ankle' | 'length';
+
+/**
+ * How a measurement was taken, stored per measurement (migration 0058).
+ *
+ * A circumference is not the distance between its two endpoints, so this is
+ * a fact about the measurement, not a property of its region — which is what
+ * lets a custom "Bicep girth" be a girth without the region vocabulary
+ * having to grow a bicep.
+ */
+export type MeasurementType = 'point_to_point' | 'circumference';
+
+/** The regions conventionally measured as a girth. Used to PROPOSE a type
+ * when somebody picks a region — never to decide one that is already
+ * stored. */
+export const CIRCUMFERENCE_BY_CONVENTION: ReadonlySet<BodyRegion> =
+  new Set<BodyRegion>(['neck', 'chest', 'waist', 'hip', 'thigh']);
+
+/**
+ * Every landmark, HEAD TO TOE — so a picker reads like a body rather than like
+ * an alphabetised list, which is how anybody scanning for "waist" actually
+ * looks for it.
+ *
+ * Spelled here once. Both the table's region column and the actor workspace's
+ * measure bar offer this list, and they used to hold a copy each: two lists
+ * that must agree, edited in two files, is the drift this codebase keeps
+ * finding in other clothes. `Record<BodyRegion, string>` below makes the
+ * labels exhaustive by construction, so a region added to the type cannot
+ * reach a control unnamed.
+ */
+export const BODY_REGIONS_HEAD_TO_TOE: readonly BodyRegion[] = [
+  'neck', 'shoulder', 'chest', 'sleeve', 'waist', 'hip', 'thigh', 'inseam',
+  'knee', 'ankle', 'length',
+];
+
+export const REGION_LABELS: Record<BodyRegion, string> = {
+  neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', sleeve: 'Sleeve / Arm',
+  waist: 'Waist', hip: 'Hip', thigh: 'Thigh', inseam: 'Inseam',
+  knee: 'Knee', ankle: 'Ankle', length: 'Length',
+};
+
+export const MEASUREMENT_TYPE_LABELS: Record<MeasurementType, string> = {
+  point_to_point: 'Point-to-point',
+  circumference: 'Circumference',
+};
+
+/**
+ * The type a region is USUALLY measured as — a proposal for a control's
+ * initial value, never a derivation of one already stored.
+ *
+ * The distinction is the whole of Phase 1: a bicep girth is a girth, and no
+ * rule about regions could ever know that, so what a person chose beats what a
+ * convention expects. This exists only so the common case needs one click
+ * instead of two.
+ */
+export function proposedTypeFor(region: BodyRegion | null): MeasurementType {
+  return region !== null && CIRCUMFERENCE_BY_CONVENTION.has(region)
+    ? 'circumference'
+    : 'point_to_point';
+}
+
+/**
+ * One garment of a costume (0062) — a shirt, a jacket, a pair of trousers.
+ *
+ * It carries no measurements, deliberately. The body is `specification_poms`,
+ * once, and every garment derives from it: a garment measurement is
+ * `body + ease`, computed and never stored. A measurement here would be the
+ * second body this whole model refuses.
+ */
+/**
+ * WHERE A RECURRING COSTUME PIECE IS USED (0063).
+ *
+ * One entry per fitting, so a piece worn in three scenes has three. The scene
+ * is named by its SLUG and by the number the script actually prints — never by
+ * a position. A spec script has no scene numbers, the parser refuses to invent
+ * them, and `#{index + 1}` on a costume sheet is a number an AD has never seen.
+ */
+export interface GarmentIdentityUsage {
+  specificationId: string;
+  specificationName: string;
+  sceneId: string | null;
+  sceneSlug: string | null;
+  sceneDisplayNumber: string | null;
+}
+
+/**
+ * A RECURRING COSTUME PIECE — "Black Leather Jacket" (0063).
+ *
+ * The thing that is the same across scenes. It owns the name, the type and the
+ * fit a scene inherits when it has said nothing; it owns no measurements, and
+ * no per-scene state at all — visibility, order, scene notes and an overriding
+ * fit all belong to the fitting, because all four legitimately differ between
+ * two uses of one jacket.
+ */
+export interface GarmentIdentity {
+  id: string;
+  projectId: string;
+  name: string;
+  garmentType: GarmentType | null;
+  defaultFitProfile: FitProfile;
+  notes: string | null;
+  /** Only the regions set ON THE PIECE. Absent means the fit profile answers —
+   * the same convention, and the same reason, as everywhere else. */
+  easeDefaults: Record<string, number>;
+  usage: GarmentIdentityUsage[];
+}
+
+/**
+ * ONE GARMENT IN ONE COSTUME — a FITTING, once 0063 gave pieces their own row.
+ *
+ * It carries no measurements, deliberately. The body is `specification_poms`,
+ * once, and every garment derives from it: a garment measurement is
+ * `body + ease`, computed and never stored.
+ *
+ * `name` and `fitProfile` are NULLABLE, and NULL means one thing in both: THE
+ * PIECE ANSWERS THIS. A null name is not a garment nobody named — it is a
+ * garment that keeps no name of its own, so a rename of the piece cannot fail
+ * to reach it. A null fit is this scene inheriting the piece's default, which
+ * is a different fact from a scene that happens to have chosen the same value.
+ */
+export interface SpecificationGarment {
+  id: string;
+  /** The recurring piece this is a use of, or null for a garment that exists
+   * only in this costume. */
+  identityId: string | null;
+  /** That piece, resolved — sent with the fitting because a fitting whose name
+   * is null cannot be read without it. */
+  identity: GarmentIdentity | null;
+  /** This garment's OWN name, or null when `identity` supplies it. Never the
+   * type's label by necessity: the name is what gets said in a fitting room,
+   * the type is what decides which regions carry an allowance. */
+  name: string | null;
+  /** Null means the neutral base layer for an unlinked garment, and means
+   * "the piece decides" for a linked one. */
+  garmentType: GarmentType | null;
+  /** THIS SCENE'S fit, or null to follow the piece's default. */
+  fitProfile: FitProfile | null;
+  sortOrder: number;
+  /** Whether this layer is DRAWN — never whether it exists. Per FITTING, so
+   * hiding a jacket in scene 14 leaves it visible in scene 12. */
+  visible: boolean;
+  /** THIS SCENE'S note — "sleeves rolled". Never the piece's general one. */
+  notes: string | null;
+  /** This garment's own hand-set allowances for THIS scene, same shape and same
+   * meaning as the specification's: absent means an inherited answer decides. */
+  easeOverrides: Record<string, number>;
+}
 
 export type SimulationBodyKind = 'man' | 'woman' | 'kid';
 export type SpecificationSection = 'upper' | 'bottom';
@@ -801,8 +959,68 @@ export interface SpecificationPom {
   startLabel: string | null;
   endLabel: string | null;
   /** The body region of the POM this row is named after, if tagged — read
-   * straight through from `pom_definitions.body_region` at fetch time. */
+   * straight through from `pom_definitions.body_region` at fetch time.
+   *
+   * This is the LIBRARY's default, not this measurement's own answer. It is
+   * still consulted, but only after `bodyRegion` below. */
   pomBodyRegion: BodyRegion | null;
+
+  /**
+   * What kind of measurement this is — a straight span, or a girth.
+   *
+   * Stored per measurement (migration 0058) rather than inferred from the
+   * region, so a custom girth like "Bicep" is representable. Rows created
+   * before 0058 read 'point_to_point', which is what they genuinely are.
+   */
+  measurementType: MeasurementType;
+
+  /**
+   * THIS measurement's own body region, set at creation. The body simulation
+   * reads this FIRST — ahead of `pomBodyRegion` and ahead of any name match —
+   * which is what makes a measurement drive its region regardless of what it
+   * is called.
+   *
+   * Null means untagged: either a row predating 0058, or one whose region
+   * nobody has chosen yet. Untagged is a real state and is shown as such,
+   * never guessed at.
+   */
+  bodyRegion: BodyRegion | null;
+  /**
+   * WHERE THIS MEASUREMENT SITS ON THE REFERENCE PHOTOGRAPH (0059).
+   *
+   * Normalised to the image: (0,0) is its top-left, (1,1) its bottom-right.
+   * Nothing about a viewport is stored, so zoom, pan, a resized window and a
+   * changed layout cannot move the point — there is no screen quantity in the
+   * value to go stale. `view` says which image the pair belongs to, which is
+   * what makes Front and Side separate coordinate spaces.
+   *
+   * All four null together means "not marked on the actor". Independent of
+   * `startX`..`endY`, which are grid units on the drawn sketch: a measurement
+   * has one or the other, never a projection of one into the other.
+   */
+  anchorAx: number | null;
+  anchorAy: number | null;
+  anchorBx: number | null;
+  anchorBy: number | null;
+}
+
+/**
+ * What one unit of actor space is worth in centimetres, on ONE view.
+ *
+ * The two points somebody clicked and the real distance they said lies
+ * between them are all kept, so a calibration can be read back and corrected;
+ * `cmPerUnit` is derived server-side from exactly those, so the browser never
+ * re-implements the rule.
+ */
+export interface SpecificationCalibration {
+  view: SketchView;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  knownCm: number;
+  /** knownCm / hypot(bx - ax, by - ay). Derived, never stored. */
+  cmPerUnit: number;
 }
 
 /**
@@ -836,9 +1054,55 @@ export interface MeasurementSpecificationSummary extends SpecificationContext {
   updatedAt: string;
 }
 
+/**
+ * WHAT a costume is (0061). A CONTROLLED vocabulary, and not a second spelling
+ * of `categoryName` — a category is free text a department invents to organise
+ * its own specs, while this decides which body regions get an allowance at
+ * all. The product defaults for each are in `lib/garment.ts`; this is only the
+ * wire type, and it must stay in step with the CHECK on
+ * `measurement_specifications.garment_type` and with the API's own list.
+ */
+export type GarmentType =
+  | 'top' | 'tshirt' | 'blouse' | 'jacket' | 'dress'
+  | 'trousers' | 'skirt' | 'shorts'
+  | 'costume_top' | 'costume_bottom' | 'custom';
+
+/** HOW MUCH room a garment has. No null: every garment has a fit whether or
+ * not anybody chose one, which is why the column is NOT NULL with a default. */
+export type FitProfile = 'fitted' | 'regular' | 'relaxed' | 'oversized';
+
 export interface MeasurementSpecificationDetail extends SpecificationContext {
   id: string;
   projectId: string;
+  /**
+   * WHAT the costume is, and HOW MUCH room it has (0061).
+   *
+   * Deliberately on the DETAIL and not on `SpecificationContext`, which the
+   * list summary also extends: the list query does not select these, and a
+   * type that promised them there would be a field the summary never has.
+   *
+   * `garmentType` null means nobody has said, which is neither a garment nor
+   * "no clothes" — the simulation draws its neutral base layer for it.
+   */
+  garmentType: GarmentType | null;
+  fitProfile: FitProfile;
+  /**
+   * ONLY the regions somebody has overridden by hand. An ABSENT region means
+   * "use the fit profile's own allowance", and that is a different fact from a
+   * stored `0`, which means "this garment has no allowance here". Both are
+   * legal and storable, so filling this map out with profile values would
+   * destroy the distinction on arrival.
+   */
+  easeOverrides: Record<string, number>;
+  /**
+   * EVERY GARMENT OF THIS COSTUME, in layer order.
+   *
+   * EMPTY IS THE ORDINARY CASE and it does not mean "no clothes": it means this
+   * specification's own `garmentType`/`fitProfile` describe its one garment.
+   * `resolveGarments` in lib/garment.ts is the single place that is turned back
+   * into a garment, so nothing downstream ever branches on which kind it has.
+   */
+  garments: SpecificationGarment[];
   name: string;
   sizeLabels: string[];
   baseSizeLabel: string;
@@ -855,6 +1119,9 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
   frontImageUrl: string | null;
   sideImageUrl: string | null;
   backImageUrl: string | null;
+  /** One per calibrated view; a view with no entry has no scale yet, and
+   * measurements marked on it read 0cm until one is set. */
+  calibrations: SpecificationCalibration[];
   poms: SpecificationPom[];
 }
 
