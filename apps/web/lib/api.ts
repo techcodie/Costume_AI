@@ -809,21 +809,82 @@ export function proposedTypeFor(region: BodyRegion | null): MeasurementType {
  * `body + ease`, computed and never stored. A measurement here would be the
  * second body this whole model refuses.
  */
+/**
+ * WHERE A RECURRING COSTUME PIECE IS USED (0063).
+ *
+ * One entry per fitting, so a piece worn in three scenes has three. The scene
+ * is named by its SLUG and by the number the script actually prints — never by
+ * a position. A spec script has no scene numbers, the parser refuses to invent
+ * them, and `#{index + 1}` on a costume sheet is a number an AD has never seen.
+ */
+export interface GarmentIdentityUsage {
+  specificationId: string;
+  specificationName: string;
+  sceneId: string | null;
+  sceneSlug: string | null;
+  sceneDisplayNumber: string | null;
+}
+
+/**
+ * A RECURRING COSTUME PIECE — "Black Leather Jacket" (0063).
+ *
+ * The thing that is the same across scenes. It owns the name, the type and the
+ * fit a scene inherits when it has said nothing; it owns no measurements, and
+ * no per-scene state at all — visibility, order, scene notes and an overriding
+ * fit all belong to the fitting, because all four legitimately differ between
+ * two uses of one jacket.
+ */
+export interface GarmentIdentity {
+  id: string;
+  projectId: string;
+  name: string;
+  garmentType: GarmentType | null;
+  defaultFitProfile: FitProfile;
+  notes: string | null;
+  /** Only the regions set ON THE PIECE. Absent means the fit profile answers —
+   * the same convention, and the same reason, as everywhere else. */
+  easeDefaults: Record<string, number>;
+  usage: GarmentIdentityUsage[];
+}
+
+/**
+ * ONE GARMENT IN ONE COSTUME — a FITTING, once 0063 gave pieces their own row.
+ *
+ * It carries no measurements, deliberately. The body is `specification_poms`,
+ * once, and every garment derives from it: a garment measurement is
+ * `body + ease`, computed and never stored.
+ *
+ * `name` and `fitProfile` are NULLABLE, and NULL means one thing in both: THE
+ * PIECE ANSWERS THIS. A null name is not a garment nobody named — it is a
+ * garment that keeps no name of its own, so a rename of the piece cannot fail
+ * to reach it. A null fit is this scene inheriting the piece's default, which
+ * is a different fact from a scene that happens to have chosen the same value.
+ */
 export interface SpecificationGarment {
   id: string;
-  /** What a costume person calls it — "Black Leather Jacket". Never the type's
-   * label by necessity: the name is what gets said in a fitting room, the type
-   * is what decides which regions carry an allowance. */
-  name: string;
-  /** Null means the neutral base layer, the same as on the specification. */
+  /** The recurring piece this is a use of, or null for a garment that exists
+   * only in this costume. */
+  identityId: string | null;
+  /** That piece, resolved — sent with the fitting because a fitting whose name
+   * is null cannot be read without it. */
+  identity: GarmentIdentity | null;
+  /** This garment's OWN name, or null when `identity` supplies it. Never the
+   * type's label by necessity: the name is what gets said in a fitting room,
+   * the type is what decides which regions carry an allowance. */
+  name: string | null;
+  /** Null means the neutral base layer for an unlinked garment, and means
+   * "the piece decides" for a linked one. */
   garmentType: GarmentType | null;
-  fitProfile: FitProfile;
+  /** THIS SCENE'S fit, or null to follow the piece's default. */
+  fitProfile: FitProfile | null;
   sortOrder: number;
-  /** Whether this layer is DRAWN — never whether it exists. */
+  /** Whether this layer is DRAWN — never whether it exists. Per FITTING, so
+   * hiding a jacket in scene 14 leaves it visible in scene 12. */
   visible: boolean;
+  /** THIS SCENE'S note — "sleeves rolled". Never the piece's general one. */
   notes: string | null;
-  /** This garment's own hand-set allowances, same shape and same meaning as
-   * the specification's: absent means the fit profile decides. */
+  /** This garment's own hand-set allowances for THIS scene, same shape and same
+   * meaning as the specification's: absent means an inherited answer decides. */
   easeOverrides: Record<string, number>;
 }
 

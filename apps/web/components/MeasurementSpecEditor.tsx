@@ -71,13 +71,14 @@ import { useRouter } from 'next/navigation';
 
 import {
   sha256, BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS, proposedTypeFor,
-  type BodyRegion, type Character, type MeasurementCategory, type MeasurementSpecificationDetail,
+  type BodyRegion, type Character, type FitProfile, type GarmentIdentity, type GarmentType,
+  type MeasurementCategory, type MeasurementSpecificationDetail,
   type MeasurementType, type PomCellValue,
   type PomDefinition, type SceneSummary, type ScriptSummary, type SimulationBodyKind,
   type SketchView, type SpecificationPom, type SpecificationSection,
 } from '../lib/api';
 import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
-import { BodySimulationPanel } from './BodySimulationPanel';
+import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
 import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
@@ -131,7 +132,7 @@ function defaultScaleForCategory(categoryName: string | null): number {
   return CATEGORY_DEFAULT_SCALE_CM[categoryName.trim().toLowerCase()] ?? 10;
 }
 
-async function json<T>(url: string, init: RequestInit): Promise<T> {
+async function json<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
@@ -581,7 +582,24 @@ export function MeasurementSpecEditor({
    * with the allowance fields would let a garment change cancel a pending ease
    * save that was already on its way. */
   const garmentSave = useAutosave<MeasurementSpecificationDetail>();
+  /** Its own instance again, for the same reason `garmentSave` is separate from
+   * `easeSave`: editing the PIECE and editing this scene's use of it are
+   * discrete acts, and one must not cancel the other's pending save. */
+  const identitySave = useAutosave<MeasurementSpecificationDetail>();
   const range = useAutosave<MeasurementSpecificationDetail>();
+
+  /**
+   * ── THE PRODUCTION'S WARDROBE ──
+   *
+   * Every recurring costume piece this project owns, for the picker. Held apart
+   * from `spec` because it is not part of one costume: it is the list a costume
+   * person chooses FROM, and most of it is worn in other scenes.
+   *
+   * It is never what gets drawn. Only the garments of THIS specification become
+   * layers, so a piece nobody has added here has no allowance and no effect on
+   * any number on screen.
+   */
+  const [identities, setIdentities] = useState<readonly GarmentIdentity[]>([]);
 
   useEffect(() => () => {
     if (addedTimeout.current !== null) clearTimeout(addedTimeout.current);
@@ -703,22 +721,154 @@ export function MeasurementSpecEditor({
    * find it in a list is the kind of small friction that makes a feature feel
    * like a database editor.
    */
-  const addGarment = useCallback(() => {
+  const refreshIdentities = useCallback(async () => {
+    const result = await json<{ identities: GarmentIdentity[] }>(
+      `/api/projects/${spec.projectId}/garment-identities`,
+    );
+    setIdentities(result.identities);
+  }, [spec.projectId]);
+
+  useEffect(() => { void refreshIdentities(); }, [refreshIdentities]);
+
+  /**
+   * THE PIECE ITSELF — its name, its type, its default fit, its notes.
+   *
+   * Two reads follow the write, and both are necessary. The piece's own row
+   * comes back from the PATCH, but every garment in THIS costume carries a copy
+   * of it for rendering, so the specification has to be re-read or the panel
+   * would keep showing the old name while the database held the new one. This
+   * is the cost of sending the piece with the fitting, and it is paid here, in
+   * one place, rather than by every consumer doing a join.
+   */
+  const saveIdentity = useCallback((identityId: string, patch: {
+    name?: string; garmentType?: GarmentType | null;
+    defaultFitProfile?: FitProfile; notes?: string | null;
+  }) => {
+    identitySave.triggerNow(
+      async () => {
+        await json<GarmentIdentity>(`/api/garment-identities/${identityId}`, {
+          method: 'PATCH', body: JSON.stringify(patch),
+        });
+        const [detail] = await Promise.all([
+          json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`),
+          refreshIdentities(),
+        ]);
+        return detail;
+      },
+      (result) => setSpec(result),
+    );
+  }, [identitySave, spec.id, refreshIdentities]);
+
+  /** A PIECE'S own allowance for one region — the tier between this scene's
+   * override and the fit profile's table. Same PUT-per-region shape as every
+   * other ease write, so two fields edited close together cannot overwrite one
+   * another. */
+  const setIdentityEase = useCallback((
+    identityId: string, region: BodyRegion, cm: number | null,
+  ) => {
+    identitySave.triggerNow(
+      async () => {
+        await json<GarmentIdentity>(`/api/garment-identities/${identityId}/ease/${region}`, {
+          method: 'PUT', body: JSON.stringify({ easeCm: cm }),
+        });
+        const [detail] = await Promise.all([
+          json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`),
+          refreshIdentities(),
+        ]);
+        return detail;
+      },
+      (result) => setSpec(result),
+    );
+  }, [identitySave, spec.id, refreshIdentities]);
+
+  /** Cut a garment loose from its recurring piece, or attach it to one. The
+   * server writes the piece's name, type and effective fit into the row on the
+   * way out, so nothing a person can see changes at the moment of unlinking —
+   * only what a later change to the piece would reach. */
+  const linkGarment = useCallback((garmentId: string, identityId: string | null) => {
     garmentSave.triggerNow(
-      () => json<MeasurementSpecificationDetail>(
-        `/api/measurement-specs/${spec.id}/garments`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ name: 'New garment', garmentType: null, fitProfile: 'regular' }),
-        },
-      ),
+      async () => {
+        const result = await json<MeasurementSpecificationDetail>(
+          `/api/measurement-specs/${spec.id}/garments/${garmentId}`,
+          { method: 'PATCH', body: JSON.stringify({ identityId }) },
+        );
+        /* Same reason as `addGarment`: the costume on screen is fully
+           described by `result`, and the picker can catch up. */
+        void refreshIdentities();
+        return result;
+      },
+      (result) => setSpec(result),
+    );
+  }, [garmentSave, spec.id, refreshIdentities]);
+
+  const addGarment = useCallback((request: AddGarmentRequest) => {
+    const before = new Set(spec.garments.map((g) => g.id));
+    /* Assigned inside the task and read in the callback that runs after it, so
+       "which garment did I just ask for" survives a piece being created on the
+       way. */
+    let wanted: string | null = 'identityId' in request ? request.identityId : null;
+    garmentSave.triggerNow(
+      async () => {
+        /*
+         * A REUSABLE GARMENT IS CREATED ONCE AND USED MANY TIMES, and those are
+         * two requests because they are two facts. Choosing an existing one
+         * makes only the second — which is what stops "add the jacket to scene
+         * 27" from minting a fourth jacket.
+         */
+        if (!('identityId' in request) && request.reusable) {
+          const created = await json<GarmentIdentity>(
+            `/api/projects/${spec.projectId}/garment-identities`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ name: request.name, garmentType: request.garmentType }),
+            },
+          );
+          wanted = created.id;
+        }
+        const body = wanted !== null
+          ? { identityId: wanted }
+          : { name: 'name' in request ? request.name : 'New garment',
+            garmentType: 'garmentType' in request ? request.garmentType : null,
+            fitProfile: 'regular' };
+        const result = await json<MeasurementSpecificationDetail>(
+          `/api/measurement-specs/${spec.id}/garments`,
+          { method: 'POST', body: JSON.stringify(body) },
+        );
+        /*
+         * NOT AWAITED, AND THAT IS THE POINT.
+         *
+         * The wardrobe list is a PICKER — every number the screen shows about
+         * this costume is already in `result`. Awaiting a second round trip
+         * here delays the moment the editor learns its new garment exists, and
+         * during that gap the panel still resolves the specification's own
+         * legacy garment: a click landing in it writes the fit onto the
+         * SPECIFICATION instead of onto the garment, and nothing errors.
+         *
+         * Found exactly that way — the Phase 8 suite went red on a fit change
+         * that had been correct for a phase, because a response arriving is not
+         * the same instant as a component knowing about it.
+         */
+        void refreshIdentities();
+        return result;
+      },
       (result) => {
         setSpec(result);
-        const added = result.garments[result.garments.length - 1];
-        if (added !== undefined) setSelectedGarmentId(added.id);
+        /*
+         * WHICH ROW WE JUST MADE, FOUND BY WHAT WE ASKED FOR — not by taking
+         * the last one. The server may return TWO new garments rather than
+         * one: adding the first explicit garment to a classified specification
+         * carries the existing costume across in the same transaction, and
+         * which of the two lands last is a fact about `sort_order` that this
+         * callback has no business assuming.
+         */
+        const fresh = result.garments.filter((g) => !before.has(g.id));
+        const mine = wanted !== null
+          ? fresh.find((g) => g.identityId === wanted)
+          : fresh.find((g) => g.name === ('name' in request ? request.name : 'New garment'));
+        if (mine !== undefined) setSelectedGarmentId(mine.id);
       },
     );
-  }, [garmentSave, spec.id]);
+  }, [garmentSave, spec.id, spec.projectId, spec.garments, refreshIdentities]);
 
   /** Remove one garment. Its allowances go with it and nothing else does — the
    * measurements are the actor's and belong to no garment. */
@@ -817,6 +967,7 @@ export function MeasurementSpecEditor({
     () => garmentFit(activeGarment ?? {
       id: LEGACY_GARMENT_ID, name: 'Costume', type: null, fit: 'regular',
       visible: true, overrides: {}, fromSpecification: true,
+      identity: null, identityDefaults: {}, fitSource: 'own',
     }, BODY_REGIONS_HEAD_TO_TOE),
     [activeGarment],
   );
@@ -1744,6 +1895,11 @@ export function MeasurementSpecEditor({
               }}
               onRenameGarment={(id, name) => saveGarment(id, { name })}
               onSetEase={setEase}
+              identities={identities}
+              specificationId={spec.id}
+              onSaveIdentity={saveIdentity}
+              onSetIdentityEase={setIdentityEase}
+              onLinkGarment={linkGarment}
             />
           )}
         />

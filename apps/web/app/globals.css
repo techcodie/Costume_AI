@@ -2227,6 +2227,101 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodysim__fit-summary strong { color: var(--ink); }
 .bodysim__ease-source { font-size: 9px; color: var(--ink-tertiary); }
 
+/* ── A GARMENT THAT RECURS, AND THE SCENE THAT IS USING IT ──
+ *
+ * Two panels, kept visibly apart, because everything in the first changes one
+ * scene and everything in the second changes every scene the garment appears
+ * in. A single merged panel would make "what did I just alter" something to
+ * reason about rather than something to read.
+ */
+.bodysim__add {
+  margin: 6px 0 0; padding: 6px; display: grid; gap: 8px;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodysim__add-section { display: grid; gap: 4px; }
+.bodysim__add-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__add-empty { margin: 0; font-size: 10px; color: var(--ink-tertiary); }
+.bodysim__add-search, .bodysim__add-name, .bodysim__add-type {
+  font: inherit; font-size: 11px; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px;
+  padding: 2px 4px; width: 100%;
+}
+.bodysim__add-list {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 1px;
+  max-height: 140px; overflow-y: auto;
+}
+.bodysim__add-existing {
+  width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+  font: inherit; text-align: left; cursor: pointer; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px;
+  padding: 3px 5px;
+}
+.bodysim__add-existing:hover { border-color: var(--accent); }
+.bodysim__add-existing-name { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bodysim__add-existing-meta { font-size: 9px; color: var(--ink-tertiary); white-space: nowrap; }
+.bodysim__add-actions { display: flex; gap: 4px; }
+.bodysim__add-go {
+  flex: 1; font: inherit; font-size: 10px; cursor: pointer; padding: 3px 5px;
+  color: var(--accent); background: transparent;
+  border: 1px solid var(--accent); border-radius: 2px;
+}
+.bodysim__add-go--quiet { color: var(--ink-tertiary); border-color: var(--rule); }
+.bodysim__add-go:disabled { cursor: default; opacity: .5; }
+.bodysim__add-cancel {
+  justify-self: start; font: inherit; font-size: 10px; cursor: pointer;
+  background: transparent; border: none; padding: 0; color: var(--ink-tertiary);
+  text-decoration: underline;
+}
+
+/* The piece itself. Boxed and labelled, because a change in here reaches
+   scenes that are not on screen. */
+.bodysim__piece {
+  margin: 6px 0; padding: 6px; display: grid; gap: 5px;
+  border: 1px solid var(--rule); border-radius: 3px;
+}
+.bodysim__piece-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bodysim__piece-title {
+  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-tertiary); font-weight: 600;
+}
+.bodysim__piece-usage-count { font-size: 9px; color: var(--ink-tertiary); }
+.bodysim__piece-name {
+  flex: 1; min-width: 0; font: inherit; font-size: 11px; color: var(--ink-body);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px; padding: 1px 4px;
+}
+.bodysim__piece-notes-label { font-size: 9px; color: var(--ink-tertiary); }
+.bodysim__piece-notes {
+  font: inherit; font-size: 11px; color: var(--ink-body); resize: vertical;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px; padding: 2px 4px;
+}
+.bodysim__piece-usage { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.bodysim__piece-usage li {
+  font-size: 10px; color: var(--ink-tertiary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bodysim__piece-usage li.is-current { color: var(--ink-body); font-weight: 600; }
+.bodysim__piece-here { font-weight: 400; color: var(--ink-tertiary); }
+.bodysim__piece-unlink {
+  justify-self: start; font: inherit; font-size: 10px; cursor: pointer;
+  background: transparent; border: none; padding: 0; color: var(--ink-tertiary);
+  text-decoration: underline;
+}
+.bodysim__piece-unlink:hover { color: var(--warn-ink); }
+/* Where this scene's fit came from. Following the garment and having chosen the
+   same value by hand are different states, and only one of them moves when the
+   garment's default does. */
+.bodysim__fit-source { margin: 0; font-size: 10px; color: var(--ink-tertiary); line-height: 1.5; }
+.bodysim__fit-source strong { color: var(--ink); font-weight: 600; }
+.bodysim__fit-subject-note { color: var(--ink-tertiary); }
+.bodysim__fit-inherit {
+  font: inherit; font-size: 10px; cursor: pointer; color: var(--accent);
+  background: transparent; border: none; padding: 0; text-decoration: underline;
+}
+.bodysim__ease-scope { display: flex; gap: 2px; margin-bottom: 4px; }
+
 .bodysim__ease { width: 100%; border-collapse: collapse; font-size: 11px; }
 .bodysim__ease-caption {
   caption-side: top; text-align: left; font-size: 10px; color: var(--ink-tertiary);

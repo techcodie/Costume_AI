@@ -1146,6 +1146,109 @@ export const specificationCalibrations = pgTable('specification_calibrations', {
  * different questions, two columns, and neither is ever added to the other.
  */
 /**
+ * ══ A RECURRING COSTUME PIECE (0063) ══
+ *
+ * The same leather jacket worn in scenes 12, 14 and 27. One row here; three
+ * fittings below, each pointing at it.
+ *
+ * ── WHAT IT OWNS, AND WHAT IT DELIBERATELY DOES NOT ──
+ *
+ * It owns what is TRUE OF THE PIECE WHEREVER IT GOES: its name, its type, and
+ * the fit a scene gets when it has expressed no preference. It owns no
+ * measurements — the body belongs to the specification, once, and a piece worn
+ * by two characters is measured against each of their bodies.
+ *
+ * It also owns no per-scene state. Visibility, layer order, scene notes and an
+ * overriding fit all live on the fitting, because all four legitimately differ
+ * between two uses of one jacket and putting any of them here would make
+ * changing scene 14 change scene 12.
+ *
+ * Project-scoped: a jacket recurs across the scenes of one production, not
+ * across productions.
+ */
+export const garmentIdentities = pgTable('garment_identities', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** The one place this piece's name lives. A fitting that references it stores
+   * no name of its own, so a rename is one UPDATE and cannot miss a scene. */
+  name: text('name').notNull(),
+  /** Nullable, meaning what it means everywhere else: nobody has said, so the
+   * neutral base layer is drawn. Describes the PIECE, so a fitting never
+   * overrides it — a scene needing a different type needs a different piece. */
+  garmentType: text('garment_type'),
+  /** What a fitting INHERITS when it has expressed no preference. Changing it
+   * moves every scene that inherited and no scene that did not. */
+  defaultFitProfile: text('default_fit_profile').notNull().default('regular'),
+  notes: text('notes'),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('garment_identities_org_idx').on(t.orgId),
+  index('garment_identities_project_name_idx').on(t.projectId, t.name),
+  /** `name` is NOT NULL, so `length(btrim(...))` cannot return NULL and this
+   * cannot be admitted by UNKNOWN. */
+  check(
+    'garment_identities_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`,
+  ),
+  /** The NULL arm makes the predicate TOTAL — it is not what refuses a bad
+   * value, which loses on its own because `UNKNOWN AND FALSE` is FALSE. */
+  check(
+    'garment_identities_type_valid',
+    sql`${t.garmentType} is null or ${t.garmentType} in
+      ('top','tshirt','blouse','jacket','dress','trousers','skirt','shorts',
+       'costume_top','costume_bottom','custom')`,
+  ),
+  check(
+    'garment_identities_fit_profile_valid',
+    sql`${t.defaultFitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
+  check('garment_identities_notes_short', sql`${t.notes} is null or length(${t.notes}) <= 500`),
+]);
+
+/**
+ * A PIECE'S OWN ALLOWANCES (0063) — the middle tier of one ease lookup.
+ *
+ * The order is fitting override → this → the fit profile's table in
+ * apps/web/lib/garment.ts, and `easeFor` there is still the only code that
+ * turns any tier into a number. This is not a second ease system; it is a
+ * second place a number can come FROM.
+ *
+ * Its own table rather than a nullable `identity_id` on
+ * `specification_ease_overrides`, because that table's `specification_id` is
+ * NOT NULL and an identity's allowance belongs to no specification.
+ */
+export const garmentIdentityEase = pgTable('garment_identity_ease', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  identityId: uuid('identity_id').notNull()
+    .references(() => garmentIdentities.id, { onDelete: 'cascade' }),
+  bodyRegion: text('body_region').notNull(),
+  easeCm: numeric('ease_cm', { precision: 5, scale: 2 }).notNull(),
+
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('garment_identity_ease_org_idx').on(t.orgId),
+  /** A plain unique index, not a partial one: both columns are NOT NULL, so
+   * there is no NULL here to be distinct from itself — the trap that made
+   * 0062's overrides need two partial indexes. */
+  uniqueIndex('garment_identity_ease_region_key').on(t.identityId, t.bodyRegion),
+  /** Both columns are NOT NULL, so neither check can evaluate to UNKNOWN. */
+  check(
+    'garment_identity_ease_region_valid',
+    sql`${t.bodyRegion} in
+      ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
+       'knee','ankle','length')`,
+  ),
+  /** Zero is a real answer; negative is not. Same band as the specification's
+   * own overrides. */
+  check('garment_identity_ease_in_range', sql`${t.easeCm} >= 0 and ${t.easeCm} <= 60`),
+]);
+
+/**
  * ONE GARMENT OF A COSTUME — a shirt, a jacket, a pair of trousers — all of
  * them fitted to the SAME actor.
  *
@@ -1173,15 +1276,32 @@ export const specificationGarments = pgTable('specification_garments', {
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   specificationId: uuid('specification_id').notNull()
     .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
-  /** What a costume person calls it. Distinct from `garmentType`, which is the
-   * structured vocabulary the fit engine reads: a name is what gets said in a
-   * fitting room, a type is what decides which regions carry an allowance. */
-  name: text('name').notNull(),
-  /** Nullable, meaning exactly what it means on the specification: nobody has
-   * said, so it draws the neutral base layer. Present so a legacy garment whose
-   * type was never set survives being carried across intact. */
+  /**
+   * WHICH RECURRING PIECE THIS IS (0063), or NULL for a garment that exists
+   * only in this scene. `ON DELETE restrict`: a piece three scenes still use
+   * cannot be deleted out from under them, because a costume disappearing from
+   * a scene nobody was looking at reads exactly like one nobody ever added.
+   */
+  identityId: uuid('identity_id').references(() => garmentIdentities.id, { onDelete: 'restrict' }),
+  /**
+   * What a costume person calls it — when this garment has no piece to get the
+   * name from. NULL means `identityId` answers, and that is why it is NULL
+   * rather than a copy: a copy has to be kept in step with a rename, and a
+   * rename that misses one scene leaves two sheets naming one jacket
+   * differently with nothing to say which is current.
+   *
+   * Distinct from `garmentType` either way: a name is what gets said in a
+   * fitting room, a type is what decides which regions carry an allowance.
+   */
+  name: text('name'),
+  /** The garment's own type, for a garment with no piece. When `identityId` is
+   * set the piece's type is authoritative and this is NULL — a jacket is a
+   * jacket in every scene, so a fitting has no business disagreeing. */
   garmentType: text('garment_type'),
-  fitProfile: text('fit_profile').notNull().default('regular'),
+  /** THIS SCENE'S fit, or NULL to inherit the piece's default. The DEFAULT is
+   * kept, so an insert that omits this still gets 'regular' exactly as it did
+   * before 0063 — inheriting is something a writer asks for by name. */
+  fitProfile: text('fit_profile').default('regular'),
   /** Explicit, because insertion order is not an order. Ties break on
    * (createdAt, id) in the query, so the sequence is total. */
   sortOrder: integer('sort_order').notNull().default(0),
@@ -1195,11 +1315,28 @@ export const specificationGarments = pgTable('specification_garments', {
 }, (t) => [
   index('specification_garments_org_idx').on(t.orgId),
   index('specification_garments_spec_order_idx').on(t.specificationId, t.sortOrder, t.createdAt),
-  /** `name` is NOT NULL, so `length(btrim(...))` cannot return NULL and this
-   * cannot be admitted by UNKNOWN. */
+  /** The reverse read: every scene one piece is used in. */
+  index('specification_garments_identity_idx').on(t.identityId),
+  /** The `is null` arm is evaluated first and is TOTAL. It does not weaken the
+   * refusal of a blank name — `UNKNOWN AND FALSE` is FALSE, so '' still loses
+   * on its own. */
   check(
     'specification_garments_name_present',
-    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`,
+    sql`${t.name} is null or (length(btrim(${t.name})) > 0 and length(${t.name}) <= 120)`,
+  ),
+  /**
+   * A NULL MUST HAVE SOMEWHERE TO INHERIT FROM.
+   *
+   * Nullable `name` and `fitProfile` admit one row they must not: a garment
+   * with no piece and no answer of its own, which resolves to nothing at all.
+   * `IS NULL` is a TOTAL predicate — TRUE or FALSE for every input, NULL
+   * included — so neither of these can be admitted by UNKNOWN. That is why
+   * they are written as null tests and not as comparisons.
+   */
+  check('specification_garments_named', sql`${t.name} is not null or ${t.identityId} is not null`),
+  check(
+    'specification_garments_fit_resolvable',
+    sql`${t.fitProfile} is not null or ${t.identityId} is not null`,
   ),
   /** The NULL arm makes the predicate TOTAL — it is not what refuses a bad
    * value, which loses on its own because `UNKNOWN AND FALSE` is FALSE. */
@@ -1209,9 +1346,11 @@ export const specificationGarments = pgTable('specification_garments', {
       ('top','tshirt','blouse','jacket','dress','trousers','skirt','shorts',
        'costume_top','costume_bottom','custom')`,
   ),
+  /** Widened by 0063: NULL is "the piece answers". The `is null` arm is total
+   * and first; a misspelt profile still loses on the `in` test. */
   check(
     'specification_garments_fit_profile_valid',
-    sql`${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
+    sql`${t.fitProfile} is null or ${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
   ),
   /** A costume is a handful of pieces; a five-figure sort order is a bug
    * rather than a wardrobe. */

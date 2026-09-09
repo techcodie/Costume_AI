@@ -837,7 +837,12 @@ test.describe('garment fit — the production sheet', () => {
     // And the sheet says these are configured defaults rather than a standard,
     // because this project has no pattern book behind them.
     await expect(sheet.getByTestId('print-garment-specification')).toContainText('configured defaults');
-    await expect(sheet.getByTestId('print-garment-specification')).toContainText('set by hand');
+    /* Phase 9 split "set by hand" in two: an allowance can now be set on the
+       recurring garment as well as on this costume, and one marker covering
+       both would have left the other bare — which reads as a product default
+       when it is nothing of the kind. The asterisk still means this costume. */
+    await expect(sheet.getByTestId('print-garment-specification'))
+      .toContainText('set for this costume');
     await sheet.close();
   });
 });

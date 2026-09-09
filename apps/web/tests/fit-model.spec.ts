@@ -787,7 +787,10 @@ test.describe('the unified model — the whole workflow', () => {
       custom.blur(),
     ]);
     await expect.poll(async () => (await fitOf(page, 'AB')).source).toBe('override');
-    await expect(page.getByTestId('ease-source-chest')).toContainText('Custom override');
+    /* Phase 9 renamed this: an allowance can now be inherited from the
+       recurring garment as well as from the fit profile, so "custom override"
+       stopped saying which of the two it replaced. */
+    await expect(page.getByTestId('ease-source-chest')).toContainText('This costume only');
 
     // 23–24: all of it survives a reload.
     await page.reload();

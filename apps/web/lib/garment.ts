@@ -43,7 +43,9 @@
  * body and the garment, and a garment measurement is meaningless without it.
  * The two are never added to each other anywhere.
  */
-import type { BodyRegion, FitProfile, GarmentType, MeasurementType } from './api';
+import type {
+  BodyRegion, FitProfile, GarmentIdentity, GarmentType, MeasurementType,
+} from './api';
 
 export type { FitProfile, GarmentType };
 
@@ -280,18 +282,39 @@ export const EASE_AXIS: Record<BodyRegion, MeasurementType> = {
   length: 'point_to_point',
 };
 
-/** Where one region's allowance came from. `none` means this garment does not
- * enclose the region at all, which is a different fact from an allowance of
- * zero — and the two must never render the same way. */
-export type EaseSource = 'profile' | 'override' | 'none';
+/**
+ * WHERE ONE REGION'S ALLOWANCE CAME FROM — four answers, and no two of them
+ * mean the same thing to a costume supervisor.
+ *
+ *   `profile`  the fit profile's own table below. A configured default.
+ *   `garment`  the recurring PIECE's default (0063). Still inherited, but from
+ *              a decision somebody made about this jacket rather than from a
+ *              product default about jackets in general.
+ *   `override` THIS SCENE said so.
+ *   `none`     the garment does not enclose the region at all — a different
+ *              fact from an allowance of zero, and the two must never render
+ *              the same way.
+ *
+ * `profile` and `garment` are both "inherited" and are still separated, because
+ * changing the piece moves one and not the other, and somebody deciding whether
+ * to edit the scene or the piece needs to know which they are looking at.
+ */
+export type EaseSource = 'profile' | 'garment' | 'override' | 'none';
 
 export interface RegionEase {
   region: BodyRegion;
   cm: number;
   source: EaseSource;
-  /** What the profile would have given, kept even when overridden so the UI
-   * can show what was replaced rather than only what replaced it. */
+  /** What the fit profile alone would have given. Kept even when something
+   * replaced it, so the UI can show what was replaced. */
   profileCm: number;
+  /**
+   * What this region WOULD be with no scene override — the piece's default if
+   * it has one, else the profile's. The value a scene returns to when its own
+   * override is cleared, which is the number the UI has to be able to name
+   * while the override is still in place.
+   */
+  inheritedCm: number;
 }
 
 /** Allowances land on the half-centimetre. A production sheet reading
@@ -314,6 +337,14 @@ export function easeFor(
   fit: FitProfile,
   overrides: Readonly<Record<string, number>>,
   regions: readonly BodyRegion[],
+  /**
+   * The recurring PIECE's own allowances (0063), between the scene's overrides
+   * and the profile's table. THREE TIERS, ONE LOOKUP — this stays the only
+   * code in the product that turns any of them into a number, which is what
+   * keeps a scene's answer and a piece's answer from being computed two
+   * different ways.
+   */
+  identityDefaults: Readonly<Record<string, number>> = {},
 ): Record<BodyRegion, RegionEase> {
   const pattern = patternFor(type);
   const covered = new Set<string>(pattern.regions);
@@ -322,13 +353,19 @@ export function easeFor(
   for (const region of regions) {
     const profileCm = round(table[region] * pattern.easeScale);
     if (!covered.has(region)) {
-      out[region] = { region, cm: 0, source: 'none', profileCm };
+      out[region] = { region, cm: 0, source: 'none', profileCm, inheritedCm: profileCm };
       continue;
     }
+    const fromPiece = identityDefaults[region];
+    const inheritedCm = fromPiece === undefined ? profileCm : fromPiece;
     const override = overrides[region];
-    out[region] = override === undefined
-      ? { region, cm: profileCm, source: 'profile', profileCm }
-      : { region, cm: override, source: 'override', profileCm };
+    if (override !== undefined) {
+      out[region] = { region, cm: override, source: 'override', profileCm, inheritedCm };
+      continue;
+    }
+    out[region] = fromPiece === undefined
+      ? { region, cm: profileCm, source: 'profile', profileCm, inheritedCm }
+      : { region, cm: fromPiece, source: 'garment', profileCm, inheritedCm };
   }
   return out;
 }
@@ -356,9 +393,10 @@ export function easeFor(
 export interface GarmentConfig {
   /** A row id, or `LEGACY_GARMENT_ID` for a specification with no rows. */
   id: string;
-  /** What a costume person calls it. Never the type's label by accident — a
-   * garment named "Black Leather Jacket" of type `jacket` is the ordinary
-   * case, and the two are different facts. */
+  /** What a costume person calls it — RESOLVED. The piece's name when this is a
+   * use of one, the fitting's own otherwise. Never the type's label by
+   * accident: a garment named "Black Leather Jacket" of type `jacket` is the
+   * ordinary case, and the two are different facts. */
   name: string;
   type: GarmentType | null;
   fit: FitProfile;
@@ -371,6 +409,32 @@ export interface GarmentConfig {
    * show the "no garments yet" state — and by nothing that computes a number.
    */
   fromSpecification: boolean;
+  /**
+   * THE RECURRING PIECE THIS IS A USE OF (0063), or null for a garment that
+   * exists only in this costume.
+   *
+   * Downstream code reads `name`, `type` and `fit` above and never has to know
+   * which kind it has — that is the whole reason those three are resolved here.
+   * This field is for the two things that genuinely differ: saying which piece
+   * somebody is looking at, and saying where else it is worn.
+   */
+  identity: GarmentIdentity | null;
+  /** The piece's own allowances, fed to `easeFor` as the middle tier. Empty for
+   * a garment with no piece, which is what makes the tier disappear rather than
+   * need a branch. */
+  identityDefaults: Readonly<Record<string, number>>;
+  /**
+   * WHERE `fit` ABOVE CAME FROM.
+   *
+   *   `own`     this garment has no piece; the fit is simply its own.
+   *   `garment` inherited from the piece's default.
+   *   `scene`   this scene overrode the piece's default.
+   *
+   * `own` and `scene` are both a value stored on the fitting and are still
+   * different answers: one has nothing to differ FROM, and only the other can
+   * be returned to an inherited value.
+   */
+  fitSource: 'own' | 'garment' | 'scene';
 }
 
 /**
@@ -393,9 +457,12 @@ export interface GarmentSource {
   easeOverrides: Readonly<Record<string, number>>;
   garments?: readonly {
     id: string;
-    name: string;
+    /** Null when `identity` names it. See `SpecificationGarment`. */
+    name: string | null;
     garmentType: GarmentType | null;
-    fitProfile: FitProfile;
+    /** Null to follow `identity.defaultFitProfile`. */
+    fitProfile: FitProfile | null;
+    identity?: GarmentIdentity | null;
     sortOrder: number;
     visible: boolean;
     easeOverrides: Readonly<Record<string, number>>;
@@ -429,19 +496,40 @@ export function resolveGarments(spec: GarmentSource): GarmentConfig[] {
       visible: true,
       overrides: spec.easeOverrides,
       fromSpecification: true,
+      identity: null,
+      identityDefaults: {},
+      fitSource: 'own',
     }];
   }
   return [...rows]
     .sort((a, b) => (a.sortOrder - b.sortOrder) || a.id.localeCompare(b.id))
-    .map((row) => ({
-      id: row.id,
-      name: row.name,
-      type: row.garmentType,
-      fit: row.fitProfile,
-      visible: row.visible,
-      overrides: row.easeOverrides,
-      fromSpecification: false,
-    }));
+    .map((row) => {
+      const identity = row.identity ?? null;
+      return {
+        id: row.id,
+        /*
+         * ONE SPELLING OF THE NAME, chosen here and nowhere else.
+         *
+         * `??` and not a merge: exactly one side is non-null, guaranteed by
+         * `specification_garments_named` in the database rather than by hope.
+         * A fitting of a piece stores no name at all, which is what makes a
+         * rename reach every scene without anything having to propagate it.
+         */
+        name: identity?.name ?? row.name ?? BASE_LAYER.label,
+        /* A jacket is a jacket in every scene, so the piece's type wins
+           outright rather than falling back to the fitting's. */
+        type: identity === null ? row.garmentType : identity.garmentType,
+        fit: row.fitProfile ?? identity?.defaultFitProfile ?? 'regular',
+        visible: row.visible,
+        overrides: row.easeOverrides,
+        fromSpecification: false,
+        identity,
+        identityDefaults: identity?.easeDefaults ?? {},
+        fitSource: identity === null
+          ? 'own' as const
+          : row.fitProfile === null ? 'garment' as const : 'scene' as const,
+      };
+    });
 }
 
 /**
@@ -461,6 +549,6 @@ export function garmentFit(config: GarmentConfig, regions: readonly BodyRegion[]
   return {
     config,
     pattern: patternFor(config.type),
-    ease: easeFor(config.type, config.fit, config.overrides, regions),
+    ease: easeFor(config.type, config.fit, config.overrides, regions, config.identityDefaults),
   };
 }

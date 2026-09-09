@@ -1845,11 +1845,16 @@ describe('measurement_specifications: the size chart, and the base it grades fro
 /* ────────────────────────────────────────────────────────────────────────────
  * specification_garments — one garment of a costume
  *
- * `name`, `fit_profile` and `sort_order` are NOT NULL (the last two with
- * defaults), so none of their CHECKs has a NULL to be admitted by.
- * `garment_type` IS nullable and its constraint decides that case first, with a
- * total `is null` arm — the shape 0061 already uses for the same column on the
- * specification, and the shape this repository has now had three holes in.
+ * `sort_order` is NOT NULL with a default, so its CHECK has no NULL to be
+ * admitted by. `garment_type` has been nullable since 0062, and `name` and
+ * `fit_profile` became nullable in 0063 — for all three the constraint decides
+ * the NULL case first, with a total `is null` arm. That is the shape 0061
+ * already used for the same column on the specification, and the shape this
+ * repository has now had three holes in.
+ *
+ * 0063's two new constraints are the OTHER kind: they exist because widening
+ * those columns admitted a row that must not exist — a garment with no piece
+ * to inherit from and no answer of its own.
  *
  * Every test below watches a constraint REJECT a row and names the constraint
  * that did it. A test that queried `pg_constraint` and found the row would pass
@@ -1968,6 +1973,145 @@ describe('specification_garments: one garment of a costume', () => {
     const spec = await sql<{ n: number }[]>`
       select count(*)::int as n from measurement_specifications where id = ${garmentSpecId}::uuid`;
     expect(spec[0]?.n, 'deleting a garment deleted its specification').toBe(1);
+  });
+
+  /*
+   * ── 0063: A NULL MUST HAVE SOMEWHERE TO INHERIT FROM ──
+   *
+   * Widening `name` and `fit_profile` to nullable is what makes a rename
+   * impossible to miss — the fitting stores no second spelling to keep in step.
+   * It also admits, on its own, a garment that answers nothing and inherits
+   * from nowhere. These two watch that row be refused.
+   */
+  it('refuses a garment with no name and no piece to get one from', async () => {
+    await expectCheckViolation('specification_garments_named', insert({ name: null }));
+  });
+
+  it('refuses a garment with no fit and no piece to inherit one from', async () => {
+    await expectCheckViolation('specification_garments_fit_resolvable',
+      insert({ fit_profile: null }));
+  });
+
+  /** And with a piece to answer, both absences are legal — which is what a
+   * fitting of a recurring costume piece IS. */
+  it('accepts a garment that names neither, once it points at a piece', async () => {
+    const [piece] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Wool Coat', 'jacket', 'relaxed') returning id`;
+    await expect(sql`
+      insert into specification_garments
+        (org_id, specification_id, identity_id, name, garment_type, fit_profile, sort_order)
+      values (${ORG}, ${garmentSpecId}::uuid, ${piece?.id ?? ''}::uuid, null, null, null, 30)
+      returning id`).resolves.toBeDefined();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * garment_identities — the recurring costume piece (0063)
+ *
+ * `name` and `default_fit_profile` are NOT NULL, so their CHECKs have no NULL
+ * to be admitted by. `garment_type` and `notes` ARE nullable and both
+ * constraints decide that case first with a total `is null` arm — NULL is
+ * deliberately permitted in both, so the arm is the PERMISSION and not an
+ * accident.
+ *
+ * Each test watches a constraint REJECT a row and names the constraint that did
+ * it. A test that found the row in `pg_constraint` would pass against a
+ * constraint that never fires.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('garment_identities: a costume piece that recurs', () => {
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      name: 'Leather Jacket', garment_type: 'jacket',
+      default_fit_profile: 'regular', notes: null, ...over,
+    };
+    return sql`
+      insert into garment_identities
+        (org_id, project_id, name, garment_type, default_fit_profile, notes)
+      values (${ORG}, ${projectId}, ${row.name as string},
+              ${row.garment_type as string | null}, ${row.default_fit_profile as string},
+              ${row.notes as string | null})
+      returning id`;
+  };
+
+  it('accepts an ordinary piece', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a piece nobody has classified, and rejects one outside the vocabulary', async () => {
+    await expect(insert({ garment_type: null, name: 'Unlabelled piece' })()).resolves.toBeDefined();
+    await expectCheckViolation('garment_identities_type_valid', insert({ garment_type: 'cape' }));
+  });
+
+  it('rejects a blank name and an absurdly long one', async () => {
+    await expectCheckViolation('garment_identities_name_present', insert({ name: '' }));
+    await expectCheckViolation('garment_identities_name_present', insert({ name: '   ' }));
+    await expectCheckViolation('garment_identities_name_present',
+      insert({ name: 'x'.repeat(121) }));
+  });
+
+  it('rejects a default fit outside the four', async () => {
+    await expectCheckViolation('garment_identities_fit_profile_valid',
+      insert({ default_fit_profile: 'snug' }));
+  });
+
+  it('accepts absent notes, and rejects notes too long to be a note', async () => {
+    await expect(insert({ notes: null })()).resolves.toBeDefined();
+    await expectCheckViolation('garment_identities_notes_short',
+      insert({ notes: 'x'.repeat(501) }));
+  });
+
+  /**
+   * ON DELETE restrict, and it is the whole reason the FK is written that way.
+   * A cascade here would delete a jacket out of three scenes at once, and a
+   * costume missing from a scene nobody was looking at reads exactly like a
+   * costume nobody ever added.
+   */
+  it('refuses to be deleted while a scene still uses it', async () => {
+    const [piece] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Still worn', 'jacket', 'regular') returning id`;
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications
+        (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Scene using it', ${sql.array(['M'])}, 'M') returning id`;
+    await sql`
+      insert into specification_garments (org_id, specification_id, identity_id, sort_order)
+      values (${ORG}, ${spec?.id ?? ''}::uuid, ${piece?.id ?? ''}::uuid, 0)`;
+
+    await expect(sql`delete from garment_identities where id = ${piece?.id ?? ''}::uuid`)
+      .rejects.toMatchObject({ code: '23503' });
+
+    /* And once the last fitting is gone it can be deleted — a restrict that
+       never releases would be a piece nobody can retire. */
+    await sql`delete from specification_garments where identity_id = ${piece?.id ?? ''}::uuid`;
+    await expect(sql`delete from garment_identities where id = ${piece?.id ?? ''}::uuid`)
+      .resolves.toBeDefined();
+  });
+
+  /** A piece's own allowances: one per region, and gone when the piece is. */
+  it('keeps one allowance per region and takes them with it', async () => {
+    const [piece] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Allowanced', 'jacket', 'regular') returning id`;
+    const id = piece?.id ?? '';
+    const add = (region: string, cm: number) => sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${id}::uuid, ${region}, ${cm})`;
+
+    await expect(add('chest', 13)).resolves.toBeDefined();
+    await expect(add('waist', 9)).resolves.toBeDefined();
+    await expect(add('chest', 15)).rejects.toMatchObject({ code: '23505' });
+
+    await expectCheckViolation('garment_identity_ease_region_valid', () => add('elbow', 3));
+    await expectCheckViolation('garment_identity_ease_in_range', () => add('hip', -1));
+    await expectCheckViolation('garment_identity_ease_in_range', () => add('hip', 61));
+
+    await sql`delete from garment_identities where id = ${id}::uuid`;
+    const left = await sql<{ n: number }[]>`
+      select count(*)::int as n from garment_identity_ease where identity_id = ${id}::uuid`;
+    expect(left[0]?.n).toBe(0);
   });
 });
 
@@ -2708,6 +2852,48 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'specification_garments_type_valid',
       'specification_garments_fit_profile_valid',
       'specification_garments_sort_order_sane',
+      /*
+       * 0063, all six audited — and the first four differ in KIND from the
+       * last two, which is the thing worth reading before adding to this list.
+       *
+       * The first four are vocabulary and range guards on a new table:
+       *
+       * `garment_identities_name_present` — `name` is NOT NULL, so
+       *   `length(btrim(...))` cannot return NULL and neither comparison can go
+       *   UNKNOWN.
+       * `garment_identities_type_valid` — `garment_type` IS nullable and the
+       *   `is null` arm is first and total. NULL is deliberately permitted: it
+       *   is the neutral base layer, the same meaning the column carries on
+       *   `measurement_specifications` and `specification_garments`.
+       * `garment_identities_fit_profile_valid` — NOT NULL with a default, so
+       *   `IN (...)` over non-null literals is TRUE or FALSE.
+       * `garment_identities_notes_short` — `notes` IS nullable and the `is
+       *   null` arm is first and total; absent notes are the ordinary case.
+       *
+       * The last two exist because 0063 WIDENED two columns. Dropping NOT NULL
+       * from `specification_garments.name` and `.fit_profile` is what makes a
+       * rename impossible to miss — the fitting keeps no second spelling — but
+       * on its own it admits a garment that inherits from nowhere and answers
+       * nothing:
+       *
+       * `specification_garments_named`
+       * `specification_garments_fit_resolvable`
+       *   Both are written as `IS NULL` / `IS NOT NULL` tests, which are TOTAL
+       *   predicates — TRUE or FALSE for every input, NULL included — so
+       *   neither can be admitted by UNKNOWN. Written as comparisons against
+       *   the columns' values they could have been.
+       *
+       * Every one has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'garment_identities_name_present',
+      'garment_identities_type_valid',
+      'garment_identities_fit_profile_valid',
+      'garment_identities_notes_short',
+      'garment_identity_ease_region_valid',
+      'garment_identity_ease_in_range',
+      'specification_garments_named',
+      'specification_garments_fit_resolvable',
       'specification_ease_overrides_region_valid',
       'specification_ease_overrides_in_range',
       'pom_definitions_body_region_valid',

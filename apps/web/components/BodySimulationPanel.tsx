@@ -125,7 +125,8 @@
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import type {
-  BodyRegion, FitProfile, GarmentType, SimulationBodyKind, SketchView, SpecificationPom, SpecificationSection,
+  BodyRegion, FitProfile, GarmentIdentity, GarmentIdentityUsage, GarmentType, SimulationBodyKind,
+  SketchView, SpecificationPom, SpecificationSection,
 } from '../lib/api';
 import {
   easeFor, garmentFit, patternFor, FIT_LABELS, FIT_PROFILES, GARMENT_PATTERNS, GARMENT_TYPES,
@@ -2549,6 +2550,351 @@ function GarmentName({
   );
 }
 
+/**
+ * WHERE A GARMENT COMES FROM WHEN SOMEBODY ADDS ONE.
+ *
+ * Three answers, and they are genuinely three different acts:
+ *
+ *   USE ONE THE PRODUCTION ALREADY OWNS — the leather jacket from scene 12,
+ *     worn again. Nothing is created but this scene's fitting, so there is
+ *     still ONE jacket and the sheets for all three scenes name it identically.
+ *   ADD A NEW ONE TO THE WARDROBE — a piece that will recur, named now so the
+ *     next scene can reach for it.
+ *   ONLY THIS SCENE — a garment nobody expects to see again. Phase 8's
+ *     behaviour, unchanged, and still the right answer for most of them.
+ *
+ * The first is listed FIRST and needs no typing, because minting a second
+ * "Leather Jacket" is the mistake this whole phase exists to stop and the
+ * cheapest path has to be the correct one.
+ */
+export type AddGarmentRequest =
+  | { identityId: string }
+  | { name: string; garmentType: GarmentType | null; reusable: boolean };
+
+function usageLabel(identity: GarmentIdentity): string {
+  const n = identity.usage.length;
+  if (n === 0) return 'Not used yet';
+  /* A specification need not have a scene, so "used in 3 scenes" is only true
+     when all three are scene-linked. Where one is not, the honest noun is the
+     costume — this product never renders a claim it cannot support, and a
+     costume supervisor reading "3 scenes" would go looking for a third. */
+  const allScenes = identity.usage.every((u) => u.sceneId !== null);
+  const noun = allScenes ? (n === 1 ? 'scene' : 'scenes') : (n === 1 ? 'costume' : 'costumes');
+  return `Used in ${n} ${noun}`;
+}
+
+/** How to name one place a garment is worn. The scene's PRINTED number when
+ * the script has one, then its slug, then the costume's own name — and never a
+ * position, because a spec script has no scene numbers and `#3` on a costume
+ * sheet is a number the production has never used. */
+function usageName(usage: GarmentIdentityUsage): string {
+  if (usage.sceneDisplayNumber !== null && usage.sceneSlug !== null) {
+    return `Scene ${usage.sceneDisplayNumber} — ${usage.sceneSlug}`;
+  }
+  if (usage.sceneDisplayNumber !== null) return `Scene ${usage.sceneDisplayNumber}`;
+  if (usage.sceneSlug !== null) return usage.sceneSlug;
+  return usage.specificationName;
+}
+
+function AddGarment({
+  identities, onAdd, onClose,
+}: {
+  identities: readonly GarmentIdentity[];
+  onAdd: (request: AddGarmentRequest) => void;
+  onClose: () => void;
+}): React.ReactElement {
+  const [query, setQuery] = useState('');
+  const [name, setName] = useState('');
+  const [type, setType] = useState<GarmentType | ''>('');
+
+  const needle = query.trim().toLowerCase();
+  const matches = identities.filter((identity) => {
+    if (needle === '') return true;
+    const typeLabel = identity.garmentType === null ? '' : GARMENT_PATTERNS[identity.garmentType].label;
+    return identity.name.toLowerCase().includes(needle) || typeLabel.toLowerCase().includes(needle);
+  });
+
+  const create = (reusable: boolean): void => {
+    const trimmed = name.trim();
+    if (trimmed === '') return;
+    onAdd({ name: trimmed, garmentType: type === '' ? null : type, reusable });
+    onClose();
+  };
+
+  return (
+    <div className="bodysim__add" data-testid="bodysim-add-panel">
+      <div className="bodysim__add-section">
+        <span className="bodysim__add-title">Garments in this production</span>
+        {identities.length === 0 ? (
+          <p className="bodysim__add-empty" data-testid="bodysim-wardrobe-empty">
+            No saved garments yet.
+          </p>
+        ) : (
+          <>
+            <input
+              type="search"
+              className="bodysim__add-search"
+              data-testid="bodysim-garment-search"
+              placeholder="Search by name or type"
+              aria-label="Search garments in this production"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <ul className="bodysim__add-list">
+              {matches.map((identity) => (
+                <li key={identity.id}>
+                  <button
+                    type="button"
+                    className="bodysim__add-existing"
+                    data-testid={`bodysim-use-garment-${identity.id}`}
+                    onClick={() => { onAdd({ identityId: identity.id }); onClose(); }}
+                  >
+                    <span className="bodysim__add-existing-name">{identity.name}</span>
+                    <span className="bodysim__add-existing-meta">
+                      {identity.garmentType === null
+                        ? 'No type' : GARMENT_PATTERNS[identity.garmentType].label}
+                      {' · '}
+                      {usageLabel(identity)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+      <div className="bodysim__add-section">
+        <span className="bodysim__add-title">Something new</span>
+        <input
+          type="text"
+          className="bodysim__add-name"
+          data-testid="bodysim-new-garment-name"
+          /* Not an example of a real garment name: the list directly above may
+             contain a garment called exactly that, and a placeholder matching
+             one of its rows reads as a filled field. */
+          placeholder="Name this garment"
+          aria-label="Name of the new garment"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <select
+          className="bodysim__add-type"
+          data-testid="bodysim-new-garment-type"
+          aria-label="Type of the new garment"
+          value={type}
+          onChange={(e) => setType(e.target.value === '' ? '' : e.target.value as GarmentType)}
+        >
+          <option value="">Not set</option>
+          {GARMENT_TYPES.map((t) => (
+            <option key={t} value={t}>{GARMENT_PATTERNS[t].label}</option>
+          ))}
+        </select>
+        <div className="bodysim__add-actions">
+          <button
+            type="button"
+            className="bodysim__add-go"
+            data-testid="bodysim-add-reusable"
+            disabled={name.trim() === ''}
+            onClick={() => create(true)}
+          >
+            Add to the production
+          </button>
+          <button
+            type="button"
+            className="bodysim__add-go bodysim__add-go--quiet"
+            data-testid="bodysim-add-once"
+            disabled={name.trim() === ''}
+            onClick={() => create(false)}
+          >
+            Only this scene
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        className="bodysim__add-cancel"
+        data-testid="bodysim-add-cancel"
+        onClick={onClose}
+      >
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+/**
+ * THE PIECE ITSELF — what is true of it wherever it goes, and everywhere it
+ * goes.
+ *
+ * Deliberately separate from the fit controls above it, because everything in
+ * here changes EVERY SCENE that uses this garment and everything up there
+ * changes only this one. A single panel mixing the two would make "which scenes
+ * did I just alter" a question somebody has to reason about rather than read.
+ */
+function GarmentPiece({
+  identity, currentSpecificationId, readOnly, onSave, onUnlink,
+}: {
+  identity: GarmentIdentity;
+  currentSpecificationId: string | null;
+  readOnly: boolean;
+  onSave: (patch: {
+    name?: string; garmentType?: GarmentType | null;
+    defaultFitProfile?: FitProfile; notes?: string | null;
+  }) => void;
+  onUnlink: (() => void) | undefined;
+}): React.ReactElement {
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [notesDraft, setNotesDraft] = useState<string | null>(null);
+
+  return (
+    <div className="bodysim__piece" data-testid="bodysim-piece" data-identity={identity.id}>
+      <div className="bodysim__piece-head">
+        <span className="bodysim__piece-title">This garment</span>
+        <span className="bodysim__piece-usage-count" data-testid="bodysim-piece-usage-count">
+          {usageLabel(identity)}
+        </span>
+      </div>
+
+      <div className="bodysim__fit-row">
+        <label className="bodysim__fit-label" htmlFor={`piece-name-${identity.id}`}>Name</label>
+        <input
+          id={`piece-name-${identity.id}`}
+          type="text"
+          className="bodysim__piece-name"
+          data-testid="bodysim-piece-name"
+          value={nameDraft ?? identity.name}
+          disabled={readOnly}
+          onChange={(e) => setNameDraft(e.target.value)}
+          onBlur={() => {
+            const draft = nameDraft;
+            setNameDraft(null);
+            if (draft === null) return;
+            const trimmed = draft.trim();
+            if (trimmed === '' || trimmed === identity.name) return;
+            /* One row holds this name, so there is nothing to propagate: every
+               scene using the piece reads the new one on its next load. */
+            onSave({ name: trimmed });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+            if (e.key === 'Escape') setNameDraft(null);
+          }}
+        />
+      </div>
+
+      <div className="bodysim__fit-row">
+        <label className="bodysim__fit-label" htmlFor={`piece-type-${identity.id}`}>Type</label>
+        <select
+          id={`piece-type-${identity.id}`}
+          className="bodysim__fit-select"
+          data-testid="bodysim-piece-type"
+          value={identity.garmentType ?? ''}
+          disabled={readOnly}
+          onChange={(e) => {
+            const next = e.target.value === '' ? null : e.target.value as GarmentType;
+            /*
+             * Type decides WHICH REGIONS CARRY AN ALLOWANCE — a jacket has
+             * chest ease and a skirt does not — so this changes what every
+             * scene using the piece covers. Confirmed rather than refused: a
+             * piece genuinely misclassified has to be correctable, and the
+             * count is what makes the size of the change legible before it
+             * happens rather than after.
+             */
+            if (identity.usage.length > 1
+              && !window.confirm(
+                `${identity.name} is used in ${identity.usage.length} costumes. `
+                + 'Changing its type changes what it covers in all of them.',
+              )) {
+              return;
+            }
+            onSave({ garmentType: next });
+          }}
+        >
+          <option value="">Not set</option>
+          {GARMENT_TYPES.map((t) => (
+            <option key={t} value={t}>{GARMENT_PATTERNS[t].label}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="bodysim__fit-row">
+        <span className="bodysim__fit-label" id={`piece-fit-${identity.id}`}>Default fit</span>
+        <div className="bodysim__fit-seg" role="group" aria-labelledby={`piece-fit-${identity.id}`}>
+          {FIT_PROFILES.map((profile) => (
+            <button
+              key={profile}
+              type="button"
+              className={`bodysim__fit-step${identity.defaultFitProfile === profile ? ' is-active' : ''}`}
+              aria-pressed={identity.defaultFitProfile === profile}
+              disabled={readOnly}
+              data-testid={`bodysim-piece-fit-${profile}`}
+              onClick={() => onSave({ defaultFitProfile: profile })}
+            >
+              {FIT_LABELS[profile]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <label className="bodysim__piece-notes-label" htmlFor={`piece-notes-${identity.id}`}>
+        Notes about the garment
+      </label>
+      <textarea
+        id={`piece-notes-${identity.id}`}
+        className="bodysim__piece-notes"
+        data-testid="bodysim-piece-notes"
+        rows={2}
+        placeholder="True of this garment in every scene"
+        value={notesDraft ?? identity.notes ?? ''}
+        disabled={readOnly}
+        onChange={(e) => setNotesDraft(e.target.value)}
+        onBlur={() => {
+          const draft = notesDraft;
+          setNotesDraft(null);
+          if (draft === null) return;
+          const trimmed = draft.trim();
+          if (trimmed === (identity.notes ?? '')) return;
+          onSave({ notes: trimmed === '' ? null : trimmed });
+        }}
+      />
+
+      <span className="bodysim__piece-title">Used in</span>
+      {identity.usage.length === 0 ? (
+        <p className="bodysim__add-empty" data-testid="bodysim-piece-usage-empty">
+          No costume uses this garment yet.
+        </p>
+      ) : (
+        <ul className="bodysim__piece-usage" data-testid="bodysim-piece-usage">
+          {identity.usage.map((usage) => (
+            <li
+              key={usage.specificationId}
+              data-testid={`bodysim-piece-usage-${usage.specificationId}`}
+              className={usage.specificationId === currentSpecificationId ? 'is-current' : ''}
+            >
+              {usageName(usage)}
+              {usage.specificationId === currentSpecificationId ? (
+                <span className="bodysim__piece-here"> — this costume</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {onUnlink !== undefined && !readOnly ? (
+        <button
+          type="button"
+          className="bodysim__piece-unlink"
+          data-testid="bodysim-unlink-garment"
+          title="Keep this costume's garment, but stop it being the same piece as the others"
+          onClick={onUnlink}
+        >
+          Make this a garment of this scene only
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function EaseField({
   region, row, unit, onSetEase,
 }: {
@@ -2597,7 +2943,7 @@ function EaseField({
           type="button"
           className="bodysim__ease-reset"
           data-testid={`ease-reset-${region}`}
-          title={`Override — the ${''}configured default is ${toDisplay(row.profileCm, unit, 'length')}${unit}. Reset.`}
+          title={`Override — without it this is ${toDisplay(row.inheritedCm, unit, 'length')}${unit}. Reset.`}
           onClick={() => { setDraft(null); onSetEase(region, null); }}
         >
           set
@@ -2611,6 +2957,7 @@ export function BodySimulationPanel({
   bodyKind, onSelectBodyKind, poms, baseSizeLabel, sizeLabels, unit, selectedPomId, onSelectPom, section,
   view, garments, activeGarmentId, onSelectGarment, onAddGarment, onRemoveGarment,
   onSetGarmentType, onSetFitProfile, onSetVisible, onRenameGarment, onSetEase,
+  identities, specificationId, onSaveIdentity, onSetIdentityEase, onLinkGarment,
   readOnly,
 }: {
   bodyKind: SimulationBodyKind | null;
@@ -2638,12 +2985,36 @@ export function BodySimulationPanel({
    * owned above; it never reaches a stored measurement. */
   activeGarmentId: string;
   onSelectGarment?: (id: string) => void;
-  onAddGarment?: () => void;
+  onAddGarment?: (request: AddGarmentRequest) => void;
   onRemoveGarment?: (id: string) => void;
   onSetGarmentType?: (id: string, type: GarmentType | null) => void;
-  onSetFitProfile?: (id: string, fit: FitProfile) => void;
+  /** `null` returns this scene to the recurring garment's own default fit,
+   * which is a different state from choosing the same value by hand: one
+   * follows a later change to the garment and the other does not. */
+  onSetFitProfile?: (id: string, fit: FitProfile | null) => void;
   onSetVisible?: (id: string, visible: boolean) => void;
   onRenameGarment?: (id: string, name: string) => void;
+  /**
+   * ── THE PRODUCTION'S WARDROBE (0063) ──
+   *
+   * Every recurring costume piece this production owns, for the picker. It is
+   * NOT what gets drawn: only the garments of THIS costume are rendered, and a
+   * piece nobody has added to this scene has no layer, no allowance and no
+   * effect on any number here. A wardrobe is a place to choose from.
+   */
+  identities?: readonly GarmentIdentity[];
+  /** Which costume is open, so the usage list can mark one entry "this
+   * costume" rather than listing the current scene as though it were
+   * elsewhere. */
+  specificationId?: string | null;
+  onSaveIdentity?: (identityId: string, patch: {
+    name?: string; garmentType?: GarmentType | null;
+    defaultFitProfile?: FitProfile; notes?: string | null;
+  }) => void;
+  onSetIdentityEase?: (identityId: string, region: BodyRegion, cm: number | null) => void;
+  /** Link this costume's garment to a recurring piece, or `null` to cut it
+   * loose and keep it as a garment of this scene only. */
+  onLinkGarment?: (garmentId: string, identityId: string | null) => void;
   /** `null` clears one region's override back to the profile's own answer,
    * which is why this is not a plain number. Scoped to a garment: a shirt's
    * chest allowance and a jacket's are two numbers about one chest. */
@@ -2765,13 +3136,6 @@ export function BodySimulationPanel({
     }),
     [fits, baseline, effectiveCm],
   );
-  /** The regions the ACTIVE garment encloses, head to toe — the only rows its
-   * allowance table shows, because an allowance on a region a garment does not
-   * cover is a number about nothing. */
-  const easeRows = useMemo(
-    () => REGIONS_TOP_TO_BOTTOM.filter((r) => ease[r].source !== 'none'),
-    [ease],
-  );
   const figure = useMemo(() => buildFigure(scales, ratios, view, kind), [scales, ratios, view, kind]);
 
   const selectedPom = useMemo(() => {
@@ -2804,6 +3168,45 @@ export function BodySimulationPanel({
    */
   const showGarmentList = garments.length > 1
     || (garments[0] !== undefined && !(garments[0].fromSpecification && garments[0].type === null));
+
+  /** The add panel, open or not. Local because it is a menu: nothing outside
+   * this component has any reason to know whether somebody is mid-choice. */
+  const [adding, setAdding] = useState(false);
+  /**
+   * WHOSE ALLOWANCES THE TABLE BELOW IS EDITING — this scene's, or the
+   * recurring garment's.
+   *
+   * One table with an explicit subject rather than two tables, because two
+   * would be two places computing `body + ease` and this repository has paid
+   * for that once already. The switch appears only for a garment that HAS a
+   * piece; there is nothing to choose between otherwise.
+   */
+  const [easeScope, setEaseScope] = useState<'scene' | 'garment'>('scene');
+  const identity = active?.config.identity ?? null;
+  /* Cutting the piece loose must not leave the table editing a garment that is
+     no longer there. */
+  const scope = identity === null ? 'scene' : easeScope;
+
+  /**
+   * THE PIECE'S OWN ALLOWANCES, through the SAME function that produces the
+   * scene's. Its default fit and its own overrides, with no scene layered on
+   * top — which is exactly what "the garment's default" means.
+   */
+  const pieceEase = useMemo(
+    () => (identity === null
+      ? null
+      : easeFor(active?.config.type ?? null, identity.defaultFitProfile,
+        identity.easeDefaults, REGIONS_TOP_TO_BOTTOM)),
+    [identity, active],
+  );
+  const shownEase = scope === 'garment' && pieceEase !== null ? pieceEase : ease;
+  /** The regions the garment encloses, head to toe — the only rows the
+   * allowance table shows, because an allowance on a region a garment does not
+   * cover is a number about nothing. */
+  const shownEaseRows = useMemo(
+    () => REGIONS_TOP_TO_BOTTOM.filter((r) => shownEase[r].source !== 'none'),
+    [shownEase],
+  );
 
   const drivenCount = driven.size;
   const totalRegions = REGIONS_TOP_TO_BOTTOM.length;
@@ -2895,12 +3298,20 @@ export function BodySimulationPanel({
                 type="button"
                 className="bodysim__costume-add"
                 data-testid="bodysim-add-garment"
-                onClick={onAddGarment}
+                aria-expanded={adding}
+                onClick={() => setAdding((open) => !open)}
               >
                 + Add garment
               </button>
             ) : null}
           </div>
+          {adding && onAddGarment !== undefined && readOnly !== true ? (
+            <AddGarment
+              identities={identities ?? []}
+              onAdd={onAddGarment}
+              onClose={() => setAdding(false)}
+            />
+          ) : null}
           {showGarmentList ? (
             <ul className="bodysim__costume-list">
               {garments.map((garment, index) => (
@@ -2912,6 +3323,7 @@ export function BodySimulationPanel({
                   className={`bodysim__costume-item${garment.id === activeGarmentId ? ' is-active' : ''}`}
                   data-testid={`bodysim-garment-${garment.id}`}
                   data-garment-name={garment.name}
+                  data-identity={garment.identity?.id ?? ''}
                   data-visible={garment.visible ? 'true' : 'false'}
                   data-order={String(index)}
                 >
@@ -2924,11 +3336,17 @@ export function BodySimulationPanel({
                     disabled={readOnly === true || onSetVisible === undefined}
                     onChange={(e) => onSetVisible?.(garment.id, e.target.checked)}
                   />
+                  {/* A garment that IS a recurring piece is named by the
+                      piece, in the one panel that edits the piece — so the name
+                      has one spelling and a rename cannot reach three scenes
+                      and miss a fourth. A garment of this scene only is named
+                      right here, as it always was. */}
                   <GarmentName
                     id={garment.id}
                     name={garment.name}
                     active={garment.id === activeGarmentId}
-                    readOnly={readOnly === true || onRenameGarment === undefined}
+                    readOnly={readOnly === true || onRenameGarment === undefined
+                      || garment.identity !== null}
                     onSelect={() => onSelectGarment?.(garment.id)}
                     onRename={(next) => onRenameGarment?.(garment.id, next)}
                   />
@@ -2947,6 +3365,17 @@ export function BodySimulationPanel({
                       {garment.type === null ? 'No type' : GARMENT_PATTERNS[garment.type].label}
                       {' · '}
                       {FIT_LABELS[garment.fit]}
+                      {/* A recurring piece says so on its own row, because
+                          "which of these is the jacket from scene 12" is the
+                          question the list exists to answer. */}
+                      {garment.identity !== null ? (
+                        <>
+                          {' · '}
+                          <span data-testid={`bodysim-garment-usage-${garment.id}`}>
+                            {usageLabel(garment.identity)}
+                          </span>
+                        </>
+                      ) : null}
                     </span>
                   </button>
                   {onRemoveGarment !== undefined && readOnly !== true && !garment.fromSpecification ? (
@@ -2974,17 +3403,38 @@ export function BodySimulationPanel({
         {/* Everything below is about the ACTIVE garment, and says so, because
             "Fit: Relaxed" with three garments on screen is a sentence with no
             subject. */}
-        <p className="bodysim__fit-subject" data-testid="bodysim-active-garment" data-garment={activeGarmentId}>
+        <p
+          className="bodysim__fit-subject"
+          data-testid="bodysim-active-garment"
+          data-garment={activeGarmentId}
+          data-identity={identity?.id ?? ''}
+          data-fit-source={active?.config.fitSource ?? 'own'}
+        >
           Editing <strong>{active?.config.name ?? 'the costume'}</strong>
+          {identity !== null ? (
+            <span className="bodysim__fit-subject-note">
+              {' — in this costume. '}
+              {usageLabel(identity)}
+              {'.'}
+            </span>
+          ) : null}
         </p>
         <div className="bodysim__fit-row">
           <label className="bodysim__fit-label" htmlFor={`${fitId}-garment`}>Type</label>
+          {/* A jacket is a jacket in every scene it appears in, so a garment
+              with a recurring piece takes its type from the piece and this
+              control shows it without being able to change it. The piece's own
+              panel below is where that decision is made, next to the count of
+              scenes it would move. */}
           <select
             id={`${fitId}-garment`}
             className="bodysim__fit-select"
             data-testid="bodysim-garment-type"
+            title={identity === null ? undefined
+              : `${identity.name} is a ${identity.garmentType === null ? 'garment with no type set' : GARMENT_PATTERNS[identity.garmentType].label} in every scene. Change it under This garment.`}
             value={active?.config.type ?? ''}
-            disabled={readOnly === true || onSetGarmentType === undefined || active === undefined}
+            disabled={readOnly === true || onSetGarmentType === undefined || active === undefined
+              || identity !== null}
             onChange={(e) => {
               if (active === undefined) return;
               onSetGarmentType?.(active.config.id, e.target.value === '' ? null : e.target.value as GarmentType);
@@ -3017,7 +3467,50 @@ export function BodySimulationPanel({
             ))}
           </div>
         </div>
+        {/*
+          ── WHERE THIS SCENE'S FIT CAME FROM, AND HOW TO GIVE IT BACK ──
+
+          Following the garment and happening to have chosen the same value are
+          NOT the same state, and the difference is invisible until somebody
+          changes the garment's default: one scene moves and the other does not.
+          So the source is stated, and returning to it is a control rather than
+          a matter of picking the right button and hoping.
+        */}
+        {identity !== null && active !== undefined ? (
+          <p className="bodysim__fit-source" data-testid="bodysim-fit-source">
+            {active.config.fitSource === 'garment' ? (
+              <>Following <strong>{identity.name}</strong> — its default is {FIT_LABELS[identity.defaultFitProfile]}.</>
+            ) : (
+              <>
+                <strong>This scene only.</strong>
+                {` ${identity.name}`}&rsquo;s default is {FIT_LABELS[identity.defaultFitProfile]}.
+                {' '}
+                <button
+                  type="button"
+                  className="bodysim__fit-inherit"
+                  data-testid="bodysim-fit-inherit"
+                  disabled={readOnly === true || onSetFitProfile === undefined}
+                  onClick={() => onSetFitProfile?.(active.config.id, null)}
+                >
+                  Follow the garment
+                </button>
+              </>
+            )}
+          </p>
+        ) : null}
         <p className="bodysim__fit-note" data-testid="bodysim-fit-note">{pattern.note}</p>
+
+        {identity !== null && active !== undefined ? (
+          <GarmentPiece
+            identity={identity}
+            currentSpecificationId={specificationId ?? null}
+            readOnly={readOnly === true || onSaveIdentity === undefined}
+            onSave={(patch) => onSaveIdentity?.(identity.id, patch)}
+            onUnlink={onLinkGarment === undefined
+              ? undefined
+              : () => onLinkGarment(active.config.id, null)}
+          />
+        ) : null}
 
         {/*
           ── THE COMPACT SUMMARY (§19), AND WHY THE COLUMNS BELOW IT SHRANK ──
@@ -3053,7 +3546,36 @@ export function BodySimulationPanel({
           </p>
         ) : null}
 
-        <table className="bodysim__ease" data-testid="bodysim-ease-table">
+        {identity !== null ? (
+          <div
+            className="bodysim__ease-scope"
+            role="group"
+            aria-label="Whose allowances to edit"
+            data-testid="bodysim-ease-scope"
+            data-scope={scope}
+          >
+            <button
+              type="button"
+              className={`bodysim__fit-step${scope === 'scene' ? ' is-active' : ''}`}
+              aria-pressed={scope === 'scene'}
+              data-testid="bodysim-ease-scope-scene"
+              onClick={() => setEaseScope('scene')}
+            >
+              This costume
+            </button>
+            <button
+              type="button"
+              className={`bodysim__fit-step${scope === 'garment' ? ' is-active' : ''}`}
+              aria-pressed={scope === 'garment'}
+              data-testid="bodysim-ease-scope-garment"
+              onClick={() => setEaseScope('garment')}
+            >
+              {identity.name} everywhere
+            </button>
+          </div>
+        ) : null}
+
+        <table className="bodysim__ease" data-testid="bodysim-ease-table" data-ease-scope={scope}>
           <caption className="bodysim__ease-caption">
             {/* Said on the face of the feature, not only in a source comment.
                 These are product defaults a department is expected to adjust,
@@ -3071,8 +3593,8 @@ export function BodySimulationPanel({
             </tr>
           </thead>
           <tbody>
-            {easeRows.map((region) => {
-              const row = ease[region];
+            {shownEaseRows.map((region) => {
+              const row = shownEase[region];
               return (
                 <tr
                   key={region}
@@ -3084,6 +3606,7 @@ export function BodySimulationPanel({
                      stated rather than parsed back out of a rendered string. */
                   data-ease-cm={row.cm.toFixed(2)}
                   data-profile-cm={row.profileCm.toFixed(2)}
+                  data-inherited-cm={row.inheritedCm.toFixed(2)}
                 >
                   <th scope="row">{REGION_LABEL[region]}</th>
                   <td data-testid={`ease-value-${region}`}>
@@ -3091,19 +3614,48 @@ export function BodySimulationPanel({
                       <span>{toDisplay(row.cm, unit, 'length')}{unit}</span>
                     ) : (
                       <EaseField
+                        /* Keyed on the SCOPE as well as the region: the field
+                           holds a local draft, and switching subject has to
+                           reset it rather than carry one garment's half-typed
+                           number onto another's row. */
+                        key={`${scope}-${region}`}
                         region={region}
                         row={row}
                         unit={unit}
                         onSetEase={(r, cm) => {
-                          if (active !== undefined) onSetEase(active.config.id, r, cm);
+                          if (active === undefined) return;
+                          /* THE ONLY BRANCH: which of the two subjects this
+                             writes to. Everything above computes identically
+                             for both, through one `easeFor`. */
+                          if (scope === 'garment' && identity !== null) {
+                            onSetIdentityEase?.(identity.id, r, cm);
+                            return;
+                          }
+                          onSetEase(active.config.id, r, cm);
                         }}
                       />
                     )}
                   </td>
+                  {/*
+                    ── FOUR SOURCES, FOUR SENTENCES ──
+
+                    "Inherited" and "overridden" is not enough once a value can
+                    be inherited from two places: changing the garment moves one
+                    of them and not the other, and somebody deciding whether to
+                    edit this scene or the garment has to be able to tell which
+                    they are looking at. So the piece's default says the piece's
+                    name, and the product default says it is a default.
+                  */}
                   <td className="bodysim__ease-source" data-testid={`ease-source-${region}`}>
-                    {row.source === 'override'
-                      ? `Custom override (default ${toDisplay(row.profileCm, unit, 'length')}${unit})`
-                      : 'Configured default'}
+                    {scope === 'garment'
+                      ? (row.source === 'override'
+                        ? `Set on this garment (configured default ${toDisplay(row.profileCm, unit, 'length')}${unit})`
+                        : 'Configured default')
+                      : (row.source === 'override'
+                        ? `This costume only (otherwise ${toDisplay(row.inheritedCm, unit, 'length')}${unit})`
+                        : row.source === 'garment'
+                          ? `From ${identity?.name ?? 'the garment'}`
+                          : 'Configured default')}
                   </td>
                 </tr>
               );

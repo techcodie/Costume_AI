@@ -115,28 +115,41 @@ async function setBody(page: Page, key: string, value: string): Promise<void> {
 async function addGarment(
   page: Page, name: string, type: string, fit: string,
 ): Promise<string> {
+  /* "Only this scene" — a garment that exists here and nowhere else, which is
+     what every garment in this file is. Phase 9 added the other two paths and
+     put all three behind one control; the assertions below are unchanged
+     because a scene-only garment behaves exactly as it did. */
+  await page.getByTestId('bodysim-add-garment').click();
+  await page.getByTestId('bodysim-new-garment-name').fill(name);
+  await page.getByTestId('bodysim-new-garment-type').selectOption(type);
   await Promise.all([
     page.waitForResponse((r) => r.url().includes('/garments') && r.request().method() === 'POST'),
-    page.getByTestId('bodysim-add-garment').click(),
+    page.getByTestId('bodysim-add-once').click(),
   ]);
-  const id = await page.getByTestId('bodysim-active-garment').getAttribute('data-garment') ?? '';
-  expect(id, 'the new garment did not become the active one').not.toBe('');
-  await Promise.all([
-    page.waitForResponse((r) => r.url().includes(`/garments/${id}`) && r.request().method() === 'PATCH'),
-    page.getByTestId('bodysim-garment-type').selectOption(type),
-  ]);
+  /*
+   * WAIT FOR THE ROW, THEN READ THE ID OFF IT.
+   *
+   * A response arriving is not the moment a component knows about it, and
+   * `getAttribute` does not retry: reading the active garment straight after
+   * the POST returns whatever was active BEFORE it — the specification's own
+   * legacy garment — and every write that follows lands on the wrong subject
+   * while looking entirely successful. This waits on the list item, which is
+   * the thing that has to exist for the id to mean anything.
+   *
+   * Scoped to the costume list because `data-garment-name` is also on the
+   * drawn SVG layer, and the two are different elements about one garment.
+   */
+  const item = page.getByTestId('bodysim-costume').locator(`li[data-garment-name="${name}"]`);
+  await expect(item).toHaveCount(1);
+  const id = (await item.getAttribute('data-testid') ?? '').replace('bodysim-garment-', '');
+  expect(id, 'the new garment has no id').not.toBe('');
+  await expect(
+    page.getByTestId('bodysim-active-garment'),
+    'the new garment did not become the active one',
+  ).toHaveAttribute('data-garment', id);
   await Promise.all([
     page.waitForResponse((r) => r.url().includes(`/garments/${id}`) && r.request().method() === 'PATCH'),
     page.getByTestId(`bodysim-fit-${fit}`).click(),
-  ]);
-  /* Renamed through the CONTROL, not through the API — a direct call would
-     leave the editor holding a specification that never learned about it, and
-     would also mean the rename field itself was never exercised. */
-  const field = page.getByTestId(`bodysim-garment-name-${id}`);
-  await field.fill(name);
-  await Promise.all([
-    page.waitForResponse((r) => r.url().includes(`/garments/${id}`) && r.request().method() === 'PATCH'),
-    field.blur(),
   ]);
   await expect(page.getByTestId(`bodysim-garment-${id}`)).toHaveAttribute('data-garment-name', name);
   return id;

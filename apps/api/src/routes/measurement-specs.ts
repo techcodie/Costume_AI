@@ -138,6 +138,30 @@ function readName(raw: unknown): string | 'invalid' {
   if (trimmed === '' || trimmed.length > 120) return 'invalid';
   return trimmed;
 }
+/**
+ * A fit profile, or NULL meaning "the piece answers this" (0063).
+ *
+ * `null` is a REAL value here and not an absence: a fitting that stores no fit
+ * of its own inherits the piece's default, and inheriting is something a caller
+ * asks for by name. `undefined` — the field not sent at all — is a different
+ * thing again and is decided at each call site, because it means "leave it" on
+ * a PATCH and "use the ordinary answer" on a POST.
+ */
+function readFitProfile(raw: unknown): (typeof FIT_PROFILES)[number] | null | 'invalid' {
+  if (raw === null) return null;
+  if (typeof raw !== 'string' || !(FIT_PROFILES as readonly string[]).includes(raw)) return 'invalid';
+  return raw as (typeof FIT_PROFILES)[number];
+}
+
+/** Free text a costume person writes about a piece or about one scene's use of
+ * it. Empty is stored as NULL so "written and then cleared" and "never written"
+ * are one state rather than two that render the same. */
+function readNotes(raw: unknown): string | null | 'invalid' {
+  if (raw === null || raw === '') return null;
+  if (typeof raw !== 'string' || raw.length > 500) return 'invalid';
+  return raw;
+}
+
 /** The sanity band `specification_ease_overrides_in_range` enforces. Repeated
  * here so a bad value comes back as a named 400 rather than a raw
  * constraint-violation 500 — the same reason `readCoordinates` mirrors
@@ -257,6 +281,37 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 /* ── measurement categories: reusable, org-scoped labels ── */
+
+/**
+ * A RECURRING COSTUME PIECE as the client sees it (0063).
+ *
+ * `usage` is what makes the piece answer the question it exists for — where
+ * else is this jacket worn — and it is a plain list rather than a count,
+ * because a count cannot be shown to somebody who then asks "which ones".
+ */
+interface GarmentIdentityUsage {
+  specificationId: string;
+  specificationName: string;
+  sceneId: string | null;
+  sceneSlug: string | null;
+  /** The number AS PRINTED in the script, or null. Never a position: a spec
+   * script has none, and inventing one puts a scene number on a costume sheet
+   * that exists nowhere in the production's paperwork. */
+  sceneDisplayNumber: string | null;
+}
+
+interface GarmentIdentity {
+  id: string;
+  projectId: string;
+  name: string;
+  garmentType: string | null;
+  defaultFitProfile: string;
+  notes: string | null;
+  /** Only the regions somebody set on the PIECE. Absent means the fit profile
+   * answers — the same convention, and the same reason, as everywhere else. */
+  easeDefaults: Record<string, number>;
+  usage: GarmentIdentityUsage[];
+}
 
 interface CategoryRow { id: string; name: string }
 interface PomDefinitionRow {
@@ -677,6 +732,210 @@ export function registerMeasurementSpecs(
     return reply.code(204).send(undefined);
   }));
 
+  /* ── garment identities: the costume pieces a production owns ── */
+
+  /**
+   * ══ THE WARDROBE OF ONE PRODUCTION ══
+   *
+   * Project-scoped, not org-scoped, and the read path a picker uses. A jacket
+   * recurs across the scenes of one film; org scope would put one production's
+   * wardrobe in another production's list.
+   */
+  app.get('/v1/projects/:id/garment-identities', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const rows = await tx<{ id: string }[]>`
+      select id from garment_identities where project_id = ${projectId}::uuid
+      order by name asc, id asc`;
+    const loaded = await loadIdentities(tx, rows.map((r) => r.id));
+    /* Ordered by the QUERY and read back by id, not by whatever order the map
+       happens to iterate in — the list a person reads is the list SQL sorted. */
+    const identities = rows
+      .map((r) => loaded.get(r.id))
+      .filter((v): v is GarmentIdentity => v !== undefined);
+    return { projectId, identities };
+  }));
+
+  app.post('/v1/projects/:id/garment-identities', orgRoute(async ({
+    tx, membership, request, reply,
+  }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+    const project = await tx<{ id: string }[]>`select id from projects where id = ${projectId}::uuid`;
+    if (project[0] === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const name = readName(body['name']);
+    if (name === 'invalid') {
+      return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+    }
+    const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+    if (garmentType === 'invalid') {
+      return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+    }
+    const fit = body['defaultFitProfile'] === undefined
+      ? 'regular' : readFitProfile(body['defaultFitProfile']);
+    if (fit === 'invalid' || fit === null) {
+      return reply.code(400).send({ error: `defaultFitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+    }
+    const notes = body['notes'] === undefined ? null : readNotes(body['notes']);
+    if (notes === 'invalid') {
+      return reply.code(400).send({ error: 'notes must be a string of at most 500 characters, or null' });
+    }
+    /*
+     * NO NAME MATCHING. Two pieces in one production may genuinely both be
+     * called "Leather Jacket" — a hero and its stunt double, a clean one and a
+     * distressed one — and refusing the second would force somebody to invent a
+     * name for a real piece. Reuse is made EASY by the picker; it is never made
+     * compulsory by guessing that two strings are one object.
+     */
+    const rows = await tx<{ id: string }[]>`
+      insert into garment_identities
+        (org_id, project_id, name, garment_type, default_fit_profile, notes)
+      values (${membership.orgId}::uuid, ${projectId}::uuid, ${name}, ${garmentType},
+              ${fit}, ${notes})
+      returning id`;
+    const loaded = await loadIdentities(tx, [rows[0]?.id ?? '']);
+    return reply.code(201).send(loaded.get(rows[0]?.id ?? '') ?? null);
+  }));
+
+  /**
+   * The piece itself: its name, its type, its default fit, its notes.
+   *
+   * A rename here reaches every scene by being the only place the name is
+   * stored — no propagation step exists to be missed, because a fitting of a
+   * piece keeps no name of its own.
+   */
+  app.patch('/v1/garment-identities/:identityId', orgRoute(async ({ tx, request, reply }) => {
+    const { identityId } = request.params as { identityId: string };
+    if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from garment_identities where id = ${identityId}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    if (body['name'] !== undefined) {
+      const name = readName(body['name']);
+      if (name === 'invalid') {
+        return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+      }
+      await tx`update garment_identities set name = ${name}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    if (body['garmentType'] !== undefined) {
+      const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (garmentType === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+      /*
+       * CHANGING THE TYPE CHANGES WHAT THE PIECE COVERS, in every scene at
+       * once — a jacket has chest ease and a skirt does not. The API does not
+       * refuse it: a piece genuinely misclassified has to be correctable. What
+       * it does is make the blast radius legible, by returning the usage list
+       * with the answer, so the client can say "this changes 3 scenes" BEFORE
+       * asking rather than after.
+       */
+      await tx`update garment_identities set garment_type = ${garmentType}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    if (body['defaultFitProfile'] !== undefined) {
+      const fit = readFitProfile(body['defaultFitProfile']);
+      if (fit === 'invalid' || fit === null) {
+        return reply.code(400).send({ error: `defaultFitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      }
+      /* Moves every fitting that INHERITS and no fitting that does not — which
+         is a property of where the value is read, not of an update written
+         carefully here. A fitting with its own `fit_profile` is not touched by
+         this statement because this statement does not mention that table. */
+      await tx`update garment_identities set default_fit_profile = ${fit}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    if (body['notes'] !== undefined) {
+      const notes = readNotes(body['notes']);
+      if (notes === 'invalid') {
+        return reply.code(400).send({ error: 'notes must be a string of at most 500 characters, or null' });
+      }
+      await tx`update garment_identities set notes = ${notes}, updated_at = now()
+               where id = ${identityId}::uuid`;
+    }
+    const loaded = await loadIdentities(tx, [identityId]);
+    return loaded.get(identityId) ?? null;
+  }));
+
+  /**
+   * A PIECE'S OWN ALLOWANCE FOR ONE REGION — the tier between a scene's
+   * override and the fit profile's table.
+   *
+   * A PUT per region for the same reason every other ease route is one: two
+   * fields edited inside one autosave window must not overwrite each other.
+   * `easeCm: null` clears it, which returns the region to the profile's answer
+   * — a different state from `0`, which is a deliberate "no allowance here".
+   */
+  app.put('/v1/garment-identities/:identityId/ease/:region', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { identityId, region } = request.params as { identityId: string; region: string };
+    if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
+    if (!(BODY_REGIONS as readonly string[]).includes(region)) {
+      return reply.code(400).send({ error: `region must be one of ${BODY_REGIONS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from garment_identities where id = ${identityId}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const raw = ((request.body ?? {}) as Record<string, unknown>)['easeCm'];
+    if (raw === null) {
+      await tx`
+        delete from garment_identity_ease
+        where identity_id = ${identityId}::uuid and body_region = ${region}`;
+    } else {
+      const easeCm = readRequiredNumber(raw, EASE_MIN_CM, EASE_MAX_CM);
+      if (easeCm === 'invalid') {
+        return reply.code(400).send({
+          error: `easeCm must be a number between ${EASE_MIN_CM} and ${EASE_MAX_CM}, or null to clear it`,
+        });
+      }
+      await tx`
+        insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+        values (${membership.orgId}::uuid, ${identityId}::uuid, ${region}, ${easeCm})
+        on conflict (identity_id, body_region)
+          do update set ease_cm = excluded.ease_cm, updated_at = now()`;
+    }
+    const loaded = await loadIdentities(tx, [identityId]);
+    return loaded.get(identityId) ?? null;
+  }));
+
+  /**
+   * Retiring a piece, and REFUSING to when scenes still use it.
+   *
+   * The FK is `ON DELETE restrict`, so the database refuses this on its own;
+   * the route's job is to turn a raw 23503 into a message naming the scenes,
+   * because "cannot delete" without "these three scenes wear it" sends somebody
+   * hunting through a production for the fittings they would have to remove.
+   */
+  app.delete('/v1/garment-identities/:identityId', orgRoute(async ({ tx, request, reply }) => {
+    const { identityId } = request.params as { identityId: string };
+    if (!UUID.test(identityId)) return reply.code(400).send({ error: 'identity id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from garment_identities where id = ${identityId}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'garment not found' });
+
+    const loaded = await loadIdentities(tx, [identityId]);
+    const usage = loaded.get(identityId)?.usage ?? [];
+    if (usage.length > 0) {
+      return reply.code(409).send({
+        error: 'this garment is still used in a costume',
+        usage,
+      });
+    }
+    await tx`delete from garment_identities where id = ${identityId}::uuid`;
+    return reply.code(204).send(undefined);
+  }));
+
   /* ── garments: the pieces of one costume ── */
 
   /**
@@ -734,6 +993,27 @@ export function registerMeasurementSpecs(
       where specification_id = ${specId}::uuid and garment_id is null`;
   }
 
+  /**
+   * A piece id from the request, checked against the SPECIFICATION'S OWN
+   * PRODUCTION.
+   *
+   * RLS already stops another organisation's piece being reached at all. This
+   * is the tighter question underneath it: a piece belongs to one production,
+   * and a costume in this film must not be able to point at a jacket from
+   * another one on the same account. `undefined` means the field was not sent.
+   */
+  async function resolveIdentityId(
+    tx: OrgTx, raw: unknown, specId: string,
+  ): Promise<string | null | 'invalid' | 'not-found'> {
+    if (raw === undefined || raw === null) return null;
+    if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
+    const rows = await tx<{ id: string }[]>`
+      select i.id from garment_identities i
+      join measurement_specifications s on s.project_id = i.project_id
+      where i.id = ${raw}::uuid and s.id = ${specId}::uuid`;
+    return rows[0] === undefined ? 'not-found' : raw;
+  }
+
   /** The next free slot, so a new garment lands at the bottom of the list
    * rather than colliding with an existing one and being ordered by a tiebreak
    * nobody chose. */
@@ -754,29 +1034,57 @@ export function registerMeasurementSpecs(
     if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const name = readName(body['name']);
-    if (name === 'invalid') {
-      return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
+
+    /*
+     * ══ TWO WAYS TO ADD A GARMENT, AND THEY ARE NOT THE SAME ACT ══
+     *
+     * With an `identityId`, this scene starts using a piece the production
+     * ALREADY OWNS. Nothing is created but the fitting: the name, the type and
+     * the default fit stay where they are, so adding the leather jacket to a
+     * fourth scene leaves one jacket and not four.
+     *
+     * Without one, this is a garment that exists only here — Phase 8's
+     * behaviour, unchanged, and still the right answer for a piece nobody
+     * expects to see again.
+     */
+    const identityId = await resolveIdentityId(tx, body['identityId'], id);
+    if (identityId === 'invalid') {
+      return reply.code(400).send({ error: 'identityId must be a uuid, or null' });
     }
-    const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
-    if (garmentType === 'invalid') {
-      return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+    if (identityId === 'not-found') {
+      return reply.code(404).send({ error: 'garment not found in this production' });
     }
-    let fitProfile: (typeof FIT_PROFILES)[number] = 'regular';
-    if (body['fitProfile'] !== undefined) {
-      if (typeof body['fitProfile'] !== 'string'
-        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
-        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+
+    const fit = body['fitProfile'] === undefined ? undefined : readFitProfile(body['fitProfile']);
+    if (fit === 'invalid') {
+      return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}, or null to follow the garment` });
+    }
+
+    let name: string | null = null;
+    let garmentType: string | null = null;
+    if (identityId === null) {
+      const read = readName(body['name']);
+      if (read === 'invalid') {
+        return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
       }
-      fitProfile = body['fitProfile'] as (typeof FIT_PROFILES)[number];
+      name = read;
+      const type = readNullableEnum(body['garmentType'], GARMENT_TYPES);
+      if (type === 'invalid') {
+        return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
+      }
+      garmentType = type;
     }
+    /* A fitting of a piece stores no fit unless this scene wants a different
+       one; a garment of its own has nowhere to inherit from and must have one.
+       The CHECK in 0063 refuses the other combination outright. */
+    const fitProfile = identityId === null ? (fit ?? 'regular') : (fit ?? null);
 
     await promoteLegacyGarment(tx, membership.orgId, id);
     const sortOrder = await nextSortOrder(tx, id);
     await tx`
       insert into specification_garments
-        (org_id, specification_id, name, garment_type, fit_profile, sort_order)
-      values (${membership.orgId}::uuid, ${id}::uuid, ${name}, ${garmentType},
+        (org_id, specification_id, identity_id, name, garment_type, fit_profile, sort_order)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${identityId}, ${name}, ${garmentType},
               ${fitProfile}, ${sortOrder})`;
     return await loadSpecDetail(tx, id, storage);
   }));
@@ -794,7 +1102,73 @@ export function registerMeasurementSpecs(
 
     const body = (request.body ?? {}) as Record<string, unknown>;
 
+    /*
+     * ══ LINKING AND UNLINKING, DONE FIRST ══
+     *
+     * Before anything else in this request, because linking NULLS OUT the
+     * fitting's own name and type — the piece owns both from that moment — and
+     * a `name` sent in the same PATCH would otherwise be written and then
+     * silently erased, or erased and then written, depending on statement
+     * order. Deciding it here makes the order irrelevant: after this block the
+     * row's shape is settled and the rest of the request is refused if it
+     * disagrees with it.
+     */
+    if (body['identityId'] !== undefined) {
+      if (body['identityId'] === null) {
+        /* Unlinking has to LEAVE SOMETHING BEHIND. The fitting stops being a
+           use of a piece and becomes a garment of its own, so the piece's name,
+           type and effective fit are written into it — the values it was
+           already showing, now stored where they are read from. Without this
+           the row would satisfy nothing: 0063's two CHECKs refuse a garment
+           that answers nothing and inherits from nowhere. */
+        await tx`
+          update specification_garments g
+          set identity_id = null,
+              name = coalesce(g.name, i.name),
+              garment_type = coalesce(g.garment_type, i.garment_type),
+              fit_profile = coalesce(g.fit_profile, i.default_fit_profile),
+              updated_at = now()
+          from garment_identities i
+          where g.id = ${garmentId}::uuid and i.id = g.identity_id`;
+      } else {
+        const linked = await resolveIdentityId(tx, body['identityId'], id);
+        if (linked === 'invalid') {
+          return reply.code(400).send({ error: 'identityId must be a uuid, or null' });
+        }
+        if (linked === 'not-found' || linked === null) {
+          return reply.code(404).send({ error: 'garment not found in this production' });
+        }
+        /* The fitting's own name and type GO, because the piece answers both
+           now and two spellings of one name is the failure this phase exists to
+           remove. Its fit is kept only where it DISAGREES with the piece's
+           default: an equal value is stored as an inheritance instead, which
+           changes no number today and means a later change to the default
+           reaches this scene as it should. */
+        await tx`
+          update specification_garments g
+          set identity_id = ${linked}::uuid,
+              name = null,
+              garment_type = null,
+              fit_profile = case when g.fit_profile = i.default_fit_profile then null
+                                 else g.fit_profile end,
+              updated_at = now()
+          from garment_identities i
+          where g.id = ${garmentId}::uuid and i.id = ${linked}::uuid`;
+      }
+    }
+
+    /* What the row is NOW — after any link above, not as the request found it.
+       Every check below is about the settled shape. */
+    const [current] = await tx<{ identity_id: string | null }[]>`
+      select identity_id from specification_garments where id = ${garmentId}::uuid`;
+    const linkedNow = (current?.identity_id ?? null) !== null;
+
     if (body['name'] !== undefined) {
+      if (linkedNow) {
+        return reply.code(409).send({
+          error: 'this garment is named by the costume piece it is; rename the piece instead',
+        });
+      }
       const name = readName(body['name']);
       if (name === 'invalid') {
         return reply.code(400).send({ error: 'name must be a non-empty string of at most 120 characters' });
@@ -803,6 +1177,15 @@ export function registerMeasurementSpecs(
                where id = ${garmentId}::uuid`;
     }
     if (body['garmentType'] !== undefined) {
+      /* A jacket is a jacket in every scene it appears in. A scene needing a
+         genuinely different type needs a different piece — allowing this would
+         let one costume be a jacket in scene 12 and a skirt in scene 14, which
+         is two pieces wearing one name. */
+      if (linkedNow) {
+        return reply.code(409).send({
+          error: 'this garment takes its type from the costume piece it is; change the piece instead',
+        });
+      }
       const garmentType = readNullableEnum(body['garmentType'], GARMENT_TYPES);
       if (garmentType === 'invalid') {
         return reply.code(400).send({ error: `garmentType must be one of ${GARMENT_TYPES.join(', ')}, or null` });
@@ -811,11 +1194,18 @@ export function registerMeasurementSpecs(
                where id = ${garmentId}::uuid`;
     }
     if (body['fitProfile'] !== undefined) {
-      if (typeof body['fitProfile'] !== 'string'
-        || !(FIT_PROFILES as readonly string[]).includes(body['fitProfile'])) {
-        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}` });
+      const fit = readFitProfile(body['fitProfile']);
+      if (fit === 'invalid') {
+        return reply.code(400).send({ error: `fitProfile must be one of ${FIT_PROFILES.join(', ')}, or null to follow the garment` });
       }
-      await tx`update specification_garments set fit_profile = ${body['fitProfile'] as string}, updated_at = now()
+      /* NULL is "follow the piece", and a garment with no piece has nothing to
+         follow. 0063's CHECK refuses it; this turns that into a sentence. */
+      if (fit === null && !linkedNow) {
+        return reply.code(400).send({
+          error: 'this garment has no costume piece to follow, so it needs a fit of its own',
+        });
+      }
+      await tx`update specification_garments set fit_profile = ${fit}, updated_at = now()
                where id = ${garmentId}::uuid`;
     }
     if (body['visible'] !== undefined) {
@@ -826,10 +1216,13 @@ export function registerMeasurementSpecs(
                where id = ${garmentId}::uuid`;
     }
     if (body['notes'] !== undefined) {
-      const notes = body['notes'] === null || body['notes'] === '' ? null : body['notes'];
-      if (notes !== null && (typeof notes !== 'string' || notes.length > 500)) {
+      const notes = readNotes(body['notes']);
+      if (notes === 'invalid') {
         return reply.code(400).send({ error: 'notes must be a string of at most 500 characters, or null' });
       }
+      /* THIS SCENE'S note, never the piece's. "Sleeves rolled" is true of one
+         use of a jacket and false of the others, so it belongs on the fitting
+         — and writing it here cannot reach `garment_identities.notes`. */
       await tx`update specification_garments set notes = ${notes}, updated_at = now()
                where id = ${garmentId}::uuid`;
     }
@@ -1671,6 +2064,80 @@ async function loadPomRow(tx: OrgTx, pomId: string) {
  * URL carries its own expiry, and a URL saved in 2024 would already be dead
  * by the time anyone reads this row. The column holds the key; this
  * function is where the key becomes something a browser can load. */
+/**
+ * ══ A RECURRING COSTUME PIECE, AND EVERY SCENE IT IS IN (0063) ══
+ *
+ * Three queries rather than one join, and deliberately: a piece's allowances
+ * and its usages are both one-to-many off the same row, so a single join
+ * would multiply them together and leave the caller de-duplicating a cross
+ * product. Two extra round trips is the cheaper end of that trade.
+ *
+ * The usage list carries the scene's SLUG and its PRINTED number, and never a
+ * position. A spec script has no scene numbers at all — the parser refuses to
+ * invent them — so `#{index + 1}` here would put a number on a costume sheet
+ * that exists nowhere in the production's own paperwork.
+ */
+async function loadIdentities(tx: OrgTx, ids: readonly string[]) {
+  const out = new Map<string, GarmentIdentity>();
+  if (ids.length === 0) return out;
+
+  const rows = await tx<{
+    id: string; project_id: string; name: string; garment_type: string | null;
+    default_fit_profile: string; notes: string | null;
+  }[]>`
+    select id, project_id, name, garment_type, default_fit_profile, notes
+    from garment_identities where id = any(${ids as string[]}::uuid[])`;
+  for (const row of rows) {
+    out.set(row.id, {
+      id: row.id,
+      projectId: row.project_id,
+      name: row.name,
+      garmentType: row.garment_type,
+      defaultFitProfile: row.default_fit_profile,
+      notes: row.notes,
+      easeDefaults: {},
+      usage: [],
+    });
+  }
+
+  /* The piece's own allowances — the tier between a scene's override and the
+     fit profile's table. Absent means "the profile answers", exactly as on a
+     specification, so only the regions somebody set come back. */
+  const easeRows = await tx<{ identity_id: string; body_region: string; ease_cm: string }[]>`
+    select identity_id, body_region, ease_cm from garment_identity_ease
+    where identity_id = any(${ids as string[]}::uuid[]) order by body_region asc`;
+  for (const row of easeRows) {
+    const identity = out.get(row.identity_id);
+    if (identity !== undefined) identity.easeDefaults[row.body_region] = Number(row.ease_cm);
+  }
+
+  const usageRows = await tx<{
+    identity_id: string; specification_id: string; specification_name: string;
+    scene_id: string | null; scene_slug: string | null; scene_display_number: string | null;
+    scene_index: number | null;
+  }[]>`
+    select g.identity_id, g.specification_id, s.name as specification_name,
+           s.scene_id, sc.slug as scene_slug, sc.display_number as scene_display_number,
+           sc.scene_index
+    from specification_garments g
+    join measurement_specifications s on s.id = g.specification_id
+    left join scenes sc on sc.id = s.scene_id
+    where g.identity_id = any(${ids as string[]}::uuid[])
+    order by sc.scene_index asc nulls last, s.name asc, g.id asc`;
+  for (const row of usageRows) {
+    const identity = out.get(row.identity_id);
+    if (identity === undefined) continue;
+    identity.usage.push({
+      specificationId: row.specification_id,
+      specificationName: row.specification_name,
+      sceneId: row.scene_id,
+      sceneSlug: row.scene_slug,
+      sceneDisplayNumber: row.scene_display_number,
+    });
+  }
+  return out;
+}
+
 async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
   const rows = await tx<{
     id: string; project_id: string; name: string; size_labels: string[]; base_size_label: string;
@@ -1763,15 +2230,33 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
    * is turned back into a garment.
    */
   const garmentRows = await tx<{
-    id: string; name: string; garment_type: string | null; fit_profile: string;
+    id: string; identity_id: string | null; name: string | null;
+    garment_type: string | null; fit_profile: string | null;
     sort_order: number; visible: boolean; notes: string | null;
   }[]>`
-    select id, name, garment_type, fit_profile, sort_order, visible, notes
+    select id, identity_id, name, garment_type, fit_profile, sort_order, visible, notes
     from specification_garments
     where specification_id = ${id}::uuid
     order by sort_order asc, created_at asc, id asc`;
+
+  /**
+   * THE PIECE EACH FITTING POINTS AT, AND EVERY SCENE THAT PIECE IS IN (0063).
+   *
+   * Sent WITH the fitting rather than as a separate top-level list, because
+   * every consumer needs them together: a fitting whose `name` is NULL is
+   * unreadable without its piece, and `resolveGarments` is the one place either
+   * is turned into a garment. Two fittings of one piece each carry a copy of
+   * it, which is a few hundred bytes and removes a join from every caller.
+   */
+  const identityIds = [...new Set(garmentRows
+    .map((r) => r.identity_id)
+    .filter((v): v is string => v !== null))];
+  const identities = await loadIdentities(tx, identityIds);
+
   const garments = garmentRows.map((row) => ({
     id: row.id,
+    identityId: row.identity_id,
+    identity: row.identity_id === null ? null : identities.get(row.identity_id) ?? null,
     name: row.name,
     garmentType: row.garment_type,
     fitProfile: row.fit_profile,

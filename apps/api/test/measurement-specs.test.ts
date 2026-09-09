@@ -1481,8 +1481,18 @@ describe('per-region ease overrides', () => {
  * that deleting a garment takes nothing else with it.
  * ──────────────────────────────────────────────────────────────────────────*/
 
+interface IdentityUsage {
+  specificationId: string; specificationName: string;
+  sceneId: string | null; sceneSlug: string | null; sceneDisplayNumber: string | null;
+}
+interface IdentityBody {
+  id: string; projectId: string; name: string; garmentType: string | null;
+  defaultFitProfile: string; notes: string | null;
+  easeDefaults: Record<string, number>; usage: IdentityUsage[];
+}
 interface GarmentBody {
-  id: string; name: string; garmentType: string | null; fitProfile: string;
+  id: string; identityId: string | null; identity: IdentityBody | null;
+  name: string | null; garmentType: string | null; fitProfile: string | null;
   sortOrder: number; visible: boolean; notes: string | null;
   easeOverrides: Record<string, number>;
 }
@@ -1719,5 +1729,424 @@ describe('costume garments', () => {
     )).body) as SpecWithGarments;
     expect(a.garments).toHaveLength(1);
     expect(a.garments[0]?.fitProfile, 'scene B reached scene A').toBe('regular');
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * THE SAME JACKET IN THREE SCENES IS ONE JACKET
+ *
+ * The storage layer's half of Phase 9. Every claim about arithmetic — 100 + 11
+ * = 111, and 100 + 14 = 114 in the scene that altered it — is made in the
+ * browser suite against the real table. These are the claims only the API can
+ * make: that reuse does not duplicate, that a rename has nowhere to fail to
+ * reach, that one scene's fit cannot climb into another's, and that a piece
+ * three scenes are wearing cannot be deleted out from under them.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+const createIdentity = async (payload: Record<string, unknown>): Promise<IdentityBody> => {
+  const response = await asAlice('POST', `/v1/projects/${ids.projectA}/garment-identities`, payload);
+  expect(response.statusCode).toBe(201);
+  return JSON.parse(response.body) as IdentityBody;
+};
+const readIdentities = async (projectId = ids.projectA): Promise<IdentityBody[]> => {
+  const response = await asAlice('GET', `/v1/projects/${projectId}/garment-identities`);
+  expect(response.statusCode).toBe(200);
+  return (JSON.parse(response.body) as { identities: IdentityBody[] }).identities;
+};
+const readSpec = async (specId: string): Promise<SpecWithGarments> => {
+  const response = await asAlice('GET', `/v1/measurement-specifications/${specId}`);
+  expect(response.statusCode).toBe(200);
+  return JSON.parse(response.body) as SpecWithGarments;
+};
+/** The fitting of one piece within one costume, found BY THE PIECE — never by
+ * taking a row off the end of the list. Two garments of one costume can share
+ * a sort order, and the whole subject of these tests is that a piece has an
+ * identity to match on. */
+const fittingOf = (spec: SpecWithGarments, identityId: string): GarmentBody => {
+  const found = spec.garments.find((g) => g.identityId === identityId);
+  expect(found, 'no fitting of that garment in this costume').toBeDefined();
+  return found as GarmentBody;
+};
+
+describe('reusable garment identities', () => {
+  /**
+   * §58 · THE HEADLINE. Three scenes, one jacket — and the thing being asserted
+   * is that the id is the SAME, not merely that the name is.
+   */
+  it('uses one piece in three costumes without creating three of it', async () => {
+    const jacket = await createIdentity({ name: 'Leather Jacket', garmentType: 'jacket' });
+    const scenes = [await createSpec(), await createSpec(), await createSpec()];
+    for (const scene of scenes) await addGarment(scene.id, { identityId: jacket.id });
+
+    const ids2 = new Set<string>();
+    for (const scene of scenes) {
+      const spec = await readSpec(scene.id);
+      const fitting = fittingOf(spec, jacket.id);
+      ids2.add(fitting.identityId ?? '');
+      /* The fitting stores NO name of its own. That is what makes a rename
+         reach every scene: there is nothing anywhere else to keep in step. */
+      expect(fitting.name).toBeNull();
+      expect(fitting.identity?.name).toBe('Leather Jacket');
+    }
+    expect([...ids2]).toEqual([jacket.id]);
+
+    /* And the production still owns exactly one jacket. A second row here
+       would be the defect this whole phase exists to remove, and it would look
+       completely correct on every individual screen. */
+    const wardrobe = await readIdentities();
+    expect(wardrobe.filter((i) => i.name === 'Leather Jacket')).toHaveLength(1);
+    expect(wardrobe.find((i) => i.id === jacket.id)?.usage).toHaveLength(3);
+  });
+
+  /**
+   * §15, §59, §70 · SCENE ISOLATION, which is mandatory.
+   *
+   * The three fittings differ, and changing one moves nothing else. Note the
+   * fits are read back per scene rather than compared to what was sent — the
+   * failure this catches writes the value successfully and ALSO writes it
+   * somewhere it should not.
+   */
+  it('gives each costume its own fit of the same piece, and keeps them apart', async () => {
+    const jacket = await createIdentity({ name: 'Wool Coat', garmentType: 'jacket', defaultFitProfile: 'regular' });
+    const twelve = await createSpec();
+    const fourteen = await createSpec();
+    const twentySeven = await createSpec();
+    await addGarment(twelve.id, { identityId: jacket.id });
+    await addGarment(fourteen.id, { identityId: jacket.id, fitProfile: 'relaxed' });
+    await addGarment(twentySeven.id, { identityId: jacket.id, fitProfile: 'fitted' });
+
+    const effective = async (specId: string): Promise<string> => {
+      const spec = await readSpec(specId);
+      const fitting = fittingOf(spec, jacket.id);
+      return fitting.fitProfile ?? fitting.identity?.defaultFitProfile ?? '';
+    };
+    expect(await effective(twelve.id)).toBe('regular');
+    expect(await effective(fourteen.id)).toBe('relaxed');
+    expect(await effective(twentySeven.id)).toBe('fitted');
+
+    const fourteenSpec = await readSpec(fourteen.id);
+    await asAlice(
+      'PATCH',
+      `/v1/measurement-specifications/${fourteen.id}/garments/${fittingOf(fourteenSpec, jacket.id).id}`,
+      { fitProfile: 'oversized' },
+    );
+    expect(await effective(fourteen.id)).toBe('oversized');
+    expect(await effective(twelve.id), 'scene 14 reached scene 12').toBe('regular');
+    expect(await effective(twentySeven.id), 'scene 14 reached scene 27').toBe('fitted');
+  });
+
+  /**
+   * §39 · INHERITANCE, AND WHAT IT MUST NOT OVERWRITE.
+   *
+   * A scene that never chose a fit follows the piece; a scene that chose one
+   * keeps it. Changing the piece's default has to move exactly the first kind,
+   * and "stored NULL" is what makes that a property of the data rather than of
+   * an update statement being written carefully.
+   */
+  it('moves the costumes that follow the piece and leaves the ones that chose', async () => {
+    const shirt = await createIdentity({ name: 'Dress Shirt', garmentType: 'top', defaultFitProfile: 'regular' });
+    const following = await createSpec();
+    const chosen = await createSpec();
+    await addGarment(following.id, { identityId: shirt.id });
+    await addGarment(chosen.id, { identityId: shirt.id, fitProfile: 'fitted' });
+
+    const before = await readSpec(following.id);
+    expect(fittingOf(before, shirt.id).fitProfile, 'a following costume stored a fit of its own').toBeNull();
+
+    await asAlice('PATCH', `/v1/garment-identities/${shirt.id}`, { defaultFitProfile: 'relaxed' });
+
+    const after = await readSpec(following.id);
+    expect(fittingOf(after, shirt.id).fitProfile).toBeNull();
+    expect(fittingOf(after, shirt.id).identity?.defaultFitProfile).toBe('relaxed');
+
+    const untouched = await readSpec(chosen.id);
+    expect(fittingOf(untouched, shirt.id).fitProfile, 'the piece default overwrote a costume’s own fit').toBe('fitted');
+  });
+
+  /**
+   * §40 · THE SAME RULE FOR ALLOWANCES, and the reason the piece has its own
+   * ease rows at all. A costume that set nothing follows the piece; one that
+   * set 14 keeps 14 whatever the piece later says.
+   */
+  it('keeps a costume’s own allowance when the piece’s default changes', async () => {
+    const jacket = await createIdentity({ name: 'Peacoat', garmentType: 'jacket' });
+    await asAlice('PUT', `/v1/garment-identities/${jacket.id}/ease/chest`, { easeCm: 11 });
+    const following = await createSpec();
+    const altered = await createSpec();
+    await addGarment(following.id, { identityId: jacket.id });
+    await addGarment(altered.id, { identityId: jacket.id });
+
+    const alteredSpec = await readSpec(altered.id);
+    await asAlice(
+      'PUT',
+      `/v1/measurement-specifications/${altered.id}/garments/${fittingOf(alteredSpec, jacket.id).id}/ease/chest`,
+      { easeCm: 14 },
+    );
+
+    await asAlice('PUT', `/v1/garment-identities/${jacket.id}/ease/chest`, { easeCm: 13 });
+
+    const a = fittingOf(await readSpec(following.id), jacket.id);
+    expect(a.easeOverrides.chest, 'a following costume stored an allowance of its own').toBeUndefined();
+    expect(a.identity?.easeDefaults.chest).toBe(13);
+
+    const b = fittingOf(await readSpec(altered.id), jacket.id);
+    expect(b.easeOverrides.chest, 'the piece default overwrote a costume’s own allowance').toBe(14);
+    expect(b.identity?.easeDefaults.chest).toBe(13);
+  });
+
+  /**
+   * §3 · A COSTUME'S OVERRIDE MUST NOT CLIMB INTO THE PIECE.
+   *
+   * The inverse of the test above and a different failure: writing a scene's
+   * allowance onto the shared row would change every scene at once, and would
+   * look entirely correct in the scene that made the change.
+   */
+  it('writes a costume’s allowance on the costume, never on the piece', async () => {
+    const jacket = await createIdentity({ name: 'Trench', garmentType: 'jacket' });
+    const scene = await createSpec();
+    const other = await createSpec();
+    await addGarment(scene.id, { identityId: jacket.id });
+    await addGarment(other.id, { identityId: jacket.id });
+
+    const spec = await readSpec(scene.id);
+    await asAlice(
+      'PUT',
+      `/v1/measurement-specifications/${scene.id}/garments/${fittingOf(spec, jacket.id).id}/ease/waist`,
+      { easeCm: 20 },
+    );
+
+    const piece = (await readIdentities()).find((i) => i.id === jacket.id);
+    expect(piece?.easeDefaults.waist, 'a costume’s allowance was written on the piece').toBeUndefined();
+    expect(fittingOf(await readSpec(other.id), jacket.id).easeOverrides.waist).toBeUndefined();
+  });
+
+  /**
+   * §37, §63 · A RENAME HAS NOWHERE TO FAIL TO REACH.
+   *
+   * Not "the propagation works" — there is no propagation. The fittings store
+   * no name, so every scene reads the piece's, and the fit values are checked
+   * too because a rename that quietly reset a fit would be a worse bug than a
+   * rename that did not land.
+   */
+  it('renames a piece everywhere it is worn, and changes nothing else', async () => {
+    const jacket = await createIdentity({ name: 'Leather Jacket', garmentType: 'jacket' });
+    const one = await createSpec();
+    const two = await createSpec();
+    await addGarment(one.id, { identityId: jacket.id });
+    await addGarment(two.id, { identityId: jacket.id, fitProfile: 'oversized' });
+
+    await asAlice('PATCH', `/v1/garment-identities/${jacket.id}`, { name: 'Black Leather Jacket' });
+
+    for (const specId of [one.id, two.id]) {
+      expect(fittingOf(await readSpec(specId), jacket.id).identity?.name).toBe('Black Leather Jacket');
+    }
+    expect(fittingOf(await readSpec(one.id), jacket.id).fitProfile).toBeNull();
+    expect(fittingOf(await readSpec(two.id), jacket.id).fitProfile).toBe('oversized');
+  });
+
+  /**
+   * §8 · A JACKET IS A JACKET IN EVERY SCENE.
+   *
+   * Refused at the fitting and allowed on the piece. Letting a scene set its
+   * own type would make one costume a jacket in scene 12 and a skirt in scene
+   * 14, which is two pieces wearing one name.
+   */
+  it('refuses a per-costume type for a piece, and changes it on the piece', async () => {
+    const jacket = await createIdentity({ name: 'Anorak', garmentType: 'jacket' });
+    const scene = await createSpec();
+    await addGarment(scene.id, { identityId: jacket.id });
+    const fitting = fittingOf(await readSpec(scene.id), jacket.id);
+
+    const refused = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}`,
+      { garmentType: 'skirt' },
+    );
+    expect(refused.statusCode).toBe(409);
+    const named = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}`,
+      { name: 'Not the jacket' },
+    );
+    expect(named.statusCode).toBe(409);
+    expect(fittingOf(await readSpec(scene.id), jacket.id).identity?.garmentType).toBe('jacket');
+
+    await asAlice('PATCH', `/v1/garment-identities/${jacket.id}`, { garmentType: 'top' });
+    expect(fittingOf(await readSpec(scene.id), jacket.id).identity?.garmentType).toBe('top');
+  });
+
+  /**
+   * §36, §62 · DELETING A FITTING IS NOT DELETING THE PIECE, AND VICE VERSA.
+   *
+   * The `ON DELETE restrict` is asserted as a REFUSAL that names the scenes,
+   * because a cascade here would take a jacket out of three scenes at once and
+   * a costume missing from a scene nobody was looking at reads exactly like a
+   * costume nobody ever added.
+   */
+  it('keeps the piece when one costume drops it, and refuses to delete one still worn', async () => {
+    const jacket = await createIdentity({ name: 'Duffle', garmentType: 'jacket' });
+    const kept = await createSpec();
+    const dropped = await createSpec();
+    await addGarment(kept.id, { identityId: jacket.id });
+    await addGarment(dropped.id, { identityId: jacket.id });
+
+    const refused = await asAlice('DELETE', `/v1/garment-identities/${jacket.id}`);
+    expect(refused.statusCode).toBe(409);
+    expect((JSON.parse(refused.body) as { usage: IdentityUsage[] }).usage).toHaveLength(2);
+
+    const fitting = fittingOf(await readSpec(dropped.id), jacket.id);
+    expect((await asAlice(
+      'DELETE', `/v1/measurement-specifications/${dropped.id}/garments/${fitting.id}`,
+    )).statusCode).toBe(200);
+
+    /* The piece survives, and the other costume still wears it. */
+    const still = (await readIdentities()).find((i) => i.id === jacket.id);
+    expect(still, 'dropping a costume’s garment deleted the piece').toBeDefined();
+    expect(still?.usage).toHaveLength(1);
+    expect(fittingOf(await readSpec(kept.id), jacket.id)).toBeDefined();
+
+    /* And a piece nobody wears can be retired — a restrict that never releases
+       would be a garment nobody can get rid of. */
+    const lastFitting = fittingOf(await readSpec(kept.id), jacket.id);
+    await asAlice('DELETE', `/v1/measurement-specifications/${kept.id}/garments/${lastFitting.id}`);
+    expect((await asAlice('DELETE', `/v1/garment-identities/${jacket.id}`)).statusCode).toBe(204);
+  });
+
+  /**
+   * UNLINKING LEAVES SOMETHING BEHIND.
+   *
+   * The row's name and fit are NULL while it follows a piece, so cutting it
+   * loose has to write them in — otherwise it satisfies neither CHECK and, if
+   * it somehow did, would render as a garment with no name. Nothing visible
+   * changes at the moment of unlinking; only what a later change to the piece
+   * would reach.
+   */
+  it('turns a shared piece back into a garment of one costume, keeping what it showed', async () => {
+    const jacket = await createIdentity({ name: 'Bomber', garmentType: 'jacket', defaultFitProfile: 'relaxed' });
+    const scene = await createSpec();
+    await addGarment(scene.id, { identityId: jacket.id });
+    const fitting = fittingOf(await readSpec(scene.id), jacket.id);
+
+    await asAlice('PATCH', `/v1/measurement-specifications/${scene.id}/garments/${fitting.id}`,
+      { identityId: null });
+
+    const after = (await readSpec(scene.id)).garments.find((g) => g.id === fitting.id);
+    expect(after?.identityId).toBeNull();
+    expect(after?.name).toBe('Bomber');
+    expect(after?.garmentType).toBe('jacket');
+    expect(after?.fitProfile).toBe('relaxed');
+    /* And the piece is untouched — unlinking one costume is not retiring a
+       garment the rest of the production may still be using. */
+    expect((await readIdentities()).find((i) => i.id === jacket.id)).toBeDefined();
+  });
+
+  /**
+   * LINKING NORMALISES AN EQUAL FIT INTO AN INHERITED ONE.
+   *
+   * A garment already set to 'regular' that becomes a use of a 'regular' piece
+   * stores NULL, not 'regular'. No number moves today; what changes is that a
+   * later change to the piece reaches this scene, which is what the person
+   * linking them was asking for. A fit that DISAGREES is kept, because that is
+   * a decision somebody made.
+   */
+  it('stores an equal fit as inheritance and keeps a differing one', async () => {
+    const piece = await createIdentity({ name: 'Waistcoat', garmentType: 'top', defaultFitProfile: 'regular' });
+    const scene = await createSpec();
+    const spec = await addGarment(scene.id, { name: 'Same', garmentType: 'top', fitProfile: 'regular' });
+    const other = await addGarment(scene.id, { name: 'Different', garmentType: 'top', fitProfile: 'oversized' });
+    const same = spec.garments.find((g) => g.name === 'Same');
+    const differs = other.garments.find((g) => g.name === 'Different');
+
+    for (const g of [same, differs]) {
+      await asAlice('PATCH', `/v1/measurement-specifications/${scene.id}/garments/${g?.id}`,
+        { identityId: piece.id });
+    }
+    const after = await readSpec(scene.id);
+    expect(after.garments.find((g) => g.id === same?.id)?.fitProfile).toBeNull();
+    expect(after.garments.find((g) => g.id === differs?.id)?.fitProfile).toBe('oversized');
+  });
+
+  /**
+   * §44, §45, §71 · SCOPE, at both levels.
+   *
+   * RLS keeps another organisation out entirely. The tighter question
+   * underneath it is a production's: a costume in one film must not be able to
+   * point at a jacket from another film on the same account.
+   */
+  it('keeps a production’s wardrobe inside that production, and out of another org', async () => {
+    const jacket = await createIdentity({ name: 'Private Jacket', garmentType: 'jacket' });
+    expect((await asBob('GET', `/v1/projects/${ids.projectA}/garment-identities`)).statusCode).toBe(404);
+    expect((await asBob('PATCH', `/v1/garment-identities/${jacket.id}`, { name: 'Theirs' })).statusCode).toBe(404);
+    expect((await asBob('DELETE', `/v1/garment-identities/${jacket.id}`)).statusCode).toBe(404);
+    expect((await asBob('PUT', `/v1/garment-identities/${jacket.id}/ease/chest`,
+      { easeCm: 5 })).statusCode).toBe(404);
+
+    /* Alice's OTHER production cannot reach it either, and that is not RLS —
+       it is the project check in the route. */
+    const elsewhere = await asAlice('POST', `/v1/projects/${ids.projectB}/measurement-specifications`, {
+      name: 'Another production', sizeLabels: ['M'], baseSizeLabel: 'M',
+    });
+    expect(elsewhere.statusCode).toBe(404);
+
+    const mine = await createSpec();
+    expect((await asAlice('POST', `/v1/measurement-specifications/${mine.id}/garments`,
+      { identityId: '00000000-0000-4000-8000-000000000000' })).statusCode).toBe(404);
+  });
+
+  /**
+   * §25 · WHERE ELSE IS THIS WORN — the question the piece exists to answer.
+   *
+   * The list names each use, and a costume with no scene is still listed by
+   * its own name rather than dropped: "worn in two places, one of which I
+   * cannot show you" would be worse than either.
+   */
+  it('reports every costume a piece is worn in', async () => {
+    const jacket = await createIdentity({ name: 'Listed Jacket', garmentType: 'jacket' });
+    const one = await createSpec();
+    const two = await createSpec();
+    await addGarment(one.id, { identityId: jacket.id });
+    await addGarment(two.id, { identityId: jacket.id });
+
+    const piece = (await readIdentities()).find((i) => i.id === jacket.id);
+    expect(piece?.usage.map((u) => u.specificationId).sort()).toEqual([one.id, two.id].sort());
+    expect(piece?.usage.every((u) => u.specificationName.length > 0)).toBe(true);
+  });
+
+  /** A garment with no piece has nothing to follow, and the API says so rather
+   * than letting a raw constraint violation come back as a 500. */
+  it('refuses to make a garment follow a piece it does not have', async () => {
+    const scene = await createSpec();
+    const spec = await addGarment(scene.id, { name: 'Alone', garmentType: 'top', fitProfile: 'regular' });
+    const alone = spec.garments.find((g) => g.name === 'Alone');
+    const response = await asAlice(
+      'PATCH', `/v1/measurement-specifications/${scene.id}/garments/${alone?.id}`,
+      { fitProfile: null },
+    );
+    expect(response.statusCode).toBe(400);
+  });
+
+  /** §12 · Two pieces in one production may genuinely share a name — a hero
+   * jacket and its stunt double — so the API does not guess that two strings
+   * are one object. Reuse is made easy by the list, never compulsory. */
+  it('allows two pieces with the same name, because they may be two pieces', async () => {
+    const first = await createIdentity({ name: 'Grey Coat', garmentType: 'jacket' });
+    const second = await createIdentity({ name: 'Grey Coat', garmentType: 'jacket' });
+    expect(first.id).not.toBe(second.id);
+    const wardrobe = await readIdentities();
+    expect(wardrobe.filter((i) => i.name === 'Grey Coat').length).toBeGreaterThanOrEqual(2);
+  });
+
+  /** Validation, so a bad value is a named 400 rather than a raw 500 from a
+   * CHECK the caller cannot see. */
+  it('refuses a nameless piece, an unknown type and an impossible allowance', async () => {
+    expect((await asAlice('POST', `/v1/projects/${ids.projectA}/garment-identities`,
+      { name: '   ' })).statusCode).toBe(400);
+    expect((await asAlice('POST', `/v1/projects/${ids.projectA}/garment-identities`,
+      { name: 'Cape', garmentType: 'cape' })).statusCode).toBe(400);
+    expect((await asAlice('POST', `/v1/projects/${ids.projectA}/garment-identities`,
+      { name: 'Odd', defaultFitProfile: 'snug' })).statusCode).toBe(400);
+    const piece = await createIdentity({ name: 'Validated', garmentType: 'top' });
+    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/chest`,
+      { easeCm: 61 })).statusCode).toBe(400);
+    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/elbow`,
+      { easeCm: 5 })).statusCode).toBe(400);
   });
 });

@@ -129,13 +129,27 @@ export default async function PrintableSpecPage(
    * this costume does not reach — a cutter reads those differently. */
   const derived = (cm: number | null, applied: boolean): string =>
     applied && cm !== null ? toDisplay(cm, unit, 'length') : '—';
-  /** An allowance somebody set by hand, marked the same way the editor marks it
-   * — an asterisk, because this page prints in black and a colour is not a
-   * marker on paper. Explained under each garment's own table. */
+  /**
+   * ── AN ALLOWANCE, AND WHERE IT WAS DECIDED ──
+   *
+   * TWO markers, not one, and the second is not decoration. Once an allowance
+   * can be set on the recurring garment as well as on this costume, a single
+   * "set by hand" asterisk would mark one of them and leave the other bare —
+   * and a bare cell would then read as a product default when it is nothing of
+   * the kind. A partially applied marker does not leave the unmarked case
+   * neutral; it teaches the reader that unmarked means something, and here that
+   * something would be false.
+   *
+   *   *  set for THIS costume
+   *   †  set on the garment itself, so it applies wherever the garment is worn
+   *
+   * Printed rather than coloured because this page prints in black.
+   */
+  const EASE_MARK: Record<string, string> = { override: '*', garment: '\u2020' };
   const easeText = (fit: ReturnType<typeof fitAt>): string =>
     fit.status !== 'applied' || fit.easeCm === null
       ? '—'
-      : `${toDisplay(fit.easeCm, unit, 'length')}${fit.source === 'override' ? '*' : ''}`;
+      : `${toDisplay(fit.easeCm, unit, 'length')}${EASE_MARK[fit.source] ?? ''}`;
   /**
    * A garment is worth its own section when there is something to derive.
    *
@@ -293,6 +307,14 @@ export default async function PrintableSpecPage(
           .map((pom) => ({ pom, fit: fitAt(garment, pom, spec.baseSizeLabel) }))
           .filter((row) => row.fit.status === 'applied');
         const hasOverride = rows.some((row) => row.fit.source === 'override');
+        const hasPieceEase = rows.some((row) => row.fit.source === 'garment');
+        const identity = garment.config.identity;
+        /* Every OTHER costume this piece is worn in. The current one is
+           excluded by id, never by position — two costumes of one production
+           can share a name, and a scene is not identified by where it sits in
+           a list. */
+        const elsewhere = (identity?.usage ?? [])
+          .filter((usage) => usage.specificationId !== spec.id);
         return (
           <section key={garment.config.id} data-testid={`print-garment-${garment.config.id}`}>
             <h2 className="print-sheet__section-title">{garment.config.name}</h2>
@@ -300,10 +322,37 @@ export default async function PrintableSpecPage(
               {garment.config.type === null ? 'No type' : GARMENT_PATTERNS[garment.config.type].label}
               {' · '}
               {FIT_LABELS[garment.config.fit]} fit
+              {/* WHOSE decision that fit was. "Relaxed" alone does not say
+                  whether this costume chose it or inherited it, and those send
+                  a supervisor to two different places to change it. */}
+              {garment.config.fitSource === 'scene' ? ' (set for this costume)' : null}
+              {garment.config.fitSource === 'garment' ? ' (the garment\u2019s own default)' : null}
               {' · '}
               allowances are configured defaults for this garment and fit
-              {hasOverride ? <>, and one marked <strong>*</strong> was set by hand</> : null}.
+              {hasPieceEase ? <>, those marked <strong>†</strong> were set on the garment</> : null}
+              {hasOverride ? <>, and those marked <strong>*</strong> were set for this costume</> : null}.
             </p>
+            {/*
+              ── THE SAME PIECE, IN OTHER SCENES ──
+
+              Printed as a line and not a table, because the production
+              information on this sheet is THIS scene's fitting. What the line
+              adds is the one thing a scene-specific sheet cannot say on its
+              own: that the jacket in the fitting room is the jacket from two
+              other days, so nobody orders a second one.
+            */}
+            {elsewhere.length > 0 ? (
+              <p
+                className="print-sheet__note"
+                data-testid={`print-garment-elsewhere-${garment.config.id}`}
+              >
+                Also worn in: {elsewhere.map((usage) => (
+                  usage.sceneDisplayNumber !== null
+                    ? `Scene ${usage.sceneDisplayNumber}`
+                    : usage.sceneSlug ?? usage.specificationName
+                )).join(' · ')}
+              </p>
+            ) : null}
             {rows.length === 0 ? (
               <p className="print-sheet__note" data-testid={`print-garment-empty-${garment.config.id}`}>
                 No measurement on this sheet is in a region this garment covers.
