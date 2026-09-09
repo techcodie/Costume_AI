@@ -157,6 +157,75 @@ async function setRegion(page: Page, region: string, cm: number): Promise<void> 
   ).toBe(cm.toFixed(2));
 }
 
+/** The threshold that keeps the dark garment and drops the skin and the studio
+ * background — the same figure `TORSO_ONLY` uses, named again because the
+ * browser call below cannot close over a module constant. */
+const TORSO_LIMIT = 120;
+
+/**
+ * THE BODY'S HALF-WIDTH AS DRAWN, at one band, normalised against the canvas.
+ *
+ * Per region, because the stand-in figure is not one shape all the way down and
+ * a single threshold cannot describe it: the tunic is dark and the legs are
+ * skin, the arms touch the torso at the chest and hang clear of it at the
+ * waist, and the two legs have a gap between them that a run started at the
+ * centre line falls straight into. So the chest, waist and hip are measured on
+ * the GARMENT, and the thigh on the outer edge of each leg, found by walking
+ * outward from a point inside it.
+ */
+async function drawnHalfWidth(page: Page, region: string, v: number): Promise<number> {
+  return page.evaluate(({ atV, forRegion, limit }) => {
+    const canvas = document.querySelector('[data-testid="body-sim-canvas"]');
+    if (!(canvas instanceof HTMLCanvasElement)) return -1;
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) return -1;
+    const y = Math.round(atV * canvas.height);
+    const data = ctx.getImageData(0, y, canvas.width, 1).data;
+    const lum = (x: number): number => 0.299 * (data[x * 4] ?? 0)
+      + 0.587 * (data[x * 4 + 1] ?? 0) + 0.114 * (data[x * 4 + 2] ?? 0);
+
+    if (forRegion === 'thigh') {
+      let left = Math.round(canvas.width * 0.45);
+      while (left > 0 && lum(left - 1) < 205) left -= 1;
+      let right = Math.round(canvas.width * 0.55);
+      while (right < canvas.width - 1 && lum(right + 1) < 205) right += 1;
+      return ((right - left) / 2) / canvas.width;
+    }
+    let min = -1;
+    let max = -1;
+    for (let x = 0; x < canvas.width; x += 1) {
+      if (lum(x) < limit) { if (min < 0) min = x; max = x; }
+    }
+    return min < 0 ? -1 : ((max - min) / 2) / canvas.width;
+  }, { atV: v, forRegion: region, limit: TORSO_LIMIT });
+}
+
+/** How red a pixel is, at its reddest, on one row of one canvas — and how much
+ * of that row is transparent. The accent is a strong red (#b93c26, 125 of red
+ * over the other two channels); the reddest thing in the picture is skin, at
+ * 48. They are not close, which is what makes this separable at all. */
+async function rowColour(
+  page: Page, testId: string, v: number,
+): Promise<{ maxRedness: number; transparent: number }> {
+  return page.evaluate(({ id, atV }) => {
+    const canvas = document.querySelector(`[data-testid="${id}"]`);
+    if (!(canvas instanceof HTMLCanvasElement)) return { maxRedness: -1, transparent: -1 };
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) return { maxRedness: -1, transparent: -1 };
+    const y = Math.round(atV * canvas.height);
+    const data = ctx.getImageData(0, y, canvas.width, 1).data;
+    let maxRedness = -1;
+    let transparent = 0;
+    for (let x = 0; x < canvas.width; x += 1) {
+      if ((data[x * 4 + 3] ?? 0) === 0) { transparent += 1; continue; }
+      const redness = (data[x * 4] ?? 0)
+        - Math.max(data[x * 4 + 1] ?? 0, data[x * 4 + 2] ?? 0);
+      if (redness > maxRedness) maxRedness = redness;
+    }
+    return { maxRedness, transparent };
+  }, { id: testId, atV: v });
+}
+
 test.describe('the actor photo, projected to a measurement', () => {
   /**
    * THE CENTRAL CLAIM, AND IT IS MADE IN PIXELS.
@@ -386,5 +455,299 @@ test.describe('the actor photo, projected to a measurement', () => {
     /* And the band that WAS asked to move, did — otherwise the two assertions
        above are satisfied by a projection that does nothing at all. */
     expect(model.edges['chest'] ?? 0).toBeGreaterThan(0.01);
+  });
+  /**
+   * ── THE DRAWING AND THE CONSTANTS HAVE TO AGREE, AND NOTHING ELSE CHECKS IT ──
+   *
+   * With no photograph uploaded the bands come from DEFAULT_BANDS, and the
+   * stand-in figure is drawn to pass through exactly those half-widths. Two
+   * files, in two languages, describing one silhouette.
+   *
+   * They did not. `reference-front.svg` carried the half-widths as a COMMENT
+   * and its torso, written as a chain of relative curves, actually ran
+   * 103 → 109 → 110 where the comment said 97 → 81 → 99: a figure with no
+   * waist, six pixels wider at the waist than at the chest. Every test in this
+   * file passed against it, because every one of them compares the drawing to
+   * ITSELF — before against after — and a wrong silhouette is wrong in both.
+   *
+   * So this compares the drawing to the MODEL. It is the only assertion here
+   * that can fail because somebody edited a picture, and the only one that can
+   * fail because somebody retuned a constant without looking at the figure.
+   */
+  test('the stand-in figure is drawn where the default bands say the body is', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodyphoto-geometry');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+    await page.getByTestId('body-sim-mode-original').click();
+    await expect(page.getByTestId('body-sim-canvas')).toHaveAttribute('data-mode', 'original');
+
+    const bands = (await warp(page)).bands;
+    expect(bands.length, 'no bands to check the figure against').toBeGreaterThan(3);
+    for (const band of bands) {
+      const drawn = await drawnHalfWidth(page, band.region, band.y);
+      expect(drawn, `nothing was drawn at ${band.region} height`).toBeGreaterThan(0.02);
+      expect(
+        Math.abs(drawn - band.halfWidth),
+        `the ${band.region} band is ${band.halfWidth} wide and the figure is `
+        + `${drawn.toFixed(4)} there — the drawing and DEFAULT_BANDS disagree`,
+      ).toBeLessThan(0.008);
+    }
+  });
+
+  /**
+   * ── THE PICTURE IS WIDENED IN PROPORTION, NOT MERELY WIDENED ──
+   *
+   * "wider than before" is satisfied by a projection that moves everything one
+   * pixel whatever it was asked for, and a demonstration surface is exactly
+   * where that would go unnoticed — the slider would still read 105 and the
+   * body would still have moved. So the claim asserted here is the one the
+   * model actually makes: the drawn body scales BY THE RATIO OF THE
+   * MEASUREMENT, and a projection that saturates, clamps or flattens fails.
+   */
+  test('the drawn body widens by the ratio the measurement moved', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-proportion');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+
+    for (const [region, from, to] of [
+      ['chest', 90, 105], ['waist', 72, 84], ['hip', 96, 108],
+    ] as const) {
+      const v = (await warp(page)).bands.find((b) => b.region === region)?.y ?? 0.3;
+      const before = await drawnHalfWidth(page, region, v);
+      expect(before, `nothing drawn at ${region}`).toBeGreaterThan(0.02);
+
+      await setRegion(page, region, to);
+      const after = await drawnHalfWidth(page, region, v);
+      const drawnRatio = after / before;
+      const asked = to / from;
+      expect(
+        Math.abs(drawnRatio - asked),
+        `${region} ${from}→${to} is ${asked.toFixed(3)}× and the figure grew `
+        + `${drawnRatio.toFixed(3)}×`,
+      ).toBeLessThan(0.04);
+
+      await setRegion(page, region, from);
+    }
+  });
+
+  /**
+   * ── THE TAPE GUIDES ARE NEVER PART OF THE PICTURE ──
+   *
+   * Every pixel assertion in this file thresholds the picture canvas to find
+   * the body. Draw the tape onto that canvas and the tape becomes the body: a
+   * line spanning the torso is measured AS the torso, and — worse — the dashed
+   * mark left at the ORIGINAL edge holds the measured span open, so a
+   * projection that correctly widened the chest reports that it did not.
+   *
+   * The guides therefore live on a second canvas over the top. This is what
+   * stops that being quietly undone, and it is stated in colour because colour
+   * is what separates the two: the accent is a strong red, the reddest thing in
+   * the picture itself is skin, and they are far apart.
+   */
+  test('the guides are drawn over the picture and never onto it', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-guides');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+    await setRegion(page, 'chest', 105);
+
+    const chestV = (await warp(page)).bands.find((b) => b.region === 'chest')?.y ?? 0.285;
+    const picture = await rowColour(page, 'body-sim-canvas', chestV);
+    const guides = await rowColour(page, 'body-sim-guides', chestV);
+
+    expect(guides.maxRedness, 'no tape was drawn on the guide canvas at all')
+      .toBeGreaterThan(90);
+    expect(guides.transparent, 'the guide canvas is painting over the picture rather than annotating it')
+      .toBeGreaterThan(0);
+    expect(picture.maxRedness, 'a guide was drawn onto the canvas the assertions measure')
+      .toBeLessThan(90);
+    expect(picture.transparent, 'the picture canvas has holes in it').toBe(0);
+  });
+
+  /**
+   * WITH NO PHOTOGRAPH, THE SURFACE SAYS SO. A drawing presented as a
+   * photograph is the prototype's stock-photo failure with an extra step, and
+   * the point of a projection surface is that nobody can mistake what they are
+   * looking at.
+   */
+  test('a stand-in figure is labelled a stand-in', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-standin');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+    await expect(page.getByTestId('body-simulator'))
+      .toContainText('No actor photograph uploaded');
+  });
+  /**
+   * ── THE SELECTED COMPARISON BUTTON STAYS READABLE UNDER THE POINTER ──
+   *
+   * `.actorws__seg:hover:not(:disabled)` is (0,3,0) and `.actorws__seg.is-active`
+   * is (0,2,0), so hovering the SELECTED segment painted `var(--ink)` text onto
+   * the `var(--ink)` background the active rule had just applied. Ink on ink.
+   * The label was in the DOM, correct, announced to a screen reader, and
+   * invisible to everybody else — and it was the segment the user had that
+   * moment clicked, with the pointer still resting on it.
+   *
+   * Nothing could have caught it by reading the DOM, and no text assertion
+   * anywhere in this suite would have gone red: `toHaveText` passes on white
+   * text and on invisible text alike. So the claim is made in CONTRAST, which
+   * is the only form in which it is false when the defect is present.
+   */
+  test('the selected comparison button is readable while the pointer is on it', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('bodyphoto-contrast');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+
+    for (const mode of ['original', 'simulation', 'split'] as const) {
+      const button = page.getByTestId(`body-sim-mode-${mode}`);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await button.hover();
+
+      const ratio = await button.evaluate((el) => {
+        const parse = (value: string): number[] => (value.match(/[\d.]+/g) ?? [])
+          .slice(0, 3).map(Number);
+        const relative = (rgb: number[]): number => {
+          const [r, g, b] = rgb.map((c) => {
+            const v = c / 255;
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+        };
+        const style = getComputedStyle(el);
+        const fore = relative(parse(style.color));
+        const back = relative(parse(style.backgroundColor));
+        return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
+      });
+
+      /* 1.0 is the two colours being identical, which is exactly the defect.
+         4.5 is the ordinary bar for body text and this label is smaller than
+         that, so passing it is the least this control should manage. */
+      expect(ratio, `the selected ${mode} button is ${ratio.toFixed(2)}:1 against its own `
+        + 'background while hovered — its label is unreadable')
+        .toBeGreaterThan(4.5);
+    }
+  });
+  /**
+   * ── A PRESET IS THE SLIDER'S OWN WRITE, NOT A SECOND MEASUREMENT SYSTEM ──
+   *
+   * The danger with a preset is that it becomes a place a value can live that
+   * the table does not know about. So this asserts the only thing that makes it
+   * safe: pressing one moves the MEASUREMENT — the same row, in the same table,
+   * that a slider drag moves — and the projection follows.
+   *
+   * And it asserts the property the implementation was designed around:
+   * a preset scales the REFERENCE, never the current value, so pressing it
+   * twice lands in the same place. A compounding preset is a control that does
+   * something different every time you use it, which is not a preset.
+   */
+  test('a preset moves the measurement itself, and does not compound', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-presets');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+
+    const chestV = (await warp(page)).bands.find((b) => b.region === 'chest')?.y ?? 0.285;
+    const reference = await drawnHalfWidth(page, 'chest', chestV);
+
+    await page.getByTestId('body-sim-preset-larger').click();
+    await expect.poll(async () => page.getByTestId('body-sim-value-chest').getAttribute('data-cm'))
+      .not.toBe('90.00');
+    const once = await page.getByTestId('body-sim-value-chest').getAttribute('data-cm');
+    const drawnOnce = await drawnHalfWidth(page, 'chest', chestV);
+    expect(drawnOnce, 'the preset changed a number without changing the picture')
+      .toBeGreaterThan(reference);
+
+    /* IT REACHED THE MEASUREMENT, not just this panel: the table is the other
+       rendering of the same row, and it has to agree. */
+    await page.getByTestId('actor-mode-simulation').click();
+    await expect(page.locator('[data-row-key="AB"]')).toHaveAttribute('data-body-cm', once ?? '');
+    await openBody(page);
+
+    await page.getByTestId('body-sim-preset-larger').click();
+    await page.waitForTimeout(300);
+    expect(
+      await page.getByTestId('body-sim-value-chest').getAttribute('data-cm'),
+      'pressing Larger twice compounded — a preset must scale the reference, not the current value',
+    ).toBe(once);
+
+    await page.getByTestId('body-sim-preset-reference').click();
+    await expect.poll(async () => page.getByTestId('body-sim-value-chest').getAttribute('data-cm'))
+      .toBe('90.00');
+    expect(await drawnHalfWidth(page, 'chest', chestV)).toBe(reference);
+  });
+
+  /**
+   * ── THE SUMMARY IS THE SAME FACT AS THE SLIDER, OR IT IS A SECOND OPINION ──
+   *
+   * "Body changes" restates every moved measurement in a second place on the
+   * same screen. This file's own subject is a surface that once showed one
+   * number while the picture came from another, so a panel that recomputes a
+   * reading is exactly the shape that has to be held to the original.
+   */
+  test('the body-changes summary says what the sliders say', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-summary');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+
+    await expect(page.getByTestId('body-sim-changes')).toHaveCount(0);
+
+    for (const [region, cm] of [['chest', 101], ['hip', 90]] as const) {
+      await setRegion(page, region, cm);
+    }
+    await expect(page.getByTestId('body-sim-changes')).toBeVisible();
+
+    /* Only what moved. A row for an untouched measurement would be a change
+       the body has not made. */
+    await expect(page.getByTestId('body-sim-change-waist')).toHaveCount(0);
+    await expect(page.getByTestId('body-sim-change-chest'))
+      .toContainText('90cm → 101cm');
+    await expect(page.getByTestId('body-sim-change-chest')).toContainText('+11cm');
+    /* Down as well as up — a summary that only knows how to say "+" would read
+       a slimmer actor as a larger one. */
+    await expect(page.getByTestId('body-sim-change-hip')).toContainText('96cm → 90cm');
+    await expect(page.getByTestId('body-sim-change-hip')).toContainText('−6cm');
+  });
+
+  /**
+   * ── TEXT THAT IS PRESENT, CORRECT, AND UNREADABLE ──
+   *
+   * This surface renders inside `.actorws__frame`, which sets `line-height: 0`
+   * so a photograph sits flush in its box. It is INHERITED, so every element
+   * here that did not set its own line height got zero-tall lines: the Body
+   * changes rows stacked on top of one another at 4px each and the section
+   * headings were clipped to nothing.
+   *
+   * Every text assertion in this suite passed against that. `toContainText`
+   * reads the DOM, and the DOM was perfect — the words were there, in the right
+   * order, saying the right thing, in a box four pixels tall. Only a measured
+   * BOX catches it, which is why this test asks for a height rather than for
+   * words.
+   */
+  test('the summary rows are actually tall enough to read', async ({ page, context }) => {
+    const org = await seedOrg('bodyphoto-legible');
+    await useSession(context, org);
+    await actorRig(page, org);
+    await openBody(page);
+    await setRegion(page, 'chest', 101);
+
+    for (const id of ['body-sim-change-chest', 'body-sim-changes']) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, `${id} has no box at all`).not.toBeNull();
+      expect(box?.height ?? 0, `${id} is ${box?.height ?? 0}px tall — its text is collapsed`)
+        .toBeGreaterThan(11);
+    }
+    const heading = page.getByTestId('body-sim-changes').getByRole('heading', { level: 5 });
+    const hb = await heading.boundingBox();
+    expect(hb?.height ?? 0, 'the "Body changes" heading is collapsed to nothing')
+      .toBeGreaterThan(8);
   });
 });
