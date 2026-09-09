@@ -270,7 +270,7 @@ export interface CostumeView {
   id: string; character: string; sceneRowIds: string[]; sceneCount: number;
   /**
    * Where this change begins. Choices are stored against it, not against the
-   * span's extent — see migration 0058 and docs/costume-identity.md.
+   * span's extent — see migration 0064 and docs/costume-identity.md.
    */
   changeKey?: string;
   /**

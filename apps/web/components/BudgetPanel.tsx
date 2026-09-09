@@ -585,7 +585,7 @@ export function BudgetPanel({
                * ── WHAT THIS CHANGE IS STILL HOLDING ──
                *
                * "no outfit described yet" was true while a split destroyed the
-               * choices along with the look. Since 0058 it does not: the half
+               * choices along with the look. Since 0064 it does not: the half
                * that keeps the change keeps its garment choices, and the same
                * sentence now reads identically to a costume nobody ever
                * described. Fixing the storage turned a true message false.
@@ -652,7 +652,7 @@ export function BudgetPanel({
               This block is what a designer reads immediately after a split, and
               "now have no outfit" is the whole of what it used to say. That was
               complete while a split destroyed the garment choices with the
-              look. Since 0058 the half that keeps the change keeps its choices,
+              look. Since 0064 the half that keeps the change keeps its choices,
               and the sentence became true-but-misleading by standing still: it
               describes a loss that no longer happens and says nothing about
               what survived.

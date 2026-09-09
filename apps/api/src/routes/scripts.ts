@@ -442,7 +442,7 @@ export function registerScripts(
           /*
            * ── ORPHANED AGAINST THE ANCHOR, NOT AGAINST THE SPAN ──
            *
-           * A choice is keyed on where the change BEGINS (0058), so it is
+           * A choice is keyed on where the change BEGINS (0064), so it is
            * orphaned when no current costume still begins at that scene for
            * that character — not when the span's extent hash stopped matching,
            * which is now a routine consequence of a designer splitting a span
@@ -3384,7 +3384,7 @@ export function registerScripts(
       )?.hex ?? null;
 
     /*
-     * MATCHED ON THE CHANGE ANCHOR, not the span id (0058). A choice belongs to
+     * MATCHED ON THE CHANGE ANCHOR, not the span id (0064). A choice belongs to
      * the change it was made about; the span's extent hash moves whenever a
      * designer splits or joins, and matching on it is what made a split lose
      * three decisions with no error.
@@ -3400,7 +3400,7 @@ export function registerScripts(
       costumes: costumes.map((c, i, all) => ({
         id: c.id,
         /*
-         * WHERE THE CHANGE BEGINS (0058). Sent so a client addressing a choice
+         * WHERE THE CHANGE BEGINS (0064). Sent so a client addressing a choice
          * never has to derive it — the anchor is a fact about the derivation,
          * and a browser computing its own would be free to disagree with the
          * payload it is rendering.

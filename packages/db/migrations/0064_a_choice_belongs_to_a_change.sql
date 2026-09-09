@@ -108,7 +108,7 @@ BEGIN
 
   IF stranded > 0 THEN
     RAISE EXCEPTION
-      '0058 cannot anchor % garment_choices row(s) across % script(s).',
+      '0064 cannot anchor % garment_choices row(s) across % script(s).',
       stranded, scripts
       USING HINT =
         'A choice is anchored to the scene its costume change begins at, and '
@@ -171,4 +171,4 @@ ALTER TABLE "garment_choices" DROP COLUMN "costume_key";--> statement-breakpoint
 
 -- A single literal: COMMENT ON takes one, and `||` is a syntax error here.
 COMMENT ON COLUMN "garment_choices"."change_key" IS
-  'c:<CHARACTER>:<derived key of the scene the change begins at>. Anchored on where the change starts, never on the set of scenes it covers: editing the extent (costume_split) must not destroy a designer''s choice. See migration 0058 and docs/costume-identity.md.';
+  'c:<CHARACTER>:<derived key of the scene the change begins at>. Anchored on where the change starts, never on the set of scenes it covers: editing the extent (costume_split) must not destroy a designer''s choice. See migration 0064 and docs/costume-identity.md.';

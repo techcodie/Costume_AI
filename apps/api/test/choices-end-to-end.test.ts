@@ -36,7 +36,7 @@ import { OWNER_URL } from './db-url.js';
 
 const ORG = 'e2e0e2e0-e2e0-4e20-8e20-e2e0e2e0e2e0';
 const SCRIPT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-// An ANCHOR, not a span hash: `c:<character>:<derived scene key>` (0058).
+// An ANCHOR, not a span hash: `c:<character>:<derived scene key>` (0064).
 // The CHECK refuses anything else, so a test fixture that drifted back to a
 // hash would fail at insert rather than pass against a shape production
 // cannot store.

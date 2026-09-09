@@ -15,7 +15,7 @@ list.
 
 Both live in `budget/costumes.ts`. `deriveCostumes` sets both on every span.
 
-**Which column went, precisely:** 0058 dropped **`garment_choices.costume_key`**
+**Which column went, precisely:** 0064 dropped **`garment_choices.costume_key`**
 and nothing else. `costume_looks.costume_key`, `costume_images.costume_key` and
 `garment_states.costume_key` are all untouched and still hold the span-extent
 hash. "`costume_key` untouched" below always means the *identity function* in

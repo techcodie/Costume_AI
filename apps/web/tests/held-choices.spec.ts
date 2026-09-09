@@ -4,7 +4,7 @@
  * ── WHY THIS EXISTS ──
  *
  * "no outfit described yet" was TRUE while a costume split destroyed the
- * garment choices along with the look. Migration 0058 stopped it destroying
+ * garment choices along with the look. Migration 0064 stopped it destroying
  * them — the half that keeps the change keeps its choices — and the same
  * sentence became a lie by standing still. Fixing what is stored turned a
  * correct message false, and nothing on screen would have caught it: the words

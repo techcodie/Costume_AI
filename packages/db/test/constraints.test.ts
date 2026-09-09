@@ -1457,7 +1457,7 @@ describe('garment_choices: a decision, and who made it', () => {
     c += 1;
     return sql`insert into garment_choices ${sql({
       org_id: ORG, script_id: scriptId,
-      // Anchored on where the change begins (0058), never on the span's extent.
+      // Anchored on where the change begins (0064), never on the span's extent.
       change_key: `c:CH:p:${'0'.repeat(4)}${c}`, aggregation_key: 'shirt',
       chosen: sql.json([{ kind: 'colour', word: 'cream' }] as never),
       chosen_source: 'proposed', state: 'chosen',
@@ -1472,7 +1472,7 @@ describe('garment_choices: a decision, and who made it', () => {
   /*
    * ── THE KEY SHAPE, WATCHED REJECTING EACH THING IT EXISTS TO REFUSE ──
    *
-   * 0058 moved this table off the span-extent hash because splitting a span
+   * 0064 moved this table off the span-extent hash because splitting a span
    * destroyed the designer's choices — measured at 3 rows on one split, with
    * no error anywhere. The constraint is what stops a future writer putting an
    * extent hash or a row uuid back, and each shape gets its own assertion
@@ -2511,7 +2511,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    * suggestion. This is the test that notices.
    */
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
-    // 0058: the CHECK is a bare regex, sound only while this cannot be NULL.
+    // 0064: the CHECK is a bare regex, sound only while this cannot be NULL.
     ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
     ['scene_analyses', 'mood_declined', 'scene_analyses_mood_declined_exclusive'],
     ['scene_analyses', 'mood_applicable', 'scene_analyses_mood_applicable'],
@@ -2775,7 +2775,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'garment_choices_reason_matches_state',
       'garment_choices_valueless_states_have_no_value',
       /*
-       * 0058, audited. TOTAL BY CONSTRUCTION, and it says which line makes it
+       * 0064, audited. TOTAL BY CONSTRUCTION, and it says which line makes it
        * so: `change_key` is set NOT NULL in the same migration, one statement
        * before the constraint is added, so the regex is never applied to NULL
        * and the expression can never be UNKNOWN. Written this way rather than
@@ -2786,7 +2786,7 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *
        * It refuses a span-extent hash and a scene row uuid, which are the two
        * shapes that have destroyed records in this schema before: 0021/0032
-       * for row uuids, and 0058 for the extent hash — three of a designer's
+       * for row uuids, and 0064 for the extent hash — three of a designer's
        * choices lost to a single costume split, silently.
        */
       'garment_choices_change_key_is_anchored',

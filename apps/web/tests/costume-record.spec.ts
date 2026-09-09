@@ -484,7 +484,7 @@ test.describe('chosen is never presented as specified', () => {
       const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
       try {
         /*
-         * SEEDED AGAINST THE CHANGE, not the span (migration 0058). The anchor
+         * SEEDED AGAINST THE CHANGE, not the span (migration 0064). The anchor
          * is the look's own first scene key — the same value the server derives
          * — so a fixture cannot drift onto a shape production cannot store.
          */
@@ -768,7 +768,7 @@ test.describe('the palette, and the choice it makes editable', () => {
                     'because the precinct is dark')`;
         }
         /*
-         * SEEDED AGAINST THE CHANGE, not the span (migration 0058). The anchor
+         * SEEDED AGAINST THE CHANGE, not the span (migration 0064). The anchor
          * is the look's own first scene key — the same value the server derives
          * — so a fixture cannot drift onto a shape production cannot store.
          */
