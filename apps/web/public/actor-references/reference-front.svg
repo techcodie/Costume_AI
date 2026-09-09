@@ -13,10 +13,31 @@
     while the body changed, which is the kind of number this product refuses to
     render.
 
-    The silhouette's half-widths are placed to match DEFAULT_BANDS in
-    apps/web/lib/body-warp.ts — shoulder .205, chest .285, waist .395, hip .495,
-    thigh .620 of the frame height — so the default bands land on the body even
-    when nobody has marked a point.
+    ── THE SILHOUETTE PASSES THROUGH THE DEFAULT BANDS, AND NOW ACTUALLY DOES ──
+
+    DEFAULT_BANDS in apps/web/lib/body-warp.ts places the regions at .205 .285
+    .395 .495 .620 of the frame height with half-widths .120 .108 .090 .110
+    .105 of its width. On a 900×1200 frame about a centre line at x450 that is
+
+        shoulder  ±108 at y246      hip    ±99 at y594
+        chest      ±97 at y342      thigh  ±94 at y744
+        waist      ±81 at y474
+
+    The first version of this file CARRIED THAT LIST AS A COMMENT AND DID NOT
+    OBEY IT. Its torso was written as a chain of relative curves whose left edge
+    actually ran 103 → 109 → 110 — a figure with no waist at all, six pixels
+    wider at the waist than at the chest — while the comment above it said
+    97 → 81 → 99. Nothing could have caught that: an SVG path is correct by
+    construction, the drawing looked like a person, and the numbers it was
+    supposed to honour lived in another file.
+
+    What caught it was drawing the tape guides on the Live Body surface. A tape
+    drawn from the model's half-width floated 28px inside the body at the waist,
+    which is visible in one glance and is not visible in any amount of reading.
+
+    So the outline below is written as ABSOLUTE cubics through those waypoints,
+    where the numbers can be checked against the table without composing a chain
+    of deltas in your head.
   -->
   <defs>
     <linearGradient id="ground" x1="0" x2="0" y1="0" y2="1">
@@ -42,30 +63,31 @@
   <ellipse cx="450" cy="132" rx="60" ry="74" fill="url(#skin)"/>
   <path d="M424 192h52v42c0 14-52 14-52 0Z" fill="#c08e73"/>
 
-  <!-- arms, drawn before the torso so the torso edge stays clean -->
-  <path d="M352 250c-34 16-56 48-66 96l-22 232c-2 18 24 22 28 4l34-206 40-64Z" fill="url(#skin)"/>
-  <path d="M548 250c34 16 56 48 66 96l22 232c2 18-24 22-28 4l-34-206-40-64Z" fill="url(#skin)"/>
-
   <!--
-    TORSO. The silhouette passes through the band half-widths:
-    shoulder ±108 at y246, chest ±97 at y342, waist ±81 at y474, hip ±99 at y594.
+    ARMS, drawn before the torso so the torso edge stays clean. They hang clear
+    of the waist, which is what a reference pose is for: an arm resting against
+    the body hides the edge the waist measurement is taken at.
   -->
-  <path d="M450 226c-40 0-76 8-108 20
-           -6 34-3 66 5 96
-           -8 44-11 88-6 132
-           -6 40-8 80-1 120
-           36 16 74 24 110 24
-           36 0 74-8 110-24
-           7-40 5-80-1-120
-           5-44 2-88-6-132
-           8-30 11-62 5-96
-           -32-12-68-20-108-20Z"
+  <path d="M352 250c-32 16-52 48-62 96l-8 226c-2 18 26 22 30 4l30-200 38-62Z" fill="url(#skin)"/>
+  <path d="M548 250c32 16 52 48 62 96l8 226c2 18-26 22-30 4l-30-200-38-62Z" fill="url(#skin)"/>
+
+  <path d="M450 226
+           C 410 226 374 234 342 246
+           C 337 280 349 312 353 342
+           C 357 380 366 432 369 474
+           C 372 520 362 562 351 594
+           C 383 612 416 620 450 620
+           C 484 620 517 612 549 594
+           C 538 562 528 520 531 474
+           C 534 432 543 380 547 342
+           C 551 312 563 280 558 246
+           C 526 234 490 226 450 226Z"
         fill="url(#fabric)"/>
 
-  <!-- legs: thigh ±67 at y744, tapering to the ankle -->
-  <path d="M444 596h-93c-4 52-4 104 2 156l6 148c2 46 6 92 12 138h74c-4-46-6-92-6-138l5-148c2-52 1-104 0-156Z"
+  <!-- legs, ±94 at the thigh band (y744), tapering to the ankle -->
+  <path d="M444 596h-90c-4 52-4 104 2 156l6 148c2 46 6 92 12 138h74c-4-46-6-92-6-138l5-148c2-52 1-104 0-156Z"
         fill="url(#skin)"/>
-  <path d="M456 596h93c4 52 4 104-2 156l-6 148c-2 46-6 92-12 138h-74c4-46 6-92 6-138l-5-148c-2-52-1-104 0-156Z"
+  <path d="M456 596h90c4 52 4 104-2 156l-6 148c-2 46-6 92-12 138h-74c4-46 6-92 6-138l-5-148c-2-52-1-104 0-156Z"
         fill="url(#skin)"/>
   <path d="M362 1038h74l-2 62h-74Zm102 0h74l2 62h-74Z" fill="#cfa085" opacity=".55"/>
   <path d="M356 1100h84c10 16 6 30-14 38h-90c-8-18-2-30 20-38Zm104 0h84c22 8 28 20 20 38h-90c-20-8-24-22-14-38Z" fill="#2b2724"/>

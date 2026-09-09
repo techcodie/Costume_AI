@@ -338,35 +338,52 @@ export function ActorBodySimulator({
         ? (model.cx + band.halfWidth) * w
         : warpU(model, model.cx + band.halfWidth, band.y) * w;
 
+      /* WHERE THE BODY EDGE WAS. Drawn first, so the tape crosses it rather
+         than the other way round: the reading is "the tape has come out past
+         the mark", and that only reads if the tape is the thing on top. */
       if (shifted && mode !== 'original') {
         const wasL = (model.cx - band.halfWidth) * w;
         const wasR = (model.cx + band.halfWidth) * w;
         ctx.save();
-        ctx.strokeStyle = ink;
-        ctx.globalAlpha = 0.42;
-        ctx.lineWidth = 1 * dpr;
-        ctx.setLineDash([3 * dpr, 3 * dpr]);
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.setLineDash([4 * dpr, 3 * dpr]);
         for (const x of [wasL, wasR]) {
-          ctx.beginPath();
-          ctx.moveTo(Math.round(x) + 0.5, y - 9 * dpr);
-          ctx.lineTo(Math.round(x) + 0.5, y + 9 * dpr);
-          ctx.stroke();
+          for (const [colour, alpha, width] of [
+            [surface, 0.85, 4 * dpr], [ink, 0.7, 1.5 * dpr],
+          ] as const) {
+            ctx.strokeStyle = colour;
+            ctx.globalAlpha = alpha;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(Math.round(x) + 0.5, y - 11 * dpr);
+            ctx.lineTo(Math.round(x) + 0.5, y + 11 * dpr);
+            ctx.stroke();
+          }
         }
         ctx.restore();
       }
 
+      /* THE TAPE, twice: a pale casing then the line itself. It has to cross a
+         dark garment and a light background in the same stroke, and a single
+         accent line disappears into the first of those. */
       ctx.save();
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.5 * dpr;
-      ctx.beginPath();
-      ctx.moveTo(left, y);
-      ctx.lineTo(right, y);
-      ctx.stroke();
-      for (const x of [left, right]) {
+      ctx.lineCap = 'round';
+      for (const [colour, alpha, width] of [
+        [surface, 0.8, 4.5 * dpr], [accent, 1, 2 * dpr],
+      ] as const) {
+        ctx.strokeStyle = colour;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = width;
         ctx.beginPath();
-        ctx.moveTo(Math.round(x) + 0.5, y - 5 * dpr);
-        ctx.lineTo(Math.round(x) + 0.5, y + 5 * dpr);
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
         ctx.stroke();
+        for (const x of [left, right]) {
+          ctx.beginPath();
+          ctx.moveTo(Math.round(x) + 0.5, y - 6 * dpr);
+          ctx.lineTo(Math.round(x) + 0.5, y + 6 * dpr);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
