@@ -1275,7 +1275,22 @@ html, body {
   color: var(--ink-tertiary); padding: 5px 10px; line-height: 1.4;
   white-space: nowrap;
 }
-.actorws__seg:hover:not(:disabled) { color: var(--ink); }
+/* ── THE HOVER RULE MUST NOT REACH THE ACTIVE SEGMENT ──
+ *
+ * `.actorws__seg:hover:not(:disabled)` is (0,3,0) and `.actorws__seg.is-active`
+ * is (0,2,0), so hovering the SELECTED segment set `color: var(--ink)` over the
+ * `background: var(--ink)` the active rule had already applied. Ink on ink: the
+ * label was still in the DOM, still announced, and invisible.
+ *
+ * It hit the one segment a person is most likely to be looking at — the one
+ * they have this moment clicked, with the pointer still on it — and it was
+ * found in a screenshot rather than by reading, because a headless browser
+ * leaves the cursor where it clicked and a reader's does not.
+ *
+ * `:not(.is-active)` changes nothing for the unselected segments and repairs
+ * only the state that was broken. SHARED SURFACE: every segmented control in
+ * the app uses this class. */
+.actorws__seg:hover:not(:disabled):not(.is-active) { color: var(--ink); }
 .actorws__seg.is-active { background: var(--ink); color: var(--surface); }
 .actorws__seg.is-primary { background: var(--accent); color: var(--on-accent); }
 .actorws__seg.is-danger { color: var(--warn-ink); }
@@ -4381,17 +4396,39 @@ th.spec-table__base-col { background: var(--rule-strong); }
  * belongs against the thing it describes rather than in the column of numbers
  * that changes it.
  */
-.bodyphoto { display: grid; gap: 10px; }
+/* AN EXPLICIT LINE HEIGHT, because this whole surface renders inside
+   `.actorws__frame`, which sets `line-height: 0` so an image sits flush in its
+   box. That is right for a frame around a picture and wrong for everything
+   here: it is inherited, so any element that did not set its own got zero-tall
+   lines. The Body changes rows stacked on top of each other at 4px each and
+   the section headings were clipped — text that is present, correct, and
+   unreadable. */
+.bodyphoto { display: grid; gap: 14px; line-height: 1.5; }
 
 /* Picture on the left, the measurements that drive it on the right. Wide
    enough for the panel to hold a slider and its reading on one line; below
    that the panel goes under the figure rather than squeezing beside it. */
 .bodyphoto__grid {
-  display: grid; gap: 16px; align-items: start;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  display: grid; gap: 20px; align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 330px);
 }
 @media (max-width: 900px) { .bodyphoto__grid { grid-template-columns: minmax(0, 1fr); } }
 .bodyphoto__side { display: grid; gap: 10px; }
+.bodyphoto__section { display: grid; gap: 6px; }
+
+/* The four words that carry the workflow — ACTOR PHOTO, MEASUREMENTS,
+   COMPARISON, BODY CHANGES. Quiet enough to be scaffolding, present enough
+   that a first-time reader never has to be told the order. */
+.bodyphoto__eyebrow {
+  margin: 0; font-family: var(--font-mono); font-size: 9px; font-weight: 600;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.bodyphoto__note {
+  margin: 0; font-size: 10px; line-height: 1.55; color: var(--ink-secondary);
+  background: var(--inset); border-left: 2px solid var(--accent);
+  padding: 7px 10px; border-radius: 0 2px 2px 0;
+}
+.bodyphoto__note strong { color: var(--ink); }
 
 /* THE STAGE HAS A SIZE OF ITS OWN, and that is what makes the figure big.
    It used to have none, so its height came from the canvas, and the canvas
@@ -4414,62 +4451,102 @@ th.spec-table__base-col { background: var(--rule-strong); }
   position: absolute; inset: 0; pointer-events: none; background: transparent;
 }
 
-.bodyphoto__bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.bodyphoto__split { flex: 1; min-width: 120px; max-width: 260px; accent-color: var(--accent); }
+.bodyphoto__bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bodyphoto__bar-hint {
+  margin: 0; font-size: 10px; line-height: 1.4; color: var(--ink-tertiary);
+}
+.bodyphoto__split-field { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
+.bodyphoto__split-label {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.bodyphoto__split { flex: 1; max-width: 240px; accent-color: var(--accent); }
 
-.bodyphoto__point { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
-.bodyphoto__point-dot {
-  display: block; width: 9px; height: 9px; border-radius: 50%;
-  background: var(--accent); box-shadow: 0 0 0 3px rgba(255, 255, 255, .75);
+/* ── THE READING AT THE END OF EACH TAPE ──
+   A name and a number, not a dot: a bare dot on a photograph is decoration,
+   and the thing a costume department needs to see is which measurement this
+   is and what it currently says. */
+.bodyphoto__point {
+  position: absolute; transform: translate(0, -50%); pointer-events: none;
+  transition: opacity .12s ease;
 }
 .bodyphoto__point-label {
-  position: absolute; left: 14px; top: -8px; white-space: nowrap;
-  font-size: 10px; line-height: 1.5; letter-spacing: .02em; color: var(--ink);
-  background: rgba(255, 255, 255, .86); border: 1px solid var(--rule);
-  border-radius: 2px; padding: 1px 5px; font-variant-numeric: tabular-nums;
+  display: inline-flex; align-items: baseline; gap: 5px; margin-left: 11px;
+  white-space: nowrap; font-size: 10px; line-height: 1.5;
+  background: rgba(255, 255, 255, .93); border: 1px solid var(--rule);
+  border-radius: 2px; padding: 2px 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .10);
 }
-/* A point the user actually placed reads differently from one sitting at its
-   default height — the mark is the difference between a measurement of THIS
-   person and a guess at where a chest usually is. */
-.bodyphoto__point:not(.is-placed) .bodyphoto__point-dot { background: var(--ink-tertiary); }
+.bodyphoto__point-name {
+  font-family: var(--font-mono); font-size: 8px; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+.bodyphoto__point-cm { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The measurement under the pointer leads; the rest stay legible but quiet. */
+.bodyphoto__point.is-active .bodyphoto__point-label { border-color: var(--accent); }
+.bodyphoto__point.is-active .bodyphoto__point-cm { color: var(--accent); }
+/* QUIETER, NOT GONE. The brief for the emphasis is "keep the others visible";
+   at .45 they read as faded-out rather than secondary, and a costume
+   supervisor comparing two regions needs both of them legible at once. */
+.bodyphoto__point.is-dim { opacity: .62; }
+/* A measurement sitting at a default height is not a measurement of THIS
+   person, and the label says so rather than looking identical to one that is. */
+.bodyphoto__point:not(.is-placed) .bodyphoto__point-label { border-style: dashed; }
 
 .bodyphoto__panel {
-  display: grid; gap: 12px; padding: 12px 14px;
-  border: 1px solid var(--rule); border-radius: 3px;
+  display: grid; gap: 14px; padding: 14px 16px; align-content: start;
+  border: 1px solid var(--rule); border-radius: 3px; background: var(--surface);
 }
 .bodyphoto__panel-head {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  border-bottom: 1px solid var(--rule); padding-bottom: 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border-bottom: 1px solid var(--rule); padding-bottom: 9px;
 }
-.bodyphoto__panel-title {
-  font-size: 9px; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--ink-tertiary); font-weight: 600;
-}
+.bodyphoto__panel-tools { display: inline-flex; align-items: center; gap: 8px; }
 .bodyphoto__reset {
-  font: inherit; font-size: 10px; cursor: pointer; padding: 2px 8px;
+  font: inherit; font-size: 10px; cursor: pointer; padding: 3px 9px;
   color: var(--accent); background: transparent;
   border: 1px solid var(--accent); border-radius: 2px;
 }
 .bodyphoto__reset:disabled { cursor: default; opacity: .4; color: var(--ink-tertiary); border-color: var(--rule); }
+.bodyphoto__reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.bodyphoto__sliders { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+/* Presets are the slider's own write, once per region — see applyFactor. */
+.bodyphoto__presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.bodyphoto__preset {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em;
+  text-transform: uppercase; cursor: pointer; padding: 4px 9px;
+  color: var(--ink-secondary); background: var(--inset);
+  border: 1px solid var(--rule); border-radius: 2px;
+}
+.bodyphoto__preset:hover:not(:disabled) { color: var(--ink); border-color: var(--ink-tertiary); }
+.bodyphoto__preset:disabled { cursor: default; opacity: .4; }
+.bodyphoto__preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.bodyphoto__sliders { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 /* A grid rather than flow: the note under a slider and the name above the next
    one are two different rows of meaning, and letting inline boxes decide the
    gap put them a couple of pixels apart. */
-.bodyphoto__slider-row { display: grid; gap: 5px; }
+.bodyphoto__slider-row {
+  display: grid; gap: 5px; padding: 7px 8px; border-radius: 3px;
+  border-left: 2px solid transparent; margin-left: -8px;
+}
+.bodyphoto__slider-row.is-changed { border-left-color: var(--accent); background: var(--inset); }
+.bodyphoto__slider-row.is-active { background: var(--inset); }
 .bodyphoto__slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .bodyphoto__slider-name {
-  font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--ink-tertiary); font-weight: 600;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--ink-secondary); font-weight: 600;
 }
 .bodyphoto__slider-value {
-  font-size: 19px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+  font-size: 20px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
   line-height: 1.05;
 }
+.bodyphoto__slider-row.is-changed .bodyphoto__slider-value { color: var(--accent); }
 .bodyphoto__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
+.bodyphoto__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .bodyphoto__slider-note {
   font-size: 9px; line-height: 1.4; color: var(--ink-tertiary);
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
 }
 /* How far this measurement has moved from where the comparison was set. The
    picture carries the same fact as a tape reaching past a dashed mark; this is
@@ -4478,11 +4555,29 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums;
   border: 1px solid var(--accent); border-radius: 2px; padding: 0 4px;
 }
-.bodyphoto__empty { margin: 0; font-size: 11px; color: var(--ink-tertiary); line-height: 1.5; }
+.bodyphoto__slider-flag { font-style: italic; }
+
+/* ── BODY CHANGES ── every moved measurement, in the form a fitting note is
+   written in: what it was, what it is, and the difference. */
+.bodyphoto__changes {
+  display: grid; gap: 7px; padding-top: 12px; border-top: 1px solid var(--rule);
+}
+.bodyphoto__changes-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+.bodyphoto__changes-table th {
+  text-align: left; font-weight: 600; color: var(--ink-secondary);
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em;
+  text-transform: uppercase; padding: 2px 0;
+}
+.bodyphoto__changes-table td {
+  text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; padding: 2px 0;
+}
+.bodyphoto__changes-delta { color: var(--accent); font-weight: 600; padding-left: 10px; }
+
+.bodyphoto__empty { margin: 0; font-size: 11px; color: var(--ink-tertiary); line-height: 1.5; max-width: 30ch; text-align: center; }
 /* Said on the face of the feature. A projection that does not say it is one is
    a photograph as far as anybody reading it is concerned. */
 .bodyphoto__caption {
   margin: 0; font-size: 9px; line-height: 1.6; color: var(--ink-tertiary);
-  border-top: 1px solid var(--rule); padding-top: 8px;
+  border-top: 1px solid var(--rule); padding-top: 9px;
 }
 .actorws__frame--body { width: 100%; padding: 4px; }

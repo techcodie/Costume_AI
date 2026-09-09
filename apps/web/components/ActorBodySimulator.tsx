@@ -50,10 +50,29 @@ import { toDisplay, type MeasurementUnit } from '../lib/units';
 
 type ViewMode = 'original' | 'simulation' | 'split';
 
-/** Strips and columns the redraw is built from. Horizontal displacement only,
+/**
+ * Strips and columns the redraw is built from. Horizontal displacement only,
  * so rows carry the detail and columns only need to be fine enough to follow
- * the falloff — hence many more of the first than the second. */
-const ROWS = 72;
+ * the falloff — hence many more of the first than the second.
+ *
+ * ── WHY THE ROW COUNT FOLLOWS THE CANVAS ──
+ *
+ * Every strip is drawn at ONE scale, and the true displacement varies smoothly
+ * down the image, so a near-vertical edge is rebuilt as a staircase with one
+ * step per strip. At a ten-centimetre change the steps are under a pixel and
+ * invisible. At thirty they are a visible sawtooth down the whole silhouette —
+ * found by pushing every slider to the top of its range and looking, which is
+ * not a thing any assertion in this repo does.
+ *
+ * A fixed 72 was therefore a count tuned to the size the canvas happened to be
+ * and to the change somebody happened to try. Tying it to the height instead
+ * keeps the step at roughly four device pixels whatever the display, and the
+ * cost is bounded: a row NO BAND REACHES is one `drawImage` regardless, so the
+ * extra work falls only on the rows that are actually moving.
+ */
+const ROW_PITCH = 4;
+const ROWS_MIN = 72;
+const ROWS_MAX = 260;
 const COLS = 22;
 /** Destination rectangles overlap by this much, in device pixels, so the seam
  * between two strips is covered rather than left as a hairline of background. */
@@ -85,7 +104,36 @@ export interface BodySimulatorProps {
   /** Writes a measurement the way the table does: live first, autosave after.
    * Absent means the surface is read-only. */
   onSetValue?: (pomId: string, valueCm: number) => void;
+  /**
+   * ── THE COMPARISON THIS PROJECTION IS AGAINST, OWNED BY THE CALLER ──
+   *
+   * It used to be state in this file, captured when the surface opened. That
+   * is right about WHEN and wrong about WHERE: switching to the Photo tab
+   * unmounts this component, so glancing at the marks and coming back silently
+   * re-captured the reference from whatever the sliders were left at. Reset
+   * then returned to the edited body rather than the measured one, "Reference
+   * 90cm" started reading 100cm, and every delta collapsed to zero — a
+   * comparison that quietly stops comparing, with nothing on screen saying so.
+   *
+   * The editor outlives the tab switch, so the reference lives there.
+   */
+  reference: Partial<Record<WarpRegion, number>> | null;
+  onCaptureReference?: (snapshot: Partial<Record<WarpRegion, number>>) => void;
+  /** The save indicator, RENDERED BY THE CALLER. The editor already owns a
+   * `SaveDot` and the save state behind it; asking for the element rather than
+   * the state means this file does not grow a second copy of either. */
+  saveIndicator?: React.ReactNode;
 }
+
+/** How far a preset moves every measurement from the reference. Always applied
+ * to the REFERENCE rather than to the current value, so pressing one twice is
+ * the same as pressing it once — a compounding preset is a control that does
+ * something different each time you use it. */
+const PRESETS: { key: string; label: string; factor: number | null }[] = [
+  { key: 'reference', label: 'Reference', factor: 1 },
+  { key: 'slimmer', label: 'Slimmer', factor: 0.94 },
+  { key: 'larger', label: 'Larger', factor: 1.06 },
+];
 
 interface RegionState {
   region: WarpRegion;
@@ -109,15 +157,24 @@ function token(name: string, fallback: string): string {
 }
 
 export function ActorBodySimulator({
-  imageUrl, isPhotograph, poms, sizeLabel, unit, readOnly, onSetValue,
+  imageUrl, isPhotograph, poms, sizeLabel, unit, readOnly, onSetValue, saveIndicator,
+  reference, onCaptureReference,
 }: BodySimulatorProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const guideRef = useRef<HTMLCanvasElement | null>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
+  /** Loading is not the same as absent, and saying "no reference image" while
+   * one is decoding is the surface telling the user something untrue for as
+   * long as their connection takes. */
+  const [status, setStatus] = useState<'empty' | 'loading' | 'ready' | 'failed'>('loading');
   const [mode, setMode] = useState<ViewMode>('simulation');
   const [split, setSplit] = useState(0.5);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  /** Which measurement the pointer or keyboard is on. PRESENTATION ONLY — it
+   * never reaches the model, and with nothing focused every tape is drawn at
+   * full strength, which is the resting state this surface is tested in. */
+  const [active, setActive] = useState<WarpRegion | null>(null);
 
   /* ── WHAT THE BODY MEASURES NOW ──
      One call, the same aggregation the croquis and the measurement table use,
@@ -154,22 +211,19 @@ export function ActorBodySimulator({
   }, [body, pomById]);
 
   /**
-   * ── THE COMPARISON THIS PROJECTION IS AGAINST ──
-   *
-   * Captured once, from the measurements as they stood when the surface opened,
-   * and moved only when somebody asks. It is held here rather than derived,
-   * because "the original" has to survive a save: deriving it from the stored
-   * value would make every autosave silently redefine what the before-picture
-   * was, and the comparison would collapse to nothing a moment after it became
-   * interesting.
+   * Captured ONCE, from the measurements as they stood the first time this
+   * surface had any — and never derived, because "the original" has to survive
+   * a save: deriving it from the stored value would make every autosave
+   * silently redefine what the before-picture was, and the comparison would
+   * collapse to nothing a moment after it became interesting. It is held by
+   * the caller so it also survives this component unmounting; see the prop.
    */
-  const [reference, setReference] = useState<Partial<Record<WarpRegion, number>> | null>(null);
   useEffect(() => {
-    if (reference !== null || regions.length === 0) return;
+    if (reference !== null || regions.length === 0 || onCaptureReference === undefined) return;
     const snapshot: Partial<Record<WarpRegion, number>> = {};
     for (const r of regions) snapshot[r.region] = r.cm;
-    setReference(snapshot);
-  }, [regions, reference]);
+    onCaptureReference(snapshot);
+  }, [regions, reference, onCaptureReference]);
 
   const model: WarpModel = useMemo(() => {
     const geometry: Partial<Record<WarpRegion, { y: number; halfWidth: number }>> = {};
@@ -187,12 +241,13 @@ export function ActorBodySimulator({
      but never read back — which would make every pixel-level check untestable
      on exactly the path that matters. */
   useEffect(() => {
-    if (imageUrl === null) { setImg(null); return undefined; }
+    if (imageUrl === null) { setImg(null); setStatus('empty'); return undefined; }
     const next = new Image();
     next.crossOrigin = 'anonymous';
     let live = true;
-    next.onload = () => { if (live) setImg(next); };
-    next.onerror = () => { if (live) setImg(null); };
+    setStatus('loading');
+    next.onload = () => { if (live) { setImg(next); setStatus('ready'); } };
+    next.onerror = () => { if (live) { setImg(null); setStatus('failed'); } };
     next.src = imageUrl;
     return () => { live = false; };
   }, [imageUrl]);
@@ -243,17 +298,18 @@ export function ActorBodySimulator({
     /* THE REDRAW ITSELF. Every strip keeps its own vertical place — the model
        displaces `u` and never `v` — so this is a horizontal remap and nothing
        in the picture moves up or down. */
+    const rows = Math.max(ROWS_MIN, Math.min(ROWS_MAX, Math.round(h / ROW_PITCH)));
     const warped = (): void => {
       const iw = img.width;
       const ih = img.height;
-      for (let r = 0; r < ROWS; r += 1) {
-        const v0 = r / ROWS;
-        const vc = (r + 0.5) / ROWS;
+      for (let r = 0; r < rows; r += 1) {
+        const v0 = r / rows;
+        const vc = (r + 0.5) / rows;
         const shape = rowShape(model, vc);
         const sy = v0 * ih;
-        const sh = ih / ROWS;
+        const sh = ih / rows;
         const dy = v0 * h;
-        const dh = h / ROWS + OVERLAP;
+        const dh = h / rows + OVERLAP;
         /* A row no band reaches is ONE drawImage, unscaled. The head and the
            floor take this path, which is why they are not approximately
            unchanged but the same pixels in the same places. */
@@ -328,6 +384,10 @@ export function ActorBodySimulator({
     for (const band of model.bands) {
       const y = Math.round(band.y * h) + 0.5;
       const shifted = Math.abs(band.ratio - 1) > UNCHANGED;
+      /* NOTHING FOCUSED MEANS EVERYTHING AT FULL STRENGTH. Emphasis is an
+         answer to "which one am I holding", so with nobody holding one there
+         is no question to answer and no reason to dim any of them. */
+      const strength = active === null || active === band.region ? 1 : 0.55;
       /* Original mode is the untouched picture, so its tape has to describe the
          untouched body — reading the warped edge here would draw a tape that
          does not touch the figure under it. */
@@ -349,7 +409,7 @@ export function ActorBodySimulator({
         ctx.setLineDash([4 * dpr, 3 * dpr]);
         for (const x of [wasL, wasR]) {
           for (const [colour, alpha, width] of [
-            [surface, 0.85, 4 * dpr], [ink, 0.7, 1.5 * dpr],
+            [surface, 0.85 * strength, 4 * dpr], [ink, 0.7 * strength, 1.5 * dpr],
           ] as const) {
             ctx.strokeStyle = colour;
             ctx.globalAlpha = alpha;
@@ -366,10 +426,12 @@ export function ActorBodySimulator({
       /* THE TAPE, twice: a pale casing then the line itself. It has to cross a
          dark garment and a light background in the same stroke, and a single
          accent line disappears into the first of those. */
+      const lead = active === band.region;
       ctx.save();
-      ctx.lineCap = 'round';
+      ctx.lineCap = 'butt';
       for (const [colour, alpha, width] of [
-        [surface, 0.8, 4.5 * dpr], [accent, 1, 2 * dpr],
+        [surface, 0.8 * strength, 4.5 * dpr],
+        [accent, 1 * strength, (lead ? 2.6 : 2) * dpr],
       ] as const) {
         ctx.strokeStyle = colour;
         ctx.globalAlpha = alpha;
@@ -378,10 +440,15 @@ export function ActorBodySimulator({
         ctx.moveTo(left, y);
         ctx.lineTo(right, y);
         ctx.stroke();
+        /* END BARS, the way a tape is drawn on a spec sheet — a full stroke
+           across the measurement's end rather than a dot, so the reading is
+           "from here to here" and the endpoint is unambiguous over skin and
+           over a dark garment alike. */
         for (const x of [left, right]) {
+          const cap = (lead ? 9 : 7) * dpr;
           ctx.beginPath();
-          ctx.moveTo(Math.round(x) + 0.5, y - 6 * dpr);
-          ctx.lineTo(Math.round(x) + 0.5, y + 6 * dpr);
+          ctx.moveTo(Math.round(x) + 0.5, y - cap);
+          ctx.lineTo(Math.round(x) + 0.5, y + cap);
           ctx.stroke();
         }
       }
@@ -394,30 +461,52 @@ export function ActorBodySimulator({
        with nothing naming its halves is two pictures and a line. */
     const x = Math.round(w * split) + 0.5;
     ctx.save();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1 * dpr;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
+    /* A white hairline under the accent one, so the divider reads against a
+       dark garment as well as against the studio wall — the same casing trick
+       the tapes use, and the reason the line never disappears mid-body. */
+    for (const [colour, width] of [[surface, 3 * dpr], [accent, 1.25 * dpr]] as const) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
 
-    ctx.font = `${Math.round(10 * dpr)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    /* THE HANDLE. It says the divider moves, and it sits at the very bottom
+       rather than at mid-height, where it would sit on the body it exists to
+       let you compare. */
+    const hy = h - 22 * dpr;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(x, hy, 7 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = surface;
+    ctx.lineWidth = 1.5 * dpr;
+    for (const dx of [-2.5, 2.5]) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx * dpr, hy - 3 * dpr);
+      ctx.lineTo(x + dx * dpr, hy + 3 * dpr);
+      ctx.stroke();
+    }
+
+    ctx.font = `600 ${Math.round(10 * dpr)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     ctx.textBaseline = 'top';
-    const pad = 6 * dpr;
+    const pad = 9 * dpr;
     for (const [text, align, at] of [
       ['ORIGINAL', 'left', pad], ['SIMULATION', 'right', w - pad],
     ] as const) {
       const tw = ctx.measureText(text).width;
       const bx = align === 'left' ? at : at - tw;
-      ctx.globalAlpha = 0.88;
-      ctx.fillStyle = surface;
-      ctx.fillRect(bx - 3 * dpr, pad - 2 * dpr, tw + 6 * dpr, 14 * dpr);
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = align === 'left' ? surface : accent;
+      ctx.fillRect(bx - 6 * dpr, pad - 4 * dpr, tw + 12 * dpr, 18 * dpr);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = ink;
+      ctx.fillStyle = align === 'left' ? ink : token('--on-accent', '#fff');
       ctx.fillText(text, bx, pad);
     }
     ctx.restore();
-  }, [img, model, mode, split]);
+  }, [img, model, mode, split, active]);
 
   /* The canvas backing store follows its FITTED size and the device pixel
      ratio, so the redraw happens at the resolution it is displayed at rather
@@ -444,18 +533,32 @@ export function ActorBodySimulator({
     onSetValue(r.pomId, Math.round(cm * 10) / 10);
   }, [onSetValue]);
 
-  const resetAll = useCallback(() => {
+  /**
+   * EVERY PRESET IS THE SAME WRITE THE SLIDER MAKES, once per region.
+   * Reset is `applyFactor(1)` and nothing else — there is no second path to
+   * the measurement, no stored "preset" and nothing that could hold a value
+   * the table disagrees with.
+   */
+  const applyFactor = useCallback((factor: number) => {
     if (reference === null) return;
     for (const r of regions) {
       const original = reference[r.region];
-      if (original !== undefined && Math.abs(original - r.cm) > 1e-6) setRegionValue(r, original);
+      if (original === undefined) continue;
+      const target = Math.round(original * factor * 10) / 10;
+      if (Math.abs(target - r.cm) > 1e-6) setRegionValue(r, target);
     }
   }, [regions, reference, setRegionValue]);
 
-  const changed = regions.some((r) => {
-    const original = reference?.[r.region];
-    return original !== undefined && Math.abs(original - r.cm) > 0.05;
-  });
+  const resetAll = useCallback(() => { applyFactor(1); }, [applyFactor]);
+
+  /** What has moved, and by how much — derived on the render that draws it, so
+   * the summary cannot describe a state the picture is not in. */
+  const changes = regions
+    .map((r) => ({ region: r.region, from: reference?.[r.region], to: r.cm }))
+    .filter((c): c is { region: WarpRegion; from: number; to: number } =>
+      c.from !== undefined && Math.abs(c.to - c.from) > 0.05);
+  const changed = changes.length > 0;
+  const editable = readOnly !== true && onSetValue !== undefined;
 
   /** What a test — and a reader — can check the drawing against without
    * reading pixels: the model itself, plus the head and background samples
@@ -476,19 +579,31 @@ export function ActorBodySimulator({
   }), [model]);
 
   const stand = isPhotograph !== true;
+  const cm = (v: number): string => `${toDisplay(v, unit, 'length')}${unit}`;
 
   return (
     <div className="bodyphoto" data-testid="body-simulator">
       <div className="bodyphoto__grid">
         <div className="bodyphoto__side">
-          <div
-            className="bodyphoto__stage"
-            ref={stageRef}
-            data-testid="body-sim-stage"
-          >
-            {img === null ? (
+          <div className="bodyphoto__section">
+            <h4 className="bodyphoto__eyebrow">Actor photo</h4>
+            {stand ? (
+              <p className="bodyphoto__note" data-testid="body-sim-standin">
+                <strong>No actor photograph uploaded.</strong> Showing a stand-in figure at default
+                proportions — upload a full-body front-facing actor reference on the Photo tab to
+                begin.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="bodyphoto__stage" ref={stageRef} data-testid="body-sim-stage">
+            {status === 'loading' ? (
+              <p className="bodyphoto__empty" data-testid="body-sim-loading">Loading the reference…</p>
+            ) : status !== 'ready' || img === null ? (
               <p className="bodyphoto__empty" data-testid="body-sim-no-image">
-                No reference image loaded.
+                {status === 'failed'
+                  ? 'That reference could not be displayed. Replace it on the Photo tab.'
+                  : 'Upload a full-body front-facing actor reference to begin.'}
               </p>
             ) : (
               <div
@@ -508,25 +623,27 @@ export function ActorBodySimulator({
                   data-testid="body-sim-guides"
                   aria-hidden="true"
                 />
-                {/* The anatomical points, following the body they are attached
+                {/* The reading for each tape, at the end of the tape it belongs
                     to — positioned in PERCENT for the same reason the reference
                     workspace does it, so a non-square frame cannot turn a
                     circle into an ellipse. */}
                 {regions.map((r) => {
                   const at = warpU(model, model.cx + r.halfWidth, r.y);
                   const left = mode === 'original' ? model.cx + r.halfWidth : at;
+                  const dim = active !== null && active !== r.region;
                   return (
                     <div
                       key={r.region}
-                      className={`bodyphoto__point${r.placed ? ' is-placed' : ''}`}
+                      className={`bodyphoto__point${r.placed ? ' is-placed' : ''}`
+                        + `${active === r.region ? ' is-active' : ''}${dim ? ' is-dim' : ''}`}
                       style={{ left: `${left * 100}%`, top: `${r.y * 100}%` }}
                       data-testid={`body-sim-point-${r.region}`}
                       data-placed={r.placed ? 'true' : 'false'}
                       data-x={left.toFixed(4)}
                     >
-                      <span className="bodyphoto__point-dot" />
                       <span className="bodyphoto__point-label">
-                        {REGION_LABELS[r.region]} {toDisplay(r.cm, unit, 'length')}{unit}
+                        <span className="bodyphoto__point-name">{REGION_LABELS[r.region]}</span>
+                        <span className="bodyphoto__point-cm">{cm(r.cm)}</span>
                       </span>
                     </div>
                   );
@@ -535,120 +652,177 @@ export function ActorBodySimulator({
             )}
           </div>
 
-          <div className="bodyphoto__bar">
-            <div className="actorws__group" role="group" aria-label="Comparison">
-              {(['original', 'simulation', 'split'] as ViewMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`actorws__seg${mode === m ? ' is-active' : ''}`}
-                  aria-pressed={mode === m}
-                  data-testid={`body-sim-mode-${m}`}
-                  onClick={() => setMode(m)}
-                >
-                  {m === 'original' ? 'Original' : m === 'simulation' ? 'Simulation' : 'Split'}
-                </button>
-              ))}
+          <div className="bodyphoto__section">
+            <h4 className="bodyphoto__eyebrow">Comparison</h4>
+            <div className="bodyphoto__bar">
+              <div className="actorws__group" role="group" aria-label="Comparison">
+                {(['original', 'simulation', 'split'] as ViewMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`actorws__seg${mode === m ? ' is-active' : ''}`}
+                    aria-pressed={mode === m}
+                    data-testid={`body-sim-mode-${m}`}
+                    onClick={() => setMode(m)}
+                  >
+                    {m === 'original' ? 'Original' : m === 'simulation' ? 'Simulation' : 'Split'}
+                  </button>
+                ))}
+              </div>
+              {mode === 'split' ? (
+                <label className="bodyphoto__split-field">
+                  <span className="bodyphoto__split-label">Divider</span>
+                  <input
+                    type="range"
+                    className="bodyphoto__split"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={split}
+                    aria-label="Split position"
+                    data-testid="body-sim-split"
+                    onChange={(e) => setSplit(Number(e.target.value))}
+                  />
+                </label>
+              ) : (
+                <p className="bodyphoto__bar-hint">
+                  {mode === 'original'
+                    ? 'The reference photograph, untouched.'
+                    : 'Adjust a measurement to preview how the actor’s proportions change.'}
+                </p>
+              )}
             </div>
-            {mode === 'split' ? (
-              <input
-                type="range"
-                className="bodyphoto__split"
-                min={0}
-                max={1}
-                step={0.01}
-                value={split}
-                aria-label="Split position"
-                data-testid="body-sim-split"
-                onChange={(e) => setSplit(Number(e.target.value))}
-              />
-            ) : null}
           </div>
         </div>
 
         <div className="bodyphoto__panel">
           <div className="bodyphoto__panel-head">
-            <span className="bodyphoto__panel-title">Live measurements</span>
-            <button
-              type="button"
-              className="bodyphoto__reset"
-              data-testid="body-sim-reset"
-              disabled={readOnly === true || onSetValue === undefined || !changed}
-              onClick={resetAll}
-            >
-              Reset
-            </button>
+            <h4 className="bodyphoto__eyebrow">Measurements</h4>
+            <span className="bodyphoto__panel-tools">
+              {saveIndicator}
+              <button
+                type="button"
+                className="bodyphoto__reset"
+                data-testid="body-sim-reset"
+                disabled={!editable || !changed}
+                onClick={resetAll}
+              >
+                Reset
+              </button>
+            </span>
           </div>
+
           {regions.length === 0 ? (
             <p className="bodyphoto__empty" data-testid="body-sim-no-regions">
               No chest, waist, hip, thigh or shoulder measurement yet — tag one in the table
               and it appears here.
             </p>
           ) : (
-            <ul className="bodyphoto__sliders">
-              {regions.map((r) => {
-                const original = reference?.[r.region];
-                const min = Math.max(10, Math.round((original ?? r.cm) * SLIDER_DOWN));
-                const max = Math.round((original ?? r.cm) * SLIDER_UP);
-                const delta = original === undefined ? 0 : r.cm - original;
-                const moved = Math.abs(delta) > 0.05;
-                return (
-                  <li
-                    key={r.region}
-                    className="bodyphoto__slider-row"
-                    data-testid={`body-sim-row-${r.region}`}
+            <>
+              <div className="bodyphoto__presets" role="group" aria-label="Proportion presets">
+                {PRESETS.map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    className="bodyphoto__preset"
+                    data-testid={`body-sim-preset-${preset.key}`}
+                    disabled={!editable || preset.factor === null}
+                    onClick={() => { if (preset.factor !== null) applyFactor(preset.factor); }}
                   >
-                    <div className="bodyphoto__slider-head">
-                      <span className="bodyphoto__slider-name">{REGION_LABELS[r.region]}</span>
-                      <span
-                        className="bodyphoto__slider-value"
-                        data-testid={`body-sim-value-${r.region}`}
-                        data-cm={r.cm.toFixed(2)}
-                      >
-                        {toDisplay(r.cm, unit, 'length')}{unit}
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <ul className="bodyphoto__sliders">
+                {regions.map((r) => {
+                  const original = reference?.[r.region];
+                  const min = Math.max(10, Math.round((original ?? r.cm) * SLIDER_DOWN));
+                  const max = Math.round((original ?? r.cm) * SLIDER_UP);
+                  const delta = original === undefined ? 0 : r.cm - original;
+                  const moved = Math.abs(delta) > 0.05;
+                  return (
+                    <li
+                      key={r.region}
+                      className={`bodyphoto__slider-row${moved ? ' is-changed' : ''}`
+                        + `${active === r.region ? ' is-active' : ''}`}
+                      data-testid={`body-sim-row-${r.region}`}
+                      onMouseEnter={() => setActive(r.region)}
+                      onMouseLeave={() => setActive((c) => (c === r.region ? null : c))}
+                    >
+                      <div className="bodyphoto__slider-head">
+                        <span className="bodyphoto__slider-name">{REGION_LABELS[r.region]}</span>
+                        <span
+                          className="bodyphoto__slider-value"
+                          data-testid={`body-sim-value-${r.region}`}
+                          data-cm={r.cm.toFixed(2)}
+                        >
+                          {cm(r.cm)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={min}
+                        max={max}
+                        step={0.5}
+                        value={Math.min(max, Math.max(min, r.cm))}
+                        className="bodyphoto__range"
+                        aria-label={`${REGION_LABELS[r.region]} measurement`}
+                        /* Built from the SAME expression the value above
+                           renders, so the spoken reading and the printed one
+                           cannot come apart. */
+                        aria-valuetext={cm(r.cm)}
+                        data-testid={`body-sim-slider-${r.region}`}
+                        disabled={!editable}
+                        onFocus={() => setActive(r.region)}
+                        onBlur={() => setActive((c) => (c === r.region ? null : c))}
+                        onChange={(e) => setRegionValue(r, Number(e.target.value))}
+                      />
+                      <span className="bodyphoto__slider-note">
+                        {original === undefined ? null : <>Reference {cm(original)}</>}
+                        {moved ? (
+                          <span
+                            className="bodyphoto__delta"
+                            data-testid={`body-sim-delta-${r.region}`}
+                          >
+                            {delta > 0 ? '+' : '−'}{cm(Math.abs(delta))}
+                          </span>
+                        ) : null}
+                        {r.placed ? null : (
+                          <span className="bodyphoto__slider-flag">not marked on the photo</span>
+                        )}
                       </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={min}
-                      max={max}
-                      step={0.5}
-                      value={Math.min(max, Math.max(min, r.cm))}
-                      className="bodyphoto__range"
-                      aria-label={`${REGION_LABELS[r.region]} measurement`}
-                      data-testid={`body-sim-slider-${r.region}`}
-                      disabled={readOnly === true || onSetValue === undefined}
-                      onChange={(e) => setRegionValue(r, Number(e.target.value))}
-                    />
-                    <span className="bodyphoto__slider-note">
-                      {original === undefined ? null : (
-                        <>
-                          Started at {toDisplay(original, unit, 'length')}{unit}
-                          {moved ? (
-                            <span
-                              className="bodyphoto__delta"
-                              data-testid={`body-sim-delta-${r.region}`}
-                            >
-                              {delta > 0 ? '+' : '−'}
-                              {toDisplay(Math.abs(delta), unit, 'length')}{unit}
-                            </span>
-                          ) : null}
-                        </>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* ── WHAT HAS MOVED, IN ONE PLACE ──
+                  Only the rows that changed. An always-present table of zeroes
+                  is a panel a person learns to stop reading, and this one has
+                  to be read at a glance from across a room. */}
+              {changed ? (
+                <div className="bodyphoto__changes" data-testid="body-sim-changes">
+                  <h5 className="bodyphoto__eyebrow">Body changes</h5>
+                  <table className="bodyphoto__changes-table">
+                    <tbody>
+                      {changes.map((c) => (
+                        <tr key={c.region} data-testid={`body-sim-change-${c.region}`}>
+                          <th scope="row">{REGION_LABELS[c.region]}</th>
+                          <td>{cm(c.from)} <span aria-hidden="true">→</span> {cm(c.to)}</td>
+                          <td className="bodyphoto__changes-delta">
+                            {c.to > c.from ? '+' : '−'}{cm(Math.abs(c.to - c.from))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </>
           )}
+
           <p className="bodyphoto__caption">
-            {stand ? (
-              <>
-                <strong>No actor photograph uploaded.</strong> This is a stand-in figure and the
-                regions sit at default heights — upload a photograph on the Photo tab and mark the
-                measurements on it, and the projection uses that person and those marks instead.{' '}
-              </>
-            ) : null}
             A projection at these measurements — not a photograph, and not a prediction of how this
             person would look. A circumference is shown as a width, which assumes the cross-section
             keeps its shape.
