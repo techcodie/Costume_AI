@@ -80,6 +80,7 @@ import {
 import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
 import { ActorBodySimulator } from './ActorBodySimulator';
+import type { WarpRegion } from '../lib/body-warp';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
 import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
@@ -1288,22 +1289,42 @@ export function MeasurementSpecEditor({
   const [past, setPast] = useState<CanvasAction[]>([]);
   const [future, setFuture] = useState<CanvasAction[]>([]);
 
+  /**
+   * The body sliders' own save state. This path deliberately does NOT use
+   * `useAutosave` — that hook holds one pending task, so a second slider would
+   * cancel the first one's save — so it has no `SaveState` of its own, and
+   * without one the surface writes to the database with nothing on screen
+   * saying so. Tracked here, beside the writes it describes, and rendered by
+   * the existing `SaveDot`; the simulator is handed the ELEMENT, so no second
+   * indicator exists to disagree with this one.
+   */
+  const [bodySave, setBodySave] = useState<SaveState>('idle');
+
+  /** The projection's before-picture. Here rather than in the simulator so it
+   * survives the Photo/Live Body tab switch, which unmounts that component —
+   * see `BodySimulatorProps.reference`. */
+  const [bodyReference, setBodyReference] =
+    useState<Partial<Record<WarpRegion, number>> | null>(null);
+
   const setBodyValue = useCallback((pomId: string, valueCm: number) => {
     noteLiveEdit(pomId, { baseValueCm: valueCm });
     pendingBodyValues.current.set(pomId, valueCm);
+    setBodySave('dirty');
     if (bodyValueTimer.current !== null) clearTimeout(bodyValueTimer.current);
     bodyValueTimer.current = setTimeout(() => {
       const batch = [...pendingBodyValues.current.entries()];
       pendingBodyValues.current.clear();
-      for (const [id, cm] of batch) {
-        void json<SpecificationPom>(
-          `/api/measurement-specs/${spec.id}/poms/${id}`,
-          { method: 'PATCH', body: JSON.stringify({ baseValueCm: cm }) },
-        ).then(replacePom).catch(() => {
-          /* The live overlay still holds the value, so the screen stays
-             truthful about what the user asked for; the next edit retries. */
-        });
-      }
+      setBodySave('saving');
+      void Promise.allSettled(batch.map(([id, cm]) => json<SpecificationPom>(
+        `/api/measurement-specs/${spec.id}/poms/${id}`,
+        { method: 'PATCH', body: JSON.stringify({ baseValueCm: cm }) },
+      ).then(replacePom))).then((results) => {
+        /* One failure is a failure. The live overlay still holds every value,
+           so the screen stays truthful about what the user asked for, and the
+           next edit retries — but "some of that did not reach the database" is
+           not something to keep to ourselves. */
+        setBodySave(results.some((r) => r.status === 'rejected') ? 'error' : 'saved');
+      });
     }, 400);
   }, [noteLiveEdit, replacePom, spec.id]);
 
@@ -1913,6 +1934,15 @@ export function MeasurementSpecEditor({
           bodySimulator={(imageUrl) => (
             <ActorBodySimulator
               imageUrl={imageUrl ?? FALLBACK_ACTOR_IMAGE}
+              /* Whether what is on screen is THIS ACTOR or the stand-in, said
+                 rather than left to be inferred from a picture. The fallback
+                 exists so the surface is demonstrable before anybody uploads
+                 anything; a drawing that is not labelled a drawing is the
+                 prototype's stock-photo failure with an extra step. */
+              isPhotograph={imageUrl !== null}
+              saveIndicator={<SaveDot state={bodySave} />}
+              reference={bodyReference}
+              onCaptureReference={setBodyReference}
               poms={livePoms}
               sizeLabel={spec.baseSizeLabel}
               unit={unit}
