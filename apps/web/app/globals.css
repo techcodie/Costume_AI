@@ -4375,37 +4375,47 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 /* ── THE ACTOR PROJECTED TO A DIFFERENT SET OF MEASUREMENTS ──
  *
- * A canvas beside its controls. The comparison buttons sit ABOVE the picture
+ * A canvas beside its controls. The comparison buttons sit UNDER the picture
  * rather than beside the sliders, because "is this the original or the
  * projection" is a question about what you are looking at, and the answer
- * belongs next to the thing it describes.
+ * belongs against the thing it describes rather than in the column of numbers
+ * that changes it.
  */
 .bodyphoto { display: grid; gap: 10px; }
-.bodyphoto__bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.bodyphoto__modes { display: flex; gap: 2px; }
-.bodyphoto__mode {
-  font: inherit; font-size: 11px; cursor: pointer; padding: 3px 10px;
-  color: var(--ink-tertiary); background: transparent;
-  border: 1px solid var(--rule); border-radius: 2px;
-}
-.bodyphoto__mode.is-active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
-.bodyphoto__split { flex: 1; min-width: 120px; max-width: 260px; accent-color: var(--accent); }
 
+/* Picture on the left, the measurements that drive it on the right. Wide
+   enough for the panel to hold a slider and its reading on one line; below
+   that the panel goes under the figure rather than squeezing beside it. */
 .bodyphoto__grid {
   display: grid; gap: 16px; align-items: start;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
 }
 @media (max-width: 900px) { .bodyphoto__grid { grid-template-columns: minmax(0, 1fr); } }
+.bodyphoto__side { display: grid; gap: 10px; }
 
+/* THE STAGE HAS A SIZE OF ITS OWN, and that is what makes the figure big.
+   It used to have none, so its height came from the canvas, and the canvas
+   sized itself to its parent — a loop that settled at the canvas element's
+   default 300px and stayed there however much room the page had. */
 .bodyphoto__stage {
   background: var(--inset); border: 1px solid var(--rule); border-radius: 3px;
-  padding: 12px; display: flex; justify-content: center;
+  padding: 12px; display: flex; align-items: center; justify-content: center;
+  height: clamp(380px, 58vh, 620px);
 }
-.bodyphoto__stage .bodyphoto__frame { max-width: 420px; }
-/* The frame is exactly the canvas box, so a marker positioned in percent lands
-   on the pixel it names — the same reason the reference workspace does it. */
+/* The frame is exactly the drawn box — sized inline from the fitted image —
+   so a marker positioned in percent lands on the pixel it names. */
 .bodyphoto__frame { position: relative; line-height: 0; max-width: 100%; }
-.bodyphoto__canvas { display: block; width: 100%; height: auto; border-radius: 2px; }
+.bodyphoto__canvas {
+  display: block; width: 100%; height: 100%; border-radius: 2px;
+}
+/* The guides sit ON the picture and are never part of it: everything that
+   reads this surface by measuring pixels reads the canvas underneath. */
+.bodyphoto__canvas--guides {
+  position: absolute; inset: 0; pointer-events: none; background: transparent;
+}
+
+.bodyphoto__bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bodyphoto__split { flex: 1; min-width: 120px; max-width: 260px; accent-color: var(--accent); }
 
 .bodyphoto__point { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
 .bodyphoto__point-dot {
@@ -4436,28 +4446,38 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--ink-tertiary); font-weight: 600;
 }
 .bodyphoto__reset {
-  font: inherit; font-size: 10px; cursor: pointer; padding: 1px 6px;
+  font: inherit; font-size: 10px; cursor: pointer; padding: 2px 8px;
   color: var(--accent); background: transparent;
   border: 1px solid var(--accent); border-radius: 2px;
 }
 .bodyphoto__reset:disabled { cursor: default; opacity: .4; color: var(--ink-tertiary); border-color: var(--rule); }
 
-.bodyphoto__sliders { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.bodyphoto__sliders { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
 /* A grid rather than flow: the note under a slider and the name above the next
    one are two different rows of meaning, and letting inline boxes decide the
    gap put them a couple of pixels apart. */
-.bodyphoto__slider-row { display: grid; gap: 4px; }
+.bodyphoto__slider-row { display: grid; gap: 5px; }
 .bodyphoto__slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .bodyphoto__slider-name {
   font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
   color: var(--ink-tertiary); font-weight: 600;
 }
 .bodyphoto__slider-value {
-  font-size: 15px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  font-size: 19px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+  line-height: 1.05;
 }
 .bodyphoto__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
-.bodyphoto__slider-note { font-size: 9px; line-height: 1.4; color: var(--ink-tertiary); }
+.bodyphoto__slider-note {
+  font-size: 9px; line-height: 1.4; color: var(--ink-tertiary);
+  display: flex; align-items: center; gap: 6px;
+}
+/* How far this measurement has moved from where the comparison was set. The
+   picture carries the same fact as a tape reaching past a dashed mark; this is
+   it in a number, for the reader who wants one. */
+.bodyphoto__delta {
+  color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--accent); border-radius: 2px; padding: 0 4px;
+}
 .bodyphoto__empty { margin: 0; font-size: 11px; color: var(--ink-tertiary); line-height: 1.5; }
 /* Said on the face of the feature. A projection that does not say it is one is
    a photograph as far as anybody reading it is concerned. */

@@ -1913,6 +1913,12 @@ export function MeasurementSpecEditor({
           bodySimulator={(imageUrl) => (
             <ActorBodySimulator
               imageUrl={imageUrl ?? FALLBACK_ACTOR_IMAGE}
+              /* Whether what is on screen is THIS ACTOR or the stand-in, said
+                 rather than left to be inferred from a picture. The fallback
+                 exists so the surface is demonstrable before anybody uploads
+                 anything; a drawing that is not labelled a drawing is the
+                 prototype's stock-photo failure with an extra step. */
+              isPhotograph={imageUrl !== null}
               poms={livePoms}
               sizeLabel={spec.baseSizeLabel}
               unit={unit}

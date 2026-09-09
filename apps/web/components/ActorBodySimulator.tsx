@@ -23,6 +23,20 @@
  * measurement anywhere in this file: the number under a slider, the number on a
  * callout and the number driving the deformation are all read from `poms` on
  * the same render. That is why they cannot disagree.
+ *
+ * ── TWO CANVASES, AND THE SECOND ONE IS LOAD-BEARING ──
+ *
+ * `body-sim-canvas` carries the PICTURE and nothing else. The tape guides, the
+ * marks showing where the body edge used to be, the split divider and its
+ * labels are all drawn on `body-sim-guides`, which sits on top.
+ *
+ * That separation is not tidiness. The tests that matter here measure the
+ * figure by reading PIXELS off the picture canvas and thresholding on
+ * luminance, so a dark guide line drawn across the body would be measured AS
+ * the body — and a mark left at the original edge would hold the measured span
+ * open, making a projection that had correctly widened the chest report that it
+ * had not. Drawing an annotation onto the surface an assertion measures is a
+ * way of making that assertion measure the annotation.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -51,9 +65,17 @@ const OVERLAP = 0.7;
 const SLIDER_DOWN = 0.75;
 const SLIDER_UP = 1.35;
 
+/** A ratio inside this of 1 is a rounding artefact rather than an edit, and
+ * must not put a "this is where it was" mark on the picture. */
+const UNCHANGED = 0.001;
+
 export interface BodySimulatorProps {
   /** The photograph, or the neutral reference figure when none is uploaded. */
   imageUrl: string | null;
+  /** Whether `imageUrl` is an ACTUAL uploaded photograph of this actor. False
+   * means the stand-in figure, and the surface has to say so — a drawing
+   * captioned "the photograph" is the placeholder-as-data failure. */
+  isPhotograph?: boolean;
   /** LIVE poms — `spec.poms` with unconfirmed keystrokes already applied, the
    * same array the croquis and the table read. */
   poms: SpecificationPom[];
@@ -76,13 +98,26 @@ interface RegionState {
   placed: boolean;
 }
 
+/** A CSS custom property, resolved to something canvas can stroke with. The
+ * palette lives in `globals.css` and is mirrored in `lib/tokens.ts`; reading it
+ * here rather than repeating a hex is what keeps this drawing part of the same
+ * design system as everything around it. */
+function token(name: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value === '' ? fallback : value;
+}
+
 export function ActorBodySimulator({
-  imageUrl, poms, sizeLabel, unit, readOnly, onSetValue,
+  imageUrl, isPhotograph, poms, sizeLabel, unit, readOnly, onSetValue,
 }: BodySimulatorProps): React.ReactElement {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const guideRef = useRef<HTMLCanvasElement | null>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [mode, setMode] = useState<ViewMode>('simulation');
   const [split, setSplit] = useState(0.5);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
 
   /* ── WHAT THE BODY MEASURES NOW ──
      One call, the same aggregation the croquis and the measurement table use,
@@ -162,6 +197,38 @@ export function ActorBodySimulator({
     return () => { live = false; };
   }, [imageUrl]);
 
+  /**
+   * ── HOW BIG THE FIGURE IS DRAWN ──
+   *
+   * Measured off the STAGE, which has a size of its own in CSS, and never off
+   * the frame — the frame is exactly the canvas box, so asking it how wide it
+   * is asks the canvas how wide it is. That circle is what pinned this surface
+   * at the canvas element's DEFAULT 300px for its whole life: the frame shrank
+   * to fit a 300px canvas, the canvas was then sized to its 300px parent, and
+   * a stage 760px wide drew a figure a third of it. Nothing errored, and a
+   * demonstration whose entire point is a visible change was showing it at
+   * a third of the size it had room for.
+   */
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (stage === null) return undefined;
+    const read = (): void => {
+      setBox({ w: stage.clientWidth - 24, h: stage.clientHeight - 24 });
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(stage);
+    return () => { ro.disconnect(); };
+  }, []);
+
+  /** The drawn box, in CSS pixels: the image fitted inside the stage, whole. */
+  const fit = useMemo(() => {
+    if (img === null || box === null || box.w <= 0 || box.h <= 0) return null;
+    const scale = Math.min(box.w / img.width, box.h / img.height);
+    return { w: Math.max(80, Math.round(img.width * scale)), h: Math.max(80, Math.round(img.height * scale)) };
+  }, [img, box]);
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (canvas === null || img === null) return;
@@ -208,6 +275,9 @@ export function ActorBodySimulator({
 
     if (mode === 'original') { plain(); return; }
     if (mode === 'simulation') { warped(); return; }
+    /* SPLIT: the projection everywhere, then the untouched original clipped to
+       the left of the divider. The divider LINE and its two labels belong to
+       the overlay — see the header. */
     warped();
     ctx.save();
     ctx.beginPath();
@@ -215,32 +285,142 @@ export function ActorBodySimulator({
     ctx.clip();
     plain();
     ctx.restore();
+  }, [img, model, mode, split]);
+
+  /**
+   * ── THE TAPES, AND THE MARKS SHOWING WHERE THE BODY WAS ──
+   *
+   * A projection that moves a chest by four percent is doing exactly what it
+   * was asked and is nearly impossible to SEE, which for a surface whose whole
+   * claim is "the picture changes" is a failure however correct the arithmetic
+   * is. So each measured region gets a tape drawn across the body at its own
+   * height, ending where the body now ends — and, once a measurement has been
+   * moved, a mark at the edge the body USED to have. The tape visibly reaching
+   * past the mark is the change, at a size a person can read from across a
+   * room, and neither of them is a second opinion about the number: both ends
+   * come from `warpU` and `rowShape`, the same two functions that place every
+   * pixel of the picture.
+   */
+  const drawGuides = useCallback(() => {
+    const canvas = guideRef.current;
+    if (canvas === null || img === null) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const dpr = w / (canvas.clientWidth === 0 ? w : canvas.clientWidth);
+    const ctx = canvas.getContext('2d');
+    if (ctx === null) return;
+    ctx.clearRect(0, 0, w, h);
+
+    const accent = token('--accent', '#b03a26');
+    const ink = token('--ink', '#241f1c');
+    const surface = token('--surface', '#ffffff');
+
     ctx.save();
-    ctx.strokeStyle = 'rgba(180, 60, 40, 0.95)';
-    ctx.lineWidth = 2;
+    /* In split, the guides belong to the PROJECTION side only. Annotating the
+       original with the projection's tape would make the two halves disagree
+       about which picture they are describing. */
+    if (mode === 'split') {
+      ctx.beginPath();
+      ctx.rect(w * split, 0, w * (1 - split), h);
+      ctx.clip();
+    }
+
+    for (const band of model.bands) {
+      const y = Math.round(band.y * h) + 0.5;
+      const shifted = Math.abs(band.ratio - 1) > UNCHANGED;
+      /* Original mode is the untouched picture, so its tape has to describe the
+         untouched body — reading the warped edge here would draw a tape that
+         does not touch the figure under it. */
+      const left = mode === 'original'
+        ? (model.cx - band.halfWidth) * w
+        : warpU(model, model.cx - band.halfWidth, band.y) * w;
+      const right = mode === 'original'
+        ? (model.cx + band.halfWidth) * w
+        : warpU(model, model.cx + band.halfWidth, band.y) * w;
+
+      if (shifted && mode !== 'original') {
+        const wasL = (model.cx - band.halfWidth) * w;
+        const wasR = (model.cx + band.halfWidth) * w;
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 1 * dpr;
+        ctx.setLineDash([3 * dpr, 3 * dpr]);
+        for (const x of [wasL, wasR]) {
+          ctx.beginPath();
+          ctx.moveTo(Math.round(x) + 0.5, y - 9 * dpr);
+          ctx.lineTo(Math.round(x) + 0.5, y + 9 * dpr);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+      for (const x of [left, right]) {
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, y - 5 * dpr);
+        ctx.lineTo(Math.round(x) + 0.5, y + 5 * dpr);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+
+    if (mode !== 'split') return;
+    /* The divider, and a word at each side saying which picture it is. A wipe
+       with nothing naming its halves is two pictures and a line. */
+    const x = Math.round(w * split) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1 * dpr;
     ctx.beginPath();
-    ctx.moveTo(w * split, 0);
-    ctx.lineTo(w * split, h);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
     ctx.stroke();
+
+    ctx.font = `${Math.round(10 * dpr)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textBaseline = 'top';
+    const pad = 6 * dpr;
+    for (const [text, align, at] of [
+      ['ORIGINAL', 'left', pad], ['SIMULATION', 'right', w - pad],
+    ] as const) {
+      const tw = ctx.measureText(text).width;
+      const bx = align === 'left' ? at : at - tw;
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = surface;
+      ctx.fillRect(bx - 3 * dpr, pad - 2 * dpr, tw + 6 * dpr, 14 * dpr);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = ink;
+      ctx.fillText(text, bx, pad);
+    }
     ctx.restore();
   }, [img, model, mode, split]);
 
-  /* The canvas backing store follows its rendered size, so the redraw happens
-     at the resolution it is displayed at rather than being scaled afterwards.
-     Sizing and drawing are one effect: setting `width` CLEARS the canvas, so
-     any order that draws first would be drawing into a buffer about to be
-     wiped. */
+  /* The canvas backing store follows its FITTED size and the device pixel
+     ratio, so the redraw happens at the resolution it is displayed at rather
+     than being scaled afterwards. Sizing and drawing are one effect: setting
+     `width` CLEARS the canvas, so any order that draws first would be drawing
+     into a buffer about to be wiped. */
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (canvas === null || img === null) return;
-    const width = Math.max(200, Math.round(canvas.parentElement?.clientWidth ?? 320));
-    const height = Math.round((width * img.height) / img.width);
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+    const guides = guideRef.current;
+    if (canvas === null || img === null || fit === null) return;
+    const dpr = Math.min(2, typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
+    const width = Math.round(fit.w * dpr);
+    const height = Math.round(fit.h * dpr);
+    for (const c of [canvas, guides]) {
+      if (c === null) continue;
+      if (c.width !== width || c.height !== height) { c.width = width; c.height = height; }
     }
     draw();
-  }, [img, draw]);
+    drawGuides();
+  }, [img, fit, draw, drawGuides]);
 
   const setRegionValue = useCallback((r: RegionState, cm: number) => {
     if (onSetValue === undefined) return;
@@ -278,78 +458,95 @@ export function ActorBodySimulator({
     ])),
   }), [model]);
 
+  const stand = isPhotograph !== true;
+
   return (
     <div className="bodyphoto" data-testid="body-simulator">
-      <div className="bodyphoto__bar">
-        <div className="bodyphoto__modes" role="group" aria-label="Comparison">
-          {(['original', 'simulation', 'split'] as ViewMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              className={`bodyphoto__mode${mode === m ? ' is-active' : ''}`}
-              aria-pressed={mode === m}
-              data-testid={`body-sim-mode-${m}`}
-              onClick={() => setMode(m)}
-            >
-              {m === 'original' ? 'Original' : m === 'simulation' ? 'Simulation' : 'Split'}
-            </button>
-          ))}
-        </div>
-        {mode === 'split' ? (
-          <input
-            type="range"
-            className="bodyphoto__split"
-            min={0}
-            max={1}
-            step={0.01}
-            value={split}
-            aria-label="Split position"
-            data-testid="body-sim-split"
-            onChange={(e) => setSplit(Number(e.target.value))}
-          />
-        ) : null}
-      </div>
-
       <div className="bodyphoto__grid">
-        <div className="bodyphoto__stage">
-          {img === null ? (
-            <p className="bodyphoto__empty" data-testid="body-sim-no-image">
-              No reference photograph yet — upload one on the Photo tab.
-            </p>
-          ) : (
-            <div className="bodyphoto__frame">
-              <canvas
-                ref={canvasRef}
-                className="bodyphoto__canvas"
-                data-testid="body-sim-canvas"
-                data-mode={mode}
-                data-warp={JSON.stringify(probe)}
-              />
-              {/* The anatomical points, following the body they are attached to
-                  — positioned in PERCENT for the same reason the reference
-                  workspace does it, so a non-square frame cannot turn a circle
-                  into an ellipse. */}
-              {regions.map((r) => {
-                const at = warpU(model, model.cx + r.halfWidth, r.y);
-                const left = mode === 'original' ? model.cx + r.halfWidth : at;
-                return (
-                  <div
-                    key={r.region}
-                    className={`bodyphoto__point${r.placed ? ' is-placed' : ''}`}
-                    style={{ left: `${left * 100}%`, top: `${r.y * 100}%` }}
-                    data-testid={`body-sim-point-${r.region}`}
-                    data-placed={r.placed ? 'true' : 'false'}
-                    data-x={left.toFixed(4)}
-                  >
-                    <span className="bodyphoto__point-dot" />
-                    <span className="bodyphoto__point-label">
-                      {REGION_LABELS[r.region]} {toDisplay(r.cm, unit, 'length')}{unit}
-                    </span>
-                  </div>
-                );
-              })}
+        <div className="bodyphoto__side">
+          <div
+            className="bodyphoto__stage"
+            ref={stageRef}
+            data-testid="body-sim-stage"
+          >
+            {img === null ? (
+              <p className="bodyphoto__empty" data-testid="body-sim-no-image">
+                No reference image loaded.
+              </p>
+            ) : (
+              <div
+                className="bodyphoto__frame"
+                style={fit === null ? undefined : { width: fit.w, height: fit.h }}
+              >
+                <canvas
+                  ref={canvasRef}
+                  className="bodyphoto__canvas"
+                  data-testid="body-sim-canvas"
+                  data-mode={mode}
+                  data-warp={JSON.stringify(probe)}
+                />
+                <canvas
+                  ref={guideRef}
+                  className="bodyphoto__canvas bodyphoto__canvas--guides"
+                  data-testid="body-sim-guides"
+                  aria-hidden="true"
+                />
+                {/* The anatomical points, following the body they are attached
+                    to — positioned in PERCENT for the same reason the reference
+                    workspace does it, so a non-square frame cannot turn a
+                    circle into an ellipse. */}
+                {regions.map((r) => {
+                  const at = warpU(model, model.cx + r.halfWidth, r.y);
+                  const left = mode === 'original' ? model.cx + r.halfWidth : at;
+                  return (
+                    <div
+                      key={r.region}
+                      className={`bodyphoto__point${r.placed ? ' is-placed' : ''}`}
+                      style={{ left: `${left * 100}%`, top: `${r.y * 100}%` }}
+                      data-testid={`body-sim-point-${r.region}`}
+                      data-placed={r.placed ? 'true' : 'false'}
+                      data-x={left.toFixed(4)}
+                    >
+                      <span className="bodyphoto__point-dot" />
+                      <span className="bodyphoto__point-label">
+                        {REGION_LABELS[r.region]} {toDisplay(r.cm, unit, 'length')}{unit}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="bodyphoto__bar">
+            <div className="actorws__group" role="group" aria-label="Comparison">
+              {(['original', 'simulation', 'split'] as ViewMode[]).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`actorws__seg${mode === m ? ' is-active' : ''}`}
+                  aria-pressed={mode === m}
+                  data-testid={`body-sim-mode-${m}`}
+                  onClick={() => setMode(m)}
+                >
+                  {m === 'original' ? 'Original' : m === 'simulation' ? 'Simulation' : 'Split'}
+                </button>
+              ))}
             </div>
-          )}
+            {mode === 'split' ? (
+              <input
+                type="range"
+                className="bodyphoto__split"
+                min={0}
+                max={1}
+                step={0.01}
+                value={split}
+                aria-label="Split position"
+                data-testid="body-sim-split"
+                onChange={(e) => setSplit(Number(e.target.value))}
+              />
+            ) : null}
+          </div>
         </div>
 
         <div className="bodyphoto__panel">
@@ -376,6 +573,8 @@ export function ActorBodySimulator({
                 const original = reference?.[r.region];
                 const min = Math.max(10, Math.round((original ?? r.cm) * SLIDER_DOWN));
                 const max = Math.round((original ?? r.cm) * SLIDER_UP);
+                const delta = original === undefined ? 0 : r.cm - original;
+                const moved = Math.abs(delta) > 0.05;
                 return (
                   <li
                     key={r.region}
@@ -406,9 +605,19 @@ export function ActorBodySimulator({
                     />
                     <span className="bodyphoto__slider-note">
                       {original === undefined ? null : (
-                        <>was {toDisplay(original, unit, 'length')}{unit}</>
+                        <>
+                          Started at {toDisplay(original, unit, 'length')}{unit}
+                          {moved ? (
+                            <span
+                              className="bodyphoto__delta"
+                              data-testid={`body-sim-delta-${r.region}`}
+                            >
+                              {delta > 0 ? '+' : '−'}
+                              {toDisplay(Math.abs(delta), unit, 'length')}{unit}
+                            </span>
+                          ) : null}
+                        </>
                       )}
-                      {r.placed ? ' · from your points' : ' · default position'}
                     </span>
                   </li>
                 );
@@ -416,9 +625,16 @@ export function ActorBodySimulator({
             </ul>
           )}
           <p className="bodyphoto__caption">
-            A projection of the photograph at these measurements — not a photograph, and not a
-            prediction of how this person would look. A circumference is shown as a width, which
-            assumes the cross-section keeps its shape.
+            {stand ? (
+              <>
+                <strong>No actor photograph uploaded.</strong> This is a stand-in figure and the
+                regions sit at default heights — upload a photograph on the Photo tab and mark the
+                measurements on it, and the projection uses that person and those marks instead.{' '}
+              </>
+            ) : null}
+            A projection at these measurements — not a photograph, and not a prediction of how this
+            person would look. A circumference is shown as a width, which assumes the cross-section
+            keeps its shape.
           </p>
         </div>
       </div>
