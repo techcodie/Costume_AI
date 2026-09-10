@@ -4581,3 +4581,324 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border-top: 1px solid var(--rule); padding-top: 9px;
 }
 .actorws__frame--body { width: 100%; padding: 4px; }
+
+/* ── EMBROIDERY STUDIO ──────────────────────────────────────────────────────
+ *
+ * A three-column workspace: what the design IS on the left, the work in the
+ * middle, what happens to it on the right. The proportions are the point — the
+ * canvas gets whatever is left after two fixed rails, because the whole value
+ * of this screen is seeing the stitches at a size where they read as stitches.
+ *
+ * `line-height` is set on the root here for the same reason `.bodyphoto` needs
+ * it: these panels sit inside page containers that zero it for image boxes,
+ * and inherited zero produces text that is present, correct and unreadable.
+ */
+.emb { display: grid; gap: var(--space-md); line-height: 1.5; }
+/* The picture is the point, so the rails are held to what their controls
+   actually need and everything left over goes to the middle. */
+.emb__layout {
+  display: grid; gap: var(--space-md); align-items: start;
+  grid-template-columns: 232px minmax(0, 1fr) 264px;
+}
+@media (max-width: 1280px) {
+  .emb__layout { grid-template-columns: 216px minmax(0, 1fr); }
+}
+@media (max-width: 900px) { .emb__layout { grid-template-columns: minmax(0, 1fr); } }
+
+.emb__rail { display: grid; gap: var(--space-md); align-content: start; }
+.emb__block {
+  display: grid; gap: 10px; padding: 12px 14px;
+  border: 1px solid var(--rule); border-radius: 3px; background: var(--surface);
+}
+.emb__eyebrow {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-secondary);
+  display: flex; align-items: center; gap: 7px;
+}
+/* The numeral, which carries the order of the work. Deliberately quiet: it is
+   there to be counted, not read. */
+.emb__step {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; border-radius: 50%; flex: none;
+  background: var(--ink); color: var(--surface);
+  font-size: 9px; letter-spacing: 0; line-height: 1;
+}
+.emb__muted { margin: 0; font-size: 10px; line-height: 1.55; color: var(--ink-tertiary); }
+.emb__warn {
+  margin: 0; font-size: 10px; line-height: 1.5; color: var(--warn-ink);
+  background: var(--warn-bg); border-radius: 2px; padding: 6px 8px;
+}
+.emb__good { margin: 0; font-size: 10px; line-height: 1.5; color: var(--good-ink); }
+/* What a costume already carries. Stated as a fact, not as a warning — there
+   is nothing wrong with a costume having a design on it. */
+.emb__saved {
+  display: grid; gap: 3px; padding: 8px 9px; border-radius: 2px;
+  background: var(--inset); border: 1px solid var(--rule);
+}
+.emb__saved-head {
+  font-family: var(--font-mono); font-size: 9px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.emb__saved-body { font-size: 11px; line-height: 1.45; color: var(--ink); }
+.emb__saved-note { font-size: 10px; line-height: 1.5; color: var(--ink-tertiary); }
+
+/* THE DROP TARGET. A label wrapping a hidden input, so a click and a drop are
+   the same control and neither needs a script to work. */
+.emb__drop {
+  position: relative; display: grid; gap: 4px; justify-items: center;
+  padding: 20px 12px; cursor: pointer; text-align: center;
+  border: 1.5px dashed var(--rule-faint); border-radius: 3px; background: var(--inset);
+}
+.emb__drop.is-over { border-color: var(--accent); background: var(--warn-bg); }
+.emb__drop.is-loaded { border-style: solid; border-color: var(--rule-strong); }
+.emb__drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.emb__file {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+.emb__drop-mark { font-size: 18px; color: var(--ink-tertiary); line-height: 1; }
+.emb__drop-title {
+  font-size: 12px; font-weight: 600; color: var(--ink);
+  overflow-wrap: anywhere; max-width: 100%;
+}
+.emb__drop-note {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .05em;
+  color: var(--ink-tertiary);
+}
+
+.emb__field { display: grid; gap: 5px; }
+.emb__field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.emb__field-label {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--ink-tertiary); font-weight: 600;
+}
+.emb__field-value {
+  font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.emb__field-note { font-size: 9px; line-height: 1.45; color: var(--ink-tertiary); }
+.emb__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
+.emb__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.emb__select {
+  font: inherit; font-size: 12px; width: 100%; padding: 5px 6px;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 2px; color: var(--ink);
+}
+
+.emb__choice { display: flex; gap: 4px; flex-wrap: wrap; }
+.emb__chip {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .04em;
+  text-transform: uppercase; cursor: pointer; padding: 5px 8px; flex: 1;
+  color: var(--ink-secondary); background: var(--inset);
+  border: 1px solid var(--rule); border-radius: 2px;
+}
+.emb__chip.is-active { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.emb__chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Style is a bigger decision than density, so it gets a bigger control and a
+   line saying what each one actually does to the thread. */
+.emb__styles { display: grid; gap: 4px; }
+.emb__style {
+  display: grid; gap: 1px; text-align: left; cursor: pointer; padding: 7px 9px;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 2px;
+}
+.emb__style.is-active { border-color: var(--accent); background: var(--surface); }
+.emb__style:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.emb__style-name { font-size: 12px; font-weight: 600; color: var(--ink); }
+.emb__style.is-active .emb__style-name { color: var(--accent); }
+.emb__style-note { font-size: 9px; color: var(--ink-tertiary); line-height: 1.4; }
+
+/* ── THE CANVAS ── */
+/* MIN-WIDTH 0 ALL THE WAY DOWN. A grid or flex item's automatic minimum is
+   its MIN-CONTENT, so a zoomed canvas four thousand pixels wide widens the
+   column that is supposed to be clipping it — the preview burst its track and
+   slid under the right-hand rail. The overflow rule below cannot fix that on
+   its own; the chain has to be allowed to be narrower than its content first. */
+.emb__centre { display: grid; gap: 8px; min-width: 0; }
+.emb__viewbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.emb__views { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* The word that makes two controls read as one sequence rather than as two
+   unrelated switches. */
+.emb__views-then {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--ink-tertiary);
+}
+/* ── THE HERO ──
+   A frame around the work with the same weight as a mounted print, and enough
+   of the screen that the stitches are visible AS stitches. Everything else on
+   this page is a control; this is the thing being decided about. */
+.emb__hero {
+  border: 1px solid var(--rule-strong); border-radius: 3px; background: var(--surface);
+  padding: 6px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); min-width: 0;
+}
+.emb__stage {
+  background: var(--inset); border-radius: 2px;
+  padding: 16px; display: flex; align-items: center; justify-content: center;
+  height: clamp(400px, 62vh, 720px);
+}
+/* Zoomed in, the picture is larger than the frame and the frame scrolls. The
+   MEASURED element is this one, and its client size does not grow with its
+   content, so the fit it is computing does not chase itself. */
+.emb__stage { min-width: 0; }
+.emb__stage.is-zoomed { overflow: auto; align-items: safe center; justify-content: safe center; }
+.emb__welcome {
+  display: grid; gap: 14px; justify-items: center; align-content: center;
+  padding: 28px 16px; min-height: clamp(400px, 62vh, 720px);
+}
+.emb__welcome-note {
+  margin: 0; max-width: 46ch; text-align: center; font-size: 11px;
+  line-height: 1.7; color: var(--ink-tertiary);
+}
+.emb__welcome .emb__drop {
+  width: min(420px, 100%); padding: 34px 26px; gap: 8px;
+  background: var(--surface);
+}
+.emb__welcome .emb__drop-mark { font-size: 26px; }
+.emb__welcome .emb__drop-title { font-size: 15px; }
+.emb__welcome .emb__drop-note { font-size: 11px; }
+.emb__stagenote {
+  margin: 0; font-size: 10px; line-height: 1.5; color: var(--ink-tertiary);
+  min-height: 15px;
+}
+.emb__frame { position: relative; line-height: 0; max-width: 100%; }
+/* Fitted, the frame is capped at the width it is sitting in. ZOOMED, that cap
+   is the thing being overridden — with it in place a zoom grew the height and
+   left the width alone, which is a stretch rather than a magnification. */
+.emb__stage.is-zoomed .emb__frame { max-width: none; flex: none; }
+.emb__canvas { display: block; width: 100%; height: 100%; border-radius: 2px; }
+.emb__canvas.is-draggable { cursor: grab; touch-action: none; }
+.emb__canvas.is-draggable:active { cursor: grabbing; }
+.emb__frame-hint {
+  position: absolute; inset: auto 0 12px; margin: 0; text-align: center;
+  font-size: 10px; color: var(--ink-tertiary); line-height: 1.5;
+}
+.emb__empty {
+  margin: 0; font-size: 11px; color: var(--ink-tertiary); line-height: 1.5;
+  max-width: 30ch; text-align: center;
+}
+.emb__wipe-label {
+  position: absolute; top: 8px; font-family: var(--font-mono); font-size: 9px;
+  font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+  padding: 3px 7px; border-radius: 2px; line-height: 1.4;
+}
+.emb__wipe-label--left { left: 8px; background: rgba(255, 255, 255, .92); color: var(--ink); }
+.emb__wipe-label--right { right: 8px; background: var(--accent); color: var(--on-accent); }
+/* ── THE DIVIDER IS THE CONTROL ──
+   Wide enough to grab, drawn as a hairline. The hit area is the padding, which
+   is why the element is 22px and the line inside it is one. */
+.emb__wipe {
+  position: absolute; top: 0; bottom: 0; width: 22px; margin-left: -11px;
+  cursor: ew-resize; touch-action: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.emb__wipe::before {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 1px;
+  background: var(--accent); box-shadow: 0 0 0 1px rgba(255, 255, 255, .7);
+}
+.emb__wipe-grip {
+  position: relative; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+}
+.emb__wipe-grip::after {
+  content: '\2194'; position: absolute; inset: 0; color: var(--on-accent);
+  font-size: 11px; line-height: 18px; text-align: center;
+}
+.emb__wipe:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.emb__wipe.is-held .emb__wipe-grip { transform: scale(1.12); }
+
+/* ── THE SELECTION, IN THE DOM AND NEVER IN THE CANVAS ──
+   See the note in EmbroideryPlacement: painting this into the canvas would
+   paint it into the exported file too. */
+.emb__marquee {
+  position: absolute; pointer-events: none;
+  outline: 1px dashed var(--accent); outline-offset: 3px;
+}
+.emb__handle {
+  position: absolute; width: 7px; height: 7px; background: var(--surface);
+  border: 1.5px solid var(--accent); border-radius: 1px;
+}
+.emb__handle--tl { left: -6px; top: -6px; }
+.emb__handle--tr { right: -6px; top: -6px; }
+.emb__handle--bl { left: -6px; bottom: -6px; }
+.emb__handle--br { right: -6px; bottom: -6px; }
+
+.emb__bottom {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding-top: 4px;
+}
+.emb__bottom-note {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; color: var(--ink-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.emb__bottom-tools { margin-left: auto; display: inline-flex; gap: 6px; }
+/* What the settings add up to, in words rather than in four separate
+   controls. Reads as a caption under the work, which is what it is. */
+.emb__facts {
+  list-style: none; margin: 0; padding: 0; display: flex; gap: 14px;
+  flex-wrap: wrap; font-size: 10.5px; color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.emb__facts li { display: inline-flex; gap: 4px; align-items: baseline; }
+.emb__facts b { color: var(--ink); font-weight: 600; }
+.emb__ghost, .emb__primary {
+  font: inherit; font-size: 12px; cursor: pointer; padding: 6px 13px; border-radius: 2px;
+}
+.emb__primary { font-weight: 600; }
+.emb__ghost { color: var(--ink-secondary); background: transparent; border: 1px solid var(--rule); }
+.emb__primary { color: var(--on-accent); background: var(--accent); border: 1px solid var(--accent); }
+.emb__primary--block { width: 100%; padding: 7px 12px; }
+.emb__ghost:disabled, .emb__primary:disabled { cursor: default; opacity: .45; }
+.emb__ghost:focus-visible, .emb__primary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Said on the face of the feature, in the same place the projection surface
+   says a projection is not a photograph. */
+/* Beside the export and nowhere else, because that is where it is acted on.
+   Stated, not warned: a red box would read as something having gone wrong. */
+.emb__caption {
+  margin: 0; font-size: 10px; line-height: 1.6; color: var(--ink-tertiary);
+  border-top: 1px solid var(--rule); padding-top: 8px;
+}
+.emb__caption b { color: var(--ink-secondary); font-weight: 600; }
+
+/* ── THREADS ── the artwork's own colour on the left, the spool on the right,
+   and the share so the colour that matters is dealt with first. */
+.emb__threads { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.emb__thread-row { display: grid; gap: 5px; }
+.emb__thread-head { display: flex; align-items: center; gap: 6px; }
+.emb__thread-name {
+  margin-left: auto; font-size: 11px; font-weight: 600; color: var(--ink);
+}
+.emb__thread-from {
+  width: 18px; height: 18px; border-radius: 2px; border: 1px solid var(--rule-strong);
+  flex: none;
+}
+.emb__thread-share {
+  font-family: var(--font-mono); font-size: 9px; color: var(--ink-tertiary);
+  font-variant-numeric: tabular-nums; min-width: 26px;
+}
+.emb__thread-picks { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.emb__swatch {
+  width: 17px; height: 17px; border-radius: 50%; cursor: pointer; padding: 0;
+  border: 1px solid var(--rule-strong);
+}
+.emb__swatch.is-active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--accent); }
+.emb__swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.emb__presets { display: flex; gap: 4px; flex-wrap: wrap; }
+.emb__preset {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .03em;
+  text-transform: uppercase; cursor: pointer; padding: 5px 8px;
+  color: var(--ink-secondary); background: var(--inset);
+  border: 1px solid var(--rule); border-radius: 2px;
+}
+.emb__preset.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.emb__preset:disabled { cursor: default; opacity: .4; }
+/* A control with nothing to act on is shown, not hidden — a panel that grows
+   new controls on upload moves everything under it. */
+.emb__field.is-idle { opacity: .45; }
+.emb__range:disabled { cursor: default; }
+.emb__preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A colour the design is made of that is NOT being worked — the ground, when
+   background removal is on. Kept in the list and labelled, because a row that
+   simply disappeared would read as the studio having lost it. */
+.emb__thread-row.is-unworked .emb__thread-from { opacity: .45; }
+.emb__thread-off {
+  font-size: 9px; font-style: italic; color: var(--ink-tertiary); line-height: 1.4;
+}

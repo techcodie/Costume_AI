@@ -1,0 +1,1029 @@
+/**
+ * ══ ARTWORK, READ AS THREAD ══
+ *
+ * ── WHAT THIS IS ──
+ *
+ * A model of what an embroidered version of an uploaded design would look
+ * like: which threads it would be worked in, where each stitch would sit, and
+ * which way each one would lie. `EmbroideryCanvas` draws it. Nothing here
+ * touches the DOM, so every claim below is checkable without a browser.
+ *
+ * ── AND WHAT IT IS CAREFUL NOT TO CLAIM ──
+ *
+ * It is a PICTURE OF EMBROIDERY, not embroidery. A machine file — DST, PES,
+ * EXP — is a stitch-by-stitch program with jump commands, trims, colour stops
+ * and a needle order, validated against a hoop. This produces none of that and
+ * must never be labelled as though it did. The word for what comes out of here
+ * is "preview", it is said on the export control, and the distinction is the
+ * same one the projection surface makes about photographs: a rendering that
+ * does not say what it is gets read as the thing itself.
+ *
+ * What it IS honest about is the shape of the decision a costume department
+ * actually makes at this stage — how many thread colours, which ones, how
+ * dense, how the light will catch it — and those it answers from the artwork
+ * rather than from a filter.
+ *
+ * ── WHY NOT A BLUR AND SOME NOISE ──
+ *
+ * Because that produces a fuzzy picture, and fuzzy is not stitched. Thread
+ * reads as thread because of three things a blur cannot fake: the artwork
+ * collapses to a SMALL SET OF SOLID COLOURS (you cannot buy a gradient), the
+ * fill is made of DISCRETE SPANS lying in a direction, and every span is round
+ * — lit on one side, shadowed on the other. So the pipeline is
+ *
+ *     dominant colours  →  thread assignment  →  region map  →  orientation
+ *     field  →  stitch spans  →  outline
+ *
+ * and each stage is a separate, testable function.
+ */
+
+export type RGB = [number, number, number];
+
+export interface Thread {
+  key: string;
+  name: string;
+  hex: string;
+  rgb: RGB;
+}
+
+function rgbOf(hex: string): RGB {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function thread(key: string, name: string, hex: string): Thread {
+  return { key, name, hex, rgb: rgbOf(hex) };
+}
+
+/**
+ * The thread box.
+ *
+ * Slightly off the primaries on purpose: a spool of black is not #000 and a
+ * spool of white is not #fff, and rendering them as though they were is the
+ * first thing that makes a preview look like clip art rather than cloth.
+ */
+export const THREADS: readonly Thread[] = [
+  thread('black', 'Black', '#1f1c1a'),
+  thread('white', 'White', '#f2eee4'),
+  thread('red', 'Red', '#b3261f'),
+  thread('blue', 'Blue', '#22407c'),
+  thread('green', 'Green', '#1f6b43'),
+  thread('gold', 'Gold', '#a9822c'),
+  thread('yellow', 'Yellow', '#e0b23c'),
+];
+
+export function threadByKey(key: string): Thread {
+  return THREADS.find((t) => t.key === key) ?? THREADS[0]!;
+}
+
+export type EmbroideryStyle = 'flat' | 'satin' | 'puff';
+export type Density = 'low' | 'medium' | 'high';
+export type StitchLength = 'short' | 'medium' | 'long';
+export type Thickness = 'fine' | 'standard' | 'heavy';
+
+/**
+ * WHAT EACH SETTING MEANS IN PIXELS, at the working resolution below.
+ *
+ * Here rather than in the renderer because they are the definition of the
+ * words on the controls — "Heavy" means a 3.2px thread and nothing else — and
+ * a second copy in the drawing code would let the label and the picture drift.
+ */
+export const PITCH: Record<Density, number> = { low: 7, medium: 5, high: 3.6 };
+/**
+ * Stitch LENGTH, also as a multiple of the row spacing.
+ *
+ * Raised once the width became relative: a span 2.3× its own width reads as a
+ * bead, not a stitch. Real satin runs roughly three to six times longer than
+ * it is wide, and that ratio is most of what separates needlework from
+ * beadwork at a glance.
+ */
+export const SPAN: Record<StitchLength, number> = { short: 2.4, medium: 3.4, long: 4.8 };
+/**
+ * Thread width AS A MULTIPLE OF THE ROW SPACING, not as an absolute.
+ *
+ * It was absolute, and that was wrong in a way only visible on a curve: a
+ * 2.3px thread on a 5px pitch never touches its neighbour, so the fill showed
+ * cloth between every row. On a straight edge that reads as texture. On the
+ * outer rim of a ring, where radial spans splay apart, it reads as a fringe of
+ * separate spikes — which is what the first render of a crest looked like.
+ *
+ * Real work relates the two: a denser fill is worked in finer thread, and the
+ * rows are laid to touch. At `standard` they overlap slightly, which is what
+ * makes satin read as a solid glossy surface rather than as hatching, and
+ * `fine` still opens up enough to show the grain deliberately.
+ */
+export const GAUGE: Record<Thickness, number> = { fine: 0.85, standard: 1.1, heavy: 1.45 };
+
+/** The longest edge the artwork is resampled to before any of this runs. Big
+ * enough that a stitch is a stitch rather than a pixel, small enough that the
+ * whole plan rebuilds between two drags of a slider. */
+export const WORKING_SIZE = 512;
+
+export interface EmbroiderySettings {
+  style: EmbroideryStyle;
+  density: Density;
+  stitchLength: StitchLength;
+  thickness: Thickness;
+  /** How hard to smooth small detail away, 0-3. Embroidery cannot hold a
+   * two-pixel serif, so this is a real production decision rather than a
+   * filter — but it is OPTIONAL, and the original is never overwritten. */
+  simplify: number;
+  removeBackground: boolean;
+  /** Thread key per dominant colour, by index into `palette`. */
+  threadKeys: string[];
+}
+
+export const DEFAULT_SETTINGS: EmbroiderySettings = {
+  style: 'satin',
+  density: 'medium',
+  stitchLength: 'medium',
+  thickness: 'standard',
+  simplify: 1,
+  removeBackground: true,
+  threadKeys: [],
+};
+
+/** One colour the artwork is actually made of, and how much of it there is. */
+export interface PaletteEntry {
+  rgb: RGB;
+  hex: string;
+  /** Fraction of the opaque artwork, 0-1. Drives the ordering and the swatch
+   * sizes, so a designer replaces the colour that matters first. */
+  share: number;
+}
+
+function hexOf(rgb: RGB): string {
+  return `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function distance2(a: RGB, b: RGB): number {
+  /* Weighted toward green, which is where the eye actually resolves
+     difference. Plain Euclidean RGB puts navy and black further apart than a
+     person does and merges two reds a person would not. */
+  const dr = a[0] - b[0];
+  const dg = a[1] - b[1];
+  const db = a[2] - b[2];
+  return 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+}
+
+export function nearestThreadKey(rgb: RGB, from: readonly Thread[] = THREADS): string {
+  let best = from[0] ?? THREADS[0]!;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (const t of from) {
+    const d = distance2(rgb, t.rgb);
+    if (d < bestD) { bestD = d; best = t; }
+  }
+  return best.key;
+}
+
+/**
+ * ── THE COLOURS THE ARTWORK IS ACTUALLY MADE OF ──
+ *
+ * A histogram over a coarse RGB cube, then the heaviest bins, then a merge of
+ * any two that a person would call the same colour. Not k-means: k-means moves
+ * its centroids toward the mean of what it captured, which on artwork with one
+ * huge flat background drags every centroid into the background and returns
+ * five shades of it. Population-ranked bins keep a small bright logo mark,
+ * which is the thing being embroidered.
+ *
+ * Transparent pixels are skipped entirely — they are not a colour, and letting
+ * them vote returns black for every PNG with a cut-out.
+ */
+export function dominantColours(image: ImageData, want: number): PaletteEntry[] {
+  const bins = new Map<number, { count: number; r: number; g: number; b: number }>();
+  const d = image.data;
+  let opaque = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] ?? 0;
+    if (a < 128) continue;
+    opaque += 1;
+    const r = d[i] ?? 0;
+    const g = d[i + 1] ?? 0;
+    const b = d[i + 2] ?? 0;
+    /* 5 bits a channel: fine enough to keep two similar reds apart, coarse
+       enough that anti-aliasing along an edge lands in its neighbours' bin
+       rather than inventing a colour of its own. */
+    const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+    const slot = bins.get(key);
+    if (slot === undefined) bins.set(key, { count: 1, r, g, b });
+    else { slot.count += 1; slot.r += r; slot.g += g; slot.b += b; }
+  }
+  if (opaque === 0) return [];
+
+  const ranked = [...bins.values()]
+    .sort((x, y) => y.count - x.count)
+    .map((s) => ({
+      rgb: [s.r / s.count, s.g / s.count, s.b / s.count] as RGB,
+      count: s.count,
+    }));
+
+  /* MERGE WHAT A PERSON WOULD CALL ONE COLOUR. Anti-aliasing and JPEG ringing
+     put thousands of near-duplicates around every real colour; without this,
+     "six threads" is six shades of the same navy and the preview looks like a
+     photograph again. */
+  const MERGE = 1400;
+  const kept: { rgb: RGB; count: number }[] = [];
+  for (const candidate of ranked) {
+    const near = kept.find((k) => distance2(k.rgb, candidate.rgb) < MERGE);
+    if (near === undefined) {
+      kept.push({ rgb: candidate.rgb, count: candidate.count });
+      if (kept.length >= want) break;
+    } else {
+      near.count += candidate.count;
+    }
+  }
+
+  /* DROP THE COLOURS THAT ARE NOT COLOURS. Anti-aliasing along every edge of a
+     vector design leaves a scatter of blends that survive the merge as their
+     own entries — measured on a six-colour crest, two of the six came back at
+     0% and both were half-pixel fringes between the ring and its ground. A row
+     offering a designer a thread for 0% of the artwork is a control that
+     cannot do anything, and six of them is a thread box that looks broken. */
+  return kept
+    .map((k) => ({ rgb: k.rgb, hex: hexOf(k.rgb), share: k.count / opaque }))
+    .filter((k) => k.share >= MIN_SHARE)
+    .sort((x, y) => y.share - x.share);
+}
+
+/** Below this a "colour" is edge fringing rather than part of the design. */
+const MIN_SHARE = 0.005;
+
+/**
+ * A region map: for every pixel, which palette entry it belongs to, or -1 for
+ * "no thread here". This is the "simplified colour regions" the whole look
+ * depends on — an embroiderer works in flat areas of one thread, so the
+ * picture has to become flat areas before it can become stitches.
+ */
+export interface RegionMap {
+  width: number;
+  height: number;
+  /** Palette index per pixel, -1 where nothing is stitched. */
+  index: Int16Array<ArrayBuffer>;
+}
+
+export function buildRegions(
+  image: ImageData, palette: PaletteEntry[], settings: EmbroiderySettings,
+): RegionMap {
+  const { width, height } = image;
+  const index = new Int16Array(width * height).fill(-1);
+  if (palette.length === 0) return { width, height, index };
+
+  const d = image.data;
+  for (let p = 0, i = 0; p < index.length; p += 1, i += 4) {
+    if ((d[i + 3] ?? 0) < 128) continue;
+    const rgb: RGB = [d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0];
+    let best = 0;
+    let bestD = Number.POSITIVE_INFINITY;
+    for (let k = 0; k < palette.length; k += 1) {
+      const entry = palette[k];
+      if (entry === undefined) continue;
+      const dist = distance2(rgb, entry.rgb);
+      if (dist < bestD) { bestD = dist; best = k; }
+    }
+    index[p] = best;
+  }
+
+  /* ── SIMPLIFY ──
+     A MAJORITY vote in a small window, not a blur. A blur invents colours
+     between two threads and softens every edge; a majority vote can only ever
+     return a colour already present, so it removes speckle and leaves the
+     shapes with the hard boundaries embroidery actually has. */
+  let map = index;
+  for (let pass = 0; pass < Math.max(0, Math.min(3, Math.round(settings.simplify))); pass += 1) {
+    map = majority(map, width, height, palette.length);
+  }
+
+  if (settings.removeBackground) removeBorderRegion(map, width, height);
+  return { width, height, index: map };
+}
+
+/** One pass of a 3×3 modal filter over region indices. */
+function majority(
+  src: Int16Array<ArrayBuffer>, width: number, height: number, bands: number,
+): Int16Array<ArrayBuffer> {
+  const out = new Int16Array(src.length);
+  const tally = new Int32Array(bands + 1);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      tally.fill(0);
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= width) continue;
+          const v = src[yy * width + xx] ?? -1;
+          tally[v + 1] = (tally[v + 1] ?? 0) + 1;
+        }
+      }
+      let bestV = -1;
+      let bestN = -1;
+      for (let v = 0; v < tally.length; v += 1) {
+        const n = tally[v] ?? 0;
+        if (n > bestN) { bestN = n; bestV = v - 1; }
+      }
+      out[y * width + x] = bestV;
+    }
+  }
+  return out;
+}
+
+/**
+ * ── BACKGROUND REMOVAL, AND WHAT IT REFUSES TO PRETEND ──
+ *
+ * A flood fill inward from the frame edge, over the REGION MAP rather than
+ * over the pixels: everything connected to the border and belonging to the
+ * border's own colour stops being stitched.
+ *
+ * That is the whole of it, and it is chosen because its failure mode is
+ * visible. On the artwork this is for — a logo or a mark on a flat ground — it
+ * is exactly right. On a photograph it removes a corner or nothing at all, and
+ * the user SEES that it did nothing, which is the honest outcome. The
+ * alternative is a segmentation model that produces a confident, wrong cut-out
+ * and a dependency to go with it.
+ */
+function removeBorderRegion(map: Int16Array<ArrayBuffer>, width: number, height: number): void {
+  const border = new Map<number, number>();
+  const note = (p: number): void => {
+    const v = map[p] ?? -1;
+    if (v < 0) return;
+    border.set(v, (border.get(v) ?? 0) + 1);
+  };
+  for (let x = 0; x < width; x += 1) { note(x); note((height - 1) * width + x); }
+  for (let y = 0; y < height; y += 1) { note(y * width); note(y * width + width - 1); }
+  if (border.size === 0) return;
+
+  let ground = -1;
+  let most = 0;
+  for (const [v, n] of border) if (n > most) { most = n; ground = v; }
+  /* A border that is mostly not one colour is a border that is part of the
+     picture. Refusing here is what stops this eating a full-bleed design. */
+  const perimeter = 2 * (width + height) - 4;
+  if (ground < 0 || most < perimeter * 0.55) return;
+
+  const stack: number[] = [];
+  const seen = new Uint8Array(map.length);
+  const push = (p: number): void => {
+    if (seen[p] === 1 || map[p] !== ground) return;
+    seen[p] = 1;
+    stack.push(p);
+  };
+  for (let x = 0; x < width; x += 1) { push(x); push((height - 1) * width + x); }
+  for (let y = 0; y < height; y += 1) { push(y * width); push(y * width + width - 1); }
+
+  while (stack.length > 0) {
+    const p = stack.pop();
+    if (p === undefined) break;
+    map[p] = -1;
+    const x = p % width;
+    if (x > 0) push(p - 1);
+    if (x < width - 1) push(p + 1);
+    if (p >= width) push(p - width);
+    if (p < map.length - width) push(p + width);
+  }
+}
+
+/**
+ * ── WHICH WAY THE STITCHES LIE, AND HOW LONG EACH ONE IS ──
+ *
+ * The single strongest cue that something is stitched rather than printed, and
+ * the one a filter cannot produce: real stitches run in a DIRECTION, and how
+ * they run is decided by the SHAPE THEY ARE FILLING.
+ *
+ * ── WHY THIS IS A DISTANCE FIELD AND NOT A BLURRED MASK ──
+ *
+ * It used to be the gradient of a blurred coverage mask over the whole
+ * stitched area, and that is wrong in two ways that only show on real artwork:
+ *
+ *   · the mask was the union of EVERY colour, so an internal boundary — green
+ *     meeting red — contributed no gradient at all, and the red disc was
+ *     filled at the fallback angle while the outer silhouette decided the
+ *     direction of everything;
+ *   · on a word, the blur merged separate letters into one blob, so the angle
+ *     inside a stroke pointed at whatever was nearest and the letters came out
+ *     shredded. That render is the reason this was rewritten.
+ *
+ * What a digitiser actually works from is the LOCAL WIDTH of the shape. So
+ * this computes, for every pixel, the distance to the nearest pixel that is
+ * not the same colour — its own half-thickness — plus which connected piece it
+ * belongs to. That one field answers all three questions below, and it is
+ * per-colour by construction because a colour boundary is a boundary.
+ */
+export interface ShapeField {
+  width: number;
+  height: number;
+  /** Distance in pixels to the nearest pixel of a different colour: the local
+   * HALF-WIDTH of the shape at that point. */
+  dist: Float32Array<ArrayBuffer>;
+  /** Which connected piece each pixel belongs to, -1 where nothing is
+   * stitched. Per PIECE rather than per colour, because one thread can be
+   * both a narrow band and a wide disc in the same design and those are worked
+   * differently. */
+  piece: Int32Array<ArrayBuffer>;
+  /** Half-width at the thickest point of each piece. This is what decides
+   * satin against fill. */
+  thickness: Float32Array<ArrayBuffer>;
+  /** The direction each piece is longest in — the way a fill is laid. */
+  axis: Float32Array<ArrayBuffer>;
+  pieces: number;
+}
+
+/**
+ * THE WIDEST COLUMN THAT IS STILL WORKED AS SATIN, as a half-width in working
+ * pixels.
+ *
+ * Not a number picked to make the picture look right. A satin stitch is one
+ * unbroken span across a column, and thread that long snags and sags — so
+ * commercial practice caps a satin column at about 10mm and TATAMI-FILLS
+ * anything wider. At `WORKING_SIZE` = 512 across a chest motif of roughly
+ * 100mm, one millimetre is about 5 working pixels, so 10mm is a 51px column
+ * and its half-width is 26.
+ *
+ * The consequence is the whole reason the letters work now: a letter stroke is
+ * far under it and gets satin across the stroke, while a filled disc is far
+ * over it and gets a fill in one direction.
+ */
+export const SATIN_HALF_WIDTH = 26;
+
+/** Satin work is CHOSEN for its gloss, so it is used out to a wider column
+ * than a fill-first job would — but not without limit. */
+const SATIN_REACH: Record<EmbroideryStyle, number> = {
+  /* An even fill in one direction, by definition: nothing is satin. */
+  flat: 0,
+  satin: SATIN_HALF_WIDTH,
+  /* Puff IS satin, over a raised foam. Same geometry, deeper light. */
+  puff: SATIN_HALF_WIDTH,
+};
+
+/** The angle a fill falls back to when its piece has no long axis worth
+ * following — a disc, a square. 45° is what a digitiser sets by default, and
+ * it is off both the weave and the frame, which is why. */
+const DEFAULT_FILL_ANGLE = -Math.PI / 4;
+
+/** The four phases a fill's rows step through. Not in order: 0, ½, ¼, ¾ puts
+ * the greatest distance between consecutive rows, which is the point. */
+const STAGGER = [0, 0.5, 0.25, 0.75];
+
+/**
+ * THE FIELD DEPENDS ONLY ON THE REGION MAP, so it is computed once per map.
+ *
+ * `buildPlan` re-runs on every settings change, and most of those change no
+ * geometry at all — picking a different gold is a colour and nothing else. A
+ * full distance transform and flood fill over a quarter of a million pixels
+ * for that put 160ms between clicking a thread and seeing it, which is the
+ * difference between a control that responds and one that lags.
+ *
+ * Keyed WEAKLY on the map itself, so it cannot go stale: a new region map is a
+ * new key, and the old entry is collected with the map it belonged to. A cache
+ * keyed on the settings that produced the map would be a second statement of
+ * what the map depends on, and the two would drift.
+ */
+const FIELDS = new WeakMap<RegionMap, ShapeField>();
+
+export function shapeField(region: RegionMap): ShapeField {
+  const cached = FIELDS.get(region);
+  if (cached !== undefined) return cached;
+  const built = computeShapeField(region);
+  FIELDS.set(region, built);
+  return built;
+}
+
+function computeShapeField(region: RegionMap): ShapeField {
+  const { width, height, index } = region;
+  const n = width * height;
+  const dist = new Float32Array(n);
+  const piece = new Int32Array(n).fill(-1);
+
+  /* ── 1 · every boundary pixel is half a pixel from the edge ──
+     Seeded on a DIFFERENCE OF COLOUR, so the field is per-colour without ever
+     being computed per colour. The frame counts as a difference: a shape run
+     off the edge of the artwork is bounded there too. */
+  const FAR = 1e9;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const p = y * width + x;
+      const here = index[p] ?? -1;
+      const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1
+        || (index[p - 1] ?? -1) !== here
+        || (index[p + 1] ?? -1) !== here
+        || (index[p - width] ?? -1) !== here
+        || (index[p + width] ?? -1) !== here;
+      dist[p] = edge ? 0.5 : FAR;
+    }
+  }
+
+  /* ── 2 · a two-pass chamfer, which is a distance transform in linear time ──
+     3-4 chamfer weights (1 orthogonal, √2 diagonal). Exact enough: the error
+     against a true Euclidean distance is under 4%, and nothing here reads the
+     value to better than a stitch. */
+  const D = 1.41421356;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const p = y * width + x;
+      let d = dist[p] ?? FAR;
+      if (d === 0.5) continue;
+      if (y > 0) {
+        d = Math.min(d, (dist[p - width] ?? FAR) + 1);
+        if (x > 0) d = Math.min(d, (dist[p - width - 1] ?? FAR) + D);
+        if (x < width - 1) d = Math.min(d, (dist[p - width + 1] ?? FAR) + D);
+      }
+      if (x > 0) d = Math.min(d, (dist[p - 1] ?? FAR) + 1);
+      dist[p] = d;
+    }
+  }
+  for (let y = height - 1; y >= 0; y -= 1) {
+    for (let x = width - 1; x >= 0; x -= 1) {
+      const p = y * width + x;
+      let d = dist[p] ?? FAR;
+      if (d === 0.5) continue;
+      if (y < height - 1) {
+        d = Math.min(d, (dist[p + width] ?? FAR) + 1);
+        if (x > 0) d = Math.min(d, (dist[p + width - 1] ?? FAR) + D);
+        if (x < width - 1) d = Math.min(d, (dist[p + width + 1] ?? FAR) + D);
+      }
+      if (x < width - 1) d = Math.min(d, (dist[p + 1] ?? FAR) + 1);
+      dist[p] = d;
+    }
+  }
+
+  /* ── 3 · the connected pieces, and the moments of each ──
+     An explicit stack rather than recursion: a flood fill over a quarter of a
+     million pixels overflows the call stack, and it does it as a crash in the
+     browser rather than as a slow render. */
+  const thickness: number[] = [];
+  const axis: number[] = [];
+  const stack: number[] = [];
+  let pieces = 0;
+  for (let seed = 0; seed < n; seed += 1) {
+    if ((index[seed] ?? -1) < 0 || piece[seed] !== -1) continue;
+    const colour = index[seed];
+    const id = pieces;
+    pieces += 1;
+    piece[seed] = id;
+    stack.push(seed);
+    let thickest = 0;
+    let count = 0;
+    let sx = 0;
+    let sy = 0;
+    let sxx = 0;
+    let syy = 0;
+    let sxy = 0;
+    while (stack.length > 0) {
+      const p = stack.pop() ?? 0;
+      const x = p % width;
+      const y = (p - x) / width;
+      thickest = Math.max(thickest, dist[p] ?? 0);
+      count += 1;
+      sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+      if (x > 0 && (index[p - 1] ?? -1) === colour && piece[p - 1] === -1) { piece[p - 1] = id; stack.push(p - 1); }
+      if (x < width - 1 && (index[p + 1] ?? -1) === colour && piece[p + 1] === -1) { piece[p + 1] = id; stack.push(p + 1); }
+      if (y > 0 && (index[p - width] ?? -1) === colour && piece[p - width] === -1) { piece[p - width] = id; stack.push(p - width); }
+      if (y < height - 1 && (index[p + width] ?? -1) === colour && piece[p + width] === -1) { piece[p + width] = id; stack.push(p + width); }
+    }
+    thickness.push(thickest);
+    axis.push(principalAxis(count, sx, sy, sxx, syy, sxy));
+  }
+
+  return {
+    width,
+    height,
+    dist,
+    piece,
+    thickness: Float32Array.from(thickness),
+    axis: Float32Array.from(axis),
+    pieces,
+  };
+}
+
+/**
+ * The direction a piece is longest in, from its second moments.
+ *
+ * A fill laid along the long axis of a shape reads as deliberate; laid across
+ * it, the rows are short and the shape looks striped. Where a piece has no
+ * long axis to speak of — a disc, a square — the two moments are equal, the
+ * answer is arbitrary, and returning an arbitrary answer would put a seam of
+ * stitches at a different angle in every round shape of the same design. So
+ * near-isotropy falls back to one fixed angle, deliberately.
+ */
+function principalAxis(
+  count: number, sx: number, sy: number, sxx: number, syy: number, sxy: number,
+): number {
+  if (count < 8) return DEFAULT_FILL_ANGLE;
+  const mx = sx / count;
+  const my = sy / count;
+  const cxx = sxx / count - mx * mx;
+  const cyy = syy / count - my * my;
+  const cxy = sxy / count - mx * my;
+  const trace = cxx + cyy;
+  if (trace <= 1e-6) return DEFAULT_FILL_ANGLE;
+  /*
+   * How far from round, 0 to 1 — and the bar is deliberately high.
+   *
+   * For an ellipse this is (a² - b²) / (a² + b²), so 0.35 is a shape about
+   * half again as long as it is wide. Under that, following the axis is worse
+   * than not: a heart came out filled in horizontal rows because it is
+   * marginally wider than it is tall, and a fill running along the sampling
+   * grid shows the grid. A shape with no length worth following gets the 45°
+   * every digitiser sets by default, which is off both the frame and the
+   * weave — which is the reason it is the default.
+   */
+  const spread = Math.hypot(cxx - cyy, 2 * cxy) / trace;
+  if (spread < 0.35) return DEFAULT_FILL_ANGLE;
+  return offTheGrain(0.5 * Math.atan2(2 * cxy, cxx - cyy));
+}
+
+/**
+ * NO FILL RUNS SQUARE TO THE CLOTH.
+ *
+ * A fill laid flat along the weave shows the weave: the rows line up with the
+ * warp, the courses read as stripes, and a wide shape comes out looking woven
+ * rather than stitched. Digitisers avoid a fill at 0° or 90° for that reason
+ * and no other, so a shape whose own long axis lands there is turned the
+ * smallest amount that clears it.
+ */
+function offTheGrain(angle: number): number {
+  const TURN = (12 * Math.PI) / 180;
+  /* Direction is modulo a half turn — a stitch laid at θ and at θ + π is the
+     same stitch — so the two axes to clear are 0 and π/2. */
+  const wrapped = ((angle % Math.PI) + Math.PI) % Math.PI;
+  for (const axis of [0, Math.PI / 2, Math.PI]) {
+    const off = wrapped - axis;
+    if (Math.abs(off) < TURN) return angle + (off >= 0 ? TURN - off : -TURN - off);
+  }
+  return angle;
+}
+
+/**
+ * WHICH WAY THE COLUMN RUNS AT ONE POINT — across it, not along it.
+ *
+ * A satin stitch crosses its column: the needle goes from one edge to the
+ * other and the rows march along. The distance field rises fastest toward the
+ * middle of a column, so its gradient points across — which is the answer.
+ *
+ * Sampled at a two-pixel radius rather than at one. A chamfer field goes up in
+ * steps of one and a ±1 difference reads those steps as direction, which puts
+ * a stitch at 45° next to one at 0° all the way down a straight edge.
+ */
+function acrossColumn(field: ShapeField, x: number, y: number): number | null {
+  const { width, height, dist } = field;
+  const at = (ax: number, ay: number): number =>
+    dist[Math.max(0, Math.min(height - 1, ay)) * width + Math.max(0, Math.min(width - 1, ax))] ?? 0;
+  const gx = at(x + 2, y) - at(x - 2, y);
+  const gy = at(x, y + 2) - at(x, y - 2);
+  if (Math.hypot(gx, gy) < 1e-3) return null;
+  return Math.atan2(gy, gx);
+}
+
+/**
+ * WHICH WAY A COLOUR BOUNDARY RUNS, read off the boundary itself.
+ *
+ * This used to be taken from the global orientation field and turned a right
+ * angle, which is correct only where that field was describing this boundary.
+ * At an INTERNAL boundary the field had no gradient at all, so the edging came
+ * out at the fallback angle: a picket fence of teeth standing across the
+ * border of every shape inside another one. It is visible in any render of a
+ * design with a mark on a ground, and it was the loudest wrong thing left.
+ *
+ * A Sobel over "is this pixel the same colour as the one being edged" gives
+ * the boundary's own normal, and the boundary runs at a right angle to that.
+ */
+function alongBoundary(
+  region: RegionMap, x: number, y: number, colour: number, radius: number,
+): number | null {
+  const { width, height, index } = region;
+  const same = (ax: number, ay: number): number => {
+    const cx = Math.max(0, Math.min(width - 1, ax));
+    const cy = Math.max(0, Math.min(height - 1, ay));
+    return (index[cy * width + cx] ?? -1) === colour ? 1 : 0;
+  };
+  const r = Math.max(1, Math.round(radius));
+  const gx = (same(x + r, y - r) + 2 * same(x + r, y) + same(x + r, y + r))
+    - (same(x - r, y - r) + 2 * same(x - r, y) + same(x - r, y + r));
+  const gy = (same(x - r, y + r) + 2 * same(x, y + r) + same(x + r, y + r))
+    - (same(x - r, y - r) + 2 * same(x, y - r) + same(x + r, y - r));
+  if (gx === 0 && gy === 0) return null;
+  return Math.atan2(gy, gx) + Math.PI / 2;
+}
+
+/** One stitch: where it lies, which way, how long, and in which thread. */
+export interface Stitch {
+  x: number;
+  y: number;
+  angle: number;
+  /**
+   * ITS OWN LENGTH, IN WORKING PIXELS — not the plan's nominal span.
+   *
+   * A stitch cannot be longer than the shape it is filling. That is not a
+   * style preference, it is the constraint, and ignoring it is what produced
+   * the worst render this went through: a 17px span laid across a 14px letter
+   * stroke sticks out at both ends, and with a hundred of them the word came
+   * out looking shredded rather than stitched.
+   *
+   * So every stitch is cut to the room it actually has. In the middle of a
+   * fill that is the full span; at the last row before an edge it is short,
+   * which is exactly what the last row of a real fill does.
+   */
+  len: number;
+  /** Index into the plan's `threads`. */
+  thread: number;
+}
+
+export interface StitchPlan {
+  width: number;
+  height: number;
+  threads: Thread[];
+  stitches: Stitch[];
+  /** Points on a colour boundary, with the direction the boundary RUNS —
+   * the outline follows the shape, the way a real edging stitch does, rather
+   * than being laid horizontally wherever the boundary happens to be. */
+  outline: { x: number; y: number; thread: number; angle: number }[];
+  /**
+   * WHERE THREAD IS ALLOWED TO BE. 255 inside the artwork, 0 outside.
+   *
+   * Every stitch is centred on its cell and runs a full span, so at the edge
+   * of a shape half of it hangs over the boundary. On a straight edge that is
+   * invisible; on the outer curve of a ring the spans radiate and it fringes
+   * the whole rim like a sunburst — clearly visible at any zoom, and the one
+   * thing on the first render that did not look like work.
+   *
+   * Dilated by a couple of pixels rather than cut flush, because real
+   * needlework does not have a razor edge either, and clipping exactly to the
+   * silhouette trades a fringe for something that looks die-cut.
+   */
+  coverage: Uint8Array<ArrayBuffer>;
+  span: number;
+  gauge: number;
+  style: EmbroideryStyle;
+  /** How many separate pieces of the artwork the plan covers. */
+  pieces: number;
+  /**
+   * HOW MANY OF THEM GOT NO STITCHES AT ALL — and it must be zero.
+   *
+   * This is the plan's own impossibility, reported rather than assumed. A
+   * piece of the design receiving no stitch does not come out thin, it comes
+   * out ABSENT, and nothing downstream can tell the difference between a shape
+   * that was dropped and a shape that was never there. Counting it here is
+   * what lets a test assert the guarantee instead of asserting that one
+   * particular hairline in one particular fixture happened to survive.
+   */
+  unworked: number;
+}
+
+/**
+ * THE PLAN. One stitch per cell of a grid whose spacing IS the density
+ * setting, angled by the field, in the thread the designer chose for that
+ * region.
+ *
+ * The rows are offset by half a pitch on alternate lines. Without it the
+ * stitches line up into visible columns and the fill reads as a woven grid
+ * rather than as needlework — a real fill staggers for exactly this reason.
+ */
+export function buildPlan(
+  region: RegionMap, palette: PaletteEntry[], settings: EmbroiderySettings,
+): StitchPlan {
+  const pitch = PITCH[settings.density];
+  const span = pitch * SPAN[settings.stitchLength];
+  const gauge = pitch * GAUGE[settings.thickness];
+  const shape = shapeField(region);
+  const satinTo = SATIN_REACH[settings.style];
+  const threads = palette.map((_, i) =>
+    threadByKey(settings.threadKeys[i] ?? nearestThreadKey(palette[i]?.rgb ?? [0, 0, 0])));
+
+  /* A flat fill is laid short and close, which is what makes it read as an
+     even ground rather than as gloss. Satin and puff run the full span. */
+  const reach = settings.style === 'flat' ? span * 0.78 : span;
+
+  const cols = Math.max(1, Math.ceil(region.width / pitch));
+  const rows = Math.max(1, Math.ceil(region.height / pitch));
+
+  const stitches: Stitch[] = [];
+  /** How many grid stitches each piece got. A piece that got none is one the
+   * grid missed, whatever its measured thickness says. */
+  const filled = new Int32Array(Math.max(1, shape.pieces));
+  for (let cy = 0; cy < rows; cy += 1) {
+    /*
+     * ── A FOUR-STEP STAGGER, NOT A TWO ──
+     *
+     * Alternating rows by half a pitch is the obvious offset and it produces
+     * BRICKWORK: every other row lines up, and on a large flat fill the eye
+     * reads the courses immediately. It is the single thing that most made a
+     * fill look printed rather than worked.
+     *
+     * A real tatami fill steps its rows through four phases for exactly this
+     * reason — the pattern does not repeat until the fifth row, by which point
+     * there is nothing for the eye to lock onto.
+     */
+    const stagger = (STAGGER[cy % 4] ?? 0) * pitch;
+    for (let cx = 0; cx < cols; cx += 1) {
+      const x = cx * pitch + pitch / 2 + stagger;
+      const y = cy * pitch + pitch / 2;
+      const px = Math.min(region.width - 1, Math.max(0, Math.round(x)));
+      const py = Math.min(region.height - 1, Math.max(0, Math.round(y)));
+      const p = py * region.width + px;
+      const band = region.index[p] ?? -1;
+      if (band < 0 || band >= threads.length) continue;
+
+      /* ── SATIN ACROSS A COLUMN, OR A FILL ALONG A SHAPE ──
+         Decided per PIECE and not per pixel, so there is no seam inside one
+         shape where the answer changes. It is the decision a digitiser makes
+         first and by eye: is this narrow enough to satin? */
+      const id = shape.piece[p] ?? -1;
+      const half = id < 0 ? 0 : shape.thickness[id] ?? 0;
+      const across = half <= satinTo ? acrossColumn(shape, px, py) : null;
+      const angle = across ?? (id < 0 ? DEFAULT_FILL_ANGLE : shape.axis[id] ?? DEFAULT_FILL_ANGLE);
+
+      /* ── AND CUT TO THE ROOM IT HAS ──
+         Twice the local half-width is the whole of the column at this point.
+         The small addition is a real overhang: satin ends ON the edge, not a
+         thread's width short of it, and stopping short leaves a pale rim. */
+      const room = 2 * (shape.dist[p] ?? 0) + gauge * 0.7;
+      const len = Math.max(gauge * 0.9, Math.min(reach, room));
+      if (id >= 0) filled[id] = (filled[id] ?? 0) + 1;
+      stitches.push({ x, y, angle, len, thread: band });
+    }
+  }
+
+  /**
+   * ── TOO THIN TO FILL IS WORKED AS A RUN, NOT LEFT OUT ──
+   *
+   * The fill above samples on a grid one pitch apart, so a shape NARROWER THAN
+   * THAT can fall between two rows and receive no stitch at all. It does not
+   * come out thin; it comes out ABSENT — a rule under a word disappeared
+   * completely, and a shape silently vanishing is worse than a shape rendered
+   * badly, because nothing on the screen says it happened.
+   *
+   * It is also the case with a real answer. A line too fine to fill is worked
+   * as a RUN STITCH: one line of stitches following the shape, which is how a
+   * hairline, a rule and very small lettering are actually digitised. So the
+   * pixels along the middle of the shape — the ridge of the distance field,
+   * which is its medial axis — carry a single run laid ALONG it.
+   */
+  const runGap = Math.max(2, span * 0.5);
+  const runCols = Math.ceil(region.width / runGap);
+  const runRows = Math.ceil(region.height / runGap);
+  /**
+   * SPACED PER PIECE, NOT ACROSS THE WHOLE DESIGN.
+   *
+   * The spacing grid was shared, so two separate thin shapes falling in one
+   * cell collided and THE SECOND GOT NOTHING — on a word, two letters landed
+   * in the same cell and one of them was simply not stitched. It is the exact
+   * failure the run stitch exists to prevent, reintroduced by the thing that
+   * spaces it out, and it does not show on a fixture whose thin shapes are far
+   * apart. Keying by piece makes one shape's spacing another shape's business
+   * never.
+   */
+  const cells = Math.max(1, runCols * runRows);
+  const taken = new Set<number>();
+  for (let y = 0; y < region.height; y += 1) {
+    for (let x = 0; x < region.width; x += 1) {
+      const p = y * region.width + x;
+      const band = region.index[p] ?? -1;
+      if (band < 0 || band >= threads.length) continue;
+      const id = shape.piece[p] ?? -1;
+      if (id < 0) continue;
+      if ((shape.thickness[id] ?? 0) >= pitch && (filled[id] ?? 0) > 0) continue;
+
+      /* The middle of the shape, and nowhere else: a pixel no lower than any
+         of its four neighbours is on the ridge. On a bar five pixels across
+         that is the centre line, which is exactly where a run belongs. */
+      const d = shape.dist[p] ?? 0;
+      if (x > 0 && (shape.dist[p - 1] ?? 0) > d) continue;
+      if (x < region.width - 1 && (shape.dist[p + 1] ?? 0) > d) continue;
+      if (y > 0 && (shape.dist[p - region.width] ?? 0) > d) continue;
+      if (y < region.height - 1 && (shape.dist[p + region.width] ?? 0) > d) continue;
+
+      const cell = id * cells + Math.floor(y / runGap) * runCols + Math.floor(x / runGap);
+      if (taken.has(cell)) continue;
+      taken.add(cell);
+
+      /* Along the shape, which is a right angle from across it. */
+      const across = acrossColumn(shape, x, y);
+      const along = across === null
+        ? shape.axis[id] ?? DEFAULT_FILL_ANGLE
+        : across + Math.PI / 2;
+      stitches.push({ x, y, angle: along, len: runGap * 1.25, thread: band });
+    }
+  }
+
+  /* ── THE OUTLINE ──
+     Where one thread meets another, or meets nothing. Real work is edged, and
+     an un-edged fill reads as a printed shape however good the fill is. */
+  const outline: { x: number; y: number; thread: number; angle: number }[] = [];
+  const step = Math.max(1, Math.round(pitch * 0.6));
+  /**
+   * ── A SHAPE TOO SMALL TO EDGE IS LEFT UNEDGED ──
+   *
+   * An edging run is thread laid INSIDE the shape it edges, so a shape
+   * narrower than the run has no room for one and the run simply replaces it.
+   * That is not a subtle degradation: on a word set small, the counters of the
+   * letters and the tips of a rule came out as grey and black blobs, because
+   * every one of them was a shape a couple of pixels across wearing a border
+   * six pixels wide. Half a gauge of half-width is the least a run can sit in.
+   *
+   * A shape under it still gets its FILL. It comes out thin and plain, which
+   * is what a design element too fine to embroider actually looks like worked
+   * — and is the honest answer rather than a decorated one.
+   */
+  const minEdged = gauge * 0.55;
+  for (let y = 0; y < region.height; y += step) {
+    for (let x = 0; x < region.width; x += step) {
+      const p = y * region.width + x;
+      const here = region.index[p] ?? -1;
+      if (here < 0 || here >= threads.length) continue;
+      const right = x + step < region.width ? region.index[p + step] ?? -1 : -1;
+      const down = y + step < region.height ? region.index[p + step * region.width] ?? -1 : -1;
+      if (right === here && down === here) continue;
+      const id = shape.piece[p] ?? -1;
+      if (id < 0 || (shape.thickness[id] ?? 0) < minEdged) continue;
+      const along = alongBoundary(region, x, y, here, step);
+      /* No readable normal means this is not a boundary a stitch could follow
+         — a single stray pixel of another colour. Edging it would put one
+         crossways tick in the middle of a clean fill. */
+      if (along === null) continue;
+      outline.push({ x, y, thread: here, angle: along });
+    }
+  }
+
+  /* Counted over BOTH passes: the grid fill and the runs. */
+  const worked = new Uint8Array(Math.max(1, shape.pieces));
+  for (const st of stitches) {
+    const px = Math.min(region.width - 1, Math.max(0, Math.round(st.x)));
+    const py = Math.min(region.height - 1, Math.max(0, Math.round(st.y)));
+    const id = shape.piece[py * region.width + px] ?? -1;
+    if (id >= 0) worked[id] = 1;
+  }
+  let unworked = 0;
+  for (let i = 0; i < shape.pieces; i += 1) if (worked[i] !== 1) unworked += 1;
+
+  return {
+    width: region.width,
+    height: region.height,
+    threads,
+    stitches,
+    outline,
+    coverage: coverageOf(region, 2),
+    span,
+    gauge,
+    style: settings.style,
+    pieces: shape.pieces,
+    unworked,
+  };
+}
+
+/** The stitched area, grown by `grow` pixels. A separable pass each way, which
+ * is what keeps it linear in the radius rather than quadratic. */
+export function coverageOf(region: RegionMap, grow: number): Uint8Array<ArrayBuffer> {
+  const { width, height, index } = region;
+  let mask = new Uint8Array(width * height);
+  for (let i = 0; i < mask.length; i += 1) mask[i] = (index[i] ?? -1) >= 0 ? 255 : 0;
+  if (grow <= 0) return mask;
+
+  for (const horizontal of [true, false]) {
+    const out = new Uint8Array(mask.length);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        let on = 0;
+        for (let d = -grow; d <= grow && on === 0; d += 1) {
+          const xx = horizontal ? x + d : x;
+          const yy = horizontal ? y : y + d;
+          if (xx < 0 || xx >= width || yy < 0 || yy >= height) continue;
+          if ((mask[yy * width + xx] ?? 0) > 0) on = 255;
+        }
+        out[y * width + x] = on;
+      }
+    }
+    mask = out;
+  }
+  return mask;
+}
+
+/** Where the design sits on the garment. Fractions of the garment frame, so a
+ * saved placement survives the preview being drawn at any size. */
+export interface Placement {
+  preset: PlacementPreset;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+}
+
+export type PlacementPreset =
+  | 'left-chest' | 'right-chest' | 'centre-chest' | 'sleeve' | 'back' | 'custom';
+
+export const PLACEMENT_PRESETS: { key: PlacementPreset; label: string; x: number; y: number; scale: number }[] = [
+  { key: 'left-chest', label: 'Left chest', x: 0.375, y: 0.335, scale: 0.16 },
+  { key: 'right-chest', label: 'Right chest', x: 0.625, y: 0.335, scale: 0.16 },
+  { key: 'centre-chest', label: 'Centre chest', x: 0.5, y: 0.40, scale: 0.34 },
+  { key: 'sleeve', label: 'Sleeve', x: 0.208, y: 0.325, scale: 0.11 },
+  { key: 'back', label: 'Back', x: 0.5, y: 0.36, scale: 0.44 },
+  { key: 'custom', label: 'Custom', x: 0.5, y: 0.45, scale: 0.28 },
+];
+
+export const DEFAULT_PLACEMENT: Placement = {
+  preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0,
+};
+
+export function presetPlacement(preset: PlacementPreset): Placement {
+  const found = PLACEMENT_PRESETS.find((p) => p.key === preset) ?? PLACEMENT_PRESETS[0]!;
+  return { preset, x: found.x, y: found.y, scale: found.scale, rotation: 0 };
+}
