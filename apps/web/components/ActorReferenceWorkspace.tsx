@@ -77,7 +77,11 @@ import {
   type SketchView, type SpecificationPom,
 } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
-import { BodyPointCanvas } from './BodyPointCanvas';
+import { BodyPointCanvas, SHAPE_MAX, SHAPE_MIN, type PointTool } from './BodyPointCanvas';
+import {
+  DEFORM_REGIONS, NO_DEFORMATION, REGION_TITLE, isDeformed,
+  type DeformAmounts,
+} from '../lib/body-deform';
 import {
   DEFAULT_POSITIONS, bodyPoint, type BodyPointId, type BodyPointPositions,
 } from '../lib/body-points';
@@ -282,6 +286,16 @@ export function ActorReferenceWorkspace({
    */
   const [points, setPoints] = useState<BodyPointPositions>(DEFAULT_POSITIONS);
   const [selectedPoint, setSelectedPoint] = useState<BodyPointId | null>(null);
+  /**
+   * ── THE SHAPE, HELD BESIDE THE LANDMARKS AND NOT MIXED INTO THEM ──
+   *
+   * Phase 1 says WHERE the body is; this says what SHAPE it is. Keeping them
+   * apart is what makes both reversible: resetting the shape cannot lose a
+   * landmark somebody carefully placed on a photograph, and re-placing a
+   * landmark does not silently undo a girth.
+   */
+  const [shape, setShape] = useState<DeformAmounts>(NO_DEFORMATION);
+  const [pointTool, setPointTool] = useState<PointTool>('place');
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -821,6 +835,20 @@ export function ActorReferenceWorkspace({
           >
             Reset landmarks
           </button>
+          <div className="actorws__group" role="group" aria-label="Landmark tool">
+            {(['place', 'shape'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`actorws__seg${pointTool === t ? ' is-active' : ''}`}
+                aria-pressed={pointTool === t}
+                data-testid={`body-point-tool-${t}`}
+                onClick={() => setPointTool(t)}
+              >
+                {t === 'place' ? 'Place' : 'Shape'}
+              </button>
+            ))}
+          </div>
           {/*
             SAY WHICH LEFT. On a front-facing reference the left of the picture
             is the subject's RIGHT, and both conventions are in use in this
@@ -844,6 +872,55 @@ export function ActorReferenceWorkspace({
         </div>
       ) : null}
 
+      {/*
+        ── FIVE REGIONS, AND WHAT EACH ONE REACHES ──
+
+        A slider per region rather than per landmark, because a region is what a
+        body actually changes by: nobody grows a left knee. The reading beside
+        each says what it will do to the rest of the body, which is the
+        relationship this phase adds made visible rather than left implied.
+      */}
+      {mode === 'points' ? (
+        <div className="actorws__prompt bodypt__shape" data-testid="body-shape-bar">
+          {DEFORM_REGIONS.map((region) => {
+            const ratio = shape[region] ?? 1;
+            return (
+              <label className="bodypt__dial" key={region}>
+                <span className="actorws__field-label">{REGION_TITLE[region]}</span>
+                <input
+                  className="bodypt__slider"
+                  data-testid={`body-shape-${region}`}
+                  type="range"
+                  min={SHAPE_MIN}
+                  max={SHAPE_MAX}
+                  step={0.01}
+                  value={ratio}
+                  disabled={locked}
+                  onChange={(e) => setShape((c) => ({ ...c, [region]: Number(e.target.value) }))}
+                />
+                <span className="bodypt__readout" data-testid={`body-shape-value-${region}`}>
+                  {Math.round(ratio * 100)}%
+                </span>
+              </label>
+            );
+          })}
+          <button
+            type="button" className="actorws__seg" data-testid="body-shape-reset"
+            disabled={locked || !isDeformed(shape)}
+            onClick={() => setShape(NO_DEFORMATION)}
+          >
+            Reset shape
+          </button>
+          {/* A DEFORMATION IS NOT A MEASUREMENT. These are ratios against this
+              figure's own reference, and nothing here knows a centimetre —
+              saying so is what keeps the surface from reading as a size chart. */}
+          <span className="actorws__hint" data-testid="body-shape-note">
+            A percentage of this reference body, not a measurement. Each region
+            carries the parts related to it and leaves the rest alone.
+          </span>
+        </div>
+      ) : null}
+
       <div className="actorws__stage" data-testid="actor-stage">
         {mode === 'points' && standInImageUrl !== undefined ? (
           /* The SAME frame construction as the photo surface — one relative
@@ -860,6 +937,9 @@ export function ActorReferenceWorkspace({
             readOnly={locked}
             zoom={zoom}
             pan={pan}
+            tool={pointTool}
+            amounts={shape}
+            onAmounts={setShape}
           />
         ) : mode === 'body' && bodySimulator !== undefined ? (
           /* No zoom transform here: this surface owns a canvas that redraws at

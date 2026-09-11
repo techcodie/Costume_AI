@@ -37,6 +37,36 @@ import {
   BODY_POINTS, POINT_CONNECTIONS, bodyPoint, centreLineX, movePoint, partnerOf,
   symmetryHolds, type BodyPointId, type BodyPointPositions, type Vec2,
 } from '../lib/body-points';
+import {
+  DEFORM_REGIONS, REGION_TITLE, bodyOutline, deformBody, influenceOf, isDeformed,
+  referenceHalfWidths, type DeformAmounts, type DeformRegion,
+} from '../lib/body-deform';
+
+/**
+ * How far a region may be taken, as a ratio of the reference body.
+ *
+ * The same bounds `ActorBodySimulator` puts on its measurement sliders, and for
+ * the same reason: a control with no stops invites a 300cm chest, and stops
+ * tied to the body's OWN reference never pretend to know what a body should
+ * measure.
+ */
+export const SHAPE_MIN = 0.75;
+export const SHAPE_MAX = 1.35;
+
+/** Which landmark stands for a region on the body's edge — the level a girth
+ * is taken at. One per region, so a handle and a slider can never disagree
+ * about where the region is. */
+const REGION_LEVEL: Record<DeformRegion, BodyPointId> = {
+  shoulder: 'left-shoulder',
+  chest: 'bust',
+  waist: 'waist',
+  hip: 'left-hip',
+  thigh: 'left-thigh',
+};
+
+function clampRatio(n: number): number {
+  return Math.min(SHAPE_MAX, Math.max(SHAPE_MIN, n));
+}
 
 /** One arrow-key press, in normalised units — the same nudge the actor
  * workspace's own markers use, so two sets of handles on one screen do not
@@ -46,6 +76,22 @@ const NUDGE = 0.005;
 function markerStyle(at: Vec2): React.CSSProperties {
   return { left: `${at.x * 100}%`, top: `${at.y * 100}%` };
 }
+
+/**
+ * TWO OPERATIONS, AND THEY ARE GENUINELY DIFFERENT QUESTIONS.
+ *
+ *   place  WHERE IS THE BODY — Phase 1. Drag a landmark onto the shoulder the
+ *          reference actually has. Symmetric, and it changes no shape.
+ *   shape  WHAT SHAPE IS IT — Phase 2. Drag the body's EDGE at a region's
+ *          level, and everything related to that region follows by its
+ *          influence.
+ *
+ * They are separate tools rather than one gesture because they collide: at the
+ * shoulder, the hip and the thigh the landmark and the body's edge are the same
+ * point, and a single handle would have to guess which of the two things a drag
+ * meant.
+ */
+export type PointTool = 'place' | 'shape';
 
 export interface BodyPointCanvasProps {
   /** The reference the points are placed on. A photograph when one is
@@ -61,14 +107,22 @@ export interface BodyPointCanvasProps {
   readOnly?: boolean;
   zoom: number;
   pan: Vec2;
+  tool: PointTool;
+  /** Each region's change, as a ratio against the reference body. */
+  amounts: DeformAmounts;
+  onAmounts: (amounts: DeformAmounts) => void;
 }
 
 export function BodyPointCanvas({
   imageUrl, isPhotograph, viewLabel, positions, onChange,
-  selectedId, onSelect, readOnly = false, zoom, pan,
+  selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
 }: BodyPointCanvasProps): React.ReactElement {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<BodyPointId | null>(null);
+  /** Which region's edge the pointer is carrying, if any. Separate from the
+   * landmark drag above because they are different operations on different
+   * objects, and one gesture is never both. */
+  const [girth, setGirth] = useState<DeformRegion | null>(null);
   /** Which point the pointer is over, so a name can appear without every name
    * being on screen at once. */
   const [hovered, setHovered] = useState<BodyPointId | null>(null);
@@ -88,6 +142,32 @@ export function BodyPointCanvas({
     return { x: (clientX - rect.left) / rect.width, y: (clientY - rect.top) / rect.height };
   }, []);
 
+  /**
+   * THE BODY THE NUMBERS DESCRIBE. Everything drawn below reads this one
+   * object — outline, landmarks, skeleton and handles alike — so the edge of
+   * the body and the landmark sitting on it cannot drift apart.
+   */
+  const body = deformBody(positions, amounts);
+  const reference = referenceHalfWidths(positions);
+  const centre = centreLineX(positions);
+
+  /**
+   * SCREEN POSITION -> BASE POSITION.
+   *
+   * A landmark is DRAWN at its deformed place, so a drag has to be undone
+   * through the same scale before it is stored — otherwise placing a shoulder
+   * on a deformed body would write a base position the deformation then moves
+   * somewhere else, and the marker would slide out from under the pointer.
+   *
+   * The scale is a property of the landmark and not of its position, so this
+   * inverse is exact rather than iterative.
+   */
+  const toBase = useCallback((id: BodyPointId, at: Vec2): Vec2 => {
+    const s = body.scale[id];
+    if (bodyPoint(id).side === 'centre' || s === 0 || !Number.isFinite(s)) return at;
+    return { x: centre + (at.x - centre) / s, y: at.y };
+  }, [body, centre]);
+
   const startDrag = useCallback((e: React.PointerEvent<HTMLElement>, id: BodyPointId) => {
     if (readOnly || !bodyPoint(id).movable) return;
     e.stopPropagation();
@@ -105,14 +185,30 @@ export function BodyPointCanvas({
        The partner has to travel WITH the point being dragged — a symmetry that
        only appears when the mouse goes up is a symmetry a person cannot see
        themselves getting right. */
-    onChange(movePoint(positions, dragging, at));
-  }, [dragging, toFrameSpace, onChange, positions]);
+    onChange(movePoint(positions, dragging, toBase(dragging, at)));
+  }, [dragging, toFrameSpace, onChange, positions, toBase]);
 
   const endDrag = useCallback((e: React.PointerEvent<HTMLElement>) => {
     if (dragging === null) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     setDragging(null);
   }, [dragging]);
+
+  /**
+   * ── DRAGGING THE BODY'S EDGE CHANGES A GIRTH, NOT A PIXEL ──
+   *
+   * The handle's distance from the axis, divided by what it was on the
+   * reference body, IS the region's ratio. So the gesture is expressed in the
+   * model's own terms and the deformation follows from the relationship graph
+   * — never "the pointer moved twenty pixels, so widen by twenty pixels",
+   * which is the thing this phase exists not to be.
+   */
+  const dragGirth = useCallback((region: DeformRegion, at: Vec2) => {
+    if (readOnly) return;
+    const base = reference[REGION_LEVEL[region]];
+    if (base <= 0) return;
+    onAmounts({ ...amounts, [region]: clampRatio(Math.abs(at.x - centre) / base) });
+  }, [readOnly, reference, centre, amounts, onAmounts]);
 
   const nudge = useCallback((e: React.KeyboardEvent<HTMLElement>, id: BodyPointId) => {
     if (readOnly) return;
@@ -126,8 +222,6 @@ export function BodyPointCanvas({
     const at = positions[id];
     onChange(movePoint(positions, id, { x: at.x + delta.x, y: at.y + delta.y }));
   }, [readOnly, positions, onChange]);
-
-  const centre = centreLineX(positions);
 
   /**
    * THE MODEL, PUBLISHED AS THE COMPONENT DECIDED IT.
@@ -160,8 +254,38 @@ export function BodyPointCanvas({
     connections: POINT_CONNECTIONS,
   });
 
+  /**
+   * THE DEFORMATION, PUBLISHED AS THE MODEL DECIDED IT.
+   *
+   * Separate from `data-points` because it answers a different question: that
+   * one says where the landmarks are, this says what the regions did to them
+   * and by how much. A test asserting "the legs are untouched by a chest
+   * change" wants the scale, which is exactly 1 — not a coordinate it has to
+   * compare against a remembered one.
+   */
+  const deformation = JSON.stringify({
+    amounts,
+    deformed: isDeformed(amounts),
+    scale: Object.fromEntries(BODY_POINTS.map((p) => [p.id, body.scale[p.id]])),
+    halfWidth: Object.fromEntries(BODY_POINTS.map((p) => [p.id, body.halfWidth[p.id]])),
+    reference: Object.fromEntries(BODY_POINTS.map((p) => [p.id, reference[p.id]])),
+    influence: Object.fromEntries(
+      DEFORM_REGIONS.map((r) => [
+        r, Object.fromEntries(BODY_POINTS.map((p) => [p.id, influenceOf(r, p.id)])),
+      ]),
+    ),
+  });
+
+  const outline = bodyOutline(body, centre);
+
   return (
-    <div className="bodypt" data-testid="body-point-canvas" data-points={model}>
+    <div
+      className="bodypt"
+      data-testid="body-point-canvas"
+      data-points={model}
+      data-body={deformation}
+      data-tool={tool}
+    >
       <div
         className={`actorws__frame bodypt__frame${dragging !== null ? ' is-dragging' : ''}`}
         data-testid="body-point-frame"
@@ -196,9 +320,30 @@ export function BodyPointCanvas({
             x1={centre * 100} y1={0} x2={centre * 100} y2={100}
             vectorEffect="non-scaling-stroke"
           />
+          {/*
+            THE BODY, drawn from the deformed half-widths and from nothing else.
+            Outline rather than a solid fill, so the reference underneath stays
+            readable — the point of this surface is comparing the model against
+            the real figure, and painting over it would defeat that.
+          */}
+          <path
+            className="bodypt__body"
+            data-testid="body-outline-torso"
+            d={outline.torso}
+            vectorEffect="non-scaling-stroke"
+          />
+          {outline.limbs.map((d, i) => (
+            <path
+              key={`limb-${String(i)}`}
+              className="bodypt__body"
+              data-testid={`body-outline-limb-${String(i)}`}
+              d={d}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
           {POINT_CONNECTIONS.map((c) => {
-            const a = positions[c.from];
-            const b = positions[c.to];
+            const a = body.positions[c.from];
+            const b = body.positions[c.to];
             return (
               <line
                 key={`${c.from}->${c.to}`}
@@ -212,7 +357,7 @@ export function BodyPointCanvas({
         </svg>
 
         {BODY_POINTS.map((p) => {
-          const at = positions[p.id];
+          const at = body.positions[p.id];
           const isSelected = p.id === selectedId;
           const partner = partnerOf(p.id);
           /* A partner is shown as related only while one of the pair is in
@@ -242,7 +387,11 @@ export function BodyPointCanvas({
                  spellings of one fact is what this repo bans everywhere else,
                  and an accessible name is the rendering nobody sighted checks. */
               aria-label={`${p.displayName}. Arrow keys move it.`}
-              disabled={readOnly}
+              /* While the Shape tool is live a landmark is a READOUT, not a
+                 handle. It still moves — that is the whole point — but it moves
+                 because a region changed, and letting it be dragged at the same
+                 time would make two different edits look like one gesture. */
+              disabled={readOnly || tool === 'shape'}
               onPointerDown={(e) => startDrag(e, p.id)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
@@ -272,6 +421,71 @@ export function BodyPointCanvas({
             </button>
           );
         })}
+
+        {/*
+          ── THE GIRTH HANDLES, ON THE BODY'S EDGE ──
+
+          One pair per region, at the level that region is measured at. They sit
+          on the EDGE rather than on the landmark because that is what a girth
+          is: four of the five regions are anchored at a landmark on the centre
+          line, and there is nothing to pull sideways there. Putting every
+          region's handle in the same place — the silhouette — is what makes
+          chest behave like hip instead of being a special case.
+        */}
+        {tool === 'shape' ? DEFORM_REGIONS.flatMap((region) => {
+          const level = REGION_LEVEL[region];
+          const hw = body.halfWidth[level];
+          const y = body.positions[level].y;
+          const ratio = amounts[region] ?? 1;
+          return ([-1, 1] as const).map((side) => (
+            <button
+              key={`${region}-${String(side)}`}
+              type="button"
+              className={`bodypt__girth${girth === region ? ' is-dragging' : ''}`}
+              style={markerStyle({ x: centre + side * hw, y })}
+              data-testid={`body-girth-${region}-${side === -1 ? 'left' : 'right'}`}
+              data-girth-region={region}
+              data-girth-ratio={ratio}
+              disabled={readOnly}
+              /* Announced as what it is — a girth at a percentage of the
+                 reference — rather than as "handle 3". */
+              aria-label={`${REGION_TITLE[region]} girth, ${Math.round(ratio * 100)}% of reference. Arrow keys resize.`}
+              onPointerDown={(e) => {
+                if (readOnly) return;
+                e.stopPropagation();
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setGirth(region);
+              }}
+              onPointerMove={(e) => {
+                if (girth !== region) return;
+                const at = toFrameSpace(e.clientX, e.clientY);
+                if (at !== null) dragGirth(region, at);
+              }}
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                }
+                setGirth(null);
+              }}
+              onPointerCancel={() => setGirth(null)}
+              onKeyDown={(e) => {
+                const step = e.key === 'ArrowRight' ? 0.01 : e.key === 'ArrowLeft' ? -0.01 : 0;
+                if (step === 0) return;
+                e.preventDefault();
+                /* Outward is bigger on BOTH sides. On the left half of the body
+                   the outward direction is left, so a handle there must not
+                   shrink the body when the person drags it away from the
+                   figure. */
+                onAmounts({ ...amounts, [region]: clampRatio(ratio + step * side) });
+              }}
+            >
+              <span className="bodypt__girth-name" aria-hidden="true">
+                {REGION_TITLE[region]}
+              </span>
+            </button>
+          ));
+        }) : null}
       </div>
     </div>
   );

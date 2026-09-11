@@ -4674,3 +4674,71 @@ th.spec-table__base-col { background: var(--rule-strong); }
   top: auto; bottom: calc(100% + 8px);
   left: 50%; transform: translateX(-50%);
 }
+
+/* ── anatomical deformation (Phase 2) ──────────────────────────────────────
+ *
+ * The body the landmarks describe, and the handles that change its shape. The
+ * outline is a STROKE and not a fill: this surface exists to compare a model
+ * against a real reference, and painting over the reference would remove the
+ * thing being compared against.
+ */
+.bodypt__body {
+  fill: color-mix(in srgb, var(--accent) 7%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  opacity: .72;
+}
+
+/* A girth handle, on the body's edge. Wider than it is tall, because what it
+   moves is horizontal — a control shaped like its gesture. */
+.bodypt__girth {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 9px; height: 20px;
+  padding: 0;
+  border-radius: 3px;
+  border: 1.5px solid var(--surface);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  cursor: ew-resize;
+  transition: transform .12s;
+}
+.bodypt__girth:hover:not(:disabled) { transform: translate(-50%, -50%) scale(1.18); }
+.bodypt__girth:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.bodypt__girth:disabled { cursor: not-allowed; opacity: .5; }
+.bodypt__girth.is-dragging { cursor: ew-resize; transform: translate(-50%, -50%) scale(1.18); }
+
+/* Named on hover and focus only — five labelled handles permanently would
+   crowd the silhouette they sit on. */
+.bodypt__girth-name {
+  position: absolute;
+  left: 50%; bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: var(--size-micro);
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+.bodypt__girth:hover .bodypt__girth-name,
+.bodypt__girth:focus-visible .bodypt__girth-name { opacity: 1; }
+
+/* While shaping, a landmark is a readout rather than a handle — so it must not
+   advertise itself as grabbable. */
+.bodypt[data-tool="shape"] .bodypt__point { cursor: default; }
+
+/* ── the region controls ── */
+.bodypt__shape { align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+.bodypt__dial { display: inline-flex; flex-direction: column; gap: 2px; min-width: 7.5rem; }
+.bodypt__slider { width: 100%; accent-color: var(--accent); }
+.bodypt__readout {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
