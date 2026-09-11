@@ -102,6 +102,10 @@ import {
   type CustomPoint, type CustomPointDraft, type CustomPointId, type CustomSection,
   type CustomSymmetry,
 } from '../lib/body-custom-points';
+import {
+  BODY_TYPES, BODY_TYPE_IDS, bodyTypePreset, differs, planPreset, presetDifferences, replacesSaved,
+  type BodyTypeId, type BodyTypePreset,
+} from '../lib/body-types';
 
 /** Front and Side only. Back is storable and has no reference workflow yet;
  * offering a tab that leads nowhere would be the stub this product refuses. */
@@ -396,6 +400,20 @@ export function ActorReferenceWorkspace({
   const [customInvalid, setCustomInvalid] = useState<
     { id: CustomPointId; why: Exclude<Validity, 'ok' | 'empty'> } | null
   >(null);
+
+  /**
+   * ── THE BODY TYPE: WHICH PRESET THE MEASUREMENTS STARTED FROM ──
+   *
+   * Only that. The measurements are the state; this names where they came
+   * from, and "Customized" is DERIVED from comparing the two, so no code path
+   * can re-apply a preset over an edit. Held for the session: the
+   * specification has no field for it, and it is not worth one — the numbers
+   * it wrote are what matter, and those are saved wherever the specification
+   * has a place for them.
+   */
+  const [bodyType, setBodyType] = useState<BodyTypeId | null>(null);
+  /** A preset waiting for "yes, replace the saved values". */
+  const [pendingType, setPendingType] = useState<BodyTypeId | null>(null);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -782,6 +800,48 @@ export function ActorReferenceWorkspace({
   const formValueBad = formValue !== null && formValue.validity !== 'ok' && formValue.validity !== 'empty';
   const canAddCustom = !locked && formProblem === null && !formValueBad;
 
+  const currentValues: Partial<Record<BodyMeasurementId, number | null>> = {};
+  for (const def of BODY_MEASUREMENTS) currentValues[def.id] = bound[def.id].valueCm;
+  const selectedPreset = bodyType === null ? null : bodyTypePreset(bodyType);
+  const customized = selectedPreset === null ? [] : presetDifferences(selectedPreset, currentValues);
+  const blockedWrites = selectedPreset === null
+    ? []
+    : planPreset(selectedPreset, bound, onSetBodyValue !== undefined).filter((w) => w.via === 'blocked');
+  const pendingPreset = pendingType === null ? null : bodyTypePreset(pendingType);
+  const pendingSaved = pendingPreset === null
+    ? []
+    : replacesSaved(planPreset(pendingPreset, bound, onSetBodyValue !== undefined));
+
+  /**
+   * APPLY A PRESET: its measurements, written the way typing them would write
+   * them, and nothing else. Landmarks, custom points, the shape, the frame and
+   * the grid are not touched — the engine redraws the body from the new
+   * numbers, and everything attached to the body goes with it.
+   */
+  const applyPreset = (preset: BodyTypePreset): void => {
+    const session: BodyMeasurements = {};
+    for (const w of planPreset(preset, bound, onSetBodyValue !== undefined)) {
+      if (!differs(w.from, w.to)) continue;
+      if (w.via === 'stored') onSetBodyValue?.(w.pomId, w.to);
+      else if (w.via === 'session') session[w.id] = w.to;
+    }
+    setLocalBody((c) => ({ ...c, ...session }));
+    setTyping(null);
+    setInvalid(null);
+    setBodyType(preset.id);
+    setPendingType(null);
+  };
+  /* Overwriting a value saved on the specification is asked about first; a
+     value held only for the session is not worth a question. */
+  const chooseBodyType = (id: BodyTypeId): void => {
+    const preset = bodyTypePreset(id);
+    if (replacesSaved(planPreset(preset, bound, onSetBodyValue !== undefined)).length > 0) {
+      setPendingType(id);
+    } else {
+      applyPreset(preset);
+    }
+  };
+
   const canMark = !locked && imageUrl !== null;
   const uncalibrated = calibration === null;
 
@@ -1079,6 +1139,86 @@ export function ActorReferenceWorkspace({
       */}
       {mode === 'points' && pointTool === 'measure' ? (
         <div className="actorws__prompt bodypt__measure" data-testid="body-measure-bar">
+          {/*
+            ── BODY TYPE: A STARTING POINT FOR THE FIELDS BESIDE IT ──
+
+            One field among the others rather than a row of its own, so the
+            body does not move down the page to make room for it. It writes
+            the measurements; the measurements draw the body.
+          */}
+          <div
+            className="bodypt__type"
+            data-testid="body-type"
+            data-body-type={bodyType ?? ''}
+            data-customized={customized.length > 0}
+            data-changed={customized.join(',')}
+          >
+            <span className="actorws__field-label">Body type</span>
+            <select
+              className="actorws__input"
+              data-testid="body-type-select"
+              aria-label="Body type — a starting set of measurements"
+              value={bodyType ?? ''}
+              disabled={locked}
+              onChange={(e) => {
+                const id = BODY_TYPE_IDS.find((t) => t === e.target.value);
+                if (id !== undefined) chooseBodyType(id);
+              }}
+            >
+              <option value="" disabled>Choose a starting point</option>
+              {BODY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.displayName}</option>)}
+            </select>
+            <span className="bodypt__measure-note" data-testid="body-type-status">
+              {selectedPreset === null
+                ? 'Starting measurements, not a description of anyone’s body. Every field stays editable.'
+                : customized.length === 0
+                  ? `${selectedPreset.displayName} starting measurements. ${selectedPreset.description}`
+                  : `${selectedPreset.displayName} · Customized (${String(customized.length)} changed)`}
+            </span>
+            {selectedPreset !== null ? (
+              <button
+                type="button"
+                className="actorws__seg"
+                data-testid="body-type-reset"
+                disabled={locked || customized.length === 0}
+                onClick={() => chooseBodyType(selectedPreset.id)}
+              >
+                Reset to {selectedPreset.displayName}
+              </button>
+            ) : null}
+            {blockedWrites.length > 0 ? (
+              <span className="actorws__warn" data-testid="body-type-blocked">
+                {blockedWrites.map((w) => w.displayName).join(', ')}{' '}
+                {blockedWrites.some((w) => w.why === 'several')
+                  ? 'could not be set here — several measurements carry it; set them in the table.'
+                  : 'could not be set — this specification is read-only.'}
+              </span>
+            ) : null}
+          </div>
+          {pendingPreset !== null ? (
+            <div className="bodypt__type-confirm" data-testid="body-type-confirm">
+              <span className="actorws__warn">
+                {pendingPreset.displayName} replaces{' '}
+                {pendingSaved.length === 1 ? 'a measurement' : `${String(pendingSaved.length)} measurements`}{' '}
+                saved on this specification:{' '}
+                {pendingSaved
+                  .map((w) => `${w.displayName} ${measurementLabel(w.from, gridUnit)} → ${measurementLabel(w.to, gridUnit)}`)
+                  .join(', ')}.
+              </span>
+              <button
+                type="button" className="actorws__seg" data-testid="body-type-apply"
+                onClick={() => applyPreset(pendingPreset)}
+              >
+                Apply {pendingPreset.displayName}
+              </button>
+              <button
+                type="button" className="actorws__seg" data-testid="body-type-cancel"
+                onClick={() => setPendingType(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : null}
           {BODY_MEASUREMENTS.map((def) => {
             const binding = bound[def.id];
             const editable = binding.state !== 'several' && !locked

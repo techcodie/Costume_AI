@@ -4855,3 +4855,18 @@ th.spec-table__base-col { background: var(--rule-strong); }
    own and the bar's height never depends on what is selected — a selection
    that reflows the controls moves the body under a pointer mid-drag. */
 .bodypt__readout-line { flex-basis: 100%; }
+
+/* ── Phase 7: body type presets ─────────────────────────────────────────── */
+/* One field among the measurement fields, not a row of its own — laid out
+   like one, but NOT one: its own class, so nothing that counts the
+   measurements counts a body type among them. */
+.bodypt__type {
+  display: inline-flex; flex-direction: column; gap: 2px;
+  min-width: 9.5rem; max-width: 20rem;
+}
+/* The question before a preset replaces saved values: a full row, shown only
+   while it is being asked. */
+.bodypt__type-confirm {
+  flex-basis: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md);
+}
