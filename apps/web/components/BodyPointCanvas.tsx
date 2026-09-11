@@ -41,6 +41,11 @@ import {
   DEFORM_REGIONS, REGION_TITLE, bodyOutline, deformBody, influenceOf, isDeformed,
   referenceHalfWidths, type DeformAmounts, type DeformRegion,
 } from '../lib/body-deform';
+import {
+  ASPECT_TOLERANCE, aspectDisagreement, horizontalLines, toReal, verticalLines,
+  type ModelFrame,
+} from '../lib/body-grid';
+import type { MeasurementUnit } from '../lib/units';
 
 /**
  * How far a region may be taken, as a ratio of the reference body.
@@ -111,11 +116,17 @@ export interface BodyPointCanvasProps {
   /** Each region's change, as a ratio against the reference body. */
   amounts: DeformAmounts;
   onAmounts: (amounts: DeformAmounts) => void;
+  /** What the picture measures in the real world, and which unit to read it
+   * in. The grid is drawn from these and from nothing about the display. */
+  frame: ModelFrame;
+  gridUnit: MeasurementUnit;
+  showGrid: boolean;
 }
 
 export function BodyPointCanvas({
   imageUrl, isPhotograph, viewLabel, positions, onChange,
   selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
+  frame, gridUnit, showGrid,
 }: BodyPointCanvasProps): React.ReactElement {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<BodyPointId | null>(null);
@@ -126,6 +137,10 @@ export function BodyPointCanvas({
   /** Which point the pointer is over, so a name can appear without every name
    * being on screen at once. */
   const [hovered, setHovered] = useState<BodyPointId | null>(null);
+  /** The reference's own proportions, read off the loaded image. Needed only to
+   * say whether the STATED frame disagrees with it — see `aspectDisagreement`,
+   * which explains why that is reported rather than corrected. */
+  const [imageAspect, setImageAspect] = useState(0);
 
   /**
    * Screen -> normalised. The only place a pixel becomes a model number.
@@ -278,12 +293,42 @@ export function BodyPointCanvas({
 
   const outline = bodyOutline(body, centre);
 
+  /*
+   * THE GRID, IN THE MODEL'S OWN COORDINATES.
+   *
+   * Both line lists are produced from real centimetres divided by the frame, so
+   * the number of lines follows the STATED DIMENSIONS and never the canvas. A
+   * wider window redraws the same lines further apart; a taller stated frame
+   * adds lines.
+   */
+  const horizontal = showGrid ? horizontalLines(frame, gridUnit) : [];
+  const vertical = showGrid ? verticalLines(frame, gridUnit, centre) : [];
+  const aspectOff = aspectDisagreement(frame, imageAspect);
+
+  const grid = JSON.stringify({
+    widthCm: frame.widthCm,
+    heightCm: frame.heightCm,
+    unit: gridUnit,
+    shown: showGrid,
+    centreX: centre,
+    horizontal,
+    vertical,
+    aspectOff,
+    squareCells: aspectOff <= ASPECT_TOLERANCE,
+    /* Every landmark's real-world position, so a test can assert the
+       conversion at the place it is actually used rather than re-deriving it. */
+    real: Object.fromEntries(
+      BODY_POINTS.map((p) => [p.id, toReal(frame, body.positions[p.id], centre)]),
+    ),
+  });
+
   return (
     <div
       className="bodypt"
       data-testid="body-point-canvas"
       data-points={model}
       data-body={deformation}
+      data-grid={grid}
       data-tool={tool}
     >
       <div
@@ -297,6 +342,10 @@ export function BodyPointCanvas({
           src={imageUrl}
           alt={`${isPhotograph ? 'Actor reference' : 'Stand-in figure'}, ${viewLabel.toLowerCase()} view`}
           draggable={false}
+          onLoad={(e) => {
+            const img = e.currentTarget;
+            if (img.naturalHeight > 0) setImageAspect(img.naturalWidth / img.naturalHeight);
+          }}
         />
 
         <svg
@@ -305,6 +354,31 @@ export function BodyPointCanvas({
           preserveAspectRatio="none"
           aria-hidden="true"
         >
+          {/*
+            THE RULER. Minors are the scale, majors are the ones that carry a
+            number. Drawn first, so the body and its landmarks read over the
+            grid rather than under it — this is a measuring surface, not a
+            drawing of a grid.
+          */}
+          {horizontal.map((line) => (
+            <line
+              key={`h${String(line.valueCm)}`}
+              className={`bodypt__grid${line.major ? ' is-major' : ''}`}
+              data-testid={line.major ? `grid-h-${Math.round(line.valueCm)}` : undefined}
+              x1={0} y1={line.at * 100} x2={100} y2={line.at * 100}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {vertical.map((line) => (
+            <line
+              key={`v${String(line.valueCm)}`}
+              className={`bodypt__grid${line.major ? ' is-major' : ''}`}
+              data-testid={line.major ? `grid-v-${Math.round(line.valueCm)}` : undefined}
+              x1={line.at * 100} y1={0} x2={line.at * 100} y2={100}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+
           {/*
             THE AXIS, DRAWN QUIETLY.
             It is the reference every symmetric edit is measured against, so it
@@ -355,6 +429,38 @@ export function BodyPointCanvas({
             );
           })}
         </svg>
+
+        {/*
+          LABELS ARE DOM, NOT SVG.
+
+          The overlay is `preserveAspectRatio="none"` on a 0-100 box, which is
+          what lets a line be placed by a normalised coordinate — and which
+          would stretch any text inside it by the frame's aspect ratio. A number
+          on a ruler that changes shape with the window is worse than no number.
+          These are positioned by percentage instead, the same way a marker is.
+        */}
+        {horizontal.filter((l) => l.major).map((line) => (
+          <span
+            key={`hl${String(line.valueCm)}`}
+            className="bodypt__rule bodypt__rule--h"
+            data-testid={`grid-label-h-${Math.round(line.valueCm)}`}
+            style={{ top: `${line.at * 100}%` }}
+            aria-hidden="true"
+          >
+            {line.label}
+          </span>
+        ))}
+        {vertical.filter((l) => l.major && l.valueCm >= 0).map((line) => (
+          <span
+            key={`vl${String(line.valueCm)}`}
+            className="bodypt__rule bodypt__rule--v"
+            data-testid={`grid-label-v-${Math.round(line.valueCm)}`}
+            style={{ left: `${line.at * 100}%` }}
+            aria-hidden="true"
+          >
+            {line.label}
+          </span>
+        ))}
 
         {BODY_POINTS.map((p) => {
           const at = body.positions[p.id];
@@ -487,6 +593,24 @@ export function BodyPointCanvas({
           ));
         }) : null}
       </div>
+
+      {/*
+        ── THE STATED FRAME DISAGREEING WITH THE PICTURE ──
+
+        The grid is square in the real world — two inches across is two inches
+        up — so it only looks square when the stated dimensions are proportioned
+        like the reference. When they are not, the honest thing is to say so
+        rather than to stretch one axis until the cells look right, which would
+        make the ruler lie to make itself pretty.
+      */}
+      {showGrid && aspectOff > ASPECT_TOLERANCE ? (
+        <p className="bodypt__aspect" data-testid="body-grid-aspect-note">
+          The grid is square in real measurements, so its cells look like
+          rectangles here: this reference is proportioned differently from a
+          frame {Math.round(frame.widthCm)}cm across and{' '}
+          {Math.round(frame.heightCm)}cm tall.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -76,14 +76,17 @@ import {
   type BodyRegion, type MeasurementSpecificationDetail, type MeasurementType,
   type SketchView, type SpecificationPom,
 } from '../lib/api';
-import { toDisplay, type MeasurementUnit } from '../lib/units';
+import { cmToIn, toDisplay, type MeasurementUnit } from '../lib/units';
 import { BodyPointCanvas, SHAPE_MAX, SHAPE_MIN, type PointTool } from './BodyPointCanvas';
+import {
+  DEFAULT_FRAME, frameDisplay, frameFromInput, toReal, type ModelFrame,
+} from '../lib/body-grid';
 import {
   DEFORM_REGIONS, NO_DEFORMATION, REGION_TITLE, isDeformed,
   type DeformAmounts,
 } from '../lib/body-deform';
 import {
-  DEFAULT_POSITIONS, bodyPoint, type BodyPointId, type BodyPointPositions,
+  DEFAULT_POSITIONS, bodyPoint, centreLineX, type BodyPointId, type BodyPointPositions,
 } from '../lib/body-points';
 
 /** Front and Side only. Back is storable and has no reference workflow yet;
@@ -296,6 +299,21 @@ export function ActorReferenceWorkspace({
    */
   const [shape, setShape] = useState<DeformAmounts>(NO_DEFORMATION);
   const [pointTool, setPointTool] = useState<PointTool>('place');
+  /**
+   * ── WHAT THE PICTURE MEASURES, IN THE REAL WORLD ──
+   *
+   * Stored in centimetres and shown in whichever unit is selected, which is the
+   * rule `lib/units.ts` states for every other length in this product. The
+   * default is the brief's own 40 × 78 inches.
+   *
+   * The grid's own unit is kept SEPARATE from the measurement table's `unit`
+   * on purpose: reading a ruler in inches while a spec is graded in
+   * centimetres is a normal thing to want, and tying them would make one
+   * choice silently change the other screen.
+   */
+  const [frame, setFrame] = useState<ModelFrame>(DEFAULT_FRAME);
+  const [gridUnit, setGridUnit] = useState<MeasurementUnit>('in');
+  const [showGrid, setShowGrid] = useState(true);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -856,8 +874,8 @@ export function ActorReferenceWorkspace({
             read one screen differently and neither finds out.
           */}
           <span className="actorws__hint" data-testid="body-point-handedness">
-            Left and right are the PICTURE's — on a front-on reference, the
-            subject's own right is on the left of the frame.
+            Left and right are the picture's — the subject's own right is on the
+            left of the frame.
           </span>
           {/*
             AND SAY THAT NOTHING IS STORED. Phase 1 builds the point state; no
@@ -921,6 +939,90 @@ export function ActorReferenceWorkspace({
         </div>
       ) : null}
 
+      {/*
+        ── THE RULER THE BODY IS MEASURED AGAINST ──
+
+        What the PICTURE measures, not what the person in it does. Every grid
+        line is placed from these two numbers, so changing one changes the grid
+        and changing the window does not.
+      */}
+      {mode === 'points' ? (
+        <div className="actorws__prompt bodypt__grid-bar" data-testid="body-grid-bar">
+          <label className="actorws__field actorws__field--row">
+            <input
+              type="checkbox"
+              data-testid="body-grid-toggle"
+              checked={showGrid}
+              onChange={(e) => setShowGrid(e.target.checked)}
+            />
+            <span className="actorws__field-label">Measurement grid</span>
+          </label>
+
+          <label className="actorws__field">
+            <span className="actorws__field-label">Frame width</span>
+            <input
+              className="actorws__input"
+              data-testid="body-grid-width"
+              inputMode="decimal"
+              value={String(frameDisplay(frame.widthCm, gridUnit))}
+              onChange={(e) => {
+                const cm = frameFromInput(e.target.value, gridUnit);
+                if (cm !== null) setFrame((f) => ({ ...f, widthCm: cm }));
+              }}
+            />
+          </label>
+          <label className="actorws__field">
+            <span className="actorws__field-label">Frame height</span>
+            <input
+              className="actorws__input"
+              data-testid="body-grid-height"
+              inputMode="decimal"
+              value={String(frameDisplay(frame.heightCm, gridUnit))}
+              onChange={(e) => {
+                const cm = frameFromInput(e.target.value, gridUnit);
+                if (cm !== null) setFrame((f) => ({ ...f, heightCm: cm }));
+              }}
+            />
+          </label>
+
+          <div className="actorws__group" role="group" aria-label="Grid unit">
+            {(['in', 'cm'] as const).map((u) => (
+              <button
+                key={u}
+                type="button"
+                className={`actorws__seg${gridUnit === u ? ' is-active' : ''}`}
+                aria-pressed={gridUnit === u}
+                data-testid={`body-grid-unit-${u}`}
+                onClick={() => setGridUnit(u)}
+              >
+                {u === 'in' ? 'Inches' : 'Centimetres'}
+              </button>
+            ))}
+          </div>
+
+          {/*
+            THE POINT-TO-GRID READING, for the landmark in hand. This is the
+            conversion made visible: the same normalised pair the model holds,
+            read off the ruler the grid draws.
+          */}
+          <span className="actorws__hint" data-testid="body-grid-readout">
+            {selectedPoint === null
+              ? 'Select a landmark to read its position off the grid.'
+              : (() => {
+                const real = toReal(frame, points[selectedPoint], centreLineX(points));
+                const out = (cm: number): string => (gridUnit === 'cm'
+                  ? `${(Math.round(cm * 10) / 10).toFixed(1)}cm`
+                  : `${(Math.round(cmToIn(cm) * 10) / 10).toFixed(1)}in`);
+                const side = real.offsetCm < 0 ? 'left of centre'
+                  : real.offsetCm > 0 ? 'right of centre' : 'on the centre line';
+                return `${bodyPoint(selectedPoint).displayName}: `
+                  + `${out(Math.abs(real.offsetCm))} ${side}, `
+                  + `${out(real.heightCm)} up from the bottom of the frame.`;
+              })()}
+          </span>
+        </div>
+      ) : null}
+
       <div className="actorws__stage" data-testid="actor-stage">
         {mode === 'points' && standInImageUrl !== undefined ? (
           /* The SAME frame construction as the photo surface — one relative
@@ -940,6 +1042,9 @@ export function ActorReferenceWorkspace({
             tool={pointTool}
             amounts={shape}
             onAmounts={setShape}
+            frame={frame}
+            gridUnit={gridUnit}
+            showGrid={showGrid}
           />
         ) : mode === 'body' && bodySimulator !== undefined ? (
           /* No zoom transform here: this surface owns a canvas that redraws at

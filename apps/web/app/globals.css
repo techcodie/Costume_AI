@@ -4594,7 +4594,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
  * rather than a pin. Quiet by default, because twenty-two loud markers is a
  * screen nobody can read a body through.
  */
-.bodypt { display: contents; }
+.bodypt { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .bodypt__frame { touch-action: none; }
 
 /* The centre axis. Present, and deliberately not the subject — it is what the
@@ -4741,4 +4741,49 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: var(--size-micro);
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* ── the real-world measurement grid (Phase 3) ─────────────────────────────
+ *
+ * A ruler, drawn under the body. Every line's POSITION comes from
+ * `lib/body-grid.ts` and is a real distance divided by the frame; nothing about
+ * its spacing is decided here. What this file decides is only how loud it is,
+ * and the answer is: quiet enough to read a body through, strong enough to read
+ * a measurement off.
+ */
+.bodypt__grid { stroke: var(--ink-tertiary); stroke-width: 0.6; opacity: .22; fill: none; }
+.bodypt__grid.is-major { stroke-width: 1; opacity: .42; }
+
+/* Grid labels are DOM rather than SVG — the overlay is stretched to the frame,
+   and text inside it would be stretched with it. */
+.bodypt__rule {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+  color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  padding: 1px 3px;
+  border-radius: 2px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A height sits at the left edge on its own line; an offset sits along the
+   bottom. Neither is centred on the body, where the figure is. */
+.bodypt__rule--h { left: 2px; transform: translateY(-50%); }
+.bodypt__rule--v { bottom: 2px; transform: translateX(-50%); }
+
+.bodypt__grid-bar { align-items: flex-end; flex-wrap: wrap; }
+.actorws__field--row { flex-direction: row; align-items: center; gap: 6px; }
+
+/* Said, not hidden: the stated frame is proportioned unlike the reference, so
+   a real-world square renders as a rectangle. */
+.bodypt__aspect {
+  margin: var(--space-sm) 0 0;
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+  max-width: 34rem;
+  line-height: 1.5;
+  text-align: center;
 }

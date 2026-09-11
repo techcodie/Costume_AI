@@ -140,12 +140,42 @@ async function markerFraction(page: Page, id: string): Promise<{ x: number; y: n
  * quantity that means something different on every display.
  */
 async function dragTo(page: Page, id: string, to: { x: number; y: number }): Promise<void> {
+  /*
+   * ── THE TARGET HAS TO BE ON SCREEN, NOT JUST THE HANDLE ──
+   *
+   * A pointer cannot travel to a coordinate outside the viewport: the move is
+   * clamped at the edge, the drag lands SHORT, and the result looks exactly
+   * like a drag that simply did not move as far as it was asked to. This test
+   * failed that way the moment two rows of controls pushed the stage down and
+   * put the lower half of the figure below the fold — the assertion was right
+   * and the gesture never reached where it was aimed.
+   *
+   * So the target is brought into view before anything is measured, and every
+   * box is read AFTER that scroll rather than before it.
+   */
+  await page.getByTestId(`body-point-${id}`).scrollIntoViewIfNeeded();
+  const first = await page.getByTestId('body-point-frame').boundingBox();
+  if (first === null) throw new Error('no frame');
+  const viewport = page.viewportSize();
+  const height = viewport === null ? 0 : viewport.height;
+  const wanted = first.y + to.y * first.height;
+  const margin = 40;
+  if (height > 0 && (wanted > height - margin || wanted < margin)) {
+    await page.evaluate((dy) => { window.scrollBy(0, dy); }, wanted - height / 2);
+  }
+
   const from = await markerCentre(page, id);
   const frame = await page.getByTestId('body-point-frame').boundingBox();
   if (frame === null) throw new Error('no frame');
+  const targetY = frame.y + to.y * frame.height;
+  /* If it is STILL off screen the gesture would silently land short, so say so
+     rather than producing a number nobody can trust. */
+  if (height > 0 && (targetY > height || targetY < 0)) {
+    throw new Error(`drag target for ${id} is off screen at y=${String(Math.round(targetY))}`);
+  }
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  await page.mouse.move(frame.x + to.x * frame.width, frame.y + to.y * frame.height, { steps: 10 });
+  await page.mouse.move(frame.x + to.x * frame.width, targetY, { steps: 10 });
   await page.mouse.up();
 }
 
@@ -231,7 +261,12 @@ test.describe('the anatomical point system', () => {
     await dragTo(page, 'waist', { x: 0.26, y: 0.44 });
     const after = await model(page);
     const waist = at(after, 'waist');
-    expect(waist.y).toBeGreaterThan(at(m, 'waist').y); // it did move, on the axis
+    /* IT REACHED THE TARGET, not merely somewhere below where it started. A
+       gesture clamped at the edge of the viewport lands short, and "it moved"
+       cannot tell that apart from a drag that worked. */
+    expect(waist.y).toBeCloseTo(0.44, 2);
+    expect(waist.y).toBeGreaterThan(at(m, 'waist').y);
+    /* And it stayed on the axis, though the drag aimed well to the left of it. */
     expect(waist.x).toBeCloseTo(after.centreX, 6);
   });
 
