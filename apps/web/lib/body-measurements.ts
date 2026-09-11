@@ -73,7 +73,7 @@ export const KIND_NOTE: Record<MeasurementKind, string> = {
 
 export type BodyMeasurementId =
   | 'height' | 'shoulder-width' | 'upper-bust' | 'bust' | 'under-bust'
-  | 'waist' | 'hip' | 'arm' | 'thigh';
+  | 'waist' | 'hip' | 'arm' | 'thigh' | 'leg-length';
 
 export interface BodyMeasurementDef {
   id: BodyMeasurementId;
@@ -161,6 +161,27 @@ export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
     id: 'thigh', displayName: 'Thigh', kind: 'circumference',
     landmarks: ['left-thigh', 'right-thigh'], region: 'thigh',
     minCm: 25, maxCm: 110, standardCm: 56,
+  },
+  /**
+   * LEG LENGTH — hip level to the floor, straight down. A VERTICAL distance,
+   * and the first measurement here that is one.
+   *
+   * Not bound to `inseam`, though it looks like it should be. An inseam runs
+   * from the crotch to the floor along the inside of the leg; this runs from the
+   * hip level on the outside. They differ by the depth of the seat, and filing
+   * one under the other's name would put the wrong number on a trouser pattern.
+   *
+   * The standard is not typed from a chart: it is the stand-in's own leg, the
+   * hip-to-floor fraction of its crown-to-floor stature (0.452 / 0.898)
+   * applied to the standard 168cm height — 84.47cm, shown to the half
+   * centimetre. The ENGINE reads the unrounded length off the figure itself,
+   * because scaling against the rounded one moved the crown when legs were
+   * traded for torso at a fixed height.
+   */
+  {
+    id: 'leg-length', displayName: 'Leg length', kind: 'vertical',
+    landmarks: ['left-hip', 'left-ankle'], region: null,
+    minCm: 40, maxCm: 130, standardCm: 84.5,
   },
 ];
 

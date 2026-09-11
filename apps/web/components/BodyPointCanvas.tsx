@@ -38,9 +38,11 @@ import {
   symmetryHolds, type BodyPointId, type BodyPointPositions, type Vec2,
 } from '../lib/body-points';
 import {
-  DEFORM_REGIONS, REGION_TITLE, bodyOutline, deformBody, influenceOf, isDeformed,
+  DEFORM_REGIONS, REGION_TITLE, bodyOutline, influenceOf, isDeformed,
   referenceHalfWidths, type DeformAmounts, type DeformRegion,
 } from '../lib/body-deform';
+import { bodyFromMeasurements, undeform } from '../lib/body-engine';
+import type { BodyMeasurements } from '../lib/body-measurements';
 import {
   ASPECT_TOLERANCE, aspectDisagreement, horizontalLines, toReal, verticalLines,
   type ModelFrame,
@@ -124,12 +126,15 @@ export interface BodyPointCanvasProps {
   frame: ModelFrame;
   gridUnit: MeasurementUnit;
   showGrid: boolean;
+  /** The body's measurements, in cm — the specification's own where it has
+   * them. What the body is DRIVEN by; `amounts` shapes on top of it. */
+  measured: BodyMeasurements;
 }
 
 export function BodyPointCanvas({
   imageUrl, isPhotograph, viewLabel, positions, onChange,
   selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
-  frame, gridUnit, showGrid,
+  frame, gridUnit, showGrid, measured,
 }: BodyPointCanvasProps): React.ReactElement {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<BodyPointId | null>(null);
@@ -165,7 +170,9 @@ export function BodyPointCanvas({
    * object — outline, landmarks, skeleton and handles alike — so the edge of
    * the body and the landmark sitting on it cannot drift apart.
    */
-  const body = deformBody(positions, amounts);
+  /* Phase 5: the MEASUREMENTS drive the body, and a Phase 2 shape ratio
+     composes on top at the same anchors. One engine, one body. */
+  const body = bodyFromMeasurements(positions, measured, amounts);
   const reference = referenceHalfWidths(positions);
   const centre = centreLineX(positions);
 
@@ -180,11 +187,10 @@ export function BodyPointCanvas({
    * The scale is a property of the landmark and not of its position, so this
    * inverse is exact rather than iterative.
    */
-  const toBase = useCallback((id: BodyPointId, at: Vec2): Vec2 => {
-    const s = body.scale[id];
-    if (bodyPoint(id).side === 'centre' || s === 0 || !Number.isFinite(s)) return at;
-    return { x: centre + (at.x - centre) / s, y: at.y };
-  }, [body, centre]);
+  const toBase = useCallback(
+    (id: BodyPointId, at: Vec2): Vec2 => undeform(body, positions, measured, id, at),
+    [body, positions, measured],
+  );
 
   const startDrag = useCallback((e: React.PointerEvent<HTMLElement>, id: BodyPointId) => {
     if (readOnly || !bodyPoint(id).movable) return;
@@ -223,10 +229,16 @@ export function BodyPointCanvas({
    */
   const dragGirth = useCallback((region: DeformRegion, at: Vec2) => {
     if (readOnly) return;
-    const base = reference[REGION_LEVEL[region]];
-    if (base <= 0) return;
-    onAmounts({ ...amounts, [region]: clampRatio(Math.abs(at.x - centre) / base) });
-  }, [readOnly, reference, centre, amounts, onAmounts]);
+    /* Relative to where the edge IS DRAWN, not to the reference. A measured
+       38in bust already widens the chest; a shape ratio computed against the
+       unmeasured reference would snap the handle away from the pointer the
+       moment it was touched. Scaling the current ratio by how far the handle
+       moved keeps the edge exactly under the hand whatever drives it. */
+    const drawn = body.halfWidth[REGION_LEVEL[region]];
+    if (drawn <= 0) return;
+    const current = amounts[region] ?? 1;
+    onAmounts({ ...amounts, [region]: clampRatio(current * (Math.abs(at.x - centre) / drawn)) });
+  }, [readOnly, body, centre, amounts, onAmounts]);
 
   const nudge = useCallback((e: React.KeyboardEvent<HTMLElement>, id: BodyPointId) => {
     if (readOnly) return;
@@ -292,6 +304,24 @@ export function BodyPointCanvas({
         r, Object.fromEntries(BODY_POINTS.map((p) => [p.id, influenceOf(r, p.id)])),
       ]),
     ),
+    /* Phase 5: what the measurements became on the way to the landmarks, so a
+       test can assert the middle of the chain rather than only its ends. */
+    measured,
+    drivers: body.drivers,
+    vertical: body.vertical,
+    armScale: body.armScale,
+    /*
+     * WHERE THE DEFORMED BODY IS, which is not where its landmarks were placed.
+     *
+     * `data-points` is the PLACEMENT — the Phase 1 state a drag writes — and it
+     * does not move when a measurement changes. Reading it to check that the
+     * feet stayed still is an assertion that cannot fail; the first Phase 5
+     * acceptance test did exactly that and was caught only because a
+     * different assertion on the same attribute went red. These are the
+     * positions the body is actually drawn at.
+     */
+    positions: body.positions,
+    symmetric: symmetryHolds(body.positions),
   });
 
   const outline = bodyOutline(body, centre);

@@ -86,6 +86,7 @@ import {
   bindMeasurements, halfGirthCm, hasHalfGirth, measurementLabel, readMeasurement,
   showMeasurement, type BodyMeasurementId, type BodyMeasurements, type Validity,
 } from '../lib/body-measurements';
+import { bodyFromMeasurements, projectedFrontWidthCm } from '../lib/body-engine';
 import {
   DEFORM_REGIONS, NO_DEFORMATION, REGION_TITLE, isDeformed,
   type DeformAmounts,
@@ -693,6 +694,18 @@ export function ActorReferenceWorkspace({
   /* Resolved every render from the specification's live measurements, so a
      value typed in the table and a value shown here are one number. */
   const bound = bindMeasurements(bodyPoms ?? [], spec.baseSizeLabel, localBody);
+  /* WHAT THE BODY IS DRIVEN BY: every measurement that has a value, from
+     wherever it lives. A region carried by several measurements contributes
+     their mean — the same number the croquis and the photo already draw. */
+  const measured: BodyMeasurements = {};
+  for (const def of BODY_MEASUREMENTS) {
+    const v = bound[def.id].valueCm;
+    if (v !== null) measured[def.id] = v;
+  }
+  /* Only the vertical summary is read here, for the derived torso reading.
+     The canvas runs the same pure function on the same inputs — one rule
+     called twice, not two rules. */
+  const vertical = bodyFromMeasurements(points, measured, shape).vertical;
 
   const canMark = !locked && imageUrl !== null;
   const uncalibrated = calibration === null;
@@ -1051,21 +1064,46 @@ export function ActorReferenceWorkspace({
                   </span>
                 ) : (
                   <span className="bodypt__measure-note" data-testid={`body-measure-note-${def.id}`}>
-                    {/* HALF A GIRTH IS NOT A FRONT WIDTH, and the only place it
-                        is shown says which it is. Nothing anywhere converts a
-                        circumference into how wide the body looks. */}
-                    {hasHalfGirth(def) && binding.valueCm !== null
-                      ? `half ${measurementLabel(halfGirthCm(binding.valueCm), gridUnit)} · ${BINDING_NOTE[binding.state]}`
-                      : BINDING_NOTE[binding.state]}
+                    {/* Two readings of a girth, each named for what it is: the
+                        HALF of the loop, and the front width it PROJECTS to
+                        through the engine's stated section. Neither is
+                        presented as the circumference, and the width is labelled
+                        a projection because it is one. */}
+                    {(() => {
+                      const v = binding.valueCm;
+                      const parts: string[] = [];
+                      if (hasHalfGirth(def) && v !== null) {
+                        parts.push(`half ${measurementLabel(halfGirthCm(v), gridUnit)}`);
+                      }
+                      const front = v === null ? null : projectedFrontWidthCm(def.id, v);
+                      if (front !== null) parts.push(`front ≈ ${measurementLabel(front, gridUnit)} (projected)`);
+                      parts.push(BINDING_NOTE[binding.state]);
+                      return parts.join(' · ');
+                    })()}
                   </span>
                 )}
               </label>
             );
           })}
           <span className="actorws__hint" data-testid="body-measure-note">
-            A circumference goes round the body. The front view shows only its
-            width, and nothing here turns one into the other.
+            A circumference goes round the body. The front width beside it is a
+            projection through an elliptical cross-section — not a measurement,
+            and never the circumference itself.
           </span>
+          {/* DERIVED, and said to be. With the feet on the floor, the torso is
+              whatever the stature leaves once the legs are placed — so it is a
+              reading, not a field, and two bodies of one height can be seen to
+              differ in it. */}
+          <span className="actorws__hint" data-testid="body-measure-torso">
+            Torso length {measurementLabel(vertical.torsoCm, gridUnit)} — derived from
+            height and leg length.
+          </span>
+          {vertical.constrained ? (
+            <span className="actorws__warn" data-testid="body-measure-constrained">
+              Leg length is longer than this height allows — the torso is held at
+              its shortest.
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -1175,6 +1213,7 @@ export function ActorReferenceWorkspace({
             frame={frame}
             gridUnit={gridUnit}
             showGrid={showGrid}
+            measured={measured}
           />
         ) : mode === 'body' && bodySimulator !== undefined ? (
           /* No zoom transform here: this surface owns a canvas that redraws at

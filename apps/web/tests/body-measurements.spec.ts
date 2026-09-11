@@ -93,14 +93,17 @@ test.describe('numeric body measurements', () => {
     await expect(kind(page, 'hip')).toHaveText('Circumference');
     await expect(kind(page, 'thigh')).toHaveText('Circumference');
     await expect(kind(page, 'arm')).toHaveText('Point to point');
+    await expect(kind(page, 'leg-length')).toHaveText('Vertical distance');
 
-    /* All nine are present — the guard, so the assertions above cannot be
-       satisfied by a panel that renders three fields. */
-    await expect(page.locator('.bodypt__measure-field')).toHaveCount(9);
+    /* All ten are present — the guard, so the assertions above cannot be
+       satisfied by a panel that renders three fields. (Nine in Phase 4; leg
+       length arrived with the Phase 5 vertical model.) */
+    await expect(page.locator('.bodypt__measure-field')).toHaveCount(10);
 
-    /* And the surface states the thing it refuses to do. */
+    /* And the surface states what the front width it shows actually is. */
+    await expect(page.getByTestId('body-measure-note')).toContainText('projection');
     await expect(page.getByTestId('body-measure-note'))
-      .toContainText('nothing here turns one into the other');
+      .toContainText('never the circumference itself');
   });
 
   test('a value is edited as a number, in the unit on screen', async ({ page }) => {
@@ -226,11 +229,20 @@ test.describe('numeric body measurements', () => {
      * HALF A GIRTH IS OFFERED, AND IT IS NAMED A HALF.
      *
      * 92cm round the body is 46cm of loop per side. The body is NOT 46cm wide
-     * across the front — the loop goes round a shape with depth — so the only
-     * derived reading here is labelled "half", and nothing on this surface
-     * offers a width for it.
+     * across the front — the loop goes round a shape with depth. Since Phase 5
+     * the surface does offer a front width, and the claim moves with it: that
+     * width is labelled a PROJECTION, and it is narrower than the half girth,
+     * because an elliptical section with depth is narrower than a flat ribbon.
      */
     await expect(note(page, 'bust')).toContainText('half 46cm');
+    await expect(note(page, 'bust')).toContainText('(projected)');
+    const text = (await note(page, 'bust').textContent()) ?? '';
+    const front = Number(/front ≈ ([\d.]+)cm/.exec(text)?.[1] ?? 'NaN');
+    expect(front).toBeGreaterThan(0);
+    expect(front).toBeLessThan(46);
+    /* A width is already a width, and a stature has none — neither is ever
+       shown as a projection. */
+    await expect(note(page, 'shoulder-width')).not.toContainText('projected');
 
     /* A stature has no half, because half a height is not a quantity anybody
        measures — offering one would invite it to be drawn. */

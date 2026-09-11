@@ -68,7 +68,7 @@ export const DEFORM_REGIONS = WARP_REGIONS;
  * change symmetric without any code saying the word "symmetry": the left knee
  * is near the left anchor and the right knee is exactly as near the right one.
  */
-const ANCHORS: Record<DeformRegion, readonly BodyPointId[]> = {
+export const REGION_ANCHORS: Record<DeformRegion, readonly BodyPointId[]> = {
   shoulder: ['left-shoulder', 'right-shoulder'],
   chest: ['bust'],
   waist: ['waist'],
@@ -106,7 +106,7 @@ const ANCHORS: Record<DeformRegion, readonly BodyPointId[]> = {
  * upper arm would broaden the shoulders and leave the forearms hanging where
  * they were, which is the disconnected-limb failure this phase exists to avoid.
  */
-const REACH: Record<DeformRegion, number> = {
+export const REGION_REACH: Record<DeformRegion, number> = {
   shoulder: 0.34,
   chest: 0.18,
   waist: 0.20,
@@ -210,7 +210,7 @@ function buildInfluence(): Record<DeformRegion, Record<BodyPointId, number>> {
   const out = {} as Record<DeformRegion, Record<BodyPointId, number>>;
   for (const region of DEFORM_REGIONS) {
     const nearest = new Map<BodyPointId, number>(BODY_POINT_IDS.map((id) => [id, Infinity]));
-    for (const anchor of ANCHORS[region]) {
+    for (const anchor of REGION_ANCHORS[region]) {
       const dist = geodesicFrom(anchor);
       for (const id of BODY_POINT_IDS) {
         nearest.set(id, Math.min(nearest.get(id) ?? Infinity, dist.get(id) ?? Infinity));
@@ -218,7 +218,7 @@ function buildInfluence(): Record<DeformRegion, Record<BodyPointId, number>> {
     }
     const table = {} as Record<BodyPointId, number>;
     for (const id of BODY_POINT_IDS) {
-      table[id] = id === 'body-centre' ? 0 : kernel((nearest.get(id) ?? Infinity) / REACH[region]);
+      table[id] = id === 'body-centre' ? 0 : kernel((nearest.get(id) ?? Infinity) / REGION_REACH[region]);
     }
     out[region] = table;
   }
@@ -349,6 +349,20 @@ function scaleAt(id: BodyPointId, amounts: DeformAmounts): number {
  * than being corrected back into symmetry afterwards.
  */
 export function deformBody(base: BodyPointPositions, amounts: DeformAmounts): DeformedBody {
+  const scales = {} as Record<BodyPointId, number>;
+  for (const point of BODY_POINTS) scales[point.id] = scaleAt(point.id, amounts);
+  return deformWithScales(base, scales);
+}
+
+/**
+ * THE SAME PLACEMENT, for a caller that has already decided every landmark's
+ * width scale. Split out of `deformBody` rather than copied beside it, so the
+ * Phase 2 shape tool and the Phase 5 measurement engine place a landmark by one
+ * rule and cannot come to disagree about where a scaled body's edge is.
+ */
+export function deformWithScales(
+  base: BodyPointPositions, scales: Readonly<Record<BodyPointId, number>>,
+): DeformedBody {
   const centre = centreLineX(base);
   const reference = referenceHalfWidths(base);
   const positions = {} as Record<BodyPointId, { x: number; y: number }>;
@@ -356,7 +370,7 @@ export function deformBody(base: BodyPointPositions, amounts: DeformAmounts): De
   const scale = {} as Record<BodyPointId, number>;
 
   for (const point of BODY_POINTS) {
-    const s = scaleAt(point.id, amounts);
+    const s = scales[point.id];
     scale[point.id] = s;
     halfWidth[point.id] = reference[point.id] * s;
     const y = base[point.id].y;
@@ -370,6 +384,93 @@ export function deformBody(base: BodyPointPositions, amounts: DeformAmounts): De
     }
   }
   return { positions, halfWidth, scale };
+}
+
+/* ── Drivers: influence from ANY set of anchors ────────────────────────────
+ *
+ * Phase 2's five regions are fixed. A measurement is not: the upper bust and
+ * the under bust are each measured at their own landmark, and neither is one
+ * of those five. A driver is the general form — a set of anchors, a reach, and
+ * the ratio it asks for — built on the same skeleton distances and the same
+ * kernel, so a measurement's falloff and a region's cannot be two different
+ * ideas of what "nearby" means.
+ */
+
+export interface WidthDriver {
+  /** A stable name, for reporting what drove what. */
+  id: string;
+  anchors: readonly BodyPointId[];
+  /** How far along the skeleton it reaches, in normalised units. */
+  reach: number;
+  /** Width against the reference body. 1 is untouched. */
+  ratio: number;
+}
+
+const TABLES = new Map<string, Record<BodyPointId, number>>();
+
+/** How strongly a driver anchored at `anchors` reaches every landmark. Cached
+ * per anchor set and reach — the geodesics are fixed for the module's life. */
+export function influenceTable(
+  anchors: readonly BodyPointId[], reach: number,
+): Record<BodyPointId, number> {
+  const key = `${[...anchors].sort().join('|')}@${String(reach)}`;
+  const cached = TABLES.get(key);
+  if (cached !== undefined) return cached;
+  const nearest = new Map<BodyPointId, number>(BODY_POINT_IDS.map((id) => [id, Infinity]));
+  for (const anchor of anchors) {
+    const dist = geodesicFrom(anchor);
+    for (const id of BODY_POINT_IDS) {
+      nearest.set(id, Math.min(nearest.get(id) ?? Infinity, dist.get(id) ?? Infinity));
+    }
+  }
+  const table = {} as Record<BodyPointId, number>;
+  for (const id of BODY_POINT_IDS) {
+    table[id] = id === 'body-centre' ? 0 : kernel((nearest.get(id) ?? Infinity) / reach);
+  }
+  TABLES.set(key, table);
+  return table;
+}
+
+/**
+ * ── A MEASURED LEVEL IS EXACT AT ITS OWN LANDMARK ──
+ *
+ * Every landmark takes the influence-weighted mean of the drivers that reach
+ * it, the Phase 2 rule — EXCEPT a landmark that is itself an active driver's
+ * anchor, which takes that driver's ratio outright.
+ *
+ * Without the exception, measuring three levels breaks the one you change. With
+ * upper bust, bust and under bust all measured, the bust landmark sits within
+ * reach of both neighbours; a bust taken from 36in to 38in would be averaged
+ * with two neighbours still at their own values and come out at well under half
+ * the change. A tape reading of 38in that draws as 37in is a measurement the
+ * model does not honour, and "the actual body must change accordingly" is the
+ * requirement it would fail.
+ *
+ * Between anchors nothing is pinned, so the transitions stay the weighted blend
+ * — which is what makes a waist change reach smoothly toward the bust and the
+ * hip rather than stopping dead at its own landmark.
+ */
+export function scalesFromDrivers(drivers: readonly WidthDriver[]): Record<BodyPointId, number> {
+  const active = drivers.filter((d) => Number.isFinite(d.ratio) && d.ratio > 0 && d.anchors.length > 0);
+  const out = {} as Record<BodyPointId, number>;
+  for (const id of BODY_POINT_IDS) {
+    if (id === 'body-centre') { out[id] = 1; continue; }
+    const pinned = active.filter((d) => d.anchors.includes(id));
+    if (pinned.length > 0) {
+      out[id] = pinned.reduce((sum, d) => sum + d.ratio, 0) / pinned.length;
+      continue;
+    }
+    let gain = 0;
+    let weight = 0;
+    for (const d of active) {
+      const w = influenceTable(d.anchors, d.reach)[id];
+      if (w === 0) continue;
+      gain += (d.ratio - 1) * w;
+      weight += w;
+    }
+    out[id] = weight === 0 ? 1 : 1 + (gain / weight) * Math.min(1, weight);
+  }
+  return out;
 }
 
 /** Whether any region is actually asking for a change. An amounts object full
@@ -515,7 +616,7 @@ export const REGION_TITLE: Record<DeformRegion, string> = {
 /** Which landmarks a region is anchored at, for a surface that wants to show
  * what it is about to move. */
 export function anchorsOf(region: DeformRegion): readonly BodyPointId[] {
-  return ANCHORS[region];
+  return REGION_ANCHORS[region];
 }
 
 /** Every landmark a region reaches at all, strongest first — the relationship
