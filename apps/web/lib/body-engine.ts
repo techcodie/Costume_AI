@@ -194,7 +194,7 @@ export function widthDrivers(measurements: BodyMeasurements, shape: DeformAmount
  * fixed caught it. With one scale the crown depends on the stature alone, by
  * construction: floor minus legs minus torso minus head is floor minus height.
  */
-const CROWN_ABOVE_NECK = 0.16500 - 0.04833;
+export const CROWN_ABOVE_NECK = 0.16500 - 0.04833;
 const FLOOR_BELOW_ANKLE = 0.94667 - 0.90000;
 
 export interface Vertical {

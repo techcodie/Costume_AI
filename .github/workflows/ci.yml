@@ -120,7 +120,7 @@ jobs:
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=costume \
             -e MINIO_ROOT_PASSWORD=costume-secret \
-            minio/minio:RELEASE.2024-10-13T13-34-11Z server /data
+            quay.io/minio/minio:RELEASE.2024-10-13T13-34-11Z server /data
           # Wait for readiness rather than sleeping. A fixed sleep is either too
           # short on a loaded runner or wasted time on a fast one, and the
           # failure mode of "too short" is an intermittent red build.

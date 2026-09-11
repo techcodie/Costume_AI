@@ -87,6 +87,14 @@ export type BodyPointId =
 
 export interface Vec2 { x: number; y: number }
 
+/**
+ * Which way the body is seen. Phase 8: the same body from in front and from
+ * behind — one set of landmarks, one set of measurements, two views of them.
+ */
+export type BodyView = 'front' | 'back';
+
+const BOTH_VIEWS: readonly BodyView[] = ['front', 'back'];
+
 export interface AnatomicalPoint {
   /**
    * STABLE FOR THE LIFE OF THE POINT, and derived from nothing the user can
@@ -112,6 +120,13 @@ export interface AnatomicalPoint {
   symmetryGroup: SymmetryGroup | null;
   /** The point this one hangs from in the skeleton. Null for a root. */
   parent: BodyPointId | null;
+  /**
+   * The views the point is part of. Every predefined landmark is both: a
+   * waist is the same waist from behind, taken at the same height, and a
+   * second landmark for it would be a second body to keep in step. What
+   * changes between views is its ROLE — see `lib/body-views.ts`.
+   */
+  views: readonly BodyView[];
   /**
    * THE BRIDGE TO THE MEASUREMENT SYSTEM, and the reason this is not a second
    * product bolted alongside the first.
@@ -300,7 +315,7 @@ function buildCatalogue(): readonly AnatomicalPoint[] {
     out.push({
       id: c.id, name: c.id, displayName: c.displayName, region: c.region,
       side: 'centre', origin: 'predefined', movable: true, symmetryGroup: null,
-      parent: c.parent, measurementRegion: c.measurementRegion,
+      parent: c.parent, measurementRegion: c.measurementRegion, views: BOTH_VIEWS,
     });
   }
   for (const pair of PAIRS) {
@@ -316,6 +331,7 @@ function buildCatalogue(): readonly AnatomicalPoint[] {
         symmetryGroup: pair.group,
         parent: pair.parent.kind === 'centre' ? pair.parent.id : sidedId(side, pair.parent.group),
         measurementRegion: pair.measurementRegion,
+        views: BOTH_VIEWS,
       });
     }
   }
