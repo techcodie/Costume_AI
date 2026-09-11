@@ -93,7 +93,7 @@ import {
   type DeformAmounts,
 } from '../lib/body-deform';
 import {
-  DEFAULT_POSITIONS, bodyPoint, centreLineX, type BodyPointId, type BodyPointPositions,
+  DEFAULT_POSITIONS, centreLineX, type BodyPointId, type BodyPointPositions,
 } from '../lib/body-points';
 import {
   CUSTOM_SYMMETRIES, LABEL_NOTE, MEASUREMENT_KINDS, SYMMETRY_LABEL, attachmentFor, baseFrame,
@@ -106,6 +106,7 @@ import {
   BODY_TYPES, BODY_TYPE_IDS, bodyTypePreset, differs, planPreset, presetDifferences, replacesSaved,
   type BodyTypeId, type BodyTypePreset,
 } from '../lib/body-types';
+import { BODY_VIEWS, VIEW_TITLE, landmarkName, type BodyView } from '../lib/body-views';
 
 /** Front and Side only. Back is storable and has no reference workflow yet;
  * offering a tab that leads nowhere would be the stub this product refuses. */
@@ -414,6 +415,17 @@ export function ActorReferenceWorkspace({
   const [bodyType, setBodyType] = useState<BodyTypeId | null>(null);
   /** A preset waiting for "yes, replace the saved values". */
   const [pendingType, setPendingType] = useState<BodyTypeId | null>(null);
+
+  /**
+   * ── WHICH WAY THE BODY MODEL FACES: FRONT OR BACK ──
+   *
+   * Its own state, not the photograph's Front/Side: Photo, Simulation and Live
+   * Body have no back workflow, and switching this must never reach them. It
+   * only chooses how the ONE body is seen — measurements, body type, custom
+   * points, the frame and the axis all live beside it and none of them is
+   * touched by a switch.
+   */
+  const [bodyView, setBodyView] = useState<BodyView>('front');
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -779,13 +791,13 @@ export function ActorReferenceWorkspace({
     setSelectedCustom(id);
     if (id !== null) setSelectedPoint(null);
   };
-  const visibleCustom = customPoints.filter((p) => p.view === view);
+  const visibleCustom = customPoints.filter((p) => p.view === bodyView);
   const selectedCustomPoint = visibleCustom.find((p) => p.id === selectedCustom) ?? null;
   /* What the grid readout describes: the selected landmark, or the selected
      custom point — its first marker, where it is PLACED, as a landmark's
      readout is. */
   const readoutTarget: { name: string; at: Point } | null = selectedPoint !== null
-    ? { name: bodyPoint(selectedPoint).displayName, at: points[selectedPoint] }
+    ? { name: landmarkName(selectedPoint, bodyView), at: points[selectedPoint] }
     : selectedCustomPoint === null
       ? null
       : {
@@ -795,7 +807,7 @@ export function ActorReferenceWorkspace({
           attachmentFor(selectedCustomPoint, markerSides(selectedCustomPoint.symmetry)[0] ?? 'left'),
         ),
       };
-  const formProblem = labelProblem(customForm.label, customPoints, view, null);
+  const formProblem = labelProblem(customForm.label, customPoints, bodyView, null);
   const formValue = customForm.kind === 'none' ? null : readCustomMeasurement(customForm.raw, gridUnit);
   const formValueBad = formValue !== null && formValue.validity !== 'ok' && formValue.validity !== 'empty';
   const canAddCustom = !locked && formProblem === null && !formValueBad;
@@ -879,20 +891,43 @@ export function ActorReferenceWorkspace({
           ))}
         </div>
 
-        <div className="actorws__group" role="group" aria-label="Actor view">
-          {ACTOR_VIEWS.map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={`actorws__seg${view === v ? ' is-active' : ''}`}
-              aria-pressed={view === v}
-              data-testid={`actor-view-${v}`}
-              onClick={() => chooseView(v)}
-            >
-              {VIEW_LABEL[v]}
-            </button>
-          ))}
-        </div>
+        {/*
+          ONE SLOT, TWO MEANINGS, NEVER A NEW ROW. The photograph's Front/Side
+          everywhere else; on Body Points, the body model's Front/Back — the
+          same place on the bar, so adding the back view does not push the body
+          down the page.
+        */}
+        {mode === 'points' ? (
+          <div className="actorws__group" role="group" aria-label="Body view">
+            {BODY_VIEWS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={`actorws__seg${bodyView === v ? ' is-active' : ''}`}
+                aria-pressed={bodyView === v}
+                data-testid={`body-view-${v}`}
+                onClick={() => { setBodyView(v); setPlacing(null); }}
+              >
+                {VIEW_TITLE[v]}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="actorws__group" role="group" aria-label="Actor view">
+            {ACTOR_VIEWS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={`actorws__seg${view === v ? ' is-active' : ''}`}
+                aria-pressed={view === v}
+                data-testid={`actor-view-${v}`}
+                onClick={() => chooseView(v)}
+              >
+                {VIEW_LABEL[v]}
+              </button>
+            ))}
+          </div>
+        )}
 
         {mode === 'photo' ? (
           <div className="actorws__group" role="group" aria-label="Actor tool">
@@ -1030,10 +1065,14 @@ export function ActorReferenceWorkspace({
 
       {mode === 'points' ? (
         <div className="actorws__prompt" data-testid="body-point-bar">
-          <span className="actorws__hint" data-testid="body-point-selected">
+          {/* A FIXED WIDTH, whatever it says. "Waist selected" is a fifth the
+              length of the prompt it replaces; at 1120px that let the tool
+              buttons climb a row the moment a drag selected a landmark, and
+              the body moved 38px under the pointer. */}
+          <span className="actorws__hint bodypt__selected-hint" data-testid="body-point-selected">
             {selectedPoint === null
               ? 'Select a landmark, or drag one. A paired landmark moves its opposite with it.'
-              : `${bodyPoint(selectedPoint).displayName} selected`}
+              : `${landmarkName(selectedPoint, bodyView)} selected`}
           </span>
           <button
             type="button" className="actorws__seg" data-testid="body-point-reset"
@@ -1062,9 +1101,17 @@ export function ActorReferenceWorkspace({
             trade. Leaving it to be inferred from a drawing is how two people
             read one screen differently and neither finds out.
           */}
-          <span className="actorws__hint" data-testid="body-point-handedness">
-            Left and right are the picture's — the subject's own right is on the
-            left of the frame.
+          {/* Its OWN ROW, always: the note's length changes with the view, and
+              sharing a row with the tool buttons made the bar gain or lose a
+              line on a view switch — the body jumped 32px at 1120px. */}
+          <span className="actorws__hint bodypt__readout-line" data-testid="body-point-handedness">
+            {bodyView === 'front'
+              ? "Left and right are the picture's — the subject's own right is on the left of the frame."
+              /* NO LONGER THAN THE FRONT'S NOTE: a longer one wrapped onto a
+                 second line at 1120px and moved the body 16px on every switch
+                 of view. That landmarks are placed on the front is said on each
+                 landmark's own accessible name. */
+              : "Left and right are the picture's — from behind, the subject's right is on the right."}
           </span>
           {/*
             AND SAY THAT NOTHING IS STORED. Phase 1 builds the point state; no
@@ -1402,7 +1449,7 @@ export function ActorReferenceWorkspace({
                 onClick={() => {
                   setPlacing({
                     label: normaliseLabel(customForm.label),
-                    view,
+                    view: bodyView,
                     symmetry: customForm.symmetry,
                     measurement: customForm.kind === 'none'
                       ? null
@@ -1673,9 +1720,11 @@ export function ActorReferenceWorkspace({
              box carrying one transform, with the image and every marker inside
              it — so zoom and pan cannot separate a landmark from the body. */
           <BodyPointCanvas
-            imageUrl={imageUrl ?? standInImageUrl}
-            isPhotograph={imageUrl !== null}
-            viewLabel={VIEW_LABEL[view] ?? view}
+            /* The FRONT reference in both body views: the back hides it and
+               keeps only its size, so the two views share one frame. */
+            imageUrl={spec.frontImageUrl ?? standInImageUrl}
+            isPhotograph={spec.frontImageUrl !== null}
+            viewLabel={VIEW_TITLE[bodyView]}
             positions={points}
             onChange={setPoints}
             selectedId={selectedPoint}
@@ -1690,7 +1739,7 @@ export function ActorReferenceWorkspace({
             gridUnit={gridUnit}
             showGrid={showGrid}
             measured={measured}
-            view={view}
+            view={bodyView}
             customPoints={customPoints}
             onCustomPoints={setCustomPoints}
             selectedCustomId={selectedCustom}

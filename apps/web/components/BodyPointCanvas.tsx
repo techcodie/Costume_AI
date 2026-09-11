@@ -48,12 +48,14 @@ import {
   type ModelFrame,
 } from '../lib/body-grid';
 import type { MeasurementUnit } from '../lib/units';
-import type { SketchView } from '../lib/api';
 import {
   addCustomPoint, attachedTo, baseFrame, customMarkers, customSymmetryHolds, mintCustomPointId,
   moveCustomPoint, sectionOf, type CustomPoint, type CustomPointDraft, type CustomPointId,
   type MarkerSide,
 } from '../lib/body-custom-points';
+import {
+  BACK_POINTS, backGeometry, landmarkName, viewBody, type BodyView,
+} from '../lib/body-views';
 
 /**
  * How far a region may be taken, as a ratio of the reference body.
@@ -143,9 +145,10 @@ export interface BodyPointCanvasProps {
   /** The body's measurements, in cm — the specification's own where it has
    * them. What the body is DRIVEN by; `amounts` shapes on top of it. */
   measured: BodyMeasurements;
-  /** Which view is on screen. Custom points remember the view they were placed
-   * on and only that view draws them. */
-  view: SketchView;
+  /** Which view of the body is on screen. The front is the Phase 1–7 surface;
+   * the back is the same body from behind. Custom points remember the view
+   * they were placed on and only that view draws them. */
+  view: BodyView;
   /** Every custom point, on every view. Held by the caller, like the
    * landmarks, so switching tabs cannot lose one. */
   customPoints: readonly CustomPoint[];
@@ -215,9 +218,21 @@ export function BodyPointCanvas({
    * body the numbers produced — it cannot lag the outline or drift from it.
    * Only the points placed on this view are drawn; the others are kept.
    */
-  const placedBody = baseFrame(positions);
+  /*
+   * ── THE BODY AS SEEN FROM THIS VIEW ──
+   *
+   * Phase 8. The front IS the engine's body (the same object); the back is the
+   * same body with its neck taken at the nape. Everything drawn and every
+   * custom point below reads `shown`, so a view is a way of looking at one
+   * body — never a second one to keep in step with the first.
+   */
+  const shown = viewBody(body, view);
+  const placedBody = viewBody(baseFrame(positions), view);
+  const back = view === 'back'
+    ? backGeometry(body, body.vertical.crownY, imageAspect)
+    : null;
   const visibleCustom = customPoints.filter((p) => p.view === view);
-  const drawnCustom = visibleCustom.map((point) => ({ point, markers: customMarkers(point, body) }));
+  const drawnCustom = visibleCustom.map((point) => ({ point, markers: customMarkers(point, shown) }));
   /* A handle under Place and under its own tool, a readout under Shape and
      Measure — the rule landmarks already follow. While a new point is being
      placed nothing is a handle: the click belongs to the placement. */
@@ -322,8 +337,8 @@ export function BodyPointCanvas({
        body-relative, so it is equally where the point sits on the placed body
        — there is no inverse to get wrong, and the marker stays under the hand
        on a measured body exactly as on an unmeasured one. */
-    replaceCustom(moveCustomPoint(point, body, draggingCustom.side, at));
-  }, [draggingCustom, toFrameSpace, customPoints, body, replaceCustom]);
+    replaceCustom(moveCustomPoint(point, shown, draggingCustom.side, at));
+  }, [draggingCustom, toFrameSpace, customPoints, shown, replaceCustom]);
 
   const endCustomDrag = useCallback((e: React.PointerEvent<HTMLElement>) => {
     if (draggingCustom === null) return;
@@ -337,9 +352,9 @@ export function BodyPointCanvas({
       const delta = ARROW_STEP[e.key];
       if (delta === undefined) return;
       e.preventDefault();
-      replaceCustom(moveCustomPoint(point, body, side, { x: at.x + delta.x, y: at.y + delta.y }));
+      replaceCustom(moveCustomPoint(point, shown, side, { x: at.x + delta.x, y: at.y + delta.y }));
     },
-    [customEditable, body, replaceCustom],
+    [customEditable, shown, replaceCustom],
   );
 
   /** PLACE THE WAITING POINT where the body was clicked. The id is minted here,
@@ -349,11 +364,11 @@ export function BodyPointCanvas({
     const at = toFrameSpace(e.clientX, e.clientY);
     if (at === null) return;
     const id = mintCustomPointId();
-    const next = addCustomPoint(customPoints, body, id, placing, at);
+    const next = addCustomPoint(customPoints, shown, id, placing, at);
     if (next === null) return;
     onCustomPoints(next);
     onPlaced(id);
-  }, [placing, readOnly, toFrameSpace, customPoints, body, onCustomPoints, onPlaced]);
+  }, [placing, readOnly, toFrameSpace, customPoints, shown, onCustomPoints, onPlaced]);
 
   /**
    * THE MODEL, PUBLISHED AS THE COMPONENT DECIDED IT.
@@ -367,11 +382,16 @@ export function BodyPointCanvas({
    * one.
    */
   const model = JSON.stringify({
+    view,
     centreX: centre,
     symmetric: symmetryHolds(positions),
     points: BODY_POINTS.map((p) => ({
       id: p.id,
       displayName: p.displayName,
+      /* What the point is called in THIS view — its role — and the views it is
+         part of. The id is the identity; the name follows the view. */
+      name: landmarkName(p.id, view),
+      views: p.views,
       region: p.region,
       side: p.side,
       origin: p.origin,
@@ -400,6 +420,11 @@ export function BodyPointCanvas({
       placed: customMarkers(p, placedBody).map((m) => ({ side: m.side, x: m.at.x, y: m.at.y })),
     })),
     customSymmetric: customSymmetryHolds(visibleCustom, placedBody),
+    /* Points only the back has — derived, never dragged. */
+    backPoints: back === null ? [] : BACK_POINTS.map((b) => ({
+      id: b.id, displayName: b.displayName, side: b.side, view: b.view, origin: b.origin,
+      movable: b.movable, derivedFrom: b.derivedFrom, x: back.points[b.id].x, y: back.points[b.id].y,
+    })),
   });
 
   /**
@@ -414,8 +439,11 @@ export function BodyPointCanvas({
   const deformation = JSON.stringify({
     amounts,
     deformed: isDeformed(amounts),
-    scale: Object.fromEntries(BODY_POINTS.map((p) => [p.id, body.scale[p.id]])),
-    halfWidth: Object.fromEntries(BODY_POINTS.map((p) => [p.id, body.halfWidth[p.id]])),
+    /* The widths AS DRAWN IN THIS VIEW. On the front they are the engine's;
+       on the back they are the same numbers by construction — and publishing
+       the view's own is what lets a test tell if they ever stop being. */
+    scale: Object.fromEntries(BODY_POINTS.map((p) => [p.id, shown.scale[p.id]])),
+    halfWidth: Object.fromEntries(BODY_POINTS.map((p) => [p.id, shown.halfWidth[p.id]])),
     reference: Object.fromEntries(BODY_POINTS.map((p) => [p.id, reference[p.id]])),
     influence: Object.fromEntries(
       DEFORM_REGIONS.map((r) => [
@@ -438,17 +466,23 @@ export function BodyPointCanvas({
      * different assertion on the same attribute went red. These are the
      * positions the body is actually drawn at.
      */
-    positions: body.positions,
-    symmetric: symmetryHolds(body.positions),
+    view,
+    positions: shown.positions,
+    symmetric: symmetryHolds(shown.positions),
+    /* The back's own geometry, as the model computed it, so a test can assert
+       it follows the measurements rather than reading pixels. */
+    back: back === null ? null : {
+      napeY: back.napeY, points: back.points, seatReach: back.seatReach, head: back.head,
+    },
     /* And where each custom point is DRAWN, on the deformed body. */
     custom: drawnCustom.map(({ point, markers }) => ({
       id: point.id,
       markers: markers.map((m) => ({ side: m.side, x: m.at.x, y: m.at.y })),
     })),
-    customSymmetric: customSymmetryHolds(visibleCustom, body),
+    customSymmetric: customSymmetryHolds(visibleCustom, shown),
   });
 
-  const outline = bodyOutline(body, centre);
+  const outline = bodyOutline(shown, centre);
 
   /*
    * THE GRID, IN THE MODEL'S OWN COORDINATES.
@@ -475,7 +509,7 @@ export function BodyPointCanvas({
     /* Every landmark's real-world position, so a test can assert the
        conversion at the place it is actually used rather than re-deriving it. */
     real: Object.fromEntries(
-      BODY_POINTS.map((p) => [p.id, toReal(frame, body.positions[p.id], centre)]),
+      BODY_POINTS.map((p) => [p.id, toReal(frame, shown.positions[p.id], centre)]),
     ),
     customReal: Object.fromEntries(
       drawnCustom.flatMap(({ markers }) => markers.map((m) => [m.key, toReal(frame, m.at, centre)])),
@@ -493,9 +527,10 @@ export function BodyPointCanvas({
     >
       <div
         className={`actorws__frame bodypt__frame${dragging !== null ? ' is-dragging' : ''}${
-          placing !== null ? ' is-placing' : ''}`}
+          placing !== null ? ' is-placing' : ''}${view === 'back' ? ' is-back' : ''}`}
         data-testid="body-point-frame"
         data-placing={placing !== null}
+        data-view={view}
         ref={frameRef}
         onClick={placing !== null ? placeAt : undefined}
         style={{ transform: `scale(${zoom}) translate(${pan.x}%, ${pan.y}%)` }}
@@ -503,7 +538,13 @@ export function BodyPointCanvas({
         <img
           className="actorws__image"
           src={imageUrl}
-          alt={`${isPhotograph ? 'Actor reference' : 'Stand-in figure'}, ${viewLabel.toLowerCase()} view`}
+          /* On the back the front reference is HIDDEN, not flipped: it is kept
+             only so the frame has the front's exact size and proportions, which
+             is what keeps every normalised coordinate and the grid identical
+             in both views. */
+          alt={view === 'back'
+            ? 'Back view: the body model drawn from the measurements; there is no back reference photograph'
+            : `${isPhotograph ? 'Actor reference' : 'Stand-in figure'}, ${viewLabel.toLowerCase()} view`}
           draggable={false}
           onLoad={(e) => {
             const img = e.currentTarget;
@@ -569,6 +610,30 @@ export function BodyPointCanvas({
             d={outline.torso}
             vectorEffect="non-scaling-stroke"
           />
+          {/*
+            ── THE BACK, FROM BEHIND ──
+            Computed from the same landmarks as the outline, so each line
+            follows the measurements: the spine from the nape to the back
+            waist, the blades out from the shoulder, the seat as wide as the
+            hip, and the head carried rigidly on the neck.
+          */}
+          {back !== null ? (
+            <g data-testid="body-back">
+              <ellipse
+                className="bodypt__head"
+                data-testid="body-back-head"
+                cx={back.head.cx} cy={back.head.cy} rx={back.head.rx} ry={back.head.ry}
+                vectorEffect="non-scaling-stroke"
+              />
+              <path className="bodypt__back-line" data-testid="body-back-spine" d={back.spine} vectorEffect="non-scaling-stroke" />
+              {(['left', 'right'] as const).map((side) => (
+                <path key={`blade-${side}`} className="bodypt__back-line" data-testid={`body-back-blade-${side}`} d={back.blades[side]} vectorEffect="non-scaling-stroke" />
+              ))}
+              {(['left', 'right'] as const).map((side) => (
+                <path key={`seat-${side}`} className="bodypt__back-line" data-testid={`body-back-seat-${side}`} d={back.seat[side]} vectorEffect="non-scaling-stroke" />
+              ))}
+            </g>
+          ) : null}
           {outline.limbs.map((d, i) => (
             <path
               key={`limb-${String(i)}`}
@@ -579,8 +644,8 @@ export function BodyPointCanvas({
             />
           ))}
           {POINT_CONNECTIONS.map((c) => {
-            const a = body.positions[c.from];
-            const b = body.positions[c.to];
+            const a = shown.positions[c.from];
+            const b = shown.positions[c.to];
             return (
               <line
                 key={`${c.from}->${c.to}`}
@@ -626,7 +691,8 @@ export function BodyPointCanvas({
         ))}
 
         {BODY_POINTS.map((p) => {
-          const at = body.positions[p.id];
+          const at = shown.positions[p.id];
+          const name = landmarkName(p.id, view);
           const isSelected = p.id === selectedId;
           const partner = partnerOf(p.id);
           /* A partner is shown as related only while one of the pair is in
@@ -655,12 +721,17 @@ export function BodyPointCanvas({
               /* The accessible name is the SAME name the label renders — two
                  spellings of one fact is what this repo bans everywhere else,
                  and an accessible name is the rendering nobody sighted checks. */
-              aria-label={`${p.displayName}. Arrow keys move it.`}
+              aria-label={view === 'front'
+                ? `${name}. Arrow keys move it.`
+                : `${name}. Placed on the front reference.`}
               /* While the Shape tool is live a landmark is a READOUT, not a
                  handle. It still moves — that is the whole point — but it moves
                  because a region changed, and letting it be dragged at the same
                  time would make two different edits look like one gesture. */
-              disabled={readOnly || tool !== 'place'}
+              /* On the back a landmark is a readout: landmarks are placed on
+                 the front reference, and there is no back reference to place
+                 one against. */
+              disabled={readOnly || tool !== 'place' || view !== 'front'}
               onPointerDown={(e) => startDrag(e, p.id)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
@@ -685,11 +756,38 @@ export function BodyPointCanvas({
                 aria-hidden="true"
                 hidden={!(isSelected || hovered === p.id)}
               >
-                {p.displayName}
+                {name}
               </span>
             </button>
           );
         })}
+
+        {/*
+          SAID ON THE BACK ITSELF, as a caption in the frame's corner — not as a
+          paragraph under it. A note below the frame made the column taller than
+          the stage, which re-centred it and moved the body 4px on every switch
+          of view: the body must not move because the view changed.
+        */}
+        {view === 'back' ? (
+          <p className="bodypt__view-caption" data-testid="body-back-note">
+            Back view — the same body and measurements. No back reference
+            photograph; the nape and blades are placed, not measured.
+          </p>
+        ) : null}
+
+        {/* The back's derived points: shown and named, never dragged. */}
+        {back !== null ? BACK_POINTS.map((b) => (
+          <span
+            key={b.id}
+            className="bodypt__back-point"
+            style={markerStyle(back.points[b.id])}
+            data-testid={`back-point-${b.id}`}
+            data-point-x={back.points[b.id].x}
+            data-point-y={back.points[b.id].y}
+            title={`${b.displayName} (derived)`}
+            aria-hidden="true"
+          />
+        )) : null}
 
         {/*
           ── THE PERSON'S OWN POINTS ──
@@ -759,8 +857,8 @@ export function BodyPointCanvas({
         */}
         {tool === 'shape' ? DEFORM_REGIONS.flatMap((region) => {
           const level = REGION_LEVEL[region];
-          const hw = body.halfWidth[level];
-          const y = body.positions[level].y;
+          const hw = shown.halfWidth[level];
+          const y = shown.positions[level].y;
           const ratio = amounts[region] ?? 1;
           return ([-1, 1] as const).map((side) => (
             <button

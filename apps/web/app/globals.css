@@ -4853,7 +4853,8 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodypt__custom-form input[aria-invalid="true"] { border-color: var(--warn-ink); }
 /* The grid readout changes length with the selection, so it takes a row of its
    own and the bar's height never depends on what is selected — a selection
-   that reflows the controls moves the body under a pointer mid-drag. */
+   that reflows the controls moves the body under a pointer mid-drag. The
+   handedness note uses it too (Phase 8): its text changes with the view. */
 .bodypt__readout-line { flex-basis: 100%; }
 
 /* ── Phase 7: body type presets ─────────────────────────────────────────── */
@@ -4870,3 +4871,45 @@ th.spec-table__base-col { background: var(--rule-strong); }
   flex-basis: 100%;
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md);
 }
+
+/* ── Phase 8: the back view ─────────────────────────────────────────────── */
+/* The front reference is hidden on the back — not flipped. It still sizes the
+   frame, so both views share one frame, one grid and one set of coordinates. */
+.bodypt__frame.is-back { background: var(--inset); }
+.bodypt__frame.is-back .actorws__image { visibility: hidden; }
+.bodypt__frame.is-back .bodypt__body { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.bodypt__head {
+  fill: color-mix(in srgb, var(--ink-secondary) 45%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+.bodypt__back-line { fill: none; stroke: var(--accent); stroke-width: 1.2; opacity: .7; }
+/* A derived point: shown, never a handle. */
+.bodypt__back-point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+  pointer-events: none;
+}
+/* The back's caption: inside the frame, in the corner clear of the feet, the
+   height labels and the head, taking no room in the layout. */
+.bodypt__view-caption {
+  position: absolute;
+  right: 8px; bottom: 8px;
+  max-width: 40%;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: var(--size-micro);
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--rule-soft);
+  pointer-events: none;
+}
+/* The selection hint keeps one width whatever it says, so selecting a landmark
+   — the first thing every drag does — cannot repack the bar's rows. Wider than
+   its longest text; never wider than the bar. */
+.bodypt__selected-hint { min-width: min(28rem, 100%); }
