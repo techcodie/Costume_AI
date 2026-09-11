@@ -225,7 +225,7 @@ export const VALIDITY_NOTE: Record<Exclude<Validity, 'ok' | 'empty'>, string> = 
  * message says to check the unit rather than just refusing.
  */
 export function readMeasurement(
-  raw: string, unit: MeasurementUnit, def: BodyMeasurementDef,
+  raw: string, unit: MeasurementUnit, def: Pick<BodyMeasurementDef, 'minCm' | 'maxCm'>,
 ): { value: number | null; validity: Validity } {
   const trimmed = raw.trim();
   if (trimmed === '') return { value: null, validity: 'empty' };

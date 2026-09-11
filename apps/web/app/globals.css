@@ -4821,3 +4821,37 @@ th.spec-table__base-col { background: var(--rule-strong); }
    to a reader that cannot see the border. */
 .bodypt__measure-field input[aria-invalid="true"] { border-color: var(--warn-ink); }
 .bodypt__measure-field input:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ── Phase 6: custom body points ─────────────────────────────────────────── */
+/* HOLLOW, so a custom point reads as the person's own at a glance while being
+   the same size and the same control as a landmark. Selection fills it, as a
+   landmark's selection does (`.is-selected` above wins on specificity). */
+.bodypt__point--custom {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* While a point waits to be placed, a click anywhere on the body IS the
+   placement, so the markers stand aside instead of swallowing it. */
+.bodypt__frame.is-placing { cursor: crosshair; }
+.bodypt__frame.is-placing .bodypt__point,
+.bodypt__frame.is-placing .bodypt__girth { pointer-events: none; }
+
+.bodypt__custom { align-items: flex-start; gap: var(--space-md); flex-wrap: wrap; }
+.bodypt__custom-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md); }
+.bodypt__custom-list {
+  display: flex; flex-direction: column; gap: var(--space-sm);
+  width: 100%; margin: 0; padding: 0; list-style: none;
+}
+.bodypt__custom-list:empty { display: none; }
+.bodypt__custom-row {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md);
+  padding-top: var(--space-sm); border-top: 1px solid var(--rule-soft);
+}
+.bodypt__custom-row.is-selected { border-top-color: var(--accent); }
+.bodypt__custom-row input[aria-invalid="true"],
+.bodypt__custom-form input[aria-invalid="true"] { border-color: var(--warn-ink); }
+/* The grid readout changes length with the selection, so it takes a row of its
+   own and the bar's height never depends on what is selected — a selection
+   that reflows the controls moves the body under a pointer mid-drag. */
+.bodypt__readout-line { flex-basis: 100%; }

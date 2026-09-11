@@ -84,7 +84,8 @@ import {
 import {
   BINDING_NOTE, BODY_MEASUREMENTS, KIND_LABEL, KIND_NOTE, VALIDITY_NOTE,
   bindMeasurements, halfGirthCm, hasHalfGirth, measurementLabel, readMeasurement,
-  showMeasurement, type BodyMeasurementId, type BodyMeasurements, type Validity,
+  showMeasurement, type BodyMeasurementId, type BodyMeasurements, type MeasurementKind,
+  type Validity,
 } from '../lib/body-measurements';
 import { bodyFromMeasurements, projectedFrontWidthCm } from '../lib/body-engine';
 import {
@@ -94,6 +95,13 @@ import {
 import {
   DEFAULT_POSITIONS, bodyPoint, centreLineX, type BodyPointId, type BodyPointPositions,
 } from '../lib/body-points';
+import {
+  CUSTOM_SYMMETRIES, LABEL_NOTE, MEASUREMENT_KINDS, SYMMETRY_LABEL, attachmentFor, baseFrame,
+  deleteCustomPoint, describeAttachment, labelProblem, markerSides, normaliseLabel,
+  readCustomMeasurement, renameCustomPoint, resolve, sectionOf, setCustomMeasurement, withSymmetry,
+  type CustomPoint, type CustomPointDraft, type CustomPointId, type CustomSection,
+  type CustomSymmetry,
+} from '../lib/body-custom-points';
 
 /** Front and Side only. Back is storable and has no reference workflow yet;
  * offering a tab that leads nowhere would be the stub this product refuses. */
@@ -211,6 +219,19 @@ function girthArcs(a: Point, b: Point): { front: string; back: string } | null {
     `M ${ax.toFixed(3)} ${ay.toFixed(3)} A ${rx.toFixed(3)} ${ry.toFixed(3)} ${rot.toFixed(3)} 0 ${sweep} ${bx.toFixed(3)} ${by.toFixed(3)}`;
   return { front: arc(1), back: arc(0) };
 }
+
+/** The new-point form, as typed. The value is kept as text so a half-typed
+ * number is not judged until it is one. */
+interface CustomForm {
+  label: string;
+  symmetry: CustomSymmetry;
+  kind: MeasurementKind | 'none';
+  raw: string;
+}
+const EMPTY_FORM: CustomForm = { label: '', symmetry: 'symmetric', kind: 'none', raw: '' };
+const SECTION_LABEL: Record<CustomSection, string> = {
+  head: 'Head', torso: 'Torso', arm: 'Arm', leg: 'Leg',
+};
 
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
@@ -351,6 +372,29 @@ export function ActorReferenceWorkspace({
      message that does not exist. */
   const [invalid, setInvalid] = useState<
     { id: BodyMeasurementId; why: Exclude<Validity, 'ok' | 'empty'> } | null
+  >(null);
+
+  /**
+   * ── THE PERSON'S OWN POINTS, BESIDE THE LANDMARKS ──
+   *
+   * Held here for the reason the landmarks are: the canvas unmounts on a tab
+   * switch and the workspace does not. What each holds is its ATTACHMENT to
+   * the body, never a screen position — see `lib/body-custom-points.ts`.
+   *
+   * NOTHING PERSISTS THEM, and the panel says so. Storing them needs a column
+   * the specification does not have, in Ritik's schema; that is reported as a
+   * blocker rather than papered over with a store nobody else can see.
+   */
+  const [customPoints, setCustomPoints] = useState<CustomPoint[]>([]);
+  const [selectedCustom, setSelectedCustom] = useState<CustomPointId | null>(null);
+  const [customForm, setCustomForm] = useState<CustomForm>(EMPTY_FORM);
+  const [placing, setPlacing] = useState<CustomPointDraft | null>(null);
+  /** Raw text of a name or a value being edited in the list, so a name that is
+   * briefly a duplicate on the way to a unique one is not refused mid-word. */
+  const [renaming, setRenaming] = useState<{ id: CustomPointId; raw: string } | null>(null);
+  const [customTyping, setCustomTyping] = useState<{ id: CustomPointId; raw: string } | null>(null);
+  const [customInvalid, setCustomInvalid] = useState<
+    { id: CustomPointId; why: Exclude<Validity, 'ok' | 'empty'> } | null
   >(null);
 
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -707,6 +751,37 @@ export function ActorReferenceWorkspace({
      called twice, not two rules. */
   const vertical = bodyFromMeasurements(points, measured, shape).vertical;
 
+  /* A landmark and a custom point are never both selected: the readout and
+     the highlight each describe ONE point. */
+  const selectLandmark = (id: BodyPointId | null): void => {
+    setSelectedPoint(id);
+    if (id !== null) setSelectedCustom(null);
+  };
+  const selectCustom = (id: CustomPointId | null): void => {
+    setSelectedCustom(id);
+    if (id !== null) setSelectedPoint(null);
+  };
+  const visibleCustom = customPoints.filter((p) => p.view === view);
+  const selectedCustomPoint = visibleCustom.find((p) => p.id === selectedCustom) ?? null;
+  /* What the grid readout describes: the selected landmark, or the selected
+     custom point — its first marker, where it is PLACED, as a landmark's
+     readout is. */
+  const readoutTarget: { name: string; at: Point } | null = selectedPoint !== null
+    ? { name: bodyPoint(selectedPoint).displayName, at: points[selectedPoint] }
+    : selectedCustomPoint === null
+      ? null
+      : {
+        name: selectedCustomPoint.label,
+        at: resolve(
+          baseFrame(points),
+          attachmentFor(selectedCustomPoint, markerSides(selectedCustomPoint.symmetry)[0] ?? 'left'),
+        ),
+      };
+  const formProblem = labelProblem(customForm.label, customPoints, view, null);
+  const formValue = customForm.kind === 'none' ? null : readCustomMeasurement(customForm.raw, gridUnit);
+  const formValueBad = formValue !== null && formValue.validity !== 'ok' && formValue.validity !== 'empty';
+  const canAddCustom = !locked && formProblem === null && !formValueBad;
+
   const canMark = !locked && imageUrl !== null;
   const uncalibrated = calibration === null;
 
@@ -908,16 +983,16 @@ export function ActorReferenceWorkspace({
             Reset landmarks
           </button>
           <div className="actorws__group" role="group" aria-label="Landmark tool">
-            {(['place', 'shape', 'measure'] as const).map((t) => (
+            {(['place', 'shape', 'measure', 'custom'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 className={`actorws__seg${pointTool === t ? ' is-active' : ''}`}
                 aria-pressed={pointTool === t}
                 data-testid={`body-point-tool-${t}`}
-                onClick={() => setPointTool(t)}
+                onClick={() => { setPointTool(t); setPlacing(null); }}
               >
-                {t === 'place' ? 'Place' : t === 'shape' ? 'Shape' : 'Measure'}
+                {t === 'place' ? 'Place' : t === 'shape' ? 'Shape' : t === 'measure' ? 'Measure' : 'Custom points'}
               </button>
             ))}
           </div>
@@ -1108,6 +1183,261 @@ export function ActorReferenceWorkspace({
       ) : null}
 
       {/*
+        ── THE PERSON'S OWN POINTS ──
+
+        Created in ONE gesture — name it, choose how it mirrors and what it
+        measures, then click the body — so there is never a point on screen
+        with no name, or a name waiting for a point that was never placed.
+        Everything after that happens in the list: rename, re-mirror,
+        re-measure, delete. Moving is done on the body, by dragging.
+      */}
+      {mode === 'points' && pointTool === 'custom' ? (
+        <div className="actorws__prompt bodypt__custom" data-testid="custom-point-bar">
+          <div className="bodypt__custom-form">
+            <label className="actorws__field">
+              <span className="actorws__field-label">Name</span>
+              <input
+                className="actorws__input"
+                data-testid="custom-point-name"
+                placeholder="e.g. Pocket opening"
+                value={customForm.label}
+                disabled={locked || placing !== null}
+                aria-invalid={customForm.label !== '' && formProblem !== null}
+                onChange={(e) => setCustomForm((f) => ({ ...f, label: e.target.value }))}
+              />
+            </label>
+            <label className="actorws__field">
+              <span className="actorws__field-label">Symmetry</span>
+              <select
+                className="actorws__input"
+                data-testid="custom-point-symmetry"
+                value={customForm.symmetry}
+                disabled={locked || placing !== null}
+                onChange={(e) => {
+                  const next = CUSTOM_SYMMETRIES.find((s) => s === e.target.value);
+                  if (next !== undefined) setCustomForm((f) => ({ ...f, symmetry: next }));
+                }}
+              >
+                {CUSTOM_SYMMETRIES.map((s) => <option key={s} value={s}>{SYMMETRY_LABEL[s]}</option>)}
+              </select>
+            </label>
+            <label className="actorws__field">
+              <span className="actorws__field-label">Measurement</span>
+              <select
+                className="actorws__input"
+                data-testid="custom-point-kind"
+                value={customForm.kind}
+                disabled={locked || placing !== null}
+                onChange={(e) => {
+                  const kind = MEASUREMENT_KINDS.find((k) => k === e.target.value);
+                  setCustomForm((f) => ({ ...f, kind: kind ?? 'none' }));
+                }}
+              >
+                <option value="none">None — a point only</option>
+                {MEASUREMENT_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+              </select>
+            </label>
+            <label className="actorws__field">
+              <span className="actorws__field-label">Value</span>
+              <span className="bodypt__measure-entry">
+                <input
+                  className="actorws__input"
+                  data-testid="custom-point-value"
+                  inputMode="decimal"
+                  value={customForm.raw}
+                  disabled={locked || placing !== null || customForm.kind === 'none'}
+                  aria-invalid={formValueBad}
+                  aria-label={`Value, in ${gridUnit === 'cm' ? 'centimetres' : 'inches'}`}
+                  onChange={(e) => setCustomForm((f) => ({ ...f, raw: e.target.value }))}
+                />
+                <span className="bodypt__unit">{gridUnit}</span>
+              </span>
+            </label>
+            {placing === null ? (
+              <button
+                type="button"
+                className="actorws__seg"
+                data-testid="custom-point-add"
+                disabled={!canAddCustom}
+                onClick={() => {
+                  setPlacing({
+                    label: normaliseLabel(customForm.label),
+                    view,
+                    symmetry: customForm.symmetry,
+                    measurement: customForm.kind === 'none'
+                      ? null
+                      : { kind: customForm.kind, valueCm: formValue?.value ?? null },
+                  });
+                  selectLandmark(null);
+                }}
+              >
+                Add custom point
+              </button>
+            ) : (
+              <>
+                <span className="actorws__hint" data-testid="custom-point-placing">
+                  Click the body where “{placing.label}” goes.
+                </span>
+                <button
+                  type="button" className="actorws__seg" data-testid="custom-point-cancel"
+                  onClick={() => setPlacing(null)}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+          </div>
+          {customForm.label !== '' && formProblem !== null ? (
+            <span className="actorws__warn" data-testid="custom-point-name-error">
+              {LABEL_NOTE[formProblem]}
+            </span>
+          ) : null}
+          {formValue !== null && formValue.validity !== 'ok' && formValue.validity !== 'empty' ? (
+            <span className="actorws__warn" data-testid="custom-point-value-error">
+              {VALIDITY_NOTE[formValue.validity]}
+            </span>
+          ) : null}
+          <span className="actorws__hint" data-testid="custom-point-measure-note">
+            A custom point&apos;s measurement is recorded with it and does not reshape the
+            body — only the measurements under Measure do.
+          </span>
+          {/* SAID ON THE SURFACE, not discovered after a reload. */}
+          <span className="actorws__warn" data-testid="custom-point-unsaved">
+            Custom points are not saved yet — a reload removes them. The specification
+            has nowhere to store them so far.
+          </span>
+          <ul className="bodypt__custom-list" data-testid="custom-point-list">
+            {visibleCustom.map((p) => {
+              const nameProblem = renaming !== null && renaming.id === p.id
+                ? labelProblem(renaming.raw, customPoints, p.view, p.id)
+                : null;
+              const valueBad = customInvalid !== null && customInvalid.id === p.id ? customInvalid.why : null;
+              const m = p.measurement;
+              return (
+                /* KEYED ON THE MINTED ID, never on the name being typed into
+                   it — a name-derived key unmounts the row on every keystroke. */
+                <li
+                  key={p.id}
+                  className={`bodypt__custom-row${p.id === selectedCustom ? ' is-selected' : ''}`}
+                  data-testid={`custom-point-row-${p.id}`}
+                >
+                  <label className="actorws__field">
+                    <span className="actorws__field-label">Name</span>
+                    <input
+                      className="actorws__input"
+                      data-testid={`custom-point-label-${p.id}`}
+                      value={renaming !== null && renaming.id === p.id ? renaming.raw : p.label}
+                      disabled={locked}
+                      aria-invalid={nameProblem !== null}
+                      onFocus={() => selectCustom(p.id)}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setRenaming({ id: p.id, raw });
+                        const renamed = renameCustomPoint(customPoints, p.id, raw);
+                        if (renamed.problem === null) setCustomPoints(renamed.points);
+                      }}
+                      onBlur={() => setRenaming(null)}
+                    />
+                  </label>
+                  <label className="actorws__field">
+                    <span className="actorws__field-label">Symmetry</span>
+                    <select
+                      className="actorws__input"
+                      data-testid={`custom-point-symmetry-${p.id}`}
+                      value={p.symmetry}
+                      disabled={locked}
+                      onChange={(e) => {
+                        const next = CUSTOM_SYMMETRIES.find((s) => s === e.target.value);
+                        if (next === undefined) return;
+                        const placed = baseFrame(points);
+                        setCustomPoints((cs) => cs.map((q) => (q.id === p.id ? withSymmetry(q, placed, next) : q)));
+                      }}
+                    >
+                      {CUSTOM_SYMMETRIES.map((s) => <option key={s} value={s}>{SYMMETRY_LABEL[s]}</option>)}
+                    </select>
+                  </label>
+                  <label className="actorws__field">
+                    <span className="actorws__field-label">Measurement</span>
+                    <select
+                      className="actorws__input"
+                      data-testid={`custom-point-kind-${p.id}`}
+                      value={m === null ? 'none' : m.kind}
+                      disabled={locked}
+                      onChange={(e) => {
+                        const kind = MEASUREMENT_KINDS.find((k) => k === e.target.value);
+                        setCustomPoints((cs) => setCustomMeasurement(
+                          cs, p.id, kind === undefined ? null : { kind, valueCm: m?.valueCm ?? null },
+                        ));
+                      }}
+                    >
+                      <option value="none">None — a point only</option>
+                      {MEASUREMENT_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+                    </select>
+                  </label>
+                  <label className="actorws__field">
+                    <span className="actorws__field-label">Value</span>
+                    <span className="bodypt__measure-entry">
+                      <input
+                        className="actorws__input"
+                        data-testid={`custom-point-value-${p.id}`}
+                        inputMode="decimal"
+                        disabled={locked || m === null}
+                        aria-invalid={valueBad !== null}
+                        aria-label={`${p.label} value, in ${gridUnit === 'cm' ? 'centimetres' : 'inches'}`}
+                        value={customTyping !== null && customTyping.id === p.id
+                          ? customTyping.raw
+                          : showMeasurement(m?.valueCm ?? null, gridUnit)}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setCustomTyping({ id: p.id, raw });
+                          if (m === null) return;
+                          const read = readCustomMeasurement(raw, gridUnit);
+                          if (read.validity === 'ok' || read.validity === 'empty') {
+                            setCustomInvalid(null);
+                            setCustomPoints((cs) => setCustomMeasurement(cs, p.id, { kind: m.kind, valueCm: read.value }));
+                          } else {
+                            setCustomInvalid({ id: p.id, why: read.validity });
+                          }
+                        }}
+                        onBlur={() => { setCustomTyping(null); setCustomInvalid(null); }}
+                      />
+                      <span className="bodypt__unit">{gridUnit}</span>
+                    </span>
+                  </label>
+                  <span className="bodypt__measure-note" data-testid={`custom-point-where-${p.id}`}>
+                    {SECTION_LABEL[sectionOf(p.attachment)]} · {describeAttachment(p.attachment)}
+                  </span>
+                  <button
+                    type="button"
+                    className="actorws__seg"
+                    data-testid={`custom-point-delete-${p.id}`}
+                    aria-label={`Delete ${p.label}`}
+                    disabled={locked}
+                    onClick={() => {
+                      setCustomPoints((cs) => deleteCustomPoint(cs, p.id));
+                      if (selectedCustom === p.id) setSelectedCustom(null);
+                    }}
+                  >
+                    Delete
+                  </button>
+                  {nameProblem !== null ? (
+                    <span className="actorws__warn" data-testid={`custom-point-label-error-${p.id}`}>
+                      {LABEL_NOTE[nameProblem]}
+                    </span>
+                  ) : null}
+                  {valueBad !== null ? (
+                    <span className="actorws__warn" data-testid={`custom-point-value-error-${p.id}`}>
+                      {VALIDITY_NOTE[valueBad]}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
+      {/*
         ── THE RULER THE BODY IS MEASURED AGAINST ──
 
         What the PICTURE measures, not what the person in it does. Every grid
@@ -1173,17 +1503,23 @@ export function ActorReferenceWorkspace({
             conversion made visible: the same normalised pair the model holds,
             read off the ruler the grid draws.
           */}
-          <span className="actorws__hint" data-testid="body-grid-readout">
-            {selectedPoint === null
+          {/*
+            ITS OWN ROW, ALWAYS. Its text changes length when a point is
+            selected; sharing a row, it wrapped onto a second line on the
+            selecting pointer-down and pushed the body 32px down the page
+            MID-DRAG, so every drag landed short by that much.
+          */}
+          <span className="actorws__hint bodypt__readout-line" data-testid="body-grid-readout">
+            {readoutTarget === null
               ? 'Select a landmark to read its position off the grid.'
               : (() => {
-                const real = toReal(frame, points[selectedPoint], centreLineX(points));
+                const real = toReal(frame, readoutTarget.at, centreLineX(points));
                 const out = (cm: number): string => (gridUnit === 'cm'
                   ? `${(Math.round(cm * 10) / 10).toFixed(1)}cm`
                   : `${(Math.round(cmToIn(cm) * 10) / 10).toFixed(1)}in`);
                 const side = real.offsetCm < 0 ? 'left of centre'
                   : real.offsetCm > 0 ? 'right of centre' : 'on the centre line';
-                return `${bodyPoint(selectedPoint).displayName}: `
+                return `${readoutTarget.name}: `
                   + `${out(Math.abs(real.offsetCm))} ${side}, `
                   + `${out(real.heightCm)} up from the bottom of the frame.`;
               })()}
@@ -1203,7 +1539,7 @@ export function ActorReferenceWorkspace({
             positions={points}
             onChange={setPoints}
             selectedId={selectedPoint}
-            onSelect={setSelectedPoint}
+            onSelect={selectLandmark}
             readOnly={locked}
             zoom={zoom}
             pan={pan}
@@ -1214,6 +1550,17 @@ export function ActorReferenceWorkspace({
             gridUnit={gridUnit}
             showGrid={showGrid}
             measured={measured}
+            view={view}
+            customPoints={customPoints}
+            onCustomPoints={setCustomPoints}
+            selectedCustomId={selectedCustom}
+            onSelectCustom={selectCustom}
+            placing={placing}
+            onPlaced={(id) => {
+              setPlacing(null);
+              selectCustom(id);
+              setCustomForm(EMPTY_FORM);
+            }}
           />
         ) : mode === 'body' && bodySimulator !== undefined ? (
           /* No zoom transform here: this surface owns a canvas that redraws at

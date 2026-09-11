@@ -48,6 +48,12 @@ import {
   type ModelFrame,
 } from '../lib/body-grid';
 import type { MeasurementUnit } from '../lib/units';
+import type { SketchView } from '../lib/api';
+import {
+  addCustomPoint, attachedTo, baseFrame, customMarkers, customSymmetryHolds, mintCustomPointId,
+  moveCustomPoint, sectionOf, type CustomPoint, type CustomPointDraft, type CustomPointId,
+  type MarkerSide,
+} from '../lib/body-custom-points';
 
 /**
  * How far a region may be taken, as a ratio of the reference body.
@@ -80,6 +86,11 @@ function clampRatio(n: number): number {
  * move by different amounts. */
 const NUDGE = 0.005;
 
+const ARROW_STEP: Readonly<Record<string, Vec2>> = {
+  ArrowLeft: { x: -NUDGE, y: 0 }, ArrowRight: { x: NUDGE, y: 0 },
+  ArrowUp: { x: 0, y: -NUDGE }, ArrowDown: { x: 0, y: NUDGE },
+};
+
 function markerStyle(at: Vec2): React.CSSProperties {
   return { left: `${at.x * 100}%`, top: `${at.y * 100}%` };
 }
@@ -96,12 +107,15 @@ function markerStyle(at: Vec2): React.CSSProperties {
  *          numbers with units and semantics rather than as proportions of a
  *          reference.
  *
+ *   custom THE PERSON'S OWN POINTS — Phase 6. Name a point, place it on the
+ *          body, and it stays attached to the body as measurements move it.
+ *
  * They are separate tools rather than one gesture because they collide: at the
  * shoulder, the hip and the thigh the landmark and the body's edge are the same
  * point, and a single handle would have to guess which of the two things a drag
  * meant.
  */
-export type PointTool = 'place' | 'shape' | 'measure';
+export type PointTool = 'place' | 'shape' | 'measure' | 'custom';
 
 export interface BodyPointCanvasProps {
   /** The reference the points are placed on. A photograph when one is
@@ -129,12 +143,25 @@ export interface BodyPointCanvasProps {
   /** The body's measurements, in cm — the specification's own where it has
    * them. What the body is DRIVEN by; `amounts` shapes on top of it. */
   measured: BodyMeasurements;
+  /** Which view is on screen. Custom points remember the view they were placed
+   * on and only that view draws them. */
+  view: SketchView;
+  /** Every custom point, on every view. Held by the caller, like the
+   * landmarks, so switching tabs cannot lose one. */
+  customPoints: readonly CustomPoint[];
+  onCustomPoints: (points: CustomPoint[]) => void;
+  selectedCustomId: CustomPointId | null;
+  onSelectCustom: (id: CustomPointId | null) => void;
+  /** A point waiting to be placed: the next click on the body creates it. */
+  placing: CustomPointDraft | null;
+  onPlaced: (id: CustomPointId) => void;
 }
 
 export function BodyPointCanvas({
   imageUrl, isPhotograph, viewLabel, positions, onChange,
   selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
   frame, gridUnit, showGrid, measured,
+  view, customPoints, onCustomPoints, selectedCustomId, onSelectCustom, placing, onPlaced,
 }: BodyPointCanvasProps): React.ReactElement {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<BodyPointId | null>(null);
@@ -149,6 +176,10 @@ export function BodyPointCanvas({
    * say whether the STATED frame disagrees with it — see `aspectDisagreement`,
    * which explains why that is reported rather than corrected. */
   const [imageAspect, setImageAspect] = useState(0);
+  /** Which custom marker the pointer is carrying — a point and a side, since a
+   * symmetric point has two markers and either can be dragged. */
+  const [draggingCustom, setDraggingCustom] = useState<{ id: CustomPointId; side: MarkerSide } | null>(null);
+  const [hoveredCustom, setHoveredCustom] = useState<string | null>(null);
 
   /**
    * Screen -> normalised. The only place a pixel becomes a model number.
@@ -175,6 +206,22 @@ export function BodyPointCanvas({
   const body = bodyFromMeasurements(positions, measured, amounts);
   const reference = referenceHalfWidths(positions);
   const centre = centreLineX(positions);
+
+  /*
+   * ── CUSTOM POINTS, ON THE SAME TWO BODIES ──
+   *
+   * Placed on the unmeasured body, drawn on the engine's. One resolver serves
+   * both, so a custom point is exactly where its attachment says on whatever
+   * body the numbers produced — it cannot lag the outline or drift from it.
+   * Only the points placed on this view are drawn; the others are kept.
+   */
+  const placedBody = baseFrame(positions);
+  const visibleCustom = customPoints.filter((p) => p.view === view);
+  const drawnCustom = visibleCustom.map((point) => ({ point, markers: customMarkers(point, body) }));
+  /* A handle under Place and under its own tool, a readout under Shape and
+     Measure — the rule landmarks already follow. While a new point is being
+     placed nothing is a handle: the click belongs to the placement. */
+  const customEditable = !readOnly && placing === null && (tool === 'place' || tool === 'custom');
 
   /**
    * SCREEN POSITION -> BASE POSITION.
@@ -242,16 +289,71 @@ export function BodyPointCanvas({
 
   const nudge = useCallback((e: React.KeyboardEvent<HTMLElement>, id: BodyPointId) => {
     if (readOnly) return;
-    const step: Record<string, Vec2> = {
-      ArrowLeft: { x: -NUDGE, y: 0 }, ArrowRight: { x: NUDGE, y: 0 },
-      ArrowUp: { x: 0, y: -NUDGE }, ArrowDown: { x: 0, y: NUDGE },
-    };
-    const delta = step[e.key];
+    const delta = ARROW_STEP[e.key];
     if (delta === undefined) return;
     e.preventDefault();
     const at = positions[id];
     onChange(movePoint(positions, id, { x: at.x + delta.x, y: at.y + delta.y }));
   }, [readOnly, positions, onChange]);
+
+  const replaceCustom = useCallback((next: CustomPoint) => {
+    onCustomPoints(customPoints.map((p) => (p.id === next.id ? next : p)));
+  }, [customPoints, onCustomPoints]);
+
+  const startCustomDrag = useCallback(
+    (e: React.PointerEvent<HTMLElement>, id: CustomPointId, side: MarkerSide) => {
+      if (!customEditable) return;
+      e.stopPropagation();
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      onSelectCustom(id);
+      setDraggingCustom({ id, side });
+    },
+    [customEditable, onSelectCustom],
+  );
+
+  const moveCustomDrag = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    if (draggingCustom === null) return;
+    const at = toFrameSpace(e.clientX, e.clientY);
+    if (at === null) return;
+    const point = customPoints.find((p) => p.id === draggingCustom.id);
+    if (point === undefined) return;
+    /* Attached to the DRAWN body, the one under the pointer. The attachment is
+       body-relative, so it is equally where the point sits on the placed body
+       — there is no inverse to get wrong, and the marker stays under the hand
+       on a measured body exactly as on an unmeasured one. */
+    replaceCustom(moveCustomPoint(point, body, draggingCustom.side, at));
+  }, [draggingCustom, toFrameSpace, customPoints, body, replaceCustom]);
+
+  const endCustomDrag = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    if (draggingCustom === null) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    setDraggingCustom(null);
+  }, [draggingCustom]);
+
+  const nudgeCustom = useCallback(
+    (e: React.KeyboardEvent<HTMLElement>, point: CustomPoint, side: MarkerSide, at: Vec2) => {
+      if (!customEditable) return;
+      const delta = ARROW_STEP[e.key];
+      if (delta === undefined) return;
+      e.preventDefault();
+      replaceCustom(moveCustomPoint(point, body, side, { x: at.x + delta.x, y: at.y + delta.y }));
+    },
+    [customEditable, body, replaceCustom],
+  );
+
+  /** PLACE THE WAITING POINT where the body was clicked. The id is minted here,
+   * once, and never derived from anything the person can later edit. */
+  const placeAt = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (placing === null || readOnly) return;
+    const at = toFrameSpace(e.clientX, e.clientY);
+    if (at === null) return;
+    const id = mintCustomPointId();
+    const next = addCustomPoint(customPoints, body, id, placing, at);
+    if (next === null) return;
+    onCustomPoints(next);
+    onPlaced(id);
+  }, [placing, readOnly, toFrameSpace, customPoints, body, onCustomPoints, onPlaced]);
 
   /**
    * THE MODEL, PUBLISHED AS THE COMPONENT DECIDED IT.
@@ -282,6 +384,22 @@ export function BodyPointCanvas({
       y: positions[p.id].y,
     })),
     connections: POINT_CONNECTIONS,
+    /* Phase 6: the person's own points, as PLACED — the same question the
+       landmarks above answer. `attachment` is the stored truth; `placed` is
+       the normalised position it resolves to on the placed body. */
+    custom: visibleCustom.map((p) => ({
+      id: p.id,
+      origin: p.origin,
+      label: p.label,
+      view: p.view,
+      symmetry: p.symmetry,
+      section: sectionOf(p.attachment),
+      attachment: p.attachment,
+      attachedTo: attachedTo(p.attachment),
+      measurement: p.measurement,
+      placed: customMarkers(p, placedBody).map((m) => ({ side: m.side, x: m.at.x, y: m.at.y })),
+    })),
+    customSymmetric: customSymmetryHolds(visibleCustom, placedBody),
   });
 
   /**
@@ -322,6 +440,12 @@ export function BodyPointCanvas({
      */
     positions: body.positions,
     symmetric: symmetryHolds(body.positions),
+    /* And where each custom point is DRAWN, on the deformed body. */
+    custom: drawnCustom.map(({ point, markers }) => ({
+      id: point.id,
+      markers: markers.map((m) => ({ side: m.side, x: m.at.x, y: m.at.y })),
+    })),
+    customSymmetric: customSymmetryHolds(visibleCustom, body),
   });
 
   const outline = bodyOutline(body, centre);
@@ -353,6 +477,9 @@ export function BodyPointCanvas({
     real: Object.fromEntries(
       BODY_POINTS.map((p) => [p.id, toReal(frame, body.positions[p.id], centre)]),
     ),
+    customReal: Object.fromEntries(
+      drawnCustom.flatMap(({ markers }) => markers.map((m) => [m.key, toReal(frame, m.at, centre)])),
+    ),
   });
 
   return (
@@ -365,9 +492,12 @@ export function BodyPointCanvas({
       data-tool={tool}
     >
       <div
-        className={`actorws__frame bodypt__frame${dragging !== null ? ' is-dragging' : ''}`}
+        className={`actorws__frame bodypt__frame${dragging !== null ? ' is-dragging' : ''}${
+          placing !== null ? ' is-placing' : ''}`}
         data-testid="body-point-frame"
+        data-placing={placing !== null}
         ref={frameRef}
+        onClick={placing !== null ? placeAt : undefined}
         style={{ transform: `scale(${zoom}) translate(${pan.x}%, ${pan.y}%)` }}
       >
         <img
@@ -560,6 +690,62 @@ export function BodyPointCanvas({
             </button>
           );
         })}
+
+        {/*
+          ── THE PERSON'S OWN POINTS ──
+
+          Hollow, so they read as custom at a glance, but the same size and
+          the same control as a landmark: select, drag, arrow keys. A
+          symmetric point draws two markers, and they are one point — either
+          can be dragged and the other follows.
+        */}
+        {drawnCustom.flatMap(({ point, markers }) => markers.map((m) => {
+          const isSelected = point.id === selectedCustomId;
+          const isDragging = draggingCustom !== null
+            && draggingCustom.id === point.id && draggingCustom.side === m.side;
+          /* The picture's left and right, as the landmarks name theirs. */
+          const name = point.symmetry === 'symmetric' ? `${point.label}, ${m.side}` : point.label;
+          return (
+            <button
+              key={m.key}
+              type="button"
+              className={[
+                'bodypt__point',
+                'bodypt__point--custom',
+                isSelected ? 'is-selected' : '',
+                isDragging ? 'is-dragging' : '',
+              ].filter((c) => c !== '').join(' ')}
+              style={markerStyle(m.at)}
+              data-testid={`custom-point-${m.key}`}
+              data-custom-id={point.id}
+              data-custom-side={m.side}
+              data-point-x={m.at.x}
+              data-point-y={m.at.y}
+              aria-pressed={isSelected}
+              aria-label={`${name}. Custom point. Arrow keys move it.`}
+              disabled={!customEditable}
+              onPointerDown={(e) => startCustomDrag(e, point.id, m.side)}
+              onPointerMove={moveCustomDrag}
+              onPointerUp={endCustomDrag}
+              onPointerCancel={endCustomDrag}
+              onPointerEnter={() => setHoveredCustom(m.key)}
+              onPointerLeave={() => setHoveredCustom((h) => (h === m.key ? null : h))}
+              onFocus={() => setHoveredCustom(m.key)}
+              onBlur={() => setHoveredCustom((h) => (h === m.key ? null : h))}
+              onKeyDown={(e) => nudgeCustom(e, point, m.side, m.at)}
+              onClick={(e) => { e.stopPropagation(); onSelectCustom(point.id); }}
+            >
+              <span
+                className={`bodypt__name bodypt__name--${m.side}`}
+                data-testid={`custom-point-name-${m.key}`}
+                aria-hidden="true"
+                hidden={!(isSelected || hoveredCustom === m.key)}
+              >
+                {name}
+              </span>
+            </button>
+          );
+        }))}
 
         {/*
           ── THE GIRTH HANDLES, ON THE BODY'S EDGE ──

@@ -515,11 +515,11 @@ function spline(points: readonly Vec2[]): string {
 
 /** Top to bottom down the torso. The levels a silhouette is built from, and the
  * order they stack in — not the order the catalogue happens to list them. */
-const TORSO: readonly BodyPointId[] = [
+export const TORSO_CHAIN: readonly BodyPointId[] = [
   'neck', 'left-shoulder', 'upper-bust', 'bust', 'under-bust', 'waist', 'left-hip',
 ];
-const ARM: readonly BodyPointId[] = ['left-shoulder', 'left-upper-arm', 'left-elbow', 'left-wrist'];
-const LEG: readonly BodyPointId[] = ['left-thigh', 'left-knee', 'left-ankle'];
+export const ARM_CHAIN: readonly BodyPointId[] = ['left-shoulder', 'left-upper-arm', 'left-elbow', 'left-wrist'];
+export const LEG_CHAIN: readonly BodyPointId[] = ['left-thigh', 'left-knee', 'left-ankle'];
 
 /**
  * ── HOW THICK A LIMB IS AT EACH JOINT ──
@@ -539,6 +539,18 @@ const LIMB_RADIUS: Partial<Record<BodyPointId, number>> = {
   'left-shoulder': 0.040, 'left-upper-arm': 0.038, 'left-elbow': 0.030, 'left-wrist': 0.024,
   'left-thigh': 0.052, 'left-knee': 0.040, 'left-ankle': 0.030,
 };
+
+/**
+ * A limb's thickness at one of its joints, AS THE OUTLINE DRAWS IT.
+ *
+ * Exported so a custom point attached to a limb is measured against the same
+ * radius the drawing uses. A second copy of this table would let a point and
+ * the outline disagree about where the limb's edge is.
+ */
+export function limbRadius(body: DeformedBody, id: BodyPointId): number {
+  const left = id.startsWith('right-') ? (partnerOf(id) ?? id) : id;
+  return (LIMB_RADIUS[left] ?? 0.03) * body.scale[id];
+}
 
 export interface BodyOutline {
   /** The torso, as one closed path — both sides and the curve between them. */
@@ -563,12 +575,12 @@ export function bodyOutline(body: DeformedBody, centre: number): BodyOutline {
   });
 
   /* Down the right edge, then back up the left, closed across the hips. */
-  const right = TORSO.map((id) => edge(id, 1));
-  const left = [...TORSO].reverse().map((id) => edge(id, -1));
+  const right = TORSO_CHAIN.map((id) => edge(id, 1));
+  const left = [...TORSO_CHAIN].reverse().map((id) => edge(id, -1));
   const torso = `${spline(right)} ${spline(left).replace(/^M/, 'L')} Z`;
 
   const limbs: string[] = [];
-  for (const chain of [ARM, LEG]) {
+  for (const chain of [ARM_CHAIN, LEG_CHAIN]) {
     for (const side of [-1, 1] as const) {
       const mirror = (id: BodyPointId): BodyPointId =>
         (side === -1 ? id : (partnerOf(id) ?? id));
@@ -577,10 +589,7 @@ export function bodyOutline(body: DeformedBody, centre: number): BodyOutline {
         x: body.positions[id].x * S,
         y: body.positions[id].y * S,
       }));
-      const thick = ids.map(
-        (id) => (LIMB_RADIUS[side === -1 ? id : (partnerOf(id) ?? id)]
-          ?? LIMB_RADIUS[chain[0] ?? 'left-thigh'] ?? 0.03) * body.scale[id] * S,
-      );
+      const thick = ids.map((id) => limbRadius(body, id) * S);
       /*
        * A LEG STARTS AT THE PELVIS, NOT AT THE HIP LANDMARK.
        *
@@ -590,7 +599,7 @@ export function bodyOutline(body: DeformedBody, centre: number): BodyOutline {
        * The leg is extended straight up to the hip's height instead, at the
        * thigh's own x, which is where a leg actually leaves the pelvis.
        */
-      if (chain === LEG) {
+      if (chain === LEG_CHAIN) {
         const top = axis[0];
         const r = thick[0];
         if (top !== undefined && r !== undefined) {
