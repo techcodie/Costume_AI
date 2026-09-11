@@ -4581,3 +4581,96 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border-top: 1px solid var(--rule); padding-top: 9px;
 }
 .actorws__frame--body { width: 100%; padding: 4px; }
+
+/* ── anatomical body points ────────────────────────────────────────────────
+ *
+ * The landmark layer. It borrows `.actorws__frame`, `.actorws__image` and
+ * `.actorws__lines` wholesale rather than restating them: the coordinate
+ * guarantee documented above those rules — one relative frame, percentage
+ * offsets, no JavaScript in the path — is exactly what this surface needs, and
+ * a second copy of it would be a second thing to keep correct.
+ *
+ * What is added here is only the LOOK of a landmark: a measurement anchor
+ * rather than a pin. Quiet by default, because twenty-two loud markers is a
+ * screen nobody can read a body through.
+ */
+.bodypt { display: contents; }
+.bodypt__frame { touch-action: none; }
+
+/* The centre axis. Present, and deliberately not the subject — it is what the
+   symmetry is measured against, not a thing to look at. */
+.bodypt__axis {
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+  opacity: .38;
+  fill: none;
+}
+
+/* A skeleton relationship. Drawn under the markers and lighter than they are:
+   the points are the state, and these say how they hang together. */
+.bodypt__bone {
+  stroke: var(--ink-tertiary);
+  stroke-width: 1.2;
+  opacity: .45;
+  fill: none;
+}
+
+.bodypt__point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 13px; height: 13px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--ink-tertiary);
+  box-shadow: 0 0 0 1px var(--ink-tertiary);
+  cursor: grab;
+  transition: background .12s, box-shadow .12s, transform .12s;
+}
+/* A landmark on the axis is a different KIND of thing from one on a limb, and
+   a person reading the screen should be able to tell without clicking. */
+.bodypt__point--axis { border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.bodypt__point--arm, .bodypt__point--leg { background: var(--ink-secondary); box-shadow: 0 0 0 1px var(--ink-secondary); }
+
+.bodypt__point:hover:not(:disabled) { transform: translate(-50%, -50%) scale(1.2); }
+.bodypt__point:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bodypt__point:disabled { cursor: not-allowed; opacity: .5; }
+
+.bodypt__point.is-selected {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 26%, transparent);
+  transform: translate(-50%, -50%) scale(1.25);
+}
+/* The other half of the pair currently in play — shown while one of them is
+   selected, hovered or being dragged, and never permanently. Sixteen
+   highlighted markers would say nothing about any of them. */
+.bodypt__point.is-partner {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.bodypt__point.is-dragging { cursor: grabbing; transform: translate(-50%, -50%) scale(1.25); }
+
+/* The name, on selection or hover only. Offset clear of the marker so it never
+   sits on the landmark it is naming — and, for a sided landmark, thrown
+   OUTBOARD rather than upward, because above a shoulder is the figure's head. */
+.bodypt__name {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: var(--size-micro);
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--surface);
+  pointer-events: none;
+}
+.bodypt__name--left { right: calc(100% + 8px); }
+.bodypt__name--right { left: calc(100% + 8px); }
+/* A centre landmark has no outboard, so it goes above — and nothing on the
+   axis is close enough to the head for that to be a problem. */
+.bodypt__name--centre {
+  top: auto; bottom: calc(100% + 8px);
+  left: 50%; transform: translateX(-50%);
+}

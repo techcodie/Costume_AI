@@ -77,6 +77,10 @@ import {
   type SketchView, type SpecificationPom,
 } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
+import { BodyPointCanvas } from './BodyPointCanvas';
+import {
+  DEFAULT_POSITIONS, bodyPoint, type BodyPointId, type BodyPointPositions,
+} from '../lib/body-points';
 
 /** Front and Side only. Back is storable and has no reference workflow yet;
  * offering a tab that leads nowhere would be the stub this product refuses. */
@@ -85,19 +89,38 @@ type ActorView = (typeof ACTOR_VIEWS)[number];
 const VIEW_LABEL: Record<string, string> = { front: 'Front', side: 'Side', back: 'Back' };
 
 type ActorTool = 'select' | 'measure' | 'calibrate';
+
 /**
- * THREE SURFACES, AND THE DIFFERENCE BETWEEN THEM IS THE POINT.
+ * FOUR SURFACES, AND THE DIFFERENCE BETWEEN THEM IS THE POINT.
  *
  *   photo       the photograph, marked up and NEVER reshaped
  *   simulation  the drawn croquis, which responds to a number and is honest
  *               about being a drawing
  *   body        the photograph PROJECTED to different measurements — a
  *               redrawing, labelled as one, always offered beside the original
+ *   points      the named anatomical landmarks, the centre axis, and the
+ *               symmetry between the paired ones
  *
- * The third is new and does not weaken the first: `photo` still refuses to
- * stretch anything, which is what keeps a photograph usable as evidence.
+ * The third does not weaken the first: `photo` still refuses to stretch
+ * anything, which is what keeps a photograph usable as evidence.
+ *
+ * ── AND THE FOURTH IS UNDERNEATH THE OTHER THREE RATHER THAN BESIDE THEM ──
+ *
+ * `points` is not a fourth rendering of the body. It is the body STATE the
+ * later phases deform FROM — the landmarks, their relationships and their
+ * symmetry — shown on the same reference the marks are made on.
+ *
+ * It changes nothing about the first three. None of them reads a landmark yet,
+ * and this one writes nothing they read. Phase 1 is a foundation, and saying so
+ * is more useful than wiring it into a deformation it is not ready to drive.
  */
-type ActorMode = 'photo' | 'simulation' | 'body';
+type ActorMode = 'photo' | 'simulation' | 'body' | 'points';
+
+/** Spelled once. A `Record` over the union means a mode added to the type
+ * cannot reach the toolbar unnamed. */
+const MODE_LABEL: Record<ActorMode, string> = {
+  photo: 'Photo', simulation: 'Simulation', body: 'Live Body', points: 'Body Points',
+};
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 4;
@@ -179,6 +202,7 @@ function girthArcs(a: Point, b: Point): { front: string; back: string } | null {
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
   onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation, bodySimulator,
+  standInImageUrl,
 }: {
   spec: MeasurementSpecificationDetail;
   unit: MeasurementUnit;
@@ -205,6 +229,15 @@ export function ActorReferenceWorkspace({
    * it the third tab simply does not appear, which is what a surface that is
    * not wired up should do rather than render an empty frame. */
   bodySimulator?: (imageUrl: string | null) => React.ReactNode;
+  /**
+   * The stand-in figure, for the surface that needs SOMETHING under the
+   * landmarks before anybody has uploaded a photograph.
+   *
+   * Optional, and the Body Points tab does not appear without it — the same
+   * rule `bodySimulator` follows. A tab that opens on an empty frame is the
+   * stub this workspace already refuses once.
+   */
+  standInImageUrl?: string;
 }): React.ReactElement {
   /**
    * ── PHOTO OPENS, EVEN WITH NO PHOTOGRAPH IN IT ──
@@ -233,6 +266,22 @@ export function ActorReferenceWorkspace({
 
   const [region, setRegion] = useState<BodyRegion | null>(null);
   const [type, setType] = useState<MeasurementType>('point_to_point');
+
+  /**
+   * ── THE LANDMARKS LIVE HERE, NOT IN THE CANVAS THAT DRAWS THEM ──
+   *
+   * Switching modes unmounts the canvas. State inside it would therefore be
+   * silently discarded by a glance at the Photo tab and back — which is
+   * precisely the bug `ActorBodySimulator` documents about its own comparison
+   * reference, found the hard way. The workspace outlives the tab, so the
+   * points do too.
+   *
+   * NOTHING PERSISTS THEM. There is no column for a landmark and Phase 1 does
+   * not add one; a reload starts from the predefined positions, and the surface
+   * says so on its face rather than letting a person find out afterwards.
+   */
+  const [points, setPoints] = useState<BodyPointPositions>(DEFAULT_POSITIONS);
+  const [selectedPoint, setSelectedPoint] = useState<BodyPointId | null>(null);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -564,6 +613,14 @@ export function ActorReferenceWorkspace({
     drag !== null && drag.pomId === p.pom.id && drag.end === end ? drag.at : (end === 'a' ? p.a : p.b)
   );
 
+  /* Which tabs exist at all. Each optional surface appears only when the thing
+     it renders was handed in, so a tab can never lead to an empty frame. */
+  const modes: readonly ActorMode[] = [
+    'photo', 'simulation',
+    ...(bodySimulator !== undefined ? (['body'] as const) : []),
+    ...(standInImageUrl !== undefined ? (['points'] as const) : []),
+  ];
+
   const canMark = !locked && imageUrl !== null;
   const uncalibrated = calibration === null;
 
@@ -587,10 +644,7 @@ export function ActorReferenceWorkspace({
     >
       <div className="actorws__bar">
         <div className="actorws__group" role="group" aria-label="Reference">
-          {(bodySimulator === undefined
-            ? (['photo', 'simulation'] as const)
-            : (['photo', 'simulation', 'body'] as const)
-          ).map((m) => (
+          {modes.map((m) => (
             <button
               key={m}
               type="button"
@@ -599,7 +653,7 @@ export function ActorReferenceWorkspace({
               data-testid={`actor-mode-${m}`}
               onClick={() => chooseMode(m)}
             >
-              {m === 'photo' ? 'Photo' : m === 'simulation' ? 'Simulation' : 'Live Body'}
+              {MODE_LABEL[m]}
             </button>
           ))}
         </div>
@@ -753,8 +807,61 @@ export function ActorReferenceWorkspace({
         </div>
       ) : null}
 
+      {mode === 'points' ? (
+        <div className="actorws__prompt" data-testid="body-point-bar">
+          <span className="actorws__hint" data-testid="body-point-selected">
+            {selectedPoint === null
+              ? 'Select a landmark, or drag one. A paired landmark moves its opposite with it.'
+              : `${bodyPoint(selectedPoint).displayName} selected`}
+          </span>
+          <button
+            type="button" className="actorws__seg" data-testid="body-point-reset"
+            disabled={locked}
+            onClick={() => { setPoints(DEFAULT_POSITIONS); setSelectedPoint(null); }}
+          >
+            Reset landmarks
+          </button>
+          {/*
+            SAY WHICH LEFT. On a front-facing reference the left of the picture
+            is the subject's RIGHT, and both conventions are in use in this
+            trade. Leaving it to be inferred from a drawing is how two people
+            read one screen differently and neither finds out.
+          */}
+          <span className="actorws__hint" data-testid="body-point-handedness">
+            Left and right are the PICTURE's — on a front-on reference, the
+            subject's own right is on the left of the frame.
+          </span>
+          {/*
+            AND SAY THAT NOTHING IS STORED. Phase 1 builds the point state; no
+            column holds it and no request saves it. A surface that looks
+            settled and forgets on reload is the failure this product names
+            elsewhere, and a note costs nothing.
+          */}
+          <span className="actorws__warn" data-testid="body-point-unsaved">
+            Landmarks are not saved yet — a reload returns them to the standard
+            positions.
+          </span>
+        </div>
+      ) : null}
+
       <div className="actorws__stage" data-testid="actor-stage">
-        {mode === 'body' && bodySimulator !== undefined ? (
+        {mode === 'points' && standInImageUrl !== undefined ? (
+          /* The SAME frame construction as the photo surface — one relative
+             box carrying one transform, with the image and every marker inside
+             it — so zoom and pan cannot separate a landmark from the body. */
+          <BodyPointCanvas
+            imageUrl={imageUrl ?? standInImageUrl}
+            isPhotograph={imageUrl !== null}
+            viewLabel={VIEW_LABEL[view] ?? view}
+            positions={points}
+            onChange={setPoints}
+            selectedId={selectedPoint}
+            onSelect={setSelectedPoint}
+            readOnly={locked}
+            zoom={zoom}
+            pan={pan}
+          />
+        ) : mode === 'body' && bodySimulator !== undefined ? (
           /* No zoom transform here: this surface owns a canvas that redraws at
              its own displayed resolution, and scaling it afterwards would blur
              exactly the edges somebody is looking at to judge a fit. */

@@ -1928,6 +1928,11 @@ export function MeasurementSpecEditor({
           onSelectPom={setSelectedPomId}
           onUploadPhoto={uploadSketchImage}
           onRemovePhoto={removeSketchImage}
+          /* The reference the anatomical landmarks sit on before anybody has
+             uploaded anything. The SAME stand-in the projection falls back to,
+             from the same constant — a second drawing for a second surface is
+             two figures to keep in step. */
+          standInImageUrl={FALLBACK_ACTOR_IMAGE}
           /* The photograph projected to the current measurements. `livePoms` —
              the same array the croquis and the table read — so the slider, the
              callout and the deformation are three renderings of one number. */
