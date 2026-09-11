@@ -1933,6 +1933,12 @@ export function MeasurementSpecEditor({
              from the same constant — a second drawing for a second surface is
              two figures to keep in step. */
           standInImageUrl={FALLBACK_ACTOR_IMAGE}
+          /* The SAME live measurements the croquis and the projection read,
+             and the SAME write path the table uses. The numeric body panel
+             holds no copy of a value that is stored elsewhere — one POM, one
+             body, which is the rule lib/fit.ts exists to keep. */
+          bodyPoms={livePoms}
+          onSetBodyValue={locked ? undefined : setBodyValue}
           /* The photograph projected to the current measurements. `livePoms` —
              the same array the croquis and the table read — so the slider, the
              callout and the deformation are three renderings of one number. */

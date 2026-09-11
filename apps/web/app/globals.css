@@ -4787,3 +4787,37 @@ th.spec-table__base-col { background: var(--rule-strong); }
   line-height: 1.5;
   text-align: center;
 }
+
+/* ── numeric body measurements (Phase 4) ───────────────────────────────────
+ *
+ * A field per measurement, each carrying its own semantic. The kind chip is
+ * the load-bearing part of the layout: it is what stops every one of these
+ * being read as a horizontal distance across the picture.
+ */
+.bodypt__measure { align-items: flex-start; gap: var(--space-lg); flex-wrap: wrap; }
+.bodypt__measure-field {
+  display: inline-flex; flex-direction: column; gap: 2px;
+  min-width: 9.5rem; max-width: 11rem;
+}
+.bodypt__kind {
+  font-size: 9px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.bodypt__measure-entry { display: inline-flex; align-items: baseline; gap: 4px; }
+.bodypt__measure-entry .actorws__input { max-width: 5.5rem; }
+.bodypt__unit {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-secondary);
+}
+.bodypt__measure-note {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--ink-tertiary);
+}
+/* A refused value is announced, not just outlined — `aria-invalid` carries it
+   to a reader that cannot see the border. */
+.bodypt__measure-field input[aria-invalid="true"] { border-color: var(--warn-ink); }
+.bodypt__measure-field input:disabled { opacity: .55; cursor: not-allowed; }

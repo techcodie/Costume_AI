@@ -89,6 +89,10 @@ async function openPoints(page: Page): Promise<void> {
   /* First touch of content that arrives with the editor's own fetch — waited
      on rather than read once and believed. */
   await expect.poll(async () => Object.keys((await body(page)).scale).length).toBeGreaterThan(0);
+  /* The region sliders belong to the Shape tool since Phase 4 made the tool
+     row carry three tools' controls in turn instead of stacking every row. */
+  await page.getByTestId('body-point-tool-shape').click();
+  await expect(page.getByTestId('body-shape-bar')).toBeVisible();
 }
 
 /** Set one region, through the control a person uses. */

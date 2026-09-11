@@ -90,13 +90,16 @@ function markerStyle(at: Vec2): React.CSSProperties {
  *   shape  WHAT SHAPE IS IT — Phase 2. Drag the body's EDGE at a region's
  *          level, and everything related to that region follows by its
  *          influence.
+ *   measure WHAT DOES IT MEASURE — Phase 4. The same body, read and edited as
+ *          numbers with units and semantics rather than as proportions of a
+ *          reference.
  *
  * They are separate tools rather than one gesture because they collide: at the
  * shoulder, the hip and the thigh the landmark and the body's edge are the same
  * point, and a single handle would have to guess which of the two things a drag
  * meant.
  */
-export type PointTool = 'place' | 'shape';
+export type PointTool = 'place' | 'shape' | 'measure';
 
 export interface BodyPointCanvasProps {
   /** The reference the points are placed on. A photograph when one is
@@ -497,7 +500,7 @@ export function BodyPointCanvas({
                  handle. It still moves — that is the whole point — but it moves
                  because a region changed, and letting it be dragged at the same
                  time would make two different edits look like one gesture. */
-              disabled={readOnly || tool === 'shape'}
+              disabled={readOnly || tool !== 'place'}
               onPointerDown={(e) => startDrag(e, p.id)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}

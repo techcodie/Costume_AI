@@ -1,0 +1,278 @@
+/**
+ * ══ NUMERIC BODY MEASUREMENTS — PHASE 4 ══
+ *
+ * The body stops being described in proportions of a reference and starts being
+ * described in centimetres and inches. Three claims carry the phase:
+ *
+ *   1. every measurement says what KIND of quantity it is, and they are not
+ *      interchangeable — a bust is a loop, a shoulder is a span, a stature is
+ *      a vertical;
+ *   2. the number is the SPECIFICATION's, not a second copy of it, so editing
+ *      here is editing the same measurement the table and the croquis read —
+ *      which is where persistence comes from;
+ *   3. nothing turns a circumference into a front width.
+ *
+ * ── WHY THE PERSISTENCE TEST RELOADS ──
+ *
+ * A value that survives a tab switch has proved only that React kept it. The
+ * claim is that it reached the database, and the only honest way to show that
+ * is to throw the page away and ask the server again.
+ */
+import { expect, test, type Page } from '@playwright/test';
+
+import { seedOrg, useSession } from './fixtures';
+
+test.use({ viewport: { width: 1400, height: 1400 } });
+
+const GW = 40;
+const GH = 56;
+const CM_PER_INCH = 2.54;
+
+async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
+  const c = page.getByTestId('measurement-canvas-front');
+  const b = await c.boundingBox();
+  if (b === null) throw new Error('front canvas not found');
+  await c.click({ position: { x: (gx / GW) * b.width, y: (gy / GH) * b.height } });
+}
+
+async function newSpec(page: Page, name: string): Promise<string> {
+  await page.goto('/measurements/specs');
+  await page.getByTestId('new-spec').click();
+  await page.getByTestId('spec-name-input').fill(name);
+  await Promise.all([
+    page.waitForURL(/\/measurements\/specs\/[0-9a-f-]+$/),
+    page.getByTestId('create-spec').click(),
+  ]);
+  return page.url();
+}
+
+/** Draw one measurement and tag it to a region, through the real controls. */
+async function measure(page: Page, row: number, key: string, region: string): Promise<void> {
+  await page.getByTestId('arm-measure').click();
+  await gridClick(page, 2, row);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms') && r.request().method() === 'POST'),
+    gridClick(page, 12, row),
+  ]);
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH'),
+    page.getByTestId(`region-${key}`).selectOption(region),
+  ]);
+}
+
+async function openMeasure(page: Page): Promise<void> {
+  await page.getByTestId('actor-mode-points').click();
+  await page.getByTestId('body-point-tool-measure').click();
+  await expect(page.getByTestId('body-measure-bar')).toBeVisible();
+}
+
+const field = (page: Page, id: string) => page.getByTestId(`body-measure-input-${id}`);
+const note = (page: Page, id: string) => page.getByTestId(`body-measure-note-${id}`);
+const kind = (page: Page, id: string) => page.getByTestId(`body-measure-kind-${id}`);
+
+test.describe('numeric body measurements', () => {
+  test.beforeEach(async ({ context }) => {
+    await useSession(context, await seedOrg('body-measure'));
+  });
+
+  test('every measurement declares what kind of quantity it is', async ({ page }) => {
+    await newSpec(page, 'Semantics');
+    await openMeasure(page);
+
+    /*
+     * THE CENTRAL CLAIM OF THE PHASE. A bust and a shoulder width are not the
+     * same kind of number, and a model that called both "width" would be the
+     * horizontal-pixel-distance mistake wearing a unit.
+     */
+    await expect(kind(page, 'height')).toHaveText('Height');
+    await expect(kind(page, 'shoulder-width')).toHaveText('Width');
+    await expect(kind(page, 'bust')).toHaveText('Circumference');
+    await expect(kind(page, 'upper-bust')).toHaveText('Circumference');
+    await expect(kind(page, 'under-bust')).toHaveText('Circumference');
+    await expect(kind(page, 'waist')).toHaveText('Circumference');
+    await expect(kind(page, 'hip')).toHaveText('Circumference');
+    await expect(kind(page, 'thigh')).toHaveText('Circumference');
+    await expect(kind(page, 'arm')).toHaveText('Point to point');
+
+    /* All nine are present — the guard, so the assertions above cannot be
+       satisfied by a panel that renders three fields. */
+    await expect(page.locator('.bodypt__measure-field')).toHaveCount(9);
+
+    /* And the surface states the thing it refuses to do. */
+    await expect(page.getByTestId('body-measure-note'))
+      .toContainText('nothing here turns one into the other');
+  });
+
+  test('a value is edited as a number, in the unit on screen', async ({ page }) => {
+    await newSpec(page, 'Numbers');
+    await measure(page, 12, 'AB', 'chest');
+    await openMeasure(page);
+
+    /* The measurement drawn above is 10 grid units at the spec's default
+       scale, and the panel reads it in inches. Whatever it is, it is the same
+       number the table holds — asserted below by changing it. */
+    await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('in');
+
+    /* The brief's own example: a bust of 36in taken to 38in. */
+    await field(page, 'bust').fill('36');
+    await expect.poll(async () => field(page, 'bust').inputValue()).toBe('36');
+    await field(page, 'bust').fill('38');
+    await field(page, 'bust').blur();
+
+    /* 38in is 96.5cm, and the panel round-trips it rather than storing the
+       inches somebody typed — one canonical unit, converted for display. */
+    await page.getByTestId('body-grid-unit-cm').click();
+    await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('cm');
+    await expect.poll(async () => Number(await field(page, 'bust').inputValue()))
+      .toBeCloseTo(38 * CM_PER_INCH, 1);
+  });
+
+  test('a measurement edited here is the specification\'s own, and survives a reload', async ({ page }) => {
+    const url = await newSpec(page, 'Persistence');
+    await measure(page, 12, 'AB', 'chest');
+    await openMeasure(page);
+
+    await expect(note(page, 'bust')).toContainText('Saved on this specification');
+    await field(page, 'bust').fill('38');
+    await field(page, 'bust').blur();
+    /* The write is debounced and batched — wait for it to actually leave. */
+    await page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+
+    /*
+     * THROW THE PAGE AWAY AND ASK AGAIN. Anything short of this proves only
+     * that React held the value.
+     */
+    await page.goto(url);
+    await openMeasure(page);
+    await expect.poll(async () => Number(await field(page, 'bust').inputValue()))
+      .toBeCloseTo(38, 1);
+
+    /* And it is ONE number, not two: the measurement table shows it as well.
+       This is a generic size chart, so the table's field is the BASE-size cell
+       (`value-…` exists only in character mode), read in the spec's own unit —
+       centimetres. 38in is 96.52cm, stored at the product's one decimal. */
+    await expect(page.getByTestId('base-AB')).toHaveValue(/^96\.5/);
+  });
+
+  test('a measurement with no home in the stored vocabulary says so', async ({ page }) => {
+    await newSpec(page, 'Unstored');
+    await openMeasure(page);
+
+    /*
+     * TWO DIFFERENT ABSENCES, AND THEY MUST NOT READ THE SAME.
+     *
+     * `BodyRegion` has exactly one chest, so upper and under bust have nowhere
+     * to be filed — a schema limit to report. Waist has a region and simply
+     * nothing tagged to it yet — a measurement to go and take. Telling
+     * somebody no column exists when one is waiting for them is a small false
+     * statement, and small false statements are how a surface stops being
+     * believed.
+     */
+    await expect(note(page, 'upper-bust')).toContainText('no column stores it yet');
+    await expect(note(page, 'under-bust')).toContainText('no column stores it yet');
+    await expect(note(page, 'height')).toContainText('no column stores it yet');
+
+    await expect(note(page, 'waist')).toContainText('add a measurement in the table');
+    await expect(note(page, 'hip')).toContainText('add a measurement in the table');
+    await expect(note(page, 'waist')).not.toContainText('no column stores it yet');
+
+    /* An unstored measurement is still a real number for the session. */
+    await field(page, 'height').fill('70');
+    await expect.poll(async () => field(page, 'height').inputValue()).toBe('70');
+  });
+
+  test('a value that could not be a body is refused, not clamped', async ({ page }) => {
+    await newSpec(page, 'Validation');
+    await measure(page, 12, 'AB', 'chest');
+    await openMeasure(page);
+
+    await field(page, 'bust').fill('36');
+    await field(page, 'bust').blur();
+
+    /* 920in where 92cm was meant is a plausible keystroke. Clamping it to the
+       bound would put a measurement on a fitting sheet that nobody took, so it
+       is refused and the message names the likeliest cause. */
+    await field(page, 'bust').fill('920');
+    await expect(page.getByTestId('body-measure-error-bust')).toContainText('check the unit');
+    await expect(field(page, 'bust')).toHaveAttribute('aria-invalid', 'true');
+
+    await field(page, 'bust').fill('2');
+    await expect(page.getByTestId('body-measure-error-bust')).toContainText('check the unit');
+
+    await field(page, 'bust').fill('xyz');
+    await expect(page.getByTestId('body-measure-error-bust')).toContainText('Enter a number');
+
+    /* THE REFUSED VALUES NEVER REACHED THE MODEL. Leaving the field restores
+       what is actually stored, which is still 36in. */
+    await field(page, 'bust').blur();
+    await expect.poll(async () => Number(await field(page, 'bust').inputValue()))
+      .toBeCloseTo(36, 1);
+  });
+
+  test('a circumference is never a front width', async ({ page }) => {
+    await newSpec(page, 'Girth');
+    await measure(page, 12, 'AB', 'chest');
+    await openMeasure(page);
+
+    /* In CENTIMETRES, deliberately. The claim is about halving, and inches
+       would put the product's cm rounding in the way: 36in is stored as 91.4cm
+       and its half reads 17.99in — correct, and a test of the rounding rather
+       than of the half. */
+    await page.getByTestId('body-grid-unit-cm').click();
+    await field(page, 'bust').fill('92');
+    await field(page, 'bust').blur();
+
+    /*
+     * HALF A GIRTH IS OFFERED, AND IT IS NAMED A HALF.
+     *
+     * 92cm round the body is 46cm of loop per side. The body is NOT 46cm wide
+     * across the front — the loop goes round a shape with depth — so the only
+     * derived reading here is labelled "half", and nothing on this surface
+     * offers a width for it.
+     */
+    await expect(note(page, 'bust')).toContainText('half 46cm');
+
+    /* A stature has no half, because half a height is not a quantity anybody
+       measures — offering one would invite it to be drawn. */
+    await field(page, 'height').fill('170');
+    await expect(note(page, 'height')).not.toContainText('half');
+    await expect(note(page, 'shoulder-width')).not.toContainText('half');
+  });
+
+  test('several measurements on one region are reported, not silently averaged into', async ({ page }) => {
+    await newSpec(page, 'Ambiguous');
+    await measure(page, 12, 'AB', 'chest');
+    await measure(page, 16, 'CD', 'chest');
+    await openMeasure(page);
+
+    /* The drawing needs one number per region and takes the mean. A mean has
+       no single home to write back to, so picking one of them would put a
+       typed value into whichever row happened to sort first. */
+    await expect(note(page, 'bust')).toContainText('Several measurements carry this region');
+    await expect(field(page, 'bust')).toBeDisabled();
+  });
+
+  test('the numeric panel leaves the other surfaces working', async ({ page }) => {
+    await newSpec(page, 'Coexistence');
+    await measure(page, 12, 'AB', 'chest');
+    await openMeasure(page);
+    await field(page, 'bust').fill('38');
+    await field(page, 'bust').blur();
+    await page.waitForResponse((r) => r.url().includes('/poms/') && r.request().method() === 'PATCH');
+
+    /* The croquis reads the same measurement, so it must have moved with it. */
+    await page.getByTestId('actor-mode-simulation').click();
+    await expect(page.getByTestId('body-simulation-panel')).toBeVisible();
+
+    /* And the photo projection still draws. */
+    await page.getByTestId('actor-mode-body').click();
+    await expect(page.getByTestId('body-simulator')).toBeVisible();
+
+    /* Place and Shape are untouched by the new tool. */
+    await page.getByTestId('actor-mode-points').click();
+    await page.getByTestId('body-point-tool-shape').click();
+    await expect(page.getByTestId('body-shape-bar')).toBeVisible();
+    await page.getByTestId('body-point-tool-place').click();
+    await expect(page.getByTestId('body-point-left-shoulder')).toBeEnabled();
+  });
+});

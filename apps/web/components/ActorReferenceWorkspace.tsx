@@ -82,6 +82,11 @@ import {
   DEFAULT_FRAME, frameDisplay, frameFromInput, toReal, type ModelFrame,
 } from '../lib/body-grid';
 import {
+  BINDING_NOTE, BODY_MEASUREMENTS, KIND_LABEL, KIND_NOTE, VALIDITY_NOTE,
+  bindMeasurements, halfGirthCm, hasHalfGirth, measurementLabel, readMeasurement,
+  showMeasurement, type BodyMeasurementId, type BodyMeasurements, type Validity,
+} from '../lib/body-measurements';
+import {
   DEFORM_REGIONS, NO_DEFORMATION, REGION_TITLE, isDeformed,
   type DeformAmounts,
 } from '../lib/body-deform';
@@ -209,7 +214,7 @@ function girthArcs(a: Point, b: Point): { front: string; back: string } | null {
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
   onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation, bodySimulator,
-  standInImageUrl,
+  standInImageUrl, bodyPoms, onSetBodyValue,
 }: {
   spec: MeasurementSpecificationDetail;
   unit: MeasurementUnit;
@@ -245,6 +250,16 @@ export function ActorReferenceWorkspace({
    * stub this workspace already refuses once.
    */
   standInImageUrl?: string;
+  /**
+   * The specification's LIVE measurements — the same array the croquis and the
+   * projection read, with unconfirmed keystrokes already applied. The numeric
+   * body panel reads its values from here rather than keeping its own, so the
+   * two cannot disagree.
+   */
+  bodyPoms?: readonly SpecificationPom[];
+  /** Writes a measurement the way the table does: live first, autosave after.
+   * Absent means the numeric panel is read-only. */
+  onSetBodyValue?: (pomId: string, valueCm: number) => void;
 }): React.ReactElement {
   /**
    * ── PHOTO OPENS, EVEN WITH NO PHOTOGRAPH IN IT ──
@@ -314,6 +329,28 @@ export function ActorReferenceWorkspace({
   const [frame, setFrame] = useState<ModelFrame>(DEFAULT_FRAME);
   const [gridUnit, setGridUnit] = useState<MeasurementUnit>('in');
   const [showGrid, setShowGrid] = useState(true);
+  /**
+   * ── TWO PIECES OF MEASUREMENT STATE, AND THEY ARE NOT THE SAME THING ──
+   *
+   * `localBody` holds the measurements that have NO stored home — height,
+   * upper bust and under bust, which the region vocabulary cannot carry. The
+   * ones that do have a home are not copied here at all: they are read from
+   * the specification's own measurements every render, which is what stops the
+   * body engine and the measurement table from holding two bodies.
+   *
+   * `typing` holds the raw text of the field currently being edited, so a
+   * half-typed "3" on the way to "36" is not read as a measurement and
+   * rejected as too small while somebody is still typing it.
+   */
+  const [localBody, setLocalBody] = useState<BodyMeasurements>({});
+  const [typing, setTyping] = useState<{ id: BodyMeasurementId; raw: string } | null>(null);
+  /* Only the states that are actually a problem. `ok` and `empty` are not
+     errors — an empty field is a measurement nobody has taken, which is a real
+     value — so narrowing here means the message table cannot be asked for a
+     message that does not exist. */
+  const [invalid, setInvalid] = useState<
+    { id: BodyMeasurementId; why: Exclude<Validity, 'ok' | 'empty'> } | null
+  >(null);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -653,6 +690,10 @@ export function ActorReferenceWorkspace({
     ...(standInImageUrl !== undefined ? (['points'] as const) : []),
   ];
 
+  /* Resolved every render from the specification's live measurements, so a
+     value typed in the table and a value shown here are one number. */
+  const bound = bindMeasurements(bodyPoms ?? [], spec.baseSizeLabel, localBody);
+
   const canMark = !locked && imageUrl !== null;
   const uncalibrated = calibration === null;
 
@@ -854,7 +895,7 @@ export function ActorReferenceWorkspace({
             Reset landmarks
           </button>
           <div className="actorws__group" role="group" aria-label="Landmark tool">
-            {(['place', 'shape'] as const).map((t) => (
+            {(['place', 'shape', 'measure'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -863,7 +904,7 @@ export function ActorReferenceWorkspace({
                 data-testid={`body-point-tool-${t}`}
                 onClick={() => setPointTool(t)}
               >
-                {t === 'place' ? 'Place' : 'Shape'}
+                {t === 'place' ? 'Place' : t === 'shape' ? 'Shape' : 'Measure'}
               </button>
             ))}
           </div>
@@ -898,7 +939,7 @@ export function ActorReferenceWorkspace({
         each says what it will do to the rest of the body, which is the
         relationship this phase adds made visible rather than left implied.
       */}
-      {mode === 'points' ? (
+      {mode === 'points' && pointTool === 'shape' ? (
         <div className="actorws__prompt bodypt__shape" data-testid="body-shape-bar">
           {DEFORM_REGIONS.map((region) => {
             const ratio = shape[region] ?? 1;
@@ -935,6 +976,95 @@ export function ActorReferenceWorkspace({
           <span className="actorws__hint" data-testid="body-shape-note">
             A percentage of this reference body, not a measurement. Each region
             carries the parts related to it and leaves the rest alone.
+          </span>
+        </div>
+      ) : null}
+
+      {/*
+        ── THE BODY AS NUMBERS ──
+
+        A field per measurement, each saying what KIND of quantity it is,
+        because the mistake this panel exists to prevent is reading every one
+        of them as a horizontal distance across the picture. A bust is a loop;
+        a shoulder width is a span; a stature is a vertical. They are not
+        interconvertible and nothing here derives one from another.
+      */}
+      {mode === 'points' && pointTool === 'measure' ? (
+        <div className="actorws__prompt bodypt__measure" data-testid="body-measure-bar">
+          {BODY_MEASUREMENTS.map((def) => {
+            const binding = bound[def.id];
+            const editable = binding.state !== 'several' && !locked
+              && (binding.state !== 'bound' || onSetBodyValue !== undefined);
+            const shown = typing !== null && typing.id === def.id
+              ? typing.raw
+              : showMeasurement(binding.valueCm, gridUnit);
+            const bad = invalid !== null && invalid.id === def.id ? invalid.why : null;
+            return (
+              <label className="bodypt__measure-field" key={def.id} data-testid={`body-measure-${def.id}`}>
+                <span className="actorws__field-label">{def.displayName}</span>
+                {/* The semantic, on the control rather than in a legend — it is
+                    what the number MEANS, and a reader should not have to look
+                    it up somewhere else. */}
+                <span
+                  className="bodypt__kind"
+                  data-testid={`body-measure-kind-${def.id}`}
+                  title={KIND_NOTE[def.kind]}
+                >
+                  {KIND_LABEL[def.kind]}
+                </span>
+                <span className="bodypt__measure-entry">
+                  <input
+                    className="actorws__input"
+                    data-testid={`body-measure-input-${def.id}`}
+                    inputMode="decimal"
+                    disabled={!editable}
+                    aria-label={`${def.displayName}, ${KIND_LABEL[def.kind].toLowerCase()}, in ${gridUnit === 'cm' ? 'centimetres' : 'inches'}`}
+                    aria-invalid={bad !== null}
+                    value={shown}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setTyping({ id: def.id, raw });
+                      const read = readMeasurement(raw, gridUnit, def);
+                      if (read.validity === 'ok' && read.value !== null) {
+                        setInvalid(null);
+                        if (binding.state === 'bound') onSetBodyValue?.(binding.pomId, read.value);
+                        else setLocalBody((c) => ({ ...c, [def.id]: read.value }));
+                      } else if (read.validity === 'empty' || read.validity === 'ok') {
+                        setInvalid(null);
+                      } else {
+                        /* REFUSED, NOT CLAMPED. A typed 920 where 92 was meant
+                           is a plausible keystroke, and quietly storing the
+                           bound would put a measurement on a fitting sheet that
+                           nobody took. */
+                        setInvalid({ id: def.id, why: read.validity });
+                      }
+                    }}
+                    onBlur={() => { setTyping(null); setInvalid(null); }}
+                  />
+                  <span className="bodypt__unit" data-testid={`body-measure-unit-${def.id}`}>
+                    {gridUnit}
+                  </span>
+                </span>
+                {bad !== null ? (
+                  <span className="actorws__warn" data-testid={`body-measure-error-${def.id}`}>
+                    {VALIDITY_NOTE[bad]}
+                  </span>
+                ) : (
+                  <span className="bodypt__measure-note" data-testid={`body-measure-note-${def.id}`}>
+                    {/* HALF A GIRTH IS NOT A FRONT WIDTH, and the only place it
+                        is shown says which it is. Nothing anywhere converts a
+                        circumference into how wide the body looks. */}
+                    {hasHalfGirth(def) && binding.valueCm !== null
+                      ? `half ${measurementLabel(halfGirthCm(binding.valueCm), gridUnit)} · ${BINDING_NOTE[binding.state]}`
+                      : BINDING_NOTE[binding.state]}
+                  </span>
+                )}
+              </label>
+            );
+          })}
+          <span className="actorws__hint" data-testid="body-measure-note">
+            A circumference goes round the body. The front view shows only its
+            width, and nothing here turns one into the other.
           </span>
         </div>
       ) : null}
