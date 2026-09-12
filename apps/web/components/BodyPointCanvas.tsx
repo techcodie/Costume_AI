@@ -38,9 +38,13 @@ import {
   symmetryHolds, type BodyPointId, type BodyPointPositions, type Vec2,
 } from '../lib/body-points';
 import {
-  DEFORM_REGIONS, REGION_TITLE, bodyOutline, influenceOf, isDeformed,
+  DEFORM_REGIONS, REGION_TITLE, influenceOf, isDeformed,
   referenceHalfWidths, type DeformAmounts, type DeformRegion,
 } from '../lib/body-deform';
+import {
+  BEND_STEP, NO_BENDS, bendOf, bendToward, clampBend, curveDef, curveName, curvedOutline,
+  curvesIn, frontContours, type CurveBends, type CurveHandle, type CurveId, type CurveSide,
+} from '../lib/body-curves';
 import { bodyFromMeasurements, undeform } from '../lib/body-engine';
 import type { BodyMeasurements } from '../lib/body-measurements';
 import {
@@ -112,12 +116,16 @@ function markerStyle(at: Vec2): React.CSSProperties {
  *   custom THE PERSON'S OWN POINTS — Phase 6. Name a point, place it on the
  *          body, and it stays attached to the body as measurements move it.
  *
+ *   curve  WHAT SHAPE IS THE EDGE BETWEEN TWO LANDMARKS — a midpoint on the
+ *          outline, pushed across it to bend it. Never a size: the landmarks
+ *          either side are still wherever the measurements put them.
+ *
  * They are separate tools rather than one gesture because they collide: at the
  * shoulder, the hip and the thigh the landmark and the body's edge are the same
  * point, and a single handle would have to guess which of the two things a drag
  * meant.
  */
-export type PointTool = 'place' | 'shape' | 'measure' | 'custom';
+export type PointTool = 'place' | 'shape' | 'curve' | 'measure' | 'custom';
 
 export interface BodyPointCanvasProps {
   /** The reference the points are placed on. A photograph when one is
@@ -158,6 +166,13 @@ export interface BodyPointCanvasProps {
   /** A point waiting to be placed: the next click on the body creates it. */
   placing: CustomPointDraft | null;
   onPlaced: (id: CustomPointId) => void;
+  /** The person's curve bends — one number per curve, shared by both sides.
+   * Held by the caller like the landmarks, so a tab switch cannot lose one.
+   * Without `onCurveBends` the curves are drawn and cannot be edited. */
+  curveBends?: CurveBends;
+  onCurveBends?: (bends: CurveBends) => void;
+  selectedCurve?: CurveId | null;
+  onSelectCurve?: (id: CurveId | null) => void;
 }
 
 export function BodyPointCanvas({
@@ -165,6 +180,7 @@ export function BodyPointCanvas({
   selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
   frame, gridUnit, showGrid, measured,
   view, customPoints, onCustomPoints, selectedCustomId, onSelectCustom, placing, onPlaced,
+  curveBends = NO_BENDS, onCurveBends, selectedCurve = null, onSelectCurve,
 }: BodyPointCanvasProps): React.ReactElement {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState<BodyPointId | null>(null);
@@ -183,6 +199,11 @@ export function BodyPointCanvas({
    * symmetric point has two markers and either can be dragged. */
   const [draggingCustom, setDraggingCustom] = useState<{ id: CustomPointId; side: MarkerSide } | null>(null);
   const [hoveredCustom, setHoveredCustom] = useState<string | null>(null);
+  /** Which curve handle the pointer is carrying, and which it is over. A curve
+   * handle is its own kind of thing — not a landmark, not a custom point — so
+   * it has its own state rather than borrowing either of theirs. */
+  const [draggingCurve, setDraggingCurve] = useState<{ id: CurveId; side: CurveSide } | null>(null);
+  const [hoveredCurve, setHoveredCurve] = useState<string | null>(null);
 
   /**
    * Screen -> normalised. The only place a pixel becomes a model number.
@@ -229,7 +250,7 @@ export function BodyPointCanvas({
   const shown = viewBody(body, view);
   const placedBody = viewBody(baseFrame(positions), view);
   const back = view === 'back'
-    ? backGeometry(body, body.vertical.crownY, imageAspect)
+    ? backGeometry(body, body.vertical.crownY, imageAspect, curveBends)
     : null;
   const visibleCustom = customPoints.filter((p) => p.view === view);
   const drawnCustom = visibleCustom.map((point) => ({ point, markers: customMarkers(point, shown) }));
@@ -482,7 +503,41 @@ export function BodyPointCanvas({
     customSymmetric: customSymmetryHolds(visibleCustom, shown),
   });
 
-  const outline = bodyOutline(shown, centre);
+  /*
+   * ── THE OUTLINE, WITH ITS CURVES ──
+   *
+   * The same body, drawn with each curve's bend. Every handle comes out of the
+   * same call that draws the line it sits on, so a handle cannot be anywhere
+   * but on its own edge, on whatever body the measurements produced.
+   */
+  const outline = curvedOutline(shown, centre, curveBends, imageAspect);
+  const front = view === 'front' ? frontContours(shown, centre, curveBends, imageAspect) : null;
+  const inView = new Set(curvesIn(view).map((c) => c.id));
+  const curveHandles: CurveHandle[] = [...outline.handles, ...(front?.handles ?? []), ...(back?.handles ?? [])]
+    .filter((h) => inView.has(h.id));
+  const curveEditable = !readOnly && tool === 'curve' && onCurveBends !== undefined;
+  /** The curve in use, lit along its length on both sides while it is. */
+  const activeCurve = draggingCurve?.id ?? selectedCurve;
+
+  const setBend = (id: CurveId, bend: number): void => {
+    if (onCurveBends === undefined) return;
+    onCurveBends({ ...curveBends, [id]: clampBend(id, bend) });
+  };
+
+  /*
+   * THE CURVES, PUBLISHED AS THE MODEL DREW THEM. Separate from the points and
+   * the custom points on purpose: a curve control is neither, and a test that
+   * finds one in either list has found the two concepts merged.
+   */
+  const curves = JSON.stringify({
+    view,
+    bends: curveBends,
+    available: [...inView],
+    handles: curveHandles.map((h) => ({
+      id: h.id, side: h.side, kind: curveDef(h.id).kind, x: h.at.x, y: h.at.y,
+      bend: bendOf(curveBends, h.id), a: h.span.a, b: h.span.b,
+    })),
+  });
 
   /*
    * THE GRID, IN THE MODEL'S OWN COORDINATES.
@@ -523,6 +578,7 @@ export function BodyPointCanvas({
       data-points={model}
       data-body={deformation}
       data-grid={grid}
+      data-curves={curves}
       data-tool={tool}
     >
       <div
@@ -619,6 +675,7 @@ export function BodyPointCanvas({
           */}
           {back !== null ? (
             <g data-testid="body-back">
+              <path className="bodypt__body" data-testid="body-back-neck" d={back.neck} vectorEffect="non-scaling-stroke" />
               <ellipse
                 className="bodypt__head"
                 data-testid="body-back-head"
@@ -634,6 +691,19 @@ export function BodyPointCanvas({
               ))}
             </g>
           ) : null}
+          {/*
+            ── THE FRONT, FROM IN FRONT ──
+            The curve under each side of the bust: placed from the bust's own
+            width and levels, so it follows the measurements, and bendable at
+            its midpoint like every other curve.
+          */}
+          {front !== null ? (
+            <g data-testid="body-front">
+              {(['left', 'right'] as const).map((side) => (
+                <path key={`under-bust-${side}`} className="bodypt__contour" data-testid={`body-front-under-bust-${side}`} d={front.underBust[side]} vectorEffect="non-scaling-stroke" />
+              ))}
+            </g>
+          ) : null}
           {outline.limbs.map((d, i) => (
             <path
               key={`limb-${String(i)}`}
@@ -643,6 +713,21 @@ export function BodyPointCanvas({
               vectorEffect="non-scaling-stroke"
             />
           ))}
+          {back !== null ? (['left', 'right'] as const).map((side) => (
+            <path key={`knee-${side}`} className="bodypt__back-line" data-testid={`body-back-knee-${side}`} d={back.knees[side]} vectorEffect="non-scaling-stroke" />
+          )) : null}
+          {/* The curve in use, lit along the stretch it bends. */}
+          {tool === 'curve' && activeCurve !== null ? curveHandles
+            .filter((h) => h.id === activeCurve)
+            .map((h) => (
+              <path
+                key={`span-${h.id}-${h.side}`}
+                className="bodypt__curve-span"
+                data-testid={`body-curve-span-${h.id}-${h.side}`}
+                d={h.path}
+                vectorEffect="non-scaling-stroke"
+              />
+            )) : null}
           {POINT_CONNECTIONS.map((c) => {
             const a = shown.positions[c.from];
             const b = shown.positions[c.to];
@@ -844,6 +929,89 @@ export function BodyPointCanvas({
             </button>
           );
         }))}
+
+        {/*
+          ── THE CURVE HANDLES, ON THE OUTLINE ITSELF ──
+
+          Only under the Curves tool, so the body is clean the rest of the
+          time. Small and hollow, so they read as something other than a
+          landmark; the one in use fills in. A handle is a point the line
+          passes through, so dragging it drags the line — and only the part of
+          the drag ACROSS the line counts, so it cannot be pulled off its edge.
+        */}
+        {tool === 'curve' ? curveHandles.map((h) => {
+          const key = `${h.id}-${h.side}`;
+          const active = activeCurve === h.id;
+          const name = curveName(h.id, view);
+          return (
+            <button
+              key={key}
+              type="button"
+              className={[
+                'bodypt__curve',
+                active ? 'is-selected' : '',
+                draggingCurve?.id === h.id && draggingCurve.side === h.side ? 'is-dragging' : '',
+              ].filter((c) => c !== '').join(' ')}
+              style={markerStyle(h.at)}
+              data-testid={`body-curve-${key}`}
+              data-curve-id={h.id}
+              data-curve-side={h.side}
+              data-point-x={h.at.x}
+              data-point-y={h.at.y}
+              data-curve-bend={bendOf(curveBends, h.id)}
+              aria-pressed={active}
+              /* The same name the label shows, and the side the landmarks
+                 would call it. */
+              aria-label={`${name}, ${h.side}. Curve handle: drag it or use the arrow keys to bend this part of the outline; the other side follows.`}
+              disabled={!curveEditable}
+              onPointerDown={(e) => {
+                if (!curveEditable) return;
+                e.stopPropagation();
+                e.preventDefault();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                onSelectCurve?.(h.id);
+                setDraggingCurve({ id: h.id, side: h.side });
+              }}
+              onPointerMove={(e) => {
+                if (draggingCurve === null || draggingCurve.id !== h.id || draggingCurve.side !== h.side) return;
+                const at = toFrameSpace(e.clientX, e.clientY);
+                if (at !== null) setBend(h.id, bendToward(h.span, at));
+              }}
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+                setDraggingCurve(null);
+              }}
+              onPointerCancel={() => setDraggingCurve(null)}
+              onPointerEnter={() => setHoveredCurve(key)}
+              onPointerLeave={() => setHoveredCurve((k) => (k === key ? null : k))}
+              onFocus={() => { setHoveredCurve(key); onSelectCurve?.(h.id); }}
+              onBlur={() => setHoveredCurve((k) => (k === key ? null : k))}
+              onKeyDown={(e) => {
+                if (!curveEditable) return;
+                const step = ARROW_STEP[e.key];
+                if (step === undefined) return;
+                e.preventDefault();
+                /* The arrow that points the way the handle would move. Across
+                   the span counts; along it does nothing, as with a drag. */
+                const across = step.x * h.span.normal.x + step.y * h.span.normal.y;
+                if (Math.abs(across) < 1e-9) return;
+                setBend(h.id, bendOf(curveBends, h.id) + Math.sign(across) * BEND_STEP);
+              }}
+              onClick={(e) => { e.stopPropagation(); onSelectCurve?.(h.id); }}
+            >
+              {/* One label, not two: on the handle under the pointer, or on the
+                  right-hand one of the curve in use. */}
+              <span
+                className={`bodypt__name bodypt__name--${h.side}`}
+                data-testid={`body-curve-name-${key}`}
+                aria-hidden="true"
+                hidden={!(hoveredCurve === key || (hoveredCurve === null && active && h.side === 'right'))}
+              >
+                {name}
+              </span>
+            </button>
+          );
+        }) : null}
 
         {/*
           ── THE GIRTH HANDLES, ON THE BODY'S EDGE ──

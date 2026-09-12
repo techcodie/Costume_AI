@@ -79,6 +79,9 @@ import {
 import { cmToIn, toDisplay, type MeasurementUnit } from '../lib/units';
 import { BodyPointCanvas, SHAPE_MAX, SHAPE_MIN, type PointTool } from './BodyPointCanvas';
 import {
+  NO_BENDS, curveName, curvesIn, isBent, type CurveBends, type CurveId,
+} from '../lib/body-curves';
+import {
   DEFAULT_FRAME, frameDisplay, frameFromInput, toReal, type ModelFrame,
 } from '../lib/body-grid';
 import {
@@ -443,6 +446,11 @@ export function ActorReferenceWorkspace({
    * touched by a switch.
    */
   const [bodyView, setBodyView] = useState<BodyView>('front');
+  /** The outline's curve bends, one per curve and shared by both sides — and
+   * by both views where the curve is the body's own edge. Session state, like
+   * the landmarks, and said so on the Curves bar. */
+  const [curveBends, setCurveBends] = useState<CurveBends>(NO_BENDS);
+  const [selectedCurve, setSelectedCurve] = useState<CurveId | null>(null);
 
   /**
    * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND ONLY FOR THE SESSION ──
@@ -1275,7 +1283,7 @@ export function ActorReferenceWorkspace({
               the body moved 38px under the pointer. */}
           <span className="actorws__hint bodypt__selected-hint" data-testid="body-point-selected">
             {selectedPoint === null
-              ? 'Select a landmark, or drag one. A paired landmark moves its opposite with it.'
+              ? 'Select or drag a landmark — its pair follows.'
               : `${landmarkName(selectedPoint, bodyView)} selected`}
           </span>
           <button
@@ -1286,7 +1294,7 @@ export function ActorReferenceWorkspace({
             Reset landmarks
           </button>
           <div className="actorws__group" role="group" aria-label="Landmark tool">
-            {(['place', 'shape', 'measure', 'custom'] as const).map((t) => (
+            {(['place', 'shape', 'curve', 'measure', 'custom'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -1295,7 +1303,8 @@ export function ActorReferenceWorkspace({
                 data-testid={`body-point-tool-${t}`}
                 onClick={() => { setPointTool(t); setPlacing(null); }}
               >
-                {t === 'place' ? 'Place' : t === 'shape' ? 'Shape' : t === 'measure' ? 'Measure' : 'Custom points'}
+                {t === 'place' ? 'Place' : t === 'shape' ? 'Shape' : t === 'curve' ? 'Curves'
+                  : t === 'measure' ? 'Measure' : 'Custom points'}
               </button>
             ))}
           </div>
@@ -1375,6 +1384,40 @@ export function ActorReferenceWorkspace({
           <span className="actorws__hint" data-testid="body-shape-note">
             A percentage of this reference body, not a measurement. Each region
             carries the parts related to it and leaves the rest alone.
+          </span>
+        </div>
+      ) : null}
+
+      {/*
+        ── CURVES: THE SHAPE OF AN EDGE, NOT ITS SIZE ──
+
+        One line of guidance and one button. The handles are on the body, where
+        the curves are; listing six curve names here as well would be a second
+        way to do one thing, on a bar that is already busy.
+      */}
+      {mode === 'points' && pointTool === 'curve' ? (
+        <div className="actorws__prompt bodypt__curves" data-testid="body-curve-bar">
+          <span className="actorws__hint bodypt__selected-hint" data-testid="body-curve-selected">
+            {/* Short enough for the hint's fixed slot, so choosing a curve
+                cannot repack this bar and move the body under the pointer. */}
+            {selectedCurve !== null && curvesIn(bodyView).some((c) => c.id === selectedCurve)
+              ? `${curveName(selectedCurve, bodyView)} — both sides bend together.`
+              : 'Drag a handle on the outline to bend it.'}
+          </span>
+          <button
+            type="button" className="actorws__seg" data-testid="body-curve-reset"
+            disabled={locked || !isBent(curveBends)}
+            onClick={() => { setCurveBends(NO_BENDS); }}
+          >
+            Reset curves
+          </button>
+          <span className="actorws__hint" data-testid="body-curve-note">
+            A curve shapes the outline between two landmarks — drag a handle or
+            use the arrow keys. The measurements still set where the body is and
+            how wide.
+          </span>
+          <span className="actorws__warn" data-testid="body-curve-unsaved">
+            Curves are not saved yet — a reload returns them to their natural shape.
           </span>
         </div>
       ) : null}
@@ -1957,6 +2000,10 @@ export function ActorReferenceWorkspace({
               selectCustom(id);
               setCustomForm(EMPTY_FORM);
             }}
+            curveBends={curveBends}
+            onCurveBends={setCurveBends}
+            selectedCurve={selectedCurve}
+            onSelectCurve={setSelectedCurve}
           />
         ) : mode === 'reference' && standInImageUrl !== undefined ? (
           /*
@@ -2043,6 +2090,7 @@ export function ActorReferenceWorkspace({
                 onSelectCustom={() => {}}
                 placing={null}
                 onPlaced={() => {}}
+                curveBends={curveBends}
               />
               <p className="bodyref__caption" data-testid="reference-body-caption">
                 The body you are editing. The reference reaches it only through measurements you

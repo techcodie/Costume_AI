@@ -46,8 +46,12 @@
  * stated drafting convention and the blades are placed, not measured; both are
  * labelled as derived, and neither is offered as a measurement.
  */
-import type { DeformedBody } from './body-deform';
+import { limbRadius, type DeformedBody } from './body-deform';
 import { CROWN_ABOVE_NECK } from './body-engine';
+import {
+  bendOf, bentMidpoint, contourSpan, quadThrough, usableAspect,
+  type CurveBends, type CurveHandle, type CurveSide,
+} from './body-curves';
 import {
   bodyPoint, centreLineX, type BodyPointId, type BodyView, type SymmetryGroup, type Vec2,
 } from './body-points';
@@ -77,6 +81,19 @@ export const BLADE_SPREAD = 0.5;
  * reference's face region (Phase 9) starts at the same proportion rather than
  * at a second spelling of it. */
 export const HEAD_ASPECT = 0.8;
+
+/**
+ * HOW MUCH OF THE CROWN-TO-NAPE SPAN THE HEAD COVERS FROM BEHIND. The rest is
+ * neck. Drawn down to the nape itself, the head sat straight on the shoulders
+ * with no neck at all — the skull ends above the nape, and the neck between is
+ * part of what makes a back read as a back. Its WIDTH is unchanged: the skull
+ * did not get narrower, the neck simply shows below it.
+ */
+export const HEAD_FROM_BEHIND = 0.86;
+
+/** How far below the knee landmark its crease is drawn, so the landmark's own
+ * marker does not sit on top of it. A little under 2cm on the reference. */
+const KNEE_CREASE_DROP = 0.01;
 
 /**
  * THE BODY AS SEEN FROM A VIEW.
@@ -169,6 +186,13 @@ export interface BackGeometry {
   seatReach: number;
   /** The head from behind, on the same 0–100 viewBox. */
   head: { cx: number; cy: number; rx: number; ry: number };
+  /** The neck from behind: from the nape up under the head. */
+  neck: string;
+  /** The crease behind each knee. */
+  knees: Record<'left' | 'right', string>;
+  /** The blade and seat midpoints a person can bend — curve controls, never
+   * landmarks and never custom points. */
+  handles: CurveHandle[];
 }
 
 function f(n: number): string {
@@ -183,10 +207,14 @@ function f(n: number): string {
  * width over its height, needed only so the head is round rather than
  * stretched by the viewBox.
  */
-export function backGeometry(body: DeformedBody, crownY: number, frameAspect: number): BackGeometry {
+export function backGeometry(
+  body: DeformedBody, crownY: number, frameAspect: number, bends: CurveBends = {},
+): BackGeometry {
   const c = centreLineX(body.positions);
   const p = body.positions;
   const napeY = p['neck'].y - NAPE_RISE;
+  const aspect = usableAspect(frameAspect);
+  const handles: CurveHandle[] = [];
 
   /* The blades: out by a fraction of the shoulder, at the across-back level
      between the upper back and the bust. Both follow the torso's vertical
@@ -200,9 +228,17 @@ export function backGeometry(body: DeformedBody, crownY: number, frameAspect: nu
 
   const bladeH = 0.28 * (p['bust'].y - p['left-shoulder'].y);
   const bladeW = 0.3 * bladeOut;
-  const blade = (side: -1 | 1): string => {
-    const bx = c + side * bladeOut;
-    return `M ${f(bx)} ${f(bladeY - bladeH)} Q ${f(bx + side * bladeW)} ${f(bladeY)} ${f(bx)} ${f(bladeY + bladeH)}`;
+  /* Each back contour is the quadratic it always was, drawn through its own
+     midpoint so the midpoint can be bent. A bend of zero is the old shape. */
+  const blade = (side: CurveSide, s: -1 | 1): string => {
+    const bx = c + s * bladeOut;
+    const a = { x: bx, y: bladeY - bladeH };
+    const b = { x: bx, y: bladeY + bladeH };
+    const sp = contourSpan(a, { x: bx + s * bladeW, y: bladeY }, b, { outward: s }, aspect);
+    const m = bentMidpoint(sp, bendOf(bends, 'blade-line'));
+    const d = quadThrough(a, m, b);
+    handles.push({ id: 'blade-line', side, at: m, span: sp, path: d });
+    return d;
   };
 
   /* The seat: a fold under each side of it, from near the axis out to the
@@ -211,25 +247,59 @@ export function backGeometry(body: DeformedBody, crownY: number, frameAspect: nu
   const hipY = p['left-hip'].y;
   const gap = p['left-thigh'].y - hipY;
   const seatReach = 0.92 * body.halfWidth['left-hip'];
-  const seat = (side: -1 | 1): string => {
+  const seat = (side: CurveSide, s: -1 | 1): string => {
     const hw = body.halfWidth['left-hip'];
-    return `M ${f(c + side * 0.08 * hw)} ${f(hipY + 0.55 * gap)}`
-      + ` Q ${f(c + side * 0.5 * hw)} ${f(hipY + 0.95 * gap)} ${f(c + side * seatReach)} ${f(hipY + 0.45 * gap)}`;
+    const a = { x: c + s * 0.08 * hw, y: hipY + 0.55 * gap };
+    const b = { x: c + s * seatReach, y: hipY + 0.45 * gap };
+    const sp = contourSpan(a, { x: c + s * 0.5 * hw, y: hipY + 0.95 * gap }, b, 'down', aspect);
+    const m = bentMidpoint(sp, bendOf(bends, 'seat-line'));
+    const d = quadThrough(a, m, b);
+    handles.push({ id: 'seat-line', side, at: m, span: sp, path: d });
+    return d;
   };
 
-  /* The head from behind: crown to nape, carried rigidly on the neck as the
-     engine carries it, so it is the same size on every body. */
-  const ry = (napeY - crownY) / 2;
-  const aspect = frameAspect > 0 ? frameAspect : 0.75;
-  const head = { cx: c * 100, cy: (crownY + ry) * 100, rx: (HEAD_ASPECT * ry / aspect) * 100, ry: ry * 100 };
+  /* The head from behind: carried rigidly on the neck as the engine carries
+     it, so it is the same size on every body — and ending above the nape, so
+     the neck shows beneath it. */
+  const headSpan = napeY - crownY;
+  const ry = (HEAD_FROM_BEHIND * headSpan) / 2;
+  const head = {
+    cx: c * 100, cy: (crownY + ry) * 100,
+    rx: (HEAD_ASPECT * (headSpan / 2) / aspect) * 100, ry: ry * 100,
+  };
+
+  /* The neck: as wide as the body's neck at the nape, narrowing a little as it
+     rises, and tucked up under the head. Left OPEN at the top — a fill closes
+     itself but a stroke does not — so no line is drawn across the head. */
+  const neckHw = body.halfWidth['neck'];
+  const neckTop = crownY + 1.7 * ry;
+  const neckRise = napeY - neckTop;
+  const nk = (x: number, y: number): string => `${f(x)} ${f(y)}`;
+  const neck = `M ${nk(c - 0.82 * neckHw, neckTop)}`
+    + ` C ${nk(c - 0.8 * neckHw, neckTop + 0.6 * neckRise)}, ${nk(c - 0.9 * neckHw, napeY - 0.12 * neckRise)}, ${nk(c - neckHw, napeY)}`
+    + ` L ${nk(c + neckHw, napeY)}`
+    + ` C ${nk(c + 0.9 * neckHw, napeY - 0.12 * neckRise)}, ${nk(c + 0.8 * neckHw, neckTop + 0.6 * neckRise)}, ${nk(c + 0.82 * neckHw, neckTop)}`;
+
+  /* The crease behind each knee: a short, shallow curve across the leg at the
+     knee, as wide as the leg is there, so it follows the knee wherever the
+     measurements put it. Not a control — it has nothing to vary. */
+  const knee = (id: 'left-knee' | 'right-knee'): string => {
+    const k = p[id];
+    const r = limbRadius(body, id);
+    const y = k.y + KNEE_CREASE_DROP;
+    return quadThrough({ x: k.x - 0.45 * r, y }, { x: k.x, y: y + 0.12 * r * aspect }, { x: k.x + 0.45 * r, y });
+  };
 
   return {
     napeY,
     points,
     spine: `M ${f(c)} ${f(napeY)} L ${f(c)} ${f(p['waist'].y)}`,
-    blades: { left: blade(-1), right: blade(1) },
-    seat: { left: seat(-1), right: seat(1) },
+    blades: { left: blade('left', -1), right: blade('right', 1) },
+    seat: { left: seat('left', -1), right: seat('right', 1) },
     seatReach,
     head,
+    neck,
+    knees: { left: knee('left-knee'), right: knee('right-knee') },
+    handles,
   };
 }

@@ -495,22 +495,41 @@ export interface Vec2 { x: number; y: number }
  * landmark's neighbours, which is what makes the join smooth instead of a
  * corner; the brief's "no sharp corners" is a property of this function.
  */
-function spline(points: readonly Vec2[]): string {
-  if (points.length < 2) return '';
+export function spline(points: readonly Vec2[]): string {
+  const segments = splineSegments(points);
+  const head = segments[0]?.p0;
+  if (head === undefined) return '';
+  return `M ${head.x.toFixed(4)} ${head.y.toFixed(4)}${segments.map(cubicCommand).join('')}`;
+}
+
+/** One cubic Bezier piece of a spline: its two ends and two control points. */
+export interface CubicSegment { p0: Vec2; c1: Vec2; c2: Vec2; p3: Vec2 }
+
+/** The same spline as `spline`, as pieces rather than as a path — so a caller
+ * can bend one piece without redrawing the others differently. */
+export function splineSegments(points: readonly Vec2[]): CubicSegment[] {
+  if (points.length < 2) return [];
   const at = (i: number): Vec2 => points[Math.min(points.length - 1, Math.max(0, i))] as Vec2;
-  const head = at(0);
-  let d = `M ${head.x.toFixed(4)} ${head.y.toFixed(4)}`;
+  const out: CubicSegment[] = [];
   for (let i = 0; i < points.length - 1; i += 1) {
     const p0 = at(i - 1);
     const p1 = at(i);
     const p2 = at(i + 1);
     const p3 = at(i + 2);
-    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
-    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
-    d += ` C ${c1.x.toFixed(4)} ${c1.y.toFixed(4)}, ${c2.x.toFixed(4)} ${c2.y.toFixed(4)},`
-      + ` ${p2.x.toFixed(4)} ${p2.y.toFixed(4)}`;
+    out.push({
+      p0: p1,
+      c1: { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 },
+      c2: { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 },
+      p3: p2,
+    });
   }
-  return d;
+  return out;
+}
+
+/** A piece as the ` C ...` command that continues a path from its start. */
+export function cubicCommand(s: CubicSegment): string {
+  return ` C ${s.c1.x.toFixed(4)} ${s.c1.y.toFixed(4)}, ${s.c2.x.toFixed(4)} ${s.c2.y.toFixed(4)},`
+    + ` ${s.p3.x.toFixed(4)} ${s.p3.y.toFixed(4)}`;
 }
 
 /** Top to bottom down the torso. The levels a silhouette is built from, and the

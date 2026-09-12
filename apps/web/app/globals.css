@@ -4943,9 +4943,18 @@ th.spec-table__base-col { background: var(--rule-strong); }
   pointer-events: none;
 }
 /* The selection hint keeps one width whatever it says, so selecting a landmark
-   — the first thing every drag does — cannot repack the bar's rows. Wider than
-   its longest text; never wider than the bar. */
-.bodypt__selected-hint { min-width: min(28rem, 100%); }
+   — the first thing every drag does — cannot repack the bar's rows. EXACTLY
+   that width, on one line: a minimum let a longer text grow past it, and once
+   the bar had a fifth tool the idle text pushed the tools onto a second row
+   that selecting a landmark then took away — the body jumped 38px under the
+   pointer. A text too long for the slot is cut, never allowed to move the body;
+   the texts are written to fit it. */
+.bodypt__selected-hint {
+  flex: 0 0 min(28rem, 100%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* ── a reference person (Phase 9) ─────────────────────────────────────────
  *
@@ -5025,3 +5034,59 @@ th.spec-table__base-col { background: var(--rule-strong); }
   .bodyref { grid-template-columns: minmax(0, 1fr); }
   .bodyref__row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── curves: the shape of an edge between two landmarks ──────────────────
+ *
+ * A contour line drawn inside the body (the curve under the bust) reads like
+ * the back's own lines. A curve handle is a small hollow diamond — clearly not
+ * a landmark (round) and not a custom point (hollow round) — and only exists
+ * under the Curves tool. While that tool is live, the landmarks and the
+ * skeleton step back so the outline being shaped is the thing on screen.
+ */
+.bodypt__contour { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-linecap: round; opacity: .7; }
+.bodypt__curve-span {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  opacity: .85;
+}
+.bodypt__curve {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 18px; height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.bodypt__curve::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  transform: rotate(45deg);
+  border-radius: 1.5px;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+  transition: inset .12s ease, background-color .12s ease;
+}
+.bodypt__curve:hover:not(:disabled)::before { inset: 4px; background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.bodypt__curve.is-selected::before {
+  inset: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.bodypt__curve.is-dragging { cursor: grabbing; }
+.bodypt__curve:focus-visible { outline: none; }
+.bodypt__curve:focus-visible::before { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.bodypt__curve:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .bodypt__curve::before { transition: none; } }
+
+.bodypt[data-tool="curve"] .bodypt__point,
+.bodypt[data-tool="curve"] .bodypt__back-point { opacity: .25; }
+.bodypt[data-tool="curve"] .bodypt__bone { opacity: 0; }
+/* A limb landmark has no curve beside it and sits where the side handles do;
+   under the Curves tool it steps out of the way entirely. */
+.bodypt[data-tool="curve"] .bodypt__point--arm,
+.bodypt[data-tool="curve"] .bodypt__point--leg { visibility: hidden; }
