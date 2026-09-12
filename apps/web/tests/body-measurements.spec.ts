@@ -63,6 +63,10 @@ async function measure(page: Page, row: number, key: string, region: string): Pr
 async function openMeasure(page: Page): Promise<void> {
   await page.getByTestId('actor-mode-points').click();
   await page.getByTestId('body-point-tool-measure').click();
+  /* These tests are written in inches. The Body tab starts in the
+     specification's unit — centimetres for a new one — so the unit is chosen
+     here rather than assumed. */
+  await page.getByTestId('body-grid-unit-in').click();
   await expect(page.getByTestId('body-measure-bar')).toBeVisible();
 }
 
@@ -128,6 +132,29 @@ test.describe('numeric body measurements', () => {
     await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('cm');
     await expect.poll(async () => Number(await field(page, 'bust').inputValue()))
       .toBeCloseTo(38 * CM_PER_INCH, 1);
+  });
+
+  test('the body starts in the specification’s unit, and follows it', async ({ page }) => {
+    await newSpec(page, 'Units follow');
+    await measure(page, 12, 'AB', 'chest');
+    await page.getByTestId('actor-mode-points').click();
+    await page.getByTestId('body-point-tool-measure').click();
+    await expect(page.getByTestId('body-measure-bar')).toBeVisible();
+
+    /* A new specification is in centimetres, and the body panels say so too.
+       They used to start in inches whatever the header said, so one number
+       changed unit between two parts of the same page. */
+    await expect(page.getByTestId('spec-unit-cm')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('cm');
+    await expect(page.getByTestId('body-grid-unit-cm')).toHaveAttribute('aria-pressed', 'true');
+
+    /* Changing the header changes the body with it — both directions. */
+    await page.getByTestId('spec-unit-in').click();
+    await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('in');
+    await expect(page.getByTestId('body-grid-unit-in')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('spec-unit-cm').click();
+    await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('cm');
+    await expect(page.getByTestId('body-grid-unit-cm')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a measurement edited here is the specification\'s own, and survives a reload', async ({ page }) => {

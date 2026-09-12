@@ -117,6 +117,10 @@ async function rig(page: Page): Promise<void> {
 async function openMeasure(page: Page): Promise<void> {
   await page.getByTestId('actor-mode-points').click();
   await page.getByTestId('body-point-tool-measure').click();
+  /* These tests are written in inches. The Body tab starts in the
+     specification's unit — centimetres for a new one — so the unit is chosen
+     here rather than assumed. */
+  await page.getByTestId('body-grid-unit-in').click();
   await expect(page.getByTestId('body-measure-bar')).toBeVisible();
 }
 

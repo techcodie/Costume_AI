@@ -164,8 +164,18 @@ type ActorMode = 'photo' | 'simulation' | 'body' | 'points' | 'reference';
 /** Spelled once. A `Record` over the union means a mode added to the type
  * cannot reach the toolbar unnamed. */
 const MODE_LABEL: Record<ActorMode, string> = {
-  photo: 'Photo', simulation: 'Simulation', body: 'Live Body', points: 'Body Points',
-  reference: 'Reference',
+  photo: 'Photo', points: 'Body', body: 'Live Body', reference: 'Reference',
+  simulation: 'Fitting',
+};
+
+/* WHERE A MEASUREMENT LIVES, in a word or two. The full sentence
+   (`BINDING_NOTE`) stays on the element — as its title and as what a screen
+   reader hears — so the short label is the same claim, only shorter. */
+const BINDING_SHORT: Record<keyof typeof BINDING_NOTE, string> = {
+  bound: 'Saved',
+  several: 'In the table',
+  unstored: 'This session only',
+  unmeasured: 'This session only',
 };
 
 const ZOOM_MIN = 0.5;
@@ -374,7 +384,11 @@ export function ActorReferenceWorkspace({
    * choice silently change the other screen.
    */
   const [frame, setFrame] = useState<ModelFrame>(DEFAULT_FRAME);
-  const [gridUnit, setGridUnit] = useState<MeasurementUnit>('in');
+  const [gridUnit, setGridUnit] = useState<MeasurementUnit>(unit);
+  /* The specification says cm or in once, in its header; the body panels used
+     to start in inches regardless, so the same number changed unit between two
+     parts of one page. It follows the header now, and can still be switched. */
+  useEffect(() => { setGridUnit(unit); }, [unit]);
   const [showGrid, setShowGrid] = useState(true);
   /**
    * ── TWO PIECES OF MEASUREMENT STATE, AND THEY ARE NOT THE SAME THING ──
@@ -821,11 +835,13 @@ export function ActorReferenceWorkspace({
   /* Which tabs exist at all. Each optional surface appears only when the thing
      it renders was handed in, so a tab can never lead to an empty frame. */
   const modes: readonly ActorMode[] = [
-    'photo', 'simulation',
+    'photo',
+    ...(standInImageUrl !== undefined ? (['points'] as const) : []),
     ...(bodySimulator !== undefined ? (['body'] as const) : []),
     /* The reference tab draws the body beside the reference, so it needs what
        Body Points needs and appears on the same condition. */
-    ...(standInImageUrl !== undefined ? (['points', 'reference'] as const) : []),
+    ...(standInImageUrl !== undefined ? (['reference'] as const) : []),
+    'simulation',
   ];
 
   /* Resolved every render from the specification's live measurements, so a
@@ -1049,9 +1065,12 @@ export function ActorReferenceWorkspace({
               }
               const front = v === null ? null : projectedFrontWidthCm(def.id, v);
               if (front !== null) parts.push(`front ≈ ${measurementLabel(front, gridUnit)} (projected)`);
-              parts.push(BINDING_NOTE[binding.state]);
-              return parts.join(' · ');
+              return parts.length === 0 ? null : <span className="bodypt__projection">{parts.join(' · ')}</span>;
             })()}
+            <span className={`bodypt__status is-${binding.state}`} title={BINDING_NOTE[binding.state]}>
+              <span aria-hidden="true">{BINDING_SHORT[binding.state]}</span>
+              <span className="visually-hidden">{BINDING_NOTE[binding.state]}</span>
+            </span>
           </span>
         )}
       </label>
@@ -1281,18 +1300,6 @@ export function ActorReferenceWorkspace({
               length of the prompt it replaces; at 1120px that let the tool
               buttons climb a row the moment a drag selected a landmark, and
               the body moved 38px under the pointer. */}
-          <span className="actorws__hint bodypt__selected-hint" data-testid="body-point-selected">
-            {selectedPoint === null
-              ? 'Select or drag a landmark — its pair follows.'
-              : `${landmarkName(selectedPoint, bodyView)} selected`}
-          </span>
-          <button
-            type="button" className="actorws__seg" data-testid="body-point-reset"
-            disabled={locked}
-            onClick={() => { setPoints(DEFAULT_POSITIONS); setSelectedPoint(null); }}
-          >
-            Reset landmarks
-          </button>
           <div className="actorws__group" role="group" aria-label="Landmark tool">
             {(['place', 'shape', 'curve', 'measure', 'custom'] as const).map((t) => (
               <button
@@ -1308,6 +1315,18 @@ export function ActorReferenceWorkspace({
               </button>
             ))}
           </div>
+          <span className="actorws__hint bodypt__selected-hint" data-testid="body-point-selected">
+            {selectedPoint === null
+              ? 'Select or drag a landmark — its pair follows.'
+              : `${landmarkName(selectedPoint, bodyView)} selected`}
+          </span>
+          <button
+            type="button" className="actorws__seg" data-testid="body-point-reset"
+            disabled={locked}
+            onClick={() => { setPoints(DEFAULT_POSITIONS); setSelectedPoint(null); }}
+          >
+            Reset landmarks
+          </button>
           {/*
             SAY WHICH LEFT. On a front-facing reference the left of the picture
             is the subject's RIGHT, and both conventions are in use in this
@@ -1332,9 +1351,10 @@ export function ActorReferenceWorkspace({
             settled and forgets on reload is the failure this product names
             elsewhere, and a note costs nothing.
           */}
-          <span className="actorws__warn" data-testid="body-point-unsaved">
-            Landmarks are not saved yet — a reload returns them to the standard
-            positions.
+          <span className="actorws__note-row" data-testid="body-point-unsaved">
+            <span className="actorws__pill">
+              Landmarks are not saved yet — a reload returns them to the standard positions.
+            </span>
           </span>
         </div>
       ) : null}
@@ -1656,9 +1676,11 @@ export function ActorReferenceWorkspace({
             body — only the measurements under Measure do.
           </span>
           {/* SAID ON THE SURFACE, not discovered after a reload. */}
-          <span className="actorws__warn" data-testid="custom-point-unsaved">
-            Custom points are not saved yet — a reload removes them. The specification
-            has nowhere to store them so far.
+          <span className="actorws__note-row" data-testid="custom-point-unsaved">
+            <span className="actorws__pill">
+              Custom points are not saved yet — a reload removes them. The specification
+              has nowhere to store them so far.
+            </span>
           </span>
           <ul className="bodypt__custom-list" data-testid="custom-point-list">
             {visibleCustom.map((p) => {
@@ -1866,10 +1888,12 @@ export function ActorReferenceWorkspace({
             Nothing on this page analyses the image. You move each mark onto the reference, and
             proportions are read only from marks you have moved.
           </span>
-          <span className="actorws__warn" data-testid="reference-unsaved">
-            The reference, its marks and its face region are not saved — a reload clears them.
-            Estimates you apply become measurements, saved wherever this specification has a place
-            for them.
+          <span className="actorws__note-row" data-testid="reference-unsaved">
+            <span className="actorws__pill">
+              The reference, its marks and its face region are not saved — a reload clears them.
+              Estimates you apply become measurements, saved wherever this specification has a place
+              for them.
+            </span>
           </span>
         </div>
       ) : null}
@@ -2149,7 +2173,7 @@ export function ActorReferenceWorkspace({
               Upload {VIEW_LABEL[view]?.toLowerCase()} photo
             </button>
             <p className="actorws__empty-alt">
-              Or switch to <strong>Simulation</strong> to work against the fitting
+              Or switch to <strong>Fitting</strong> to work against the fitting
               croquis, which needs no reference.
             </p>
           </div>

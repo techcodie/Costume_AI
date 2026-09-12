@@ -126,6 +126,10 @@ async function openCustom(page: Page): Promise<void> {
   await page.getByTestId('actor-mode-points').click();
   await expect(page.getByTestId('body-point-canvas')).toBeVisible();
   await expect.poll(async () => (await pointsModel(page)).points.length).toBeGreaterThan(0);
+  /* These tests are written in inches. The Body tab starts in the
+     specification's unit — centimetres for a new one — so the unit is chosen
+     here rather than assumed. */
+  await page.getByTestId('body-grid-unit-in').click();
   await page.getByTestId('body-point-tool-custom').click();
   await expect(page.getByTestId('custom-point-bar')).toBeVisible();
 }
