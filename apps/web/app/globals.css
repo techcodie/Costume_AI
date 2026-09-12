@@ -1769,10 +1769,43 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__garment { font-weight: 700; font-variant-numeric: tabular-nums; }
 .print-sheet__footer { margin-top: var(--space-3xl); font-size: var(--size-micro); color: var(--ink-tertiary); text-align: center; }
 
+/* ── the production sheet, finished for a fitting room (Phase 10) ──
+ * Whose numbers these are, said in a box before any of them; the base size
+ * marked in its column; room to write. Nothing here is decoration: each rule
+ * is something a tailor reads or writes on. */
+.print-sheet__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+.print-sheet__kind {
+  margin: 0 0 var(--space-lg); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--ink); font-size: var(--size-meta); font-weight: 600;
+}
+/* A size chart is dashed: generic, not a person — told apart at a glance and
+   in black and white. */
+.print-sheet__kind[data-kind="size-chart"] { border-style: dashed; }
+.print-sheet__value { font-variant-numeric: tabular-nums; }
+.print-sheet__base { font-weight: 700; }
+.print-sheet__block { margin-top: var(--space-xl); }
+.print-sheet__lines { display: flex; flex-direction: column; }
+.print-sheet__lines span { display: block; height: 2.4em; border-bottom: 1px solid var(--rule); }
+.print-sheet__sign {
+  display: grid; grid-template-columns: max-content 1fr max-content 1fr;
+  gap: var(--space-md); align-items: end; margin: var(--space-xl) 0 0; font-size: var(--size-meta);
+}
+.print-sheet__sign dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__sign dd { margin: 0; min-height: 1.8em; border-bottom: 1px solid var(--ink); }
+
 @media print {
   .no-print { display: none !important; }
   .print-sheet { max-width: none; padding: 0; }
   body { background: #fff; }
+  /* A measurement split across a page break is a number on one page and its
+     name on the next; the header row repeats so every page says what its
+     columns are. */
+  .print-sheet__table tr { break-inside: avoid; page-break-inside: avoid; }
+  .print-sheet__table thead { display: table-header-group; }
+  .print-sheet__header, .print-sheet__fitting { break-inside: avoid; page-break-inside: avoid; }
+  /* Paper is white. The screen's warm ground printed as a beige band under
+     the last line of the sheet whenever background graphics were on. */
+  html:has(.print-sheet), html:has(.print-sheet) body, .print-sheet { background: #fff; }
 }
 
 /* ── master costume breakdown: one row per scene, for a binder ──────────

@@ -2029,9 +2029,14 @@ test.describe('the printable production sheet', () => {
 
     let printPage = await openPrint();
     const table = printPage.getByTestId('print-table');
+    /* Type says what kind of quantity each value is; the base size is marked,
+       and Grade carries each measurement's increment — a size chart is a
+       graded table, and a tailor needs to see how it was graded. */
     await expect(table.locator('thead th')).toHaveText(
-      ['Point of Measure', 'Points', 'XS', 'S', 'M', 'L', 'XL', 'Tolerance', 'Notes'],
+      ['Point of Measure', 'Points', 'Type', 'XS', 'S', 'M (base)', 'L', 'XL', 'Grade', 'Tolerance', 'Notes'],
     );
+    await expect(printPage.getByTestId('print-grade-AB')).toHaveText('4cm per size');
+    await expect(printPage.getByTestId('print-sheet-kind')).toHaveAttribute('data-kind', 'size-chart');
     await expect(table).toContainText('A–B'); // en dash, same pairing style the editor's own table uses
     await expect(table).toContainText('C–D');
     await expect(table).toContainText('Chest');
@@ -2252,12 +2257,13 @@ test.describe('the printable production sheet', () => {
     await expect(printPage).toHaveTitle('CostumeAI_Hero-Costume_Hero');
     await expect(printPage.getByTestId('print-character')).toHaveText('Hero');
     const table = printPage.getByTestId('print-table');
-    // Exactly these five columns — no size grid, proven precisely rather
-    // than by a fragile substring check against the header text.
+    // Exactly these six columns — no size grid, no grade, proven precisely
+    // rather than by a fragile substring check against the header text.
     // No costume has been chosen on this specification, so there is no
-    // allowance to state and the sheet stays the five columns it always was —
-    // with the value column named for what it is: the actor's body.
-    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Body (cm)', 'Tolerance', 'Notes']);
+    // allowance to state — with the value column named for what it is: the
+    // actor's body, and Type saying what kind of quantity each value is.
+    await expect(table.locator('thead th')).toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance', 'Notes']);
+    await expect(printPage.getByTestId('print-sheet-kind')).toHaveAttribute('data-kind', 'character');
     await expect(table).toContainText('A–B');
     await expect(table).toContainText('Chest');
     await expect(table).toContainText('100');
