@@ -5025,3 +5025,76 @@ th.spec-table__base-col { background: var(--rule-strong); }
   .bodyref { grid-template-columns: minmax(0, 1fr); }
   .bodyref__row { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* ── a calmer body workspace (polish pass) ─────────────────────────────────
+ *
+ * Nothing here removes a word: every note the workspace says is still on the
+ * page. What changes is weight. Controls read first; notes are small and
+ * muted; what is NOT saved is a pill of its own rather than a red paragraph,
+ * and where a measurement lives is a two-word label with the full sentence
+ * behind it (title + screen reader).
+ */
+.actorws__group { border-radius: 6px; overflow: hidden; }
+.actorws__bar { gap: var(--space-md) var(--space-lg); }
+.actorws__prompt {
+  border-radius: 8px; border-color: var(--rule-soft);
+  background: color-mix(in srgb, var(--inset) 65%, var(--surface));
+}
+.actorws__hint { font-size: var(--size-micro); line-height: 1.5; }
+/* A row to itself — the bar's height must not depend on the note — holding one pill. */
+.actorws__note-row { flex-basis: 100%; display: block; }
+.actorws__pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: var(--size-micro); line-height: 1.45; color: var(--warn-ink);
+  background: color-mix(in srgb, var(--warn-ink) 7%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn-ink) 28%, transparent);
+  border-radius: 999px; padding: 3px 11px 3px 9px;
+}
+.actorws__pill::before {
+  content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+}
+
+/* Each measurement is a small card: name, kind, value, and where it lives. */
+.bodypt__measure { gap: var(--space-md); }
+.bodypt__measure-field {
+  padding: 8px 10px; gap: 3px;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 6px;
+}
+.bodypt__measure-note { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.bodypt__projection { color: var(--ink-tertiary); }
+.bodypt__status {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary); white-space: nowrap;
+}
+.bodypt__status::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  border: 1.5px solid currentColor; box-sizing: border-box;
+}
+.bodypt__status.is-bound { color: var(--good-ink); }
+.bodypt__status.is-bound::before { background: currentColor; }
+.bodypt__status.is-unstored, .bodypt__status.is-unmeasured { color: var(--warn-ink); }
+.bodypt__type {
+  padding: 8px 10px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 6px;
+}
+
+/* Reference: the estimate is the number a person came for. */
+.bodyref__estimate-value { font-size: var(--size-body); font-weight: 600; color: var(--accent); }
+.bodyref__row { border-top-color: var(--rule-soft); padding-top: var(--space-md); }
+
+/* Live Body: panel and photo share one visual language with the rest. */
+.bodyphoto__stage { border-radius: 8px; border-color: var(--rule-soft); }
+.bodyphoto__panel { border-radius: 8px; border-color: var(--rule-soft); }
+
+/* Fitting: the same card edge as the other panels. */
+.bodysim { border: 1px solid var(--rule-soft); }
+
+/* The production sheet: easier to scan, and a value that is not stored looks
+   like a gap, not like a measurement. */
+.print-sheet__title { letter-spacing: -.01em; }
+.print-sheet__meta { grid-template-columns: max-content 1fr max-content 1fr; row-gap: 3px; }
+.print-sheet__table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--inset) 45%, transparent); }
+.print-sheet__table td { vertical-align: top; }
+.print-sheet [data-testid="print-body-model"] tr[data-state="unstored"] td,
+.print-sheet [data-testid="print-body-model"] tr[data-state="unmeasured"] td { color: var(--ink-tertiary); }

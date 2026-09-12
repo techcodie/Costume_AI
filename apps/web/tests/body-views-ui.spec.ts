@@ -102,6 +102,10 @@ async function newSpec(page: Page): Promise<void> {
   ]);
   await page.getByTestId('actor-mode-points').click();
   await expect.poll(async () => (await points(page)).points.length).toBeGreaterThan(0);
+  /* These tests are written in inches. The Body tab starts in the
+     specification's unit — centimetres for a new one — so the unit is chosen
+     here rather than assumed. */
+  await page.getByTestId('body-grid-unit-in').click();
 }
 
 /** Switch view and wait until the MODEL says it is that view. */

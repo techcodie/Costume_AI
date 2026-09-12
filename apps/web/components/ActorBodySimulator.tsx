@@ -91,6 +91,10 @@ const UNCHANGED = 0.001;
 export interface BodySimulatorProps {
   /** The photograph, or the neutral reference figure when none is uploaded. */
   imageUrl: string | null;
+  /** Called when the picture fails to load. An uploaded photograph is served
+   * from a signed link that expires, so the caller can fetch a fresh one — the
+   * photo should not vanish because a tab was opened a minute later. */
+  onImageFailed?: () => void;
   /** Whether `imageUrl` is an ACTUAL uploaded photograph of this actor. False
    * means the stand-in figure, and the surface has to say so — a drawing
    * captioned "the photograph" is the placeholder-as-data failure. */
@@ -157,7 +161,7 @@ function token(name: string, fallback: string): string {
 }
 
 export function ActorBodySimulator({
-  imageUrl, isPhotograph, poms, sizeLabel, unit, readOnly, onSetValue, saveIndicator,
+  imageUrl, onImageFailed, isPhotograph, poms, sizeLabel, unit, readOnly, onSetValue, saveIndicator,
   reference, onCaptureReference,
 }: BodySimulatorProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -240,6 +244,8 @@ export function ActorBodySimulator({
      served from object storage, and without this the comparison could be drawn
      but never read back — which would make every pixel-level check untestable
      on exactly the path that matters. */
+  const failedRef = useRef(onImageFailed);
+  failedRef.current = onImageFailed;
   useEffect(() => {
     if (imageUrl === null) { setImg(null); setStatus('empty'); return undefined; }
     const next = new Image();
@@ -247,7 +253,7 @@ export function ActorBodySimulator({
     let live = true;
     setStatus('loading');
     next.onload = () => { if (live) { setImg(next); setStatus('ready'); } };
-    next.onerror = () => { if (live) { setImg(null); setStatus('failed'); } };
+    next.onerror = () => { if (live) { setImg(null); setStatus('failed'); failedRef.current?.(); } };
     next.src = imageUrl;
     return () => { live = false; };
   }, [imageUrl]);
@@ -665,7 +671,7 @@ export function ActorBodySimulator({
                     data-testid={`body-sim-mode-${m}`}
                     onClick={() => setMode(m)}
                   >
-                    {m === 'original' ? 'Original' : m === 'simulation' ? 'Simulation' : 'Split'}
+                    {m === 'original' ? 'Original' : m === 'simulation' ? 'Changed' : 'Split'}
                   </button>
                 ))}
               </div>

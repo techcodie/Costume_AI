@@ -505,6 +505,45 @@ export function MeasurementSpecEditor({
 }): React.ReactElement {
   const router = useRouter();
   const [spec, setSpec] = useState(initial);
+
+  /*
+   * ── A PHOTO LINK EXPIRES; THE PHOTO SHOULD NOT ──
+   *
+   * An uploaded photograph is served from a signed link that lasts a minute.
+   * Any surface that mounts later — Live Body, the reference tab's body, the
+   * body points — asked for it again and got a 403, and the actor's photo
+   * vanished with "could not be displayed". So a failed load of a signed link
+   * fetches the specification again and takes ONLY its fresh photo links:
+   * every other field stays as this editor holds it, so an unsaved edit is
+   * never replaced by the server's older copy. At most once every ten seconds,
+   * so a photo that is genuinely gone cannot start a loop.
+   */
+  const photoRefreshAt = useRef(0);
+  const refreshPhotoLinks = useCallback(() => {
+    const now = Date.now();
+    if (now - photoRefreshAt.current < 10_000) return;
+    photoRefreshAt.current = now;
+    void json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`)
+      .then((fresh) => setSpec((c) => ({
+        ...c,
+        frontImageUrl: fresh.frontImageUrl,
+        sideImageUrl: fresh.sideImageUrl,
+        backImageUrl: fresh.backImageUrl,
+      })))
+      .catch(() => { /* the surface already says the photo could not be shown */ });
+  }, [spec.id]);
+  const editorRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const root = editorRef.current;
+    if (root === null) return undefined;
+    /* `error` does not bubble, so it is caught on the way down. */
+    const onError = (e: Event): void => {
+      const t = e.target;
+      if (t instanceof HTMLImageElement && t.src.includes('X-Amz-')) refreshPhotoLinks();
+    };
+    root.addEventListener('error', onError, true);
+    return () => root.removeEventListener('error', onError, true);
+  }, [refreshPhotoLinks]);
   const [unit, setUnit] = useState<MeasurementUnit>(initial.preferredUnit);
   const [newSize, setNewSize] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -1592,7 +1631,7 @@ export function MeasurementSpecEditor({
         : 'Click the second point.';
 
   return (
-    <section className="spec-editor" data-testid="spec-editor">
+    <section className="spec-editor" data-testid="spec-editor" ref={editorRef}>
       <header className="spec-editor__head">
         <div className="spec-editor__mode" role="group" aria-label="Measurement mode">
           <span className="popover-anchor">
@@ -1945,6 +1984,7 @@ export function MeasurementSpecEditor({
           bodySimulator={(imageUrl) => (
             <ActorBodySimulator
               imageUrl={imageUrl ?? FALLBACK_ACTOR_IMAGE}
+              onImageFailed={refreshPhotoLinks}
               /* Whether what is on screen is THIS ACTOR or the stand-in, said
                  rather than left to be inferred from a picture. The fallback
                  exists so the surface is demonstrable before anybody uploads
