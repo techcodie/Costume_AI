@@ -4913,3 +4913,82 @@ th.spec-table__base-col { background: var(--rule-strong); }
    — the first thing every drag does — cannot repack the bar's rows. Wider than
    its longest text; never wider than the bar. */
 .bodypt__selected-hint { min-width: min(28rem, 100%); }
+
+/* ── a reference person (Phase 9) ─────────────────────────────────────────
+ *
+ * The reference and the body side by side, and the difference between them is
+ * the whole design: the reference is a PICTURE with marks placed on it, the body
+ * is DRAWN from the measurements. Both borrow `.actorws__frame` for the same
+ * coordinate guarantee; neither is laid over the other, because a body outline
+ * drawn on a reference person reads as that person's body.
+ */
+.actorws[data-mode="reference"] .actorws__stage { align-items: flex-start; }
+.bodyref {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  width: 100%;
+}
+.bodyref__col { display: flex; flex-direction: column; align-items: center; gap: var(--space-sm); min-width: 0; }
+/* One size for both frames, so the reference and the body are compared at the
+   same scale on screen rather than one filling its column and the other not. */
+.bodyref .actorws__frame { width: min(100%, 22rem); }
+.bodyref__eyebrow {
+  margin: 0; align-self: stretch;
+  font-size: var(--size-micro); font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.bodyref__caption { margin: 0; align-self: stretch; font-size: var(--size-micro); line-height: 1.5; color: var(--ink-tertiary); }
+.bodyref__canvas { display: flex; flex-direction: column; align-items: center; min-width: 0; width: 100%; }
+.bodyref__frame { touch-action: none; }
+/* An unplaced mark is the stand-in's, not this picture's, and is never read —
+   so it looks provisional: hollow, until somebody moves it. */
+.bodyref__point:not(.is-placed):not(.is-selected) { background: var(--surface); }
+.bodyref__level { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 6 4; opacity: .55; fill: none; }
+.bodyref__level-handle {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 26px; height: 9px; padding: 0;
+  border-radius: 3px; border: 2px solid var(--surface);
+  background: var(--surface); box-shadow: 0 0 0 1px var(--accent);
+  cursor: ns-resize;
+}
+.bodyref__level-handle.is-placed,
+.bodyref__level-handle.is-selected { background: var(--accent); }
+.bodyref__level-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bodyref__level-handle:disabled { cursor: not-allowed; opacity: .5; }
+.bodyref__level-name {
+  position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+  white-space: nowrap; font-size: var(--size-micro); line-height: 1.4; color: var(--accent);
+  pointer-events: none;
+}
+/* The face: an outline and a label, never a fill. Nothing here hides a face. */
+.bodyref__face { fill: none; stroke: var(--ink-secondary); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .8; }
+.bodyref__face-handle {
+  position: absolute; transform: translate(-50%, -50%);
+  padding: 1px 6px; border-radius: 3px;
+  border: 1px solid var(--ink-secondary);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  font-size: var(--size-micro); line-height: 1.4; color: var(--ink-secondary);
+  cursor: grab;
+}
+.bodyref__face-handle:disabled { cursor: default; }
+.bodyref__face-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bodyref__face-handle.is-dragging { cursor: grabbing; }
+.bodyref__bar { flex-wrap: wrap; align-items: flex-end; }
+.bodyref__panel { flex-direction: column; align-items: stretch; gap: var(--space-md); }
+.bodyref__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-md); }
+.bodyref__row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(12rem, 1.4fr) minmax(12rem, 1.4fr);
+  gap: var(--space-md); align-items: start;
+  border-top: 1px solid var(--rule-soft); padding-top: var(--space-sm);
+}
+.bodyref__estimate { display: flex; flex-direction: column; gap: 2px; font-size: var(--size-meta); }
+.bodyref__estimate-value { font-family: var(--font-mono); color: var(--ink); }
+.bodyref__estimate-note { font-size: var(--size-micro); color: var(--ink-tertiary); line-height: 1.5; }
+.bodyref__use { display: inline-flex; align-items: center; gap: 6px; font-size: var(--size-micro); color: var(--ink-secondary); }
+.bodyref__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+@media (max-width: 900px) {
+  .bodyref { grid-template-columns: minmax(0, 1fr); }
+  .bodyref__row { grid-template-columns: minmax(0, 1fr); }
+}

@@ -73,8 +73,10 @@ export const NAPE_RISE = 0.2 * CROWN_ABOVE_NECK;
  * ordinary standing back. */
 export const BLADE_SPREAD = 0.5;
 
-/** The head from behind, width over height, in real proportion. */
-const HEAD_ASPECT = 0.8;
+/** The head from behind, width over height, in real proportion. Exported so a
+ * reference's face region (Phase 9) starts at the same proportion rather than
+ * at a second spelling of it. */
+export const HEAD_ASPECT = 0.8;
 
 /**
  * THE BODY AS SEEN FROM A VIEW.

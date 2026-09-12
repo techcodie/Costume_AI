@@ -83,9 +83,9 @@ import {
 } from '../lib/body-grid';
 import {
   BINDING_NOTE, BODY_MEASUREMENTS, KIND_LABEL, KIND_NOTE, VALIDITY_NOTE,
-  bindMeasurements, halfGirthCm, hasHalfGirth, measurementLabel, readMeasurement,
-  showMeasurement, type BodyMeasurementId, type BodyMeasurements, type MeasurementKind,
-  type Validity,
+  bindMeasurements, halfGirthCm, hasHalfGirth, measurementDef, measurementLabel, readMeasurement,
+  showMeasurement, type BodyMeasurementDef, type BodyMeasurementId, type BodyMeasurements,
+  type MeasurementKind, type Validity,
 } from '../lib/body-measurements';
 import { bodyFromMeasurements, projectedFrontWidthCm } from '../lib/body-engine';
 import {
@@ -107,6 +107,14 @@ import {
   type BodyTypeId, type BodyTypePreset,
 } from '../lib/body-types';
 import { BODY_VIEWS, VIEW_TITLE, landmarkName, type BodyView } from '../lib/body-views';
+import {
+  DEFAULT_REFERENCE_MARKS, NOT_FROM_A_PICTURE, PROPOSABLE, READS, REFERENCE_SOURCES, SOURCE_LABEL,
+  markName, planReference, proposeFromReference, referenceProportions,
+  type ProposableId, type Proposal, type ReferenceMark, type ReferenceMarks, type ReferenceSource,
+} from '../lib/body-reference';
+import { defaultFaceRegion, type FaceRegion } from '../lib/reference-face';
+import { ReferencePersonCanvas, type ReferenceTool } from './ReferencePersonCanvas';
+import type { PresetWrite } from '../lib/body-types';
 
 /** Front and Side only. Back is storable and has no reference workflow yet;
  * offering a tab that leads nowhere would be the stub this product refuses. */
@@ -139,13 +147,22 @@ type ActorTool = 'select' | 'measure' | 'calibrate';
  * It changes nothing about the first three. None of them reads a landmark yet,
  * and this one writes nothing they read. Phase 1 is a foundation, and saying so
  * is more useful than wiring it into a deformation it is not ready to drive.
+ *
+ * ── A FIFTH: A REFERENCE PERSON (PHASE 9) ──
+ *
+ *   reference   somebody else's picture, marked by hand, BESIDE the body — never
+ *               under it. Its marks yield proportions; proportions times this
+ *               body's height yield estimates; an estimate reaches the body only
+ *               when a person applies it, as a measurement, through the same
+ *               write every other measurement takes. See `lib/body-reference.ts`.
  */
-type ActorMode = 'photo' | 'simulation' | 'body' | 'points';
+type ActorMode = 'photo' | 'simulation' | 'body' | 'points' | 'reference';
 
 /** Spelled once. A `Record` over the union means a mode added to the type
  * cannot reach the toolbar unnamed. */
 const MODE_LABEL: Record<ActorMode, string> = {
   photo: 'Photo', simulation: 'Simulation', body: 'Live Body', points: 'Body Points',
+  reference: 'Reference',
 };
 
 const ZOOM_MIN = 0.5;
@@ -426,6 +443,42 @@ export function ActorReferenceWorkspace({
    * touched by a switch.
    */
   const [bodyView, setBodyView] = useState<BodyView>('front');
+
+  /**
+   * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND ONLY FOR THE SESSION ──
+   *
+   * Here for the reason the landmarks are: the canvas unmounts on a tab switch
+   * and the workspace does not.
+   *
+   * NOTHING PERSISTS ANY OF IT. The image is an object URL in this browser and
+   * is never uploaded: there is no column for a reference image, and putting
+   * one in object storage with no row pointing at it would be a file nobody can
+   * see, find or delete. The marks and the face region have no column either.
+   * The surface says so. What DOES persist is whatever a person applies — and
+   * that persists as measurements, exactly as if they had typed them.
+   */
+  const [refImage, setRefImage] = useState<{ url: string; name: string } | null>(null);
+  const [refSource, setRefSource] = useState<ReferenceSource>('person');
+  /** The image's natural width over height — null until it has loaded. */
+  const [refAspect, setRefAspect] = useState<number | null>(null);
+  const [refMarks, setRefMarks] = useState<ReferenceMarks>(DEFAULT_REFERENCE_MARKS);
+  /** Null means "where the marks put it"; set once a person moves it. */
+  const [refFace, setRefFace] = useState<FaceRegion | null>(null);
+  const [refTool, setRefTool] = useState<ReferenceTool>('mark');
+  const [refSelected, setRefSelected] = useState<ReferenceMark | null>(null);
+  /** Which estimates an Apply would write. All by default; each can be left
+   * out, because a person may trust the leg and not the arm. */
+  const [refChosen, setRefChosen] = useState<readonly ProposableId[]>(PROPOSABLE);
+  /** An Apply waiting for "yes, replace the saved values". */
+  const [refPending, setRefPending] = useState(false);
+  /** What the last Apply wrote — said once, in words, and cleared when the
+   * picture it came from is. */
+  const [refApplied, setRefApplied] = useState<readonly PresetWrite[] | null>(null);
+  const refFileRef = useRef<HTMLInputElement | null>(null);
+  /* An object URL holds the file's bytes until it is revoked. Revoked when it
+     is replaced and when the workspace goes, so a reference cleared from the
+     screen is also cleared from memory. */
+  useEffect(() => () => { if (refImage !== null) URL.revokeObjectURL(refImage.url); }, [refImage]);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -762,7 +815,9 @@ export function ActorReferenceWorkspace({
   const modes: readonly ActorMode[] = [
     'photo', 'simulation',
     ...(bodySimulator !== undefined ? (['body'] as const) : []),
-    ...(standInImageUrl !== undefined ? (['points'] as const) : []),
+    /* The reference tab draws the body beside the reference, so it needs what
+       Body Points needs and appears on the same condition. */
+    ...(standInImageUrl !== undefined ? (['points', 'reference'] as const) : []),
   ];
 
   /* Resolved every render from the specification's live measurements, so a
@@ -830,9 +885,16 @@ export function ActorReferenceWorkspace({
    * the grid are not touched — the engine redraws the body from the new
    * numbers, and everything attached to the body goes with it.
    */
-  const applyPreset = (preset: BodyTypePreset): void => {
+  /**
+   * WRITE A PLAN, one measurement at a time, down the path each one already
+   * uses: a stored value to its specification measurement, autosaved; a value
+   * with no stored home into the session. Shared by a body type and by a
+   * reference person's estimates, so neither has a route to the body the other
+   * lacks — or that a typed value lacks.
+   */
+  const writePlan = (plan: readonly PresetWrite[]): void => {
     const session: BodyMeasurements = {};
-    for (const w of planPreset(preset, bound, onSetBodyValue !== undefined)) {
+    for (const w of plan) {
       if (!differs(w.from, w.to)) continue;
       if (w.via === 'stored') onSetBodyValue?.(w.pomId, w.to);
       else if (w.via === 'session') session[w.id] = w.to;
@@ -840,8 +902,50 @@ export function ActorReferenceWorkspace({
     setLocalBody((c) => ({ ...c, ...session }));
     setTyping(null);
     setInvalid(null);
+  };
+  const applyPreset = (preset: BodyTypePreset): void => {
+    writePlan(planPreset(preset, bound, onSetBodyValue !== undefined));
     setBodyType(preset.id);
     setPendingType(null);
+  };
+
+  /* ── The reference person, read every render ──
+     Proportions from the marks, estimates from the proportions and this body's
+     OWN height — the height the Measure panel holds, not a second one — and the
+     plan an Apply would write. All derived; none of it is held, so none of it
+     can disagree with the marks or the measurements it came from. */
+  const refProportions = referenceProportions(refMarks, refAspect ?? 0);
+  const refProposals: Proposal[] = refImage === null
+    ? []
+    : proposeFromReference(refProportions, bound.height.valueCm);
+  const refPlan = planReference(refProposals, refChosen, bound, onSetBodyValue !== undefined);
+  const refWrites = refPlan.filter((w) => w.via !== 'blocked' && differs(w.from, w.to));
+  const refBlocked = refPlan.filter((w) => w.via === 'blocked');
+  const refSaved = replacesSaved(refPlan);
+  /* The face as the marks place it, until somebody moves it. Derived FROM the
+     body marks and never the other way: nothing below reads it. */
+  const refFaceShown: FaceRegion | null = refFace
+    ?? (refAspect === null ? null : defaultFaceRegion(refMarks.crownY, refMarks.points['neck'], refAspect));
+
+  const applyReference = (): void => {
+    writePlan(refPlan);
+    setRefApplied(refPlan);
+    setRefPending(false);
+  };
+  const askApplyReference = (): void => {
+    if (refSaved.length > 0) setRefPending(true); else applyReference();
+  };
+  /** A new picture, or none. Marks placed on one picture mean nothing on
+   * another, so they go with it — as does the face, and the note about what
+   * the last Apply wrote. The MEASUREMENTS stay: they are the body's now. */
+  const setReferenceImage = (next: { url: string; name: string } | null): void => {
+    setRefImage(next);
+    setRefAspect(null);
+    setRefMarks(DEFAULT_REFERENCE_MARKS);
+    setRefFace(null);
+    setRefSelected(null);
+    setRefPending(false);
+    setRefApplied(null);
   };
   /* Overwriting a value saved on the specification is asked about first; a
      value held only for the session is not worth a question. */
@@ -852,6 +956,98 @@ export function ActorReferenceWorkspace({
     } else {
       applyPreset(preset);
     }
+  };
+
+  /**
+   * ONE MEASUREMENT'S FIELD — the Measure panel's, and the Reference panel's.
+   *
+   * A function rather than JSX inline in one panel so the Reference tab can
+   * show the SAME control for the measurements it estimates, rather than a
+   * second field for the same number. Two fields for one fact is the drift
+   * this workspace refuses elsewhere; here it would be a reference-only
+   * measurement set by another name. Only one tab is mounted at a time, so its
+   * test ids stay unique on the page.
+   */
+  const measureField = (def: BodyMeasurementDef): React.ReactElement => {
+    const binding = bound[def.id];
+    const editable = binding.state !== 'several' && !locked
+      && (binding.state !== 'bound' || onSetBodyValue !== undefined);
+    const shown = typing !== null && typing.id === def.id
+      ? typing.raw
+      : showMeasurement(binding.valueCm, gridUnit);
+    const bad = invalid !== null && invalid.id === def.id ? invalid.why : null;
+    return (
+      <label className="bodypt__measure-field" key={def.id} data-testid={`body-measure-${def.id}`}>
+        <span className="actorws__field-label">{def.displayName}</span>
+        {/* The semantic, on the control rather than in a legend — it is
+            what the number MEANS, and a reader should not have to look
+            it up somewhere else. */}
+        <span
+          className="bodypt__kind"
+          data-testid={`body-measure-kind-${def.id}`}
+          title={KIND_NOTE[def.kind]}
+        >
+          {KIND_LABEL[def.kind]}
+        </span>
+        <span className="bodypt__measure-entry">
+          <input
+            className="actorws__input"
+            data-testid={`body-measure-input-${def.id}`}
+            inputMode="decimal"
+            disabled={!editable}
+            aria-label={`${def.displayName}, ${KIND_LABEL[def.kind].toLowerCase()}, in ${gridUnit === 'cm' ? 'centimetres' : 'inches'}`}
+            aria-invalid={bad !== null}
+            value={shown}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setTyping({ id: def.id, raw });
+              const read = readMeasurement(raw, gridUnit, def);
+              if (read.validity === 'ok' && read.value !== null) {
+                setInvalid(null);
+                if (binding.state === 'bound') onSetBodyValue?.(binding.pomId, read.value);
+                else setLocalBody((c) => ({ ...c, [def.id]: read.value }));
+              } else if (read.validity === 'empty' || read.validity === 'ok') {
+                setInvalid(null);
+              } else {
+                /* REFUSED, NOT CLAMPED. A typed 920 where 92 was meant
+                   is a plausible keystroke, and quietly storing the
+                   bound would put a measurement on a fitting sheet that
+                   nobody took. */
+                setInvalid({ id: def.id, why: read.validity });
+              }
+            }}
+            onBlur={() => { setTyping(null); setInvalid(null); }}
+          />
+          <span className="bodypt__unit" data-testid={`body-measure-unit-${def.id}`}>
+            {gridUnit}
+          </span>
+        </span>
+        {bad !== null ? (
+          <span className="actorws__warn" data-testid={`body-measure-error-${def.id}`}>
+            {VALIDITY_NOTE[bad]}
+          </span>
+        ) : (
+          <span className="bodypt__measure-note" data-testid={`body-measure-note-${def.id}`}>
+            {/* Two readings of a girth, each named for what it is: the
+                HALF of the loop, and the front width it PROJECTS to
+                through the engine's stated section. Neither is
+                presented as the circumference, and the width is labelled
+                a projection because it is one. */}
+            {(() => {
+              const v = binding.valueCm;
+              const parts: string[] = [];
+              if (hasHalfGirth(def) && v !== null) {
+                parts.push(`half ${measurementLabel(halfGirthCm(v), gridUnit)}`);
+              }
+              const front = v === null ? null : projectedFrontWidthCm(def.id, v);
+              if (front !== null) parts.push(`front ≈ ${measurementLabel(front, gridUnit)} (projected)`);
+              parts.push(BINDING_NOTE[binding.state]);
+              return parts.join(' · ');
+            })()}
+          </span>
+        )}
+      </label>
+    );
   };
 
   const canMark = !locked && imageUrl !== null;
@@ -897,7 +1093,9 @@ export function ActorReferenceWorkspace({
           same place on the bar, so adding the back view does not push the body
           down the page.
         */}
-        {mode === 'points' ? (
+        {/* The Reference tab shows the same body, so the same Front/Back
+            choice — the reference itself is a front picture either way. */}
+        {mode === 'points' || mode === 'reference' ? (
           <div className="actorws__group" role="group" aria-label="Body view">
             {BODY_VIEWS.map((v) => (
               <button
@@ -947,29 +1145,35 @@ export function ActorReferenceWorkspace({
           </div>
         ) : null}
 
-        <div className="actorws__group actorws__group--end" role="group" aria-label="Zoom">
-          <button
-            type="button" className="actorws__seg" data-testid="actor-zoom-out"
-            aria-label="Zoom out"
-            onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Math.round((z - ZOOM_STEP) * 100) / 100))}
-          >
-            −
-          </button>
-          <span className="actorws__zoom" data-testid="actor-zoom-label">{Math.round(zoom * 100)}%</span>
-          <button
-            type="button" className="actorws__seg" data-testid="actor-zoom-in"
-            aria-label="Zoom in"
-            onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Math.round((z + ZOOM_STEP) * 100) / 100))}
-          >
-            +
-          </button>
-          <button type="button" className="actorws__seg" data-testid="actor-pan-left"
-            aria-label="Pan left" onClick={() => nudge(-4, 0)}>←</button>
-          <button type="button" className="actorws__seg" data-testid="actor-pan-right"
-            aria-label="Pan right" onClick={() => nudge(4, 0)}>→</button>
-          <button type="button" className="actorws__seg" data-testid="actor-fit"
-            onClick={fitView}>Fit</button>
-        </div>
+        {/* Not on the Reference tab: nothing there is zoomed — the reference
+            and the body are shown at one size so they can be compared — and a
+            control that changes a percentage and nothing else is a control
+            that lies about what it did. */}
+        {mode !== 'reference' ? (
+          <div className="actorws__group actorws__group--end" role="group" aria-label="Zoom">
+            <button
+              type="button" className="actorws__seg" data-testid="actor-zoom-out"
+              aria-label="Zoom out"
+              onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Math.round((z - ZOOM_STEP) * 100) / 100))}
+            >
+              −
+            </button>
+            <span className="actorws__zoom" data-testid="actor-zoom-label">{Math.round(zoom * 100)}%</span>
+            <button
+              type="button" className="actorws__seg" data-testid="actor-zoom-in"
+              aria-label="Zoom in"
+              onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Math.round((z + ZOOM_STEP) * 100) / 100))}
+            >
+              +
+            </button>
+            <button type="button" className="actorws__seg" data-testid="actor-pan-left"
+              aria-label="Pan left" onClick={() => nudge(-4, 0)}>←</button>
+            <button type="button" className="actorws__seg" data-testid="actor-pan-right"
+              aria-label="Pan right" onClick={() => nudge(4, 0)}>→</button>
+            <button type="button" className="actorws__seg" data-testid="actor-fit"
+              onClick={fitView}>Fit</button>
+          </div>
+        ) : null}
       </div>
 
       {/*
@@ -1266,87 +1470,7 @@ export function ActorReferenceWorkspace({
               </button>
             </div>
           ) : null}
-          {BODY_MEASUREMENTS.map((def) => {
-            const binding = bound[def.id];
-            const editable = binding.state !== 'several' && !locked
-              && (binding.state !== 'bound' || onSetBodyValue !== undefined);
-            const shown = typing !== null && typing.id === def.id
-              ? typing.raw
-              : showMeasurement(binding.valueCm, gridUnit);
-            const bad = invalid !== null && invalid.id === def.id ? invalid.why : null;
-            return (
-              <label className="bodypt__measure-field" key={def.id} data-testid={`body-measure-${def.id}`}>
-                <span className="actorws__field-label">{def.displayName}</span>
-                {/* The semantic, on the control rather than in a legend — it is
-                    what the number MEANS, and a reader should not have to look
-                    it up somewhere else. */}
-                <span
-                  className="bodypt__kind"
-                  data-testid={`body-measure-kind-${def.id}`}
-                  title={KIND_NOTE[def.kind]}
-                >
-                  {KIND_LABEL[def.kind]}
-                </span>
-                <span className="bodypt__measure-entry">
-                  <input
-                    className="actorws__input"
-                    data-testid={`body-measure-input-${def.id}`}
-                    inputMode="decimal"
-                    disabled={!editable}
-                    aria-label={`${def.displayName}, ${KIND_LABEL[def.kind].toLowerCase()}, in ${gridUnit === 'cm' ? 'centimetres' : 'inches'}`}
-                    aria-invalid={bad !== null}
-                    value={shown}
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      setTyping({ id: def.id, raw });
-                      const read = readMeasurement(raw, gridUnit, def);
-                      if (read.validity === 'ok' && read.value !== null) {
-                        setInvalid(null);
-                        if (binding.state === 'bound') onSetBodyValue?.(binding.pomId, read.value);
-                        else setLocalBody((c) => ({ ...c, [def.id]: read.value }));
-                      } else if (read.validity === 'empty' || read.validity === 'ok') {
-                        setInvalid(null);
-                      } else {
-                        /* REFUSED, NOT CLAMPED. A typed 920 where 92 was meant
-                           is a plausible keystroke, and quietly storing the
-                           bound would put a measurement on a fitting sheet that
-                           nobody took. */
-                        setInvalid({ id: def.id, why: read.validity });
-                      }
-                    }}
-                    onBlur={() => { setTyping(null); setInvalid(null); }}
-                  />
-                  <span className="bodypt__unit" data-testid={`body-measure-unit-${def.id}`}>
-                    {gridUnit}
-                  </span>
-                </span>
-                {bad !== null ? (
-                  <span className="actorws__warn" data-testid={`body-measure-error-${def.id}`}>
-                    {VALIDITY_NOTE[bad]}
-                  </span>
-                ) : (
-                  <span className="bodypt__measure-note" data-testid={`body-measure-note-${def.id}`}>
-                    {/* Two readings of a girth, each named for what it is: the
-                        HALF of the loop, and the front width it PROJECTS to
-                        through the engine's stated section. Neither is
-                        presented as the circumference, and the width is labelled
-                        a projection because it is one. */}
-                    {(() => {
-                      const v = binding.valueCm;
-                      const parts: string[] = [];
-                      if (hasHalfGirth(def) && v !== null) {
-                        parts.push(`half ${measurementLabel(halfGirthCm(v), gridUnit)}`);
-                      }
-                      const front = v === null ? null : projectedFrontWidthCm(def.id, v);
-                      if (front !== null) parts.push(`front ≈ ${measurementLabel(front, gridUnit)} (projected)`);
-                      parts.push(BINDING_NOTE[binding.state]);
-                      return parts.join(' · ');
-                    })()}
-                  </span>
-                )}
-              </label>
-            );
-          })}
+          {BODY_MEASUREMENTS.map((def) => measureField(def))}
           <span className="actorws__hint" data-testid="body-measure-note">
             A circumference goes round the body. The front width beside it is a
             projection through an elliptical cross-section — not a measurement,
@@ -1625,6 +1749,89 @@ export function ActorReferenceWorkspace({
       ) : null}
 
       {/*
+        ── A REFERENCE PERSON (PHASE 9) ──
+
+        Choosing the picture, saying what it is, and the two tools. What the
+        page does NOT do is said on the bar itself, beside the controls — it is
+        the thing most likely to be assumed otherwise.
+      */}
+      {mode === 'reference' ? (
+        <div className="actorws__prompt bodyref__bar" data-testid="reference-bar">
+          <input
+            ref={refFileRef}
+            type="file"
+            accept="image/*"
+            className="visually-hidden"
+            data-testid="reference-input"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file !== undefined) setReferenceImage({ url: URL.createObjectURL(file), name: file.name });
+            }}
+          />
+          <button
+            type="button" className="actorws__seg" data-testid="reference-upload"
+            onClick={() => refFileRef.current?.click()}
+          >
+            {refImage === null ? 'Choose a reference image' : 'Replace reference'}
+          </button>
+          {refImage !== null ? (
+            <button
+              type="button" className="actorws__seg" data-testid="reference-clear"
+              onClick={() => setReferenceImage(null)}
+            >
+              Remove reference
+            </button>
+          ) : null}
+          <label className="actorws__field">
+            <span className="actorws__field-label">This image is</span>
+            <select
+              className="actorws__select"
+              data-testid="reference-source"
+              value={refSource}
+              onChange={(e) => {
+                const next = REFERENCE_SOURCES.find((s) => s === e.target.value);
+                if (next !== undefined) setRefSource(next);
+              }}
+            >
+              {REFERENCE_SOURCES.map((s) => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
+            </select>
+          </label>
+          <div className="actorws__group" role="group" aria-label="Reference tool">
+            {(['mark', 'face'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`actorws__seg${refTool === t ? ' is-active' : ''}`}
+                aria-pressed={refTool === t}
+                data-testid={`reference-tool-${t}`}
+                disabled={refImage === null}
+                onClick={() => setRefTool(t)}
+              >
+                {t === 'mark' ? 'Mark body' : 'Face region'}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button" className="actorws__seg" data-testid="reference-reset-marks"
+            disabled={refImage === null || refMarks.placed.length === 0}
+            onClick={() => { setRefMarks(DEFAULT_REFERENCE_MARKS); setRefSelected(null); }}
+          >
+            Reset marks
+          </button>
+          <span className="actorws__hint bodypt__readout-line" data-testid="reference-honesty">
+            Nothing on this page analyses the image. You move each mark onto the reference, and
+            proportions are read only from marks you have moved.
+          </span>
+          <span className="actorws__warn" data-testid="reference-unsaved">
+            The reference, its marks and its face region are not saved — a reload clears them.
+            Estimates you apply become measurements, saved wherever this specification has a place
+            for them.
+          </span>
+        </div>
+      ) : null}
+
+      {/*
         ── THE RULER THE BODY IS MEASURED AGAINST ──
 
         What the PICTURE measures, not what the person in it does. Every grid
@@ -1751,6 +1958,98 @@ export function ActorReferenceWorkspace({
               setCustomForm(EMPTY_FORM);
             }}
           />
+        ) : mode === 'reference' && standInImageUrl !== undefined ? (
+          /*
+           * ── THE REFERENCE AND THE BODY, SIDE BY SIDE — NEVER ONE ON THE OTHER ──
+           *
+           * The body column is the SAME canvas Body Points draws, given the
+           * same landmarks, measurements, shape, view and custom points — and
+           * the same picture underneath it, the actor's photograph or the
+           * stand-in. Never the reference: drawing the body over a reference
+           * person would read as that person's body, which is the one thing
+           * this tab must not say. Read-only here; the body is edited through
+           * its measurements, in the panel below or under Body Points.
+           */
+          <div
+            className="bodyref"
+            data-testid="reference-workspace"
+            data-loaded={refImage !== null}
+            data-aspect={refAspect ?? ''}
+          >
+            <section className="bodyref__col" aria-label="Reference">
+              <h4 className="bodyref__eyebrow">Reference · {SOURCE_LABEL[refSource]}</h4>
+              {refImage === null ? (
+                <div className="actorws__empty" data-testid="reference-empty">
+                  <strong>No reference image</strong>
+                  <p>
+                    Choose a picture of a person whose proportions you want to start from. It
+                    stays in this browser, beside the body — it is never drawn into it.
+                  </p>
+                  <button
+                    type="button" className="actorws__seg is-primary"
+                    data-testid="reference-empty-choose"
+                    onClick={() => refFileRef.current?.click()}
+                  >
+                    Choose a reference image
+                  </button>
+                </div>
+              ) : (
+                <ReferencePersonCanvas
+                  imageUrl={refImage.url}
+                  alt={`${SOURCE_LABEL[refSource]} — used for proportions, not the body model`}
+                  marks={refMarks}
+                  onMarks={setRefMarks}
+                  face={refFaceShown}
+                  onFace={setRefFace}
+                  tool={refTool}
+                  selected={refSelected}
+                  onSelect={setRefSelected}
+                  readOnly={false}
+                  onAspect={setRefAspect}
+                />
+              )}
+              <p className="bodyref__caption" data-testid="reference-caption">
+                {refSource === 'ai-image'
+                  ? 'You said this is an AI-generated image — that is your label for it, and nothing here analyses it. '
+                  : ''}
+                Not the actor and not the body: a picture to read proportions from. The dashed oval
+                is the face, which no measurement uses.
+              </p>
+            </section>
+            <section className="bodyref__col" aria-label="Digital body">
+              <h4 className="bodyref__eyebrow">Digital body · drawn from the measurements</h4>
+              <BodyPointCanvas
+                imageUrl={spec.frontImageUrl ?? standInImageUrl}
+                isPhotograph={spec.frontImageUrl !== null}
+                viewLabel={VIEW_TITLE[bodyView]}
+                positions={points}
+                onChange={setPoints}
+                selectedId={null}
+                onSelect={() => {}}
+                readOnly
+                zoom={1}
+                pan={{ x: 0, y: 0 }}
+                tool="place"
+                amounts={shape}
+                onAmounts={setShape}
+                frame={frame}
+                gridUnit={gridUnit}
+                showGrid={showGrid}
+                measured={measured}
+                view={bodyView}
+                customPoints={customPoints}
+                onCustomPoints={setCustomPoints}
+                selectedCustomId={null}
+                onSelectCustom={() => {}}
+                placing={null}
+                onPlaced={() => {}}
+              />
+              <p className="bodyref__caption" data-testid="reference-body-caption">
+                The body you are editing. The reference reaches it only through measurements you
+                apply below.
+              </p>
+            </section>
+          </div>
         ) : mode === 'body' && bodySimulator !== undefined ? (
           /* No zoom transform here: this surface owns a canvas that redraws at
              its own displayed resolution, and scaling it afterwards would blur
@@ -1932,6 +2231,182 @@ export function ActorReferenceWorkspace({
           </div>
         )}
       </div>
+
+      {/*
+        ── FROM PROPORTIONS TO MEASUREMENTS (PHASE 9) ──
+
+        One row per measurement a picture can give: the estimate, what it was
+        read from, whether to use it — and, beside it, the measurement's OWN
+        field, the one the Measure panel shows. That field is the body; the
+        estimate is a suggestion for it. Applying writes the one into the other
+        and nothing else, and the field stays editable afterwards because it
+        was never anything but a measurement.
+      */}
+      {mode === 'reference' && refImage !== null ? (
+        <div
+          className="actorws__prompt bodyref__panel"
+          data-testid="reference-panel"
+          data-proposals={JSON.stringify(refProposals)}
+          data-plan={JSON.stringify(refPlan)}
+        >
+          <div className="bodyref__actions">
+            {measureField(measurementDef('height'))}
+            <div className="actorws__group" role="group" aria-label="Unit">
+              {(['in', 'cm'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  className={`actorws__seg${gridUnit === u ? ' is-active' : ''}`}
+                  aria-pressed={gridUnit === u}
+                  data-testid={`reference-unit-${u}`}
+                  onClick={() => setGridUnit(u)}
+                >
+                  {u === 'in' ? 'Inches' : 'Centimetres'}
+                </button>
+              ))}
+            </div>
+            <span className="actorws__hint" data-testid="reference-scale-note">
+              The height is this body&apos;s own measurement — the same field as under Body
+              Points → Measure. Every estimate is scaled by it; without it there are none.
+            </span>
+          </div>
+
+          <ul className="bodyref__rows">
+            {refProposals.map((p) => {
+              const def = measurementDef(p.id);
+              const current = bound[p.id].valueCm;
+              return (
+                <li
+                  key={p.id}
+                  className="bodyref__row"
+                  data-testid={`reference-proposal-${p.id}`}
+                  data-state={p.state}
+                  data-value-cm={p.state === 'estimate' ? p.valueCm : ''}
+                  data-applied={p.state === 'estimate' && current !== null && !differs(current, p.valueCm)}
+                >
+                  <div className="bodyref__estimate">
+                    <span className="actorws__field-label">{def.displayName} · from the reference</span>
+                    <span data-testid={`reference-estimate-${p.id}`}>
+                      {p.state === 'estimate' ? (
+                        <>
+                          <span className="bodyref__estimate-value">
+                            ≈ {measurementLabel(p.valueCm, gridUnit)} estimate
+                          </span>
+                          <span className="bodyref__estimate-note">
+                            {' '}{p.ratio.toFixed(3)} × height, read from{' '}
+                            {READS[p.id].map(markName).join(', ')}.
+                          </span>
+                        </>
+                      ) : p.state === 'refused' ? (
+                        <span className="actorws__warn">
+                          The marks give {measurementLabel(Math.round(p.rawCm * 10) / 10, gridUnit)} —{' '}
+                          {p.why === 'too-large' ? 'larger' : 'smaller'} than any body this could
+                          describe. Check the marks.
+                        </span>
+                      ) : (
+                        <span className="bodyref__estimate-note">
+                          {p.why === 'marks'
+                            ? `Move ${p.missing.map(markName).join(', ')} onto the reference.`
+                            : p.why === 'aspect'
+                              ? 'Waiting for the image to load.'
+                              : 'Give this body’s height above to scale it.'}
+                        </span>
+                      )}
+                    </span>
+                    <label className="bodyref__use">
+                      <input
+                        type="checkbox"
+                        data-testid={`reference-use-${p.id}`}
+                        checked={refChosen.includes(p.id)}
+                        disabled={locked || p.state !== 'estimate'}
+                        /* The provenance marker the value carries on screen —
+                           "≈ … estimate" — carried by the accessible name too. */
+                        aria-label={p.state === 'estimate'
+                          ? `Apply the ${def.displayName} estimate, ≈ ${measurementLabel(p.valueCm, gridUnit)}`
+                          : `Apply the ${def.displayName} estimate — there is none yet`}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setRefChosen((c) => PROPOSABLE.filter((id) => (id === p.id ? on : c.includes(id))));
+                        }}
+                      />
+                      <span aria-hidden="true">Use this estimate</span>
+                    </label>
+                  </div>
+                  {measureField(def)}
+                </li>
+              );
+            })}
+          </ul>
+
+          <span className="actorws__hint" data-testid="reference-estimate-note">
+            Each estimate is a proportion of the reference multiplied by this body&apos;s height. It
+            assumes this body shares the reference&apos;s proportions, that the reference stands
+            square to the camera, and that each mark is where its name says. Applied, it becomes an
+            ordinary measurement — change it in the field beside it.
+          </span>
+          <span className="actorws__hint" data-testid="reference-girths">
+            {NOT_FROM_A_PICTURE.map((id) => measurementDef(id).displayName).join(', ')} are not read
+            from a picture: a front image shows a width, and a girth goes round the back. Take them
+            with a tape, or start from a body type under Body Points → Measure.
+          </span>
+
+          <div className="bodyref__actions">
+            <button
+              type="button"
+              className="actorws__seg is-primary"
+              data-testid="reference-apply"
+              disabled={locked || refWrites.length === 0 || refPending}
+              onClick={askApplyReference}
+            >
+              {refWrites.length === 0
+                ? 'Nothing to apply'
+                : `Apply ${refWrites.length === 1 ? '1 estimate' : `${String(refWrites.length)} estimates`} to the measurements`}
+            </button>
+          </div>
+          {refPending ? (
+            <div className="bodypt__type-confirm" data-testid="reference-confirm">
+              <span className="actorws__warn">
+                These estimates replace{' '}
+                {refSaved.length === 1 ? 'a measurement' : `${String(refSaved.length)} measurements`}{' '}
+                saved on this specification:{' '}
+                {refSaved
+                  .map((w) => `${w.displayName} ${measurementLabel(w.from, gridUnit)} → ${measurementLabel(w.to, gridUnit)}`)
+                  .join(', ')}.
+              </span>
+              <button
+                type="button" className="actorws__seg" data-testid="reference-confirm-apply"
+                onClick={applyReference}
+              >
+                Replace with the estimates
+              </button>
+              <button
+                type="button" className="actorws__seg" data-testid="reference-confirm-cancel"
+                onClick={() => setRefPending(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : null}
+          {refBlocked.length > 0 ? (
+            <span className="actorws__warn" data-testid="reference-blocked">
+              {refBlocked.map((w) => w.displayName).join(', ')}{' '}
+              {refBlocked.some((w) => w.via === 'blocked' && w.why === 'several')
+                ? 'cannot be set here — several measurements carry it; set them in the table.'
+                : 'cannot be set — this specification is read-only.'}
+            </span>
+          ) : null}
+          {refApplied !== null ? (
+            <span className="actorws__hint" data-testid="reference-applied">
+              Applied from the reference:{' '}
+              {refApplied
+                .filter((w) => w.via !== 'blocked')
+                .map((w) => `${w.displayName} ${measurementLabel(w.to, gridUnit)}`)
+                .join(', ')}. They are ordinary measurements now — change any of them in its field.
+              Where a value came from is not stored.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* §8 of the Phase 2 brief, kept: what IS this, when something is chosen. */}
       {selectedPom !== null ? (

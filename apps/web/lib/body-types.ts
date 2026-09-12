@@ -30,7 +30,8 @@
  * largest girths — so a profile that drifts from its description fails.
  */
 import {
-  BODY_MEASUREMENTS, readMeasurement, type Binding, type BodyMeasurementId,
+  BODY_MEASUREMENTS, readMeasurement,
+  type Binding, type BodyMeasurementDef, type BodyMeasurementId,
 } from './body-measurements';
 
 export type BodyTypeId = 'slim' | 'regular' | 'curvy' | 'athletic' | 'plus-size';
@@ -171,22 +172,33 @@ export type PresetWrite = {
   | { via: 'blocked'; why: 'several' | 'read-only'; count: number }
 );
 
+/**
+ * ONE MEASUREMENT'S WRITE — the rule above, for a single value.
+ *
+ * A preset is this, once per measurement. A reference person's estimate
+ * (Phase 9) is this too, for the few measurements a picture can give: one rule
+ * with two callers, so a value can never reach the body by a route a typed
+ * value or a preset would not take.
+ */
+export function planMeasurement(
+  def: BodyMeasurementDef, to: number, b: Binding, canStore: boolean,
+): PresetWrite {
+  const base = { id: def.id, displayName: def.displayName, to, from: b.valueCm };
+  if (b.state === 'bound') {
+    return canStore
+      ? { ...base, via: 'stored', pomId: b.pomId }
+      : { ...base, via: 'blocked', why: 'read-only', count: 1 };
+  }
+  if (b.state === 'several') return { ...base, via: 'blocked', why: 'several', count: b.count };
+  return { ...base, via: 'session' };
+}
+
 export function planPreset(
   preset: BodyTypePreset,
   bound: Readonly<Record<BodyMeasurementId, Binding>>,
   canStore: boolean,
 ): PresetWrite[] {
-  return BODY_MEASUREMENTS.map((def): PresetWrite => {
-    const b = bound[def.id];
-    const base = { id: def.id, displayName: def.displayName, to: preset.measurements[def.id], from: b.valueCm };
-    if (b.state === 'bound') {
-      return canStore
-        ? { ...base, via: 'stored', pomId: b.pomId }
-        : { ...base, via: 'blocked', why: 'read-only', count: 1 };
-    }
-    if (b.state === 'several') return { ...base, via: 'blocked', why: 'several', count: b.count };
-    return { ...base, via: 'session' };
-  });
+  return BODY_MEASUREMENTS.map((def) => planMeasurement(def, preset.measurements[def.id], bound[def.id], canStore));
 }
 
 /** The saved specification values a preset would overwrite — what the
