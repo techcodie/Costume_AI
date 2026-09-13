@@ -459,13 +459,22 @@ test.describe('a reference person — the surface', () => {
     expect(want.y).not.toBeCloseTo(b0.positions['waist']?.y ?? 0, 3);
 
     /* The back is the same body: the same widths, the same measurements. */
+    const frontMarks = await marks(page);
     await page.getByTestId('body-view-back').click();
     await expect.poll(async () => (await body(page)).view).toBe('back');
     const back = await body(page);
     expect(back.halfWidth).toEqual(front.halfWidth);
     expect(back.measured).toEqual(front.measured);
-    /* The reference is a front picture whichever way the body is shown. */
+    /* ONE REFERENCE PER SIDE. The picture marked here is the FRONT reference,
+       so the back shows none until a back reference is chosen — the front one
+       is never drawn on the Back — and it is kept, marks and all, for when the
+       body turns round again. */
+    await expect(page.getByTestId('reference-side')).toHaveAttribute('data-side', 'back');
+    await expect(page.getByTestId('reference-empty')).toBeVisible();
+    await expect(page.getByTestId('reference-image')).toHaveCount(0);
+    await page.getByTestId('body-view-front').click();
     await expect(page.getByTestId('reference-image')).toBeVisible();
+    expect(await marks(page)).toEqual(frontMarks);
   });
 
   test('the face region is not body geometry: moving it changes no mark, no estimate and no body', async ({ page }) => {

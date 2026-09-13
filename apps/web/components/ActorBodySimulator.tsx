@@ -45,7 +45,7 @@ import {
   buildWarp, rowShape, warpU, DEFAULT_BANDS, WARP_REGIONS,
   type WarpModel, type WarpRegion,
 } from '../lib/body-warp';
-import { REGION_LABELS, type SpecificationPom } from '../lib/api';
+import { type SketchView, REGION_LABELS, type SpecificationPom } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
 
 type ViewMode = 'original' | 'simulation' | 'split';
@@ -99,6 +99,11 @@ export interface BodySimulatorProps {
    * means the stand-in figure, and the surface has to say so — a drawing
    * captioned "the photograph" is the placeholder-as-data failure. */
   isPhotograph?: boolean;
+  /** Which side of the actor `imageUrl` shows. Marks place the bands only on
+   * the photograph they were made on: a chest marked on the front says
+   * nothing about where it sits on a back photograph framed differently, so
+   * another view's marks fall back to the default bands. */
+  view?: SketchView;
   /** LIVE poms — `spec.poms` with unconfirmed keystrokes already applied, the
    * same array the croquis and the table read. */
   poms: SpecificationPom[];
@@ -133,6 +138,15 @@ export interface BodySimulatorProps {
  * to the REFERENCE rather than to the current value, so pressing one twice is
  * the same as pressing it once — a compounding preset is a control that does
  * something different each time you use it. */
+/** What a missing photograph is called, per side — the stand-in is never the
+ * back of the actor, and the note must not suggest a front upload fixes it. */
+const STAND_IN_TITLE: Record<SketchView, string> = {
+  front: 'No actor photograph uploaded.',
+  side: 'No side photograph uploaded.',
+  back: 'No back photograph uploaded.',
+};
+const FACING: Record<SketchView, string> = { front: 'front-facing', side: 'side-on', back: 'back-view' };
+
 const PRESETS: { key: string; label: string; factor: number | null }[] = [
   { key: 'reference', label: 'Reference', factor: 1 },
   { key: 'slimmer', label: 'Slimmer', factor: 0.94 },
@@ -161,7 +175,7 @@ function token(name: string, fallback: string): string {
 }
 
 export function ActorBodySimulator({
-  imageUrl, onImageFailed, isPhotograph, poms, sizeLabel, unit, readOnly, onSetValue, saveIndicator,
+  imageUrl, onImageFailed, isPhotograph, view = 'front', poms, sizeLabel, unit, readOnly, onSetValue, saveIndicator,
   reference, onCaptureReference,
 }: BodySimulatorProps): React.ReactElement {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -199,7 +213,7 @@ export function ActorBodySimulator({
       /* THE POINTS ON THE PHOTOGRAPH DECIDE WHERE THE BAND IS. That is what
          placing them is for: a tape marked across the chest of THIS person
          puts the chest band at that height and gives it that width. */
-      if (pom !== undefined
+      if (pom !== undefined && pom.view === view
         && pom.anchorAx !== null && pom.anchorAy !== null
         && pom.anchorBx !== null && pom.anchorBy !== null) {
         const span = Math.abs(pom.anchorBx - pom.anchorAx) / 2;
@@ -212,7 +226,7 @@ export function ActorBodySimulator({
       out.push({ region, pomId: entry.firstPomId, cm: entry.cm, y, halfWidth, placed });
     }
     return out;
-  }, [body, pomById]);
+  }, [body, pomById, view]);
 
   /**
    * Captured ONCE, from the measurements as they stood the first time this
@@ -588,15 +602,15 @@ export function ActorBodySimulator({
   const cm = (v: number): string => `${toDisplay(v, unit, 'length')}${unit}`;
 
   return (
-    <div className="bodyphoto" data-testid="body-simulator">
+    <div className="bodyphoto" data-testid="body-simulator" data-view={view}>
       <div className="bodyphoto__grid">
         <div className="bodyphoto__side">
           <div className="bodyphoto__section">
             <h4 className="bodyphoto__eyebrow">Actor photo</h4>
             {stand ? (
               <p className="bodyphoto__note" data-testid="body-sim-standin">
-                <strong>No actor photograph uploaded.</strong> Showing a stand-in figure at default
-                proportions — upload a full-body front-facing actor reference on the Photo tab to
+                <strong>{STAND_IN_TITLE[view]}</strong> Showing a stand-in figure at default
+                proportions — upload a full-body {FACING[view]} actor reference on the Photo tab to
                 begin.
               </p>
             ) : null}
@@ -609,7 +623,7 @@ export function ActorBodySimulator({
               <p className="bodyphoto__empty" data-testid="body-sim-no-image">
                 {status === 'failed'
                   ? 'That reference could not be displayed. Replace it on the Photo tab.'
-                  : 'Upload a full-body front-facing actor reference to begin.'}
+                  : `Upload a full-body ${FACING[view]} actor reference to begin.`}
               </p>
             ) : (
               <div

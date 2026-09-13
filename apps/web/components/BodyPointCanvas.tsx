@@ -133,6 +133,12 @@ export interface BodyPointCanvasProps {
    * this surface can too rather than captioning a drawing as a photograph. */
   imageUrl: string;
   isPhotograph: boolean;
+  /** The actor's BACK photograph, when one is uploaded. On the Back view it is
+   * laid over the frame the front reference sizes, so both views keep one
+   * frame, one grid and one set of coordinates, and the back body is drawn
+   * over it as the front body is drawn over the front photograph. Absent or
+   * null keeps the drawn-only back. Never shown on the Front. */
+  backImageUrl?: string | null;
   viewLabel: string;
   positions: BodyPointPositions;
   onChange: (positions: BodyPointPositions) => void;
@@ -176,7 +182,7 @@ export interface BodyPointCanvasProps {
 }
 
 export function BodyPointCanvas({
-  imageUrl, isPhotograph, viewLabel, positions, onChange,
+  imageUrl, isPhotograph, backImageUrl, viewLabel, positions, onChange,
   selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
   frame, gridUnit, showGrid, measured,
   view, customPoints, onCustomPoints, selectedCustomId, onSelectCustom, placing, onPlaced,
@@ -253,6 +259,8 @@ export function BodyPointCanvas({
     ? backGeometry(body, body.vertical.crownY, imageAspect, curveBends)
     : null;
   const visibleCustom = customPoints.filter((p) => p.view === view);
+  const backPhoto = view === 'back' && backImageUrl !== undefined && backImageUrl !== null
+    ? backImageUrl : null;
   const drawnCustom = visibleCustom.map((point) => ({ point, markers: customMarkers(point, shown) }));
   /* A handle under Place and under its own tool, a readout under Shape and
      Measure — the rule landmarks already follow. While a new point is being
@@ -583,10 +591,13 @@ export function BodyPointCanvas({
     >
       <div
         className={`actorws__frame bodypt__frame${dragging !== null ? ' is-dragging' : ''}${
-          placing !== null ? ' is-placing' : ''}${view === 'back' ? ' is-back' : ''}`}
+          placing !== null ? ' is-placing' : ''}${view === 'back' ? ' is-back' : ''}${
+          backPhoto !== null ? ' has-back-photo' : ''}`}
         data-testid="body-point-frame"
         data-placing={placing !== null}
         data-view={view}
+        /* Which picture is under the body: said, so nobody has to infer it. */
+        data-photo={backPhoto !== null ? 'back' : view === 'back' ? 'none' : isPhotograph ? 'front' : 'stand-in'}
         ref={frameRef}
         onClick={placing !== null ? placeAt : undefined}
         style={{ transform: `scale(${zoom}) translate(${pan.x}%, ${pan.y}%)` }}
@@ -599,7 +610,9 @@ export function BodyPointCanvas({
              is what keeps every normalised coordinate and the grid identical
              in both views. */
           alt={view === 'back'
-            ? 'Back view: the body model drawn from the measurements; there is no back reference photograph'
+            ? backPhoto !== null
+              ? ''
+              : 'Back view: the body model drawn from the measurements; there is no back reference photograph'
             : `${isPhotograph ? 'Actor reference' : 'Stand-in figure'}, ${viewLabel.toLowerCase()} view`}
           draggable={false}
           onLoad={(e) => {
@@ -607,6 +620,19 @@ export function BodyPointCanvas({
             if (img.naturalHeight > 0) setImageAspect(img.naturalWidth / img.naturalHeight);
           }}
         />
+        {/* The back photograph goes OVER the hidden front reference, not in its
+            place: the front still sizes the frame, so switching views cannot
+            move or resize the body, and a back photograph of another shape is
+            fitted whole inside the same frame rather than reshaping it. */}
+        {backPhoto !== null ? (
+          <img
+            className="bodypt__back-photo"
+            data-testid="body-back-photo"
+            src={backPhoto}
+            alt="Actor reference, back view"
+            draggable={false}
+          />
+        ) : null}
 
         <svg
           className="actorws__lines"
@@ -855,8 +881,9 @@ export function BodyPointCanvas({
         */}
         {view === 'back' ? (
           <p className="bodypt__view-caption" data-testid="body-back-note">
-            Back view — the same body and measurements. No back reference
-            photograph; the nape and blades are placed, not measured.
+            {backPhoto !== null
+              ? 'Back view — the same body and measurements, over the actor’s back photograph. The nape and blades are placed, not measured.'
+              : 'Back view — the same body and measurements. No back reference photograph; the nape and blades are placed, not measured.'}
           </p>
         ) : null}
 

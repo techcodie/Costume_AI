@@ -91,10 +91,14 @@ export interface ReferencePersonCanvasProps {
   /** The image's natural width over its natural height. Reported up because
    * the proportions cannot be read without it. */
   onAspect: (aspect: number) => void;
+  /** What the excluded region is called on this picture: the face from the
+   * front, the back of the head from behind. Either way no measurement uses it. */
+  faceLabel?: string;
 }
 
 export function ReferencePersonCanvas({
   imageUrl, alt, marks, onMarks, face, onFace, tool, selected, onSelect, readOnly, onAspect,
+  faceLabel = 'Face',
 }: ReferencePersonCanvasProps): React.ReactElement {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [carrying, setCarrying] = useState<Carrying | null>(null);
@@ -331,7 +335,7 @@ export function ReferencePersonCanvas({
             onPointerCancel={end}
             onKeyDown={(e) => nudge(e, { kind: 'face' }, { x: face.cx, y: face.cy })}
           >
-            <span className="bodyref__face-name" aria-hidden="true">Face</span>
+            <span className="bodyref__face-name" aria-hidden="true">{faceLabel}</span>
           </button>
         ) : null}
       </div>

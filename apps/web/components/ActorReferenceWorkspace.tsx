@@ -119,13 +119,29 @@ import { defaultFaceRegion, type FaceRegion } from '../lib/reference-face';
 import { ReferencePersonCanvas, type ReferenceTool } from './ReferencePersonCanvas';
 import type { PresetWrite } from '../lib/body-types';
 
-/** Front and Side only. Back is storable and has no reference workflow yet;
- * offering a tab that leads nowhere would be the stub this product refuses. */
-const ACTOR_VIEWS = ['front', 'side'] as const;
+/** Every view a photograph is stored for. Back is the same actor from behind:
+ * uploaded, marked and shown as the front is, and the photograph the body
+ * model's Back view sits on. */
+const ACTOR_VIEWS = ['front', 'side', 'back'] as const;
 type ActorView = (typeof ACTOR_VIEWS)[number];
+/** The fitting croquis is drawn front and in profile only, so Fitting offers
+ * those two, and shows the front while Back is chosen elsewhere. */
+const FIT_VIEWS = ['front', 'side'] as const;
+type FitView = (typeof FIT_VIEWS)[number];
 const VIEW_LABEL: Record<string, string> = { front: 'Front', side: 'Side', back: 'Back' };
 
 type ActorTool = 'select' | 'measure' | 'calibrate';
+
+/** One side's reference person: the picture and everything placed on it. */
+interface ReferenceSlot {
+  image: { url: string; name: string } | null;
+  /** The image's natural width over height — null until it has loaded. */
+  aspect: number | null;
+  marks: ReferenceMarks;
+  /** Null means "where the marks put it"; set once a person moves it. */
+  face: FaceRegion | null;
+}
+const EMPTY_REFERENCE: ReferenceSlot = { image: null, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null };
 
 /**
  * FOUR SURFACES, AND THE DIFFERENCE BETWEEN THEM IS THE POINT.
@@ -293,11 +309,11 @@ export function ActorReferenceWorkspace({
    * Passing the view down beats lifting it up: the buttons are here, so the
    * state belongs here, and the editor gains nothing to keep in step.
    */
-  simulation: (view: ActorView) => React.ReactNode;
+  simulation: (view: FitView) => React.ReactNode;
   /** The photograph projected to the current measurements. Optional: without
    * it the third tab simply does not appear, which is what a surface that is
    * not wired up should do rather than render an empty frame. */
-  bodySimulator?: (imageUrl: string | null) => React.ReactNode;
+  bodySimulator?: (imageUrl: string | null, view: ActorView) => React.ReactNode;
   /**
    * The stand-in figure, for the surface that needs SOMETHING under the
    * landmarks before anybody has uploaded a photograph.
@@ -453,9 +469,11 @@ export function ActorReferenceWorkspace({
   /**
    * ── WHICH WAY THE BODY MODEL FACES: FRONT OR BACK ──
    *
-   * Its own state, not the photograph's Front/Side: Photo, Simulation and Live
-   * Body have no back workflow, and switching this must never reach them. It
-   * only chooses how the ONE body is seen — measurements, body type, custom
+   * Kept IN STEP with the photograph's view: Back here shows the back
+   * photograph on Photo and Live Body too, and Front or Back chosen there
+   * turns the body with it — one Front/Back however it is reached. Side has no
+   * body view, so choosing it leaves this where it was. It only chooses how
+   * the ONE body is seen — measurements, body type, custom
    * points, the frame and the axis all live beside it and none of them is
    * touched by a switch.
    */
@@ -479,13 +497,24 @@ export function ActorReferenceWorkspace({
    * The surface says so. What DOES persist is whatever a person applies — and
    * that persists as measurements, exactly as if they had typed them.
    */
-  const [refImage, setRefImage] = useState<{ url: string; name: string } | null>(null);
+  /* ONE REFERENCE PER SIDE. A front reference and a back reference are two
+     pictures, each with its own marks, aspect and face region — marks placed
+     on one picture mean nothing on the other. The Front/Back choice picks the
+     one on screen; the other is kept, not cleared. */
+  const [refSlots, setRefSlots] = useState<Record<BodyView, ReferenceSlot>>(
+    { front: EMPTY_REFERENCE, back: EMPTY_REFERENCE },
+  );
+  const patchReference = useCallback((side: BodyView, patch: Partial<ReferenceSlot>): void => {
+    setRefSlots((s) => ({ ...s, [side]: { ...s[side], ...patch } }));
+  }, []);
+  /* Bound to the side on screen AT THIS RENDER, so a picture that finishes
+     loading after a switch still reports to the side it belongs to. */
+  const refSide = bodyView;
+  const { image: refImage, aspect: refAspect, marks: refMarks, face: refFace } = refSlots[refSide];
+  const setRefMarks = (next: ReferenceMarks): void => { patchReference(refSide, { marks: next }); };
+  const setRefFace = (next: FaceRegion): void => { patchReference(refSide, { face: next }); };
+  const setRefAspect = (aspect: number): void => { patchReference(refSide, { aspect }); };
   const [refSource, setRefSource] = useState<ReferenceSource>('person');
-  /** The image's natural width over height — null until it has loaded. */
-  const [refAspect, setRefAspect] = useState<number | null>(null);
-  const [refMarks, setRefMarks] = useState<ReferenceMarks>(DEFAULT_REFERENCE_MARKS);
-  /** Null means "where the marks put it"; set once a person moves it. */
-  const [refFace, setRefFace] = useState<FaceRegion | null>(null);
   const [refTool, setRefTool] = useState<ReferenceTool>('mark');
   const [refSelected, setRefSelected] = useState<ReferenceMark | null>(null);
   /** Which estimates an Apply would write. All by default; each can be left
@@ -500,7 +529,10 @@ export function ActorReferenceWorkspace({
   /* An object URL holds the file's bytes until it is revoked. Revoked when it
      is replaced and when the workspace goes, so a reference cleared from the
      screen is also cleared from memory. */
-  useEffect(() => () => { if (refImage !== null) URL.revokeObjectURL(refImage.url); }, [refImage]);
+  const frontRefUrl = refSlots.front.image?.url ?? null;
+  const backRefUrl = refSlots.back.image?.url ?? null;
+  useEffect(() => () => { if (frontRefUrl !== null) URL.revokeObjectURL(frontRefUrl); }, [frontRefUrl]);
+  useEffect(() => () => { if (backRefUrl !== null) URL.revokeObjectURL(backRefUrl); }, [backRefUrl]);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -528,7 +560,10 @@ export function ActorReferenceWorkspace({
   const frameRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const imageUrl = view === 'front' ? spec.frontImageUrl : spec.sideImageUrl;
+  const imageUrl = view === 'front' ? spec.frontImageUrl
+    : view === 'side' ? spec.sideImageUrl : spec.backImageUrl;
+  /** What Fitting draws: its croquis has no back, so Back shows the front. */
+  const fittingView: FitView = view === 'back' ? 'front' : view;
   const mode: ActorMode = modeChoice ?? 'photo';
   const calibration = useMemo(
     () => spec.calibrations.find((c) => c.view === view) ?? null,
@@ -752,6 +787,7 @@ export function ActorReferenceWorkspace({
 
   const chooseView = useCallback((next: ActorView) => {
     resetTool(); setTool('select'); setReplace(null); setView(next); fitView();
+    if (next !== 'side') { setBodyView(next); setPlacing(null); }
   }, [resetTool, fitView]);
 
   const chooseMode = useCallback((next: ActorMode) => {
@@ -963,10 +999,7 @@ export function ActorReferenceWorkspace({
    * another, so they go with it — as does the face, and the note about what
    * the last Apply wrote. The MEASUREMENTS stay: they are the body's now. */
   const setReferenceImage = (next: { url: string; name: string } | null): void => {
-    setRefImage(next);
-    setRefAspect(null);
-    setRefMarks(DEFAULT_REFERENCE_MARKS);
-    setRefFace(null);
+    patchReference(refSide, { image: next, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null });
     setRefSelected(null);
     setRefPending(false);
     setRefApplied(null);
@@ -1121,7 +1154,8 @@ export function ActorReferenceWorkspace({
           down the page.
         */}
         {/* The Reference tab shows the same body, so the same Front/Back
-            choice — the reference itself is a front picture either way. */}
+            choice — and the reference follows it: the front reference on
+            Front, the back reference on Back. */}
         {mode === 'points' || mode === 'reference' ? (
           <div className="actorws__group" role="group" aria-label="Body view">
             {BODY_VIEWS.map((v) => (
@@ -1131,7 +1165,11 @@ export function ActorReferenceWorkspace({
                 className={`actorws__seg${bodyView === v ? ' is-active' : ''}`}
                 aria-pressed={bodyView === v}
                 data-testid={`body-view-${v}`}
-                onClick={() => { setBodyView(v); setPlacing(null); }}
+                onClick={() => {
+                  setBodyView(v); setPlacing(null); setView(v);
+                  /* What was selected, asked or applied belongs to the other side's reference. */
+                  setRefSelected(null); setRefPending(false); setRefApplied(null);
+                }}
               >
                 {VIEW_TITLE[v]}
               </button>
@@ -1139,12 +1177,12 @@ export function ActorReferenceWorkspace({
           </div>
         ) : (
           <div className="actorws__group" role="group" aria-label="Actor view">
-            {ACTOR_VIEWS.map((v) => (
+            {(mode === 'simulation' ? FIT_VIEWS : ACTOR_VIEWS).map((v) => (
               <button
                 key={v}
                 type="button"
-                className={`actorws__seg${view === v ? ' is-active' : ''}`}
-                aria-pressed={view === v}
+                className={`actorws__seg${(mode === 'simulation' ? fittingView : view) === v ? ' is-active' : ''}`}
+                aria-pressed={(mode === 'simulation' ? fittingView : view) === v}
                 data-testid={`actor-view-${v}`}
                 onClick={() => chooseView(v)}
               >
@@ -1873,7 +1911,7 @@ export function ActorReferenceWorkspace({
                 disabled={refImage === null}
                 onClick={() => setRefTool(t)}
               >
-                {t === 'mark' ? 'Mark body' : 'Face region'}
+                {t === 'mark' ? 'Mark body' : refSide === 'back' ? 'Head region' : 'Face region'}
               </button>
             ))}
           </div>
@@ -1995,9 +2033,11 @@ export function ActorReferenceWorkspace({
              it — so zoom and pan cannot separate a landmark from the body. */
           <BodyPointCanvas
             /* The FRONT reference in both body views: the back hides it and
-               keeps only its size, so the two views share one frame. */
+               keeps only its size, so the two views share one frame — and
+               lays the actor's back photograph, when there is one, over it. */
             imageUrl={spec.frontImageUrl ?? standInImageUrl}
             isPhotograph={spec.frontImageUrl !== null}
+            backImageUrl={spec.backImageUrl}
             viewLabel={VIEW_TITLE[bodyView]}
             positions={points}
             onChange={setPoints}
@@ -2048,10 +2088,12 @@ export function ActorReferenceWorkspace({
             data-aspect={refAspect ?? ''}
           >
             <section className="bodyref__col" aria-label="Reference">
-              <h4 className="bodyref__eyebrow">Reference · {SOURCE_LABEL[refSource]}</h4>
+              <h4 className="bodyref__eyebrow" data-testid="reference-side" data-side={refSide}>
+                {VIEW_TITLE[refSide]} reference · {SOURCE_LABEL[refSource]}
+              </h4>
               {refImage === null ? (
                 <div className="actorws__empty" data-testid="reference-empty">
-                  <strong>No reference image</strong>
+                  <strong>No {VIEW_TITLE[refSide].toLowerCase()} reference image</strong>
                   <p>
                     Choose a picture of a person whose proportions you want to start from. It
                     stays in this browser, beside the body — it is never drawn into it.
@@ -2066,6 +2108,9 @@ export function ActorReferenceWorkspace({
                 </div>
               ) : (
                 <ReferencePersonCanvas
+                  /* One canvas per side: switching remounts it, so nothing
+                     placed on one picture is carried onto the other. */
+                  key={refSide}
                   imageUrl={refImage.url}
                   alt={`${SOURCE_LABEL[refSource]} — used for proportions, not the body model`}
                   marks={refMarks}
@@ -2077,6 +2122,7 @@ export function ActorReferenceWorkspace({
                   onSelect={setRefSelected}
                   readOnly={false}
                   onAspect={setRefAspect}
+                  faceLabel={refSide === 'back' ? 'Head' : 'Face'}
                 />
               )}
               <p className="bodyref__caption" data-testid="reference-caption">
@@ -2084,7 +2130,7 @@ export function ActorReferenceWorkspace({
                   ? 'You said this is an AI-generated image — that is your label for it, and nothing here analyses it. '
                   : ''}
                 Not the actor and not the body: a picture to read proportions from. The dashed oval
-                is the face, which no measurement uses.
+                is the {refSide === 'back' ? 'back of the head' : 'face'}, which no measurement uses.
               </p>
             </section>
             <section className="bodyref__col" aria-label="Digital body">
@@ -2092,6 +2138,7 @@ export function ActorReferenceWorkspace({
               <BodyPointCanvas
                 imageUrl={spec.frontImageUrl ?? standInImageUrl}
                 isPhotograph={spec.frontImageUrl !== null}
+                backImageUrl={spec.backImageUrl}
                 viewLabel={VIEW_TITLE[bodyView]}
                 positions={points}
                 onChange={setPoints}
@@ -2127,7 +2174,7 @@ export function ActorReferenceWorkspace({
              its own displayed resolution, and scaling it afterwards would blur
              exactly the edges somebody is looking at to judge a fit. */
           <div className="actorws__frame actorws__frame--body" data-testid="actor-body-frame">
-            {bodySimulator(imageUrl)}
+            {bodySimulator(imageUrl, view)}
           </div>
         ) : mode === 'simulation' ? (
           /*
@@ -2155,7 +2202,7 @@ export function ActorReferenceWorkspace({
               '--actor-pan-y': `${pan.y}%`,
             } as React.CSSProperties}
           >
-            {simulation(view)}
+            {simulation(fittingView)}
           </div>
         ) : imageUrl === null ? (
           <div className="actorws__empty" data-testid="actor-empty">

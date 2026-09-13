@@ -4908,9 +4908,26 @@ th.spec-table__base-col { background: var(--rule-strong); }
 /* ── Phase 8: the back view ─────────────────────────────────────────────── */
 /* The front reference is hidden on the back — not flipped. It still sizes the
    frame, so both views share one frame, one grid and one set of coordinates. */
-.bodypt__frame.is-back { background: var(--inset); }
+.bodypt__frame.is-back:not(.has-back-photo) { background: var(--inset); }
 .bodypt__frame.is-back .actorws__image { visibility: hidden; }
-.bodypt__frame.is-back .bodypt__body { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.bodypt__frame.is-back:not(.has-back-photo) .bodypt__body { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* The actor's back photograph, over the hidden front reference: the same
+   frame, the picture fitted whole inside it — never stretched, never cropped. */
+.bodypt__back-photo {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  pointer-events: none; user-select: none;
+}
+/* Over a photograph the hair is the photograph's: the head keeps its outline
+   and drops the fill that would paint over it. */
+.bodypt__frame.has-back-photo .bodypt__head { fill: none; }
+/* Over a photograph the feet are the photograph's too, so the caption moves to
+   the top corner — clear of the head, which is centred, and of the shoes. */
+.bodypt__frame.has-back-photo .bodypt__view-caption { top: 8px; bottom: auto; }
+/* Beside a reference the column is narrow, the note would wrap over the
+   shoulder, and the column carries its own caption underneath — so not there. */
+.bodyref .bodypt__frame.has-back-photo .bodypt__view-caption { display: none; }
 .bodypt__head {
   fill: color-mix(in srgb, var(--ink-secondary) 45%, transparent);
   stroke: var(--accent);

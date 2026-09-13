@@ -1981,8 +1981,12 @@ export function MeasurementSpecEditor({
           /* The photograph projected to the current measurements. `livePoms` —
              the same array the croquis and the table read — so the slider, the
              callout and the deformation are three renderings of one number. */
-          bodySimulator={(imageUrl) => (
+          bodySimulator={(imageUrl, view) => (
             <ActorBodySimulator
+              /* The side the photograph shows: the back photograph on Back,
+                 and the stand-in — never the front photograph — when that side
+                 has none. */
+              view={view}
               imageUrl={imageUrl ?? FALLBACK_ACTOR_IMAGE}
               onImageFailed={refreshPhotoLinks}
               /* Whether what is on screen is THIS ACTOR or the stand-in, said
