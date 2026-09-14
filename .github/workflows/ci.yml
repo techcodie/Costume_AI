@@ -117,10 +117,14 @@ jobs:
       # signature defensible, and it is not a thing to discover at deploy.
       - name: Start MinIO
         run: |
+          # quay.io, not Docker Hub: MinIO removed `minio/minio` from Hub and
+          # the pull fails with "pull access denied", which looks like a
+          # credentials fault and is a missing repository. Same tag, verified
+          # present on quay before this was changed. See docker-compose.yml.
           docker run -d --name minio -p 9000:9000 \
             -e MINIO_ROOT_USER=costume \
             -e MINIO_ROOT_PASSWORD=costume-secret \
-            minio/minio:RELEASE.2024-10-13T13-34-11Z server /data
+            quay.io/minio/minio:RELEASE.2024-10-13T13-34-11Z server /data
           # Wait for readiness rather than sleeping. A fixed sleep is either too
           # short on a loaded runner or wasted time on a fast one, and the
           # failure mode of "too short" is an intermittent red build.

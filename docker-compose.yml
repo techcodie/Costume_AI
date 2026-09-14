@@ -76,7 +76,20 @@ services:
   # signing untested until deploy, which is where signature bugs are most
   # expensive.
   minio:
-    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+  # PULLED FROM QUAY, NOT DOCKER HUB.
+  #
+  # MinIO removed `minio/minio` from Docker Hub. The pull now fails with
+  # "pull access denied ... repository does not exist or may require
+  # 'docker login'", which reads like a credentials problem and is not one —
+  # the repository is gone. quay.io is where MinIO publishes.
+  #
+  # THE TAG IS UNCHANGED, and that was checked rather than assumed: the quay
+  # API reports RELEASE.2024-10-13T13-34-11Z present, multi-arch, all six child
+  # manifests available, digest sha256:9535594a…, and an anonymous
+  # `docker pull` of it succeeds. A release tag that had not carried over would
+  # have meant picking a different one, which is a change of version rather
+  # than a change of registry.
+    image: quay.io/minio/minio:RELEASE.2024-10-13T13-34-11Z
     container_name: costume-minio
     restart: unless-stopped
     command: [ 'server', '/data', '--console-address', ':9001' ]
