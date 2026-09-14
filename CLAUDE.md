@@ -391,6 +391,36 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   span had fewer scenes" are different facts, and only one of them is the model
   being terse.
 
+  **AN IDENTITY DERIVED FROM A SET IS DESTROYED BY EDITING THE SET.** A derived
+  key survives a re-parse and still dies the moment a user edits the thing it
+  was derived from. `garment_choices` keyed on `hash(the span's scenes)`, and
+  `costume_split` — a first-class operation with a button on it — produces two
+  new spans and therefore two new keys, so a designer's choices belong to
+  neither. Measured through the real endpoint: 0 orphaned rows before, 3 after,
+  no error and no warning. **If a record describes a thing whose extent can be
+  edited, key it on WHERE THE THING BEGINS, not on its extent.** The exception
+  proves the rule rather than weakening it: a `costume_looks` row IS an answer
+  computed across a set, so it must stop matching when the set changes — same
+  key shape, opposite verdict, because the two records mean different things.
+  See `docs/costume-identity.md`.
+
+  **AND FIXING WHAT IS UNDERNEATH CAN TURN A TRUE MESSAGE FALSE. WHEN YOU
+  CHANGE WHAT IS STORED, RE-READ WHAT THE SCREEN SAYS ABOUT IT.** "No outfit
+  described yet" was accurate for as long as a split really did destroy the
+  garment choices, and became a lie the moment they survived — the words did not
+  change, so nothing that reads them failed, and the screen went on describing
+  the old behaviour. A storage change has a blast radius in the COPY, and it is
+  invisible to every test that asserts the copy is still there.
+
+  **AND "THE ROW IS STILL IN THE TABLE" IS A PROXY FOR "THE DESIGNER STILL SEES
+  THEIR CHOICE". ASSERT THE READ PATH.** Every row the old key orphaned was
+  still in the table; that is what made the loss silent. Naming the endpoint and
+  the component is also what catches the case where the record survives and the
+  screen still shows nothing — after a split both halves render no garments at
+  all, because the payload builds them from a look that correctly did not
+  follow, so the choice is preserved and invisible until the costume is
+  described again. A row-count assertion cannot tell those two apart.
+
 - **A PREMISE IN THE PROMPT IS NOT EVIDENCE. VERIFY IT AT THE MOMENT YOU USE IT.**
 
   A statement about repo state — "main has moved", "that commit never landed",

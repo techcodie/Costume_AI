@@ -35,15 +35,34 @@ export interface ContinuityQuestion {
   sceneIds: string[];
   fromDay: number;
   toDay: number;
+  /** The scene a split would anchor to — the first one on the later day. */
+  splitAtSceneId: string;
+  /**
+   * Whether that anchor is a scene the PARSER found. A costume boundary cannot
+   * be anchored to a hand-added scene — the API refuses it 409 — so the control
+   * is not drawn for one. Decided by the server, which is the only side that
+   * knows a scene's origin.
+   */
+  splittable: boolean;
   boundary: 'settled' | 'exposed';
   saw: string;
 }
 
-export function ContinuityQuestions({ questions, costumesTotal, state }: {
+export function ContinuityQuestions({
+  questions, costumesTotal, state, onSplit, busyKey,
+}: {
   questions: readonly ContinuityQuestion[];
   costumesTotal: number;
   /** An unread list is not an empty one — same three states as the tags. */
   state: 'idle' | 'loaded' | 'failed';
+  /**
+   * Omitted where the panel is read-only. A missing handler draws no control,
+   * rather than a dead one — the whole point of this change is that the copy
+   * and the controls agree.
+   */
+  onSplit?: (question: ContinuityQuestion) => void;
+  /** The costume key currently being written, so one row can say so. */
+  busyKey?: string | null;
 }): React.ReactElement | null {
   if (state === 'failed') {
     return (
@@ -110,11 +129,47 @@ export function ContinuityQuestions({ questions, costumesTotal, state }: {
               What the breakdown saw: {q.saw}.
             </span>
 
+            {/*
+              WHAT CAN ACTUALLY BE RECORDED, AND NOTHING ELSE.
+              This line used to read "Confirm it, split the costume, or record
+              whether a night passed" — three actions, none of which had a
+              control. Naming a capability the screen does not have is the same
+              failure as /scene claiming a model built the breakdown, and it is
+              worse here because it reads as an instruction: a director follows
+              it, finds nothing to click, and concludes the tool is broken
+              rather than unfinished.
+
+              Only the split exists, so only the split is named. Confirming is
+              deliberately mentioned as ABSENT rather than omitted, because its
+              absence is the reason a costume worn through stays on the list
+              forever, and a reader who is not told that will read the standing
+              count as a backlog they are failing to clear.
+            */}
             <span className="continuity__answers" data-testid="continuity-answers">
-              {q.boundary === 'settled'
-                ? 'Confirm it, or split the costume at the night.'
-                : 'Confirm it, split the costume, or record whether a night passed.'}
+              {q.splittable
+                ? `If the costume changed, split it at day ${q.toDay} and this stops being asked. `
+                : 'The scene where a split would anchor was added by hand, and a costume '
+                  + 'boundary can only anchor to a scene the parser found, so there is no '
+                  + 'split to offer here. '}
+              Recording that it did NOT change is not built, so a costume worn through
+              stays on this list.
+              {q.boundary === 'exposed'
+                ? ' Whether a night passes is a story-day question, and that is answered in Scene Studio.'
+                : ''}
             </span>
+
+            {onSplit !== undefined && q.splittable ? (
+              <button
+                type="button"
+                className="button button--ghost continuity__split"
+                data-testid="continuity-split"
+                data-costume={q.costumeKey}
+                disabled={busyKey === q.costumeKey}
+                onClick={() => { onSplit(q); }}
+              >
+                {busyKey === q.costumeKey ? 'Splitting…' : `Split at day ${q.toDay}`}
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>

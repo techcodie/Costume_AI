@@ -67,6 +67,9 @@ let userId = '';
 let projectId = '';
 let scriptId = '';
 let costumeKey = '';
+// WHERE THE CHANGE BEGINS. Read from the payload, never recomputed here — a
+// test that derives its own anchor stops testing the one production uses.
+let changeKey = '';
 
 const auth = () => ({
   authorization: `Bearer ${app.jwt.sign({ sub: userId })}`,
@@ -147,10 +150,12 @@ beforeAll(async () => {
     method: 'GET', url: `/v1/scripts/${scriptId}/budget`, headers: auth(),
   });
   const costumes = (budget.json() as {
-    costumes: { id: string; character: string; sceneRowIds: string[] }[];
+    costumes: { id: string; changeKey: string; character: string; sceneRowIds: string[] }[];
   }).costumes;
   expect(costumes.length, 'no costumes derived').toBeGreaterThan(0);
   costumeKey = costumes[0]?.id ?? '';
+  changeKey = costumes[0]?.changeKey ?? '';
+  expect(changeKey, 'the budget payload must carry the change anchor').toMatch(/^c:.+:[pma]:/);
 
   const fingerprints = await owner<{ id: string; fingerprint: string }[]>`
     select id::text, fingerprint from scenes where script_id = ${scriptId}::uuid`;
@@ -393,14 +398,14 @@ describe('an edited choice outranks a proposed one', () => {
     await owner`
       update garment_choices set chosen = ${owner.json([{ kind: 'colour', word: 'oxblood' }] as never)},
                                  chosen_source = 'user_edited'
-      where script_id = ${scriptId}::uuid and costume_key = ${costumeKey}
+      where script_id = ${scriptId}::uuid and change_key = ${changeKey}
         and aggregation_key = ${key}`;
 
     const { storeProposed } = await import('../src/images/choices-store.js');
     const { withOrgContext } = await import('../src/org-context.js');
     const result = await withOrgContext(owner, userId, ORG, async (tx) =>
       storeProposed(tx, {
-        orgId: ORG, scriptId, costumeKey,
+        orgId: ORG, scriptId, changeKey,
         outcomes: [{
           key, item: UNSPECIFIED_ITEM, chosen: [{ kind: 'colour', word: 'cream' }],
           rejected: [], repairs: 0,
@@ -412,7 +417,7 @@ describe('an edited choice outranks a proposed one', () => {
 
     const [row] = await owner<{ chosen: { word: string }[]; chosen_source: string }[]>`
       select chosen, chosen_source from garment_choices
-      where script_id = ${scriptId}::uuid and costume_key = ${costumeKey}
+      where script_id = ${scriptId}::uuid and change_key = ${changeKey}
         and aggregation_key = ${key}`;
     expect(row?.chosen.map((c) => c.word)).toEqual(['oxblood']);
     expect(row?.chosen_source).toBe('user_edited');

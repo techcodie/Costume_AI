@@ -83,6 +83,33 @@ interface CreateScriptBody {
 }
 
 /**
+ * WHERE THE CHANGE BEGINS, for a span the client named by its id.
+ *
+ * Clients address a costume by `costume_key` — the extent hash — because that
+ * is what the payloads render. Choices are stored against the CHANGE, so the
+ * translation happens here, server-side, once.
+ *
+ * It is deliberately not done in the browser. The anchor is the first scene of
+ * the span in document order, which is a fact about the derivation; a client
+ * computing it would be a second opinion free to disagree with the panel it
+ * sits in, and a wrong anchor writes a designer's choice onto a change they
+ * were not looking at.
+ *
+ * Null when the id names no current span — the caller turns that into a 400
+ * rather than inventing an anchor, because a choice stored under a fabricated
+ * key is exactly the unreachable row this whole change removes.
+ */
+async function changeAnchor(
+  tx: OrgTx, scriptId: string, costumeKey: string,
+): Promise<string | null> {
+  const breakdown = await loadBreakdown(tx, scriptId);
+  const log = await readLog(tx, scriptId);
+  const boundaries = await userBoundaries(tx, scriptId, breakdown.scenes, log);
+  const span = deriveCostumes(breakdown.scenes, boundaries).find((c) => c.id === costumeKey);
+  return span?.changeKey ?? null;
+}
+
+/**
  * Replay a previous response for a repeated Idempotency-Key.
  *
  * Returns the stored response, or null when this key is new. A key reused with
@@ -412,10 +439,26 @@ export function registerScripts(
             where ci.script_id = ${scriptId}::uuid
               and not exists (select 1 from costume_looks cl
                 where cl.is_current and cl.costume_key = ci.costume_key)) as orphaned_images_usd,
+          /*
+           * ── ORPHANED AGAINST THE ANCHOR, NOT AGAINST THE SPAN ──
+           *
+           * A choice is keyed on where the change BEGINS (0064), so it is
+           * orphaned when no current costume still begins at that scene for
+           * that character — not when the span's extent hash stopped matching,
+           * which is now a routine consequence of a designer splitting a span
+           * and no longer means anything was lost.
+           *
+           * scene_keys[1] is the span's first derived key, in document order,
+           * which is the same value changeKey is built from server-side.
+           * (No backticks in this comment: it lives inside a tagged template.)
+           */
           (select count(*)::text from garment_choices gc
             where gc.script_id = ${scriptId}::uuid
               and not exists (select 1 from costume_looks cl
-                where cl.is_current and cl.costume_key = gc.costume_key)) as orphaned_choices`;
+                where cl.is_current and cl.script_id = gc.script_id
+                  and cl.scene_keys[1] is not null
+                  and 'c:' || cl."character" || ':' || cl.scene_keys[1] = gc.change_key))
+            as orphaned_choices`;
       return reply.code(200).send({
         ...outcome,
         checked: {
@@ -431,7 +474,8 @@ export function registerScripts(
             `${after?.orphaned_garment_images ?? '0'} garment, `
             + `${after?.orphaned_costume_plates ?? '0'} plate, `
             + `$${Number(after?.orphaned_images_usd ?? 0).toFixed(4)} spent on them`,
-          orphanedChoices: `${after?.orphaned_choices ?? '0'} design decisions with no current costume`,
+          orphanedChoices:
+            `${after?.orphaned_choices ?? '0'} design decisions whose change no longer begins anywhere`,
         },
         notChecked: [
           /*
@@ -799,6 +843,7 @@ export function registerScripts(
         detail: 'Images are generated only from an extraction that exists.',
       });
     }
+
     /*
      * ── THE PATH THAT SPENDS, ON UNITS ──
      *
@@ -952,7 +997,26 @@ export function registerScripts(
      * `chosen: []` is a designer having removed everything, and re-proposing
      * over that would be the same discarding this path exists to avoid.
      */
-    const existingChoices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    /*
+     * WHERE THE CHANGE BEGINS, resolved at the point choices are touched and
+     * NOT at the top of the handler.
+     *
+     * Order matters here: the garment, state and ceiling guards above are more
+     * specific, and hoisting this above them made a request for a garment that
+     * is not in the look answer "costume not in this breakdown" — a true
+     * sentence about the wrong problem, which sends the caller to the wrong
+     * place. A guard that can pre-empt a better message belongs after it.
+     */
+    const imageAnchor = await changeAnchor(tx, scriptId, body.costumeKey);
+    if (imageAnchor === null) {
+      return reply.code(400).send({
+        error: 'costume not in this breakdown',
+        detail: 'The costume key names no current span, so there is no change to '
+          + 'record a choice against.',
+      });
+    }
+
+    const existingChoices = await choicesFor(tx, { scriptId, changeKey: imageAnchor });
     const wantChoice = garments
       .filter((g) => scope === 'costume'
         || g.label === body.item || g.units.includes(typeof body.item === 'string' ? body.item : ''))
@@ -990,7 +1054,7 @@ export function registerScripts(
        */
       if (proposal.providerError === null && proposal.outcomes.length > 0) {
         await storeProposed(tx, {
-          orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+          orgId: membership.orgId, scriptId, changeKey: imageAnchor,
           outcomes: proposal.outcomes,
         });
       }
@@ -1009,7 +1073,7 @@ export function registerScripts(
      * designer edited earlier. Rebuilding from `proposal` alone would miss the
      * edited rows, which are the ones that must never be overridden.
      */
-    const choices = await choicesFor(tx, { scriptId, costumeKey: body.costumeKey });
+    const choices = await choicesFor(tx, { scriptId, changeKey: imageAnchor });
     const chosenFor = (item: string): SpecifiedAttribute[] =>
       choices.get(aggregationKey(item))?.chosen ?? [];
 
@@ -1471,8 +1535,23 @@ export function registerScripts(
       chosen.push({ kind: kind as (typeof ATTRIBUTE_KINDS)[number], word });
     }
 
+    /*
+     * THE CHOICE IS RECORDED AGAINST THE CHANGE, not against the span.
+     *
+     * This is the write that used to be destroyed by `costume_split`: the span
+     * hash changed, both halves got new keys, and the designer's decision
+     * belonged to neither — measured at 3 rows on one split, with no error.
+     */
+    const anchor = await changeAnchor(tx, scriptId, body.costumeKey);
+    if (anchor === null) {
+      return reply.code(400).send({
+        error: 'costume not in this breakdown',
+        detail: 'The costume key names no current span, so there is no change to '
+          + 'record this choice against.',
+      });
+    }
     await storeEdited(tx, {
-      orgId: membership.orgId, scriptId, costumeKey: body.costumeKey,
+      orgId: membership.orgId, scriptId, changeKey: anchor,
       aggregationKey: aggregationKey(body.item), chosen,
     });
     return reply.code(200).send({ chosen, chosenSource: 'user_edited' });
@@ -2204,11 +2283,35 @@ export function registerScripts(
     const story = storyDayState(breakdown.scenes, log);
     const boundaries = await userBoundaries(tx, scriptId, breakdown.scenes, log);
     const costumes = deriveCostumes(breakdown.scenes, boundaries);
+    const report = continuityQuestions(
+      costumes, breakdown.scenes.map((s) => s.id), story.candidates,
+    );
+
+    /*
+     * CAN THIS QUESTION ACTUALLY BE ANSWERED BY A SPLIT?
+     *
+     * `costume_split` refuses to anchor to a hand-added scene — 409
+     * `anchor_not_parsed`, because a boundary must replay onto the next draft
+     * and an added scene has no parsed identity to replay onto. So a question
+     * whose anchor is an added scene has no split available.
+     *
+     * Decided HERE rather than in the panel: scene origin is server-side, and a
+     * client that guessed would draw a control that 409s on click. Drawing a
+     * button that cannot work is the defect this whole change is undoing, one
+     * layer down.
+     *
+     * Computed by identity — a Set of scene ids — never by position.
+     */
+    const addedSceneIds = new Set(
+      breakdown.scenes.filter((s) => s.origin === 'added').map((s) => s.id),
+    );
     return {
       scriptId,
-      ...continuityQuestions(
-        costumes, breakdown.scenes.map((s) => s.id), story.candidates,
-      ),
+      ...report,
+      questions: report.questions.map((q) => ({
+        ...q,
+        splittable: !addedSceneIds.has(q.splitAtSceneId),
+      })),
     };
   }));
 
@@ -3223,11 +3326,11 @@ export function registerScripts(
      * re-extraction changes.
      */
     const choiceRows = await tx<{
-      costume_key: string; aggregation_key: string;
+      change_key: string; aggregation_key: string;
       chosen: SpecifiedAttribute[] | null; chosen_source: string | null;
       state: string; reason: string | null; repairs: number | null;
     }[]>`
-      select costume_key, aggregation_key, chosen, chosen_source, state, reason, repairs
+      select change_key, aggregation_key, chosen, chosen_source, state, reason, repairs
       from garment_choices where script_id = ${scriptId}::uuid`;
     /*
      * The palette once for the whole response, not once per garment. Six
@@ -3280,8 +3383,14 @@ export function registerScripts(
         (c) => c.word.toLowerCase() === word.trim().toLowerCase(),
       )?.hex ?? null;
 
-    const choiceFor = (costumeKey: string, item: string) => choiceRows.find(
-      (r) => r.costume_key === costumeKey && r.aggregation_key === aggregationKey(item),
+    /*
+     * MATCHED ON THE CHANGE ANCHOR, not the span id (0064). A choice belongs to
+     * the change it was made about; the span's extent hash moves whenever a
+     * designer splits or joins, and matching on it is what made a split lose
+     * three decisions with no error.
+     */
+    const choiceFor = (anchor: string, item: string) => choiceRows.find(
+      (r) => r.change_key === anchor && r.aggregation_key === aggregationKey(item),
     );
     return {
       scriptId,
@@ -3290,6 +3399,32 @@ export function registerScripts(
       budget,
       costumes: costumes.map((c, i, all) => ({
         id: c.id,
+        /*
+         * WHERE THE CHANGE BEGINS (0064). Sent so a client addressing a choice
+         * never has to derive it — the anchor is a fact about the derivation,
+         * and a browser computing its own would be free to disagree with the
+         * payload it is rendering.
+         */
+        changeKey: c.changeKey,
+        /*
+         * HOW MANY GARMENT CHOICES THIS CHANGE IS HOLDING.
+         *
+         * A COUNT, NOT A "was split" FLAG. The flag would be a proxy: what the
+         * screen needs to know is whether anything is held, and a split is only
+         * one of the ways that becomes true. The count is the premise itself.
+         *
+         * It counts rows that would RENDER — `chosen` present and non-empty —
+         * not every row resolving to the anchor. That is narrower than "rows
+         * with this change_key" on purpose: a row with `chosen: []` is a
+         * cleared or empty-proposal row that shows a designer nothing, and a
+         * message promising held choices on the strength of one would be the
+         * same false claim in a new place. On the dev database that is the
+         * difference between 4 and 0 for the two continuity spans that carry
+         * rows at all.
+         */
+        heldChoices: choiceRows.filter(
+          (r) => r.change_key === c.changeKey && (r.chosen?.length ?? 0) > 0,
+        ).length,
         character: c.character,
         sceneRowIds: c.sceneRowIds,
         /**
@@ -3330,12 +3465,12 @@ export function registerScripts(
         quotes: (() => {
           const gs = c.garments ?? [];
           const proposing = gs.filter((g) => {
-            const choice = choiceFor(c.id, g.item);
+            const choice = choiceFor(c.changeKey, g.item);
             return choice?.chosen === undefined || choice?.chosen === null;
           }).length;
           const hasBlock = proposing > 0
             || gs.some((g) => specifiedAttributes(g.item).length > 0)
-            || gs.some((g) => (choiceFor(c.id, g.item)?.chosen ?? []).length > 0);
+            || gs.some((g) => (choiceFor(c.changeKey, g.item)?.chosen ?? []).length > 0);
           return {
             costume: quoteFor({
               scope: 'costume', garmentCount: gs.length, hasAttributeBlock: hasBlock, proposing,
@@ -3371,7 +3506,7 @@ export function registerScripts(
                */
               const done = imagedItems.get(c.id) ?? new Set<string>();
               const usd = gs.filter((g) => !done.has(g.item)).reduce((total, g) => {
-                const choice = choiceFor(c.id, g.item);
+                const choice = choiceFor(c.changeKey, g.item);
                 const chosen = choice?.chosen ?? [];
                 const specified = specifiedAttributes(g.item);
                 const d = pathForGarment({ chosen, specified, storedHex: paletteHex });
@@ -3431,7 +3566,7 @@ export function registerScripts(
          * disagreed with the garment it describes.
          */
         garments: c.garments.map((g) => {
-          const choice = choiceFor(c.id, g.item);
+          const choice = choiceFor(c.changeKey, g.item);
           return {
             ...g,
             /**

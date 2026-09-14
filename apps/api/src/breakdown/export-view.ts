@@ -345,7 +345,7 @@ export async function breakdownExport(
   for (const span of spans) {
     const look = looks.get(span.id) ?? null;
     const described = look !== null && look.status === 'ok';
-    const choices = await choicesFor(tx, { scriptId: input.scriptId, costumeKey: span.id });
+    const choices = await choicesFor(tx, { scriptId: input.scriptId, changeKey: span.changeKey });
     const spanStates = states.get(span.id) ?? [];
 
     const garments: ExportGarment[] = described

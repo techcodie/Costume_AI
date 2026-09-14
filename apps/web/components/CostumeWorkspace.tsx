@@ -69,6 +69,13 @@ export function CostumeWorkspace({ scriptId }: {
   const [budgetState, setBudgetState] = useState<ReadState>('idle');
   const [ratesOpen, setRatesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  /**
+   * WHICH continuity row is being written, not merely that something is.
+   * `busy` is shared by every write on this page, so using it alone would put
+   * "Splitting…" on eleven rows at once and claim ten writes that are not
+   * happening.
+   */
+  const [splittingKey, setSplittingKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [lookQuote, setLookQuote] = useState<
     { keys: string[]; estimate: LookEstimate } | null
@@ -354,12 +361,25 @@ export function CostumeWorkspace({ scriptId }: {
         §5, ABOVE THE BUDGET AND BELOW THE PALETTE. A question about whether a
         costume survived a night is read BEFORE its cost — the answer changes
         how many costumes there are, and therefore the total underneath it.
+
+        THE QUESTION AND THE ANSWER ARE THE SAME COMPONENT NOW.
+        `costumeBoundary` was already here, wired to the costume TABLE below —
+        which has the control but does not say which row needs it, while this
+        panel says exactly which row needs it and had no control. Passing the
+        handler is the whole change; the anchor comes from the server, which
+        resolved every scene's day to raise the question in the first place.
       */}
       {scriptId !== null && openCostume === null ? (
         <ContinuityQuestions
           questions={continuity.questions}
           costumesTotal={continuity.costumesTotal}
           state={continuityState}
+          busyKey={busy ? splittingKey : null}
+          onSplit={(q) => {
+            setSplittingKey(q.costumeKey);
+            void costumeBoundary('costume_split', q.character, q.splitAtSceneId)
+              .finally(() => { setSplittingKey(null); });
+          }}
         />
       ) : null}
 

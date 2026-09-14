@@ -483,15 +483,21 @@ test.describe('chosen is never presented as specified', () => {
       // A decision on one garment, written the way the product writes it.
       const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
       try {
-        const keys = await sql<{ costume_key: string }[]>`
-          select distinct costume_key from costume_looks
+        /*
+         * SEEDED AGAINST THE CHANGE, not the span (migration 0064). The anchor
+         * is the look's own first scene key — the same value the server derives
+         * — so a fixture cannot drift onto a shape production cannot store.
+         */
+        const keys = await sql<{ costume_key: string; change_key: string }[]>`
+          select distinct costume_key, 'c:' || "character" || ':' || scene_keys[1] as change_key
+          from costume_looks
           where script_id = ${scriptId}::uuid and is_current`;
-        for (const { costume_key } of keys) {
+        for (const { change_key } of keys) {
           await sql`
             insert into garment_choices (
-              org_id, script_id, costume_key, aggregation_key, chosen, chosen_source, state
+              org_id, script_id, change_key, aggregation_key, chosen, chosen_source, state
             ) values (
-              ${org.orgId}::uuid, ${scriptId}::uuid, ${costume_key}, 'shirt',
+              ${org.orgId}::uuid, ${scriptId}::uuid, ${change_key}, 'shirt',
               ${sql.json([{ kind: 'colour', word: 'cream' }])}, 'proposed', 'chosen'
             )`;
         }
@@ -761,15 +767,21 @@ test.describe('the palette, and the choice it makes editable', () => {
             values (${org.orgId}::uuid, ${pal?.id ?? ''}::uuid, ${word}, 'key',
                     'because the precinct is dark')`;
         }
-        const keys = await sql<{ costume_key: string }[]>`
-          select distinct costume_key from costume_looks
+        /*
+         * SEEDED AGAINST THE CHANGE, not the span (migration 0064). The anchor
+         * is the look's own first scene key — the same value the server derives
+         * — so a fixture cannot drift onto a shape production cannot store.
+         */
+        const keys = await sql<{ costume_key: string; change_key: string }[]>`
+          select distinct costume_key, 'c:' || "character" || ':' || scene_keys[1] as change_key
+          from costume_looks
           where script_id = ${scriptId}::uuid and is_current`;
-        for (const { costume_key } of keys) {
+        for (const { change_key } of keys) {
           await sql`
             insert into garment_choices (
-              org_id, script_id, costume_key, aggregation_key, chosen, chosen_source, state
+              org_id, script_id, change_key, aggregation_key, chosen, chosen_source, state
             ) values (
-              ${org.orgId}::uuid, ${scriptId}::uuid, ${costume_key}, 'shirt',
+              ${org.orgId}::uuid, ${scriptId}::uuid, ${change_key}, 'shirt',
               ${sql.json([{ kind: 'colour', word: 'black' }])}, 'proposed', 'chosen'
             )`;
         }
