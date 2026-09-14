@@ -62,15 +62,26 @@ async function seedChoice(orgId: string, scriptId: string): Promise<number> {
      * produced. Keyed on `overcoat` — the aggregation key, which is how the
      * product itself joins a choice to a garment.
      */
-    const rows = await sql<{ costume_key: string }[]>`
-      select distinct costume_key from costume_looks
-       where script_id = ${scriptId}::uuid and is_current`;
+    /*
+     * SEEDED AGAINST THE CHANGE, not the span (migration 0064).
+     *
+     * `garment_choices` is keyed on where the costume change BEGINS —
+     * `c:<CHARACTER>:<first scene's derived key>` — so the anchor is built the
+     * same way the migration's backfill built it, from the look's own
+     * `scene_keys[1]`. Seeding on the span hash inserts a column that no longer
+     * exists, which is how five tests in this file went red in CI.
+     */
+    const rows = await sql<{ change_key: string }[]>`
+      select distinct 'c:' || "character" || ':' || scene_keys[1] as change_key
+        from costume_looks
+       where script_id = ${scriptId}::uuid and is_current
+         and scene_keys[1] is not null`;
     for (const r of rows) {
       await sql`
         insert into garment_choices (
-          org_id, script_id, costume_key, aggregation_key, chosen, chosen_source, state
+          org_id, script_id, change_key, aggregation_key, chosen, chosen_source, state
         ) values (
-          ${orgId}::uuid, ${scriptId}::uuid, ${r.costume_key}, 'overcoat',
+          ${orgId}::uuid, ${scriptId}::uuid, ${r.change_key}, 'overcoat',
           ${sql.json([{ kind: 'colour', word: CHOSEN_WORD }])}, 'user_edited', 'chosen'
         )`;
     }
