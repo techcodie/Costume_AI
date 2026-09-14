@@ -3,7 +3,9 @@
  *
  * ── WHY THIS IS ASKED BEFORE BUILDING ON IT ──
  *
- * `garment_choices` is keyed on `(script_id, costume_key, aggregation_key)`.
+ * `garment_choices` is keyed on `(script_id, change_key, aggregation_key)` as
+ * of 0064 — the anchor, not the span hash. This script joins it back to the
+ * span so its own accounting is unchanged.
  * The key is DERIVED from the item text, so changing the derivation silently
  * strands every row whose key moved: the choice is still in the table and the
  * code looks somewhere else for it. Nothing errors. A designer's decision just
@@ -55,7 +57,11 @@ for (const look of looks) {
 const choices = await sql<{
   script_id: string; costume_key: string; aggregation_key: string; chosen: unknown[];
 }[]>`
-  select script_id::text, costume_key, aggregation_key, chosen from garment_choices`;
+  select gc.script_id::text, cl.costume_key, gc.aggregation_key, gc.chosen
+    from garment_choices gc
+    left join costume_looks cl
+      on cl.is_current and cl.script_id = gc.script_id
+     and 'c:' || cl."character" || ':' || cl.scene_keys[1] = gc.change_key`;
 
 let orphanChoices = 0;
 let orphanWithDecisions = 0;

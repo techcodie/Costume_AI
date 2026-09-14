@@ -71,8 +71,12 @@ for (const s of scripts) {
   const choices = await sql<{
     costume_key: string; aggregation_key: string; chosen: ChosenAttribute[];
   }[]>`
-    select costume_key, aggregation_key, chosen from garment_choices
-    where script_id = ${s.id}::uuid`;
+    select cl.costume_key, gc.aggregation_key, gc.chosen
+      from garment_choices gc
+      left join costume_looks cl
+        on cl.is_current and cl.script_id = gc.script_id
+       and 'c:' || cl."character" || ':' || cl.scene_keys[1] = gc.change_key
+     where gc.script_id = ${s.id}::uuid`;
   const palette = await sql<{ word: string; hex: string | null }[]>`
     select pc.word, pc.hex from palette_colours pc
     join palettes p on p.id = pc.palette_id

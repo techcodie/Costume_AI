@@ -385,9 +385,21 @@ async function loadDb(scriptId: string, sceneKeys: ReadonlySet<string>): Promise
    * finding, not a number to average away.
    */
   const chosenColourAt = new Map<string, true>();
+  /*
+     * 0064 MOVED THIS TABLE OFF THE SPAN HASH. A choice is keyed on
+     * `change_key` — where the costume change begins — so it is joined back to
+     * the span here, in SQL, by the same derivation the migration's backfill
+     * used. Everything downstream keeps seeing `costume_key` and is unchanged.
+     * LEFT JOIN so a choice whose anchor resolves to nothing still appears,
+     * rather than silently leaving the row count.
+     */
   const chRows = await sql<{ costume_key: string; aggregation_key: string; chosen: unknown }[]>`
-    select costume_key, aggregation_key, chosen from garment_choices
-     where script_id = ${scriptId} and chosen is not null`;
+    select cl.costume_key, gc.aggregation_key, gc.chosen
+      from garment_choices gc
+      left join costume_looks cl
+        on cl.is_current and cl.script_id = gc.script_id
+       and 'c:' || cl."character" || ':' || cl.scene_keys[1] = gc.change_key
+     where gc.script_id = ${scriptId} and gc.chosen is not null`;
   for (const c of chRows) {
     const list = (c.chosen as { kind?: string }[] | null) ?? [];
     if (list.some((x) => x?.kind === 'colour')) {
@@ -448,9 +460,15 @@ async function loadDb(scriptId: string, sceneKeys: ReadonlySet<string>): Promise
     statesByCostume: await countBy(sql`
       select costume_key, count(*)::int as n from garment_states
        where script_id = ${scriptId} group by 1` as unknown as Promise<{ costume_key: string; n: number }[]>),
+    // Joined back to the span for the same reason as chRows above (0064).
     choicesByCostume: await countBy(sql`
-      select costume_key, count(*)::int as n from garment_choices
-       where script_id = ${scriptId} group by 1` as unknown as Promise<{ costume_key: string; n: number }[]>),
+      select cl.costume_key, count(*)::int as n
+        from garment_choices gc
+        left join costume_looks cl
+          on cl.is_current and cl.script_id = gc.script_id
+         and 'c:' || cl."character" || ':' || cl.scene_keys[1] = gc.change_key
+       where gc.script_id = ${scriptId}
+       group by 1` as unknown as Promise<{ costume_key: string; n: number }[]>),
     garmentTotal,
     garmentSpecified,
     garmentChosen: ch[0]?.n ?? 0,

@@ -158,8 +158,18 @@ const choices = await sql<{
   id: string; script_id: string; costume_key: string;
   aggregation_key: string; chosen: unknown[];
 }[]>`
-  select id::text, script_id::text, costume_key, aggregation_key, chosen
-  from garment_choices`;
+  /*
+   * 0064 MOVED THIS TABLE OFF THE SPAN HASH. Joined back to the span here so
+   * the rest of this script — which groups by `script_id + costume_key` — is
+   * unchanged. LEFT JOIN so a choice whose anchor resolves to nothing still
+   * appears and is counted `unplaceable`, which is what it already means.
+   * The UPDATE below still addresses rows by `id`, so it is unaffected.
+   */
+  select gc.id::text, gc.script_id::text, cl.costume_key, gc.aggregation_key, gc.chosen
+  from garment_choices gc
+  left join costume_looks cl
+    on cl.is_current and cl.script_id = gc.script_id
+   and 'c:' || cl."character" || ':' || cl.scene_keys[1] = gc.change_key`;
 
 let moved = 0;
 let unplaceable = 0;
