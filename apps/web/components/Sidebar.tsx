@@ -83,6 +83,8 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
        */
       { key: 'budget', icon: '₹', name: 'Budgeting' },
       { key: 'costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network' },
     ],
   },

@@ -36,11 +36,69 @@ const MAX_ACCESSORIES = 50;
 const COMPONENT_SLOTS = ['top', 'bottom', 'outerwear', 'footwear'] as const;
 const COLOR_ROLES = ['primary', 'secondary', 'accent'] as const;
 
+/**
+ * ── EMBROIDERY LIVES IN THE COSTUME'S CONFIG, NOT IN A TABLE OF ITS OWN ──
+ *
+ * It is the same call the header of this file already makes, for the same
+ * reason: it is read and written WHOLE, by one editor, and nothing outside
+ * that editor needs to see inside it. A designer's thread choices are a
+ * working shape rather than a schema — the day somebody wants two motifs on
+ * one costume this becomes an array, and that must not be a migration.
+ *
+ * The contrast is `specification_poms`, which is five tables precisely because
+ * its values ARE individually addressable. Nothing here is: no query will ever
+ * ask "which costumes use gold thread" without also wanting the whole design.
+ *
+ * `sourceKey` is a storage key, never a URL. A URL here would be a presigned
+ * one, and a presigned URL stored in a row is a link with an expiry date that
+ * nothing marks — the same shelf-life mistake this repo has already paid for
+ * with scene-row uuids.
+ */
+const EMBROIDERY_STYLES = ['flat', 'satin', 'puff'] as const;
+const EMBROIDERY_DENSITIES = ['low', 'medium', 'high'] as const;
+const EMBROIDERY_LENGTHS = ['short', 'medium', 'long'] as const;
+const EMBROIDERY_THICKNESSES = ['fine', 'standard', 'heavy'] as const;
+const EMBROIDERY_PLACEMENTS = [
+  'left-chest', 'right-chest', 'centre-chest', 'sleeve', 'back', 'custom',
+] as const;
+const MAX_THREAD_KEYS = 8;
+
+export interface EmbroideryPlacement {
+  preset: (typeof EMBROIDERY_PLACEMENTS)[number];
+  /** Fractions of the garment frame, so a placement survives being drawn at
+   * any size. Clamped rather than dropped — a design nudged off the edge is a
+   * mistake to correct, not a reason to lose the rest of the record. */
+  x: number;
+  y: number;
+  scale: number;
+  /** Degrees. */
+  rotation: number;
+}
+
+export interface EmbroideryDesign {
+  /** The uploaded artwork, by storage key. Null means settings were saved
+   * before any artwork was — a real state, and not the same as no design. */
+  sourceKey: string | null;
+  sourceName: string | null;
+  style: (typeof EMBROIDERY_STYLES)[number];
+  density: (typeof EMBROIDERY_DENSITIES)[number];
+  stitchLength: (typeof EMBROIDERY_LENGTHS)[number];
+  thickness: (typeof EMBROIDERY_THICKNESSES)[number];
+  simplify: number;
+  removeBackground: boolean;
+  /** One thread key per colour the artwork was reduced to, in that order. */
+  threadKeys: string[];
+  placement: EmbroideryPlacement;
+}
+
 export interface CostumeConfig {
   colors: Record<(typeof COLOR_ROLES)[number], string | null>;
   fabric: { material: string | null; custom: string | null };
   components: Record<(typeof COMPONENT_SLOTS)[number], string | null>;
   accessories: string[];
+  /** Null on every costume that has never been through the Embroidery Studio,
+   * which is all of them until somebody saves one. */
+  embroidery: EmbroideryDesign | null;
 }
 
 /** `#rgb` or `#rrggbb`. Anything else is dropped rather than stored to be rendered. */
@@ -95,6 +153,55 @@ export function normalizeConfig(raw: unknown): CostumeConfig {
     },
     components,
     accessories,
+    embroidery: normalizeEmbroidery(input['embroidery']),
+  };
+}
+
+function oneOf<T extends string>(raw: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof raw === 'string' && (allowed as readonly string[]).includes(raw)
+    ? (raw as T)
+    : fallback;
+}
+
+/** A finite number inside a range, or the fallback. NaN and Infinity both take
+ * the fallback: a stored coordinate that is not a number puts the design
+ * nowhere, and "nowhere" renders as a silently absent motif. */
+function clamped(raw: unknown, min: number, max: number, fallback: number): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+  return Math.min(max, Math.max(min, raw));
+}
+
+export function normalizeEmbroidery(raw: unknown): EmbroideryDesign | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const input = raw as Record<string, unknown>;
+  const placeIn = (typeof input['placement'] === 'object' && input['placement'] !== null
+    ? input['placement'] : {}) as Record<string, unknown>;
+
+  const threadsIn = Array.isArray(input['threadKeys']) ? input['threadKeys'] : [];
+
+  return {
+    /* A storage key is opaque here — the routes that hand one out are the only
+       thing that mints one, and this stores what it is given rather than
+       parsing a shape it does not own. */
+    sourceKey: readString(input['sourceKey'], 500),
+    sourceName: readString(input['sourceName'], 200),
+    style: oneOf(input['style'], EMBROIDERY_STYLES, 'satin'),
+    density: oneOf(input['density'], EMBROIDERY_DENSITIES, 'medium'),
+    stitchLength: oneOf(input['stitchLength'], EMBROIDERY_LENGTHS, 'medium'),
+    thickness: oneOf(input['thickness'], EMBROIDERY_THICKNESSES, 'standard'),
+    simplify: Math.round(clamped(input['simplify'], 0, 3, 1)),
+    removeBackground: input['removeBackground'] !== false,
+    threadKeys: threadsIn
+      .map((k) => readString(k, 40))
+      .filter((k): k is string => k !== null)
+      .slice(0, MAX_THREAD_KEYS),
+    placement: {
+      preset: oneOf(placeIn['preset'], EMBROIDERY_PLACEMENTS, 'left-chest'),
+      x: clamped(placeIn['x'], 0, 1, 0.375),
+      y: clamped(placeIn['y'], 0, 1, 0.335),
+      scale: clamped(placeIn['scale'], 0.02, 1, 0.16),
+      rotation: clamped(placeIn['rotation'], -180, 180, 0),
+    },
   };
 }
 

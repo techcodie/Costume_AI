@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900" width="800" height="900"
+     role="img" aria-label="Plain front-facing garment used as a placement guide for embroidery">
+  <!--
+    A PLACEMENT GUIDE, NOT A RENDER OF THE COSTUME.
+
+    Drawn for this repository: no photograph, no third-party asset, no brand.
+    It exists so a designer can judge SIZE AND POSITION — is the left-chest
+    mark too big, does the centre motif clear the neckline — and the surface
+    says that is what it is. It is deliberately plain and deliberately neutral
+    in colour so any thread reads against it.
+
+    THE SHADING IS LOAD-BEARING. The placement view draws this garment a second
+    time over the stitches in multiply, so these folds and the body shadow fall
+    ACROSS the embroidery and stop it looking like a sticker. A flat silhouette
+    would make that pass do nothing.
+  -->
+  <defs>
+    <linearGradient id="body" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#cfc7b8"/>
+      <stop offset="0.18" stop-color="#e6e0d3"/>
+      <stop offset="0.5" stop-color="#efe9dd"/>
+      <stop offset="0.82" stop-color="#e4ded1"/>
+      <stop offset="1" stop-color="#cbc3b4"/>
+    </linearGradient>
+    <linearGradient id="hem" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0.10"/>
+    </linearGradient>
+    <radialGradient id="chest" cx="0.5" cy="0.34" r="0.45">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="800" height="900" fill="#f6f2ea"/>
+
+  <!-- the garment -->
+  <path d="M300 96 L232 124 L120 196 L64 300 L150 352 L196 268 L196 800
+           C 196 820 204 828 224 828 L576 828 C 596 828 604 820 604 800
+           L604 268 L650 352 L736 300 L680 196 L568 124 L500 96
+           C 486 150 434 176 400 176 C 366 176 314 150 300 96 Z"
+        fill="url(#body)" stroke="#b9b0a0" stroke-width="2"/>
+  <path d="M300 96 L232 124 L120 196 L64 300 L150 352 L196 268 L196 800
+           C 196 820 204 828 224 828 L576 828 C 596 828 604 820 604 800
+           L604 268 L650 352 L736 300 L680 196 L568 124 L500 96
+           C 486 150 434 176 400 176 C 366 176 314 150 300 96 Z"
+        fill="url(#chest)"/>
+
+  <!-- neck rib -->
+  <path d="M300 96 C 316 148 366 174 400 174 C 434 174 484 148 500 96
+           C 484 108 452 124 400 124 C 348 124 316 108 300 96 Z"
+        fill="#ded7c8" stroke="#b9b0a0" stroke-width="2"/>
+
+  <!-- folds: what the multiply pass has to work with -->
+  <g stroke="#a89e8c" fill="none" opacity="0.28">
+    <path d="M258 300 C 268 430 262 560 250 780" stroke-width="3"/>
+    <path d="M542 300 C 532 430 538 560 550 780" stroke-width="3"/>
+    <path d="M330 470 C 344 560 340 660 334 790" stroke-width="2"/>
+    <path d="M470 470 C 456 560 460 660 466 790" stroke-width="2"/>
+    <path d="M206 330 C 240 360 250 420 246 470" stroke-width="2"/>
+    <path d="M594 330 C 560 360 550 420 554 470" stroke-width="2"/>
+  </g>
+
+  <!-- sleeve hems and body hem -->
+  <path d="M64 300 L150 352 L136 388 L50 336 Z" fill="#d9d2c3" stroke="#b9b0a0" stroke-width="2"/>
+  <path d="M736 300 L650 352 L664 388 L750 336 Z" fill="#d9d2c3" stroke="#b9b0a0" stroke-width="2"/>
+  <rect x="196" y="772" width="408" height="56" fill="url(#hem)"/>
+  <path d="M196 780 L604 780" stroke="#b9b0a0" stroke-width="2" fill="none"/>
+</svg>

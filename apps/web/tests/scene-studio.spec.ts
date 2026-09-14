@@ -460,7 +460,12 @@ test.describe('navigation', () => {
     // master sheet. This count did exactly what the comment below says it is
     // for: adding the nav item turned this red, so the number was reviewed
     // rather than a link appearing in the sidebar unremarked.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(17);
+    //
+    // EIGHTEEN since Embroidery Studio (/embroidery). Same story, and worth
+    // recording that the tripwire fired a second time and worked: the route
+    // and the nav item landed together, so the review this number exists to
+    // force was "does /embroidery render", and it does.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(18);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -472,6 +477,10 @@ test.describe('navigation', () => {
     const history = page.getByTestId('nav-history');
     await expect(history).toHaveAttribute('data-built', 'true');
     await expect(history).toHaveAttribute('href', '/history');
+
+    const embroidery = page.getByTestId('nav-embroidery');
+    await expect(embroidery).toHaveAttribute('data-built', 'true');
+    await expect(embroidery).toHaveAttribute('href', '/embroidery');
 
     const moodboard = page.getByTestId('nav-moodboard');
     await expect(moodboard).toHaveAttribute('aria-disabled', 'true');

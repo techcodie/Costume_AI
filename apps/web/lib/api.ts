@@ -655,6 +655,35 @@ export interface CharacterMeasurements {
   updatedAt: string;
 }
 
+/**
+ * An embroidery design saved onto a costume.
+ *
+ * Mirrors `EmbroideryDesign` in `apps/api/src/routes/costumes.ts`, which is
+ * the normaliser and therefore the authority on the shape — a value that
+ * arrives here has already been through it, so every field is present.
+ *
+ * `sourceKey` is a STORAGE KEY, not a URL: the URL is presigned and expires,
+ * and one stored in a row is a reference with a shelf life that nothing marks.
+ */
+export interface CostumeEmbroidery {
+  sourceKey: string | null;
+  sourceName: string | null;
+  style: 'flat' | 'satin' | 'puff';
+  density: 'low' | 'medium' | 'high';
+  stitchLength: 'short' | 'medium' | 'long';
+  thickness: 'fine' | 'standard' | 'heavy';
+  simplify: number;
+  removeBackground: boolean;
+  threadKeys: string[];
+  placement: {
+    preset: 'left-chest' | 'right-chest' | 'centre-chest' | 'sleeve' | 'back' | 'custom';
+    x: number;
+    y: number;
+    scale: number;
+    rotation: number;
+  };
+}
+
 export interface CostumeConfig {
   colors: { primary: string | null; secondary: string | null; accent: string | null };
   fabric: { material: string | null; custom: string | null };
@@ -663,6 +692,8 @@ export interface CostumeConfig {
     outerwear: string | null; footwear: string | null;
   };
   accessories: string[];
+  /** Null until somebody saves one from the Embroidery Studio. */
+  embroidery: CostumeEmbroidery | null;
 }
 
 export interface Costume {
@@ -692,6 +723,7 @@ export const EMPTY_COSTUME_CONFIG: CostumeConfig = {
   fabric: { material: null, custom: null },
   components: { top: null, bottom: null, outerwear: null, footwear: null },
   accessories: [],
+  embroidery: null,
 };
 
 /** Every ParseError the API can return. Each has its own remedy panel. */
