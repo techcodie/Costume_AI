@@ -1189,39 +1189,104 @@ describe('deleting a measurement', () => {
   });
 });
 
+/**
+ * ── THESE THREE USED TO ENCODE THE DEFECT AS THE INTENDED BEHAVIOUR ──
+ *
+ * The first one PATCHed `frontImageKey: 'orgs/test-org/projects/test-project/
+ * deadbeef'` — a prefix belonging to nobody in this suite — and asserted a
+ * presigned URL came back. It passed, and what it was pinning was a route that
+ * would hand a caller a signed link to any key it could name.
+ *
+ * The field now takes the DIGEST and the key is derived, so the assertions are
+ * about where the key LANDS rather than about the round trip surviving.
+ */
 describe('reference photos', () => {
-  it('accepts a storage key per view and returns a presigned URL for it', async () => {
+  const DIGEST = 'a'.repeat(64);
+
+  it("accepts a digest per view and files it under the caller's own org", async () => {
     const spec = await createSpec();
     const patched = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
-      frontImageKey: 'orgs/test-org/projects/test-project/deadbeef',
+      frontImageSha256: DIGEST,
     });
+    expect(patched.statusCode, patched.body).toBe(200);
     const body = JSON.parse(patched.body) as {
       frontImageUrl: string | null; sideImageUrl: string | null; backImageUrl: string | null;
     };
     expect(body.frontImageUrl).not.toBeNull();
-    expect(typeof body.frontImageUrl).toBe('string');
     // Setting one view's image never touches the others.
     expect(body.sideImageUrl).toBeNull();
     expect(body.backImageUrl).toBeNull();
+
+    // THE KEY THAT WAS ACTUALLY STORED — the caller's own prefix, not a named one.
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [row] = await owner<{ front_image_key: string }[]>`
+        select front_image_key from measurement_specifications where id = ${spec.id}::uuid`;
+      expect(row?.front_image_key).toBe(`orgs/${ORG_A}/projects/${ids.projectA}/${DIGEST}`);
+      expect(row?.front_image_key).not.toContain(ORG_B);
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
   });
 
-  it('clears an image by setting its key back to null', async () => {
+  it('clears an image by setting its digest back to null', async () => {
     const spec = await createSpec();
     await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
-      frontImageKey: 'orgs/test-org/projects/test-project/deadbeef',
+      frontImageSha256: DIGEST,
     });
     const cleared = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
-      frontImageKey: null,
+      frontImageSha256: null,
     });
     expect((JSON.parse(cleared.body) as { frontImageUrl: string | null }).frontImageUrl).toBeNull();
   });
 
-  it('rejects an empty-string image key', async () => {
+  it('rejects anything that is not a 64-character hex digest', async () => {
+    const spec = await createSpec();
+    for (const bad of ['', 'deadbeef', 'z'.repeat(64), 'orgs/x/projects/y/z']) {
+      const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+        frontImageSha256: bad,
+      });
+      expect(response.statusCode, `accepted ${JSON.stringify(bad)}`).toBe(400);
+    }
+  });
+
+  /*
+   * THE RETIRED FIELD IS REFUSED, NOT IGNORED. Silently dropping it would give
+   * a stale client a 200 and a photo that never attaches — and would let the
+   * old exploit read as "no longer works" when it in fact "no longer says".
+   */
+  it('refuses a storage key by its old field name, and says what to send', async () => {
     const spec = await createSpec();
     const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}`, {
-      frontImageKey: '',
+      frontImageKey: `orgs/${ORG_B}/projects/anything/${DIGEST}`,
     });
-    expect(response.statusCode).toBe(400);
+    expect(response.statusCode, response.body).toBe(400);
+    const body = JSON.parse(response.body) as { error: string; detail: string };
+    expect(body.error).toMatch(/frontImageKey no longer accepted/);
+    expect(body.detail).toMatch(/frontImageSha256/);
+  });
+
+  /*
+   * AND THE CROSS-ORG CASE ITSELF, with a real second organisation. Bob cannot
+   * reach Alice's spec at all — but the point being pinned is narrower than
+   * that: even a digest Bob supplies to his OWN spec resolves under Bob's
+   * prefix, never Alice's, because the prefix is not an input.
+   */
+  it("a digest sent by B resolves under B's prefix, never A's", async () => {
+    const spec = await createSpec();
+    const theirs = await asBob('PATCH', `/v1/measurement-specifications/${spec.id}`, {
+      frontImageSha256: DIGEST,
+    });
+    expect(theirs.statusCode, theirs.body).toBe(404);
+
+    const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [row] = await owner<{ front_image_key: string | null }[]>`
+        select front_image_key from measurement_specifications where id = ${spec.id}::uuid`;
+      expect(row?.front_image_key, "B's PATCH must not have written A's row").toBeNull();
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
   });
 });
 

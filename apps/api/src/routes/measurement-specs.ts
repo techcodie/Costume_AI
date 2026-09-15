@@ -21,7 +21,7 @@ import {
   calibrationCmPerUnit, distanceCm, nextMarkerLabels, recalculateAllPomsForSpecification,
   recalculatePomValues, relabelSketchPoms,
 } from '../measurement-grading.js';
-import type { Storage } from '../storage.js';
+import { storageKeyFor, type Storage } from '../storage.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_NAME = 200;
@@ -189,16 +189,35 @@ function readNullableEnum<T extends string>(raw: unknown, allowed: readonly T[])
   return typeof raw === 'string' && (allowed as readonly string[]).includes(raw) ? (raw as T) : 'invalid';
 }
 
-/** A storage key the browser already uploaded to (`explicit null` clears it),
- * not verified against the object store here — the same trust boundary
- * `scripts.storage_key` already crosses: the API records what the browser
- * says it uploaded to, and a route that needs the bytes finds out then. */
-function readImageKey(raw: unknown): string | null | 'invalid' {
+/**
+ * THE DIGEST, NOT THE KEY. `null` clears the reference photo.
+ *
+ * ── WHAT THIS USED TO BE, AND WHY IT WAS WRONG ──
+ *
+ * It used to take a storage KEY straight from the browser, checked only for
+ * being a non-empty string under 500 characters, and its own comment said so:
+ * "the same trust boundary `scripts.storage_key` already crosses". That
+ * boundary turned out to be a hole rather than a boundary, and this inherited
+ * it — with a worse read path. A spec's stored key is handed to
+ * `storage.presignDownload`, so a caller who wrote another organisation's key
+ * into its own spec got back a working signed URL for that object. No digest
+ * needed, no parsing step, just a link.
+ *
+ * So the key is no longer an input anywhere. The browser sends the digest it
+ * already computed to get its presigned PUT, and the server rebuilds the same
+ * key from the org it verified and the project the spec belongs to.
+ */
+function readImageSha256(raw: unknown): string | null | 'invalid' {
   if (raw === null) return null;
   if (typeof raw !== 'string') return 'invalid';
-  const trimmed = raw.trim();
-  return trimmed === '' || trimmed.length > 500 ? 'invalid' : trimmed;
+  const trimmed = raw.trim().toLowerCase();
+  return SHA256_HEX.test(trimmed) ? trimmed : 'invalid';
 }
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/** Retired with the change above. Named so a stale caller fails loudly. */
+const RETIRED_IMAGE_FIELDS = ['frontImageKey', 'sideImageKey', 'backImageKey'] as const;
 
 /** All four present and each a finite number in grid bounds, or all four
  * absent — mirrors the `specification_poms_coords_complete` DB check so a
@@ -583,24 +602,60 @@ export function registerMeasurementSpecs(
       sketchScaleCmPerUnit = parsed;
     }
 
-    /** One PATCH field per view — set after the browser finishes a presigned
-     * upload (the same `/v1/projects/:id/uploads` scripts already use),
-     * `null` to remove a reference photo and fall back to the plain grid. */
-    let frontImageKey: string | null | 'unchanged' = 'unchanged';
-    if (body['frontImageKey'] !== undefined) {
-      frontImageKey = readImageKey(body['frontImageKey']);
-      if (frontImageKey === 'invalid') return reply.code(400).send({ error: 'frontImageKey must be a string or null' });
+    /*
+     * REFUSED BY NAME, not ignored. A caller still sending a storage key would
+     * otherwise get a 200 while the server dropped it, and the photo would
+     * silently never attach. Loud is the only honest option for a field whose
+     * meaning changed rather than merely moved.
+     */
+    const retired = RETIRED_IMAGE_FIELDS.filter((f) => body[f] !== undefined);
+    if (retired.length > 0) {
+      return reply.code(400).send({
+        error: `${retired.join(', ')} no longer accepted`,
+        detail:
+          'Send the sha256 you uploaded under instead — frontImageSha256, sideImageSha256 ' +
+          'or backImageSha256. The storage key is derived from your organisation and this ' +
+          'specification\'s project; it is not yours to name.',
+      });
     }
-    let sideImageKey: string | null | 'unchanged' = 'unchanged';
-    if (body['sideImageKey'] !== undefined) {
-      sideImageKey = readImageKey(body['sideImageKey']);
-      if (sideImageKey === 'invalid') return reply.code(400).send({ error: 'sideImageKey must be a string or null' });
+
+    /*
+     * One PATCH field per view — the DIGEST the browser uploaded under, using
+     * the same `/v1/projects/:id/uploads` presign scripts already use. `null`
+     * removes the reference photo and falls back to the plain grid.
+     *
+     * The key is derived below, once the spec's project is known, so that a
+     * digest can only ever resolve inside this org's own prefix.
+     */
+    let frontImageSha: string | null | 'unchanged' = 'unchanged';
+    if (body['frontImageSha256'] !== undefined) {
+      frontImageSha = readImageSha256(body['frontImageSha256']);
+      if (frontImageSha === 'invalid') return reply.code(400).send({ error: 'frontImageSha256 must be a 64-character hex digest or null' });
     }
-    let backImageKey: string | null | 'unchanged' = 'unchanged';
-    if (body['backImageKey'] !== undefined) {
-      backImageKey = readImageKey(body['backImageKey']);
-      if (backImageKey === 'invalid') return reply.code(400).send({ error: 'backImageKey must be a string or null' });
+    let sideImageSha: string | null | 'unchanged' = 'unchanged';
+    if (body['sideImageSha256'] !== undefined) {
+      sideImageSha = readImageSha256(body['sideImageSha256']);
+      if (sideImageSha === 'invalid') return reply.code(400).send({ error: 'sideImageSha256 must be a 64-character hex digest or null' });
     }
+    let backImageSha: string | null | 'unchanged' = 'unchanged';
+    if (body['backImageSha256'] !== undefined) {
+      backImageSha = readImageSha256(body['backImageSha256']);
+      if (backImageSha === 'invalid') return reply.code(400).send({ error: 'backImageSha256 must be a 64-character hex digest or null' });
+    }
+
+    /*
+     * DERIVED HERE. `membership.orgId` is the org this caller is a verified
+     * member of and `found.project_id` is the project THIS SPEC belongs to —
+     * both server-side facts. There is no arrangement of the request body that
+     * produces another organisation's prefix.
+     */
+    const imageKey = (sha: string | null | 'unchanged'): string | null | 'unchanged' =>
+      (sha === 'unchanged' || sha === null
+        ? sha
+        : storageKeyFor(membership.orgId, found.project_id, sha));
+    const frontImageKey = imageKey(frontImageSha);
+    const sideImageKey = imageKey(sideImageSha);
+    const backImageKey = imageKey(backImageSha);
 
     let sizeLabels = found.size_labels;
     if (body['sizeLabels'] !== undefined) {

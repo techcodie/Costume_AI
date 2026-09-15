@@ -106,7 +106,7 @@ const GENERIC_BASE_LABEL = 'M';
  * place that pairing is spelled out, so the upload handler and the image
  * lookup below can never disagree about it. */
 const IMAGE_KEY_FIELD: Record<SketchView, string> = {
-  front: 'frontImageKey', side: 'sideImageKey', back: 'backImageKey',
+  front: 'frontImageSha256', side: 'sideImageSha256', back: 'backImageSha256',
 };
 
 function imageUrlForView(spec: MeasurementSpecificationDetail, view: SketchView): string | null {
@@ -1586,14 +1586,19 @@ export function MeasurementSpecEditor({
         const body = await presign.json().catch(() => ({}));
         throw new Error(typeof body.error === 'string' ? body.error : 'Could not get an upload URL.');
       }
-      const { url, storageKey } = await presign.json() as { url: string; storageKey: string };
+      /*
+       * ONLY THE URL. The response still carries `storageKey`; sending it back
+       * is what the API now refuses. The digest is enough — the server derives
+       * the same key from it, and cannot be pointed at another org's prefix.
+       */
+      const { url } = await presign.json() as { url: string; storageKey: string };
 
       const put = await fetch(url, { method: 'PUT', body: file });
       if (!put.ok) throw new Error('The image did not finish uploading. Try again.');
 
       const updated = await json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ [IMAGE_KEY_FIELD[view]]: storageKey }),
+        body: JSON.stringify({ [IMAGE_KEY_FIELD[view]]: digest }),
       });
       setSpec(updated);
     } catch (cause) {
