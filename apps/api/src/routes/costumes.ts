@@ -25,6 +25,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
+import { storageKeyFor } from '../storage.js';
 import { toCostumeSummary, type CostumeListRow } from './characters.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,6 +54,11 @@ const COLOR_ROLES = ['primary', 'secondary', 'accent'] as const;
  * one, and a presigned URL stored in a row is a link with an expiry date that
  * nothing marks — the same shelf-life mistake this repo has already paid for
  * with scene-row uuids.
+ *
+ * AND IT IS NOT THE CLIENT'S TO NAME. The request carries `sourceSha256`; the
+ * key is rebuilt from the caller's org and the costume's project. It used to
+ * be stored as sent, which made an artwork reference a place a caller could
+ * point anywhere — harmless only for as long as nothing read it.
  */
 const EMBROIDERY_STYLES = ['flat', 'satin', 'puff'] as const;
 const EMBROIDERY_DENSITIES = ['low', 'medium', 'high'] as const;
@@ -76,8 +82,14 @@ export interface EmbroideryPlacement {
 }
 
 export interface EmbroideryDesign {
-  /** The uploaded artwork, by storage key. Null means settings were saved
-   * before any artwork was — a real state, and not the same as no design. */
+  /**
+   * The uploaded artwork, by storage key. Null means settings were saved
+   * before any artwork was — a real state, and not the same as no design.
+   *
+   * WRITTEN FROM A DIGEST, NEVER FROM THE REQUEST. The client sends
+   * `sourceSha256`; the key is rebuilt here from the caller's organisation and
+   * the costume's own project. See `normalizeEmbroidery`.
+   */
   sourceKey: string | null;
   sourceName: string | null;
   style: (typeof EMBROIDERY_STYLES)[number];
@@ -118,7 +130,7 @@ function readString(raw: unknown, max = MAX_NAME): string | null {
  * chaining at every level, and an older costume saved before a slot existed
  * reads back as null rather than undefined.
  */
-export function normalizeConfig(raw: unknown): CostumeConfig {
+export function normalizeConfig(raw: unknown, scope: KeyScope): CostumeConfig {
   const input = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
 
   const colorsIn = (typeof input['colors'] === 'object' && input['colors'] !== null
@@ -153,7 +165,7 @@ export function normalizeConfig(raw: unknown): CostumeConfig {
     },
     components,
     accessories,
-    embroidery: normalizeEmbroidery(input['embroidery']),
+    embroidery: normalizeEmbroidery(input['embroidery'], scope),
   };
 }
 
@@ -171,7 +183,20 @@ function clamped(raw: unknown, min: number, max: number, fallback: number): numb
   return Math.min(max, Math.max(min, raw));
 }
 
-export function normalizeEmbroidery(raw: unknown): EmbroideryDesign | null {
+/** Where an artwork key may be rebuilt to. Both halves are server-side facts. */
+export interface KeyScope {
+  orgId: string;
+  projectId: string;
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
+/** Retired with the change below. Named so a stale caller fails loudly. */
+export const RETIRED_EMBROIDERY_FIELD = 'sourceKey';
+
+export function normalizeEmbroidery(
+  raw: unknown, scope: KeyScope,
+): EmbroideryDesign | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const input = raw as Record<string, unknown>;
   const placeIn = (typeof input['placement'] === 'object' && input['placement'] !== null
@@ -180,10 +205,27 @@ export function normalizeEmbroidery(raw: unknown): EmbroideryDesign | null {
   const threadsIn = Array.isArray(input['threadKeys']) ? input['threadKeys'] : [];
 
   return {
-    /* A storage key is opaque here — the routes that hand one out are the only
-       thing that mints one, and this stores what it is given rather than
-       parsing a shape it does not own. */
-    sourceKey: readString(input['sourceKey'], 500),
+    /*
+     * DERIVED FROM THE DIGEST, NOT TAKEN FROM THE REQUEST.
+     *
+     * This used to read `sourceKey` straight off the body — "a storage key is
+     * opaque here", stored as given. That was true and it was the same defect
+     * as `scripts.storage_key` and the measurement-spec image keys, one step
+     * behind them: nothing dereferenced it yet, so it was a value a caller in
+     * one organisation could point at another's object with no consequence
+     * until somebody rendered it.
+     *
+     * "We will fix it when the read path arrives" is exactly how the other two
+     * survived. The studio is live; the read path is arriving.
+     */
+    sourceKey: (() => {
+      const sha = readString(input['sourceSha256'], 64);
+      if (sha === null) return null;
+      const lower = sha.toLowerCase();
+      return SHA256_HEX.test(lower)
+        ? storageKeyFor(scope.orgId, scope.projectId, lower)
+        : null;
+    })(),
     sourceName: readString(input['sourceName'], 200),
     style: oneOf(input['style'], EMBROIDERY_STYLES, 'satin'),
     density: oneOf(input['density'], EMBROIDERY_DENSITIES, 'medium'),
@@ -248,6 +290,23 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const name = readString(body['name']);
     if (name === null) return reply.code(400).send({ error: 'name is required' });
 
+
+    /*
+     * REFUSED BY NAME, not ignored. A stale client would otherwise get a 200
+     * with its artwork silently unattached — and the old exploit would read as
+     * "no longer works" when it was really "no longer says".
+     */
+    const design = (body['config'] as Record<string, unknown> | undefined)?.['embroidery'];
+    if (typeof design === 'object' && design !== null
+        && (design as Record<string, unknown>)[RETIRED_EMBROIDERY_FIELD] !== undefined) {
+      return reply.code(400).send({
+        error: 'config.embroidery.sourceKey no longer accepted',
+        detail:
+          'Send config.embroidery.sourceSha256 instead. The storage key is derived from '
+          + 'your organisation and this costume\'s project; it is not yours to name.',
+      });
+    }
+
     const sceneId = await resolveSceneId(tx, body['sceneId'], characterId);
     if (sceneId === 'invalid') {
       return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
@@ -268,7 +327,9 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
         ${membership.orgId}::uuid, ${found.project_id}::uuid, ${characterId}::uuid,
         ${sceneId}, ${name}, ${readString(body['variationLabel'], 80)},
         ${body['status'] === 'approved' ? 'approved' : 'draft'},
-        ${tx.json(normalizeConfig(body['config']) as never)}
+        ${tx.json(normalizeConfig(body['config'], {
+          orgId: membership.orgId, projectId: found.project_id,
+        }) as never)}
       ) returning ${tx.unsafe(SELECT_COLUMNS)}`;
     if (row === undefined) throw new Error('costume insert returned no row');
 
@@ -299,12 +360,21 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
    * The other fields are genuinely partial: sending only `status` to approve a
    * costume must not blank its name.
    */
-  app.patch('/v1/costumes/:id', orgRoute(async ({ tx, request, reply }) => {
+  app.patch('/v1/costumes/:id', orgRoute(async ({ tx, membership, request, reply }) => {
     const costumeId = (request.params as { id: string }).id;
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
 
-    const existing = await tx<{ id: string; character_id: string }[]>`
-      select id, character_id from costumes where id = ${costumeId}::uuid`;
+    /*
+     * THE PROJECT COMES FROM THE COSTUME, through RLS. It is needed to rebuild
+     * an artwork key, and taking it from the row rather than the request is
+     * the whole point — a caller cannot nominate the project any more than it
+     * can nominate the org.
+     */
+    const existing = await tx<{ id: string; character_id: string; project_id: string }[]>`
+      select c.id, c.character_id, ch.project_id
+        from costumes c
+        join characters ch on ch.id = c.character_id
+       where c.id = ${costumeId}::uuid`;
     const found = existing[0];
     if (found === undefined) return reply.code(404).send({ error: 'costume not found' });
 
@@ -316,6 +386,17 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
     }
     if (body['status'] !== undefined && body['status'] !== 'draft' && body['status'] !== 'approved') {
       return reply.code(400).send({ error: "status must be 'draft' or 'approved'" });
+    }
+
+    const design = (body['config'] as Record<string, unknown> | undefined)?.['embroidery'];
+    if (typeof design === 'object' && design !== null
+        && (design as Record<string, unknown>)[RETIRED_EMBROIDERY_FIELD] !== undefined) {
+      return reply.code(400).send({
+        error: 'config.embroidery.sourceKey no longer accepted',
+        detail:
+          'Send config.embroidery.sourceSha256 instead. The storage key is derived from '
+          + 'your organisation and this costume\'s project; it is not yours to name.',
+      });
     }
 
     let sceneId: string | null | 'invalid' | 'not-found' | 'unchanged' = 'unchanged';
@@ -341,7 +422,9 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
         scene_id = ${sceneId === 'unchanged' ? tx`scene_id` : sceneId},
         config = ${body['config'] === undefined
           ? tx`config`
-          : tx.json(normalizeConfig(body['config']) as never)},
+          : tx.json(normalizeConfig(body['config'], {
+            orgId: membership.orgId, projectId: found.project_id,
+          }) as never)},
         updated_at = now()
       where id = ${costumeId}::uuid
       returning ${tx.unsafe(SELECT_COLUMNS)}`;
