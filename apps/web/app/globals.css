@@ -1769,10 +1769,43 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__garment { font-weight: 700; font-variant-numeric: tabular-nums; }
 .print-sheet__footer { margin-top: var(--space-3xl); font-size: var(--size-micro); color: var(--ink-tertiary); text-align: center; }
 
+/* ── the production sheet, finished for a fitting room (Phase 10) ──
+ * Whose numbers these are, said in a box before any of them; the base size
+ * marked in its column; room to write. Nothing here is decoration: each rule
+ * is something a tailor reads or writes on. */
+.print-sheet__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+.print-sheet__kind {
+  margin: 0 0 var(--space-lg); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--ink); font-size: var(--size-meta); font-weight: 600;
+}
+/* A size chart is dashed: generic, not a person — told apart at a glance and
+   in black and white. */
+.print-sheet__kind[data-kind="size-chart"] { border-style: dashed; }
+.print-sheet__value { font-variant-numeric: tabular-nums; }
+.print-sheet__base { font-weight: 700; }
+.print-sheet__block { margin-top: var(--space-xl); }
+.print-sheet__lines { display: flex; flex-direction: column; }
+.print-sheet__lines span { display: block; height: 2.4em; border-bottom: 1px solid var(--rule); }
+.print-sheet__sign {
+  display: grid; grid-template-columns: max-content 1fr max-content 1fr;
+  gap: var(--space-md); align-items: end; margin: var(--space-xl) 0 0; font-size: var(--size-meta);
+}
+.print-sheet__sign dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__sign dd { margin: 0; min-height: 1.8em; border-bottom: 1px solid var(--ink); }
+
 @media print {
   .no-print { display: none !important; }
   .print-sheet { max-width: none; padding: 0; }
   body { background: #fff; }
+  /* A measurement split across a page break is a number on one page and its
+     name on the next; the header row repeats so every page says what its
+     columns are. */
+  .print-sheet__table tr { break-inside: avoid; page-break-inside: avoid; }
+  .print-sheet__table thead { display: table-header-group; }
+  .print-sheet__header, .print-sheet__fitting { break-inside: avoid; page-break-inside: avoid; }
+  /* Paper is white. The screen's warm ground printed as a beige band under
+     the last line of the sheet whenever background graphics were on. */
+  html:has(.print-sheet), html:has(.print-sheet) body, .print-sheet { background: #fff; }
 }
 
 /* ── master costume breakdown: one row per scene, for a binder ──────────
@@ -4902,3 +4935,568 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .emb__thread-off {
   font-size: 9px; font-style: italic; color: var(--ink-tertiary); line-height: 1.4;
 }
+
+/* ── anatomical body points ────────────────────────────────────────────────
+ *
+ * The landmark layer. It borrows `.actorws__frame`, `.actorws__image` and
+ * `.actorws__lines` wholesale rather than restating them: the coordinate
+ * guarantee documented above those rules — one relative frame, percentage
+ * offsets, no JavaScript in the path — is exactly what this surface needs, and
+ * a second copy of it would be a second thing to keep correct.
+ *
+ * What is added here is only the LOOK of a landmark: a measurement anchor
+ * rather than a pin. Quiet by default, because twenty-two loud markers is a
+ * screen nobody can read a body through.
+ */
+.bodypt { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.bodypt__frame { touch-action: none; }
+
+/* The centre axis. Present, and deliberately not the subject — it is what the
+   symmetry is measured against, not a thing to look at. */
+.bodypt__axis {
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+  opacity: .38;
+  fill: none;
+}
+
+/* A skeleton relationship. Drawn under the markers and lighter than they are:
+   the points are the state, and these say how they hang together. */
+.bodypt__bone {
+  stroke: var(--ink-tertiary);
+  stroke-width: 1.2;
+  opacity: .45;
+  fill: none;
+}
+
+.bodypt__point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 13px; height: 13px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--ink-tertiary);
+  box-shadow: 0 0 0 1px var(--ink-tertiary);
+  cursor: grab;
+  transition: background .12s, box-shadow .12s, transform .12s;
+}
+/* A landmark on the axis is a different KIND of thing from one on a limb, and
+   a person reading the screen should be able to tell without clicking. */
+.bodypt__point--axis { border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.bodypt__point--arm, .bodypt__point--leg { background: var(--ink-secondary); box-shadow: 0 0 0 1px var(--ink-secondary); }
+
+.bodypt__point:hover:not(:disabled) { transform: translate(-50%, -50%) scale(1.2); }
+.bodypt__point:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bodypt__point:disabled { cursor: not-allowed; opacity: .5; }
+
+.bodypt__point.is-selected {
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 26%, transparent);
+  transform: translate(-50%, -50%) scale(1.25);
+}
+/* The other half of the pair currently in play — shown while one of them is
+   selected, hovered or being dragged, and never permanently. Sixteen
+   highlighted markers would say nothing about any of them. */
+.bodypt__point.is-partner {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.bodypt__point.is-dragging { cursor: grabbing; transform: translate(-50%, -50%) scale(1.25); }
+
+/* The name, on selection or hover only. Offset clear of the marker so it never
+   sits on the landmark it is naming — and, for a sided landmark, thrown
+   OUTBOARD rather than upward, because above a shoulder is the figure's head. */
+.bodypt__name {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: var(--size-micro);
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--surface);
+  pointer-events: none;
+}
+.bodypt__name--left { right: calc(100% + 8px); }
+.bodypt__name--right { left: calc(100% + 8px); }
+/* A centre landmark has no outboard, so it goes above — and nothing on the
+   axis is close enough to the head for that to be a problem. */
+.bodypt__name--centre {
+  top: auto; bottom: calc(100% + 8px);
+  left: 50%; transform: translateX(-50%);
+}
+
+/* ── anatomical deformation (Phase 2) ──────────────────────────────────────
+ *
+ * The body the landmarks describe, and the handles that change its shape. The
+ * outline is a STROKE and not a fill: this surface exists to compare a model
+ * against a real reference, and painting over the reference would remove the
+ * thing being compared against.
+ */
+.bodypt__body {
+  fill: color-mix(in srgb, var(--accent) 7%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  opacity: .72;
+}
+
+/* A girth handle, on the body's edge. Wider than it is tall, because what it
+   moves is horizontal — a control shaped like its gesture. */
+.bodypt__girth {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 9px; height: 20px;
+  padding: 0;
+  border-radius: 3px;
+  border: 1.5px solid var(--surface);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  cursor: ew-resize;
+  transition: transform .12s;
+}
+.bodypt__girth:hover:not(:disabled) { transform: translate(-50%, -50%) scale(1.18); }
+.bodypt__girth:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.bodypt__girth:disabled { cursor: not-allowed; opacity: .5; }
+.bodypt__girth.is-dragging { cursor: ew-resize; transform: translate(-50%, -50%) scale(1.18); }
+
+/* Named on hover and focus only — five labelled handles permanently would
+   crowd the silhouette they sit on. */
+.bodypt__girth-name {
+  position: absolute;
+  left: 50%; bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: var(--size-micro);
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+.bodypt__girth:hover .bodypt__girth-name,
+.bodypt__girth:focus-visible .bodypt__girth-name { opacity: 1; }
+
+/* While shaping, a landmark is a readout rather than a handle — so it must not
+   advertise itself as grabbable. */
+.bodypt[data-tool="shape"] .bodypt__point { cursor: default; }
+
+/* ── the region controls ── */
+.bodypt__shape { align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+.bodypt__dial { display: inline-flex; flex-direction: column; gap: 2px; min-width: 7.5rem; }
+.bodypt__slider { width: 100%; accent-color: var(--accent); }
+.bodypt__readout {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── the real-world measurement grid (Phase 3) ─────────────────────────────
+ *
+ * A ruler, drawn under the body. Every line's POSITION comes from
+ * `lib/body-grid.ts` and is a real distance divided by the frame; nothing about
+ * its spacing is decided here. What this file decides is only how loud it is,
+ * and the answer is: quiet enough to read a body through, strong enough to read
+ * a measurement off.
+ */
+.bodypt__grid { stroke: var(--ink-tertiary); stroke-width: 0.6; opacity: .22; fill: none; }
+.bodypt__grid.is-major { stroke-width: 1; opacity: .42; }
+
+/* Grid labels are DOM rather than SVG — the overlay is stretched to the frame,
+   and text inside it would be stretched with it. */
+.bodypt__rule {
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+  color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  padding: 1px 3px;
+  border-radius: 2px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* A height sits at the left edge on its own line; an offset sits along the
+   bottom. Neither is centred on the body, where the figure is. */
+.bodypt__rule--h { left: 2px; transform: translateY(-50%); }
+.bodypt__rule--v { bottom: 2px; transform: translateX(-50%); }
+
+.bodypt__grid-bar { align-items: flex-end; flex-wrap: wrap; }
+.actorws__field--row { flex-direction: row; align-items: center; gap: 6px; }
+
+/* Said, not hidden: the stated frame is proportioned unlike the reference, so
+   a real-world square renders as a rectangle. */
+.bodypt__aspect {
+  margin: var(--space-sm) 0 0;
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+  max-width: 34rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* ── numeric body measurements (Phase 4) ───────────────────────────────────
+ *
+ * A field per measurement, each carrying its own semantic. The kind chip is
+ * the load-bearing part of the layout: it is what stops every one of these
+ * being read as a horizontal distance across the picture.
+ */
+.bodypt__measure { align-items: flex-start; gap: var(--space-lg); flex-wrap: wrap; }
+.bodypt__measure-field {
+  display: inline-flex; flex-direction: column; gap: 2px;
+  min-width: 9.5rem; max-width: 11rem;
+}
+.bodypt__kind {
+  font-size: 9px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.bodypt__measure-entry { display: inline-flex; align-items: baseline; gap: 4px; }
+.bodypt__measure-entry .actorws__input { max-width: 5.5rem; }
+.bodypt__unit {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-secondary);
+}
+.bodypt__measure-note {
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--ink-tertiary);
+}
+/* A refused value is announced, not just outlined — `aria-invalid` carries it
+   to a reader that cannot see the border. */
+.bodypt__measure-field input[aria-invalid="true"] { border-color: var(--warn-ink); }
+.bodypt__measure-field input:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ── Phase 6: custom body points ─────────────────────────────────────────── */
+/* HOLLOW, so a custom point reads as the person's own at a glance while being
+   the same size and the same control as a landmark. Selection fills it, as a
+   landmark's selection does (`.is-selected` above wins on specificity). */
+.bodypt__point--custom {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* While a point waits to be placed, a click anywhere on the body IS the
+   placement, so the markers stand aside instead of swallowing it. */
+.bodypt__frame.is-placing { cursor: crosshair; }
+.bodypt__frame.is-placing .bodypt__point,
+.bodypt__frame.is-placing .bodypt__girth { pointer-events: none; }
+
+.bodypt__custom { align-items: flex-start; gap: var(--space-md); flex-wrap: wrap; }
+.bodypt__custom-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md); }
+.bodypt__custom-list {
+  display: flex; flex-direction: column; gap: var(--space-sm);
+  width: 100%; margin: 0; padding: 0; list-style: none;
+}
+.bodypt__custom-list:empty { display: none; }
+.bodypt__custom-row {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md);
+  padding-top: var(--space-sm); border-top: 1px solid var(--rule-soft);
+}
+.bodypt__custom-row.is-selected { border-top-color: var(--accent); }
+.bodypt__custom-row input[aria-invalid="true"],
+.bodypt__custom-form input[aria-invalid="true"] { border-color: var(--warn-ink); }
+/* The grid readout changes length with the selection, so it takes a row of its
+   own and the bar's height never depends on what is selected — a selection
+   that reflows the controls moves the body under a pointer mid-drag. The
+   handedness note uses it too (Phase 8): its text changes with the view. */
+.bodypt__readout-line { flex-basis: 100%; }
+
+/* ── Phase 7: body type presets ─────────────────────────────────────────── */
+/* One field among the measurement fields, not a row of its own — laid out
+   like one, but NOT one: its own class, so nothing that counts the
+   measurements counts a body type among them. */
+.bodypt__type {
+  display: inline-flex; flex-direction: column; gap: 2px;
+  min-width: 9.5rem; max-width: 20rem;
+}
+/* The question before a preset replaces saved values: a full row, shown only
+   while it is being asked. */
+.bodypt__type-confirm {
+  flex-basis: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md);
+}
+
+/* ── Phase 8: the back view ─────────────────────────────────────────────── */
+/* The front reference is hidden on the back — not flipped. It still sizes the
+   frame, so both views share one frame, one grid and one set of coordinates. */
+.bodypt__frame.is-back:not(.has-back-photo) { background: var(--inset); }
+.bodypt__frame.is-back .actorws__image { visibility: hidden; }
+.bodypt__frame.is-back:not(.has-back-photo) .bodypt__body { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* The actor's back photograph, over the hidden front reference: the same
+   frame, the picture fitted whole inside it — never stretched, never cropped. */
+.bodypt__back-photo {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  pointer-events: none; user-select: none;
+}
+/* Over a photograph the hair is the photograph's: the head keeps its outline
+   and drops the fill that would paint over it. */
+.bodypt__frame.has-back-photo .bodypt__head { fill: none; }
+/* Over a photograph the feet are the photograph's too, so the caption moves to
+   the top corner — clear of the head, which is centred, and of the shoes. */
+.bodypt__frame.has-back-photo .bodypt__view-caption { top: 8px; bottom: auto; }
+/* Beside a reference the column is narrow, the note would wrap over the
+   shoulder, and the column carries its own caption underneath — so not there. */
+.bodyref .bodypt__frame.has-back-photo .bodypt__view-caption { display: none; }
+.bodypt__head {
+  fill: color-mix(in srgb, var(--ink-secondary) 45%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+.bodypt__back-line { fill: none; stroke: var(--accent); stroke-width: 1.2; opacity: .7; }
+/* A derived point: shown, never a handle. */
+.bodypt__back-point {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+  pointer-events: none;
+}
+/* The back's caption: inside the frame, in the corner clear of the feet, the
+   height labels and the head, taking no room in the layout. */
+.bodypt__view-caption {
+  position: absolute;
+  right: 8px; bottom: 8px;
+  max-width: 40%;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: var(--size-micro);
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--rule-soft);
+  pointer-events: none;
+}
+/* The selection hint keeps one width whatever it says, so selecting a landmark
+   — the first thing every drag does — cannot repack the bar's rows. EXACTLY
+   that width, on one line: a minimum let a longer text grow past it, and once
+   the bar had a fifth tool the idle text pushed the tools onto a second row
+   that selecting a landmark then took away — the body jumped 38px under the
+   pointer. A text too long for the slot is cut, never allowed to move the body;
+   the texts are written to fit it. */
+.bodypt__selected-hint {
+  flex: 0 0 min(28rem, 100%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── a reference person (Phase 9) ─────────────────────────────────────────
+ *
+ * The reference and the body side by side, and the difference between them is
+ * the whole design: the reference is a PICTURE with marks placed on it, the body
+ * is DRAWN from the measurements. Both borrow `.actorws__frame` for the same
+ * coordinate guarantee; neither is laid over the other, because a body outline
+ * drawn on a reference person reads as that person's body.
+ */
+.actorws[data-mode="reference"] .actorws__stage { align-items: flex-start; }
+.bodyref {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  width: 100%;
+}
+.bodyref__col { display: flex; flex-direction: column; align-items: center; gap: var(--space-sm); min-width: 0; }
+/* One size for both frames, so the reference and the body are compared at the
+   same scale on screen rather than one filling its column and the other not. */
+.bodyref .actorws__frame { width: min(100%, 22rem); }
+.bodyref__eyebrow {
+  margin: 0; align-self: stretch;
+  font-size: var(--size-micro); font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.bodyref__caption { margin: 0; align-self: stretch; font-size: var(--size-micro); line-height: 1.5; color: var(--ink-tertiary); }
+.bodyref__canvas { display: flex; flex-direction: column; align-items: center; min-width: 0; width: 100%; }
+.bodyref__frame { touch-action: none; }
+/* An unplaced mark is the stand-in's, not this picture's, and is never read —
+   so it looks provisional: hollow, until somebody moves it. */
+.bodyref__point:not(.is-placed):not(.is-selected) { background: var(--surface); }
+.bodyref__level { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 6 4; opacity: .55; fill: none; }
+.bodyref__level-handle {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 26px; height: 9px; padding: 0;
+  border-radius: 3px; border: 2px solid var(--surface);
+  background: var(--surface); box-shadow: 0 0 0 1px var(--accent);
+  cursor: ns-resize;
+}
+.bodyref__level-handle.is-placed,
+.bodyref__level-handle.is-selected { background: var(--accent); }
+.bodyref__level-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bodyref__level-handle:disabled { cursor: not-allowed; opacity: .5; }
+.bodyref__level-name {
+  position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+  white-space: nowrap; font-size: var(--size-micro); line-height: 1.4; color: var(--accent);
+  pointer-events: none;
+}
+/* The face: an outline and a label, never a fill. Nothing here hides a face. */
+.bodyref__face { fill: none; stroke: var(--ink-secondary); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .8; }
+.bodyref__face-handle {
+  position: absolute; transform: translate(-50%, -50%);
+  padding: 1px 6px; border-radius: 3px;
+  border: 1px solid var(--ink-secondary);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  font-size: var(--size-micro); line-height: 1.4; color: var(--ink-secondary);
+  cursor: grab;
+}
+.bodyref__face-handle:disabled { cursor: default; }
+.bodyref__face-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bodyref__face-handle.is-dragging { cursor: grabbing; }
+.bodyref__bar { flex-wrap: wrap; align-items: flex-end; }
+.bodyref__panel { flex-direction: column; align-items: stretch; gap: var(--space-md); }
+.bodyref__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-md); }
+.bodyref__row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(12rem, 1.4fr) minmax(12rem, 1.4fr);
+  gap: var(--space-md); align-items: start;
+  border-top: 1px solid var(--rule-soft); padding-top: var(--space-sm);
+}
+.bodyref__estimate { display: flex; flex-direction: column; gap: 2px; font-size: var(--size-meta); }
+.bodyref__estimate-value { font-family: var(--font-mono); color: var(--ink); }
+.bodyref__estimate-note { font-size: var(--size-micro); color: var(--ink-tertiary); line-height: 1.5; }
+.bodyref__use { display: inline-flex; align-items: center; gap: 6px; font-size: var(--size-micro); color: var(--ink-secondary); }
+.bodyref__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+@media (max-width: 900px) {
+  .bodyref { grid-template-columns: minmax(0, 1fr); }
+  .bodyref__row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── curves: the shape of an edge between two landmarks ──────────────────
+ *
+ * A contour line drawn inside the body (the curve under the bust) reads like
+ * the back's own lines. A curve handle is a small hollow diamond — clearly not
+ * a landmark (round) and not a custom point (hollow round) — and only exists
+ * under the Curves tool. While that tool is live, the landmarks and the
+ * skeleton step back so the outline being shaped is the thing on screen.
+ */
+.bodypt__contour { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-linecap: round; opacity: .7; }
+.bodypt__curve-span {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  opacity: .85;
+}
+.bodypt__curve {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 18px; height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.bodypt__curve::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  transform: rotate(45deg);
+  border-radius: 1.5px;
+  border: 1.5px solid var(--accent);
+  background: var(--surface);
+  transition: inset .12s ease, background-color .12s ease;
+}
+.bodypt__curve:hover:not(:disabled)::before { inset: 4px; background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.bodypt__curve.is-selected::before {
+  inset: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.bodypt__curve.is-dragging { cursor: grabbing; }
+.bodypt__curve:focus-visible { outline: none; }
+.bodypt__curve:focus-visible::before { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.bodypt__curve:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .bodypt__curve::before { transition: none; } }
+
+.bodypt[data-tool="curve"] .bodypt__point,
+.bodypt[data-tool="curve"] .bodypt__back-point { opacity: .25; }
+.bodypt[data-tool="curve"] .bodypt__bone { opacity: 0; }
+/* A limb landmark has no curve beside it and sits where the side handles do;
+   under the Curves tool it steps out of the way entirely. */
+.bodypt[data-tool="curve"] .bodypt__point--arm,
+.bodypt[data-tool="curve"] .bodypt__point--leg { visibility: hidden; }
+
+/* ── a calmer body workspace (polish pass) ─────────────────────────────────
+ *
+ * Nothing here removes a word: every note the workspace says is still on the
+ * page. What changes is weight. Controls read first; notes are small and
+ * muted; what is NOT saved is a pill of its own rather than a red paragraph,
+ * and where a measurement lives is a two-word label with the full sentence
+ * behind it (title + screen reader).
+ */
+.actorws__group { border-radius: 6px; overflow: hidden; }
+.actorws__bar { gap: var(--space-md) var(--space-lg); }
+.actorws__prompt {
+  border-radius: 8px; border-color: var(--rule-soft);
+  background: color-mix(in srgb, var(--inset) 65%, var(--surface));
+}
+.actorws__hint { font-size: var(--size-micro); line-height: 1.5; }
+/* A row to itself — the bar's height must not depend on the note — holding one pill. */
+.actorws__note-row { flex-basis: 100%; display: block; }
+.actorws__pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: var(--size-micro); line-height: 1.45; color: var(--warn-ink);
+  background: color-mix(in srgb, var(--warn-ink) 7%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn-ink) 28%, transparent);
+  border-radius: 999px; padding: 3px 11px 3px 9px;
+}
+.actorws__pill::before {
+  content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+}
+
+/* Each measurement is a small card: name, kind, value, and where it lives. */
+.bodypt__measure { gap: var(--space-md); }
+.bodypt__measure-field {
+  padding: 8px 10px; gap: 3px;
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 6px;
+}
+.bodypt__measure-note { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.bodypt__projection { color: var(--ink-tertiary); }
+.bodypt__status {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-tertiary); white-space: nowrap;
+}
+.bodypt__status::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  border: 1.5px solid currentColor; box-sizing: border-box;
+}
+.bodypt__status.is-bound { color: var(--good-ink); }
+.bodypt__status.is-bound::before { background: currentColor; }
+.bodypt__status.is-unstored, .bodypt__status.is-unmeasured { color: var(--warn-ink); }
+.bodypt__type {
+  padding: 8px 10px; background: var(--surface); border: 1px solid var(--rule-soft); border-radius: 6px;
+}
+
+/* Reference: the estimate is the number a person came for. */
+.bodyref__estimate-value { font-size: var(--size-body); font-weight: 600; color: var(--accent); }
+.bodyref__row { border-top-color: var(--rule-soft); padding-top: var(--space-md); }
+
+/* Live Body: panel and photo share one visual language with the rest. */
+.bodyphoto__stage { border-radius: 8px; border-color: var(--rule-soft); }
+.bodyphoto__panel { border-radius: 8px; border-color: var(--rule-soft); }
+
+/* Fitting: the same card edge as the other panels. */
+.bodysim { border: 1px solid var(--rule-soft); }
+
+/* The production sheet: easier to scan, and a value that is not stored looks
+   like a gap, not like a measurement. */
+.print-sheet__title { letter-spacing: -.01em; }
+.print-sheet__meta { grid-template-columns: max-content 1fr max-content 1fr; row-gap: 3px; }
+.print-sheet__table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--inset) 45%, transparent); }
+.print-sheet__table td { vertical-align: top; }
+.print-sheet [data-testid="print-body-model"] tr[data-state="unstored"] td,
+.print-sheet [data-testid="print-body-model"] tr[data-state="unmeasured"] td { color: var(--ink-tertiary); }

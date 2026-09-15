@@ -4,10 +4,13 @@ import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../lib/proxy';
 import { toDisplay, unitLabel } from '../../../../../lib/units';
-import { BODY_REGIONS_HEAD_TO_TOE } from '../../../../../lib/api';
+import { BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS } from '../../../../../lib/api';
 import type { MeasurementSpecificationDetail } from '../../../../../lib/api';
 import { garmentFit, resolveGarments, FIT_LABELS, GARMENT_PATTERNS } from '../../../../../lib/garment';
 import { bodyByRegion, fitForPom, pomBodyCm } from '../../../../../lib/fit';
+import {
+  BODY_MEASUREMENTS, KIND_LABEL, bindMeasurements, type Binding,
+} from '../../../../../lib/body-measurements';
 import { PrintButtonClient } from './PrintButtonClient';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +24,18 @@ export const dynamic = 'force-dynamic';
  * new dependency — the "don't add a dependency without saying why" rule
  * cuts the other way just as hard when the zero-dependency path already
  * does the job.
+ *
+ * ── ONE SOURCE OF TRUTH, PRINTED (PHASE 10) ──
+ *
+ * Every number on this page is read, on every request, from the same
+ * specification the fitting workspace edits: the table's measurements, which
+ * are also what Body Points, Measure, a body type and an applied reference
+ * estimate write to, and what the body model is drawn from. There is no
+ * production copy of a measurement anywhere — the Body model section below is
+ * `bindMeasurements`, the function the workspace itself calls, over the same
+ * rows. What the workspace holds only for the session (custom points, a
+ * reference and its marks, height and the other measurements with no stored
+ * home) is not on this sheet, and the sheet says so rather than implying it.
  */
 
 /** Same sanitiser the editor's own "Export JSON"/"Export CSV" filenames
@@ -48,6 +63,42 @@ function buildDocumentTitle(
   return `CostumeAI_${safeFileSegment(spec.name)}_${suffix}`;
 }
 
+type Session = NonNullable<Awaited<ReturnType<typeof readSession>>>;
+
+interface ProjectPage {
+  projects: { id: string; productionHouse: string | null }[];
+  nextCursor: string | null;
+}
+
+/** A backstop against a cursor that never ends, far above any real number of
+ * projects in one production house's account. */
+const PROJECT_PAGES_MAX = 50;
+
+/**
+ * THE PRODUCTION HOUSE THIS SPECIFICATION'S PROJECT NAMES, or null.
+ *
+ * `projects.production_house` is the product's own field for it — the one the
+ * Projects page shows. Found BY THE PROJECT'S ID, page by page, never by where
+ * it sits in a list: a list somebody else sorts is a list whose first row is
+ * somebody else's project the day the order changes.
+ */
+async function productionHouseOf(session: Session, projectId: string): Promise<string | null> {
+  let cursor: string | null = null;
+  for (let i = 0; i < PROJECT_PAGES_MAX; i += 1) {
+    const query: string = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
+    const result = await apiFetch<ProjectPage>(session, `/v1/projects${query}`);
+    if (!result.ok) return null;
+    const found = result.body.projects.find((p) => p.id === projectId);
+    if (found !== undefined) {
+      const name = found.productionHouse?.trim() ?? '';
+      return name === '' ? null : name;
+    }
+    if (result.body.nextCursor === null) return null;
+    cursor = result.body.nextCursor;
+  }
+  return null;
+}
+
 /** One consistent shape regardless of whether a session exists — every
  * field is independently nullable rather than the shape itself varying, so
  * each caller below narrows only the ONE field it actually needs instead of
@@ -60,14 +111,16 @@ const loadPrintData = cache(async (id: string): Promise<{
   session: Awaited<ReturnType<typeof readSession>>;
   detailResult: Awaited<ReturnType<typeof apiFetch<MeasurementSpecificationDetail>>> | null;
   orgResult: Awaited<ReturnType<typeof apiFetch<{ name: string }>>> | null;
+  projectHouse: string | null;
 }> => {
   const session = await readSession();
-  if (session === null) return { session: null, detailResult: null, orgResult: null };
+  if (session === null) return { session: null, detailResult: null, orgResult: null, projectHouse: null };
   const [detailResult, orgResult] = await Promise.all([
     apiFetch<MeasurementSpecificationDetail>(session, `/v1/measurement-specifications/${id}`),
     apiFetch<{ name: string }>(session, '/v1/orgs/current'),
   ]);
-  return { session, detailResult, orgResult };
+  const projectHouse = detailResult.ok ? await productionHouseOf(session, detailResult.body.projectId) : null;
+  return { session, detailResult, orgResult, projectHouse };
 });
 
 export async function generateMetadata(
@@ -79,11 +132,41 @@ export async function generateMetadata(
   return { title: buildDocumentTitle(detailResult.body) };
 }
 
+/** An em dash for a value that is not there. Never a zero, never a blank that
+ * could be mistaken for a value somebody forgot to write in. */
+function orDash(text: string): string {
+  return text === '' ? '—' : text;
+}
+
+/**
+ * One row of the header. A value that exists carries its own test id; an
+ * absent one is a dash under a DIFFERENT id — so "this sheet has no scene" is
+ * a fact a reader and a test can both see, and nothing can be counted as a
+ * scene that is not one.
+ */
+function MetaRow({ label, id, value }: { label: string; id: string; value: string | null }): React.ReactElement {
+  const shown = value === null ? '' : value.trim();
+  return (
+    <>
+      <dt>{label}</dt>
+      {shown === '' ? <dd data-testid={`${id}-none`}>—</dd> : <dd data-testid={id}>{shown}</dd>}
+    </>
+  );
+}
+
+/** What a body measurement's binding means on paper, in one short phrase. */
+function bindingText(b: Binding): string {
+  if (b.state === 'bound') return `From “${b.pomName}” in the table above`;
+  if (b.state === 'several') return `Mean of ${String(b.count)} measurements in the table above`;
+  if (b.state === 'unmeasured') return `Not measured — nothing in the table is tagged ${REGION_LABELS[b.region]}`;
+  return 'Not stored — the fitting workspace holds it for the session only';
+}
+
 export default async function PrintableSpecPage(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const { session, detailResult, orgResult } = await loadPrintData(id);
+  const { session, detailResult, orgResult, projectHouse } = await loadPrintData(id);
   if (session === null || detailResult === null || orgResult === null) {
     return <main className="print-sheet"><p>Not signed in.</p></main>;
   }
@@ -91,9 +174,17 @@ export default async function PrintableSpecPage(
   if (!detailResult.ok) return <main className="print-sheet"><p>Could not load this specification.</p></main>;
 
   const spec = detailResult.body;
-  const orgName = orgResult.ok ? orgResult.body.name : 'Production House';
+  /*
+   * THE PRODUCTION HOUSE: the project's own field where it is filled in, the
+   * account's name where it is not, and a dash where neither can be read —
+   * never a placeholder name printed as if it were one.
+   */
+  const orgName = orgResult.ok && orgResult.body.name.trim() !== '' ? orgResult.body.name : null;
+  const house = projectHouse ?? orgName;
+  const houseSource = projectHouse !== null ? 'project' : orgName !== null ? 'org' : 'none';
   const unit = spec.preferredUnit;
   const characterTable = spec.characterId !== null && spec.sizeLabels.length === 1;
+  const who = spec.characterName ?? 'this character';
   /**
    * The allowances this costume actually carries. The SAME function the
    * simulation calls, with the same three inputs off the same specification —
@@ -145,7 +236,7 @@ export default async function PrintableSpecPage(
    *
    * Printed rather than coloured because this page prints in black.
    */
-  const EASE_MARK: Record<string, string> = { override: '*', garment: '\u2020' };
+  const EASE_MARK: Record<string, string> = { override: '*', garment: '†' };
   const easeText = (fit: ReturnType<typeof fitAt>): string =>
     fit.status !== 'applied' || fit.easeCm === null
       ? '—'
@@ -160,52 +251,57 @@ export default async function PrintableSpecPage(
    */
   const printed = garments.filter((g) => g.config.type !== null);
   const showsFit = printed.length > 0;
+  /**
+   * ── THE BODY MODEL, READ THE WAY THE WORKSPACE READS IT ──
+   *
+   * `bindMeasurements` over the same rows at the same size, with nothing held
+   * locally — because a printed page has no session. So each body measurement
+   * is either a value that IS a row of the table above, or an honest statement
+   * of why it is not on paper.
+   */
+  const bound = bindMeasurements(spec.poms, spec.baseSizeLabel, {});
+  const unitName = unit === 'cm' ? 'centimetres' : 'inches';
 
   return (
-    <main className="print-sheet">
-      <PrintButtonClient />
+    <main
+      className="print-sheet"
+      data-testid="print-sheet"
+      data-sheet-kind={characterTable ? 'character' : 'size-chart'}
+    >
+      <PrintButtonClient backHref={`/measurements/specs/${spec.id}`} />
 
       <header className="print-sheet__header">
-        <div className="print-sheet__org">{orgName}</div>
+        <div className="print-sheet__org" data-testid="print-production-house" data-source={houseSource}>
+          {house ?? '—'}
+        </div>
         <h1 className="print-sheet__title">{spec.name}</h1>
+        {/*
+          ── WHOSE NUMBERS THESE ARE, SAID FIRST ──
+
+          A size chart and a person's measurements are laid out alike, and a
+          tailor handed the wrong one cuts the wrong garment. So the sheet says
+          which it is before any number: an actor's own measurements, or a chart
+          of generic sizes — never an XS column that could be read as somebody.
+        */}
+        <p
+          className="print-sheet__kind"
+          data-testid="print-sheet-kind"
+          data-kind={characterTable ? 'character' : 'size-chart'}
+        >
+          {characterTable
+            ? `Production measurement sheet — the measurements of ${who}.`
+            : spec.characterName !== null
+              ? `Size chart — generic sizes, not the measurements of ${spec.characterName}.`
+              : 'Size chart — generic sizes, not the measurements of a person.'}
+        </p>
         <dl className="print-sheet__meta">
-          {spec.sceneSlug !== null ? (
-            <>
-              <dt>Scene</dt>
-              <dd data-testid="print-scene">{spec.sceneSlug}</dd>
-            </>
-          ) : null}
-          {spec.characterName !== null ? (
-            <>
-              <dt>Character</dt>
-              <dd data-testid="print-character">{spec.characterName}</dd>
-            </>
-          ) : null}
-          {spec.locationNote !== null || spec.sceneLocation !== null ? (
-            <>
-              <dt>Location</dt>
-              <dd data-testid="print-location">{spec.locationNote ?? spec.sceneLocation}</dd>
-            </>
-          ) : null}
-          {spec.categoryName !== null ? (
-            <>
-              <dt>Category</dt>
-              <dd>{spec.categoryName}</dd>
-            </>
-          ) : null}
-          {spec.section !== null ? (
-            <>
-              <dt>Section</dt>
-              <dd data-testid="print-section">{spec.section === 'upper' ? 'Upper Body' : 'Bottom'}</dd>
-            </>
-          ) : null}
-          {/* Only when a costume has actually been chosen. A sheet that
-              printed "Garment: Not set" on every specification would be a row
-              of noise on the ones nobody has classified, which is most of
-              them. */}
+          <MetaRow label="Character" id="print-character" value={spec.characterName} />
+          {/* Only a costume somebody has actually chosen. "Garment: Not set"
+              on every specification would be a line of noise on the ones
+              nobody has classified — so it is a dash, like any absent field. */}
           {showsFit ? (
             <>
-              <dt>{printed.length === 1 ? 'Garment' : 'Garments'}</dt>
+              <dt>Costume</dt>
               <dd data-testid="print-garment">
                 {printed.map((g) => g.config.name).join(', ')}
               </dd>
@@ -216,7 +312,22 @@ export default async function PrintableSpecPage(
                   : printed.map((g) => `${g.config.name}: ${FIT_LABELS[g.config.fit]}`).join(' · ')}
               </dd>
             </>
-          ) : null}
+          ) : (
+            <MetaRow label="Costume" id="print-garment" value={null} />
+          )}
+          <MetaRow label="Scene" id="print-scene" value={spec.sceneSlug} />
+          <MetaRow label="Location" id="print-location" value={spec.locationNote ?? spec.sceneLocation} />
+          <MetaRow
+            label="Section"
+            id="print-section"
+            value={spec.section === null ? null : spec.section === 'upper' ? 'Upper Body' : 'Bottom'}
+          />
+          <MetaRow label="Category" id="print-category" value={spec.categoryName} />
+          {characterTable ? null : (
+            <MetaRow label="Base size" id="print-base-size" value={spec.baseSizeLabel} />
+          )}
+          <dt>Units</dt>
+          <dd data-testid="print-unit">{unitName}</dd>
           <dt>Status</dt>
           <dd data-testid="print-status">{spec.status === 'final' ? 'FINALIZED' : 'Draft'}</dd>
           <dt>Date</dt>
@@ -227,6 +338,12 @@ export default async function PrintableSpecPage(
       <h2 className="print-sheet__section-title">
         {characterTable ? 'Character Measurements' : 'Size Chart'}
       </h2>
+      <p className="print-sheet__note" data-testid="print-table-note">
+        {characterTable
+          ? `One value per measurement: ${who}'s own, in ${unitName}.`
+          : `Values in ${unitName}. Each size is graded from the base size, ${spec.baseSizeLabel}; `
+            + 'a value set by hand in one size is printed as it was set.'}
+      </p>
       <table className="print-sheet__table" data-testid="print-table">
         <thead>
           {/*
@@ -240,38 +357,68 @@ export default async function PrintableSpecPage(
             Only when a costume has been chosen. With no garment type there is
             no allowance to state, and three columns of em dashes on every
             unclassified specification would be noise.
+
+            TYPE says what kind of quantity each value is — a girth goes round
+            the body, a point-to-point is a straight span — because a tailor
+            reading one as the other puts the wrong number on the pattern.
+            GRADE and the base marker appear on a size chart only: an actor has
+            one set of measurements, and nothing on their sheet is graded.
           */}
           <tr>
             <th>Point of Measure</th>
             <th>Points</th>
+            <th>Type</th>
             {characterTable ? (
               <th>Body ({unitLabel('length', unit)})</th>
             ) : (
-              spec.sizeLabels.map((label) => <th key={label}>{label}</th>)
+              spec.sizeLabels.map((label) => (
+                <th key={label} data-base={label === spec.baseSizeLabel}>
+                  {label === spec.baseSizeLabel ? `${label} (base)` : label}
+                </th>
+              ))
             )}
+            {characterTable ? null : <th>Grade</th>}
             <th>Tolerance</th>
             <th>Notes</th>
           </tr>
         </thead>
         <tbody>
           {spec.poms.length === 0 ? (
-            <tr><td colSpan={5}>No measurements recorded.</td></tr>
+            <tr>
+              <td colSpan={characterTable ? 6 : 6 + spec.sizeLabels.length}>No measurements recorded.</td>
+            </tr>
           ) : spec.poms.map((pom) => (
             <tr
               key={pom.id}
               data-testid={`print-pom-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}
+              /* The row's IDENTITY, so a check can pair a printed row with its
+                 stored measurement by id — never by where it sits in the table. */
+              data-pom-id={pom.id}
               data-body-cm={(pomBodyCm(pom, spec.baseSizeLabel) ?? Number.NaN).toFixed(2)}
             >
               <td>{pom.pomName ?? '—'}</td>
               {/* Same en-dash pairing the editor's own table uses for "A–B" — the
                   production sheet and the editor must read as the same points. */}
               <td>{pom.startLabel !== null ? `${pom.startLabel}–${pom.endLabel}` : '—'}</td>
+              <td>{MEASUREMENT_TYPE_LABELS[pom.measurementType]}</td>
               {characterTable ? (
-                <td>{toDisplay(pomBodyCm(pom, spec.baseSizeLabel), unit, 'length')}</td>
+                <td className="print-sheet__value">{orDash(toDisplay(pomBodyCm(pom, spec.baseSizeLabel), unit, 'length'))}</td>
               ) : (
                 spec.sizeLabels.map((label) => (
-                  <td key={label}>{toDisplay(pom.values[label]?.valueCm ?? null, unit, 'length')}</td>
+                  <td
+                    key={label}
+                    className={label === spec.baseSizeLabel ? 'print-sheet__value print-sheet__base' : 'print-sheet__value'}
+                  >
+                    {orDash(toDisplay(pom.values[label]?.valueCm ?? null, unit, 'length'))}
+                  </td>
                 ))
+              )}
+              {characterTable ? null : (
+                <td data-testid={`print-grade-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}>
+                  {pom.gradeIncrementCm === null
+                    ? '—'
+                    : `${toDisplay(pom.gradeIncrementCm, unit, 'length')}${unit} per size`}
+                </td>
               )}
               {/*
                 TOLERANCE IS NOT PART OF THE SUM. It is a manufacturing
@@ -280,11 +427,63 @@ export default async function PrintableSpecPage(
                 which is why the promise costs nothing to keep.
               */}
               <td>{pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}</td>
-              <td>{pom.notes ?? ''}</td>
+              <td>{pom.notes ?? '—'}</td>
             </tr>
           ))}
         </tbody>
       </table>
+
+      {/*
+        ── THE BODY MODEL THE NUMBERS DRIVE ──
+
+        The connection from this sheet back to the digital body: which of the
+        body's measurements are on paper, from which row, and which are not —
+        in words, because a value that is not stored must not look like one
+        that was measured as nothing.
+      */}
+      <section className="print-sheet__block" data-testid="print-body-model">
+        <h2 className="print-sheet__section-title">Body model</h2>
+        <p className="print-sheet__note">
+          {characterTable
+            ? `What the digital body in the fitting workspace is drawn from for ${who} — the same stored measurements as the table above, not a second copy of them.`
+            : `The digital body in the fitting workspace is drawn from the base size (${spec.baseSizeLabel}) of this chart — a size, not a person.`}
+        </p>
+        <table className="print-sheet__table">
+          <thead>
+            <tr>
+              <th>Body measurement</th>
+              <th>Kind</th>
+              <th>Value ({unitLabel('length', unit)})</th>
+              <th>Where it comes from</th>
+            </tr>
+          </thead>
+          <tbody>
+            {BODY_MEASUREMENTS.map((def) => {
+              const b = bound[def.id];
+              const onPaper = b.state === 'bound' || b.state === 'several';
+              return (
+                <tr
+                  key={def.id}
+                  data-testid={`print-body-${def.id}`}
+                  data-state={b.state}
+                  data-body-cm={onPaper && b.valueCm !== null ? b.valueCm.toFixed(2) : ''}
+                >
+                  <td>{def.displayName}</td>
+                  <td>{KIND_LABEL[def.kind]}</td>
+                  <td className="print-sheet__value">
+                    {onPaper ? orDash(toDisplay(b.valueCm, unit, 'length')) : '—'}
+                  </td>
+                  <td>{bindingText(b)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="print-sheet__note" data-testid="print-body-not-stored">
+          Not on this sheet, because none of it is stored: custom body points, a reference image and
+          its marks, and any measurement the fitting workspace holds for the session only.
+        </p>
+      </section>
 
       {/*
         ── ONE SECTION PER GARMENT (§36) ──
@@ -326,7 +525,7 @@ export default async function PrintableSpecPage(
                   whether this costume chose it or inherited it, and those send
                   a supervisor to two different places to change it. */}
               {garment.config.fitSource === 'scene' ? ' (set for this costume)' : null}
-              {garment.config.fitSource === 'garment' ? ' (the garment\u2019s own default)' : null}
+              {garment.config.fitSource === 'garment' ? ' (the garment’s own default)' : null}
               {' · '}
               allowances are configured defaults for this garment and fit
               {hasPieceEase ? <>, those marked <strong>†</strong> were set on the garment</> : null}
@@ -392,8 +591,27 @@ export default async function PrintableSpecPage(
         );
       })}
 
+      {/*
+        ── ROOM TO WRITE ──
+
+        A production sheet goes into a fitting room and comes back with pencil
+        on it. The lines are empty on purpose: nothing is printed into them.
+      */}
+      <section className="print-sheet__block print-sheet__fitting" data-testid="print-fitting-notes">
+        <h2 className="print-sheet__section-title">Fitting notes</h2>
+        <div className="print-sheet__lines" aria-hidden="true">
+          {['n1', 'n2', 'n3', 'n4', 'n5'].map((k) => <span key={k} />)}
+        </div>
+        <dl className="print-sheet__sign">
+          <dt>Fitted by</dt>
+          <dd />
+          <dt>Date</dt>
+          <dd />
+        </dl>
+      </section>
+
       <footer className="print-sheet__footer">
-        Generated by Costume AI — not a substitute for a fitting. Values in {unit === 'cm' ? 'centimetres' : 'inches'}.
+        Generated by Costume AI — not a substitute for a fitting. Values in {unitName}.
       </footer>
     </main>
   );
