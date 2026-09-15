@@ -260,6 +260,60 @@ This rule binds a page as hard as it binds the parser. A screen that presents a 
   was caught by hand. **When a change touches any of the above, the check is
   running the e2e suite, not clicking through localhost.**
 
+- **A CROSS-TENANT TEST PROVES ISOLATION FOR THE TIER IT EXERCISES, AND FOR NO
+  OTHER. ENUMERATE THE TIERS A REQUEST TOUCHES AND TEST EACH.**
+
+  The obvious reading of a leak between organisations is "we need a second
+  org". That is not what was missing. **`apps/api/test/` has had two orgs since
+  the beginning** — Alice in Alpha, Bob in Beta, each with a project — and
+  `scripts.test.ts` asserts that B cannot GET A's script and sees none of its
+  rows. Those tests were correct, were passing, and were passing *while a
+  caller in one org could read another org's screenplay*.
+
+  They all exercise the DATABASE. The read happened at the STORAGE tier,
+  before any query ran:
+
+  ```
+  POST /v1/projects/:id/scripts  { storageKey: "orgs/<B>/projects/<B's>/<sha>" }
+     -> preloadBytes  -> storage.get(<that string>)   <- the leak, no SQL yet
+     -> withOrgContext -> RLS                          <- where every test looked
+  ```
+
+  **RLS has no opinion about an object key.** It scopes rows. A request that
+  never reaches a row is a request it never sees, so a suite made entirely of
+  row assertions cannot fail no matter how many organisations it has.
+
+  So the question is never "does this test have a second tenant". It is **which
+  tier does this test's assertion actually reach** — and the way to answer it
+  is to list the tiers a request crosses and check each has an assertion of its
+  own:
+
+  | tier | what a cross-tenant assertion looks like |
+  |---|---|
+  | **object storage** | A names B's key and gets nothing; what A stored is under A's prefix; B's object is byte-identical afterwards |
+  | **database** | RLS — B's row is 404 to A, and absent from A's lists |
+  | **cache** | a key that includes the org, and A's read of a warm entry written by B is a miss |
+  | **queue / background jobs** | a job enqueued by A carries A's org and cannot be dequeued into B's context |
+  | **logs and error text** | a 404 and a 403 read identically, so neither confirms the id is real |
+
+  Cache and queue have no assertions here because neither exists yet — Redis is
+  in `docker-compose.yml` and nothing imports it. **That is worth writing down
+  rather than leaving blank**: the day something does, this table is the list of
+  what it owes.
+
+  Three defects of exactly this shape were found in one sweep —
+  `scripts.storageKey`, the three `*ImageKey` fields on measurement specs, and
+  `config.embroidery.sourceKey`. All three were client-supplied storage paths.
+  All three sat behind correct, passing, two-org, database-tier tests.
+
+  **And the fix that matters is structural, not a stricter check.** A path the
+  client can name is a path the client can name badly, whatever you validate.
+  Derive it from the authenticated org plus a server-side fact, remove the
+  field from the request type so there is nothing left to validate, and refuse
+  the retired field by name so a stale caller fails loudly instead of being
+  silently ignored. `apps/api/test/storage-key-is-not-an-input.test.ts` is the
+  worked example, including what it looks like FAILING.
+
 - **A CHECK IS SATISFIED BY TRUE *AND BY UNKNOWN*. PUT `IS NOT NULL` FIRST.**
 
   SQL is three-valued, and `CHECK` admits a row unless the expression is
