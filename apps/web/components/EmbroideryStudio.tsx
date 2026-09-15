@@ -305,7 +305,13 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     setSave('saving');
     setSaveNote(null);
     try {
-      let sourceKey: string | null = null;
+      /*
+       * THE DIGEST, NOT THE KEY. The presign response still carries a
+       * `storageKey`; sending it back is what the API now refuses. The server
+       * rebuilds the same key from the org and this costume's project, so an
+       * artwork reference cannot be pointed at another organisation's object.
+       */
+      let sourceSha: string | null = null;
       if (file !== null) {
         const digest = await sha256(file);
         const presign = await fetch('/api/uploads', {
@@ -314,10 +320,10 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           body: JSON.stringify({ sha256: digest }),
         });
         if (!presign.ok) throw new Error('Could not get an upload URL.');
-        const { url, storageKey } = await presign.json() as { url: string; storageKey: string };
+        const { url } = await presign.json() as { url: string; storageKey: string };
         const put = await fetch(url, { method: 'PUT', body: file });
         if (!put.ok) throw new Error('The design did not finish uploading.');
-        sourceKey = storageKey;
+        sourceSha = digest;
       }
 
       const current = await fetch(`/api/costumes/${costumeId}`);
@@ -331,7 +337,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           config: {
             ...costume.config,
             embroidery: {
-              sourceKey,
+              sourceSha256: sourceSha,
               sourceName: file?.name ?? null,
               style: settings.style,
               density: settings.density,

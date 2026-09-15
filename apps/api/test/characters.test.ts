@@ -395,14 +395,67 @@ describe('costumes', () => {
   });
 });
 
+/**
+ * ── THE ARTWORK KEY, END TO END ──
+ *
+ * Its own describe, AFTER the costume tests, because these create rows on the
+ * same character and one of those tests counts them. The unit tests cover what
+ * `normalizeConfig` builds; these cover the ROUTES, where the org and the
+ * project are resolved — a normaliser given the right scope proves nothing
+ * about a handler that hands it the wrong one.
+ */
+describe('the embroidery artwork key is derived, never accepted', () => {
+  it("derives it from the caller's org and the costume's project", async () => {
+    const sha = 'e'.repeat(64);
+    const created = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+      name: 'Embroidered Tunic',
+      config: { embroidery: { sourceSha256: sha, style: 'satin' } },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const key = created.json().config.embroidery.sourceKey as string;
+    expect(key).toMatch(new RegExp(`^orgs/${ORG_A}/projects/`));
+    expect(key.endsWith(`/${sha}`)).toBe(true);
+    expect(key).not.toContain(ORG_B);
+  });
+
+  it('refuses a named storage key by its old field name, on create and on update', async () => {
+    const named = { sourceKey: `orgs/${ORG_B}/projects/theirs/deadbeef`, style: 'satin' };
+
+    const onCreate = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+      name: 'Named Key', config: { embroidery: named },
+    });
+    expect(onCreate.statusCode, onCreate.body).toBe(400);
+    expect(onCreate.json().error).toMatch(/sourceKey no longer accepted/);
+
+    const ok = await asAlice('POST', `/v1/characters/${ids.viktoriaA}/costumes`, {
+      name: 'For Patching',
+    });
+    expect(ok.statusCode).toBe(201);
+    const onUpdate = await asAlice('PATCH', `/v1/costumes/${ok.json().id}`, {
+      config: { embroidery: named },
+    });
+    expect(onUpdate.statusCode, onUpdate.body).toBe(400);
+    expect(onUpdate.json().error).toMatch(/sourceKey no longer accepted/);
+  });
+});
+
 describe('config normalisation', () => {
+  /*
+   * THE SCOPE IS NOT A TEST DETAIL. An artwork key is rebuilt from it, so
+   * every call has to name an org and a project — there is no overload that
+   * takes only the raw body, which is what stops a caller supplying its own.
+   */
+  const SCOPE = {
+    orgId: 'a1a1a1a1-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    projectId: 'b2b2b2b2-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  };
   /**
    * Unit-level, because the property is about what CANNOT be stored, and the
    * cheapest way to cover the shapes a client can send is directly.
    */
   it('always produces every key, whatever it is given', () => {
     for (const input of [undefined, null, 'string', 42, [], {}]) {
-      const config = normalizeConfig(input);
+      const config = normalizeConfig(input, SCOPE);
       expect(Object.keys(config.colors).sort()).toEqual(['accent', 'primary', 'secondary']);
       expect(Object.keys(config.components).sort())
         .toEqual(['bottom', 'footwear', 'outerwear', 'top']);
@@ -414,7 +467,7 @@ describe('config normalisation', () => {
   it('keeps valid hex in both forms and drops anything else', () => {
     const config = normalizeConfig({
       colors: { primary: '#ABC', secondary: '#1c2b3a', accent: 'rebeccapurple' },
-    });
+    }, SCOPE);
     expect(config.colors.primary).toBe('#abc');
     expect(config.colors.secondary).toBe('#1c2b3a');
     expect(config.colors.accent).toBeNull();
@@ -423,8 +476,37 @@ describe('config normalisation', () => {
   it('drops empty accessories and caps the list', () => {
     const config = normalizeConfig({
       accessories: ['Belt', '', '   ', 'Cap', ...Array.from({ length: 80 }, () => 'x')],
-    });
+    }, SCOPE);
     expect(config.accessories.slice(0, 2)).toEqual(['Belt', 'Cap']);
     expect(config.accessories.length).toBeLessThanOrEqual(50);
+  });
+
+  /*
+   * THE ARTWORK KEY IS BUILT, NOT COPIED. `sourceKey` used to be stored as
+   * sent, so a caller could point a costume's artwork at any object it could
+   * name. Nothing dereferenced it yet, which is the only reason it was not
+   * already a disclosure — and exactly the argument that let the same defect
+   * survive on two other surfaces.
+   */
+  it('derives the artwork key from the scope and ignores a named one', () => {
+    const sha = 'd'.repeat(64);
+    const config = normalizeConfig({
+      embroidery: { sourceSha256: sha, style: 'satin' },
+    }, SCOPE);
+    expect(config.embroidery?.sourceKey)
+      .toBe(`orgs/${SCOPE.orgId}/projects/${SCOPE.projectId}/${sha}`);
+
+    // A key in the body reaches nothing: the field is not read at all.
+    const named = normalizeConfig({
+      embroidery: { sourceKey: 'orgs/someone-else/projects/theirs/deadbeef', style: 'satin' },
+    }, SCOPE);
+    expect(named.embroidery?.sourceKey).toBeNull();
+  });
+
+  it('refuses a digest that is not one, rather than storing a key built from junk', () => {
+    for (const bad of ['deadbeef', 'z'.repeat(64), 'orgs/x/projects/y/z', '']) {
+      const config = normalizeConfig({ embroidery: { sourceSha256: bad } }, SCOPE);
+      expect(config.embroidery?.sourceKey, `accepted ${JSON.stringify(bad)}`).toBeNull();
+    }
   });
 });
