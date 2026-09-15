@@ -354,7 +354,13 @@ export function SceneStudio({
         setPhase('error');
         return;
       }
-      const { url, storageKey } = await presignResponse.json();
+      /*
+       * ONLY THE URL IS USED. The response still carries `storageKey` — the
+       * browser needs no part of it, and the create call below deliberately
+       * does not send one back. The server derives the key from the digest,
+       * so echoing it would be a second opinion the API now refuses.
+       */
+      const { url } = await presignResponse.json();
 
       // BROWSER STRAIGHT TO STORAGE. No API in this path.
       const put = await fetch(url, { method: 'PUT', body: file });
@@ -374,7 +380,6 @@ export function SceneStudio({
         method: 'POST',
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body: JSON.stringify({
-          storageKey,
           sha256: digest,
           filename: file.name,
           mime: file.type === '' ? null : file.type,

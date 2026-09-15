@@ -28,7 +28,7 @@ import { pathForGarment, pathForPlate, withoutColour } from '../images/render-pa
 import { findGarment, garmentsOf, promptSubject } from '../images/garments.js';
 import { deleteState, StateNameRejected, statesFor, writeState } from '../images/states-store.js';
 import { isStale, reparseScript, PARSER_VERSION } from '../reparse.js';
-import type { Storage } from '../storage.js';
+import { storageKeyFor, type Storage } from '../storage.js';
 import { decodeCursor, encodeCursor } from './projects.js';
 import {
   AlreadyAnalysed, analyseScript, jobFor, projectCost, PROMPT_VERSION, ScriptCostCeiling,
@@ -74,13 +74,47 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
+/**
+ * THERE IS NO `storageKey` HERE, AND THAT IS THE FIX.
+ *
+ * It used to be a field, checked only for being a non-empty string. A caller
+ * could therefore name `orgs/<someone-else>/projects/<theirs>/<sha>` and this
+ * route would fetch it, parse it, and file the result under the caller's own
+ * organisation. The check was about the field's TYPE; the defect was about its
+ * PROVENANCE, and no amount of validating a client-supplied path fixes that —
+ * a value the client chooses is a value the client can choose badly.
+ *
+ * The key is a pure function of `(orgId, projectId, sha256)` — see
+ * `storageKeyFor` — and this route already holds all three: the org from the
+ * verified membership, the project from the path, the digest from the body it
+ * verifies against the bytes anyway. So the input was redundant as well as
+ * dangerous, and removing it costs the caller nothing.
+ *
+ * `password` is the one field here that is genuinely the caller's to supply
+ * and is never persisted; it is used to open an encrypted PDF and discarded.
+ */
 interface CreateScriptBody {
-  storageKey?: string;
   sha256?: string;
   filename?: string;
   mime?: string;
   password?: string;
 }
+
+/**
+ * EVERY FIELD THIS ROUTE ACCEPTS, AND NOTHING ELSE.
+ *
+ * Fastify does not reject unknown properties without a JSON schema, so without
+ * this a client could go on sending `storageKey` and get a 200 while the
+ * server quietly ignored it. That is safe and dishonest: the caller believes
+ * it named the object, the stale call site never fails, and the next person
+ * reading the client cannot tell which half is real.
+ *
+ * So unknown fields are REFUSED, not ignored. Note this is not a guard on
+ * `storageKey`'s value — it is an allow-list on the field set, which is why it
+ * does not reintroduce what was just removed. Adding a field is a deliberate
+ * edit here; arriving with one is a 400.
+ */
+const CREATE_SCRIPT_FIELDS = new Set(['sha256', 'filename', 'mime', 'password']);
 
 /**
  * WHERE THE CHANGE BEGINS, for a span the client named by its id.
@@ -206,15 +240,33 @@ export function registerScripts(
     }
 
     const body = (request.body ?? {}) as CreateScriptBody;
-    if (typeof body.storageKey !== 'string' || body.storageKey === '') {
-      return reply.code(400).send({ error: 'storageKey is required' });
+    const unknown = Object.keys(body).filter((f) => !CREATE_SCRIPT_FIELDS.has(f));
+    if (unknown.length > 0) {
+      return reply.code(400).send({
+        error: `unknown field${unknown.length === 1 ? '' : 's'}: ${unknown.sort().join(', ')}`,
+        detail:
+          'This route accepts sha256, filename, mime and password. The storage key is ' +
+          'derived from your organisation, the project and the digest — it is not yours ' +
+          'to name, and a request that names one is refused rather than silently ignored.',
+      });
     }
     if (typeof body.sha256 !== 'string' || !SHA256.test(body.sha256)) {
       return reply.code(400).send({ error: 'sha256 must be a 64-character hex digest' });
     }
 
+    /*
+     * DERIVED, NOT RECEIVED. Same function the presign route used to mint it,
+     * given the org this caller is a verified member of.
+     */
+    const storageKey = storageKeyFor(membership.orgId, projectId, body.sha256.toLowerCase());
+
+    /*
+     * The hash still covers the key, and it is the same string an honest
+     * client used to send, so idempotency records written before this change
+     * still replay rather than 409.
+     */
     const requestHash = createHash('sha256')
-      .update(JSON.stringify({ projectId, storageKey: body.storageKey, sha256: body.sha256 }))
+      .update(JSON.stringify({ projectId, storageKey, sha256: body.sha256 }))
       .digest('hex');
 
     const previous = await replay(tx, key, requestHash);
@@ -292,7 +344,7 @@ export function registerScripts(
       const { result, persisted } = await parseAndPersist(tx, {
         orgId: membership.orgId,
         projectId,
-        storageKey: body.storageKey,
+        storageKey,
         sha256: actual,
         filename: body.filename ?? null,
         mime: body.mime ?? null,
@@ -329,10 +381,24 @@ export function registerScripts(
      * commits without touching a table.
      */
     preloadBytes: {
-      key: async ({ request }) => {
+      /*
+       * DERIVED HERE TOO, from the same membership the handler will see.
+       *
+       * This is the half that actually performed the cross-org read: it ran
+       * BEFORE the transaction and called `storage.get` on whatever string the
+       * body carried. Deriving it from `membership.orgId` means the fetch
+       * cannot address another organisation's prefix even in principle — there
+       * is no longer an input that could say so.
+       *
+       * A malformed or absent digest returns null rather than guessing: no
+       * key, no fetch, and the handler reports the 400 it already has.
+       */
+      key: async ({ request, membership }) => {
         const body = (request.body ?? {}) as CreateScriptBody;
-        return typeof body.storageKey === 'string' && body.storageKey !== ''
-          ? body.storageKey : null;
+        const projectId = (request.params as { id: string }).id;
+        if (!UUID.test(projectId)) return null;
+        if (typeof body.sha256 !== 'string' || !SHA256.test(body.sha256)) return null;
+        return storageKeyFor(membership.orgId, projectId, body.sha256.toLowerCase());
       },
     },
   }));

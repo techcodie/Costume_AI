@@ -81,7 +81,7 @@ async function upload(fixture: string, key: string): Promise<string> {
     method: 'POST',
     url: `/v1/projects/${projectId}/scripts`,
     headers: { ...auth(), 'idempotency-key': key },
-    payload: { storageKey, sha256: digest, filename: fixture },
+    payload: { sha256: digest, filename: fixture },
   });
   expect(created.statusCode, created.body).toBe(202);
   return created.json().scriptId as string;

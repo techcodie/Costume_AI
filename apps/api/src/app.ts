@@ -202,8 +202,19 @@ export type OrgHandler = (args: {
  */
 export interface OrgRouteOptions {
   preloadBytes?: {
-    /** Which object to fetch. Runs in its own short transaction. */
-    key: (args: { tx: OrgTx; request: FastifyRequest }) => Promise<string | null>;
+    /**
+     * Which object to fetch. Runs in its own short transaction.
+     *
+     * `membership` IS PASSED, and that is load-bearing rather than tidy. A
+     * storage key is scoped to an organisation, so a route that derives one
+     * must derive it from the org the CALLER is actually a member of — the
+     * same `membership` the handler below will see, from the same
+     * `withOrgContext` call. Leaving it out is what made the only available
+     * key the one in the request body.
+     */
+    key: (args: {
+      tx: OrgTx; request: FastifyRequest; membership: Membership;
+    }) => Promise<string | null>;
   };
 }
 
@@ -357,8 +368,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
         let unreadable = false;
         if (options.preloadBytes !== undefined) {
           const { key: locate } = options.preloadBytes;
-          const storageKey = await withOrgContext(sql, userId, orgId, (tx) =>
-            locate({ tx, request }));
+          const storageKey = await withOrgContext(sql, userId, orgId, (tx, membership) =>
+            locate({ tx, request, membership }));
           if (storageKey !== null && storageKey !== '') {
             try {
               preloaded = await storage.get(storageKey);
