@@ -751,3 +751,50 @@ test.describe('the actor photo, projected to a measurement', () => {
       .toBeGreaterThan(8);
   });
 });
+
+/*
+ * ── A SIGNED PHOTO LINK EXPIRES; THE PHOTO MUST NOT ──
+ *
+ * An uploaded photograph is served from a link that is valid for sixty
+ * seconds (apps/api/src/storage.ts). A surface opened later used to ask for it
+ * again, get a 403, and show "could not be displayed" in place of the actor.
+ * The waits below are real time on purpose: the expiry is the SERVER's, and no
+ * clock in the browser can make it happen early. Two surfaces load the photo
+ * two different ways — the Body tab through an <img>, Live Body through a
+ * canvas — so each is opened after its own expired minute.
+ */
+const EXPIRY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAF0lEQVQIW2P8z8DwnwEJMDGgAYIC'
+  + 'BAAA6QUDAAlIvNAAAAAASUVORK5CYII=',
+  'base64',
+);
+
+test.describe('the actor photo outlives its signed link', () => {
+  test('the Body tab and Live Body still show the photo after the link expires', async ({ page, context }) => {
+    test.setTimeout(240_000);
+    const org = await seedOrg('bodyphoto-expiry');
+    await useSession(context, org);
+    await actorRig(page, org);
+
+    await page.getByTestId('actor-mode-photo').click();
+    await page.getByTestId('actor-photo-input-front').setInputFiles({
+      name: 'front.png', mimeType: 'image/png', buffer: EXPIRY_PNG,
+    });
+    await expect(page.getByTestId('actor-image')).toBeVisible();
+
+    /* Past the link's minute, then the Body tab: its <img> is new, so it asks. */
+    await page.waitForTimeout(65_000);
+    await page.getByTestId('actor-mode-points').click();
+    const bodyImage = page.getByTestId('body-point-frame').locator('img').first();
+    await expect.poll(
+      async () => bodyImage.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0),
+      { timeout: 20_000 },
+    ).toBe(true);
+
+    /* Past another minute, then Live Body: a canvas drawn from a fresh Image. */
+    await page.waitForTimeout(65_000);
+    await openBody(page);
+    await expect(page.getByTestId('body-sim-canvas')).toBeVisible();
+    await expect(page.getByTestId('body-sim-no-image')).toHaveCount(0);
+  });
+});
