@@ -125,7 +125,7 @@ beforeAll(async () => {
   const created = await app.inject({
     method: 'POST', url: `/v1/projects/${projectId}/scripts`,
     headers: { ...auth(), 'idempotency-key': 'breakdown-export-1' },
-    payload: { storageKey, sha256, filename: 'SCRIPT-A.txt' },
+    payload: { sha256, filename: 'SCRIPT-A.txt' },
   });
   expect(created.statusCode, created.body).toBe(202);
   scriptId = created.json().scriptId as string;

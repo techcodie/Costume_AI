@@ -111,6 +111,11 @@ async function upload(
 
   const put = await fetch(url, { method: 'PUT', body: bytes });
   expect(put.status, `presigned PUT failed: ${await put.text()}`).toBe(200);
+  /*
+   * `storageKey` is returned so a test can ASSERT ITS SHAPE. It is no longer
+   * sent to the create route — that route derives its own from the org, the
+   * project and the digest, and refuses a body that names one.
+   */
   return { storageKey, digest };
 }
 
@@ -160,11 +165,11 @@ describe('end to end: a PDF fixture becomes a breakdown', () => {
   it('parses pdf-standard.pdf to the scene count the corpus expects', async () => {
     const bytes = await fixture('pdf-standard.pdf');
     const expected = await expectation('pdf-standard');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
 
     const created = await createScript(
       ids.alice, ORG_A, ids.projectA,
-      { storageKey, sha256: digest, filename: 'pdf-standard.pdf', mime: 'application/pdf' },
+      { sha256: digest, filename: 'pdf-standard.pdf', mime: 'application/pdf' },
       'e2e-key-1',
     );
     expect(created.statusCode, created.body).toBe(202);
@@ -238,8 +243,8 @@ describe('end to end: a PDF fixture becomes a breakdown', () => {
 describe('idempotency and de-duplication', () => {
   it('the same Idempotency-Key twice produces one script and one parse', async () => {
     const bytes = await fixture('pdf-numbered.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
-    const payload = { storageKey, sha256: digest, filename: 'pdf-numbered.pdf' };
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const payload = { sha256: digest, filename: 'pdf-numbered.pdf' };
 
     const first = await createScript(ids.alice, ORG_A, ids.projectA, payload, 'idem-1');
     const second = await createScript(ids.alice, ORG_A, ids.projectA, payload, 'idem-1');
@@ -261,17 +266,17 @@ describe('idempotency and de-duplication', () => {
   it('the same key with a DIFFERENT body is a 409, not a wrong replay', async () => {
     // Replaying the old answer would hide a real client bug behind a success.
     const bytes = await fixture('pdf-parentheticals.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const other = await fixture('pdf-dual-dialogue.pdf');
     const otherUpload = await upload(ids.alice, ORG_A, ids.projectA, other);
 
     const first = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'idem-clash');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'idem-clash');
     expect(first.statusCode).toBe(202);
 
     const clash = await createScript(
       ids.alice, ORG_A, ids.projectA,
-      { storageKey: otherUpload.storageKey, sha256: otherUpload.digest }, 'idem-clash');
+      { sha256: otherUpload.digest }, 'idem-clash');
     expect(clash.statusCode).toBe(409);
   }, 60_000);
 
@@ -280,14 +285,14 @@ describe('idempotency and de-duplication', () => {
     // later from a different person. Re-parsing would bill twice for identical
     // content.
     const bytes = await fixture('pdf-shooting-script.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
 
     const first = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'dedupe-a');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'dedupe-a');
     expect(first.statusCode).toBe(202);
 
     const again = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'dedupe-b');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'dedupe-b');
     expect(again.statusCode).toBe(200);
     expect(again.json().duplicateOf).toBe('sha256');
     expect(again.json().scriptId).toBe(first.json().scriptId);
@@ -306,20 +311,58 @@ describe('idempotency and de-duplication', () => {
       method: 'POST',
       url: `/v1/projects/${ids.projectA}/scripts`,
       headers: auth(ids.alice, ORG_A),
-      payload: { storageKey: 'x', sha256: 'a'.repeat(64) },
+      payload: { sha256: 'a'.repeat(64) },
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().detail).toMatch(/second breakdown and a second bill/);
   });
 
-  it('rejects a digest that does not match the stored bytes', async () => {
-    // Otherwise a client could claim any digest and collide with a colleague's
-    // script inside the project, which is what makes de-duplication safe.
+  /*
+   * ── THIS TEST CHANGED MEANING WHEN THE KEY STOPPED BEING AN INPUT ──
+   *
+   * It used to read: name a real object, claim the wrong digest, get 400
+   * "sha256 does not match". That was the only thing standing between a caller
+   * and a colleague's script, because the caller chose both halves.
+   *
+   * Now the key IS derived from the digest, so claiming a digest you do not
+   * have does not address somebody else's object — it addresses one that does
+   * not exist. The refusal is 409, and it is structural rather than checked.
+   */
+  it('a digest you do not have names no object at all, so it cannot collide', async () => {
     const bytes = await fixture('pdf-titlepage.pdf');
-    const { storageKey } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const response = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: 'b'.repeat(64) }, 'bad-digest');
-    expect(response.statusCode).toBe(400);
+      ids.alice, ORG_A, ids.projectA, { sha256: 'b'.repeat(64) }, 'bad-digest');
+    expect(response.statusCode, response.body).toBe(409);
+    expect(response.json().error).toMatch(/not readable/);
+  }, 60_000);
+
+  /*
+   * AND THE DIGEST CHECK IS STILL LIVE, which is why it was not deleted with
+   * the case above. A presigned PUT is issued for a CLAIMED digest, so a
+   * client can still upload bytes that are not the bytes it named. The object
+   * then exists at the derived key with the wrong contents, and only the
+   * comparison against the fetched bytes catches it.
+   */
+  it('rejects bytes that are not the bytes their own key claims', async () => {
+    const claimed = await fixture('pdf-titlepage.pdf');
+    const digest = sha256(claimed);
+    const presigned = await app.inject({
+      method: 'POST',
+      url: `/v1/projects/${ids.projectA}/uploads`,
+      headers: auth(ids.alice, ORG_A),
+      payload: { sha256: digest },
+    });
+    expect(presigned.statusCode, presigned.body).toBe(200);
+    // DIFFERENT BYTES, at the key minted for `claimed`.
+    const put = await fetch(presigned.json().url, {
+      method: 'PUT', body: await fixture('pdf-standard.pdf'),
+    });
+    expect(put.status).toBe(200);
+
+    const response = await createScript(
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'bytes-lie');
+    expect(response.statusCode, response.body).toBe(400);
     expect(response.json().error).toMatch(/sha256 does not match/);
   }, 60_000);
 });
@@ -340,9 +383,9 @@ describe('a failed parse leaves NOTHING behind', () => {
       const before = await countAll();
 
       const bytes = await fixture('pdf-no-tounicode.pdf');
-      const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+      const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
       const response = await createScript(
-        ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'fails-1');
+        ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'fails-1');
       expect(response.statusCode).toBe(422);
 
       expect(await countAll(), 'the failed parse left rows behind').toEqual(before);
@@ -363,9 +406,9 @@ describe('parse errors are a product surface', () => {
     name: string, key: string, body: Record<string, unknown> = {},
   ): Promise<{ status: number; json: { error: string; message: string; retryable: boolean } }> => {
     const bytes = await fixture(name);
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const response = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest, ...body }, key);
+      ids.alice, ORG_A, ids.projectA, { sha256: digest, ...body }, key);
     return { status: response.statusCode, json: response.json() };
   };
 
@@ -411,10 +454,10 @@ describe('parse errors are a product surface', () => {
   it('the correct password parses the same file', async () => {
     // Proves the 428s above are about the password and not about the file.
     const bytes = await fixture('pdf-encrypted.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const response = await createScript(
       ids.alice, ORG_A, ids.projectA,
-      { storageKey, sha256: digest, password: 'barents1962' }, 'err-pw-ok');
+      { sha256: digest, password: 'barents1962' }, 'err-pw-ok');
     expect(response.statusCode, response.body).toBe(202);
     expect(response.json().sceneCount).toBeGreaterThan(0);
   }, 60_000);
@@ -447,9 +490,9 @@ describe('warnings survive to the client', () => {
     // The G2 fix, end to end. The warnings column exists so this cannot arrive
     // looking identical to a clean parse.
     const bytes = await fixture('pdf-watermarked.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'warn-1');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'warn-1');
     expect(created.statusCode, created.body).toBe(202);
 
     const script = await app.inject({
@@ -490,9 +533,9 @@ describe('warnings survive to the client', () => {
 describe('org isolation holds on every new endpoint', () => {
   it("org B cannot fetch org A's script, and gets 404 rather than 403", async () => {
     const bytes = await fixture('pdf-irregular-leading.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'iso-1');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'iso-1');
     expect(created.statusCode).toBe(202);
     const scriptId = created.json().scriptId;
 
@@ -570,9 +613,9 @@ describe('re-parse: one script, many parses', () => {
    */
   it('replaces the breakdown without creating a second script row', async () => {
     const bytes = await fixture('pdf-realistic-density.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'reparse-1');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'reparse-1');
     // 202, not 200: a 200 means the sha256 dedupe returned an existing script,
     // which would make everything below assert against the wrong setup.
     expect(created.statusCode, 'fixture already uploaded to this project').toBe(202);
@@ -612,9 +655,9 @@ describe('re-parse: one script, many parses', () => {
     // through a fix that took a document from 1 scene to 112, so the field that
     // detects staleness reported "same version, nothing to do".
     const bytes = await fixture('pdf-fragmented.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'stale-1');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'stale-1');
     const scriptId = created.json().scriptId as string;
 
     const fresh = await app.inject({
@@ -664,9 +707,9 @@ describe('re-parse: one script, many parses', () => {
     // it does not have to be rewritten the day it matters. Approving a scene and
     // then re-parsing must not silently revert it to draft.
     const bytes = await fixture('pdf-continued.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'carry-1');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'carry-1');
     const scriptId = created.json().scriptId as string;
 
     const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -702,9 +745,9 @@ describe('re-parse: one script, many parses', () => {
     // The transaction property. A failed re-parse that had already deleted the
     // scenes would be strictly worse than not offering one.
     const good = await fixture('pdf-custom-irregular-leading.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, good);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, good);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'rollback-1');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'rollback-1');
     const scriptId = created.json().scriptId as string;
     const count = created.json().sceneCount as number;
 
@@ -732,9 +775,9 @@ describe('re-parse: one script, many parses', () => {
 
   it('404s for another org — a re-parse is not a way to reach someone else\'s script', async () => {
     const bytes = await fixture('pdf-orphaned-wraps.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'iso-reparse');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'iso-reparse');
     const scriptId = created.json().scriptId as string;
 
     const theirs = await app.inject({
@@ -775,10 +818,10 @@ describe('costume boundaries are correctable through the API', () => {
      * assertions. A private fixture is cheaper than reasoning about order.
      */
     const bytes = await fixture('pdf-dialogue-mentions.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
       ids.alice, ORG_A, ids.projectA,
-      { storageKey, sha256: digest, filename: 'boundaries.pdf' }, 'boundaries-1',
+      { sha256: digest, filename: 'boundaries.pdf' }, 'boundaries-1',
     );
     // 202: parsed and persisted. The route answers 202 with the script summary
     // rather than 201 with a nested object — read the shape it actually sends.
@@ -889,9 +932,9 @@ describe('a script that has spent its allowance is refused before it spends more
     // file this project already has, and the setup would then be asserting
     // against somebody else's script.
     const bytes = await fixture('pdf-long-locations.pdf');
-    const { storageKey, digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
+    const { digest } = await upload(ids.alice, ORG_A, ids.projectA, bytes);
     const created = await createScript(
-      ids.alice, ORG_A, ids.projectA, { storageKey, sha256: digest }, 'ceiling-1');
+      ids.alice, ORG_A, ids.projectA, { sha256: digest }, 'ceiling-1');
     expect(created.statusCode, 'fixture already uploaded to this project').toBe(202);
     const scriptId = created.json().scriptId as string;
 

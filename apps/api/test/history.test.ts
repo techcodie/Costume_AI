@@ -99,7 +99,7 @@ beforeAll(async () => {
     method: 'POST',
     url: `/v1/projects/${projectId}/scripts`,
     headers: { ...auth(), 'idempotency-key': 'history-1' },
-    payload: { storageKey, sha256: digest, filename: 'history.pdf' },
+    payload: { sha256: digest, filename: 'history.pdf' },
   });
   expect(created.statusCode, created.body).toBe(202);
   scriptId = created.json().scriptId as string;

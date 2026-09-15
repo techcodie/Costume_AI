@@ -128,7 +128,7 @@ it('an upload does not hold a connection across the storage read', async () => {
     method: 'POST',
     headers: { ...headers(), 'idempotency-key': 'holds-1' },
     body: JSON.stringify({
-      storageKey: presigned.storageKey, sha256: digest, filename: 'holds.pdf',
+      sha256: digest, filename: 'holds.pdf',
     }),
   });
 
@@ -172,7 +172,6 @@ it('a missing Idempotency-Key is still 400, even when the object is unreadable',
     method: 'POST',
     headers: headers(),
     body: JSON.stringify({
-      storageKey: 'orgs/nobody/projects/nobody/does-not-exist',
       sha256: 'a'.repeat(64),
     }),
   });
@@ -189,7 +188,6 @@ it('an unreadable object is still 409 once the request is otherwise valid', asyn
     method: 'POST',
     headers: { ...headers(), 'idempotency-key': 'holds-missing-object' },
     body: JSON.stringify({
-      storageKey: 'orgs/nobody/projects/nobody/does-not-exist',
       sha256: 'a'.repeat(64),
     }),
   });

@@ -110,6 +110,11 @@ async function store(filename: string): Promise<{ storageKey: string; sha256: st
   const { url, storageKey } = presigned.json() as { url: string; storageKey: string };
   const put = await fetch(url, { method: 'PUT', body: bytes });
   expect(put.ok, `storage PUT failed ${put.status}`).toBe(true);
+  /*
+   * The key is returned so the revision test can REPOINT AN EXISTING ROW at a
+   * second file — an owner-role UPDATE, not a request. No route accepts a key
+   * any more; this is the test reaching past the API on purpose.
+   */
   return { storageKey, sha256 };
 }
 
@@ -133,11 +138,11 @@ beforeAll(async () => {
   });
   await app.ready();
 
-  const { storageKey, sha256 } = await store(FIRST);
+  const { sha256 } = await store(FIRST);
   const created = await app.inject({
     method: 'POST', url: `/v1/projects/${projectId}/scripts`,
     headers: { ...auth(), 'idempotency-key': 'story-day-1' },
-    payload: { storageKey, sha256, filename: 'SCRIPT-A.txt' },
+    payload: { sha256, filename: 'SCRIPT-A.txt' },
   });
   expect(created.statusCode, created.body).toBe(202);
   scriptId = created.json().scriptId as string;

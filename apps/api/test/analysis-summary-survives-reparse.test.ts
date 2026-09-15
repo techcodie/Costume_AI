@@ -123,7 +123,7 @@ beforeAll(async () => {
   const created = await app.inject({
     method: 'POST', url: `/v1/projects/${projectId}/scripts`,
     headers: { ...auth(), 'idempotency-key': 'analysis-1' },
-    payload: { storageKey, sha256: digest, filename: 'SCRIPT-A.pdf' },
+    payload: { sha256: digest, filename: 'SCRIPT-A.pdf' },
   });
   expect(created.statusCode, created.body).toBe(202);
   scriptId = created.json().scriptId as string;
