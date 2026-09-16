@@ -18,7 +18,22 @@ interface DraftRow {
   pageCount: number | null; uploadedAt: string;
 }
 
-async function loadCurrent(): Promise<{
+/**
+ * `?script=<id>`, THE SAME WAY EVERY OTHER PAGE READS IT.
+ *
+ * Five server-rendered pages — summary, history, cast, costume, print — already
+ * take the draft from the URL, and `DraftNav` explains why it is a URL
+ * parameter rather than a cookie. Scene Studio was the exception: it held the
+ * chosen draft in client state only, so the URL never changed when you picked
+ * one. Nothing downstream could carry a choice that was never written down, and
+ * a designer who picked the 84-scene draft here and opened Costume Workspace
+ * landed on a different script with no indication anything had switched.
+ *
+ * An id that is not one of this project's drafts falls through to newest rather
+ * than erroring: a stale or hand-edited link should show the same thing a bare
+ * `/scene` shows, not a failure.
+ */
+async function loadCurrent(requested: string | null): Promise<{
   script: Script | null; scenes: Scene[]; drafts: DraftRow[]; unreachable: boolean;
 }> {
   const session = await readSession();
@@ -40,15 +55,19 @@ async function loadCurrent(): Promise<{
       return { script: null, scenes: [], drafts: [], unreachable: unreadable(listed) };
     }
     const drafts = listed.body.scripts ?? [];
-    const newest = drafts[0];
+    // CHOSEN BY IDENTITY, not by position. `drafts[0]` is only the fallback,
+    // and a requested id is matched against the list rather than trusted.
+    const chosen = requested === null
+      ? drafts[0]
+      : drafts.find((d) => d.id === requested) ?? drafts[0];
     // A LIST THAT CAME BACK AND IS EMPTY. Genuinely no drafts — not the same
     // as the read failing, which is handled above.
-    if (newest === undefined) {
+    if (chosen === undefined) {
       return { script: null, scenes: [], drafts, unreachable: false };
     }
     const [script, scenes] = await Promise.all([
-      apiFetch<Script>(session, `/v1/scripts/${newest.id}`),
-      apiFetch<{ scenes: Scene[] }>(session, `/v1/scripts/${newest.id}/scenes?limit=500`),
+      apiFetch<Script>(session, `/v1/scripts/${chosen.id}`),
+      apiFetch<{ scenes: Scene[] }>(session, `/v1/scripts/${chosen.id}/scenes?limit=500`),
     ]);
     return {
       script: script.ok ? script.body : null,
@@ -65,9 +84,14 @@ async function loadCurrent(): Promise<{
   }
 }
 
-export default async function ScenePage() {
+export default async function ScenePage(
+  { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
+) {
   const session = await readSession();
-  const { script, scenes, drafts, unreachable } = await loadCurrent();
+  const params = await searchParams;
+  const raw = params['script'];
+  const requested = typeof raw === 'string' && raw !== '' ? raw : null;
+  const { script, scenes, drafts, unreachable } = await loadCurrent(requested);
 
   return (
     <div className="shell">
