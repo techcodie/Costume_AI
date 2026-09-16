@@ -36,6 +36,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { sceneOriginLabel, utcDateTime } from '../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
 import {
   HeadingFraction, eighthsLabel, garmentParts, storyDayLabel,
@@ -264,7 +265,7 @@ export default async function MasterBreakdownPrint(
           </dd>
 
           <dt>Generated</dt>
-          <dd>{new Date(data.generatedAt).toLocaleString()}</dd>
+          <dd>{utcDateTime(data.generatedAt)}</dd>
         </dl>
 
         {/*
@@ -349,6 +350,29 @@ export default async function MasterBreakdownPrint(
                   */}
                   {scene.identifierFrom === 'position' ? (
                     <span className="bd__from" data-testid="bd-identifier-position">(position)</span>
+                  ) : null}
+                  {/*
+                    WHERE THIS ROW CAME FROM, on the sheet that gets acted on.
+
+                    The contact sheet marks a hand-added scene three ways — a
+                    badge, a dashed border, "not in the script" where its length
+                    would be. This sheet marked it in none, so a scene somebody
+                    typed in printed identically to one the parser read out of
+                    the document, and the only tell was empty columns.
+
+                    That is this file's own `(position)` rule applied to a
+                    second fact: a marker is worth having because it is
+                    exhaustive, and a sheet that marks the provenance of the
+                    NUMBER while silently dropping the provenance of the ROW
+                    teaches a reader that unmarked means "from the script".
+
+                    Parsed scenes stay unmarked — they are the overwhelming
+                    majority and marking them would drown the exceptions.
+                  */}
+                  {sceneOriginLabel(scene.key) !== null ? (
+                    <span className="bd__from" data-testid="bd-scene-origin">
+                      ({sceneOriginLabel(scene.key)})
+                    </span>
                   ) : null}
                   {scene.omitted ? <span className="bd__from">OMITTED</span> : null}
                 </th>
