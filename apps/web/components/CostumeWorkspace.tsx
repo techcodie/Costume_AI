@@ -69,6 +69,14 @@ export function CostumeWorkspace({ scriptId }: {
   const [budgetState, setBudgetState] = useState<ReadState>('idle');
   const [ratesOpen, setRatesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  /*
+   * THE STAGE BAR'S READ TRIGGER. Bumped after anything that changes a number
+   * the bar prints — a palette save, a split, a join. See StageBar: without
+   * this it reads once and then narrates the state the script was in when the
+   * page loaded, which is wrong from the first edit onwards.
+   */
+  const [stageRevision, setStageRevision] = useState(0);
+  const bumpStages = useCallback(() => { setStageRevision((n) => n + 1); }, []);
   /**
    * WHICH continuity row is being written, not merely that something is.
    * `busy` is shared by every write on this page, so using it alone would put
@@ -179,6 +187,9 @@ export function CostumeWorkspace({ scriptId }: {
       // budget" and "the budget did not load".
       await loadBudget(scriptId);
       await loadContinuity(scriptId);
+      // A split or a join changes the costume count and can orphan a stored
+      // look, both of which the stage bar prints.
+      bumpStages();
       const fresh = await fetch(`/api/scripts/${scriptId}/budget`).then((r) => r.json())
         .catch(() => null) as { costumes?: CostumeView[] } | null;
       if (fresh === null) { setLookQuote(null); return; }
@@ -197,7 +208,7 @@ export function CostumeWorkspace({ scriptId }: {
     } finally {
       setBusy(false);
     }
-  }, [scriptId, loadBudget]);
+  }, [scriptId, loadBudget, loadContinuity, bumpStages]);
 
   const runLooksFor = useCallback(async (keys: string[]) => {
     if (scriptId === null) return;
@@ -217,12 +228,15 @@ export function CostumeWorkspace({ scriptId }: {
       setLookQuote(null);
       await loadBudget(scriptId);
       await loadContinuity(scriptId);
+      // Describing a wardrobe is exactly the "N of M costumes described" the
+      // bar prints, so it is the change most obviously worth re-reading for.
+      bumpStages();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
       setBusy(false);
     }
-  }, [scriptId, loadBudget]);
+  }, [scriptId, loadBudget, loadContinuity, bumpStages]);
 
   if (scriptId === null) {
     return (
@@ -344,7 +358,9 @@ export function CostumeWorkspace({ scriptId }: {
         says which have been reached. See StageBar for why a wizard would be
         wrong about this job.
       */}
-      {scriptId !== null && openCostume === null ? <StageBar scriptId={scriptId} /> : null}
+      {scriptId !== null && openCostume === null ? (
+        <StageBar scriptId={scriptId} revision={stageRevision} />
+      ) : null}
 
       {/*
         THE PALETTE, ABOVE THE BUDGET.
@@ -354,7 +370,7 @@ export function CostumeWorkspace({ scriptId }: {
         then costs its costumes, not the other way round.
       */}
       {scriptId !== null && openCostume === null ? (
-        <PalettePanel scriptId={scriptId} />
+        <PalettePanel scriptId={scriptId} onSaved={bumpStages} />
       ) : null}
 
       {/*

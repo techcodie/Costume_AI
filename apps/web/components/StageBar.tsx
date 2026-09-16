@@ -55,7 +55,26 @@ const WHERE: Record<string, { href: string; verb: string }> = {
   images: { href: '/costume', verb: 'Generate references' },
 };
 
-export function StageBar({ scriptId }: { scriptId: string }): React.ReactElement | null {
+export function StageBar({ scriptId, revision = 0 }: {
+  scriptId: string;
+  /*
+   * BUMPED BY THE PARENT WHENEVER SOMETHING THIS BAR COUNTS CHANGES.
+   *
+   * The read used to happen once per `scriptId` and never again, so every
+   * count here went stale the moment anything was edited: "Palette set 2
+   * colours" immediately after saving three, "56 of 56 costumes described"
+   * after a split had made it 58. Both corrected themselves on reload, which
+   * is the tell — the data underneath was right the whole time and only this
+   * bar was behind.
+   *
+   * A number that is right until you touch it and wrong afterwards is worse
+   * than one that is always wrong: the first edit a stranger makes is the
+   * moment the screen starts lying to them.
+   *
+   * A counter rather than a boolean, so two changes in a row are two reads.
+   */
+  revision?: number;
+}): React.ReactElement | null {
   const [data, setData] = useState<StagesResponse | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -67,7 +86,7 @@ export function StageBar({ scriptId }: { scriptId: string }): React.ReactElement
       // A failed read is not "no progress". Same rule as everywhere else here.
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [scriptId]);
+  }, [scriptId, revision]);
 
   if (failed) {
     return (
