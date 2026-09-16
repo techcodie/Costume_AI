@@ -95,6 +95,84 @@ function iso(value: Date | string): string {
 export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
 
   /**
+   * PATCH /v1/projects/:id -> rename the production.
+   *
+   * ── WHY THIS EXISTS ──
+   *
+   * The seeded production is called "Untitled Development Project", and that
+   * string is not confined to a settings screen: it is the heading of the
+   * MASTER COSTUME BREAKDOWN and of every per-character plot, which are the
+   * sheets a costume department prints and works from. A document headed
+   * "Untitled Development Project" is not a document anybody can hand to an AD.
+   *
+   * The Productions page said "Read-only for now", so there was no way to
+   * change it from inside the product at all. Seeding a nicer string would have
+   * moved the placeholder rather than removed it — the next person to make a
+   * real production would be stuck with whatever the seed decided.
+   *
+   * ── WHAT IT DELIBERATELY IS NOT ──
+   *
+   * Not a general project update. `production_house` and `created_at` are not
+   * writable here, and there is no create and no delete: the session pins one
+   * production, so creating a second one from this endpoint would make a row
+   * nothing in the product can reach. Title is the field that is wrong on
+   * screen, so title is the field this changes.
+   *
+   * NO org PREDICATE — same reasoning as the list below. RLS scopes the update,
+   * so a project in another org is simply not there to be renamed, and this
+   * must break rather than quietly work if the policy is ever wrong.
+   */
+  app.patch('/v1/projects/:id', orgRoute(async ({ tx, request, reply }) => {
+    const projectId = (request.params as { id: string }).id;
+    if (!UUID.test(projectId)) return reply.code(400).send({ error: 'project id must be a uuid' });
+
+    const body = request.body as Record<string, unknown> | null;
+    if (body === null || typeof body !== 'object') {
+      return reply.code(400).send({ error: 'body must be an object' });
+    }
+
+    const raw = body['title'];
+    if (typeof raw !== 'string') {
+      return reply.code(400).send({ error: 'title must be a string' });
+    }
+    const title = raw.trim();
+    /*
+     * AN EMPTY TITLE IS REFUSED RATHER THAN STORED.
+     *
+     * A blank one does not render as "no title" anywhere it is used — it
+     * renders as a missing heading on a printed sheet, which reads as a broken
+     * document rather than an unnamed one. Refusing is the only outcome that
+     * cannot be misread.
+     */
+    if (title === '') {
+      return reply.code(400).send({
+        error: 'title cannot be empty',
+        detail: 'This is the heading on the printed breakdown. A blank one reads '
+          + 'as a broken document rather than an unnamed production.',
+      });
+    }
+    if (title.length > 200) {
+      return reply.code(400).send({ error: 'title must be 200 characters or fewer' });
+    }
+
+    const [updated] = await tx<{ id: string; title: string; production_house: string | null }[]>`
+      update projects set title = ${title}
+      where id = ${projectId}::uuid
+      returning id, title, production_house`;
+    // Absent because RLS did not show it, or because it does not exist. The two
+    // read identically on purpose — see the cross-tenant note in CLAUDE.md.
+    if (updated === undefined) return reply.code(404).send({ error: 'project not found' });
+
+    return reply.code(200).send({
+      project: {
+        id: updated.id,
+        title: updated.title,
+        productionHouse: updated.production_house,
+      },
+    });
+  }));
+
+  /**
    * GET /v1/projects/:id/rate-card -> the current rates, or null.
    *
    * NULL IS THE ANSWER, not an error and not an empty card. A production that

@@ -92,8 +92,27 @@ test.describe('what a person can now reach', () => {
     await expect(page.getByTestId('projects-page')).toBeVisible();
     await expect(page.getByTestId('project-row')).toHaveCount(1);
     await expect(page.getByTestId('project-current')).toBeVisible();
-    // A switcher that silently did nothing would be worse than saying so.
-    await expect(page.getByTestId('projects-read-only')).toContainText(/Read-only/i);
+    /*
+     * THE LIMIT THAT IS STILL TRUE.
+     *
+     * This asserted the page says "Read-only", which stopped being true when
+     * the title became editable — the production's name is the heading on the
+     * printed master breakdown and on every per-character plot, so leaving it
+     * unchangeable meant every document the product prints was headed
+     * "Untitled Development Project".
+     *
+     * The limit that remains is the one the sentence was really about:
+     * the session pins ONE production, so there is no creating and no
+     * switching. That is asserted, rather than the word "read-only", because
+     * the word was a description of the implementation and this is the claim a
+     * reader relies on.
+     */
+    await expect(page.getByTestId('projects-read-only'))
+      .toContainText(/session pins a single production/i);
+    await expect(
+      page.getByTestId('project-rename-start'),
+      'the title must be changeable — it is the heading on the printed breakdown',
+    ).toBeVisible();
   });
 
   /**

@@ -2762,6 +2762,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
 /* The one part that IS a warning: scenes asked for and not answered. */
 .analyse-progress__failed { color: var(--warn-ink); }
 
+/*
+  What the last run did, after it finished. Same family as the live counter
+  because it is the same fact one moment later — not a different kind of thing.
+*/
+.analyse-outcome {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-muted); font-variant-numeric: tabular-nums;
+  margin-left: var(--space-md);
+}
+
 .continuity__unavailable {
   margin: 0; padding: var(--space-md) var(--space-lg);
   background: var(--warn-bg); color: var(--warn-ink);
@@ -3563,6 +3573,21 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: 54px minmax(0, 1fr) auto;
   gap: var(--space-lg); align-items: start;
   padding: var(--space-lg) 0; border-top: 1px solid var(--rule-faint);
+}
+/* Inline rename, in the Productions table's last cell. */
+.project-rename {
+  display: inline-flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap;
+}
+.project-rename .palette__input { width: auto; min-width: 18ch; }
+
+/*
+  The row the server named. The message beside Save says which word; this says
+  which row, because four rows of a palette look alike and the word is the only
+  thing distinguishing them.
+*/
+.palette__row--refused {
+  background: var(--warn-bg);
+  box-shadow: inset 2px 0 0 var(--warn-ink);
 }
 .palette__fields { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
 .palette__input {
