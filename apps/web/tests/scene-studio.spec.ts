@@ -562,10 +562,29 @@ test.describe('navigation', () => {
 });
 
 test.describe('without a session', () => {
-  test('says authentication is not built rather than faking a login', async ({ page }) => {
+  /**
+   * ── THIS ASSERTION INVERTED, AND THE OLD ONE FAILING IS WHY ──
+   *
+   * It used to pin the words "authentication is not built", which were true and
+   * were the point: rather than fake a login, the screen said there wasn't one.
+   *
+   * There is one now, so the sentence became false — and this test went red
+   * against the new sign-in form, which is exactly what a copy assertion is
+   * for. It is the inverse that matters now: the screen must OFFER the login
+   * rather than describe its absence.
+   *
+   * `sign-in.spec.ts` drives the form; this only pins what a signed-out
+   * visitor to Scene Studio is shown, because that page had its own inline
+   * copy of the panel and the shared component did not reach it.
+   */
+  test('offers the real sign-in form rather than describing its absence', async ({ page }) => {
     await page.goto('/scene');
     await expect(page.getByTestId('no-session')).toBeVisible();
-    await expect(page.getByTestId('no-session')).toContainText(/not built/i);
+    await expect(page.getByTestId('sign-in')).toBeVisible();
+    await expect(page.getByTestId('sign-in-email')).toBeVisible();
+    await expect(page.getByTestId('sign-in-password')).toBeVisible();
+    // The sentence that stopped being true must not come back.
+    await expect(page.getByTestId('no-session')).not.toContainText(/not built/i);
   });
 });
 

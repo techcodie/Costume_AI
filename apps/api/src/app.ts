@@ -470,10 +470,10 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
    * is. It has no org because it is what produces one, and it has no
    * transaction because it reads nothing — see routes/auth.ts.
    */
-  if (options.auth !== undefined) {
+  {
     const throttleConfig = options.throttle ?? { trustedProxyHops: undefined };
     registerAuth(app, {
-      config: options.auth,
+      config: options.auth ?? null,
       jwtSecret: options.jwtSecret,
       throttle: new LoginThrottle(throttleConfig),
       throttleConfig,

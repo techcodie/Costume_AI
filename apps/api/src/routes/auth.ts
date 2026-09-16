@@ -85,7 +85,27 @@ export function isSecureConnection(request: FastifyRequest, trustProxy: boolean)
 }
 
 export interface AuthRouteOptions {
-  config: AuthConfig;
+  /**
+   * The credential, or null when none is configured.
+   *
+   * ── REGISTERED IN EVERY ENVIRONMENT, INCLUDING THIS ONE ──
+   *
+   * The first version registered the route only when a credential existed, so
+   * an unconfigured server answered 404. The obscurity that bought does not
+   * exist: the web app serves a visible sign-in form, so anybody who wants to
+   * know there is a login loads the page. And the cost is real — a route table
+   * that differs by environment is the same environment-as-proxy shape that was
+   * removed from the `Secure` flag, and it leaves a visible form pointing at an
+   * endpoint that is not there.
+   *
+   * So it always exists, and with no credential it refuses exactly as a wrong
+   * password does. NOT "the login is not configured": that sentence is a leak
+   * worth preventing, because it tells an unauthenticated caller the difference
+   * between a server with no credential and one whose password they have not
+   * guessed. `server.ts` says which variables are unset in the BOOT LOG, where
+   * a developer can see it and a caller cannot.
+   */
+  config: AuthConfig | null;
   jwtSecret: string;
   throttle: LoginThrottle;
   throttleConfig: ThrottleConfig;
@@ -119,6 +139,23 @@ export function registerAuth(app: FastifyInstance, options: AuthRouteOptions): v
     }
 
     const body = (request.body ?? {}) as Record<string, unknown>;
+
+    /*
+     * NO CREDENTIAL CONFIGURED — refuse as though the password were wrong, and
+     * do the same WORK, because the timing is as much of a tell as the words.
+     * `verifyCredential` against a config that cannot match still runs argon2id
+     * once, so an unconfigured server and a wrong guess are indistinguishable
+     * from outside.
+     */
+    if (options.config === null) {
+      await verifyCredential(
+        { email: '\u0000unconfigured', passwordHash: '' },
+        { email: body['email'], password: body['password'] },
+      );
+      options.throttle.fail(key, at);
+      return reply.code(401).send(REFUSED);
+    }
+
     const unknownFields = Object.keys(body).filter((f) => !ALLOWED_FIELDS.has(f));
     if (unknownFields.length > 0) {
       /*

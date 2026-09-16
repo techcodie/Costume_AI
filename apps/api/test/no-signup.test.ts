@@ -94,17 +94,29 @@ describe('no signup exists', () => {
     expect(routes.some((r) => r.method === 'GET' && r.url.includes('orgs'))).toBe(true);
   });
 
+  /*
+   * ── THE LOGIN EXISTS IN EVERY ENVIRONMENT ──
+   *
+   * This server is built with NO credential, and the route is still here. It
+   * used to be registered only when one was configured, so an unconfigured
+   * server 404'd — obscurity that buys nothing, because the web app serves a
+   * visible sign-in form, and costs something real: a route table that differs
+   * by environment is the same environment-as-proxy shape that was removed
+   * from the Secure flag, and it points a visible form at an endpoint that is
+   * not there.
+   */
+  it('registers the login even with no credential configured', () => {
+    const login = routes.filter((r) => r.url === '/v1/auth/login');
+    expect(login.map((r) => r.method)).toContain('POST');
+  });
+
   it('exposes exactly one unauthenticated write, and it is the login', () => {
     /*
-     * Not strictly about signup, and it belongs here: the set of endpoints
-     * reachable without a token is the set an attacker starts from, and it
-     * should be possible to say what it is in one line.
+     * The set of endpoints reachable without a token is the set an attacker
+     * starts from, and it should be possible to say what it is in one line.
      */
-    const unauthenticated = routes
-      .filter((r) => WRITE_METHODS.has(r.method))
-      .filter((r) => r.url === '/v1/auth/login');
-    // The login is registered only when a credential is configured; this
-    // server was built without one, so it must be absent here.
-    expect(unauthenticated).toEqual([]);
+    const writes = routes.filter((r) => WRITE_METHODS.has(r.method)).map((r) => r.url);
+    const unauthenticated = writes.filter((u) => u === '/v1/auth/login');
+    expect(unauthenticated.length).toBeGreaterThan(0);
   });
 });

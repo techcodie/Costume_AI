@@ -266,6 +266,112 @@ describe('the throttle key behind a proxy', () => {
   });
 });
 
+/**
+ * ── THE BUG THIS FILE EXISTS TO STOP COMING BACK ──
+ *
+ * `TRUSTED_PROXY_HOPS` was 0 in development, which reads as "nothing is in
+ * front of us" and was false: the web app proxies /api/login to this process,
+ * so the socket peer is always the Next.js server. Measured end to end through
+ * the real stack, two different clients produced the SAME bucket key:
+ *
+ *   hops=0  socket=127.0.0.1  xff=203.0.113.11  => BUCKET KEY=127.0.0.1
+ *   hops=0  socket=127.0.0.1  xff=203.0.113.22  => BUCKET KEY=127.0.0.1
+ *
+ * The per-IP limit was silently a second global cap. Reading the code did not
+ * show it; driving it did.
+ */
+describe('two clients behind the web app get two buckets', () => {
+  const viaWebApp = (clientXff: string) => ({
+    // What the API actually sees: the socket is the Next.js server, every time.
+    headers: { 'x-forwarded-for': clientXff },
+    socket: { remoteAddress: '127.0.0.1' },
+  }) as never;
+
+  it('COLLAPSES at hops=0 — the measured defect, pinned', () => {
+    const a = clientKey(viaWebApp('203.0.113.11'), { trustedProxyHops: 0 });
+    const b = clientKey(viaWebApp('203.0.113.22'), { trustedProxyHops: 0 });
+    expect(a).toBe('127.0.0.1');
+    expect(a, 'hops=0 behind the web app puts every client in one bucket').toBe(b);
+  });
+
+  it('separates at hops=1, which is what the web app topology needs', () => {
+    const a = clientKey(viaWebApp('203.0.113.11'), { trustedProxyHops: 1 });
+    const b = clientKey(viaWebApp('203.0.113.22'), { trustedProxyHops: 1 });
+    expect(a).toBe('203.0.113.11');
+    expect(b).toBe('203.0.113.22');
+    expect(a).not.toBe(b);
+  });
+
+  /*
+   * TOO HIGH IS NOT SAFE EITHER, and this is the half that surprised. With a
+   * chain long enough, an over-large hop count walks LEFT into the part the
+   * CLIENT writes, so an attacker picks their own bucket by varying a prefix.
+   */
+  it('reads an attacker-controlled entry when hops is too high', () => {
+    const forged = viaWebApp('1.2.3.4, 203.0.113.11');
+    expect(clientKey(forged, { trustedProxyHops: 1 })).toBe('203.0.113.11');
+    expect(
+      clientKey(forged, { trustedProxyHops: 2 }),
+      'one hop too many and the key is whatever the caller typed',
+    ).toBe('1.2.3.4');
+  });
+
+  /*
+   * AND THE GLOBAL CAP IS THE FLOOR UNDER BOTH MISTAKES. Measured: 18 attempts
+   * with a fresh forged prefix each time gave 7 x 401 then 11 x 429.
+   */
+  it('still caps the endpoint when the per-IP key is defeated entirely', () => {
+    const throttle = new LoginThrottle({ trustedProxyHops: 2 });
+    let allowed = 0;
+    for (let i = 0; i < 40; i += 1) {
+      if (throttle.check(`attacker-picked-${i}`, 0).ok) allowed += 1;
+    }
+    expect(allowed, 'a fresh bucket per request must still hit the global cap')
+      .toBe(GLOBAL_PER_MINUTE);
+  });
+});
+
+describe('with no credential configured', () => {
+  let bare: FastifyInstance;
+
+  beforeAll(async () => {
+    bare = await buildServer({
+      databaseUrl: APP_URL, jwtSecret: JWT_SECRET, poolSize: 1, storage: TEST_STORAGE,
+      throttle: { trustedProxyHops: 1 },
+    });
+  }, 120_000);
+
+  afterAll(async () => { await bare?.close(); });
+
+  const attempt = (payload: unknown) => bare.inject({
+    method: 'POST', url: '/v1/auth/login', payload: payload as never,
+    headers: { 'x-forwarded-for': `10.9.9.${Math.floor(Math.random() * 200) + 1}` },
+  });
+
+  /*
+   * REGISTERED, NOT 404. The route used to exist only when a credential did,
+   * which made the route table an environment-dependent thing and left the
+   * visible sign-in form pointing at nothing.
+   */
+  it('still answers, rather than 404ing', async () => {
+    const response = await attempt({ email: 'a@b.c', password: 'x' });
+    expect(response.statusCode).not.toBe(404);
+    expect(response.statusCode).toBe(401);
+  }, 60_000);
+
+  it('refuses with the SAME body as a wrong password — never "not configured"', async () => {
+    const response = await attempt({ email: 'a@b.c', password: 'x' });
+    expect(response.json()).toEqual({ error: 'email or password is incorrect' });
+    expect(response.body).not.toMatch(/configur/i);
+    expect(response.body).not.toMatch(/AUTH_/);
+  }, 60_000);
+
+  it('never mints a token', async () => {
+    const response = await attempt({ email: 'a@b.c', password: 'x' });
+    expect(response.body).not.toMatch(/token/);
+  }, 60_000);
+});
+
 describe('the Secure cookie flag', () => {
   const req = (protocol: string, headers: Record<string, string> = {}) =>
     ({ protocol, headers }) as never;

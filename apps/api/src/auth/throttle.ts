@@ -43,13 +43,56 @@ export type ThrottleMode = 'per-ip' | 'global-only';
 
 export interface ThrottleConfig {
   /**
-   * How many proxies sit in front of this process.
+   * How many entries in `x-forwarded-for` were written by infrastructure we
+   * trust, counted from the RIGHT.
    *
-   * 0 — no proxy: the socket address is the client, key on it.
-   * N — take the Nth-from-last entry of `x-forwarded-for`, which is the
-   *     address the outermost TRUSTED proxy observed. Entries to the left of
-   *     it are attacker-supplied and are never read.
-   * undefined — unknown. Do not guess: global cap only.
+   * ── MEASURED, NOT REASONED ABOUT ──
+   *
+   * `0` was the original default for local development and it was WRONG, which
+   * a measurement through the real stack showed and reading the code did not.
+   * The web app proxies `/api/login` to this process, so with `0` the socket
+   * address is always the Next.js server:
+   *
+   *     two different clients, through the web app, TRUSTED_PROXY_HOPS=0
+   *       socket=127.0.0.1  xff=203.0.113.11  => BUCKET KEY=127.0.0.1
+   *       socket=127.0.0.1  xff=203.0.113.22  => BUCKET KEY=127.0.0.1
+   *
+   * Every login on earth in one bucket: the per-IP limit silently becomes a
+   * second global cap. **`0` is correct only if clients reach this API
+   * directly, which they do not in any shape this product ships.**
+   *
+   * ── THE TOPOLOGIES, AND WHAT THE VALUE MUST BE ──
+   *
+   * Measured behaviour of the web tier: Next sets `x-forwarded-for` from the
+   * socket when it is ABSENT and PRESERVES it when present — it does not
+   * append. So the web app contributes at most one entry and never adds one to
+   * a chain that already exists.
+   *
+   *   browser -> web -> api                       1   chain is [client]
+   *   browser -> proxy -> web -> api              1   the proxy set [client];
+   *                                                   the web app preserved it
+   *   browser -> proxy -> proxy -> web -> api     2   [client, proxy1]
+   *
+   * A proxy in front of the web app is therefore **not** an extra hop to count,
+   * because the web app does not append. Two CHAINED proxies are.
+   *
+   * ── WRONG IN EITHER DIRECTION, BOTH MEASURED ──
+   *
+   * TOO LOW collapses buckets and is silent:
+   *     hops=0, distinct clients      => every key 127.0.0.1
+   *
+   * TOO HIGH walks LEFT into the part of the chain the CLIENT writes:
+   *     hops=2, xff='1.2.3.4, 203.0.113.11'  => BUCKET KEY=1.2.3.4
+   * so an attacker gets a fresh bucket per request by varying their own
+   * prefix. Being too high is only safe while the chain is short — with a
+   * one-entry chain it returns null and falls back to the cap.
+   *
+   * THE GLOBAL CAP IS THE FLOOR UNDER BOTH, and that was measured too: with
+   * the per-IP key fully defeated by a varying forged prefix, 18 attempts
+   * produced 7 × 401 then 11 × 429. A misconfiguration degrades the guarantee
+   * to 14,400/day; it does not remove it.
+   *
+   * `undefined` — unknown. Do not guess: global cap only, said loudly at boot.
    */
   trustedProxyHops: number | undefined;
 }

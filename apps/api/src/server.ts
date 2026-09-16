@@ -58,16 +58,34 @@ try {
 
 if (auth !== undefined) {
   try {
-    await verifyIdentity(auth, process.env['DATABASE_URL'] ?? databaseUrl);
+    await verifyIdentity(auth, databaseUrl);
   } catch (error) {
     if (!(error instanceof AuthMisconfigured)) throw error;
     process.stderr.write(`${error.message}\n`);
     process.exit(2);
   }
 } else {
+  /*
+   * NAMED HERE, IN THE BOOT LOG, AND NOWHERE A CALLER CAN SEE.
+   *
+   * The route is registered either way and refuses identically with or without
+   * a credential — "the login is not configured" in a response would tell an
+   * unauthenticated caller the difference between a server with no password and
+   * one whose password they have not guessed. A developer reads stderr; an
+   * attacker does not.
+   */
+  const missing = ['AUTH_EMAIL', 'AUTH_PASSWORD_HASH', 'AUTH_USER_ID', 'AUTH_ORG_ID', 'AUTH_PROJECT_ID']
+    .filter((name) => {
+      const v = process.env[name];
+      return v === undefined || v.trim() === '';
+    });
   process.stderr.write(
-    'The login is not configured (AUTH_* absent). /v1/auth/login is NOT registered.\n'
-    + '  This is allowed outside production so the dev shim can be used instead.\n',
+    'The login is not configured, so POST /v1/auth/login will refuse every attempt.\n'
+    + `  Unset: ${missing.join(', ')}\n`
+    + '  The route is still registered and answers exactly as a wrong password does —\n'
+    + '  saying "not configured" in a response would be a fact about this server that\n'
+    + '  an unauthenticated caller has no business learning.\n'
+    + '  Generate the hash with `pnpm auth:hash`. In development the dev shim still works.\n',
   );
 }
 

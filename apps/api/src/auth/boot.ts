@@ -107,24 +107,40 @@ export function readAuthConfig(env: NodeJS.ProcessEnv): AuthConfig | null {
  * authorisation layer rather than as a typo in a variable. The failure is
  * moved to the moment the variable is wrong.
  *
- * Uses the OWNER url when one is available, because the app role cannot see a
- * `users` row without an org context — the same policy that makes a per-request
- * lookup impossible. Where only the app url exists, the org context is set
- * explicitly for the check.
+ * ── IT RUNS INSIDE AN ORG CONTEXT, LIKE EVERYTHING ELSE ──
+ *
+ * The first version queried on a bare connection and was refused by RLS:
+ *
+ *     code: '42501'
+ *     Every query must run inside a transaction that has called
+ *     set_config('app.current_org', $orgId, true).
+ *
+ * Which is the fail-closed guarantee working exactly as designed, on the one
+ * caller that thought it was special. Setting the context is the right answer
+ * rather than reaching for the owner role: the question being asked is "does
+ * THIS org contain this user and this project", so asking it from inside that
+ * org's own context is both sufficient and honest. A wrong `AUTH_ORG_ID` makes
+ * every check return false and is named as such.
+ *
+ * It also means no owner credential is needed to boot, which matters — the e2e
+ * suite gives the API only the app role.
  */
 export async function verifyIdentity(
   config: AuthConfig, databaseUrl: string,
 ): Promise<void> {
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   try {
-    const [row] = await sql<{ user_ok: boolean; org_ok: boolean; member_ok: boolean; project_ok: boolean }[]>`
-      select
-        exists (select 1 from users       where id = ${config.userId}::uuid)      as user_ok,
-        exists (select 1 from orgs        where id = ${config.orgId}::uuid)       as org_ok,
-        exists (select 1 from memberships where user_id = ${config.userId}::uuid
-                                            and org_id = ${config.orgId}::uuid)   as member_ok,
-        exists (select 1 from projects    where id = ${config.projectId}::uuid
-                                            and org_id = ${config.orgId}::uuid)   as project_ok`;
+    const [row] = await sql.begin(async (tx) => {
+      await tx`select set_config('app.current_org', ${config.orgId}, true)`;
+      return tx<{ user_ok: boolean; org_ok: boolean; member_ok: boolean; project_ok: boolean }[]>`
+        select
+          exists (select 1 from users       where id = ${config.userId}::uuid)      as user_ok,
+          exists (select 1 from orgs        where id = ${config.orgId}::uuid)       as org_ok,
+          exists (select 1 from memberships where user_id = ${config.userId}::uuid
+                                              and org_id = ${config.orgId}::uuid)   as member_ok,
+          exists (select 1 from projects    where id = ${config.projectId}::uuid
+                                              and org_id = ${config.orgId}::uuid)   as project_ok`;
+    }) as unknown as { user_ok: boolean; org_ok: boolean; member_ok: boolean; project_ok: boolean }[];
 
     const missing: string[] = [];
     if (row?.user_ok !== true) missing.push('AUTH_USER_ID names no user');

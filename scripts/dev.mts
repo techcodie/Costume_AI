@@ -334,9 +334,20 @@ async function main(): Promise<void> {
     AUTH_ORG_ID: DEV.orgId,
     AUTH_USER_ID: DEV.userId,
     AUTH_PROJECT_ID: DEV.projectId,
-    // Nothing sits in front of a local dev server, and saying so is what keeps
-    // per-IP backoff switched on rather than falling back to the global cap.
-    TRUSTED_PROXY_HOPS: process.env['TRUSTED_PROXY_HOPS'] ?? '0',
+    /*
+     * ONE, NOT ZERO — and this was measured rather than reasoned about.
+     *
+     * The web app proxies /api/login to the API, so the API's socket peer is
+     * always the Next.js server. With 0 it keys on that socket and every
+     * client on earth lands in one bucket:
+     *
+     *   hops=0  xff=203.0.113.11  => BUCKET KEY=127.0.0.1
+     *   hops=0  xff=203.0.113.22  => BUCKET KEY=127.0.0.1
+     *
+     * With 1 it reads the entry Next wrote, and distinct clients get distinct
+     * buckets. See auth/throttle.ts for the full topology table.
+     */
+    TRUSTED_PROXY_HOPS: process.env['TRUSTED_PROXY_HOPS'] ?? '1',
     // Forwarded from .env. Without this the API can only ever use `fake`,
     // whatever .env says — see the loadEnvFile note at the top.
     ...LLM_ENV,
