@@ -330,9 +330,13 @@ async function main(): Promise<void> {
     // The dev login shim. Explicit opt-in, and the web server THROWS at boot if
     // this is ever set with NODE_ENV=production. See apps/web/instrumentation.ts.
     DEV_LOGIN: '1',
-    DEV_ORG_ID: DEV.orgId,
-    DEV_USER_ID: DEV.userId,
-    DEV_PROJECT_ID: DEV.projectId,
+    // The identity, read by BOTH the dev shim and the real login.
+    AUTH_ORG_ID: DEV.orgId,
+    AUTH_USER_ID: DEV.userId,
+    AUTH_PROJECT_ID: DEV.projectId,
+    // Nothing sits in front of a local dev server, and saying so is what keeps
+    // per-IP backoff switched on rather than falling back to the global cap.
+    TRUSTED_PROXY_HOPS: process.env['TRUSTED_PROXY_HOPS'] ?? '0',
     // Forwarded from .env. Without this the API can only ever use `fake`,
     // whatever .env says — see the loadEnvFile note at the top.
     ...LLM_ENV,

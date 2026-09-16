@@ -22,6 +22,9 @@ import {
   type OrgTx,
 } from './org-context.js';
 import { recordUsage, type UsageRecord } from './spend/usage.js';
+import type { AuthConfig } from './auth/boot.js';
+import { LoginThrottle, type ThrottleConfig } from './auth/throttle.js';
+import { registerAuth } from './routes/auth.js';
 import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
@@ -42,6 +45,34 @@ export interface ServerOptions {
    */
   poolSize?: number;
   logger?: boolean;
+  /**
+   * The one credential, or absent.
+   *
+   * Absent means `/v1/auth/login` is not registered at all — a 404, not a 401.
+   * A route that exists and always refuses tells a scanner the product has a
+   * login and that it is switched off; one that does not exist says nothing.
+   * `server.ts` refuses to start without this under NODE_ENV=production.
+   */
+  auth?: AuthConfig | undefined;
+  /** See auth/throttle.ts. `undefined` hops means global cap only. */
+  throttle?: ThrottleConfig | undefined;
+  /** Injectable clock, so backoff can be driven in a test without sleeping. */
+  now?: (() => number) | undefined;
+  /**
+   * Every statement this process sends, as it is sent.
+   *
+   * A sibling of `rawPoolForFailClosedProofOnly`: production code exposing a
+   * seam so a property can be PROVEN rather than asserted in a comment. The
+   * property here is that `POST /v1/auth/login` issues no query at all —
+   * `test/login-touches-no-database.test.ts` fails if it issues one.
+   *
+   * That matters because an unauthenticated endpoint which reaches the
+   * database is an oracle for it: user enumeration, a timing difference
+   * between a row that exists and one that does not, and a way for a caller
+   * with no credential to hold a pooled connection open. None of those are
+   * possible while this stays empty, and one edit is all it takes.
+   */
+  onQuery?: ((sql: string) => void) | undefined;
 }
 
 /** What a verified token carries. Deliberately minimal — identity only. */
@@ -223,6 +254,9 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   // max defaults to 10. The tests drive this to 1 to force reuse.
   const sql = postgres(options.databaseUrl, {
+    ...(options.onQuery === undefined
+      ? {}
+      : { debug: (_c: unknown, query: string) => { options.onQuery?.(query); } }),
     max: options.poolSize ?? 10,
     onnotice: () => {},
     // A connection that carried an org context out of a transaction would be a
@@ -267,7 +301,13 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
    * care a great deal about who knows what exists.
    */
   app.addHook('onRequest', async (request, reply) => {
+    /*
+     * `/health` and the login are the only unauthenticated paths. The login
+     * must be exempt for the obvious reason: otherwise a token is required to
+     * obtain a token.
+     */
     if (request.url === '/health') return;
+    if (request.method === 'POST' && request.url === '/v1/auth/login') return;
     try {
       const payload = await request.jwtVerify<TokenPayload>();
       if (typeof payload.sub !== 'string' || payload.sub === '') {
@@ -425,6 +465,26 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     };
 
   registerProjects(app, orgRoute);
+  /*
+   * THE LOGIN IS REGISTERED OUTSIDE `orgRoute`, and it is the only route that
+   * is. It has no org because it is what produces one, and it has no
+   * transaction because it reads nothing — see routes/auth.ts.
+   */
+  if (options.auth !== undefined) {
+    const throttleConfig = options.throttle ?? { trustedProxyHops: undefined };
+    registerAuth(app, {
+      config: options.auth,
+      jwtSecret: options.jwtSecret,
+      throttle: new LoginThrottle(throttleConfig),
+      throttleConfig,
+      // One setting decides both: if we do not know who is in front of us, we
+      // believe neither their x-forwarded-for nor their x-forwarded-proto.
+      trustProxy: throttleConfig.trustedProxyHops !== undefined
+        && throttleConfig.trustedProxyHops > 0,
+      ...(options.now === undefined ? {} : { now: options.now }),
+    });
+  }
+
   registerScripts(app, orgRoute, storage);
   registerCharacters(app, orgRoute);
   registerCostumes(app, orgRoute);
