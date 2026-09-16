@@ -46,6 +46,7 @@ import { ScriptBook } from './ScriptBook';
 import { GarmentImagePanel, type GarmentImage } from './GarmentImages';
 import { CostumeRecord } from './CostumeRecord';
 import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
+import { webFetch } from '../lib/base-path';
 
 /**
  * WHY THIS SPAN STARTS HERE — the rule that made it, in words.
@@ -138,7 +139,7 @@ export function CostumeDetail({
   };
   useEffect(() => {
     let live = true;
-    fetch(`/api/scripts/${scriptId}/palette`)
+    webFetch(`/api/scripts/${scriptId}/palette`)
       .then((r) => (r.ok ? r.json() as Promise<{
         palette: { colours: { word: string; reason: string }[] } | null;
         vocabulary?: Record<string, string[]>;
@@ -172,7 +173,7 @@ export function CostumeDetail({
    */
   useEffect(() => {
     let live = true;
-    void fetch(`/api/scripts/${scriptId}/scenes?limit=500`)
+    void webFetch(`/api/scripts/${scriptId}/scenes?limit=500`)
       .then((r) => (r.ok ? r.json() as Promise<{ scenes: Scene[] }> : Promise.reject(new Error())))
       .then((body) => { if (live) { setScenes(body.scenes ?? []); setFailed(false); } })
       // A failed read is not an empty span. Same rule as everywhere else here.
@@ -187,7 +188,7 @@ export function CostumeDetail({
    */
   useEffect(() => {
     let live = true;
-    void fetch(`/api/scripts/${scriptId}/images`)
+    void webFetch(`/api/scripts/${scriptId}/images`)
       .then((r) => (r.ok ? r.json() as Promise<{ images: GarmentImage[] }> : Promise.reject(new Error())))
       .then((body) => { if (live) setImages(body.images ?? []); })
       .catch(() => { if (live) setImages(null); });

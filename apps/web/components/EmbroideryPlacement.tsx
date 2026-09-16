@@ -28,8 +28,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { renderStitchedLayer } from './EmbroideryCanvas';
 import type { Placement, StitchPlan } from '../lib/embroidery';
+import { withBasePath } from '../lib/base-path';
 
-export const GARMENT_SRC = '/embroidery/garment-front.svg';
+// `public/` is served under the prefix too, so the reference has to carry it.
+export const GARMENT_SRC = withBasePath('/embroidery/garment-front.svg');
 
 /**
  * Paint one composed frame — garment, shadow, stitches, garment again.

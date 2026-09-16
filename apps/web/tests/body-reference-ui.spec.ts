@@ -19,7 +19,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { at, seedOrg, useSession } from './fixtures';
 import { BODY_POINT_IDS } from '../lib/body-points';
 import { measurementDef, readMeasurement, type BodyMeasurementId } from '../lib/body-measurements';
 import { pomBodyCm } from '../lib/fit';
@@ -90,7 +90,7 @@ function mark(m: Marks, id: string): { x: number; y: number; placed: boolean } {
 }
 
 async function newSpec(page: Page): Promise<string> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Reference person');
   await Promise.all([
@@ -231,7 +231,8 @@ test.describe('a reference person — the surface', () => {
     await expect(page.getByTestId('reference-image')).toHaveAttribute('alt', /not the body model/);
     /* The body is still drawn over the stand-in, from the measurements. */
     await expect(page.getByTestId('body-point-frame').locator('img'))
-      .toHaveAttribute('src', '/actor-references/reference-front.svg');
+      // `public/` is served under the prefix, so the rendered src carries it.
+      .toHaveAttribute('src', at('/actor-references/reference-front.svg'));
     /* Loading a picture changed nothing about the body. */
     expect(await body(page)).toEqual(before);
 
@@ -416,7 +417,7 @@ test.describe('a reference person — the surface', () => {
     /* ASK THE SERVER: the value is on the specification's own measurement —
        the same row the table edits — not held anywhere of the reference's. */
     await expect.poll(async () => {
-      const r = await page.request.get(`/api/measurement-specs/${specId}`);
+      const r = await page.request.get(at(`/api/measurement-specs/${specId}`));
       if (!r.ok()) return -1;
       const spec = await r.json() as MeasurementSpecificationDetail;
       const pom = spec.poms.find((p) => p.bodyRegion === 'shoulder');

@@ -17,14 +17,14 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /** Disjoint rosters — 6 cues against 4, measured, no overlap. */
 const FIRST = 'pdf-continued.pdf';
 const SECOND = 'pdf-realistic-density.pdf';
 
 async function upload(page: import('@playwright/test').Page, fixture: string): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
   await expectBreakdown(page);
@@ -49,13 +49,13 @@ test.describe('the cast page is scoped to one draft', () => {
     // Both drafts, by id, so the assertion covers the older one too — a page
     // that is right only for the newest draft is the bug wearing a hat.
     const drafts = await page.evaluate(async () => {
-      const response = await fetch('/api/drafts');
+      const response = await fetch('/costumeai/api/drafts');
       return (await response.json() as { scripts: { id: string; filename: string }[] }).scripts;
     });
     expect(drafts.length, 'two uploads must produce two drafts').toBe(2);
 
     for (const draft of drafts) {
-      await page.goto(`/cast?script=${draft.id}`);
+      await page.goto(at(`/cast?script=${draft.id}`));
       /*
        * WAIT BEFORE COUNTING. This is the first touch of the page after a
        * navigation: the rows render when the cast fetch resolves, and
@@ -72,7 +72,7 @@ test.describe('the cast page is scoped to one draft', () => {
        * disagreed was two pages, and a test that asks the API twice would have
        * agreed with itself while the screens did not.
        */
-      await page.goto(`/summary?script=${draft.id}`);
+      await page.goto(at(`/summary?script=${draft.id}`));
       await expect(page.getByTestId('summary')).toBeVisible({ timeout: 15_000 });
       const figure = page.locator('.summary__figure', {
         has: page.locator('dt:text-is("Speaking cast")'),
@@ -94,20 +94,20 @@ test.describe('the cast page is scoped to one draft', () => {
 
     await upload(page, FIRST);
     const drafts1 = await page.evaluate(async () => {
-      const r = await fetch('/api/drafts');
+      const r = await fetch('/costumeai/api/drafts');
       return (await r.json() as { scripts: { id: string }[] }).scripts;
     });
     const firstId = drafts1[0]?.id ?? '';
-    await page.goto(`/cast?script=${firstId}`);
+    await page.goto(at(`/cast?script=${firstId}`));
     const namesFirst = await castNames(page);
 
     await upload(page, SECOND);
     const drafts2 = await page.evaluate(async () => {
-      const r = await fetch('/api/drafts');
+      const r = await fetch('/costumeai/api/drafts');
       return (await r.json() as { scripts: { id: string }[] }).scripts;
     });
     const secondId = drafts2.find((d) => d.id !== firstId)?.id ?? '';
-    await page.goto(`/cast?script=${secondId}`);
+    await page.goto(at(`/cast?script=${secondId}`));
     const namesSecond = await castNames(page);
 
     // THE VACUITY GUARD. If the fixtures ever share a roster, neither
@@ -123,7 +123,7 @@ test.describe('the cast page is scoped to one draft', () => {
     expect(namesSecond.length).toBeGreaterThan(0);
 
     // And the first draft's page did not grow when the second was uploaded.
-    await page.goto(`/cast?script=${firstId}`);
+    await page.goto(at(`/cast?script=${firstId}`));
     expect(
       await castNames(page),
       'uploading a second script must not add anybody to the first script\'s roster',
@@ -134,7 +134,7 @@ test.describe('the cast page is scoped to one draft', () => {
     const org = await seedOrg('cast-says-scope');
     await useSession(context, org);
     await upload(page, FIRST);
-    await page.goto('/cast');
+    await page.goto(at('/cast'));
     await expect(page.getByTestId('cast-scope')).toContainText(/this draft only/i);
   });
 
@@ -142,7 +142,7 @@ test.describe('the cast page is scoped to one draft', () => {
     const org = await seedOrg('cast-cues');
     await useSession(context, org);
     await upload(page, FIRST);
-    await page.goto('/cast');
+    await page.goto(at('/cast'));
 
     // Two columns, not one list. What this draft prints and what the project
     // asserts are different claims, and a merged column makes a model's guess

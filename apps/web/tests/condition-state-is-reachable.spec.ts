@@ -23,10 +23,8 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import {
-  expectBreakdown, fixturePath, openACostume, OWNER_URL, RECORD_ITEMS, seedLooks, seedOrg,
-  setPalette, setRates, useSession,
-} from './fixtures';
+import { at, expectBreakdown, fixturePath, openACostume, OWNER_URL, RECORD_ITEMS, seedLooks, seedOrg,
+  setPalette, setRates, useSession, } from './fixtures';
 
 /**
  * The ESTIMATE's per-costume figures, which are not the route's `costumes[]`.
@@ -43,9 +41,9 @@ async function budgetFor(page: import('@playwright/test').Page): Promise<{
   }[];
 }> {
   const body = await page.evaluate(async () => {
-    const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
+    const list = await (await fetch('/costumeai/api/drafts')).json() as { scripts: { id: string }[] };
     const id = list.scripts[0]?.id ?? '';
-    return (await (await fetch(`/api/scripts/${id}/budget`)).json()) as {
+    return (await (await fetch(`/costumeai/api/scripts/${id}/budget`)).json()) as {
       budget: {
         total: number;
         costumes: {
@@ -76,9 +74,9 @@ async function budgetFor(page: import('@playwright/test').Page): Promise<{
  */
 async function fillUsd(page: import('@playwright/test').Page): Promise<number> {
   const quotes = await page.evaluate(async () => {
-    const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
+    const list = await (await fetch('/costumeai/api/drafts')).json() as { scripts: { id: string }[] };
     const id = list.scripts[0]?.id ?? '';
-    const body = await (await fetch(`/api/scripts/${id}/budget`)).json() as {
+    const body = await (await fetch(`/costumeai/api/scripts/${id}/budget`)).json() as {
       costumes: { quotes?: { fillAll?: unknown } | null }[];
     };
     return body.costumes.map((c) => c.quotes?.fillAll ?? null);
@@ -114,7 +112,7 @@ test.describe('condition state, from the screen', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -218,7 +216,7 @@ test.describe('condition state, from the screen', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -301,7 +299,7 @@ test.describe('condition state, from the screen', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -347,7 +345,7 @@ test.describe('condition state, from the screen', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);

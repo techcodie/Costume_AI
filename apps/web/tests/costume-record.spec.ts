@@ -17,7 +17,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedLooks, seedOrg, useSession, OWNER_URL } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedLooks, seedOrg, useSession, OWNER_URL } from './fixtures';
 
 /** The table only exists in the priced branch. See costume-detail.spec.ts. */
 async function setRates(orgId: string, projectId: string, userId: string): Promise<void> {
@@ -101,7 +101,7 @@ async function seedPlates(orgId: string, projectId: string, scriptId: string): P
 async function openWorkspace(
   page: import('@playwright/test').Page, fixture = 'pdf-standard.pdf',
 ): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
   await expectBreakdown(page);
@@ -116,7 +116,7 @@ test.describe('the costume record summary', () => {
       await openWorkspace(page);
       const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
       await expect(page.getByTestId('costume-record')).toBeVisible();
@@ -130,7 +130,7 @@ test.describe('the costume record summary', () => {
       const opened = await page.getByTestId('costume-detail').locator('h2').first().innerText();
       const character = opened.split('·')[0]?.trim() ?? '';
       const apiGarments = await page.evaluate(async (args) => {
-        const r = await fetch(`/api/scripts/${args.id}/budget`);
+        const r = await fetch(`/costumeai/api/scripts/${args.id}/budget`);
         const body = await r.json() as {
           costumes: { character: string; garments: { item: string }[] }[];
         };
@@ -166,7 +166,7 @@ test.describe('the costume record summary', () => {
       await openWorkspace(page);
       await seedLooks(page, org.orgId, [{ item: 'plain shirt', layer: 'mid', worn: true }]);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
       await expect(page.getByTestId('costume-record')).toBeVisible();
@@ -186,7 +186,7 @@ test.describe('the costume record summary', () => {
       { item: 'Black leather belt', layer: 'accessory', worn: true },
     ]);
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').first().click();
 
@@ -212,7 +212,7 @@ test.describe('the costume record summary', () => {
         { item: 'Black leather belt', layer: 'accessory', worn: true },
       ]);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
 
@@ -282,7 +282,7 @@ test.describe('the costume record summary', () => {
       await openWorkspace(page);
       await seedLooks(page, org.orgId, ITEMS);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
 
@@ -350,7 +350,7 @@ test.describe('the costume record summary', () => {
       const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
       await seedPlates(org.orgId, org.projectId, scriptId);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
 
@@ -420,7 +420,7 @@ test.describe('the costume record summary', () => {
       await route.continue();
     });
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').first().click();
 
@@ -448,7 +448,7 @@ test.describe('the costume record summary', () => {
     await openWorkspace(page);
     await seedLooks(page, org.orgId, ITEMS);
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').first().click();
 
@@ -505,7 +505,7 @@ test.describe('chosen is never presented as specified', () => {
         await sql.end({ timeout: 5 });
       }
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
 
@@ -554,7 +554,7 @@ test.describe('the palette, and the choice it makes editable', () => {
       await openWorkspace(page);
       const { scriptId } = await seedLooks(page, org.orgId, ITEMS);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('palette-panel')).toBeVisible({ timeout: 15_000 });
 
       /*
@@ -598,7 +598,7 @@ test.describe('the palette, and the choice it makes editable', () => {
        * against the script this test uploaded, by id.
        */
       const stored = await page.evaluate(async (id) => {
-        const r = await fetch(`/api/scripts/${id}/palette`);
+        const r = await fetch(`/costumeai/api/scripts/${id}/palette`);
         return await r.json() as {
           palette: { name: string; colours: { word: string; reason: string }[] } | null;
         };
@@ -628,7 +628,7 @@ test.describe('the palette, and the choice it makes editable', () => {
       await openWorkspace(page);
       await seedLooks(page, org.orgId, ITEMS);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('palette-panel')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('palette-add').click();
 
@@ -672,7 +672,7 @@ test.describe('the palette, and the choice it makes editable', () => {
       await openWorkspace(page);
       await seedLooks(page, org.orgId, ITEMS);
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('palette-panel')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('palette-add').click();
 
@@ -789,7 +789,7 @@ test.describe('the palette, and the choice it makes editable', () => {
         await sql.end({ timeout: 5 });
       }
 
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').first().click();
 

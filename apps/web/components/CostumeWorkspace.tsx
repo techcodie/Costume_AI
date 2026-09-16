@@ -57,6 +57,7 @@ import { CostumeDetail } from './CostumeDetail';
 import { PalettePanel } from './PalettePanel';
 import { StageBar } from './StageBar';
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
+import { webFetch } from '../lib/base-path';
 
 /** Same three-state discipline as Scene Studio: a failed read is not "no data". */
 type ReadState = 'idle' | 'loaded' | 'failed';
@@ -115,7 +116,7 @@ export function CostumeWorkspace({ scriptId }: {
    */
   const loadBudget = useCallback(async (id: string) => {
     try {
-      const response = await fetch(`/api/scripts/${id}/budget`);
+      const response = await webFetch(`/api/scripts/${id}/budget`);
       if (!response.ok) { setBudgetState('failed'); setBudget(null); return; }
       const body = await response.json() as unknown;
       if (typeof (body as { budget?: unknown }).budget !== 'object') {
@@ -137,7 +138,7 @@ export function CostumeWorkspace({ scriptId }: {
   /** §5. Re-read after a boundary operation, because answering one changes it. */
   const loadContinuity = useCallback(async (id: string) => {
     try {
-      const response = await fetch(`/api/scripts/${id}/continuity`);
+      const response = await webFetch(`/api/scripts/${id}/continuity`);
       if (!response.ok) { setContinuityState('failed'); return; }
       const body = await response.json() as {
         questions?: ContinuityQuestion[]; costumesTotal?: number;
@@ -164,7 +165,7 @@ export function CostumeWorkspace({ scriptId }: {
     setBusy(true);
     setNotice(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/operations`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/operations`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind, character, sceneId }),
@@ -179,7 +180,7 @@ export function CostumeWorkspace({ scriptId }: {
       // budget" and "the budget did not load".
       await loadBudget(scriptId);
       await loadContinuity(scriptId);
-      const fresh = await fetch(`/api/scripts/${scriptId}/budget`).then((r) => r.json())
+      const fresh = await webFetch(`/api/scripts/${scriptId}/budget`).then((r) => r.json())
         .catch(() => null) as { costumes?: CostumeView[] } | null;
       if (fresh === null) { setLookQuote(null); return; }
       // Which costumes now have no outfit? Those are what a re-ask would cover.
@@ -187,7 +188,7 @@ export function CostumeWorkspace({ scriptId }: {
         .filter((c) => c.lookStatus === null)
         .map((c) => c.id);
       if (stale.length === 0) { setLookQuote(null); return; }
-      const estimate = await fetch(
+      const estimate = await webFetch(
         `/api/scripts/${scriptId}/looks?costumes=${encodeURIComponent(stale.join(','))}`,
       ).then((r) => r.json()).catch(() => null);
       setLookQuote(typeof estimate?.costumes === 'number'
@@ -204,7 +205,7 @@ export function CostumeWorkspace({ scriptId }: {
     setBusy(true);
     setNotice(null);
     try {
-      const response = await fetch(
+      const response = await webFetch(
         `/api/scripts/${scriptId}/looks?costumes=${encodeURIComponent(keys.join(','))}`,
         { method: 'POST' },
       );

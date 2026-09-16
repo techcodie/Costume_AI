@@ -31,9 +31,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import {
-  OWNER_URL, expectBreakdown, fixturePath, seedLooks, seedOrg, useSession,
-} from './fixtures';
+import { at, OWNER_URL, expectBreakdown, fixturePath, seedLooks, seedOrg, useSession, } from './fixtures';
 
 /**
  * TWO GARMENTS, DELIBERATELY DISJOINT, AND ON DIFFERENT AGGREGATION KEYS.
@@ -94,7 +92,7 @@ async function seedChoice(orgId: string, scriptId: string): Promise<number> {
 async function openSheet(page: Page, context: Parameters<typeof useSession>[0]): Promise<void> {
   const org = await seedOrg('breakdown-print');
   await useSession(context, org);
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);
@@ -104,7 +102,7 @@ async function openSheet(page: Page, context: Parameters<typeof useSession>[0]):
   const choices = await seedChoice(org.orgId, scriptId);
   expect(choices, 'no garment choices seeded — the chosen channel would be empty').toBeGreaterThan(0);
 
-  await page.goto('/breakdown/print');
+  await page.goto(at('/breakdown/print'));
   /*
    * AN AUTO-RETRYING WAIT, not a one-shot read. Everything below counts
    * elements, and a count taken before the server component's data arrives is
@@ -282,7 +280,7 @@ test.describe('the printed master breakdown', () => {
   }) => {
     await openSheet(page, context);
 
-    await page.goto('/breakdown/print/character');
+    await page.goto(at('/breakdown/print/character'));
     const index = page.getByTestId('bd-character-index');
     await expect(index).toBeVisible({ timeout: 30_000 });
     const links = index.locator('a');

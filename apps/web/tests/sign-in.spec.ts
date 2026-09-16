@@ -28,6 +28,8 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { at, BASE_PATH } from './fixtures';
+
 const EMAIL = 'e2e@costume.test';
 const PASSWORD = 'e2e-sign-in-password';
 
@@ -43,7 +45,7 @@ test.describe('signing in', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test('the form is what a signed-out visitor is given', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('sign-in-email')).toBeVisible();
     await expect(page.getByTestId('sign-in-password')).toBeVisible();
@@ -60,7 +62,7 @@ test.describe('signing in', () => {
   });
 
   test('correct credentials give a session and the page behind it', async ({ page, context }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     /*
@@ -93,10 +95,32 @@ test.describe('signing in', () => {
 
     // The page behind the login actually renders, rather than a second prompt.
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 20_000 });
+
+    /*
+     * ── AND IT LANDED UNDER THE PREFIX ──
+     *
+     * The reload after sign-in is the one navigation the app performs on its
+     * own, so it is the one most easily left unprefixed — it would send a user
+     * to `/scene`, which the app does not serve, and the symptom would be a
+     * 404 immediately after a SUCCESSFUL login. Asserted on the real URL rather
+     * than on the page rendering, because a 404 page also renders.
+     */
+    expect(new URL(page.url()).pathname).toBe(at('/scene'));
+    expect(new URL(page.url()).pathname.startsWith(BASE_PATH)).toBe(true);
+
+    /*
+     * THE COOKIE PATH STAYS '/'. It must: the session is read by server
+     * components on every route, and narrowing it to the prefix would be a
+     * change nobody asked for that breaks the moment anything moves.
+     */
+    const jar = await context.cookies();
+    for (const name of COOKIES) {
+      expect(jar.find((c) => c.name === name)?.path, `${name} path must stay /`).toBe('/');
+    }
   });
 
   test('a wrong password shows ONE generic message and no session', async ({ page, context }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sign-in-email').fill(EMAIL);
@@ -123,7 +147,7 @@ test.describe('signing in', () => {
   });
 
   test('a wrong EMAIL is answered exactly like a wrong password', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.getByTestId('sign-in')).toBeVisible({ timeout: 15_000 });
 
     await page.getByTestId('sign-in-email').fill('someone-else@costume.test');

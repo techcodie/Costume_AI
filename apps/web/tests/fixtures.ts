@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 
+import { BASE_PATH as BASE_PATH_VALUE } from '../lib/base-path';
 import { WEB_ORIGIN } from './ports';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -123,6 +124,25 @@ export function assertOwnDatabase(): void {
 export const JWT_SECRET = process.env['JWT_SECRET'] ?? 'web-e2e-secret-at-least-32-characters!!';
 // This suite's own origin, never the dev server's. See ports.ts.
 export const WEB_BASE = process.env['WEB_BASE_URL'] ?? WEB_ORIGIN;
+
+/**
+ * THE PATH PREFIX, FOR TESTS.
+ *
+ * `page.goto('/scene')` cannot be fixed by putting the prefix in Playwright's
+ * `baseURL`: resolution is `new URL(path, baseURL)`, and a LEADING SLASH
+ * replaces the whole path — `new URL('/scene', 'http://h:3100/costumeai')` is
+ * `http://h:3100/scene`, with the prefix silently gone. So every navigation
+ * carries it explicitly, through here.
+ *
+ * Re-exported from `lib/base-path.ts` rather than retyped, so a test can never
+ * be prefixing something different from what the app serves.
+ */
+export { BASE_PATH } from '../lib/base-path';
+
+/** An app path with the prefix on it. `at('/scene')` -> '/costumeai/scene'. */
+export function at(path: string): string {
+  return `${BASE_PATH_VALUE}${path}`;
+}
 
 /** HS256, hand-signed. The API verifies tokens it does not issue — see lib/api.ts. */
 export function signToken(sub: string): string {
@@ -371,11 +391,11 @@ export async function seedLooks(
   items: { item: string; layer: string; worn: boolean }[],
 ): Promise<{ scriptId: string; count: number }> {
   const scriptId = await page.evaluate(async () => {
-    const r = await fetch('/api/drafts');
+    const r = await fetch('/costumeai/api/drafts');
     return (await r.json() as { scripts: { id: string }[] }).scripts[0]?.id ?? '';
   });
   const costumes = await page.evaluate(async (id) => {
-    const r = await fetch(`/api/scripts/${id}/budget`);
+    const r = await fetch(`/costumeai/api/scripts/${id}/budget`);
     const body = await r.json() as {
       costumes: { id: string; character: string; sceneRowIds: string[] }[];
     };
@@ -472,10 +492,10 @@ export const RECORD_ITEMS = [
  */
 export async function setPalette(page: Page): Promise<void> {
   const failure = await page.evaluate(async () => {
-    const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
+    const list = await (await fetch('/costumeai/api/drafts')).json() as { scripts: { id: string }[] };
     const id = list.scripts[0]?.id;
     if (id === undefined) return 'no script to set a palette on';
-    const r = await fetch(`/api/scripts/${id}/palette`, {
+    const r = await fetch(`/costumeai/api/scripts/${id}/palette`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -495,13 +515,13 @@ export async function setPalette(page: Page): Promise<void> {
 
 /** A costume with garments, reached from its own row. */
 export async function openACostume(page: Page): Promise<void> {
-  await page.goto('/costume');
+  await page.goto(at('/costume'));
   await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
   const rows = page.getByTestId('budget-open');
   const total = await rows.count();
   expect(total, 'no costumes derived — nothing after this is a test').toBeGreaterThan(0);
   for (let i = 0; i < total; i += 1) {
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').nth(i).click();
     await expect(page.getByTestId('costume-detail')).toBeVisible();

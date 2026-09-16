@@ -26,9 +26,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import {
-  expectBreakdown, fixturePath, seedLooks, seedOrg, useSession, OWNER_URL,
-} from './fixtures';
+import { at, expectBreakdown, fixturePath, seedLooks, seedOrg, useSession, OWNER_URL, } from './fixtures';
 
 /** Enough garments, across enough layers, that ordering and count both matter. */
 const ITEMS = [
@@ -61,12 +59,12 @@ async function setRates(orgId: string, projectId: string, userId: string): Promi
 }
 
 async function openACostume(page: import('@playwright/test').Page): Promise<void> {
-  await page.goto('/costume');
+  await page.goto(at('/costume'));
   await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
   const total = await page.getByTestId('budget-open').count();
   expect(total, 'no costumes derived — nothing below is a test').toBeGreaterThan(0);
   for (let i = 0; i < total; i += 1) {
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').nth(i).click();
     await expect(page.getByTestId('costume-detail')).toBeVisible();
@@ -84,7 +82,7 @@ async function openACostume(page: import('@playwright/test').Page): Promise<void
 async function ready(page: import('@playwright/test').Page, org: {
   orgId: string; projectId: string; userId: string;
 }): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);

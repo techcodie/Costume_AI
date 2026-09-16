@@ -28,17 +28,17 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, setRates, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, setRates, useSession } from './fixtures';
 
 async function workspace(page: Page, org: {
   orgId: string; projectId: string; userId: string;
 }): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);
   await setRates(org.orgId, org.projectId, org.userId);
-  await page.goto('/costume');
+  await page.goto(at('/costume'));
   await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -96,7 +96,7 @@ test.describe('answering a continuity question', () => {
      * that makes it a correction rather than a UI state: it replays onto the
      * next draft, it can be reverted, and it is attributed.
      */
-    await page.goto('/history');
+    await page.goto(at('/history'));
     const entry = page.locator('[data-testid="history-entry"][data-kind="costume_split"]');
     await expect(entry.first(), 'the split must appear in the edit log')
       .toBeVisible({ timeout: 15_000 });

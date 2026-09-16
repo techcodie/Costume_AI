@@ -9,7 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { at, seedOrg, useSession } from './fixtures';
 import { bodyTypePreset } from '../lib/body-types';
 
 test.use({ viewport: { width: 1400, height: 1400 } });
@@ -93,7 +93,7 @@ async function topKnotY(page: Page): Promise<number> {
 }
 
 async function newSpec(page: Page): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Front and back');
   await Promise.all([

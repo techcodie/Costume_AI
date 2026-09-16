@@ -48,6 +48,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { webFetch } from '../lib/base-path';
 
 export interface SpendTotal {
   totalUsd: number | null;
@@ -70,7 +71,7 @@ export function SpendMeter(): React.ReactElement | null {
 
   useEffect(() => {
     let live = true;
-    void fetch('/api/spend')
+    void webFetch('/api/spend')
       .then((r) => (r.ok ? r.json() as Promise<SpendTotal> : Promise.reject(new Error(String(r.status)))))
       .then((body) => { if (live) { setSpend(body); setFailed(false); } })
       // A failed read is not "nothing spent". Same rule as the budget panel.

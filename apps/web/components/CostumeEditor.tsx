@@ -32,6 +32,7 @@ import {
   COLOR_ROLES, COLOR_SWATCHES, COMPONENT_SLOTS, COSTUME_PRESETS,
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
+import { webFetch } from '../lib/base-path';
 
 interface Draft {
   name: string;
@@ -103,7 +104,7 @@ export function CostumeEditor({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/characters/${characterId}/costumes`, {
+      const response = await webFetch(`/api/characters/${characterId}/costumes`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -133,7 +134,7 @@ export function CostumeEditor({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/costumes/${selectedId}`, {
+      const response = await webFetch(`/api/costumes/${selectedId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -163,7 +164,7 @@ export function CostumeEditor({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/costumes/${selectedId}`, { method: 'DELETE' });
+      const response = await webFetch(`/api/costumes/${selectedId}`, { method: 'DELETE' });
       if (!response.ok && response.status !== 204) {
         setError('Could not delete the costume.');
         return;

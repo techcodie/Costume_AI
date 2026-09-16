@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 import { pomBodyCm } from '../lib/fit';
 import { bodyTypePreset } from '../lib/body-types';
 import type { MeasurementSpecificationDetail } from '../lib/api';
@@ -61,7 +61,7 @@ async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; ch
 }
 
 async function createSpecification(page: Page, name: string): Promise<string> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill(name);
   await Promise.all([
@@ -123,12 +123,12 @@ async function chestMeasurement(page: Page): Promise<void> {
 }
 
 async function openSheet(page: Page, id: string): Promise<void> {
-  await page.goto(`/measurements/specs/${id}/print`);
+  await page.goto(at(`/measurements/specs/${id}/print`));
   await expect(page.getByTestId('print-sheet')).toBeVisible();
 }
 
 async function openEditor(page: Page, id: string): Promise<void> {
-  await page.goto(`/measurements/specs/${id}`);
+  await page.goto(at(`/measurements/specs/${id}`));
   await expect(page.getByTestId('spec-editor')).toBeVisible();
 }
 
@@ -142,7 +142,7 @@ async function openMeasure(page: Page): Promise<void> {
 /** The server's own copy of the specification — what every printed number
  * must be, checked by measurement id. */
 async function serverSpec(page: Page, id: string): Promise<MeasurementSpecificationDetail> {
-  const r = await page.request.get(`/api/measurement-specs/${id}`);
+  const r = await page.request.get(at(`/api/measurement-specs/${id}`));
   expect(r.ok()).toBe(true);
   return await r.json() as MeasurementSpecificationDetail;
 }
@@ -371,7 +371,7 @@ test.describe('the production measurement sheet', () => {
     await openSheet(page, id);
 
     await expect(page.getByTestId('print-now')).toBeVisible();
-    await expect(page.getByTestId('print-back')).toHaveAttribute('href', `/measurements/specs/${id}`);
+    await expect(page.getByTestId('print-back')).toHaveAttribute('href', at(`/measurements/specs/${id}`));
     await expect(page.getByTestId('print-fitting-notes').locator('.print-sheet__lines span')).toHaveCount(5);
 
     await page.emulateMedia({ media: 'print' });

@@ -25,6 +25,7 @@
  * These do not exist, so nothing renders.
  */
 import { useCallback, useState } from 'react';
+import { webFetch } from '../lib/base-path';
 
 type Phase = 'idle' | 'submitting' | 'error';
 
@@ -39,7 +40,7 @@ export function SignInForm(): React.ReactElement {
     setPhase('submitting');
     setMessage(null);
     try {
-      const response = await fetch('/api/login', {
+      const response = await webFetch('/api/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, password }),

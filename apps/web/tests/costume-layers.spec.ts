@@ -29,7 +29,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
@@ -55,7 +55,7 @@ async function seedCharacter(org: Seeded): Promise<string> {
 }
 
 async function newSpec(page: Page, name: string): Promise<string> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill(name);
   await Promise.all([
@@ -692,7 +692,7 @@ test.describe('a costume is several garments', () => {
     const specId = page.url().split('/').pop() ?? '';
     for (const [id, order] of [[shirt, 0], [jacket, 1], [trousers, 2]] as const) {
       const response = await page.request.patch(
-        `/api/measurement-specs/${specId}/garments/${id}`, { data: { sortOrder: order } },
+        at(`/api/measurement-specs/${specId}/garments/${id}`), { data: { sortOrder: order } },
       );
       expect(response.ok()).toBe(true);
     }

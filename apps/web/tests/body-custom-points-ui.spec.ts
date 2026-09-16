@@ -24,7 +24,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { at, seedOrg, useSession } from './fixtures';
 
 test.use({ viewport: { width: 1400, height: 1400 } });
 
@@ -116,7 +116,7 @@ function onBody(b: BodyModel, e: CustomEntry, c: number): { x: number; y: number
 }
 
 async function openCustom(page: Page): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Custom points');
   await Promise.all([

@@ -19,7 +19,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 const REGIMES = [
   {
@@ -58,7 +58,7 @@ test.describe('the story-day header', () => {
       const org = await seedOrg(`story-day-${spec.regime}`);
       await useSession(context, org);
 
-      await page.goto('/scene');
+      await page.goto(at('/scene'));
       await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
       await page.setInputFiles('[data-testid="file-input"]', fixturePath(spec.fixture));
       await expectBreakdown(page);
@@ -113,7 +113,7 @@ test.describe('the story-day header', () => {
     for (const spec of REGIMES) {
       const org = await seedOrg(`story-day-distinct-${spec.regime}`);
       await useSession(context, org);
-      await page.goto('/scene');
+      await page.goto(at('/scene'));
       await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
       await page.setInputFiles('[data-testid="file-input"]', fixturePath(spec.fixture));
       await expectBreakdown(page);

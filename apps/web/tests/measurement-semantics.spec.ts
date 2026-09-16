@@ -30,7 +30,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession, type Seeded } from './fixtures';
+import { at, seedOrg, useSession, type Seeded } from './fixtures';
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
@@ -40,7 +40,7 @@ interface Metrics {
 }
 
 async function newSpec(page: Page, name: string): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill(name);
   await Promise.all([

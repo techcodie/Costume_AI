@@ -23,7 +23,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { at, seedOrg, useSession } from './fixtures';
 
 test.use({ viewport: { width: 1400, height: 1400 } });
 
@@ -90,7 +90,7 @@ async function gridClick(page: Page, gx: number, gy: number): Promise<void> {
  * photograph can respond. Drawn through the ordinary controls.
  */
 async function rig(page: Page): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Measured body');
   await Promise.all([

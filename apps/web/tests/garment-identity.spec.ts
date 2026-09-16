@@ -28,7 +28,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 const GRID_WIDTH = 40;
 const GRID_HEIGHT = 56;
@@ -54,7 +54,7 @@ async function seedCharacter(org: Seeded, name: string): Promise<string> {
 }
 
 async function newSpec(page: Page, name: string): Promise<string> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill(name);
   await Promise.all([
@@ -70,7 +70,7 @@ async function newSpec(page: Page, name: string): Promise<string> {
  * scenes" IS in this product, so every isolation claim below is made by
  * actually leaving one and coming back to it. */
 async function openSpec(page: Page, id: string): Promise<void> {
-  await page.goto(`/measurements/specs/${id}`);
+  await page.goto(at(`/measurements/specs/${id}`));
   await page.getByTestId('actor-mode-simulation').click();
   await expect(page.getByTestId('body-simulation-panel')).toBeVisible();
 }
@@ -740,7 +740,7 @@ test.describe('a garment that is worn in more than one scene', () => {
     await setEase(page, 'scene', 'chest', '21');
     const screen = await fitFor(page, fitting, 'AB');
 
-    await page.goto(`/measurements/specs/${fourteen}/print`);
+    await page.goto(at(`/measurements/specs/${fourteen}/print`));
     const section = page.getByTestId(`print-garment-${fitting}`);
     await expect(section).toBeVisible();
     await expect(section).toContainText('Black Leather Jacket');

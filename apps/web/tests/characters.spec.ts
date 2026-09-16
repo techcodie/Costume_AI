@@ -15,7 +15,7 @@
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 interface SeededCast {
   characterId: string;
@@ -65,7 +65,7 @@ test.describe('the roster', () => {
   test('says to upload a script before any cast exists', async ({ page, context }) => {
     const org = await seedOrg('roster-empty');
     await useSession(context, org);
-    await page.goto('/characters');
+    await page.goto(at('/characters'));
     await expect(page.getByTestId('empty-roster')).toBeVisible();
     await expect(page.getByTestId('empty-roster')).toContainText(/upload a script/i);
   });
@@ -75,7 +75,7 @@ test.describe('the roster', () => {
     await useSession(context, org);
     await seedCast(org);
 
-    await page.goto('/characters');
+    await page.goto(at('/characters'));
     await expect(page.getByTestId('character-count')).toContainText('2 characters');
 
     const cards = page.getByTestId('character-card');
@@ -92,11 +92,11 @@ test.describe('the roster', () => {
   test('the sidebar links here and to measurements instead of showing SOON', async ({ page, context }) => {
     const org = await seedOrg('roster-nav');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     const characters = page.getByTestId('nav-characters');
     await expect(characters).toHaveAttribute('data-built', 'true');
-    await expect(characters).toHaveAttribute('href', '/characters');
+    await expect(characters).toHaveAttribute('href', at('/characters'));
 
     /*
      * THE SPECS TAB, not the cast tab. The two are one section — same heading,
@@ -105,7 +105,7 @@ test.describe('the roster', () => {
      */
     const sizes = page.getByTestId('nav-sizes');
     await expect(sizes).toHaveAttribute('data-built', 'true');
-    await expect(sizes).toHaveAttribute('href', '/measurements/specs');
+    await expect(sizes).toHaveAttribute('href', at('/measurements/specs'));
   });
 });
 
@@ -115,7 +115,7 @@ test.describe('measurements', () => {
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(at(`/characters/${characterId}`));
     await expect(page.getByTestId('measurements-form')).toBeVisible();
 
     const chest = page.getByTestId('field-chestCm');
@@ -149,7 +149,7 @@ test.describe('measurements', () => {
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(at(`/characters/${characterId}`));
     await page.getByTestId('field-waistCm').fill('-5');
     await expect(page.getByTestId('save-measurements')).toBeDisabled();
     await expect(page.locator('.field__problem')).toContainText(/negative/i);
@@ -160,7 +160,7 @@ test.describe('measurements', () => {
     await useSession(context, org);
     const { characterId } = await seedCast(org);
 
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(at(`/characters/${characterId}`));
     await page.getByTestId('field-chestCm').fill('90');
     await page.getByTestId('save-measurements').click();
     await expect(page.getByTestId('saved')).toBeVisible();
@@ -168,7 +168,7 @@ test.describe('measurements', () => {
     // waistCm was never touched — it must read back as never-recorded, not "0".
     await expect(page.getByTestId('field-waistCm')).toHaveValue('');
 
-    await page.goto('/measurements');
+    await page.goto(at('/measurements'));
     const row = page.getByTestId('sizes-row').first();
     await expect(row).toContainText('VIKTORIA');
     await expect(row).toContainText('90');
@@ -177,7 +177,7 @@ test.describe('measurements', () => {
 
 test.describe('costumes', () => {
   async function openEditor(page: Page, characterId: string): Promise<void> {
-    await page.goto(`/characters/${characterId}`);
+    await page.goto(at(`/characters/${characterId}`));
     await expect(page.getByTestId('costume-editor')).toBeVisible();
   }
 

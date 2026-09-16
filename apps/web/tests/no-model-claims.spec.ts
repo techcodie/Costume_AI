@@ -36,7 +36,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /**
  * A CLAIM IS (MODEL) + (BUILD VERB) + (SOMETHING THE PARSER OWNS), in either
@@ -97,7 +97,7 @@ const ROUTES = [
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {
-  await page.goto(route);
+  await page.goto(at(route));
   /*
    * WAIT BEFORE READING. `innerText` is a one-shot read and does not retry, so
    * on an async-rendered page it can return a shell — and a shell contains no
@@ -135,7 +135,7 @@ test.describe('no screen claims the model builds the breakdown', () => {
     const org = await seedOrg('no-model-claims');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -173,7 +173,7 @@ test.describe('no screen claims the model builds the breakdown', () => {
      */
     const org = await seedOrg('no-model-claims-positive');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
 
     const subtitle = page.locator('.generator__subtitle');

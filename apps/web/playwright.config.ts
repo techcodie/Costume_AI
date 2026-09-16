@@ -128,6 +128,17 @@ export default defineConfig({
    */
   preserveOutput: 'failures-only',
   use: {
+    /*
+     * THE ORIGIN ONLY — the path prefix is NOT here, on purpose.
+     *
+     * Playwright resolves a navigation as `new URL(path, baseURL)`, and a
+     * LEADING SLASH replaces the whole path: `new URL('/scene', '…/costumeai')`
+     * is `…/scene`, with the prefix silently dropped. Putting it here would
+     * look right, change nothing, and then double-prefix the day somebody
+     * switched the specs to relative paths.
+     *
+     * Every navigation carries it explicitly instead, via `at()` in fixtures.ts.
+     */
     baseURL: resolveBaseUrl(),
     trace: 'retain-on-failure',
     /* The screenshot and the DOM at the moment of failure, not just a stack. */

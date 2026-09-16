@@ -33,6 +33,7 @@
 import { useState } from 'react';
 
 import type { CostumeView } from '../lib/api';
+import { webFetch } from '../lib/base-path';
 
 /** The parser's own layer order, base outwards. Not a judgement. */
 const LAYER_ORDER = ['base', 'mid', 'outer', 'accessory', 'footwear', 'headwear', 'unspecified'];
@@ -114,7 +115,7 @@ function AttributeEditor({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/choices`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/choices`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -233,7 +234,7 @@ function StateEditor({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/states`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/states`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ costumeKey, item, stateName, multiples }),
@@ -254,7 +255,7 @@ function StateEditor({
     setError(null);
     try {
       const query = new URLSearchParams({ costumeKey, item, stateName });
-      const response = await fetch(`/api/scripts/${scriptId}/states?${query.toString()}`,
+      const response = await webFetch(`/api/scripts/${scriptId}/states?${query.toString()}`,
         { method: 'DELETE' });
       if (!response.ok) {
         const body = await response.json() as { error?: string };
@@ -280,7 +281,7 @@ function StateEditor({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch('/api/vocabulary', {
+      const response = await webFetch('/api/vocabulary', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ word, kind: 'condition' }),
@@ -439,7 +440,7 @@ function ChoiceEditor({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/choices`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/choices`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({

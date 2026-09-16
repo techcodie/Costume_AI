@@ -49,6 +49,7 @@ import {
   sha256,
   type Character, type Costume, type CostumeConfig, type CostumeEmbroidery,
 } from '../lib/api';
+import { webFetch } from '../lib/base-path';
 
 const ACCEPT = 'image/png,image/jpeg,image/svg+xml,image/webp';
 /** Big enough for any logo anybody hands a costume department, small enough
@@ -181,7 +182,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   useEffect(() => {
     if (characterId === '') { setCostumes([]); setCostumeId(''); return undefined; }
     let live = true;
-    void fetch(`/api/characters/${characterId}/costumes`)
+    void webFetch(`/api/characters/${characterId}/costumes`)
       .then((r) => (r.ok ? r.json() : { costumes: [] }))
       .then((body: { costumes?: Costume[] }) => {
         if (!live) return;
@@ -209,7 +210,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   useEffect(() => {
     if (costumeId === '') { setOnCostume(null); return undefined; }
     let live = true;
-    void fetch(`/api/costumes/${costumeId}`)
+    void webFetch(`/api/costumes/${costumeId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((body: { config?: CostumeConfig } | null) => {
         if (!live) return;
@@ -314,23 +315,23 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
       let sourceSha: string | null = null;
       if (file !== null) {
         const digest = await sha256(file);
-        const presign = await fetch('/api/uploads', {
+        const presign = await webFetch('/api/uploads', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ sha256: digest }),
         });
         if (!presign.ok) throw new Error('Could not get an upload URL.');
         const { url } = await presign.json() as { url: string; storageKey: string };
-        const put = await fetch(url, { method: 'PUT', body: file });
+        const put = await webFetch(url, { method: 'PUT', body: file });
         if (!put.ok) throw new Error('The design did not finish uploading.');
         sourceSha = digest;
       }
 
-      const current = await fetch(`/api/costumes/${costumeId}`);
+      const current = await webFetch(`/api/costumes/${costumeId}`);
       if (!current.ok) throw new Error('Could not read the costume.');
       const costume = await current.json() as { config?: CostumeConfig };
 
-      const patched = await fetch(`/api/costumes/${costumeId}`, {
+      const patched = await webFetch(`/api/costumes/${costumeId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({

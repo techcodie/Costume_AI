@@ -8,7 +8,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession, OWNER_URL } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession, OWNER_URL } from './fixtures';
 
 /** Set the pace directly, so the test is about the PAGE and not about a form. */
 async function setPace(orgId: string, projectId: string, userId: string, pages: number | null) {
@@ -34,12 +34,12 @@ test.describe('shoot time', () => {
     const org = await seedOrg('shoot-none');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    await page.goto('/summary');
+    await page.goto(at('/summary'));
     const shoot = page.getByTestId('summary-shoot');
     await expect(shoot).toBeVisible();
     await expect(page.getByTestId('shoot-cannot-estimate')).toBeVisible();
@@ -55,12 +55,12 @@ test.describe('shoot time', () => {
     await useSession(context, org);
     await setPace(org.orgId, org.projectId, org.userId, 4);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    await page.goto('/summary');
+    await page.goto(at('/summary'));
     await expect(page.getByTestId('shoot-cannot-estimate')).toHaveCount(0);
     const total = page.getByTestId('shoot-total');
     await expect(total).toBeVisible();
@@ -86,21 +86,21 @@ test.describe('shoot time', () => {
     await useSession(context, org);
     await setPace(org.orgId, org.projectId, org.userId, 4);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
     // Tag through the real API, the way the tagging UI does.
     const tagged = await page.evaluate(async () => {
-      const drafts = await fetch('/api/drafts').then((r) => r.json()) as
+      const drafts = await fetch('/costumeai/api/drafts').then((r) => r.json()) as
         { scripts: { id: string }[] };
       const scriptId = drafts.scripts[0]?.id ?? '';
-      const scenes = await fetch(`/api/scripts/${scriptId}/scenes?limit=500`)
+      const scenes = await fetch(`/costumeai/api/scripts/${scriptId}/scenes?limit=500`)
         .then((r) => r.json()) as { scenes: { id: string; slug: string }[] };
       const first = scenes.scenes[0];
       if (first === undefined) return 0;
-      const response = await fetch(`/api/scripts/${scriptId}/operations`, {
+      const response = await fetch(`/costumeai/api/scripts/${scriptId}/operations`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -111,7 +111,7 @@ test.describe('shoot time', () => {
     });
     expect(tagged).toBe(201);
 
-    await page.goto('/summary');
+    await page.goto(at('/summary'));
     const flagged = page.getByTestId('shoot-flagged');
     await expect(flagged).toBeVisible();
     // The DIRECTION of the error, not merely "unreliable". A scheduler needs to

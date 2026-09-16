@@ -22,7 +22,7 @@
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 /** One character, nothing else — the minimum Character mode needs to exist.
  * Seeded directly, matching this suite's convention of each spec file
@@ -70,7 +70,7 @@ async function showSimulation(page: Page): Promise<void> {
 }
 
 async function createSpecification(page: Page, name: string): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill(name);
   await Promise.all([
@@ -185,7 +185,7 @@ test.describe('body simulation — live, not eventual', () => {
   }) => {
     const org = await seedOrg('bodysim-live-typing');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); // A-B, 100cm — exactly Man's chest baseline
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -224,7 +224,7 @@ test.describe('body simulation — which size is on the figure', () => {
   }) => {
     const org = await seedOrg('bodysim-size-preview');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); // A-B, 100cm at the default base M
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -295,7 +295,7 @@ test.describe('body simulation — the live preview and the server agree', () =>
   }) => {
     const org = await seedOrg('bodysim-live-grading');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); // 100cm at base M
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -354,7 +354,7 @@ test.describe('body simulation — a canvas drag moves the body as it happens', 
   }) => {
     const org = await seedOrg('bodysim-live-drag');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); // A-B, 100cm horizontal
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -420,8 +420,8 @@ test.describe('body simulation — the selected region is drawn as its own measu
   }) => {
     const org = await seedOrg('bodysim-band');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
-    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Waist Width', bodyRegion: 'waist' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); // A-B chest, 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -463,7 +463,7 @@ test.describe('body simulation — the selected region is drawn as its own measu
   test('a length region draws a band ALONG the body, not across it', async ({ page, context }) => {
     const org = await seedOrg('bodysim-band-along');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Inseam Length', bodyRegion: 'inseam' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Inseam Length', bodyRegion: 'inseam' } });
     await createSpecification(page, 'Trousers');
     await measureSegment(page, 2, 10); // 80cm
     await nameMeasurement(page, 'AB', 'Inseam Length');
@@ -499,8 +499,8 @@ test.describe('body simulation — girth guides belong to the figure', () => {
   }) => {
     const org = await seedOrg('bodysim-circumference-guides');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
-    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Waist Width', bodyRegion: 'waist' } });
     await createSpecification(page, 'Circumference guide rig');
     await measureSegment(page, 3, 10);
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -587,7 +587,7 @@ test.describe('body simulation — callouts stay beside what they point at', () 
       ['Knee Width', 'knee'], ['Ankle Width', 'ankle'],
     ] as const;
     for (const [name, bodyRegion] of regions) {
-      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion } });
+      await page.request.post(at('/api/pom-definitions'), { data: { name, bodyRegion } });
     }
     await createSpecification(page, 'Full Rig');
     const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR', 'ST', 'UV'];
@@ -641,7 +641,7 @@ test.describe('body simulation — the remaining live paths', () => {
     const org = await seedOrg('bodysim-character-live');
     await useSession(context, org);
     const characterId = await seedCharacter(org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Hero Coat');
     await page.getByTestId('spec-editor-character').selectOption(characterId);
     await expect(page.getByTestId('mode-character')).toHaveAttribute('aria-pressed', 'true');
@@ -669,7 +669,7 @@ test.describe('body simulation — the remaining live paths', () => {
   test('a callout anchor moves outward with the body edge it points at', async ({ page, context }) => {
     const org = await seedOrg('bodysim-anchor-moves');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); // 100cm
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -708,7 +708,7 @@ test.describe('body simulation — rapid typing and stale responses', () => {
   };
 
   async function chestSpec(page: Page): Promise<void> {
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); // A-B, exactly Man's 100cm chest baseline
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -919,7 +919,7 @@ test.describe('body simulation — every region is real-time, not just chest', (
     }) => {
       const org = await seedOrg(`bodysim-realtime-${c.region}`);
       await useSession(context, org);
-      await page.request.post('/api/pom-definitions', { data: { name: c.label, bodyRegion: c.region } });
+      await page.request.post(at('/api/pom-definitions'), { data: { name: c.label, bodyRegion: c.region } });
       await createSpecification(page, 'Bomber Jacket');
       await measureSegment(page, 2, c.beforeGx);
       await nameMeasurement(page, 'AB', c.label);
@@ -957,7 +957,7 @@ test.describe('body simulation — extreme values stay coherent', () => {
       ['Chest Width', 'chest'], ['Waist Width', 'waist'], ['Hip Width', 'hip'],
       ['Sleeve Length', 'sleeve'], ['Inseam Length', 'inseam'], ['Thigh Width', 'thigh'],
     ] as const) {
-      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+      await page.request.post(at('/api/pom-definitions'), { data: { name, bodyRegion: region } });
     }
     await createSpecification(page, 'Extreme Rig');
     const rows: [number, number, string, string][] = [
@@ -1075,7 +1075,7 @@ test.describe('body simulation — callout anchors never collapse onto each othe
       ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
       ['Knee Width', 'knee'], ['Ankle Width', 'ankle'],
     ] as const) {
-      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+      await page.request.post(at('/api/pom-definitions'), { data: { name, bodyRegion: region } });
     }
     await createSpecification(page, 'Anchor Rig');
     const keys = ['AB', 'CD', 'EF', 'GH', 'IJ', 'KL', 'MN', 'OP', 'QR', 'ST', 'UV'];
@@ -1132,8 +1132,8 @@ test.describe('body simulation — focus ring matches the palette, and only show
   }) => {
     const org = await seedOrg('bodysim-focus-outline');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
-    await page.request.post('/api/pom-definitions', { data: { name: 'Waist Width', bodyRegion: 'waist' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Waist Width', bodyRegion: 'waist' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12);
     await nameMeasurement(page, 'AB', 'Chest Width');
@@ -1181,9 +1181,9 @@ test.describe('body simulation — length stays neutral under Upper Body and Bot
   }) => {
     const org = await seedOrg('bodysim-length-neutral');
     await useSession(context, org);
-    await page.request.post('/api/pom-definitions', { data: { name: 'Chest Width', bodyRegion: 'chest' } });
-    await page.request.post('/api/pom-definitions', { data: { name: 'Hip Width', bodyRegion: 'hip' } });
-    await page.request.post('/api/pom-definitions', { data: { name: 'Body Length', bodyRegion: 'length' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Chest Width', bodyRegion: 'chest' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Hip Width', bodyRegion: 'hip' } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: 'Body Length', bodyRegion: 'length' } });
     await createSpecification(page, 'Bomber Jacket');
     await measureSegment(page, 2, 12); await nameMeasurement(page, 'AB', 'Chest Width');
     await measureSegment(page, 4, 12); await nameMeasurement(page, 'CD', 'Hip Width');
@@ -1223,7 +1223,7 @@ test.describe('body simulation — visual regression smoke checks', () => {
       ['Thigh Width', 'thigh'], ['Inseam Length', 'inseam'], ['Body Length', 'length'],
       ['Knee Width', 'knee'], ['Ankle Width', 'ankle'],
     ] as const) {
-      await page.request.post('/api/pom-definitions', { data: { name, bodyRegion: region } });
+      await page.request.post(at('/api/pom-definitions'), { data: { name, bodyRegion: region } });
     }
     await createSpecification(page, 'Visual Rig');
     const rows: [number, number, string][] = [
@@ -1364,7 +1364,7 @@ async function regionSpec(
   page: Page, rows: { key: string; name: string; region: string; gy: number; endGx: number }[],
 ): Promise<void> {
   for (const row of rows) {
-    await page.request.post('/api/pom-definitions', { data: { name: row.name, bodyRegion: row.region } });
+    await page.request.post(at('/api/pom-definitions'), { data: { name: row.name, bodyRegion: row.region } });
   }
   await createSpecification(page, 'Fitting rig');
   for (const row of rows) {

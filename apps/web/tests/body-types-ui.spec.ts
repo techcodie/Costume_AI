@@ -9,7 +9,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { at, seedOrg, useSession } from './fixtures';
 import { BODY_TYPES, bodyTypePreset, type BodyTypeId } from '../lib/body-types';
 
 test.use({ viewport: { width: 1400, height: 1400 } });
@@ -101,7 +101,7 @@ function expectAttached(b: BodyModel, e: CustomEntry, c: number, side: string): 
 }
 
 async function newSpec(page: Page): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Body types');
   await Promise.all([

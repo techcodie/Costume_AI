@@ -22,7 +22,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 /**
  * A flat three-colour mark on a white ground: a navy disc, a gold bar across
@@ -88,7 +88,7 @@ async function threadPixels(page: Page, rgb: [number, number, number]): Promise<
 }
 
 async function openStudio(page: Page): Promise<void> {
-  await page.goto('/embroidery');
+  await page.goto(at('/embroidery'));
   await expect(page.getByTestId('embroidery-studio')).toBeVisible();
 }
 
@@ -578,7 +578,7 @@ test.describe('the embroidery studio', () => {
        through the real API, because that is the path this feature writes to. */
     const characterId = await seedCharacter(org);
     const costumeId = await page.evaluate(async (id) => {
-      const made = await fetch(`/api/characters/${id}/costumes`, {
+      const made = await fetch(`/costumeai/api/characters/${id}/costumes`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: 'Field jacket' }),
@@ -605,7 +605,7 @@ test.describe('the embroidery studio', () => {
     /* Read back from the API, not from the screen: the claim is that it
        reached the database. */
     const stored = await page.evaluate(async (id) => {
-      const r = await fetch(`/api/costumes/${id}`);
+      const r = await fetch(`/costumeai/api/costumes/${id}`);
       const body = await r.json() as { config?: { embroidery?: Record<string, unknown> | null } };
       return body.config?.embroidery ?? null;
     }, character?.costumeId ?? '');
@@ -621,7 +621,7 @@ test.describe('the embroidery studio', () => {
        would silently wipe the colours and accessories somebody set in the
        costume editor. */
     const rest = await page.evaluate(async (id) => {
-      const r = await fetch(`/api/costumes/${id}`);
+      const r = await fetch(`/costumeai/api/costumes/${id}`);
       const body = await r.json() as { config?: Record<string, unknown> };
       return Object.keys(body.config ?? {}).sort();
     }, character?.costumeId ?? '');
@@ -645,7 +645,7 @@ test.describe('the embroidery studio', () => {
   test('a saved design is restored when its costume is chosen again', async ({ page }) => {
     const characterId = await seedCharacter(seeded);
     const costumeId = await page.evaluate(async (id) => {
-      const made = await fetch(`/api/characters/${id}/costumes`, {
+      const made = await fetch(`/costumeai/api/characters/${id}/costumes`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: 'Parade tunic' }),

@@ -32,7 +32,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession, OWNER_URL } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession, OWNER_URL } from './fixtures';
 
 /** The fixture, chosen because it is four pages: a span can cross a break. */
 const FIXTURE = 'pdf-standard.pdf';
@@ -104,7 +104,7 @@ test.describe('the book paginates from the parser', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
     await expectBreakdown(page);
@@ -115,12 +115,12 @@ test.describe('the book paginates from the parser', () => {
      * and matching on the name is what keeps that true when there is not.
      */
     const parsed = await page.evaluate(async (filename: string) => {
-      const list = await (await fetch('/api/drafts')).json() as {
+      const list = await (await fetch('/costumeai/api/drafts')).json() as {
         scripts: { id: string; filename: string | null; pageCount: number | null }[];
       };
       const script = list.scripts.find((s) => s.filename === filename);
       if (script === undefined) return null;
-      const body = await (await fetch(`/api/scripts/${script.id}/scenes?limit=500`)).json() as {
+      const body = await (await fetch(`/costumeai/api/scripts/${script.id}/scenes?limit=500`)).json() as {
         scenes: { id: string; bodyElements: { text: string; page?: number }[] }[];
       };
       return { pageCount: script.pageCount, scenes: body.scenes };
@@ -142,7 +142,7 @@ test.describe('the book paginates from the parser', () => {
 
     const byScene = new Map(parsed.scenes.map((s) => [s.id, s.bodyElements]));
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     const rows = page.getByTestId('budget-open');
     const rowCount = await rows.count();
@@ -159,7 +159,7 @@ test.describe('the book paginates from the parser', () => {
     let spansExamined = 0;
 
     for (let i = 0; i < rowCount; i += 1) {
-      await page.goto('/costume');
+      await page.goto(at('/costume'));
       await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
       await page.getByTestId('budget-open').nth(i).click();
       await expect(page.getByTestId('costume-detail')).toBeVisible();
@@ -385,11 +385,11 @@ test.describe('the book paginates from the parser', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
     await expectBreakdown(page);
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').first().click();
     await expect(page.getByTestId('costume-detail')).toBeVisible();
@@ -458,11 +458,11 @@ test.describe('the book paginates from the parser', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
     await expectBreakdown(page);
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     // Narrow, so the book is one page per spread and there are more of them to
     // walk than a two-up view of the same script would give.
@@ -570,11 +570,11 @@ test.describe('the book paginates from the parser', () => {
      */
     await page.setViewportSize({ width: 1700, height: 1000 });
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
     await expectBreakdown(page);
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('budget-open').first().click();
     await expect(page.getByTestId('costume-detail')).toBeVisible();

@@ -19,7 +19,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /**
  * 2 of 2 headings timed, one candidate day, ONE open `NIGHT -> NIGHT`.
@@ -28,7 +28,7 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 const FIXTURE = 'text-short-excerpt.txt';
 
 async function loadFixture(page: Page): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(FIXTURE));
   await expectBreakdown(page);

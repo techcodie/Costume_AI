@@ -13,12 +13,12 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 async function loadBreakdown(page: Page, label: string, context: Parameters<typeof useSession>[0]) {
   const org = await seedOrg(label);
   await useSession(context, org);
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);
@@ -40,7 +40,7 @@ test.describe('a failed read is never rendered as a finding', () => {
     // The wardrobe lives on its OWN page since the workspace split. Same
     // property, different route — and the test moving is the evidence the
     // panel moved rather than being duplicated.
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
 
     const failed = page.getByTestId('budget-unavailable');
     await expect(failed).toBeVisible({ timeout: 15_000 });
@@ -81,7 +81,7 @@ test.describe('a failed read is never rendered as a finding', () => {
     const org = await seedOrg('fail-summary');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -96,7 +96,7 @@ test.describe('a failed read is never rendered as a finding', () => {
       await route.continue();
     });
 
-    await page.goto('/summary');
+    await page.goto(at('/summary'));
     // With a real breakdown this renders the summary; the assertion that
     // matters is that the OLD blanket string is gone from the failure path.
     await expect(page.getByTestId('summary')).toBeVisible({ timeout: 15_000 });

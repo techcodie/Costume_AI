@@ -20,6 +20,7 @@ import type { CharacterMeasurements } from '../lib/api';
 import {
   MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit,
 } from '../lib/units';
+import { webFetch } from '../lib/base-path';
 
 /** Every numeric field, as the user is currently typing it. */
 type Draft = Record<string, string>;
@@ -124,7 +125,7 @@ export function MeasurementsForm({
     }
 
     try {
-      const response = await fetch(`/api/characters/${characterId}/measurements`, {
+      const response = await webFetch(`/api/characters/${characterId}/measurements`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),

@@ -26,7 +26,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { at as underPrefix, seedOrg, useSession } from './fixtures';
 
 /* Tall enough that the full-length 3:4 reference fits inside the stage's own
    height cap, so a landmark near the ankle is on screen rather than behind a
@@ -88,7 +88,7 @@ function at(m: Model, id: string): ModelPoint {
 }
 
 async function openPoints(page: Page): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(underPrefix('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Body points');
   await Promise.all([

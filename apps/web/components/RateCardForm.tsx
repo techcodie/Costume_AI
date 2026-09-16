@@ -23,6 +23,7 @@
 import { useState } from 'react';
 
 import type { RateCard } from '../lib/api';
+import { webFetch } from '../lib/base-path';
 
 /**
  * PER COSTUME, BY TIER. The seven per-garment fields are gone.
@@ -138,7 +139,7 @@ export function RateCardForm({
     try {
       // The project comes from the session, server-side. The client never
       // sees the id and therefore cannot ask for another production's rates.
-      const response = await fetch('/api/rate-card', {
+      const response = await webFetch('/api/rate-card', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),

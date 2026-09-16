@@ -34,6 +34,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   hexForWord, nearestWord, RESOLUTION_IS_LOOSE, type Resolution,
 } from '../lib/colour-names';
+import { webFetch } from '../lib/base-path';
 
 export interface PaletteColour {
   word: string;
@@ -327,7 +328,7 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/scripts/${scriptId}/palette`);
+    const response = await webFetch(`/api/scripts/${scriptId}/palette`);
     if (!response.ok) return;
     const body = await response.json() as PaletteResponse;
     setData(body);
@@ -344,7 +345,7 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
     setBusy(true);
     setNotice(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/palette`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/palette`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, colours: draft }),

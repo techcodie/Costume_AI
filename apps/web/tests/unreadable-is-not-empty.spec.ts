@@ -45,7 +45,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { WEB_TEST_DB, assertOwnDatabase, seedOrg, setConnections, useSession } from './fixtures';
+import { at, WEB_TEST_DB, assertOwnDatabase, seedOrg, setConnections, useSession } from './fixtures';
 
 /**
  * Every page that reads a list from the API, and the marker it renders when
@@ -115,7 +115,7 @@ test.describe('an unreadable list is not an empty one', () => {
      * do with the subject.
      */
     for (const { route, marker } of PAGES) {
-      await page.goto(route);
+      await page.goto(at(route));
       await expect(
         page.getByTestId(marker),
         `${route} reports a failed read while the database is UP — the assertion `
@@ -157,7 +157,7 @@ test.describe('an unreadable list is not an empty one', () => {
     const org = await seedOrg('unreadable-recovered');
     await useSession(context, org);
     for (const { route, marker } of PAGES) {
-      await page.goto(route);
+      await page.goto(at(route));
       await expect(
         page.getByTestId(marker),
         `${route} still reports a failed read after the database came back`,
@@ -171,7 +171,7 @@ async function expectUnreadablePage(
   route: string,
   marker: (typeof PAGES)[number]['marker'],
 ): Promise<void> {
-  await page.goto(route);
+  await page.goto(at(route));
   await expect(
     page.getByTestId(marker),
     `${route} must say the read failed, not that there is nothing to show`,
@@ -189,7 +189,7 @@ async function expectUnreadablePage(
 /** Poll until the API answers again, so the next test is not racing the restart. */
 async function waitForDatabase(page: Page): Promise<void> {
   await expect(async () => {
-    const response = await page.request.get('/api/drafts');
+    const response = await page.request.get(at('/api/drafts'));
     expect(response.status()).toBe(200);
   }).toPass({ timeout: 60_000 });
 }

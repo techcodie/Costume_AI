@@ -30,6 +30,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { webFetch, withBasePath } from '../lib/base-path';
 
 export interface Stage {
   key: string;
@@ -61,7 +62,7 @@ export function StageBar({ scriptId }: { scriptId: string }): React.ReactElement
 
   useEffect(() => {
     let live = true;
-    fetch(`/api/scripts/${scriptId}/stages`)
+    webFetch(`/api/scripts/${scriptId}/stages`)
       .then((r) => (r.ok ? r.json() as Promise<StagesResponse> : Promise.reject(new Error())))
       .then((b) => { if (live) { setData(b); setFailed(false); } })
       // A failed read is not "no progress". Same rule as everywhere else here.
@@ -100,7 +101,8 @@ export function StageBar({ scriptId }: { scriptId: string }): React.ReactElement
                 would block the exact move the work depends on, which is going
                 back to something already done and changing it.
               */}
-              <a className="stage__link" href={where?.href ?? '/costume'}>
+              {/* A raw anchor, so basePath does not touch it — prefixed by hand. */}
+              <a className="stage__link" href={withBasePath(where?.href ?? '/costume')}>
                 <span className="stage__mark" aria-hidden="true">{s.done ? '●' : '○'}</span>
                 <span className="stage__label">{s.label}</span>
                 {/* THE COUNT IS A FACT, not a score. `0 analysed` is a true

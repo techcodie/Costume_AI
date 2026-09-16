@@ -118,6 +118,7 @@ import {
 import { defaultFaceRegion, type FaceRegion } from '../lib/reference-face';
 import { ReferencePersonCanvas, type ReferenceTool } from './ReferencePersonCanvas';
 import type { PresetWrite } from '../lib/body-types';
+import { webFetch } from '../lib/base-path';
 
 /** Every view a photograph is stored for. Back is the same actor from behind:
  * uploaded, marked and shown as the front is, and the photograph the body
@@ -583,7 +584,7 @@ export function ActorReferenceWorkspace({
   );
 
   const refresh = useCallback(async () => {
-    const fresh = await fetch(`/api/measurement-specs/${spec.id}`).then((r) => {
+    const fresh = await webFetch(`/api/measurement-specs/${spec.id}`).then((r) => {
       if (!r.ok) throw new Error('Could not reload the specification.');
       return r.json() as Promise<MeasurementSpecificationDetail>;
     });
@@ -618,7 +619,7 @@ export function ActorReferenceWorkspace({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/measurement-specs/${spec.id}/poms`, {
+      const response = await webFetch(`/api/measurement-specs/${spec.id}/poms`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -660,7 +661,7 @@ export function ActorReferenceWorkspace({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/measurement-specs/${spec.id}/poms/${target.pom.id}`, {
+      const response = await webFetch(`/api/measurement-specs/${spec.id}/poms/${target.pom.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -689,7 +690,7 @@ export function ActorReferenceWorkspace({
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/measurement-specs/${spec.id}/calibrations/${view}`, {
+      const response = await webFetch(`/api/measurement-specs/${spec.id}/calibrations/${view}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ax: calibA.x, ay: calibA.y, bx: calibB.x, by: calibB.y, knownCm }),
@@ -731,7 +732,7 @@ export function ActorReferenceWorkspace({
    */
   const clearViewGeometry = useCallback(async (marks: Placed[]) => {
     for (const target of marks) {
-      const response = await fetch(`/api/measurement-specs/${spec.id}/poms/${target.pom.id}`, {
+      const response = await webFetch(`/api/measurement-specs/${spec.id}/poms/${target.pom.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -740,7 +741,7 @@ export function ActorReferenceWorkspace({
       });
       if (!response.ok) throw new Error('Could not clear the old measurement points.');
     }
-    const dropped = await fetch(`/api/measurement-specs/${spec.id}/calibrations/${view}`, { method: 'DELETE' });
+    const dropped = await webFetch(`/api/measurement-specs/${spec.id}/calibrations/${view}`, { method: 'DELETE' });
     // 404 means there was no calibration on this view, which is a fine state to
     // arrive at "cleared" from.
     if (!dropped.ok && dropped.status !== 404) throw new Error('Could not clear the old calibration.');

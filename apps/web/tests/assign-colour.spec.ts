@@ -30,10 +30,8 @@
  */
 import { expect, test } from '@playwright/test';
 
-import {
-  expectBreakdown, fixturePath, openACostume, RECORD_ITEMS as ITEMS, seedLooks, seedOrg,
-  setPalette, setRates, useSession,
-} from './fixtures';
+import { at, expectBreakdown, fixturePath, openACostume, RECORD_ITEMS as ITEMS, seedLooks, seedOrg,
+  setPalette, setRates, useSession, } from './fixtures';
 
 test.describe('assigning a palette colour', () => {
   test('one click shows the palette on every garment, and it stays after a pick', async ({
@@ -43,7 +41,7 @@ test.describe('assigning a palette colour', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -99,7 +97,7 @@ test.describe('assigning a palette colour', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -151,7 +149,7 @@ test.describe('assigning a palette colour', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -193,7 +191,7 @@ test.describe('assigning a palette colour', () => {
      * a second. Two, not one — the draft exists so a human confirms the
      * palette rather than the tool setting it.
      */
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     const suggested = page.getByTestId('palette-suggested');
     await expect(
@@ -230,7 +228,7 @@ test.describe('assigning a palette colour', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -275,9 +273,9 @@ test.describe('assigning a palette colour', () => {
     await materialEditor.getByTestId('attribute-word').first().click();
 
     await expect.poll(async () => page.evaluate(async () => {
-      const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
+      const list = await (await fetch('/costumeai/api/drafts')).json() as { scripts: { id: string }[] };
       const id = list.scripts[0]?.id ?? '';
-      const b = await (await fetch(`/api/scripts/${id}/budget`)).json() as {
+      const b = await (await fetch(`/costumeai/api/scripts/${id}/budget`)).json() as {
         costumes: { garments: { chosen: { kind: string; word: string }[] | null }[] }[];
       };
       return b.costumes.some((c) => c.garments.some(
@@ -294,7 +292,7 @@ test.describe('assigning a palette colour', () => {
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);

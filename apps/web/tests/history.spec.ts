@@ -14,19 +14,19 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 test.describe('revision history', () => {
   test('says it replays rather than snapshots, before the list', async ({ page, context }) => {
     const org = await seedOrg('history-model');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    await page.goto('/history');
+    await page.goto(at('/history'));
     const model = page.getByTestId('history-model');
     await expect(model).toBeVisible();
     // The word that distinguishes it, and the consequence spelled out.
@@ -38,12 +38,12 @@ test.describe('revision history', () => {
     const org = await seedOrg('history-first');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    await page.goto('/history');
+    await page.goto(at('/history'));
     const parse = page.locator('[data-testid="history-entry"][data-source="parse"]');
     await expect(parse).toHaveCount(1);
     await expect(parse.first()).toContainText(/first parse/i);
@@ -56,7 +56,7 @@ test.describe('revision history', () => {
     const org = await seedOrg('history-revert');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -71,7 +71,7 @@ test.describe('revision history', () => {
     await page.getByTestId('merge-confirm').click();
     await expect(page.getByTestId('merge-check')).toHaveCount(0, { timeout: 15_000 });
 
-    await page.goto('/history');
+    await page.goto(at('/history'));
     const merged = page.locator('[data-testid="history-entry"][data-kind="merge"]');
     await expect(merged).toHaveCount(1);
     const before = await page.getByTestId('history-entry').count();
@@ -93,13 +93,13 @@ test.describe('revision history', () => {
     const org = await seedOrg('history-reparse');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
     const scriptId = await page.evaluate(async () => {
-      const drafts = await fetch('/api/drafts').then((r) => r.json()) as
+      const drafts = await fetch('/costumeai/api/drafts').then((r) => r.json()) as
         { scripts: { id: string }[] };
       return drafts.scripts[0]?.id ?? '';
     });
@@ -108,7 +108,7 @@ test.describe('revision history', () => {
     const status = await page.evaluate(async (id) => {
       // POST at the proxy, PATCH at the API — the proxy translates. Driving it
       // the way StaleBanner does rather than the way the API reads.
-      const response = await fetch(`/api/scripts/${id}/reparse`, {
+      const response = await fetch(`/costumeai/api/scripts/${id}/reparse`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: '{}',
@@ -117,7 +117,7 @@ test.describe('revision history', () => {
     }, scriptId);
     expect(status).toBe(200);
 
-    await page.goto('/history');
+    await page.goto(at('/history'));
     const reparse = page.locator('[data-testid="history-entry"][data-kind="reparse"]');
     await expect(reparse).toHaveCount(1);
     // THE FACT scripts.parser_version DESTROYS. Both sides, on screen.
@@ -128,12 +128,12 @@ test.describe('revision history', () => {
     const org = await seedOrg('history-drafts');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    await page.goto('/history');
+    await page.goto(at('/history'));
     const drafts = page.getByTestId('history-drafts');
     await expect(drafts).toBeVisible();
     await expect(drafts).toContainText(/a revision of the screenplay is a NEW script/i);
@@ -151,7 +151,7 @@ test.describe('revision history', () => {
     const org = await seedOrg('history-legacy');
     await useSession(context, org);
 
-    await page.goto('/history');
+    await page.goto(at('/history'));
     /*
      * No script at all in this project. It says WHICH gap it is — the shared
      * NoBreakdown component distinguishes "no scripts" from "this draft has no

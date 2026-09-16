@@ -14,14 +14,14 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 async function summaryFor(page: import('@playwright/test').Page, fixture: string): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
   await expectBreakdown(page);
-  await page.goto('/summary');
+  await page.goto(at('/summary'));
   await expect(page.getByTestId('summary')).toBeVisible({ timeout: 15_000 });
 }
 

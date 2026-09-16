@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import type { Character, MeasurementCategory, MeasurementSpecificationSummary } from '../lib/api';
+import { webFetch } from '../lib/base-path';
 
 function parseSizeLabels(raw: string): string[] {
   const seen = new Set<string>();
@@ -55,7 +56,7 @@ export function MeasurementSpecList({
     try {
       let resolvedCategoryId = categoryId === '' ? null : categoryId;
       if (newCategory.trim() !== '') {
-        const created = await fetch('/api/measurement-categories', {
+        const created = await webFetch('/api/measurement-categories', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ name: newCategory.trim() }),
@@ -68,7 +69,7 @@ export function MeasurementSpecList({
         resolvedCategoryId = body.id;
       }
 
-      const response = await fetch('/api/measurement-specs', {
+      const response = await webFetch('/api/measurement-specs', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({

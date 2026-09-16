@@ -10,13 +10,13 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 test.describe('what a person can now reach', () => {
   test('the nav reaches every built page, and unbuilt ones stay disabled', async ({ page, context }) => {
     const org = await seedOrg('reach-nav');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     for (const [key, href] of [
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
@@ -25,7 +25,14 @@ test.describe('what a person can now reach', () => {
     ] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
-      await expect(item).toHaveAttribute('href', href);
+      /*
+       * THE RENDERED href CARRIES THE PREFIX. `<Link>` is prefixed by Next, so
+       * what reaches the DOM is `/costumeai/scene` — the table below still
+       * spells routes the way the app thinks of them, and `at()` is where the
+       * two meet. Three tests failed exactly here when basePath went in, which
+       * is the assertion doing its job.
+       */
+      await expect(item).toHaveAttribute('href', at(href));
     }
 
     // Still unbuilt, and still honest about it: visible, disabled, no href.
@@ -43,12 +50,12 @@ test.describe('what a person can now reach', () => {
     const org = await seedOrg('reach-cast');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    await page.goto('/cast');
+    await page.goto(at('/cast'));
     await expect(page.getByTestId('cast-page')).toBeVisible();
     const rows = page.getByTestId('cast-row');
     expect(await rows.count()).toBeGreaterThan(0);
@@ -67,12 +74,12 @@ test.describe('what a person can now reach', () => {
     const org = await seedOrg('reach-mood');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
 
-    await page.goto('/cast');
+    await page.goto(at('/cast'));
     await expect(page.getByTestId('mood-page')).toBeVisible();
     await expect(page.getByTestId('mood-declined')).toBeVisible();
     await expect(page.getByTestId('mood-not-analysed')).toBeVisible();
@@ -88,7 +95,7 @@ test.describe('what a person can now reach', () => {
     const org = await seedOrg('reach-projects');
     await useSession(context, org);
 
-    await page.goto('/projects');
+    await page.goto(at('/projects'));
     await expect(page.getByTestId('projects-page')).toBeVisible();
     await expect(page.getByTestId('project-row')).toHaveCount(1);
     await expect(page.getByTestId('project-current')).toBeVisible();
@@ -104,7 +111,7 @@ test.describe('what a person can now reach', () => {
     const org = await seedOrg('reach-spend');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);

@@ -29,7 +29,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { seedOrg, useSession, type Seeded } from './fixtures';
+import { at, seedOrg, useSession, type Seeded } from './fixtures';
 
 /**
  * A 4x3 PNG, uploaded as the actor reference.
@@ -82,7 +82,7 @@ async function imageBox(page: Page): Promise<{ x: number; y: number; width: numb
 }
 
 async function newSpec(page: Page, name: string): Promise<string> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill(name);
   await Promise.all([

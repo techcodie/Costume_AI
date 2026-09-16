@@ -11,6 +11,7 @@
 
 import { useCallback, useState } from 'react';
 import { HistoryPage, type DraftRow, type ScriptHistory } from './HistoryPage';
+import { webFetch } from '../lib/base-path';
 
 export function HistoryView({
   initial, drafts, scriptId,
@@ -23,7 +24,7 @@ export function HistoryView({
 
   const revert = useCallback(async (seq: number): Promise<string | null> => {
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/operations`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/operations`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind: 'undo', undoes: seq }),
@@ -37,7 +38,7 @@ export function HistoryView({
           : typeof body.error === 'string' ? body.error
             : `The revert was refused (${response.status}).`;
       }
-      const refreshed = await fetch(`/api/scripts/${scriptId}/history`);
+      const refreshed = await webFetch(`/api/scripts/${scriptId}/history`);
       if (!refreshed.ok) {
         return 'The revert was recorded, but the history could not be reloaded. Refresh the page.';
       }

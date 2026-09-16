@@ -45,6 +45,7 @@ import { PropagationOffer, TagBar } from './TagBar';
 import { SpendMeter } from './SpendMeter';
 import { StaleBanner } from './StaleBanner';
 import { SceneStrip } from './SceneStrip';
+import { webFetch, withBasePath } from '../lib/base-path';
 
 type Phase = 'empty' | 'uploading' | 'parsing' | 'ready' | 'error';
 
@@ -338,7 +339,7 @@ export function SceneStudio({
     try {
       const digest = await sha256(file);
 
-      const presignResponse = await fetch('/api/uploads', {
+      const presignResponse = await webFetch('/api/uploads', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sha256: digest }),
@@ -363,7 +364,7 @@ export function SceneStudio({
       const { url } = await presignResponse.json();
 
       // BROWSER STRAIGHT TO STORAGE. No API in this path.
-      const put = await fetch(url, { method: 'PUT', body: file });
+      const put = await webFetch(url, { method: 'PUT', body: file });
       if (!put.ok) {
         setFailure({
           status: put.status,
@@ -376,7 +377,7 @@ export function SceneStudio({
       }
 
       setPhase('parsing');
-      const created = await fetch('/api/scripts', {
+      const created = await webFetch('/api/scripts', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body: JSON.stringify({
@@ -409,7 +410,7 @@ export function SceneStudio({
       // Throws on failure, so `ready` below is unreachable when it fails. That
       // is the whole point of the throw: the old boolean had to be READ.
       await loadScript(body.scriptId);
-      setDrafts(await fetch('/api/drafts').then((r) => r.json()).then((d) => d.scripts ?? []));
+      setDrafts(await webFetch('/api/drafts').then((r) => r.json()).then((d) => d.scripts ?? []));
       setPhase('ready');
     } catch (error) {
       // A LoadFailed has already put its own panel on screen with the server's
@@ -479,8 +480,8 @@ export function SceneStudio({
     let listResponse: Response;
     try {
       [detailResponse, listResponse] = await Promise.all([
-        fetch(`/api/scripts/${scriptId}`),
-        fetch(`/api/scripts/${scriptId}/scenes?limit=500`),
+        webFetch(`/api/scripts/${scriptId}`),
+        webFetch(`/api/scripts/${scriptId}/scenes?limit=500`),
       ]);
     } catch (error) {
       // The request never completed. Distinct from a refusal, and the message
@@ -530,7 +531,7 @@ export function SceneStudio({
     // Document order, whatever order they were ticked in.
     const ordered = scenes.filter((s) => merging.includes(s.id)).map((s) => s.id);
     try {
-      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+      const response = await webFetch(`/api/scripts/${script.id}/operations`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ kind: 'merge', sceneIds: ordered }),
@@ -564,7 +565,7 @@ export function SceneStudio({
     if (script === null) return false;
     setOpBusy(true);
     try {
-      const response = await fetch(`/api/scripts/${script.id}/operations`, {
+      const response = await webFetch(`/api/scripts/${script.id}/operations`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
@@ -611,7 +612,7 @@ export function SceneStudio({
     if (script === null || adding === null) { setAddPreview(null); return; }
     let live = true;
     const anchor = selectedId ?? '';
-    void fetch(`/api/scripts/${script.id}/operations/preview?afterSceneId=${encodeURIComponent(anchor)}`)
+    void webFetch(`/api/scripts/${script.id}/operations/preview?afterSceneId=${encodeURIComponent(anchor)}`)
       .then((r) => r.json())
       .then((body) => { if (live) setAddPreview(body); })
       .catch(() => { if (live) setAddPreview(null); });
@@ -628,7 +629,7 @@ export function SceneStudio({
   useEffect(() => {
     if (script === null) { setEstimate(null); return; }
     let live = true;
-    void fetch(`/api/scripts/${script.id}/analyse?scope=${analyseScope}`)
+    void webFetch(`/api/scripts/${script.id}/analyse?scope=${analyseScope}`)
       .then((r) => r.json())
       .then((body) => { if (live && typeof body?.scenes === 'number') setEstimate(body); })
       .catch(() => { if (live) setEstimate(null); });
@@ -660,7 +661,7 @@ export function SceneStudio({
     const poll = setInterval(() => {
       // `/analyse` (no suffix) proxies to the ESTIMATE, not the job — polling it
       // returns a 200 forever and the count never moves. See analyse/job/route.ts.
-      void fetch(`/api/scripts/${script.id}/analyse/job`)
+      void webFetch(`/api/scripts/${script.id}/analyse/job`)
         .then((r) => (r.ok ? r.json() : null))
         .then((body: { job?: { scenesDone: number; scenesTotal: number; providerFailures: number } } | null) => {
           if (body?.job === undefined) return;
@@ -676,7 +677,7 @@ export function SceneStudio({
     try {
       const url = `/api/scripts/${script.id}/analyse?scope=${scope}`
         + (sceneKey === undefined ? '' : `&scene=${encodeURIComponent(sceneKey)}`);
-      const response = await fetch(url, { method: 'POST' });
+      const response = await webFetch(url, { method: 'POST' });
       const out = await response.json().catch(() => ({}));
       if (!response.ok) {
         setAnalyseError(
@@ -712,7 +713,7 @@ export function SceneStudio({
 
   /** The vocabulary. Fetched once — it is data and it does not change per script. */
   useEffect(() => {
-    void fetch('/api/element-categories')
+    void webFetch('/api/element-categories')
       .then((r) => (r.ok ? r.json() : { categories: [] }))
       .then((d) => setCategories(d.categories ?? []))
       .catch(() => setCategories([]));
@@ -728,7 +729,7 @@ export function SceneStudio({
      * READ causing a WRITE is the worst version of this shape.
      */
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/tags`);
+      const response = await webFetch(`/api/scripts/${scriptId}/tags`);
       if (!response.ok) { setTagsState('failed'); return; }
       const body = await response.json() as { tags?: { sceneId: string; tags: SceneTag[] }[] };
       const next: Record<string, SceneTag[]> = {};
@@ -756,7 +757,7 @@ export function SceneStudio({
    */
   const loadStoryDay = useCallback(async (scriptId: string) => {
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/story-day`);
+      const response = await webFetch(`/api/scripts/${scriptId}/story-day`);
       if (!response.ok) { setStoryDayState('failed'); return; }
       const body = await response.json() as {
         corrections?: { seq: number; kind: StoryDayCorrectionKind; sceneId: string }[];
@@ -804,7 +805,7 @@ export function SceneStudio({
       if (!ok) return;
       await loadTags(script.id);
       setSelection(null);
-      const found = await fetch(
+      const found = await webFetch(
         `/api/scripts/${script.id}/tags/propagate`
         + `?category=${encodeURIComponent(category)}&text=${encodeURIComponent(text)}`,
       ).then((r) => (r.ok ? r.json() : { sceneIds: [] })).catch(() => ({ sceneIds: [] }));
@@ -1024,7 +1025,7 @@ export function SceneStudio({
                 // Silence there is the most misleading of the six.
                 void loadScript(script.id)
                   .then(async () => {
-                    setDrafts(await fetch('/api/drafts').then((r) => r.json())
+                    setDrafts(await webFetch('/api/drafts').then((r) => r.json())
                       .then((d) => d.scripts ?? []));
                   })
                   .catch((error: unknown) => {
@@ -1273,7 +1274,8 @@ export function SceneStudio({
             line. A link rather than a duplicate panel: two renderings of one
             budget would eventually disagree.
           */}
-          <a className="workspace-link" href="/costume" data-testid="to-costume">
+          {/* Raw anchor rather than <Link>, so it needs the prefix by hand. */}
+          <a className="workspace-link" href={withBasePath('/costume')} data-testid="to-costume">
             Costumes, rates and the budget →
           </a>
 

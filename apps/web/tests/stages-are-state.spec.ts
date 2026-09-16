@@ -19,7 +19,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession, OWNER_URL } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession, OWNER_URL } from './fixtures';
 
 async function setRates(orgId: string, projectId: string, userId: string): Promise<void> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -39,11 +39,11 @@ async function setRates(orgId: string, projectId: string, userId: string): Promi
 }
 
 async function workspace(page: import('@playwright/test').Page): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);
-  await page.goto('/costume');
+  await page.goto(at('/costume'));
   await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -112,10 +112,10 @@ test.describe('stages are state, not a sequence', () => {
 
     // DO the work.
     const failure = await page.evaluate(async () => {
-      const list = await (await fetch('/api/drafts')).json() as { scripts: { id: string }[] };
+      const list = await (await fetch('/costumeai/api/drafts')).json() as { scripts: { id: string }[] };
       const id = list.scripts[0]?.id;
       if (id === undefined) return 'no script';
-      const r = await fetch(`/api/scripts/${id}/palette`, {
+      const r = await fetch(`/costumeai/api/scripts/${id}/palette`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({

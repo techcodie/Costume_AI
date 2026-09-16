@@ -19,7 +19,7 @@ import { deflateSync } from 'node:zlib';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 /* ── Two photographs, built here rather than committed ── */
 
@@ -100,7 +100,7 @@ async function seedCharacter(org: Seeded): Promise<string> {
  * photograph uploaded on its own side of the Photo tab. */
 async function rig(page: Page, org: Seeded, photos: readonly (readonly ['front' | 'back', Photo])[]): Promise<void> {
   const actor = await seedCharacter(org);
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Front and back photographs');
   await Promise.all([
@@ -413,7 +413,7 @@ test.describe('the back photograph of the same actor', () => {
   test('Reference keeps a front reference and a back reference, each with its own head region', async ({ page, context }) => {
     test.setTimeout(90_000);
     await useSession(context, await seedOrg('back-photo-reference'));
-    await page.goto('/measurements/specs');
+    await page.goto(at('/measurements/specs'));
     await page.getByTestId('new-spec').click();
     await page.getByTestId('spec-name-input').fill('Two references');
     await Promise.all([

@@ -45,6 +45,7 @@
 import { useMemo } from 'react';
 
 import type { GarmentImage } from './GarmentImages';
+import { withBasePath } from '../lib/base-path';
 
 /** The record's own order, outermost-visible first is NOT it — this is layers. */
 const LAYER_ORDER = [
@@ -343,7 +344,7 @@ export function GarmentGrid({
                   <img
                     className="grid__img"
                     data-testid="grid-img"
-                    src={`/api/images/${image.id}`}
+                    src={withBasePath(`/api/images/${image.id}`)}
                     alt={g.unit}
                     loading="lazy"
                   />

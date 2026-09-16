@@ -87,6 +87,7 @@ import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
 import { bodyByRegion, fitForPom, type FitStatus, type PomFit } from '../lib/fit';
 import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
+import { webFetch, withBasePath } from '../lib/base-path';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
@@ -143,10 +144,11 @@ function defaultScaleForCategory(categoryName: string | null): number {
  * is a stand-in for the actor's own reference, and the caption on that surface
  * says which of the two is on screen.
  */
-const FALLBACK_ACTOR_IMAGE = '/actor-references/reference-front.svg';
+// `public/` is served under the prefix too, so the reference has to carry it.
+const FALLBACK_ACTOR_IMAGE = withBasePath('/actor-references/reference-front.svg');
 
 async function json<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
+  const response = await webFetch(url, {
     ...init,
     headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
   });
@@ -431,7 +433,7 @@ function ScenePicker({ projectId, scripts, spec, locked, onSetScene }: ScenePick
     if (scriptId === '') { setScenes([]); return; }
     let cancelled = false;
     setLoading(true);
-    fetch(`/api/scripts/${scriptId}/scenes?limit=200`)
+    webFetch(`/api/scripts/${scriptId}/scenes?limit=200`)
       .then((r) => r.json())
       .then((body: { scenes?: SceneSummary[] }) => {
         if (!cancelled) setScenes(body.scenes ?? []);
@@ -1382,7 +1384,7 @@ export function MeasurementSpecEditor({
    * arithmetic twice.
    */
   const removePom = useCallback(async (pomId: string) => {
-    await fetch(`/api/measurement-specs/${spec.id}/poms/${pomId}`, { method: 'DELETE' });
+    await webFetch(`/api/measurement-specs/${spec.id}/poms/${pomId}`, { method: 'DELETE' });
     const refreshed = await json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
       method: 'GET',
     });
@@ -1577,7 +1579,7 @@ export function MeasurementSpecEditor({
     setUploadError(null);
     try {
       const digest = await sha256(file);
-      const presign = await fetch('/api/uploads', {
+      const presign = await webFetch('/api/uploads', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ sha256: digest }),
@@ -1593,7 +1595,7 @@ export function MeasurementSpecEditor({
        */
       const { url } = await presign.json() as { url: string; storageKey: string };
 
-      const put = await fetch(url, { method: 'PUT', body: file });
+      const put = await webFetch(url, { method: 'PUT', body: file });
       if (!put.ok) throw new Error('The image did not finish uploading. Try again.');
 
       const updated = await json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
@@ -1620,7 +1622,7 @@ export function MeasurementSpecEditor({
   const deleteSpec = useCallback(async () => {
     setDeleteBusy(true);
     try {
-      await fetch(`/api/measurement-specs/${spec.id}`, { method: 'DELETE' });
+      await webFetch(`/api/measurement-specs/${spec.id}`, { method: 'DELETE' });
       router.push('/measurements/specs');
     } finally {
       setDeleteBusy(false);
@@ -2581,7 +2583,8 @@ export function MeasurementSpecEditor({
           <a
             className="button button--ghost"
             data-testid="generate-printable"
-            href={`/measurements/specs/${spec.id}/print`}
+            // Raw anchor (target=_blank), so basePath does not reach it.
+            href={withBasePath(`/measurements/specs/${spec.id}/print`)}
             target="_blank"
             rel="noreferrer"
           >

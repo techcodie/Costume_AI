@@ -20,7 +20,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import postgres from 'postgres';
 
-import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { at, OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
 
 const GW = 40;
 const GH = 56;
@@ -45,7 +45,7 @@ async function seedCharacter(org: Seeded): Promise<string> {
 /** A character specification carrying the four girths the projection moves. */
 async function actorRig(page: Page, org: Seeded): Promise<void> {
   const actor = await seedCharacter(org);
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Body projection');
   await Promise.all([
@@ -420,7 +420,7 @@ test.describe('the actor photo, projected to a measurement', () => {
     const specId = page.url().split('/').pop() ?? '';
     const pomId = await page.locator('[data-row-key="AB"]').getAttribute('data-pom-id');
     const status = await page.evaluate(async ({ id, pom }) => {
-      const response = await fetch(`/api/measurement-specs/${id}/poms/${pom}`, {
+      const response = await fetch(`/costumeai/api/measurement-specs/${id}/poms/${pom}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({

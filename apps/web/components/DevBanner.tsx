@@ -9,6 +9,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { webFetch } from '../lib/base-path';
 
 /** What commit the answering server booted at. Null until the probe returns. */
 interface ServerIdentity {
@@ -29,7 +30,7 @@ function useDevShim(): { on: boolean; server: ServerIdentity | null } {
   const [on, setOn] = useState(false);
   const [server, setServer] = useState<ServerIdentity | null>(null);
   useEffect(() => {
-    fetch('/api/dev-login')
+    webFetch('/api/dev-login')
       .then(async (r) => {
         setOn(r.ok);
         if (!r.ok) return;
@@ -114,7 +115,7 @@ export function DevSignIn(): React.ReactElement | null {
       className="button"
       data-testid="dev-signin"
       onClick={() => {
-        void fetch('/api/dev-login', { method: 'POST' }).then(() => window.location.reload());
+        void webFetch('/api/dev-login', { method: 'POST' }).then(() => window.location.reload());
       }}
     >
       Sign in as the development user (no password)

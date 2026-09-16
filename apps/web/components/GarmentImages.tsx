@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { GarmentGrid } from './GarmentGrid';
+import { webFetch, withBasePath } from '../lib/base-path';
 
 export interface GarmentImage {
   id: string;
@@ -234,7 +235,7 @@ export function GarmentImageCard({
         <figure className="garment__figure">
           <img
             className="garment__img"
-            src={`/api/images/${image.id}`}
+            src={withBasePath(`/api/images/${image.id}`)}
             alt={`Reference image for ${image.item ?? 'this costume'}`}
             data-testid="garment-img"
           />
@@ -405,7 +406,7 @@ export function GarmentImagePanel({
 
   useEffect(() => {
     let live = true;
-    void fetch(`/api/scripts/${scriptId}/images`)
+    void webFetch(`/api/scripts/${scriptId}/images`)
       .then((r) => (r.ok
         ? r.json() as Promise<{ quotes?: { garment?: Quotes } }>
         : Promise.reject(new Error())))
@@ -498,7 +499,7 @@ export function GarmentImagePanel({
     setBusy(WHOLE);
     setNotice(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/images`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/images`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ costumeKey, scope: 'costume' }),
@@ -538,7 +539,7 @@ export function GarmentImagePanel({
       + `?costumeKey=${encodeURIComponent(costumeKey)}&item=${encodeURIComponent(item)}`
       + (stateName === null ? '' : `&stateName=${encodeURIComponent(stateName)}`);
     try {
-      const response = await fetch(url);
+      const response = await webFetch(url);
       if (!response.ok) return;
       const body = await response.json() as { prompt?: unknown };
       if (typeof body.prompt === 'string') {
@@ -556,7 +557,7 @@ export function GarmentImagePanel({
     setBusy(stateName === null ? item : `${item} ${stateName}`);
     setNotice(null);
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/images`, {
+      const response = await webFetch(`/api/scripts/${scriptId}/images`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         /*
@@ -689,7 +690,7 @@ export function GarmentImagePanel({
             <div className="garment__plate">
               <img
                 className="garment__img"
-                src={`/api/images/${wholeImage.id}`}
+                src={withBasePath(`/api/images/${wholeImage.id}`)}
                 alt={`Reference plate for the whole costume, ${wholeImage.garmentCount ?? '?'} garments`}
                 data-testid="whole-costume-img"
               />

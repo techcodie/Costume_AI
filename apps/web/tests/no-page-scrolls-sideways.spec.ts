@@ -22,7 +22,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /** Every page a table can appear on. */
 const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene'];
@@ -41,7 +41,7 @@ test.describe('no page scrolls sideways because of a table', () => {
 
     // A breakdown, so the tables have data. An empty page has no tables and
     // would pass this test while proving nothing.
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -55,7 +55,7 @@ test.describe('no page scrolls sideways because of a table', () => {
 
     let tablesSeen = 0;
     for (const path of PAGES) {
-      await page.goto(path);
+      await page.goto(at(path));
       // Give the client half a chance to render its tables.
       await page.waitForTimeout(1500);
 

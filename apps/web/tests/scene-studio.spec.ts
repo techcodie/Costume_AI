@@ -14,10 +14,8 @@
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
-import {
-  expectBreakdown, expectation, fixturePath, seedOrg, seedWarnedScript, useSession,
-  type Seeded, OWNER_URL,
-} from './fixtures';
+import { at, expectBreakdown, expectation, fixturePath, seedOrg, seedWarnedScript, useSession,
+  type Seeded, OWNER_URL, } from './fixtures';
 // Pure function, imported for the DEMO_MODE truth table below. It takes its
 // environment as an argument, so no server is involved.
 import { demoModeRetired, devLoginMisconfigured } from '../lib/dev-login';
@@ -63,7 +61,7 @@ test.describe('a PDF becomes a breakdown', () => {
 
   test('scene count matches the corpus expectation', async ({ page }) => {
     const expected = await expectation('pdf-standard');
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     // EMPTY comes first. The prototype had no such state at all.
     await expect(page.getByTestId('empty')).toBeVisible();
@@ -83,7 +81,7 @@ test.describe('a PDF becomes a breakdown', () => {
   test('eighths render in n/8 form and NEVER without their source', async ({ page }) => {
     // An estimate presented as a measurement is a day of shooting nobody
     // costed, so the source travels with the number or the number is wrong.
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
 
@@ -107,7 +105,7 @@ test.describe('a PDF becomes a breakdown', () => {
   });
 
   test('page range renders, preferring the printed number', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
 
@@ -133,7 +131,7 @@ test.describe('a PDF becomes a breakdown', () => {
    * same screen.
    */
   test('cards carry PARSER data only — no mood, no setting', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
 
@@ -148,7 +146,7 @@ test.describe('a PDF becomes a breakdown', () => {
   });
 
   test('merge mode: adjacent scenes can be selected, non-adjacent say why not', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
 
@@ -179,7 +177,7 @@ test.describe('a PDF becomes a breakdown', () => {
   });
 
   test('the strip virtualises — it does not mount every card', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
 
@@ -196,7 +194,7 @@ test.describe('the four states', () => {
     // The most-read message this product will ever produce.
     const org = await seedOrg('scanned');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-no-tounicode.pdf');
 
     const panel = page.getByTestId('parse-error');
@@ -220,7 +218,7 @@ test.describe('the four states', () => {
     // sentences. Collapsing them makes a user retype the same password.
     const org = await seedOrg('locked');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-encrypted.pdf');
 
     const panel = page.getByTestId('parse-error');
@@ -244,7 +242,7 @@ test.describe('the four states', () => {
   test('LOADING is a short whole-screen state, not per-card streaming', async ({ page, context }) => {
     const org = await seedOrg('loading');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     // Parsing is synchronous and about a second, so this may already be gone.
     // What must be true is that it never coexists with a rendered contact
@@ -259,7 +257,7 @@ test.describe('the four states', () => {
   test('the profile strip shows the detected format and its confidence', async ({ page, context }) => {
     const org = await seedOrg('profile');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
 
@@ -282,7 +280,7 @@ test.describe('warnings reach the screen', () => {
     const org = await seedOrg('warn');
     await seedWarnedScript(org);
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     const strip = page.getByTestId('warning-strip');
     await expect(strip).toBeVisible();
@@ -313,7 +311,7 @@ test.describe('warnings reach the screen', () => {
     // is not built" and there is no file input at all.
     const org = await seedOrg('supers');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'text-supers-at-cue-margin.txt');
     await expect(page.getByTestId('scene-card').first()).toBeVisible();
 
@@ -362,7 +360,7 @@ test.describe('warnings reach the screen', () => {
       })),
     );
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     const strip = page.getByTestId('warning-strip');
     await expect(strip).toBeVisible();
@@ -399,7 +397,7 @@ test.describe('warnings reach the screen', () => {
     // warning strip mean nothing.
     const org = await seedOrg('info');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-watermarked.pdf');
     await expectBreakdown(page);
     await expect(page.getByTestId('warning-strip')).toHaveCount(0);
@@ -413,7 +411,7 @@ test.describe('OMITTED', () => {
     // failure.
     const org = await seedOrg('omitted');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-shooting-script.pdf');
     await expectBreakdown(page);
 
@@ -448,7 +446,7 @@ test.describe('navigation', () => {
   test('unbuilt sections are visible, disabled, and not links', async ({ page, context }) => {
     const org = await seedOrg('nav');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     // All of them visible. Hiding them would make the product look like a
     // one-trick parser; a dead link would cost trust in the part that works.
@@ -469,18 +467,18 @@ test.describe('navigation', () => {
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
-    await expect(scene).toHaveAttribute('href', '/scene');
+    await expect(scene).toHaveAttribute('href', at('/scene'));
 
     // Enabled in the SAME commit that made the route real, never before. The
     // count above is what makes flipping one early fail here rather than
     // shipping a link to a 404.
     const history = page.getByTestId('nav-history');
     await expect(history).toHaveAttribute('data-built', 'true');
-    await expect(history).toHaveAttribute('href', '/history');
+    await expect(history).toHaveAttribute('href', at('/history'));
 
     const embroidery = page.getByTestId('nav-embroidery');
     await expect(embroidery).toHaveAttribute('data-built', 'true');
-    await expect(embroidery).toHaveAttribute('href', '/embroidery');
+    await expect(embroidery).toHaveAttribute('href', at('/embroidery'));
 
     const moodboard = page.getByTestId('nav-moodboard');
     await expect(moodboard).toHaveAttribute('aria-disabled', 'true');
@@ -513,7 +511,7 @@ test.describe('navigation', () => {
     // exactly that on the first run.
     const org = await seedOrg('sticky-nav');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
     await expect(page.getByTestId('nav-scene')).toBeVisible();
@@ -578,7 +576,7 @@ test.describe('without a session', () => {
    * copy of the panel and the shared component did not reach it.
    */
   test('offers the real sign-in form rather than describing its absence', async ({ page }) => {
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.getByTestId('no-session')).toBeVisible();
     await expect(page.getByTestId('sign-in')).toBeVisible();
     await expect(page.getByTestId('sign-in-email')).toBeVisible();
@@ -609,7 +607,7 @@ test.describe('the development login shim cannot ship', () => {
   test('and its banner never renders there', async ({ page }) => {
     // Every other guard is invisible in a screenshot. This is the one a person
     // would notice, so its ABSENCE in production is worth pinning too.
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.getByTestId('dev-banner')).toHaveCount(0);
     await expect(page.getByTestId('dev-signin')).toHaveCount(0);
   });
@@ -671,7 +669,7 @@ test.describe('the scene detail panel', () => {
   test.beforeEach(async ({ context, page }) => {
     const org = await seedOrg('panel');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
   });
@@ -719,7 +717,7 @@ test.describe('the scene detail panel', () => {
     // the corpus carries a (V.O.), so using pdf-standard here asserted nothing.
     const org = await seedOrg('voiceonly');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'text-vo-os.txt');
     await expectBreakdown(page);
 
@@ -786,7 +784,7 @@ test.describe('the scene detail panel', () => {
     // "assertion not run" — which is the soft skip this codebase refuses.
     const org = await seedOrg('intercut');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'text-intercut.txt');
     await expectBreakdown(page);
 
@@ -808,7 +806,7 @@ test.describe('the scene detail panel', () => {
     // that split them would over-count the day.
     const org = await seedOrg('montage');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'text-montage.txt');
     await expectBreakdown(page);
 
@@ -915,7 +913,7 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
   test('two scripts in one project each show only their own scenes', async ({ page, context }) => {
     const org = await seedOrg('drafts');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
@@ -941,7 +939,7 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     // what exposed the bug, which makes it worth asserting permanently.
     const org = await seedOrg('agree');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     for (const fixture of ['pdf-standard.pdf', 'pdf-numbered.pdf', 'pdf-shooting-script.pdf']) {
       await upload(page, fixture);
@@ -960,7 +958,7 @@ test.describe('scenes are scoped to a SCRIPT, not a project', () => {
     // already marked the old one up. Nothing is deleted or overwritten.
     const org = await seedOrg('keep');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
@@ -996,7 +994,7 @@ test.describe('a breakdown that predates the current parser', () => {
   test('is flagged, and re-parsing replaces it in place', async ({ page, context }) => {
     const org = await seedOrg('stale');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-standard.pdf');
     await expectBreakdown(page);
 
@@ -1083,7 +1081,7 @@ test.describe('the hydration race, pinned', () => {
       await route.continue();
     });
 
-    await page.goto('/scene', { waitUntil: 'commit' });
+    await page.goto(at('/scene'), { waitUntil: 'commit' });
     // The input EXISTS — it is server-rendered. That is exactly the trap.
     await expect(page.locator('[data-testid="file-input"]')).toBeAttached();
     await expect(page.locator('[data-hydrated="true"]')).toHaveCount(0);
@@ -1129,7 +1127,7 @@ test.describe('the failure instrument, pinned', () => {
   test('names the CAUSE, not just the state, when the page refuses', async ({ page, context }) => {
     const org = await seedOrg('instrument');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await upload(page, 'pdf-no-tounicode.pdf');
 
     // Reach the error state first, so the short timeout below is measuring the
@@ -1161,7 +1159,7 @@ test.describe('the failure instrument, pinned', () => {
   test('says so plainly when there is no panel to read', async ({ page, context }) => {
     const org = await seedOrg('instrument-empty');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     // No upload at all. The page sits in EMPTY, which is the shape every
     // hydration-race failure had.
     await expect(page.getByTestId('empty')).toBeVisible();

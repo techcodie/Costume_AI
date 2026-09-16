@@ -10,6 +10,7 @@
 'use client';
 
 import { useState } from 'react';
+import { webFetch } from '../lib/base-path';
 
 interface ReparsePreview {
   parserVersionNow: string; parserVersionAfter: string;
@@ -45,7 +46,7 @@ export function StaleBanner({
   const look = async (): Promise<void> => {
     setPreviewState('loading');
     try {
-      const response = await fetch(`/api/scripts/${scriptId}/reparse/preview`);
+      const response = await webFetch(`/api/scripts/${scriptId}/reparse/preview`);
       if (!response.ok) { setPreviewState('failed'); return; }
       setPreview(await response.json() as ReparsePreview);
       setPreviewState('idle');
@@ -145,7 +146,7 @@ export function StaleBanner({
         onClick={() => {
           setState('running');
           setDetail(null);
-          void fetch(`/api/scripts/${scriptId}/reparse`, { method: 'POST' })
+          void webFetch(`/api/scripts/${scriptId}/reparse`, { method: 'POST' })
             .then(async (r) => {
               if (r.ok) { onReparsed(); setState('idle'); return; }
               const body = await r.json().catch(() => ({}));

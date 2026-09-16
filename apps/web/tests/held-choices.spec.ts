@@ -28,9 +28,7 @@
 import postgres from 'postgres';
 import { expect, test } from '@playwright/test';
 
-import {
-  expectBreakdown, fixturePath, seedOrg, setRates, useSession, OWNER_URL,
-} from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, setRates, useSession, OWNER_URL, } from './fixtures';
 
 /** Sentences that would claim the choices are gone. None may appear. */
 const CLAIMS_LOSS = [
@@ -48,7 +46,7 @@ test.describe('a change that is holding choices says so', () => {
     const org = await seedOrg('held-choices');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -75,11 +73,11 @@ test.describe('a change that is holding choices says so', () => {
     expect(scriptId, 'no script to work from').not.toBe('');
 
     const anchor = await page.evaluate(async (id: string) => {
-      const cont = await (await fetch(`/api/scripts/${id}/continuity`)).json() as
+      const cont = await (await fetch(`/costumeai/api/scripts/${id}/continuity`)).json() as
         { questions?: { costumeKey: string }[] };
       const target = cont.questions?.[0]?.costumeKey;
       if (target === undefined) return '';
-      const bud = await (await fetch(`/api/scripts/${id}/budget`)).json() as
+      const bud = await (await fetch(`/costumeai/api/scripts/${id}/budget`)).json() as
         { costumes?: { id: string; changeKey?: string }[] };
       return bud.costumes?.find((c) => c.id === target)?.changeKey ?? '';
     }, scriptId);
@@ -97,7 +95,7 @@ test.describe('a change that is holding choices says so', () => {
       await sql.end({ timeout: 5 });
     }
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
 
     /*
@@ -159,13 +157,13 @@ test.describe('a change that is holding choices says so', () => {
      */
     const org = await seedOrg('held-choices-none');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
     await setRates(org.orgId, org.projectId, org.userId);
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
     const splitButton = page.getByTestId('continuity-split').first();
     await expect(splitButton).toBeVisible({ timeout: 15_000 });

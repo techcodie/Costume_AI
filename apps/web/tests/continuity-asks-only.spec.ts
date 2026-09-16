@@ -21,7 +21,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, setRates, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, setRates, useSession } from './fixtures';
 
 /**
  * Words that ASSERT a defect. Every one of these tells a costume director they
@@ -36,12 +36,12 @@ const ASSERTIVE = [
 async function workspace(page: Page, fixture: string, org: {
   orgId: string; projectId: string; userId: string;
 }): Promise<void> {
-  await page.goto('/scene');
+  await page.goto(at('/scene'));
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath(fixture));
   await expectBreakdown(page);
   await setRates(org.orgId, org.projectId, org.userId);
-  await page.goto('/costume');
+  await page.goto(at('/costume'));
   await expect(page.getByTestId('budget-table')).toBeVisible({ timeout: 15_000 });
 }
 

@@ -16,14 +16,14 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+import { at, expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 test.describe('scene studio and the costume workspace are separate', () => {
   test('the wardrobe renders on /costume and NOT on /scene', async ({ page, context }) => {
     const org = await seedOrg('split-one-home');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -34,7 +34,7 @@ test.describe('scene studio and the costume workspace are separate', () => {
     // And a way to reach it, rather than a duplicate of it.
     await expect(page.getByTestId('to-costume')).toBeVisible();
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('costume-workspace')).toBeVisible();
     // CANNOT ESTIMATE, because this project has entered no rates — the real
     // state, reached on the real page.
@@ -52,14 +52,14 @@ test.describe('scene studio and the costume workspace are separate', () => {
     const org = await seedOrg('split-provenance');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
     // Scene Studio is parser output, and carries no model output at all.
     await expect(page.getByTestId('scene-mood')).toHaveCount(0);
 
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     const provenance = page.getByTestId('costume-provenance');
     await expect(provenance).toBeVisible();
     // It names what is structural and what a model did, in that order.
@@ -74,7 +74,7 @@ test.describe('scene studio and the costume workspace are separate', () => {
 
     // NEVER VISIT /scene. If the costume page depended on state left behind by
     // it, this is where that would show.
-    await page.goto('/costume');
+    await page.goto(at('/costume'));
     await expect(page.getByTestId('costume-no-script')).toBeVisible();
     await expect(page.getByTestId('costume-no-script')).toContainText(/Upload a script/i);
   });
@@ -93,7 +93,7 @@ test.describe('scene studio and the costume workspace are separate', () => {
     const org = await seedOrg('split-seam');
     await useSession(context, org);
 
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
     await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
     await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
     await expectBreakdown(page);
@@ -132,11 +132,11 @@ test.describe('scene studio and the costume workspace are separate', () => {
   test('the nav reaches both, and both are built', async ({ page, context }) => {
     const org = await seedOrg('split-nav');
     await useSession(context, org);
-    await page.goto('/scene');
+    await page.goto(at('/scene'));
 
     const costume = page.getByTestId('nav-costume');
     await expect(costume).toHaveAttribute('data-built', 'true');
-    await expect(costume).toHaveAttribute('href', '/costume');
-    await expect(page.getByTestId('nav-scene')).toHaveAttribute('href', '/scene');
+    await expect(costume).toHaveAttribute('href', at('/costume'));
+    await expect(page.getByTestId('nav-scene')).toHaveAttribute('href', at('/scene'));
   });
 });

@@ -21,7 +21,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-import { seedOrg, useSession } from './fixtures';
+import { at, seedOrg, useSession } from './fixtures';
 
 test.use({ viewport: { width: 1280, height: 1350 } });
 
@@ -56,7 +56,7 @@ function realOf(g: Grid, id: string): Real {
 }
 
 async function openPoints(page: Page): Promise<void> {
-  await page.goto('/measurements/specs');
+  await page.goto(at('/measurements/specs'));
   await page.getByTestId('new-spec').click();
   await page.getByTestId('spec-name-input').fill('Measurement grid');
   await Promise.all([
