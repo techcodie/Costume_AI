@@ -3208,13 +3208,40 @@ export function registerScripts(
       select id, project_id from scripts where id = ${scriptId}::uuid`;
     if (script === undefined) return reply.code(404).send({ error: 'script not found' });
 
+    /*
+     * ── `analyses` COUNTS SCENES, NOT ROWS ──
+     *
+     * It was `count(*)` over `scene_analyses`, which counts every row ever
+     * written including every superseded one. Re-analysing a draft raised it
+     * without limit, so this bar printed numbers that cannot exist: "8
+     * analysed" on a 4-scene draft and "90" on an 84-scene one, beside a Scene
+     * Studio panel correctly saying "4 of 4" and "84 of 84".
+     *
+     * Measured on the dev database when this was fixed:
+     *
+     *   scenes  rows  is_current  distinct is_current
+     *        4    16           4                   4
+     *       84    90          84                  84
+     *
+     * A visibly impossible number is worse than a missing one. It is the
+     * cheapest possible proof that a screen is not to be trusted, and it costs
+     * the trust of every other number beside it.
+     *
+     * DISTINCT ON THE KEY RATHER THAN A JOIN TO `scenes`. An analysis anchors
+     * on its `breakdown_key` — `p:` / `m:` / `a:` — precisely because merged
+     * and added scenes have no row in `scenes`. Joining would undercount
+     * exactly the scenes a designer edited by hand, which is the opposite
+     * mistake and a quieter one.
+     */
     const [counts] = await tx<{
       scenes: string; analyses: string; palette_colours: string;
       looks_stored: string; chosen: string; images: string;
     }[]>`
       select
         (select count(*) from scenes where script_id = ${scriptId}::uuid)::text as scenes,
-        (select count(*) from scene_analyses where script_id = ${scriptId}::uuid)::text as analyses,
+        -- scenes that HAVE an analysis, not analysis rows. See above.
+        (select count(distinct breakdown_key) from scene_analyses
+          where script_id = ${scriptId}::uuid and is_current)::text as analyses,
         (select count(*) from palette_colours pc
            join palettes p on p.id = pc.palette_id
           where p.project_id = ${script.project_id}::uuid)::text as palette_colours,
