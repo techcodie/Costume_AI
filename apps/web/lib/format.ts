@@ -89,3 +89,85 @@ export function splitCast(scene: Scene): { present: string[]; voiceOnly: string[
   }
   return { present, voiceOnly };
 }
+
+/*
+ * ── ONE DATE FORMAT FOR THE WHOLE PRODUCT ──
+ *
+ * The product showed three at once. Revision History rendered
+ * `2026-09-16 15:35 UTC`; the printed master rendered `9/16/2026, 9:21:35 PM`;
+ * the measurements form rendered `9/7/2026` on the server and `07/09/2026` in
+ * the browser — which is also a React hydration error, because the two do not
+ * match and React throws the subtree away and rebuilds it.
+ *
+ * TWO SEPARATE PROBLEMS, and only one of them is about consistency:
+ *
+ *   1. AMBIGUITY. `9/7/2026` is 7 September in one office and 9 July in
+ *      another. A costume breakdown is read alongside a call sheet by people in
+ *      different countries, and a date that means two things is worse than no
+ *      date. `HistoryPage` had already reasoned this out and its format is the
+ *      one adopted here.
+ *
+ *   2. HYDRATION. `toLocaleDateString()` with no arguments asks the RUNTIME for
+ *      its locale and zone. Node answers one way and the browser another, so
+ *      server HTML and first client render differ by construction. Pinning the
+ *      format is what makes them identical; there is no argument to
+ *      `toLocaleDateString` that fixes it, because the zone is genuinely
+ *      unknown to the server.
+ *
+ * So: ISO order, UTC, labelled as UTC. Sortable, unambiguous in every locale,
+ * and identical on both sides of hydration.
+ *
+ * NOT A SILENT LOCAL TIME. A reader in Mumbai seeing `15:35` with no zone will
+ * read it as their own, and be five and a half hours out. The label is the
+ * point, not decoration.
+ *
+ * `DraftPicker` deliberately does something else — it renders UTC first and
+ * re-renders in the reader's own zone after mount, with the zone named in both
+ * states. That is a live control rather than a record, and its own comment sets
+ * out the reasoning. Records are the thing this function is for.
+ */
+
+/** An unparseable timestamp, returned verbatim rather than as "Invalid Date". */
+function readable(iso: string): Date | null {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** `2026-09-16 15:35 UTC` — for a record with a meaningful time of day. */
+export function utcDateTime(iso: string): string {
+  const at = readable(iso);
+  if (at === null) return iso;
+  const s = at.toISOString();
+  return `${s.slice(0, 10)} ${s.slice(11, 16)} UTC`;
+}
+
+/** `2026-09-16` — where the time of day carries nothing a reader would use. */
+export function utcDate(iso: string): string {
+  const at = readable(iso);
+  if (at === null) return iso;
+  return at.toISOString().slice(0, 10);
+}
+
+/*
+ * ── WHERE A SCENE ROW CAME FROM, FROM ITS KEY ──
+ *
+ * The scene key is the product's identity for a scene and it already encodes
+ * this: `p:` parsed out of the document, `m:` two or more scenes merged by
+ * hand, `a:` a scene added by hand. Nothing else needs to be stored or passed
+ * around to know which of the three a row is.
+ *
+ * NULL FOR A PARSED SCENE, deliberately. Almost every row is parsed, and
+ * marking all of them would bury the two that are not — a marker earns its
+ * place by being rare. The rule this serves is the opposite one: a marker must
+ * appear EVERYWHERE the fact appears, so every surface that prints a scene row
+ * calls this rather than deciding for itself.
+ *
+ * An unrecognised prefix returns null rather than guessing. A key shape nobody
+ * has seen before is not evidence that a human made the scene.
+ */
+export function sceneOriginLabel(key: string | null | undefined): string | null {
+  if (typeof key !== 'string') return null;
+  if (key.startsWith('a:')) return 'added by hand';
+  if (key.startsWith('m:')) return 'merged by hand';
+  return null;
+}

@@ -2,6 +2,7 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { utcDate } from '../../../../../lib/format';
 import { apiFetch, readSession } from '../../../../../lib/proxy';
 import { toDisplay, unitLabel } from '../../../../../lib/units';
 import { BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS } from '../../../../../lib/api';
@@ -330,8 +331,14 @@ export default async function PrintableSpecPage(
           <dd data-testid="print-unit">{unitName}</dd>
           <dt>Status</dt>
           <dd data-testid="print-status">{spec.status === 'final' ? 'FINALIZED' : 'Draft'}</dd>
+          {/*
+            `new Date()` here is the moment the SHEET WAS RENDERED, which is
+            what "Date" on a printed spec means. Formatted in UTC like every
+            other record so the printed page cannot be read as 7 September in
+            one office and 9 July in another.
+          */}
           <dt>Date</dt>
-          <dd>{new Date().toLocaleDateString()}</dd>
+          <dd>{utcDate(new Date().toISOString())}</dd>
         </dl>
       </header>
 

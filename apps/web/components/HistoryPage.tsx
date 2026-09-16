@@ -24,6 +24,8 @@
 
 import { useCallback, useState } from 'react';
 
+import { utcDateTime } from '../lib/format';
+
 export interface HistoryEntry {
   at: string;
   author: { id: string | null; email: string | null };
@@ -71,12 +73,13 @@ const LABEL: Record<string, string> = {
   reparse: 'Re-parsed',
 };
 
-function when(iso: string): string {
-  const d = new Date(iso);
-  // Fixed locale and an explicit format: a history is read alongside a call
-  // sheet, and "3/4" meaning two different days in two offices is a real cost.
-  return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
-}
+/*
+ * This page's format was the right one and was the only one using it. It now
+ * comes from `lib/format`, so the printed breakdown and the measurements form
+ * say the same thing rather than each picking their own — see the reasoning
+ * there. Kept as a local alias because every call site below reads `when(...)`.
+ */
+const when = utcDateTime;
 
 /** Never "system", never a blank. An unattributed row says it is unattributed. */
 function who(author: HistoryEntry['author']): string {

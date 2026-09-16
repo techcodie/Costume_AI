@@ -17,6 +17,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { CharacterMeasurements } from '../lib/api';
+import { utcDateTime } from '../lib/format';
 import {
   MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit,
 } from '../lib/units';
@@ -166,7 +167,7 @@ export function MeasurementsForm({
           <p className="section__detail">
             {saved === null
               ? 'Nobody has been measured yet. Empty fields stay empty — they are not zero.'
-              : `Last saved ${new Date(saved.updatedAt).toLocaleDateString()}.`}
+              : `Last saved ${utcDateTime(saved.updatedAt)}.`}
           </p>
         </div>
 
