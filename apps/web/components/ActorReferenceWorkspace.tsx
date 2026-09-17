@@ -76,7 +76,9 @@ import {
   type BodyRegion, type MeasurementSpecificationDetail, type MeasurementType,
   type SketchView, type SpecificationPom,
 } from '../lib/api';
-import { cmToIn, toDisplay, type MeasurementUnit } from '../lib/units';
+import {
+  MEASUREMENT_SECTIONS, cmToIn, toDisplay, type MeasurementSection, type MeasurementUnit,
+} from '../lib/units';
 import { BodyPointCanvas, SHAPE_MAX, SHAPE_MIN, type PointTool } from './BodyPointCanvas';
 import {
   NO_BENDS, curveName, curvesIn, isBent, type CurveBends, type CurveId,
@@ -85,7 +87,7 @@ import {
   DEFAULT_FRAME, frameDisplay, frameFromInput, toReal, type ModelFrame,
 } from '../lib/body-grid';
 import {
-  BINDING_NOTE, BODY_MEASUREMENTS, KIND_LABEL, KIND_NOTE, VALIDITY_NOTE,
+  BINDING_NOTE, BODY_MEASUREMENTS, BODY_MEASUREMENT_SECTION, KIND_LABEL, KIND_NOTE, VALIDITY_NOTE,
   bindMeasurements, halfGirthCm, hasHalfGirth, measurementDef, measurementLabel, readMeasurement,
   showMeasurement, type BodyMeasurementDef, type BodyMeasurementId, type BodyMeasurements,
   type MeasurementKind, type Validity,
@@ -1110,6 +1112,28 @@ export function ActorReferenceWorkspace({
     );
   };
 
+  /* One headed group of measurement fields. The heading is the only thing a
+     section adds — no card of its own, because each field already is one. */
+  const measureSection = (
+    id: MeasurementSection, lead?: React.ReactNode,
+  ): React.ReactElement => {
+    const title = MEASUREMENT_SECTIONS.find((sec) => sec.id === id)?.title ?? id;
+    return (
+      <div
+        className={`bodypt__measure-section is-${id}`}
+        role="group"
+        aria-label={`${title} measurements`}
+        data-testid={`body-measure-section-${id}`}
+      >
+        <span className="bodypt__measure-heading" aria-hidden="true">{title}</span>
+        <div className="bodypt__measure-row">
+          {lead}
+          {BODY_MEASUREMENTS.filter((def) => BODY_MEASUREMENT_SECTION[def.id] === id).map(measureField)}
+        </div>
+      </div>
+    );
+  };
+
   const canMark = !locked && imageUrl !== null;
   const uncalibrated = calibration === null;
 
@@ -1492,61 +1516,70 @@ export function ActorReferenceWorkspace({
       {mode === 'points' && pointTool === 'measure' ? (
         <div className="actorws__prompt bodypt__measure" data-testid="body-measure-bar">
           {/*
+            ── BASIC · UPPER BODY · LOWER BODY ──
+
+            The same three sections as the character measurement form, so a
+            fitter finds a number in the same place on both. Presentation
+            only: every field keeps its id, its binding and its write path.
+          */}
+          {/*
             ── BODY TYPE: A STARTING POINT FOR THE FIELDS BESIDE IT ──
 
             One field among the others rather than a row of its own, so the
             body does not move down the page to make room for it. It writes
             the measurements; the measurements draw the body.
           */}
-          <div
-            className="bodypt__type"
-            data-testid="body-type"
-            data-body-type={bodyType ?? ''}
-            data-customized={customized.length > 0}
-            data-changed={customized.join(',')}
-          >
-            <span className="actorws__field-label">Body type</span>
-            <select
-              className="actorws__input"
-              data-testid="body-type-select"
-              aria-label="Body type — a starting set of measurements"
-              value={bodyType ?? ''}
-              disabled={locked}
-              onChange={(e) => {
-                const id = BODY_TYPE_IDS.find((t) => t === e.target.value);
-                if (id !== undefined) chooseBodyType(id);
-              }}
+          {measureSection('basic', (
+            <div
+              className="bodypt__type"
+              data-testid="body-type"
+              data-body-type={bodyType ?? ''}
+              data-customized={customized.length > 0}
+              data-changed={customized.join(',')}
             >
-              <option value="" disabled>Choose a starting point</option>
-              {BODY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.displayName}</option>)}
-            </select>
-            <span className="bodypt__measure-note" data-testid="body-type-status">
-              {selectedPreset === null
-                ? 'Starting measurements, not a description of anyone’s body. Every field stays editable.'
-                : customized.length === 0
-                  ? `${selectedPreset.displayName} starting measurements. ${selectedPreset.description}`
-                  : `${selectedPreset.displayName} · Customized (${String(customized.length)} changed)`}
-            </span>
-            {selectedPreset !== null ? (
-              <button
-                type="button"
-                className="actorws__seg"
-                data-testid="body-type-reset"
-                disabled={locked || customized.length === 0}
-                onClick={() => chooseBodyType(selectedPreset.id)}
+              <span className="actorws__field-label">Body type</span>
+              <select
+                className="actorws__input"
+                data-testid="body-type-select"
+                aria-label="Body type — a starting set of measurements"
+                value={bodyType ?? ''}
+                disabled={locked}
+                onChange={(e) => {
+                  const id = BODY_TYPE_IDS.find((t) => t === e.target.value);
+                  if (id !== undefined) chooseBodyType(id);
+                }}
               >
-                Reset to {selectedPreset.displayName}
-              </button>
-            ) : null}
-            {blockedWrites.length > 0 ? (
-              <span className="actorws__warn" data-testid="body-type-blocked">
-                {blockedWrites.map((w) => w.displayName).join(', ')}{' '}
-                {blockedWrites.some((w) => w.why === 'several')
-                  ? 'could not be set here — several measurements carry it; set them in the table.'
-                  : 'could not be set — this specification is read-only.'}
+                <option value="" disabled>Choose a starting point</option>
+                {BODY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.displayName}</option>)}
+              </select>
+              <span className="bodypt__measure-note" data-testid="body-type-status">
+                {selectedPreset === null
+                  ? 'Starting measurements, not a description of anyone’s body. Every field stays editable.'
+                  : customized.length === 0
+                    ? `${selectedPreset.displayName} starting measurements. ${selectedPreset.description}`
+                    : `${selectedPreset.displayName} · Customized (${String(customized.length)} changed)`}
               </span>
-            ) : null}
-          </div>
+              {selectedPreset !== null ? (
+                <button
+                  type="button"
+                  className="actorws__seg"
+                  data-testid="body-type-reset"
+                  disabled={locked || customized.length === 0}
+                  onClick={() => chooseBodyType(selectedPreset.id)}
+                >
+                  Reset to {selectedPreset.displayName}
+                </button>
+              ) : null}
+              {blockedWrites.length > 0 ? (
+                <span className="actorws__warn" data-testid="body-type-blocked">
+                  {blockedWrites.map((w) => w.displayName).join(', ')}{' '}
+                  {blockedWrites.some((w) => w.why === 'several')
+                    ? 'could not be set here — several measurements carry it; set them in the table.'
+                    : 'could not be set — this specification is read-only.'}
+                </span>
+              ) : null}
+            </div>
+          ))}
           {pendingPreset !== null ? (
             <div className="bodypt__type-confirm" data-testid="body-type-confirm">
               <span className="actorws__warn">
@@ -1571,7 +1604,8 @@ export function ActorReferenceWorkspace({
               </button>
             </div>
           ) : null}
-          {BODY_MEASUREMENTS.map((def) => measureField(def))}
+          {measureSection('upper')}
+          {measureSection('lower')}
           <span className="actorws__hint" data-testid="body-measure-note">
             A circumference goes round the body. The front width beside it is a
             projection through an elliptical cross-section — not a measurement,

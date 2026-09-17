@@ -104,6 +104,25 @@ test.describe('numeric body measurements', () => {
        length arrived with the Phase 5 vertical model.) */
     await expect(page.locator('.bodypt__measure-field')).toHaveCount(10);
 
+    /* Grouped as the character form is — Basic, Upper body, Lower body — with
+       every field still under its own id, and the body type in Basic. */
+    const inSection = async (section: string, count: number): Promise<(string | null)[]> => {
+      const fields = page.getByTestId(`body-measure-section-${section}`).locator('.bodypt__measure-field');
+      await expect(fields).toHaveCount(count);
+      return fields.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    };
+    expect(await inSection('basic', 1)).toEqual(['body-measure-height']);
+    await expect(page.getByTestId('body-measure-section-basic').getByTestId('body-type')).toBeVisible();
+    expect(await inSection('upper', 6)).toEqual([
+      'body-measure-shoulder-width', 'body-measure-upper-bust', 'body-measure-bust',
+      'body-measure-under-bust', 'body-measure-waist', 'body-measure-arm',
+    ]);
+    expect(await inSection('lower', 3)).toEqual([
+      'body-measure-hip', 'body-measure-thigh', 'body-measure-leg-length',
+    ]);
+    await expect(page.getByRole('group', { name: 'Upper body measurements' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Lower body measurements' })).toBeVisible();
+
     /* And the surface states what the front width it shows actually is. */
     await expect(page.getByTestId('body-measure-note')).toContainText('projection');
     await expect(page.getByTestId('body-measure-note'))
@@ -144,15 +163,17 @@ test.describe('numeric body measurements', () => {
     /* A new specification is in centimetres, and the body panels say so too.
        They used to start in inches whatever the header said, so one number
        changed unit between two parts of the same page. */
-    await expect(page.getByTestId('spec-unit-cm')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('spec-unit-current')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('spec-unit-standard')).toHaveAttribute('data-unit', 'cm');
     await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('cm');
     await expect(page.getByTestId('body-grid-unit-cm')).toHaveAttribute('aria-pressed', 'true');
 
-    /* Changing the header changes the body with it — both directions. */
-    await page.getByTestId('spec-unit-in').click();
+    /* Changing the header changes the body with it — both directions. US is
+       inches, UK is centimetres. */
+    await page.getByTestId('spec-unit-us').click();
     await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('in');
     await expect(page.getByTestId('body-grid-unit-in')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('spec-unit-cm').click();
+    await page.getByTestId('spec-unit-uk').click();
     await expect(page.getByTestId('body-measure-unit-bust')).toHaveText('cm');
     await expect(page.getByTestId('body-grid-unit-cm')).toHaveAttribute('aria-pressed', 'true');
   });

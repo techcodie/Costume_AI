@@ -6,8 +6,8 @@
  * summary table with no edit in this file — which is the only version of this
  * that stays correct once somebody adds "cuff" in six months.
  *
- * State is held in CENTIMETRES throughout, exactly as stored. The cm/in toggle
- * converts on the way into the input and back on the way out, so switching
+ * State is held in CENTIMETRES throughout, exactly as stored. The unit
+ * selector (US in / UK cm / Current) converts on the way into the input and back on the way out, so switching
  * units mid-edit cannot change the value being saved. Holding inches in state
  * and converting on save is the shape that eventually stores 92 inches for a
  * chest measured at 92 centimetres.
@@ -19,8 +19,10 @@ import { useCallback, useMemo, useState } from 'react';
 import type { CharacterMeasurements } from '../lib/api';
 import { utcDateTime } from '../lib/format';
 import {
-  MEASUREMENT_FIELDS, fromInput, toDisplay, unitLabel, type MeasurementUnit,
+  MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, fromInput, toDisplay, unitLabel,
+  type MeasurementField, type MeasurementSection, type MeasurementStandard, type MeasurementUnit,
 } from '../lib/units';
+import { MeasurementStandardSelect } from './MeasurementStandardSelect';
 
 /** Every numeric field, as the user is currently typing it. */
 type Draft = Record<string, string>;
@@ -49,6 +51,8 @@ export function MeasurementsForm({
   initial: CharacterMeasurements | null;
 }): React.ReactElement {
   const [unit, setUnit] = useState<MeasurementUnit>(initial?.preferredUnit ?? 'cm');
+  /* Opens on Current: the record as it was saved. */
+  const [standard, setStandard] = useState<MeasurementStandard>('current');
   const [saved, setSaved] = useState<CharacterMeasurements | null>(initial);
   const [draft, setDraft] = useState<Draft>(() => draftFrom(initial, initial?.preferredUnit ?? 'cm'));
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -89,6 +93,9 @@ export function MeasurementsForm({
    * draft through cm rather than reformatting the strings.
    */
   const switchUnit = useCallback((next: MeasurementUnit) => {
+    /* Same unit, nothing to convert — and converting anyway would round a
+       value typed in inches through centimetres and change what is shown. */
+    if (next === unit) return;
     setDraft((current) => {
       const converted: Draft = { ...current };
       for (const field of MEASUREMENT_FIELDS) {
@@ -156,8 +163,21 @@ export function MeasurementsForm({
     setError(null);
   }, [saved, unit]);
 
-  const basic = MEASUREMENT_FIELDS.filter((f) => f.group === 'basic');
-  const body = MEASUREMENT_FIELDS.filter((f) => f.group === 'body');
+  const inSection = (id: MeasurementSection): MeasurementField[] =>
+    MEASUREMENT_FIELDS.filter((f) => f.group === id);
+  const titleOf = (id: MeasurementSection): string =>
+    MEASUREMENT_SECTIONS.find((sec) => sec.id === id)?.title ?? id;
+  const numericField = (field: MeasurementField): React.ReactElement => (
+    <Field
+      key={field.key}
+      id={field.key}
+      label={field.label}
+      suffix={unitLabel(field.kind, unit)}
+      value={draft[field.key] ?? ''}
+      problem={problems[field.key]}
+      onChange={(v) => set(field.key, v)}
+    />
+  );
 
   return (
     <section className="measure" data-testid="measurements-form">
@@ -172,36 +192,27 @@ export function MeasurementsForm({
         </div>
 
         {/* Display only. Everything is stored in centimetres either way. */}
-        <div className="unit-toggle" role="group" aria-label="Units">
-          {(['cm', 'in'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={`unit-toggle__option${unit === option ? ' is-active' : ''}`}
-              onClick={() => switchUnit(option)}
-              data-testid={`unit-${option}`}
-              aria-pressed={unit === option}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
+        <MeasurementStandardSelect
+          value={standard}
+          savedUnit={saved?.preferredUnit ?? 'cm'}
+          testIdPrefix="unit"
+          weightNote
+          onChange={(next, nextUnit) => { setStandard(next); switchUnit(nextUnit); }}
+        />
       </header>
 
-      <div className="measure__group">
-        <div className="measure__group-label">BASIC</div>
-        <div className="measure__grid">
-          {basic.map((field) => (
-            <Field
-              key={field.key}
-              id={field.key}
-              label={field.label}
-              suffix={unitLabel(field.kind, unit)}
-              value={draft[field.key] ?? ''}
-              problem={problems[field.key]}
-              onChange={(v) => set(field.key, v)}
-            />
-          ))}
+      {/*
+        ── FOUR SECTIONS, READ DOWN A BODY ──
+
+        Basic, then upper and lower body side by side where there is room —
+        the two halves of a tape sheet — then everything that is not a
+        length. The sections are presentation only: every input keeps its
+        field id, and the draft, validation and payload are keyed exactly as
+        before.
+      */}
+      <div className="measure__body">
+        <Section id="basic" title={titleOf('basic')}>
+          {inSection('basic').map(numericField)}
           <TextField
             id="bodyType"
             label="Body type"
@@ -209,25 +220,20 @@ export function MeasurementsForm({
             value={draft['bodyType'] ?? ''}
             onChange={(v) => set('bodyType', v)}
           />
-        </div>
-      </div>
+        </Section>
 
-      <div className="measure__group">
-        <div className="measure__group-label">BODY</div>
-        <div className="measure__grid">
-          {body.map((field) => (
-            <Field
-              key={field.key}
-              id={field.key}
-              label={field.label}
-              suffix={unitLabel(field.kind, unit)}
-              value={draft[field.key] ?? ''}
-              problem={problems[field.key]}
-              onChange={(v) => set(field.key, v)}
-            />
-          ))}
+        <div className="measure__halves">
+          <Section id="upper" title={titleOf('upper')}>
+            {inSection('upper').map(numericField)}
+          </Section>
+          <Section id="lower" title={titleOf('lower')}>
+            {inSection('lower').map(numericField)}
+          </Section>
+        </div>
+
+        <Section id="other" title="Other" wide>
           {/* Free text on purpose: a shoe size is a points system, not a
-              length, so it is the one field the cm/in toggle cannot touch. */}
+              length, so it is the one field the unit selector cannot touch. */}
           <TextField
             id="shoeSize"
             label="Shoe size"
@@ -235,19 +241,20 @@ export function MeasurementsForm({
             value={draft['shoeSize'] ?? ''}
             onChange={(v) => set('shoeSize', v)}
           />
-        </div>
+          <label className="field measure__notes" htmlFor="measure-notes">
+            <span className="field__label">Notes</span>
+            <textarea
+              id="measure-notes"
+              className="field__input field__input--area"
+              data-testid="field-notes"
+              value={draft['notes'] ?? ''}
+              onChange={(e) => set('notes', e.target.value)}
+              placeholder="Fitting notes, preferences, anything the tailor needs."
+              rows={2}
+            />
+          </label>
+        </Section>
       </div>
-
-      <label className="field field--wide">
-        <span className="field__label">Notes</span>
-        <textarea
-          className="field__input field__input--area"
-          value={draft['notes'] ?? ''}
-          onChange={(e) => set('notes', e.target.value)}
-          placeholder="Fitting notes, preferences, anything the tailor needs."
-          rows={2}
-        />
-      </label>
 
       <footer className="measure__foot">
         <button
@@ -280,6 +287,23 @@ export function MeasurementsForm({
           <span className="measure__status is-bad" data-testid="save-error">{error}</span>
         ) : null}
       </footer>
+    </section>
+  );
+}
+
+function Section({
+  id, title, wide = false, children,
+}: {
+  id: string; title: string; wide?: boolean; children: React.ReactNode;
+}): React.ReactElement {
+  return (
+    <section
+      className="measure__group"
+      aria-labelledby={`measure-section-${id}-title`}
+      data-testid={`measure-section-${id}`}
+    >
+      <h3 className="measure__group-label" id={`measure-section-${id}-title`}>{title}</h3>
+      <div className={`measure__grid${wide ? ' measure__grid--other' : ''}`}>{children}</div>
     </section>
   );
 }
