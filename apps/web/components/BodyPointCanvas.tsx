@@ -21,8 +21,10 @@
  *
  * ── WHAT IT DOES NOT DO ──
  *
- * It does not deform anything. Phase 1 is the point state; the photograph
- * projection in `ActorBodySimulator` is untouched and unaware of this file.
+ * It does not deform the LANDMARKS — Phase 1 is the point state. It does
+ * project the photograph under them: see `ProjectedPhoto` below, which draws
+ * the picture to the same body the outline is drawn to, with the same redraw
+ * Live Body uses.
  * Nothing here is persisted either — there is no API call, and the surface says
  * so rather than leaving a person to discover it after a reload. A save that
  * looks like it happened and did not is the failure this repo names in several
@@ -31,7 +33,7 @@
  */
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   BODY_POINTS, POINT_CONNECTIONS, bodyPoint, centreLineX, movePoint, partnerOf,
@@ -60,6 +62,8 @@ import {
 import {
   BACK_POINTS, backGeometry, landmarkName, viewBody, type BodyView,
 } from '../lib/body-views';
+import { isProjected, photoWarp, type WarpReference } from '../lib/body-photo';
+import { drawWarped, type WarpModel } from '../lib/body-warp';
 
 /**
  * How far a region may be taken, as a ratio of the reference body.
@@ -127,6 +131,102 @@ function markerStyle(at: Vec2): React.CSSProperties {
  */
 export type PointTool = 'place' | 'shape' | 'curve' | 'measure' | 'custom';
 
+/**
+ * ══ THE PHOTOGRAPH, DRAWN TO THE BODY THE OUTLINE IS DRAWN TO ══
+ *
+ * A canvas laid exactly over the picture it replaces. `fit` says how that
+ * picture sits in the frame: the front reference IS the frame (`fill`); the
+ * back photograph is fitted whole inside it (`contain`, as its CSS says). The
+ * picture is first drawn into a frame-sized buffer exactly as the `<img>` would
+ * show it, and the buffer is then redrawn under the model — so the model's
+ * coordinates are the FRAME's, the same ones the outline and every landmark
+ * use, whichever picture is underneath.
+ *
+ * `onDrawn` reports whether a projection is on screen. Until it is, the caller
+ * keeps the `<img>` visible: a photograph that fails to load, or has not yet,
+ * must not leave the frame empty.
+ */
+function ProjectedPhoto({ src, fit, model, label, testId, onDrawn }: {
+  src: string;
+  fit: 'fill' | 'contain';
+  model: WarpModel;
+  label: string;
+  testId: string;
+  onDrawn: (drawn: boolean) => void;
+}): React.ReactElement {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+
+  /* `crossOrigin`, as Live Body loads it, so the drawn canvas stays readable. */
+  useEffect(() => {
+    const next = new Image();
+    next.crossOrigin = 'anonymous';
+    let live = true;
+    setImg(null);
+    next.onload = () => { if (live) setImg(next); };
+    next.onerror = () => { if (live) setImg(null); };
+    next.src = src;
+    return () => { live = false; };
+  }, [src]);
+
+  /* The canvas is absolutely positioned over the frame, so its own box is the
+     frame's box and observing it cannot feed back into its size. */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null) return undefined;
+    const read = (): void => { setSize({ w: canvas.clientWidth, h: canvas.clientHeight }); };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(canvas);
+    return () => { ro.disconnect(); };
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null || img === null || size === null || size.w <= 0 || size.h <= 0
+      || img.width <= 0 || img.height <= 0) {
+      onDrawn(false);
+      return;
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.round(size.w * dpr);
+    const h = Math.round(size.h * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext('2d');
+    const buffer = document.createElement('canvas');
+    buffer.width = w;
+    buffer.height = h;
+    const bctx = buffer.getContext('2d');
+    if (ctx === null || bctx === null) { onDrawn(false); return; }
+    if (fit === 'fill') {
+      bctx.drawImage(img, 0, 0, w, h);
+    } else {
+      const k = Math.min(w / img.width, h / img.height);
+      const dw = img.width * k;
+      const dh = img.height * k;
+      bctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    }
+    ctx.clearRect(0, 0, w, h);
+    drawWarped(ctx, buffer, w, h, model, w, h);
+    onDrawn(true);
+  }, [img, size, model, fit, onDrawn]);
+  /* Unmounted is not drawn: the next projection starts hidden until it is. */
+  useEffect(() => () => { onDrawn(false); }, [onDrawn]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="bodypt__projection"
+      data-testid={testId}
+      data-drawn={img !== null && size !== null}
+      role="img"
+      aria-label={label}
+    />
+  );
+}
+
 export interface BodyPointCanvasProps {
   /** The reference the points are placed on. A photograph when one is
    * uploaded, the stand-in figure otherwise — and the caller says which, so
@@ -159,6 +259,10 @@ export interface BodyPointCanvasProps {
   /** The body's measurements, in cm — the specification's own where it has
    * them. What the body is DRIVEN by; `amounts` shapes on top of it. */
   measured: BodyMeasurements;
+  /** What each region measured on the body the PHOTOGRAPH shows. With it, the
+   * picture under the outline is projected to the current body; without it,
+   * or where a region has none, the picture is left as it was taken. */
+  photoReference?: WarpReference | null;
   /** Which view of the body is on screen. The front is the Phase 1–7 surface;
    * the back is the same body from behind. Custom points remember the view
    * they were placed on and only that view draws them. */
@@ -184,7 +288,7 @@ export interface BodyPointCanvasProps {
 export function BodyPointCanvas({
   imageUrl, isPhotograph, backImageUrl, viewLabel, positions, onChange,
   selectedId, onSelect, readOnly = false, zoom, pan, tool, amounts, onAmounts,
-  frame, gridUnit, showGrid, measured,
+  frame, gridUnit, showGrid, measured, photoReference = null,
   view, customPoints, onCustomPoints, selectedCustomId, onSelectCustom, placing, onPlaced,
   curveBends = NO_BENDS, onCurveBends, selectedCurve = null, onSelectCurve,
 }: BodyPointCanvasProps): React.ReactElement {
@@ -236,6 +340,24 @@ export function BodyPointCanvas({
   const body = bodyFromMeasurements(positions, measured, amounts);
   const reference = referenceHalfWidths(positions);
   const centre = centreLineX(positions);
+
+  /*
+   * ── THE PHOTOGRAPH FOLLOWS THE SAME BODY ──
+   *
+   * Read off the same engine the outline is, at the same landmarks — see
+   * lib/body-photo.ts. Only shown once something has actually moved: at rest
+   * the picture is the `<img>` it always was, byte for byte.
+   */
+  /* Keyed on the measurements' CONTENT: the caller builds that object afresh
+     every render, and a redraw on every pointer move is 260 rows of drawImage. */
+  const measuredKey = JSON.stringify(measured);
+  const projection = useMemo(
+    () => photoWarp(positions, JSON.parse(measuredKey) as BodyMeasurements, amounts, photoReference),
+    [positions, measuredKey, amounts, photoReference],
+  );
+  const projecting = isProjected(projection);
+  const [projectionDrawn, setProjectionDrawn] = useState(false);
+  const photoShown = projecting && projectionDrawn;
 
   /*
    * ── CUSTOM POINTS, ON THE SAME TWO BODIES ──
@@ -598,6 +720,15 @@ export function BodyPointCanvas({
         data-view={view}
         /* Which picture is under the body: said, so nobody has to infer it. */
         data-photo={backPhoto !== null ? 'back' : view === 'back' ? 'none' : isPhotograph ? 'front' : 'stand-in'}
+        /* Whether the picture on screen is the projection, and the model it was
+           drawn under — the same shape Live Body publishes. */
+        data-projected={photoShown}
+        data-warp={JSON.stringify({
+          cx: projection.cx,
+          bands: projection.bands.map((b) => ({
+            region: b.region, y: b.y, halfWidth: b.halfWidth, ratio: b.ratio,
+          })),
+        })}
         ref={frameRef}
         onClick={placing !== null ? placeAt : undefined}
         style={{ transform: `scale(${zoom}) translate(${pan.x}%, ${pan.y}%)` }}
@@ -605,6 +736,8 @@ export function BodyPointCanvas({
         <img
           className="actorws__image"
           src={imageUrl}
+          /* Covered, not removed, by its projection: it still sizes the frame. */
+          style={photoShown && view !== 'back' ? { visibility: 'hidden' } : undefined}
           /* On the back the front reference is HIDDEN, not flipped: it is kept
              only so the frame has the front's exact size and proportions, which
              is what keeps every normalised coordinate and the grid identical
@@ -631,6 +764,24 @@ export function BodyPointCanvas({
             src={backPhoto}
             alt="Actor reference, back view"
             draggable={false}
+            style={photoShown ? { visibility: 'hidden' } : undefined}
+          />
+        ) : null}
+        {/* The picture on screen, projected to the current body — the front
+            reference on Front, the back photograph on Back, and nothing on a
+            Back that has no photograph of its own. Keyed by picture, so the
+            front's projection can never be left standing on the back. */}
+        {projecting && (view !== 'back' || backPhoto !== null) ? (
+          <ProjectedPhoto
+            key={view === 'back' && backPhoto !== null ? `back:${backPhoto}` : `front:${imageUrl}`}
+            src={view === 'back' && backPhoto !== null ? backPhoto : imageUrl}
+            fit={view === 'back' ? 'contain' : 'fill'}
+            model={projection}
+            label={`${view === 'back' ? 'Actor reference, back view'
+              : `${isPhotograph ? 'Actor reference' : 'Stand-in figure'}, ${viewLabel.toLowerCase()} view`
+            }, projected to the current measurements`}
+            testId="body-photo-projection"
+            onDrawn={setProjectionDrawn}
           />
         ) : null}
 
@@ -1105,6 +1256,19 @@ export function BodyPointCanvas({
           ));
         }) : null}
       </div>
+
+      {/* Said whenever the picture is the projection: a photograph redrawn to
+          other measurements must never be mistaken for the photograph. */}
+      {photoShown ? (
+        <p className="bodypt__aspect" data-testid="body-photo-projected-note">
+          {backPhoto !== null || (view !== 'back' && isPhotograph)
+            ? 'The photograph is redrawn'
+            : 'The stand-in figure is redrawn'} to the current measurements — widened
+          or narrowed at the shoulder, chest, waist, hip and thigh against the first
+          value this page had for each. The untouched picture is on the Photo tab,
+          and Split on Live Body compares the two.
+        </p>
+      ) : null}
 
       {/*
         ── THE STATED FRAME DISAGREEING WITH THE PICTURE ──
