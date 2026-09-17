@@ -98,6 +98,7 @@ import {
 import {
   DEFAULT_POSITIONS, centreLineX, type BodyPointId, type BodyPointPositions,
 } from '../lib/body-points';
+import { referenceFromMeasurements, type WarpReference } from '../lib/body-photo';
 import {
   CUSTOM_SYMMETRIES, LABEL_NOTE, MEASUREMENT_KINDS, SYMMETRY_LABEL, attachmentFor, baseFrame,
   deleteCustomPoint, describeAttachment, labelProblem, markerSides, normaliseLabel,
@@ -287,7 +288,7 @@ const SECTION_LABEL: Record<CustomSection, string> = {
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
   onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation, bodySimulator,
-  standInImageUrl, bodyPoms, onSetBodyValue,
+  standInImageUrl, bodyPoms, onSetBodyValue, photoReference = null, onPhotoReference,
 }: {
   spec: MeasurementSpecificationDetail;
   unit: MeasurementUnit;
@@ -333,6 +334,13 @@ export function ActorReferenceWorkspace({
   /** Writes a measurement the way the table does: live first, autosave after.
    * Absent means the numeric panel is read-only. */
   onSetBodyValue?: (pomId: string, valueCm: number) => void;
+  /** What each region measured on the body the photograph shows — the same
+   * before-picture Live Body compares against, owned by the editor. The
+   * photograph under the body model is projected against it. */
+  photoReference?: WarpReference | null;
+  /** Offers regions the reference has not seen yet; the owner keeps the first
+   * value for each and ignores the rest. */
+  onPhotoReference?: (found: WarpReference) => void;
 }): React.ReactElement {
   /**
    * ── PHOTO OPENS, EVEN WITH NO PHOTOGRAPH IN IT ──
@@ -891,6 +899,30 @@ export function ActorReferenceWorkspace({
     const v = bound[def.id].valueCm;
     if (v !== null) measured[def.id] = v;
   }
+  /*
+   * ── THE PHOTOGRAPH'S BEFORE-PICTURE, WHEN THE PAGE OPENED WITH NONE ──
+   *
+   * The editor takes it from the saved specification on load. When that had no
+   * girths, it is taken here, the first time a surface that redraws the
+   * photograph is open — from the body as it then stands.
+   *
+   * After that, only measurements held for this SESSION join, at their first
+   * value: they have no saved value to be taken from, and a person typed them.
+   * A stored measurement never joins later — it is created with the length of
+   * a line drawn on the sketch before it is given a body value.
+   */
+  const redrawsPhoto = mode === 'points' || mode === 'reference' || mode === 'body';
+  const photoSnapshot = JSON.stringify(referenceFromMeasurements(measured));
+  const sessionSnapshot = JSON.stringify(referenceFromMeasurements(localBody));
+  const hasPhotoReference = photoReference !== null;
+  useEffect(() => {
+    if (onPhotoReference === undefined) return;
+    if (!hasPhotoReference) {
+      if (redrawsPhoto) onPhotoReference(JSON.parse(photoSnapshot) as WarpReference);
+      return;
+    }
+    onPhotoReference(JSON.parse(sessionSnapshot) as WarpReference);
+  }, [redrawsPhoto, hasPhotoReference, photoSnapshot, sessionSnapshot, onPhotoReference]);
   /* Only the vertical summary is read here, for the derived torso reading.
      The canvas runs the same pure function on the same inputs — one rule
      called twice, not two rules. */
@@ -2053,6 +2085,7 @@ export function ActorReferenceWorkspace({
             gridUnit={gridUnit}
             showGrid={showGrid}
             measured={measured}
+            photoReference={photoReference}
             view={bodyView}
             customPoints={customPoints}
             onCustomPoints={setCustomPoints}
@@ -2154,6 +2187,7 @@ export function ActorReferenceWorkspace({
                 gridUnit={gridUnit}
                 showGrid={showGrid}
                 measured={measured}
+                photoReference={photoReference}
                 view={bodyView}
                 customPoints={customPoints}
                 onCustomPoints={setCustomPoints}
