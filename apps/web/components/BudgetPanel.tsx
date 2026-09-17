@@ -887,17 +887,23 @@ export function BudgetPanel({
                     </div>
                   </td>
                   {/*
-                    GENERATE OPENS THE WORKSPACE. IT DOES NOT SPEND.
+                    THIS BUTTON OPENS THE COSTUME. IT DOES NOT SPEND, AND IT NO
+                    LONGER SAYS IT DOES.
 
-                    The action that costs money lives inside, with its price on
-                    it, and it stays there. A button whose label promises what
-                    it does not do is the thing this codebase spends its time
-                    removing — and a primary-coloured one that silently bills
-                    is the worst version of it.
+                    It was labelled "Generate" behind a `title` explaining that
+                    it generates nothing. That was the wrong repair: a tooltip
+                    is read by whoever is already suspicious, and the label is
+                    read by everybody — so the primary red button on every row
+                    of this table promised a spend it does not make, and it is
+                    the first thing a stranger clicks.
 
-                    `title` says so out loud rather than relying on the reader
-                    to discover it, which costs nothing and removes the only
-                    reasonable misreading of the word.
+                    The action that costs money lives inside the costume, with
+                    its price on it, and it stays there. The label now names
+                    what pressing it does; `title` adds only the part the label
+                    has no room for.
+
+                    `data-testid` was already `budget-open` — the tests knew
+                    what this did before the label did.
                   */}
                   <td className="budget__primary">
                     <button
@@ -907,7 +913,7 @@ export function BudgetPanel({
                       title="Open this costume. Nothing is generated or charged until you ask for it inside."
                       onClick={() => onOpen(c.costumeId)}
                     >
-                      Generate
+                      Open
                     </button>
                   </td>
                 </tr>

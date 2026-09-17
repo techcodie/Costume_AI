@@ -7,6 +7,7 @@
  * silently did nothing would be worse than a list that admits the limit.
  */
 import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { RenameProduction } from '../../components/RenameProduction';
 import { Sidebar } from '../../components/Sidebar';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 
@@ -65,10 +66,14 @@ export default async function Projects(): Promise<React.ReactElement> {
             <div className="panel__eyebrow">PRODUCTIONS</div>
             <h2 className="panel__headline">Every production in this organisation</h2>
             <p className="panel__detail panel__detail--warn" data-testid="projects-read-only">
-              <b>Read-only for now.</b> The session pins one production, so the rest of the
-              product always shows the one marked CURRENT below. Creating and switching need a
-              session model that does not exist yet — a switcher that silently did nothing
-              would be worse than saying so.
+              <b>One production, and you can rename it.</b> The session pins a single
+              production, so the rest of the product always shows the one marked CURRENT
+              below. Creating and switching need a session model that does not exist yet —
+              a switcher that silently did nothing would be worse than saying so.
+            </p>
+            <p className="panel__detail" data-testid="projects-rename-why">
+              The title is the heading on the printed master breakdown and on every
+              per-character plot, so it is worth setting before anything is printed.
             </p>
             <table className="summary__places" data-testid="projects-table">
               <thead><tr><th>Title</th><th>Production house</th><th></th></tr></thead>
@@ -83,7 +88,11 @@ export default async function Projects(): Promise<React.ReactElement> {
                     </td>
                     <td>
                       {project.id === session.projectId ? (
-                        <span className="history__ref" data-testid="project-current">CURRENT</span>
+                        <>
+                          <span className="history__ref" data-testid="project-current">CURRENT</span>
+                          {' '}
+                          <RenameProduction projectId={project.id} title={project.title} />
+                        </>
                       ) : null}
                     </td>
                   </tr>

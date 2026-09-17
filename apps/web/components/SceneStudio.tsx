@@ -20,7 +20,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 
 import { COPY } from '../lib/tokens';
 import {
@@ -74,7 +73,6 @@ export function SceneStudio({
   initialScenes: Scene[];
   initialDrafts: Draft[];
 }): React.ReactElement {
-  const router = useRouter();
   const [phase, setPhase] = useState<Phase>(initialScript === null ? 'empty' : 'ready');
   const [script, setScript] = useState<Script | null>(initialScript);
   const [scenes, setScenes] = useState<Scene[]>(initialScenes);
@@ -123,6 +121,16 @@ export function SceneStudio({
     { done: number; total: number; providerFailures: number } | null
   >(null);
   const [analyseError, setAnalyseError] = useState<string | null>(null);
+  /*
+   * WHAT THE LAST RUN DID, kept after it finishes. `progress` is cleared in the
+   * `finally`, which is right for a live counter and leaves nothing on screen
+   * to say a run happened at all — the bar simply stops saying "Analysing…".
+   * This is the confirmation, and it is the run's own numbers rather than a
+   * recount of the table afterwards.
+   */
+  const [lastRun, setLastRun] = useState<
+    { done: number; total: number; providerFailures: number } | null
+  >(null);
 
   /* ── breakdown element tagging ────────────────────────────────────────
    *
@@ -646,12 +654,21 @@ export function SceneStudio({
   const analyse = useCallback(async (
     scope: 'missing' | 'all' | 'scene', sceneKey?: string,
   ): Promise<boolean> => {
-    // Returns whether it landed, because the SEAM caller navigates on success
-    // and must not navigate on a refusal. Read at that one call site; a
-    // per-scene re-analysis has nowhere to go and ignores it deliberately.
+    /*
+     * Returns whether it landed. This used to exist so the caller could
+     * NAVIGATE on success — `router.push('/costume')` — which took the
+     * designer off the page at the exact moment the thing they asked for
+     * appeared on it. The moods and briefs were written into the panel behind
+     * them and they never saw one. The run's outcome is now reported here
+     * instead, and nobody navigates.
+     *
+     * The boolean is kept because a refusal must still be distinguishable
+     * from a completed run by the caller.
+     */
     if (script === null) return false;
     setAnalysing(true);
     setProgress(null);
+    setLastRun(null);
     /*
      * COUNT, NOT PERCENTAGE, NOT ESTIMATE. A percentage rounds to 100 while
      * work is outstanding; a time estimate this cannot support is worse than
@@ -686,6 +703,23 @@ export function SceneStudio({
         );
         return false;
       }
+      /*
+       * THE RUN'S OWN NUMBERS, not a recomputed guess. The route answers 202
+       * with the finished job, so `scenesDone` and `providerFailures` are what
+       * actually happened. A run that completed 112 of 112 with 3 provider
+       * failures did not analyse 112 scenes, and the confirmation must not say
+       * it did.
+       */
+      const job = (out as {
+        job?: { scenesDone?: number; scenesTotal?: number; providerFailures?: number };
+      }).job;
+      if (typeof job?.scenesDone === 'number' && typeof job.scenesTotal === 'number') {
+        setLastRun({
+          done: job.scenesDone,
+          total: job.scenesTotal,
+          providerFailures: typeof job.providerFailures === 'number' ? job.providerFailures : 0,
+        });
+      }
       await loadScript(script.id);
       return true;
     } catch (error) {
@@ -703,7 +737,27 @@ export function SceneStudio({
     // `ready` is set only on the success path; a throw skips it, and the
     // failure panel loadScript raised is what remains on screen.
     void loadScript(scriptId)
-      .then(() => { setPhase('ready'); })
+      .then(() => {
+        setPhase('ready');
+        /*
+         * AND WRITE THE CHOICE INTO THE URL, so it can leave this page.
+         *
+         * The load above is client-side and is what makes switching drafts
+         * instant; that stays. But a choice held only in this component's
+         * state is a choice nothing else can see — the sidebar cannot carry
+         * it, a colleague cannot be sent it, and reloading loses it. Every
+         * other page in the product already answers "which script" with
+         * `?script=`; this is Scene Studio joining them.
+         *
+         * `replaceState` rather than the router: a router navigation would
+         * re-run the server component and re-fetch the script that has just
+         * been fetched, and would push a history entry per draft switch. This
+         * records where we already are.
+         */
+        const url = new URL(window.location.href);
+        url.searchParams.set('script', scriptId);
+        window.history.replaceState(null, '', url.toString());
+      })
       .catch((error: unknown) => {
         if (error instanceof LoadFailed && error.rendered) return;
         setNotice(error instanceof Error ? error.message : String(error));
@@ -1360,11 +1414,8 @@ export function SceneStudio({
             error={analyseError}
             approved={approvedCount}
             total={scenes.length}
-            onRun={() => {
-              void analyse(analyseScope).then((ok) => {
-                if (ok) router.push('/costume');
-              });
-            }}
+            outcome={lastRun}
+            onRun={() => { void analyse(analyseScope); }}
           />
         </>
       ) : null}
@@ -1466,7 +1517,7 @@ function MetadataStrip({ scenes }: { scenes: Scene[] }): React.ReactElement | nu
  * scope is the default and the wide one has to be chosen.
  */
 function AnalyzeBar({
-  estimate, scope, onScope, busy, error, approved, total, onRun, progress,
+  estimate, scope, onScope, busy, error, approved, total, onRun, progress, outcome,
 }: {
   estimate: AnalysisEstimate | null;
   scope: 'missing' | 'all';
@@ -1478,6 +1529,8 @@ function AnalyzeBar({
   onRun: () => void;
   /** Live count while the run is in flight. Null when nothing is running. */
   progress: { done: number; total: number; providerFailures: number } | null;
+  /** What the last completed run did. Null before the first run of this draft. */
+  outcome: { done: number; total: number; providerFailures: number } | null;
 }): React.ReactElement | null {
   if (estimate === null) return null;
   const generated = estimate.totalScenes - estimate.missingScenes;
@@ -1569,6 +1622,33 @@ function AnalyzeBar({
           ) : null}
         </span>
       )}
+
+      {/*
+        THE RUN FINISHED, AND IT SAYS SO WHERE IT WAS STARTED.
+
+        Shown only while nothing is running, so it cannot be confused with the
+        live counter above. `role="status"` rather than `alert` — a completed
+        run is not a problem, and an assertive announcement over a screen the
+        designer is already reading is worse than a polite one.
+
+        The scenes themselves are the real result and they are already on this
+        page, refreshed by `loadScript`. This line exists so that a run over a
+        draft where every mood was declined — which writes nothing visible —
+        is still distinguishable from a button that did nothing.
+      */}
+      {outcome !== null && progress === null && !busy ? (
+        <span className="analyse-outcome" data-testid="analyse-outcome" role="status">
+          {formatRate(
+            { numerator: outcome.done, denominator: outcome.total }, 'scenes',
+          )} analysed
+          {outcome.providerFailures > 0 ? (
+            <span className="analyse-progress__failed" data-testid="analyse-outcome-failed">
+              {' · '}{outcome.providerFailures} the provider refused
+            </span>
+          ) : null}
+          {' · the moods and briefs are on the scenes below'}
+        </span>
+      ) : null}
 
       {error !== null ? (
         <p className="sheet-bar__merge-error" data-testid="analyze-error" role="alert">{error}</p>

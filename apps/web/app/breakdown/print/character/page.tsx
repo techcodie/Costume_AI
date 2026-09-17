@@ -29,6 +29,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { sceneOriginLabel, utcDateTime } from '../../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
 import {
   HeadingFraction, eighthsLabel, garmentParts, storyDayLabel,
@@ -216,7 +217,7 @@ export default async function CharacterPlotPrint(
             <HeadingFraction timed={timed} />
           </dd>
           <dt>Generated</dt>
-          <dd>{new Date(data.generatedAt).toLocaleString()}</dd>
+          <dd>{utcDateTime(data.generatedAt)}</dd>
         </dl>
 
         <section className="bd__legend" data-testid="bd-legend">
@@ -253,6 +254,17 @@ export default async function CharacterPlotPrint(
                     <span key={s.key} className="bd__scene-ref" data-testid="bd-plot-scene">
                       {s.identifier}
                       {s.identifierFrom === 'position' ? ' (pos)' : ''}
+                      {/*
+                        The same marker as the master sheet, from the same
+                        helper. A provenance mark that appears on one printed
+                        document and not the other teaches a reader that its
+                        absence means something, on both.
+                      */}
+                      {sceneOriginLabel(s.key) !== null ? (
+                        <span className="bd__from" data-testid="bd-plot-scene-origin">
+                          ({sceneOriginLabel(s.key)})
+                        </span>
+                      ) : null}
                       {' '}
                       <span className="bd__from">
                         {s.location ?? '—'} · {eighthsLabel(s.eighths)}

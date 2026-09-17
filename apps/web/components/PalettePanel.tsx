@@ -309,7 +309,11 @@ function extractSwatches(data: Uint8ClampedArray, want: number): string[] {
   });
 }
 
-export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactElement {
+export function PalettePanel({ scriptId, onSaved }: {
+  scriptId: string;
+  /** Called after a save the server accepted. The stage bar counts colours. */
+  onSaved?: () => void;
+}): React.ReactElement {
   const [data, setData] = useState<PaletteResponse | null>(null);
   /*
    * `null` means UNTOUCHED — show what the server has. An array means the
@@ -323,6 +327,21 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
   const [draft, setDraft] = useState<DraftColour[] | null>(null);
   const [name, setName] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  /*
+   * THE SAVE REFUSAL IS ITS OWN STATE, BECAUSE IT IS READ IN A DIFFERENT PLACE.
+   *
+   * `notice` belongs to the reference-image reader at the top of the panel.
+   * A save refusal belongs beside the save button — and this panel is tall
+   * enough that the difference is the whole bug: the server's message was
+   * already rendered verbatim, 815px above the button that provoked it, so a
+   * designer pressing Save saw an unchanged row and no explanation, and lost
+   * the colour on the next reload.
+   *
+   * Two states rather than one is not two spellings of one fact. An image that
+   * could not be read and a word the vocabulary refuses are different events,
+   * raised by different controls, and each is shown where its control is.
+   */
+  const [refusal, setRefusal] = useState<{ message: string; word: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -342,25 +361,34 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
   const save = useCallback(async () => {
     if (draft === null || draft.length === 0) return;
     setBusy(true);
-    setNotice(null);
+    setRefusal(null);
     try {
       const response = await fetch(`/api/scripts/${scriptId}/palette`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, colours: draft }),
       });
-      const body = await response.json() as { error?: string };
+      const body = await response.json() as { error?: string; word?: string };
       if (!response.ok) {
         // The reason, verbatim from the server. A palette word the vocabulary
-        // does not hold is refused there, and the message names which word.
-        setNotice(body.error ?? 'the palette was refused');
+        // does not hold is refused there, and the message names which word —
+        // so the row it names is marked too, because a message that says
+        // "oxblood" beside four identical-looking rows still leaves the
+        // designer hunting for which one it meant.
+        setRefusal({
+          message: body.error ?? 'the palette was refused',
+          word: typeof body.word === 'string' ? body.word : null,
+        });
         return;
       }
       await load();
+      // Only on the path the server accepted. A refused save changed nothing,
+      // so re-reading the stages would show the same numbers and imply it did.
+      onSaved?.();
     } finally {
       setBusy(false);
     }
-  }, [scriptId, name, draft, load]);
+  }, [scriptId, name, draft, load, onSaved]);
 
   const upload = useCallback(async (file: File) => {
     setNotice(null);
@@ -524,11 +552,23 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
           </p>
         ) : (
           <ol className="palette__list" data-testid="palette-list">
-            {colours.map((c, i) => (
+            {colours.map((c, i) => {
+              // Which row the server named, decided once. The comparison is on
+              // the word because that is what the server refused; the row id is
+              // ours and the server has never seen it.
+              const refused = refusal?.word !== null
+                && refusal?.word !== undefined
+                && refusal.word.toLowerCase() === c.word.trim().toLowerCase();
+              return (
               // KEYED ON THE ROW'S OWN IDENTITY, never on its content. See
               // DraftColour: keying on the word remounted the input on every
               // keystroke and focus died with it.
-              <li key={c.rid} className="palette__row" data-testid="palette-row">
+              <li
+                key={c.rid}
+                className={refused ? 'palette__row palette__row--refused' : 'palette__row'}
+                data-testid="palette-row"
+                data-refused={refused ? 'true' : undefined}
+              >
                 <span
                   className="palette__chip palette__chip--lg"
                   style={{ background: swatchFill(c) }}
@@ -579,9 +619,23 @@ export function PalettePanel({ scriptId }: { scriptId: string }): React.ReactEle
                     onClick={() => setDraft(colours.filter((_, j) => j !== i))}>remove</button>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ol>
         )}
+
+        {/*
+          BESIDE THE BUTTON THAT PROVOKED IT. `role="alert"` so it is announced
+          rather than only drawn — the visible row does not change on a refusal,
+          so there is nothing else for a screen reader to notice.
+        */}
+        {refusal !== null ? (
+          <p
+            className="sheet-bar__merge-error" role="alert" data-testid="palette-save-refusal"
+          >
+            {refusal.message}
+          </p>
+        ) : null}
 
         <div className="palette__actions">
           <button

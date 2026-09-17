@@ -41,7 +41,10 @@
  *   costume director asks, even when today's answer to both is the same URL.
  *   If budget ever gets its own route, only this href changes.
  */
+'use client';
+
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 
 interface NavItem {
   key: string;
@@ -49,6 +52,27 @@ interface NavItem {
   name: string;
   href?: string;
 }
+
+/**
+ * ── WHICH DESTINATIONS CARRY `?script=` ──
+ *
+ * Picking a draft on one page and moving to another used to revert silently to
+ * the newest: the choice lives in the URL and the nav dropped it. So a designer
+ * who selected the 84-scene draft in Scene Studio and clicked Costume Workspace
+ * was shown a different script, with nothing on screen saying it had changed.
+ *
+ * Only routes that READ the parameter are listed. Appending it everywhere would
+ * hang a stale script id off `/projects` and `/embroidery`, which ignore it —
+ * a URL that implies a selection the page is not honouring is the same class of
+ * lie in a different place.
+ *
+ * This is the one list to add to when a new page learns to read `?script=`.
+ * `/scene` is on it as of this change; it used to hold the draft in client
+ * state only, which is why there was nothing to carry in the first place.
+ */
+const CARRIES_SCRIPT = new Set([
+  'scene', 'costume', 'budget', 'cast', 'reports', 'breakdown', 'history',
+]);
 
 const GROUPS: { label: string; items: NavItem[] }[] = [
   {
@@ -119,6 +143,18 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
 ];
 
 export function Sidebar({ active }: { active: string }): React.ReactElement {
+  const params = useSearchParams();
+  const script = params.get('script');
+  /*
+   * Built from the CURRENT url each render, so it follows a draft switch made
+   * on the page without the nav needing to be told about it.
+   */
+  const withScript = (href: string, key: string): string => (
+    script === null || script === '' || !CARRIES_SCRIPT.has(key)
+      ? href
+      : `${href}?script=${encodeURIComponent(script)}`
+  );
+
   return (
     <aside className="nav" aria-label="Sections">
       <div className="nav__head">
@@ -156,7 +192,7 @@ export function Sidebar({ active }: { active: string }): React.ReactElement {
               return (
                 <Link
                   key={item.key}
-                  href={item.href as string}
+                  href={withScript(item.href as string, item.key)}
                   className={`nav__item${active === item.key ? ' is-active' : ''}`}
                   data-testid={`nav-${item.key}`}
                   data-built="true"

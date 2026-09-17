@@ -191,14 +191,30 @@ test.describe('the per-costume workspace', () => {
     await expect(places.first(), 'a place must be visible without a gesture').toBeVisible();
   });
 
-  test('Generate opens the workspace and does NOT spend', async ({ page, context }) => {
+  test('the primary action opens the workspace, does NOT spend, and does not claim to', async ({ page, context }) => {
     const org = await seedOrg('generate-no-spend');
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
     await workspace(page);
 
     const generate = page.getByTestId('budget-open').first();
-    await expect(generate, 'the primary action is labelled Generate').toHaveText(/Generate/);
+    /*
+     * THE LABEL MUST NOT PROMISE A SPEND.
+     *
+     * This asserted `toHaveText(/Generate/)` — it PINNED the misleading label
+     * in place. The button opens the costume and charges nothing; it was
+     * called "Generate" behind a `title` explaining that it generates nothing,
+     * which is a tooltip arguing with the only word most people read.
+     *
+     * So the assertion is inverted rather than updated to the new string. What
+     * matters is not that it says "Open" — it is that the primary red button
+     * on every row of a costing table does not name an action it does not
+     * take. A future relabel to "View" or "Open costume" should pass; a
+     * relabel back to "Generate" must not.
+     */
+    await expect(generate, 'the primary action must be reachable').toBeVisible();
+    await expect(generate, 'the primary action must not promise a spend it does not make')
+      .not.toHaveText(/generat|render|create|make/i);
 
     /*
      * RIGHTMOST, and asserted as a CELL INDEX rather than by pixel position —
@@ -212,7 +228,7 @@ test.describe('the per-costume workspace', () => {
       return { index: holder === null || holder === undefined ? -1 : cells.indexOf(holder),
                last: cells.length - 1 };
     });
-    expect(lastCell?.index, 'Generate must be the last cell in the row')
+    expect(lastCell?.index, 'the primary action must be the last cell in the row')
       .toBe(lastCell?.last);
 
     /*
@@ -226,7 +242,7 @@ test.describe('the per-costume workspace', () => {
      * Found here rather than assumed: `toBeInViewport()` failed at 900px, and
      * the reason was that NO ancestor of the table had overflow-x at all. The
      * measured table needs 1150px, so it simply ran off the page — and now
-     * that Generate is rightmost, the primary action was the first casualty.
+     * that the primary action is rightmost, it was the first casualty.
      *
      * Asserted as REACHABLE-BY-SCROLLING rather than in-viewport: a table
      * wider than the screen is legitimate, a control that cannot be brought
@@ -250,7 +266,7 @@ test.describe('the per-costume workspace', () => {
     expect(narrow, 'the scroll container must exist').not.toBeNull();
     expect(
       narrow?.buttonRight ?? 0,
-      `Generate is not reachable even scrolled to the end: ${JSON.stringify(narrow)}`,
+      `the primary action is not reachable even scrolled to the end: ${JSON.stringify(narrow)}`,
     ).toBeLessThanOrEqual((narrow?.scrollerRight ?? 0) + 1);
     expect(
       narrow?.pageScrollsSideways,
@@ -261,7 +277,7 @@ test.describe('the per-costume workspace', () => {
     /*
      * THE CONSTRAINT, ASSERTED RATHER THAN TRUSTED.
      *
-     * A primary-coloured button labelled Generate that silently billed would
+     * A primary-coloured button that silently billed would
      * be the exact failure this codebase spends its time removing. So the
      * network is watched across the click: nothing that costs money may be
      * requested by opening a workspace.
@@ -523,10 +539,13 @@ test.describe('the table controls sit in their own row', () => {
         const r = row.getBoundingClientRect();
         const open = row.querySelector('[data-testid="budget-open"]');
         /*
-         * BOTH CONTROLS, because only one of them was broken. `Generate` was
-         * centred to the pixel throughout; the why/split cell was the one out
-         * of flow, so a test measuring only `Generate` would have been green
-         * against the bug.
+         * BOTH CONTROLS, because only one of them was broken. The open button
+         * was centred to the pixel throughout; the why/split cell was the one
+         * out of flow, so a test measuring only the button would have been
+         * green against the bug.
+         *
+         * Selected by testid, never by label — which is why relabelling it
+         * from "Generate" to "Open" did not touch this test.
          */
         const ctl = row.querySelector('.budget__controls');
         const b = open?.getBoundingClientRect() ?? null;
@@ -563,7 +582,7 @@ test.describe('the table controls sit in their own row', () => {
      * against the bug this exists for.
      */
     for (const [label, centre] of [
-      ['Generate', m.buttonCentre],
+      ['the open button', m.buttonCentre],
       ['the why/split controls', m.controlsCentre],
     ] as [string, number][]) {
       expect(
@@ -584,7 +603,7 @@ test.describe('the table controls sit in their own row', () => {
      */
     expect(
       Math.abs(m.buttonCentre - m.controlsCentre),
-      'Generate and the why/split controls sit at different heights',
+      'the primary action and the why/split controls sit at different heights',
     ).toBeLessThan(2);
   });
 });
