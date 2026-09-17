@@ -86,7 +86,10 @@ import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
 import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
 import { bodyByRegion, fitForPom, type FitStatus, type PomFit } from '../lib/fit';
-import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
+import {
+  fromInput, toDisplay, unitLabel, type MeasurementStandard, type MeasurementUnit,
+} from '../lib/units';
+import { MeasurementStandardSelect } from './MeasurementStandardSelect';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
@@ -546,6 +549,11 @@ export function MeasurementSpecEditor({
     return () => root.removeEventListener('error', onError, true);
   }, [refreshPhotoLinks]);
   const [unit, setUnit] = useState<MeasurementUnit>(initial.preferredUnit);
+  /* The unit header autosaves on every choice, so "Current" here is the unit
+     the specification was OPENED in — the one it was written in — rather than
+     whatever the last click saved a moment ago. */
+  const [openedUnit] = useState<MeasurementUnit>(initial.preferredUnit);
+  const [standard, setStandard] = useState<MeasurementStandard>('current');
   const [newSize, setNewSize] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [selectedPomId, setSelectedPomId] = useState<string | null>(null);
@@ -1854,20 +1862,17 @@ export function MeasurementSpecEditor({
             </span>
           </label>
 
-          <div className="unit-toggle" role="group" aria-label="Units">
-            {(['cm', 'in'] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={`unit-toggle__option${unit === option ? ' is-active' : ''}`}
-                data-testid={`spec-unit-${option}`}
-                aria-pressed={unit === option}
-                onClick={() => { setUnit(option); saveHeaderNow({ preferredUnit: option }); }}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
+          <MeasurementStandardSelect
+            value={standard}
+            savedUnit={openedUnit}
+            testIdPrefix="spec-unit"
+            onChange={(next, nextUnit) => {
+              setStandard(next);
+              if (nextUnit === unit) return;
+              setUnit(nextUnit);
+              saveHeaderNow({ preferredUnit: nextUnit });
+            }}
+          />
           <StatusBadge state={headerState} />
         </div>
 

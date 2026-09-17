@@ -608,17 +608,17 @@ test.describe('the specification editor: grading, tolerance, overrides', () => {
     await expect(page.getByTestId('reset-AB-M')).toHaveCount(0);
   });
 
-  test('the cm/in toggle converts display without changing the stored value', async ({ page, context }) => {
+  test('the US / UK standard converts display without changing the stored value', async ({ page, context }) => {
     const org = await seedOrg('spec-units');
     await useSession(context, org);
     await createSpecification(page, 'Bomber Jacket');
     await measureOnCanvas(page); // base = 100cm
 
-    await page.getByTestId('spec-unit-in').click();
+    await page.getByTestId('spec-unit-us').click();
     // 100cm / 2.54 = 39.370..., displayed to two decimals in inches.
     await expect(page.getByTestId('base-AB')).toHaveValue('39.37');
 
-    await page.getByTestId('spec-unit-cm').click();
+    await page.getByTestId('spec-unit-uk').click();
     await expect(page.getByTestId('base-AB')).toHaveValue('100');
   });
 
