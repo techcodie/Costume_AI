@@ -815,6 +815,35 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 ))}
               </select>
             </label>
+            {/*
+              ── A DEAD END IS NOT AN EMPTY STATE ──
+
+              A design can only be saved ONTO a costume, and a character has no
+              costume until somebody makes one. Until then the select is
+              disabled, Save is disabled, and the only thing on screen is the
+              phrase "No costumes yet" — which states the fact and withholds
+              the one thing the reader needs: that costumes are made on the
+              character's own page, and that going there takes a moment. Every
+              other gate in this product says where to go. This one did not,
+              and it sits on the step the whole panel exists for, so the panel
+              read as a feature that does not work rather than one not yet
+              reached.
+
+              ONLY ONCE A CHARACTER IS CHOSEN. Before that, "no costumes" is
+              not a state anybody is in — nothing has been asked — and a note
+              would answer a question the reader has not got to.
+            */}
+            {characterId !== '' && costumes.length === 0 ? (
+              <span className="emb__field-note" data-testid="emb-no-costumes">
+                This character has no costume to attach a design to yet. Costumes are made
+                on the character&rsquo;s own page —{' '}
+                <a href={`/characters/${characterId}`}>
+                  open {characters.find((c) => c.id === characterId)?.canonicalName
+                    ?? 'the character'}
+                </a>{' '}
+                and add one, then come back and choose it here.
+              </span>
+            ) : null}
             {/* WHAT IS ALREADY THERE, BEFORE ANYTHING IS OVERWRITTEN. Saving
                 replaces the costume's design outright, and a teacher clicking
                 Save should be able to see what that is going to displace. */}

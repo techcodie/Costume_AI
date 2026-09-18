@@ -239,6 +239,27 @@ html, body {
 }
 .button--ghost:hover { border-color: var(--accent); color: var(--accent); }
 
+/*
+ * A LINK WEARING `.button` IS STILL AN INLINE BOX.
+ *
+ * `.button` sets a height and horizontal padding and no `display`. A <button>
+ * has a UA default that centres its content in a box, so it looks right; an
+ * <a> defaults to `display: inline`, where the height does nothing, vertical
+ * centring does nothing, and the UA underline survives. "Generate Printable"
+ * on the specification editor is the one anchor in the product carrying this
+ * class — it opens the production sheet in a new tab, so it has to be a link —
+ * and it sat in a row of four controls rendering as bare underlined text
+ * beside three bordered buttons.
+ *
+ * Scoped to `a` deliberately: every real <button> already lays out correctly
+ * and must not move. This only gives an anchor the box its class already
+ * claims it has.
+ */
+a.button {
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
+
 .field { display: flex; flex-direction: column; gap: var(--space-sm); }
 .field__label {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
@@ -4770,6 +4791,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
 }
 .emb__field-note { font-size: 9px; line-height: 1.45; color: var(--ink-tertiary); }
+/* The one note here that carries a way out — see the "no costumes" gate in
+   EmbroideryStudio. The accent rather than the browser's blue, which is the
+   one link colour this product does not use anywhere. */
+.emb__field-note a { color: var(--accent); }
+.emb__field-note a:hover { color: var(--accent-hover); }
 .emb__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
 .emb__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .emb__select {
