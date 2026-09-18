@@ -5313,8 +5313,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
   pointer-events: none; user-select: none;
 }
 /* The picture under the body, redrawn to the current measurements. Laid over
-   the picture it stands for, in the same box, so the frame keeps its size. */
-.bodypt__projection {
+   the picture it stands for, in the same box, so the frame keeps its size.
+   Its own class: `.bodypt__projection` is the Measure panel's "half … · front ≈
+   … (projected)" note, and sharing the name pulled every one of those notes out
+   of its card and stacked them over the page's top-left corner. */
+.bodypt__photo-projection {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   pointer-events: none;

@@ -368,6 +368,78 @@ test.describe('the photograph follows the measurements', () => {
     expect(errors).toEqual([]);
   });
 
+  /**
+   * ── BETWEEN THE ANCHORS, THE PHOTOGRAPH FOLLOWS THE OUTLINE'S OWN LANDMARKS ──
+   *
+   * The test above reads the chest, waist and hip ROWS — the three rows a
+   * measurement is named after, where the photograph always matched. The
+   * outline does not stop there: a bust change widens the upper and under
+   * bust too, and with all three +10% the outline was 10% wider at both while
+   * the photograph was 5% and 6%. Nothing read those rows, so it passed.
+   *
+   * Paired by landmark id off `data-body` — never by a remembered height — and
+   * read off the drawn bitmap, on Front and on Back.
+   */
+  test('with bust, waist and hip all +10%, the photograph widens with the outline between the anchors too', async ({ page, context }) => {
+    test.setTimeout(150_000);
+    const errors = watchErrors(page);
+    const org = await seedOrg('photo-follows-outline');
+    await useSession(context, org);
+    await rig(page, org, ['front', 'back']);
+    await openMeasure(page);
+
+    interface Drawn { halfWidth: Record<string, number>; positions: Record<string, { y: number }> }
+    const drawn = async (): Promise<Drawn> => JSON.parse(
+      (await page.getByTestId('body-point-canvas').getAttribute('data-body')) ?? '{}',
+    ) as Drawn;
+    const LEVELS = ['upper-bust', 'under-bust'] as const;
+
+    /* The Measure card's own "half … · front ≈ …" note stays IN its card. The
+       projection canvas once shared its class name, and every note was laid out
+       over the page's top-left corner instead. */
+    const card = await page.getByTestId('body-measure-bust').boundingBox();
+    const note = await page.getByTestId('body-measure-note-bust').locator('.bodypt__projection').boundingBox();
+    if (card === null || note === null) throw new Error('the bust card or its projection note is not laid out');
+    expect(note.x).toBeGreaterThanOrEqual(card.x - 1);
+    expect(note.y).toBeGreaterThanOrEqual(card.y - 1);
+    expect(note.x + note.width).toBeLessThanOrEqual(card.x + card.width + 1);
+    expect(note.y + note.height).toBeLessThanOrEqual(card.y + card.height + 1);
+
+    for (const view of ['front', 'back'] as const) {
+      await page.getByTestId(`body-view-${view}`).click();
+      await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-photo', view);
+      const before = await drawn();
+      for (const id of LEVELS) expect(before.halfWidth[id] ?? -1, id).toBeGreaterThan(TORSO_HALF);
+
+      await setCm(page, 'bust', 101.2);
+      await setCm(page, 'waist', 81.4);
+      await setCm(page, 'hip', 107.8);
+      await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'true');
+      const after = await drawn();
+
+      for (const id of LEVELS) {
+        const ratio = (after.halfWidth[id] ?? -1) / (before.halfWidth[id] ?? 1);
+        expect(ratio, `${view} ${id}: the outline itself widened`).toBeGreaterThan(1.03);
+        const v = after.positions[id]?.y ?? -1;
+        expect(v, id).toBeGreaterThan(0.17);
+        /* The figure's torso sits inside the body's width at these levels, so
+           its span scales by the outline's own ratio there. */
+        await expect.poll(() => inkedSpan(page, 'body-photo-projection', v), `${view} ${id}`)
+          .toBeGreaterThan(2 * TORSO_HALF * ratio - 0.006);
+        expect(await inkedSpan(page, 'body-photo-projection', v), `${view} ${id}`)
+          .toBeLessThan(2 * TORSO_HALF * ratio + 0.006);
+      }
+      /* The head is still the head. */
+      expect(await inkedSpan(page, 'body-photo-projection', HEAD_V)).toBeCloseTo(2 * HEAD_HALF, 2);
+
+      await setCm(page, 'bust', STORED.bust);
+      await setCm(page, 'waist', STORED.waist);
+      await setCm(page, 'hip', STORED.hip);
+      await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'false');
+    }
+    expect(errors).toEqual([]);
+  });
+
   test('Live Body shows an edit made on the Body tab before it was ever opened', async ({ page, context }) => {
     test.setTimeout(150_000);
     const errors = watchErrors(page);

@@ -29,9 +29,9 @@
 import { NO_DEFORMATION, REGION_ANCHORS, type DeformAmounts } from './body-deform';
 import { bodyFromMeasurements } from './body-engine';
 import { BODY_MEASUREMENTS, type BodyMeasurementId, type BodyMeasurements } from './body-measurements';
-import { centreLineX, type BodyPointPositions } from './body-points';
+import { centreLineX, type BodyPointId, type BodyPointPositions } from './body-points';
 import {
-  WARP_REGIONS, isWarpRegion, type WarpBand, type WarpModel, type WarpRegion,
+  WARP_REGIONS, isWarpRegion, type WarpBand, type WarpModel, type WarpProfilePoint, type WarpRegion,
 } from './body-warp';
 
 /** What each region measured on the body the photograph shows, in cm. */
@@ -82,6 +82,28 @@ export function referenceFromMeasurements(measured: BodyMeasurements): WarpRefer
 }
 
 /**
+ * ── THE LANDMARKS THE PHOTOGRAPH'S EDGE FOLLOWS ──
+ *
+ * The outline's own vertices down one side of the body, shoulder to ankle. The
+ * engine widens every one of them by its own amount — a bust change reaches the
+ * upper and under bust too — and the photograph has to widen with each, not
+ * only at the three rows a measurement is named after. Measured before this
+ * list existed: with bust, waist and hip all +10% the outline was 10% wider at
+ * the upper and under bust and the photograph 5% and 6%, because the rows
+ * between anchors only had a fading average of the anchors to go on.
+ *
+ * Arms are not here: they hang outside the torso's width and are carried
+ * outward by the edge displacement rather than widened. The NECK is not here
+ * either, deliberately. A bust change moves it a little in the engine, and
+ * following that would draw the face wider; the head is the one thing the
+ * photograph must never be seen to change.
+ */
+const OUTLINE: readonly BodyPointId[] = [
+  'left-shoulder', 'upper-bust', 'bust', 'under-bust', 'waist',
+  'left-hip', 'left-thigh', 'left-knee', 'left-ankle',
+];
+
+/**
  * The projection for the photograph under the body model.
  *
  * `shape` counts: a Shape-tool ratio moves the outline, so it moves the
@@ -112,10 +134,21 @@ export function photoWarp(
     if (!(was > 0) || !Number.isFinite(now)) continue;
     bands.push({ region, y: before.positions[level].y, halfWidth: was, ratio: now / was });
   }
-  return { cx: centreLineX(positions), bands };
+  const profile: WarpProfilePoint[] = [];
+  for (const id of OUTLINE) {
+    const was = before.halfWidth[id];
+    const now = after.halfWidth[id];
+    if (!(was > 0) || !Number.isFinite(now)) continue;
+    profile.push({ y: before.positions[id].y, halfWidth: was, ratio: now / was });
+  }
+  /* In the photograph's own order, top to bottom: a landmark dragged past its
+     neighbour must not make a row read the wrong pair. */
+  profile.sort((a, b) => a.y - b.y);
+  return { cx: centreLineX(positions), bands, profile };
 }
 
 /** Whether the model moves anything at all. */
 export function isProjected(model: WarpModel): boolean {
-  return model.bands.some((b) => Math.abs(b.ratio - 1) > UNCHANGED);
+  return model.bands.some((b) => Math.abs(b.ratio - 1) > UNCHANGED)
+    || (model.profile ?? []).some((p) => Math.abs(p.ratio - 1) > UNCHANGED);
 }

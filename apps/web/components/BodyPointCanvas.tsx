@@ -218,7 +218,7 @@ function ProjectedPhoto({ src, fit, model, label, testId, onDrawn }: {
   return (
     <canvas
       ref={canvasRef}
-      className="bodypt__projection"
+      className="bodypt__photo-projection"
       data-testid={testId}
       data-drawn={img !== null && size !== null}
       role="img"
