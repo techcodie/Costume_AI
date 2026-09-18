@@ -2495,14 +2495,38 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .measurement-line { cursor: pointer; }
 .measurement-line__stroke { stroke: var(--ink-tertiary); stroke-width: .18; }
 .measurement-line.is-selected .measurement-line__stroke { stroke: var(--accent); stroke-width: .26; }
+/*
+ * A HALO, BECAUSE THE CAPTION SITS OVER THE PHOTOGRAPH.
+ *
+ * captionPlacement() puts it outboard of the line, which takes it off the
+ * paper grid and onto the reference image. A stroke in the ground colour
+ * painted UNDER the glyphs is the cheapest legible plate — no second element
+ * to keep positioned, and it holds over a dark garment and a light backdrop
+ * alike. `paint-order` is what makes it a halo rather than an outline; without
+ * it the stroke is drawn over the letterforms and thickens them into mush.
+ *
+ * `pointer-events: none` is not decoration. A caption is a readout, never a
+ * target: it must not swallow a click meant for the line it describes, and on
+ * a surface whose other furniture is draggable measurement handles it must not
+ * put its own painted box into the hit test at all.
+ *
+ * The A/B markers take the same halo for the same reason — their letters were
+ * already over the photograph and are smaller than the caption — but they stay
+ * hittable, because dragging them is the point.
+ */
 .measurement-line__label {
   font-family: var(--font-mono); font-size: 1.3px; fill: var(--ink-body);
+  paint-order: stroke fill;
+  stroke: var(--ground); stroke-width: .65; stroke-linejoin: round;
+  pointer-events: none;
 }
 .measurement-line.is-selected .measurement-line__label { fill: var(--accent); font-weight: 600; }
 
 .measurement-marker circle { fill: var(--surface); stroke: var(--ink-tertiary); stroke-width: .12; }
 .measurement-marker text {
   font-family: var(--font-mono); font-size: 1.6px; font-weight: 600; fill: var(--ink); text-anchor: middle;
+  paint-order: stroke fill;
+  stroke: var(--ground); stroke-width: .7; stroke-linejoin: round;
 }
 .measurement-line.is-selected .measurement-marker circle { stroke: var(--accent); }
 .measurement-marker.is-pending circle { fill: var(--accent); stroke: var(--accent); }
