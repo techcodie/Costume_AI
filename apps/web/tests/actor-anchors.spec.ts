@@ -310,7 +310,14 @@ test.describe('actor anchors persist and project', () => {
     // Narrow enough that the frame's own 34rem cap stops being what decides
     // its width — otherwise the viewport changes and the image does not, and
     // the assertions below would pass without exercising anything.
-    await page.setViewportSize({ width: 620, height: 1000 });
+    //
+    // 400 RATHER THAN 620, because the width that clears the cap moved. Below
+    // 860px the shell stacks and the 272px nav rail becomes a strip above the
+    // content, so the window no longer loses 272px before the frame sees it:
+    // at 620 the frame is back above its cap and the image does not change at
+    // all, which is exactly what the comment above is guarding against. 400
+    // puts the content back under the cap, so the window decides again.
+    await page.setViewportSize({ width: 400, height: 1000 });
     await expect(page.getByTestId('actor-image')).toBeVisible();
     await expect
       .poll(async () => (await imageBox(page)).width, { message: 'the resize must change the image box' })

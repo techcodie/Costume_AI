@@ -295,10 +295,13 @@ test.describe('custom body points — the surface', () => {
     const drawnBefore = await markerFraction(page, e.id, 'left');
     const frameBefore = await page.getByTestId('body-point-frame').boundingBox();
     if (frameBefore === null) throw new Error('no frame');
-    /* Narrow enough that the frame is limited by WIDTH. At 900px it is still
-       limited by the stage's height and keeps its size, which the guard below
-       caught — the same reason the Phase 1 resize test uses 620. */
-    await page.setViewportSize({ width: 620, height: 1400 });
+    /* Narrow enough that the frame is limited by WIDTH rather than by the
+       stage's height. 620 used to clear that threshold because the 272px nav
+       rail came out of the window before the content saw it; below 860px the
+       shell stacks and the rail sits above the content, so 620 now leaves the
+       frame 620px and it stops changing size at all. 400 puts width back in
+       charge. Same reason, same new number, as the Phase 1 resize test. */
+    await page.setViewportSize({ width: 400, height: 1400 });
     /* Non-vacuity: the frame really is a different size now. */
     await expect.poll(async () => (await page.getByTestId('body-point-frame').boundingBox())?.width ?? frameBefore.width)
       .toBeLessThan(frameBefore.width - 20);

@@ -516,7 +516,78 @@ a.button {
   font-family: var(--font-mono); font-size: var(--size-meta);
   color: #8a6a2f; font-variant-numeric: tabular-nums;
 }
-.dev-banner__server code { font-family: inherit; font-weight: 600; }
+.dev-banner__server code {
+  font-family: inherit; font-weight: 600;
+  /* A 40-character branch name in an unbreakable monospace run was the last
+     thing pushing a narrow window sideways — 93px of it at 390px, on every
+     page, because this banner is on every page of a demo build. Monospace is
+     kept (the SHA is meant to be compared against `git log`); only the refusal
+     to wrap is given up. */
+  overflow-wrap: anywhere;
+}
+
+/*
+ * ── BELOW 860px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
+ *
+ * This is a desktop tool: a 272px fixed rail beside 40×56 measurement canvases,
+ * a three-panel technical sketch and an ease table. Nobody fits a costume on a
+ * phone, and pretending otherwise would mean a second navigation to keep true.
+ *
+ * But "not the target" is not the same as "unusable", and unusable is what it
+ * was. The rail is `flex: 0 0 272px` inside a flex ROW, so at 390px it took 272
+ * of the 390 and left the entire application 118px wide — measured, on every
+ * page — and every page then scrolled sideways by 381px. That is not a degraded
+ * experience, it is a broken one, and a teacher or a producer who opens the
+ * link on a phone sees it before they see anything else.
+ *
+ * So at narrow widths the rail stops being a column and becomes a strip: the
+ * shell stacks, the nav sits above the content at full width, and its items lay
+ * out in one horizontally-scrollable row. The group headings go — they organise
+ * a tall list and only cost space in a short one — and the wordmark shrinks.
+ * Content gets the full width, which is the point.
+ *
+ * Contained on purpose: everything is inside this one query, so the desktop
+ * layout is byte-for-byte what it was, and there is no JavaScript, no drawer
+ * and no second nav component to keep in step with the real one.
+ */
+@media (max-width: 860px) {
+  .shell { flex-direction: column; }
+  .nav {
+    /* `align-self: flex-start` is what makes the rail stick on desktop. In a
+       stacked (column) shell it means the OPPOSITE — shrink-to-fit on the cross
+       axis — so the nav sized itself to the full width of its one-row item
+       list, 3471px, and took the document sideways with it. Stretch is what a
+       full-width strip needs. */
+    align-self: stretch;
+    width: auto; max-width: 100%; flex: 0 0 auto;
+    position: static; height: auto;
+    box-shadow: 0 10px 30px -22px rgba(60, 44, 24, .55);
+  }
+  /* The accent edge was the rail's right-hand side; stacked, it is the seam
+     underneath, so it turns through ninety degrees rather than disappearing. */
+  .nav::after {
+    top: auto; right: 0; left: 0; bottom: 0; width: auto; height: 3px;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 28%, #2c241b 78%);
+  }
+  .nav__head { padding: var(--space-lg) var(--space-xl) var(--space-md); }
+  .nav__wordmark { font-size: 19px; }
+  .nav__groups {
+    flex: 0 0 auto; display: flex; flex-direction: row; gap: var(--space-md);
+    /* min-width:0 is what lets the row actually overflow rather than pushing
+       its parent wider — a flex item's automatic minimum is its content. */
+    min-width: 0;
+    overflow-x: auto; overflow-y: hidden;
+    padding: 0 var(--space-lg) var(--space-lg);
+  }
+  .nav__group { display: flex; gap: var(--space-xs); margin-bottom: 0; flex: 0 0 auto; }
+  .nav__group-label { display: none; }
+  .nav__item { white-space: nowrap; }
+  /* The pipeline note is ambient status, not navigation. In a 272px column it
+     is three tidy lines; in a 390px strip it wrapped to nine and made the nav
+     480px tall — half a phone screen of chrome before any content. */
+  .nav__status { display: none; }
+  .main { padding: var(--space-xl) var(--space-lg); }
+}
 
 /* ── scene detail panel ─────────────────────────────────────────────────
  * Where the prototype's video plate was. The script itself is the primary

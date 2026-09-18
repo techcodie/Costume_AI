@@ -282,7 +282,14 @@ test.describe('the anatomical point system', () => {
     }
 
     const drawnBefore = await markerFraction(page, 'right-hip');
-    await page.setViewportSize({ width: 620, height: 1120 });
+    /* 400, not 620: the frame is limited by the stage's HEIGHT until the
+       window is narrow enough for width to bind. 620 used to be past that
+       threshold because the 272px nav rail came out of the window first; below
+       860px the shell now stacks and the rail sits above the content, so 620
+       leaves the frame 620px and it stops changing size at all. The claim —
+       a normalised coordinate is resolution-independent — is unchanged; only
+       the width that means "narrow enough" moves. See globals.css. */
+    await page.setViewportSize({ width: 400, height: 1120 });
     /* NON-VACUITY, and the version that survives sabotage: the frame must
        genuinely be a different SIZE, not merely in a different place. A test
        whose guard is satisfied by re-centring proves nothing about a
