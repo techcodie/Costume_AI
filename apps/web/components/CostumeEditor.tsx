@@ -32,7 +32,7 @@ import {
   COLOR_ROLES, COLOR_SWATCHES, COMPONENT_SLOTS, COSTUME_PRESETS,
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
-import { placementLabel, styleLabel } from '../lib/embroidery';
+import { describeDesign } from '../lib/embroidery';
 
 interface Draft {
   name: string;
@@ -344,11 +344,7 @@ export function CostumeEditor({
                 <div className="preview__embroidery" data-testid="preview-embroidery">
                   <span className="preview__embroidery-head">EMBROIDERY</span>
                   <span className="preview__embroidery-body">
-                    {draft.config.embroidery.sourceName ?? 'A design'} ·{' '}
-                    {styleLabel(draft.config.embroidery.style)} ·{' '}
-                    {draft.config.embroidery.threadKeys.length} thread
-                    {draft.config.embroidery.threadKeys.length === 1 ? '' : 's'} ·{' '}
-                    {placementLabel(draft.config.embroidery.placement.preset)}
+                    {describeDesign(draft.config.embroidery)}
                   </span>
                   <a className="preview__embroidery-link" href="/embroidery">
                     Open the Embroidery Studio

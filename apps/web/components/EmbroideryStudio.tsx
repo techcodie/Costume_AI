@@ -41,7 +41,7 @@ import {
 import { EmbroideryPlacementView, composeOnGarment } from './EmbroideryPlacement';
 import {
   DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
-  nearestThreadKey, placementLabel, presetPlacement, styleLabel, threadByKey,
+  describeDesign, nearestThreadKey, presetPlacement, styleLabel, threadByKey,
   type Density, type EmbroiderySettings, type EmbroideryStyle, type PaletteEntry,
   type Placement, type PlacementPreset, type StitchLength, type StitchPlan, type Thickness,
 } from '../lib/embroidery';
@@ -845,13 +845,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
             {onCostume === null ? null : (
               <div className="emb__saved" data-testid="emb-saved">
                 <span className="emb__saved-head">Already on this costume</span>
-                <span className="emb__saved-body">
-                  {onCostume.sourceName ?? 'A design'} ·{' '}
-                  {styleLabel(onCostume.style)} ·{' '}
-                  {onCostume.threadKeys.length} thread
-                  {onCostume.threadKeys.length === 1 ? '' : 's'} ·{' '}
-                  {placementLabel(onCostume.placement.preset)}
-                </span>
+                <span className="emb__saved-body">{describeDesign(onCostume)}</span>
                 <span className="emb__saved-note">
                   Its settings and placement are restored above. Open{' '}
                   {onCostume.sourceName === null ? 'the artwork' : onCostume.sourceName} again to
