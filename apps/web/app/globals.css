@@ -560,7 +560,13 @@ a.button {
        full-width strip needs. */
     align-self: stretch;
     width: auto; max-width: 100%; flex: 0 0 auto;
-    position: static; height: auto;
+    /* RELATIVE, NOT STATIC. Un-sticking it is the whole intent here, and
+       `static` does that — but it also stops the nav being a containing block,
+       and `.nav::after` is absolutely positioned against it. Static sent that
+       3px accent edge off to the initial containing block, where it rendered
+       as a red-to-black bar lying across the measurements form a page further
+       down. `relative` un-sticks it and keeps the edge attached. */
+    position: relative; height: auto;
     box-shadow: 0 10px 30px -22px rgba(60, 44, 24, .55);
   }
   /* The accent edge was the rail's right-hand side; stacked, it is the seam
