@@ -40,8 +40,8 @@ import {
 } from './EmbroideryCanvas';
 import { EmbroideryPlacementView, composeOnGarment } from './EmbroideryPlacement';
 import {
-  DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, THREADS,
-  nearestThreadKey, presetPlacement, threadByKey,
+  DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
+  nearestThreadKey, placementLabel, presetPlacement, styleLabel, threadByKey,
   type Density, type EmbroiderySettings, type EmbroideryStyle, type PaletteEntry,
   type Placement, type PlacementPreset, type StitchLength, type StitchPlan, type Thickness,
 } from '../lib/embroidery';
@@ -59,11 +59,6 @@ const MAX_BYTES = 12 * 1024 * 1024;
 type View = 'design' | 'garment';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
-const STYLES: { key: EmbroideryStyle; label: string; note: string }[] = [
-  { key: 'flat', label: 'Flat', note: 'Even fill, one direction' },
-  { key: 'satin', label: 'Satin', note: 'Glossy, follows the shape' },
-  { key: 'puff', label: '3D Puff', note: 'Raised, deeper shadow' },
-];
 const DENSITIES: { key: Density; label: string }[] = [
   { key: 'low', label: 'Low' }, { key: 'medium', label: 'Medium' }, { key: 'high', label: 'High' },
 ];
@@ -413,7 +408,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
    */
   const summary = plan === null ? null : {
     threads: threadCount,
-    style: STYLES.find((x) => x.key === settings.style)?.label ?? settings.style,
+    style: styleLabel(settings.style),
     density: DENSITIES.find((x) => x.key === settings.density)?.label ?? settings.density,
     stitches: plan.stitches.length,
   };
@@ -475,7 +470,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           <section className="emb__block">
             <Step n={2} label="Embroidery style" />
             <div className="emb__styles" role="group" aria-label="Embroidery style">
-              {STYLES.map((s) => (
+              {STYLE_OPTIONS.map((s) => (
                 <button
                   key={s.key}
                   type="button"
@@ -852,11 +847,10 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 <span className="emb__saved-head">Already on this costume</span>
                 <span className="emb__saved-body">
                   {onCostume.sourceName ?? 'A design'} ·{' '}
-                  {STYLES.find((x) => x.key === onCostume.style)?.label ?? onCostume.style} ·{' '}
+                  {styleLabel(onCostume.style)} ·{' '}
                   {onCostume.threadKeys.length} thread
                   {onCostume.threadKeys.length === 1 ? '' : 's'} ·{' '}
-                  {PLACEMENT_PRESETS.find((p) => p.key === onCostume.placement.preset)?.label
-                    ?? 'custom placement'}
+                  {placementLabel(onCostume.placement.preset)}
                 </span>
                 <span className="emb__saved-note">
                   Its settings and placement are restored above. Open{' '}

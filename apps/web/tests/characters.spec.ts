@@ -462,4 +462,96 @@ test.describe('costumes', () => {
     await page.getByTestId('save-costume').click();
     await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
   });
+
+  /**
+   * ── A COSTUME THAT CARRIES A DESIGN IS STILL A COSTUME ──
+   *
+   * `sourceKey` is DERIVED server-side and RETURNED on every read, and the
+   * costume route refuses any request that carries one — correctly, because
+   * the key is built from the caller's organisation and is not a client's to
+   * name. The editor, meanwhile, loads a costume and PATCHes the config it
+   * read straight back.
+   *
+   * For a costume that has been through the Embroidery Studio those two facts
+   * collide, and there is no request the editor can make that works:
+   *
+   *   send the config as read  ->  400, "sourceKey no longer accepted"
+   *   omit the embroidery      ->  config is replaced wholesale, design gone
+   *
+   * So renaming a costume, recolouring it, or duplicating it fails from the
+   * moment a design is saved onto it — the one costume in the demo that has
+   * been all the way through the workflow is the one that can no longer be
+   * edited. This asserts the whole round trip: the edit lands, AND the design
+   * is still on it afterwards.
+   */
+  test('a costume carrying an embroidery design can still be renamed, and keeps the design', async ({ page, context }) => {
+    const org = await seedOrg('costume-embroidery-edit');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    await openEditor(page, characterId);
+
+    /* Seeded through the real API, by the same shape the studio writes: the
+       client sends a digest, the server derives the key from it. */
+    const digest = 'a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801';
+    const costumeId = await page.evaluate(async ({ id, sha }) => {
+      const made = await fetch(`/api/characters/${id}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Field jacket',
+          config: {
+            embroidery: { sourceSha256: sha, sourceName: 'crest.png', style: 'puff' },
+          },
+        }),
+      });
+      const body = await made.json() as { id?: string };
+      return body.id ?? null;
+    }, { id: characterId, sha: digest });
+    expect(costumeId, 'could not seed a costume carrying a design').toBeTruthy();
+
+    async function designOn(id: string): Promise<Record<string, unknown> | null> {
+      return page.evaluate(async (costume) => {
+        const r = await fetch(`/api/costumes/${costume}`);
+        const body = await r.json() as {
+          config?: { embroidery?: Record<string, unknown> | null };
+        };
+        return body.config?.embroidery ?? null;
+      }, id);
+    }
+
+    /* The design really is on it before the edit — otherwise the assertion
+       after the edit would be satisfied by a costume that never had one. */
+    const before = await designOn(costumeId ?? '');
+    expect(before, 'the seed did not attach a design').not.toBeNull();
+    expect(before?.['sourceKey'], 'the server did not derive an artwork key').toBeTruthy();
+
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toHaveCount(1);
+
+    /* The specification says the design is on it, in the studio's own words —
+       a costume that has been through the workflow used to look identical to
+       one that never had. */
+    const summary = page.getByTestId('preview-embroidery');
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText('crest.png');
+    await expect(summary).toContainText('3D Puff');
+    await expect(summary).toContainText('Left chest');
+
+    await page.getByTestId('costume-name').fill('Field jacket, weathered');
+    await page.getByTestId('save-costume').click();
+
+    /* The save lands: nothing refused, nothing left pending. */
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toContainText('Field jacket, weathered');
+
+    /* And the design survived the edit, key and settings both. */
+    const after = await designOn(costumeId ?? '');
+    expect(after, 'editing the costume destroyed its embroidery').not.toBeNull();
+    expect(after?.['style']).toBe('puff');
+    expect(after?.['sourceName']).toBe('crest.png');
+    expect(after?.['sourceKey'], 'the artwork key did not survive the edit')
+      .toBe(before?.['sourceKey']);
+  });
 });

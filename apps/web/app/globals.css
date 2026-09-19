@@ -1084,6 +1084,27 @@ a.button {
   border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); padding: 2px 6px;
 }
 
+/* The design on this costume. Same rule and rhythm as the accessories block
+   above it, so it reads as one more line of the specification rather than a
+   panel borrowed from another screen. */
+.preview__embroidery {
+  display: flex; flex-direction: column; gap: var(--space-xs);
+  margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--rule);
+}
+.preview__embroidery-head {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary);
+}
+.preview__embroidery-body {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
+.preview__embroidery-link {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent);
+  align-self: flex-start;
+}
+.preview__embroidery-link:hover { color: var(--accent-hover); }
+
 .editor__controls { display: flex; flex-direction: column; gap: var(--space-lg); }
 .control-group { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
 .control-group__label {

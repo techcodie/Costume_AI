@@ -726,6 +726,45 @@ export const EMPTY_COSTUME_CONFIG: CostumeConfig = {
   embroidery: null,
 };
 
+/**
+ * A costume config in the shape the API ACCEPTS, which is not the shape it
+ * RETURNS. The difference is one field, and it is deliberate on both sides.
+ */
+export type CostumeConfigWrite = Omit<CostumeConfig, 'embroidery'> & {
+  embroidery:
+    | (Omit<CostumeEmbroidery, 'sourceKey'> & { sourceSha256: string | null })
+    | null;
+};
+
+/**
+ * Put the digest back where the storage key was, so a costume that was READ
+ * can be WRITTEN.
+ *
+ * `embroidery.sourceKey` is derived server-side from the caller's organisation
+ * and the costume's project, and both costume routes REFUSE, by name, any
+ * request carrying one — correctly: a key the client chooses is a key that can
+ * point at another organisation's object. But it is RETURNED on every read,
+ * and the costume route replaces `config` wholesale. So for a costume that has
+ * been through the Embroidery Studio there was no request the editor could
+ * make at all — sending the config as read was refused, and dropping the
+ * embroidery to get past that destroyed the design.
+ *
+ * The digest is the key's last segment (`orgs/<org>/projects/<project>/<sha>`),
+ * which is what makes this recoverable without a second round trip. Sending it
+ * is safe in the way sending the key is not: the server still builds the key
+ * from its own facts about who is asking, so this restores the round trip
+ * without widening what a client can address.
+ */
+export function costumeConfigForWrite(config: CostumeConfig): CostumeConfigWrite {
+  const { embroidery, ...rest } = config;
+  if (embroidery === null) return { ...rest, embroidery: null };
+  const { sourceKey, ...design } = embroidery;
+  /* A design whose settings were saved before any artwork has no key, and
+     therefore no digest — a real state, and not the same as no design. */
+  const sha = sourceKey === null ? null : sourceKey.split('/').pop() ?? null;
+  return { ...rest, embroidery: { ...design, sourceSha256: sha } };
+}
+
 /** Every ParseError the API can return. Each has its own remedy panel. */
 export type ParseErrorCode =
   | 'UNSUPPORTED_FORMAT'

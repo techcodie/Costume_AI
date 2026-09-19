@@ -25,13 +25,14 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import {
-  EMPTY_COSTUME_CONFIG,
+  EMPTY_COSTUME_CONFIG, costumeConfigForWrite,
   type CharacterAppearance, type Costume, type CostumeConfig,
 } from '../lib/api';
 import {
   COLOR_ROLES, COLOR_SWATCHES, COMPONENT_SLOTS, COSTUME_PRESETS,
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
+import { placementLabel, styleLabel } from '../lib/embroidery';
 
 interface Draft {
   name: string;
@@ -110,7 +111,9 @@ export function CostumeEditor({
           name: seed.name,
           variationLabel: seed.variationLabel ?? null,
           sceneId: seed.sceneId ?? null,
-          config: seed.config ?? EMPTY_COSTUME_CONFIG,
+          /* Duplicating sends the source costume's config, so this path
+             carries a design too whenever the original had one. */
+          config: costumeConfigForWrite(seed.config ?? EMPTY_COSTUME_CONFIG),
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -141,7 +144,7 @@ export function CostumeEditor({
           variationLabel: draft.variationLabel === '' ? null : draft.variationLabel,
           status: draft.status,
           sceneId: draft.sceneId,
-          config: draft.config,
+          config: costumeConfigForWrite(draft.config),
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -319,6 +322,37 @@ export function CostumeEditor({
                   {draft.config.accessories.map((item) => (
                     <span key={item} className="preview__accessory">{item}</span>
                   ))}
+                </div>
+              ) : null}
+
+              {/*
+                * THE DESIGN IS PART OF THE SPECIFICATION.
+                *
+                * A design saved in the Embroidery Studio was stored on this
+                * costume and then appeared nowhere on it, so the costume a
+                * supervisor reads gave no sign the work existed. This reads
+                * the design off `config.embroidery` — the same row the studio
+                * wrote, not a second copy — and says what is on the garment in
+                * the studio's own words.
+                *
+                * It deliberately does NOT draw the artwork: the bytes live in
+                * storage under a key with no download route, and a placeholder
+                * where a motif should be is the confident-looking picture this
+                * editor's header refuses to render.
+                */}
+              {draft.config.embroidery !== null ? (
+                <div className="preview__embroidery" data-testid="preview-embroidery">
+                  <span className="preview__embroidery-head">EMBROIDERY</span>
+                  <span className="preview__embroidery-body">
+                    {draft.config.embroidery.sourceName ?? 'A design'} ·{' '}
+                    {styleLabel(draft.config.embroidery.style)} ·{' '}
+                    {draft.config.embroidery.threadKeys.length} thread
+                    {draft.config.embroidery.threadKeys.length === 1 ? '' : 's'} ·{' '}
+                    {placementLabel(draft.config.embroidery.placement.preset)}
+                  </span>
+                  <a className="preview__embroidery-link" href="/embroidery">
+                    Open the Embroidery Studio
+                  </a>
                 </div>
               ) : null}
             </div>

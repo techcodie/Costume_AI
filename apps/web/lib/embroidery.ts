@@ -1023,6 +1023,28 @@ export const DEFAULT_PLACEMENT: Placement = {
   preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0,
 };
 
+/**
+ * The stitch styles, with the names a costume department uses for them.
+ *
+ * This lives beside `PLACEMENT_PRESETS` rather than inside the studio because
+ * the studio is no longer the only screen that names a style: the costume
+ * specification names one too, and two tables would be two spellings of one
+ * fact — the kind that agree until somebody renames a row in one of them.
+ */
+export const STYLE_OPTIONS: { key: EmbroideryStyle; label: string; note: string }[] = [
+  { key: 'flat', label: 'Flat', note: 'Even fill, one direction' },
+  { key: 'satin', label: 'Satin', note: 'Glossy, follows the shape' },
+  { key: 'puff', label: '3D Puff', note: 'Raised, deeper shadow' },
+];
+
+export function styleLabel(style: EmbroideryStyle): string {
+  return STYLE_OPTIONS.find((s) => s.key === style)?.label ?? style;
+}
+
+export function placementLabel(preset: PlacementPreset): string {
+  return PLACEMENT_PRESETS.find((p) => p.key === preset)?.label ?? 'Custom';
+}
+
 export function presetPlacement(preset: PlacementPreset): Placement {
   const found = PLACEMENT_PRESETS.find((p) => p.key === preset) ?? PLACEMENT_PRESETS[0]!;
   return { preset, x: found.x, y: found.y, scale: found.scale, rotation: 0 };
