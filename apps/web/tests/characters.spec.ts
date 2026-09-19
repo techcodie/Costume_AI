@@ -553,5 +553,33 @@ test.describe('costumes', () => {
     expect(after?.['sourceName']).toBe('crest.png');
     expect(after?.['sourceKey'], 'the artwork key did not survive the edit')
       .toBe(before?.['sourceKey']);
+
+    /*
+     * DUPLICATING IS THE OTHER WRITE PATH, and it carries the config too —
+     * "duplicate as variation" is a POST with the source costume's config in
+     * the body, so it was refused for exactly the same reason. A variation of
+     * a look keeps the look's design, and the artwork is content-addressed, so
+     * both rows name one stored file rather than a copy of it.
+     */
+    await page.getByTestId('duplicate-costume').click();
+    await expect(page.getByTestId('costume-item')).toHaveCount(2);
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('preview-embroidery')).toContainText('crest.png');
+
+    const both = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/characters/${id}/costumes`);
+      const body = await r.json() as {
+        costumes: { name: string; config?: { embroidery?: { sourceKey?: string } | null } }[];
+      };
+      return body.costumes.map((c) => ({
+        name: c.name, key: c.config?.embroidery?.sourceKey ?? null,
+      }));
+    }, characterId);
+    expect(both, 'the duplicate did not reach the server').toHaveLength(2);
+    /* Matched by identity, not by row order: the copy is the one the editor
+       named, and the list's order is not this test's to assume. */
+    const copy = both.find((c) => c.name.includes('(copy)'));
+    expect(copy, 'no duplicated row came back').toBeDefined();
+    expect(copy?.key, 'the duplicate lost the design').toBe(before?.['sourceKey']);
   });
 });
