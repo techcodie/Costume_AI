@@ -50,6 +50,20 @@ import { toDisplay, type MeasurementUnit } from '../lib/units';
 
 type ViewMode = 'original' | 'simulation' | 'split';
 
+/**
+ * What each comparison mode is CALLED, in one place.
+ *
+ * The split view's own badge used to read "SIMULATION" while the control
+ * directly beneath it called the same state "Changed" — both on screen at
+ * once, naming one thing twice. "Simulation" is the internal key, and it is
+ * already spoken for elsewhere: the workspace mode called `simulation` is
+ * labelled "Fitting". So the key never reaches a reader, and the two places
+ * that name a mode read the same row.
+ */
+const VIEW_MODE_LABEL: Record<ViewMode, string> = {
+  original: 'Original', simulation: 'Changed', split: 'Split',
+};
+
 /* The strip counts the redraw is built from live beside `drawWarped` in
    lib/body-warp.ts, which the Body tab's projection calls too. */
 
@@ -459,7 +473,8 @@ export function ActorBodySimulator({
     ctx.textBaseline = 'top';
     const pad = 9 * dpr;
     for (const [text, align, at] of [
-      ['ORIGINAL', 'left', pad], ['SIMULATION', 'right', w - pad],
+      [VIEW_MODE_LABEL.original.toUpperCase(), 'left', pad],
+      [VIEW_MODE_LABEL.simulation.toUpperCase(), 'right', w - pad],
     ] as const) {
       const tw = ctx.measureText(text).width;
       const bx = align === 'left' ? at : at - tw;
@@ -630,7 +645,7 @@ export function ActorBodySimulator({
                     data-testid={`body-sim-mode-${m}`}
                     onClick={() => setMode(m)}
                   >
-                    {m === 'original' ? 'Original' : m === 'simulation' ? 'Changed' : 'Split'}
+                    {VIEW_MODE_LABEL[m]}
                   </button>
                 ))}
               </div>
