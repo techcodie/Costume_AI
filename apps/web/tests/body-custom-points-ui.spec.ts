@@ -779,6 +779,46 @@ test.describe('custom body points — still there after the tab is closed', () =
   });
 
   /**
+   * ONE POINT'S FAILURE IS NOT ITS NEIGHBOUR'S.
+   *
+   * The writes are a queue, and a loop that let the first rejection throw
+   * would abandon every point behind it in that queue having already emptied
+   * the dirty set — so an unrelated point's edit would be gone on the next
+   * reload while the bar reported one failure. Only the refused point's own
+   * route is broken here, so the assertion is precisely that: B landed, A did
+   * not, and the surface says something did not store.
+   */
+  test('a point the server refuses does not take its neighbour down with it', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const a = await addPoint(page, { label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+    const b = await addPoint(page, { label: 'Dart apex', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'bust').y } });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+
+    await page.route(`**/custom-points/${a.id}`, (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"nope"}' }));
+
+    await page.getByTestId(`custom-point-symmetry-${a.id}`).selectOption('centre');
+    await page.getByTestId(`custom-point-symmetry-${b.id}`).selectOption('centre');
+    await expect(page.getByTestId('custom-point-save')).toContainText('did not store', { timeout: 15_000 });
+
+    await page.unroute(`**/custom-points/${a.id}`);
+    await page.reload();
+    await reopenCustom(page);
+
+    const after = await pointsModel(page);
+    expect(after.custom, 'a refused write lost a point entirely').toHaveLength(2);
+    expect(
+      entry(after, 'Dart apex').symmetry,
+      "the refused point's neighbour was dropped from the same queue",
+    ).toBe('centre');
+    /* And the refused one is unchanged in the database, which is correct —
+       the surface said so rather than claiming it landed. */
+    expect(entry(after, 'Pocket opening').symmetry).toBe('left');
+  });
+
+  /**
    * CURVES AND POINTS ARE DIFFERENT WORK AND SHARE NO STORAGE. 0065 and 0066
    * are separate tables addressed by separate routes, and this asserts a
    * designer can use both on one body without either erasing the other.

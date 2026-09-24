@@ -612,27 +612,44 @@ export function ActorReferenceWorkspace({
    * marker cannot erase another, and removing one cannot remove its
    * neighbours — structurally, not by the client being careful. The server
    * returns the whole specification so the editor's copy stays canonical.
+   *
+   * ── ONE POINT'S FAILURE IS NOT ITS NEIGHBOURS' ──
+   *
+   * Each write is attempted on its own. A loop that let the first rejection
+   * throw would abandon every point after it in the queue, having already
+   * emptied the dirty set — so an unrelated point's move would be gone on the
+   * next reload while the surface reported a single failure. A refused key
+   * goes BACK in the set instead, so the next edit carries it with it, and the
+   * throw at the end is what puts the bar into its failed state: some of this
+   * did not store, and the person is told rather than reassured.
    */
   const flushPoints = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
     const keys = [...dirtyPoints.current];
     dirtyPoints.current = new Set();
     let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
     for (const key of keys) {
       const point = customPointsRef.current.find((p) => p.id === key);
       const url = `/api/measurement-specs/${specId}/custom-points/${encodeURIComponent(key)}`;
-      latest = point === undefined
-        ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
-        : await json<MeasurementSpecificationDetail>(url, {
-          method: 'PUT',
-          body: JSON.stringify({
-            label: point.label,
-            view: point.view,
-            symmetry: point.symmetry,
-            attachment: point.attachment,
-            measurement: point.measurement,
-          }),
-        });
+      try {
+        latest = point === undefined
+          ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+          : await json<MeasurementSpecificationDetail>(url, {
+            method: 'PUT',
+            body: JSON.stringify({
+              label: point.label,
+              view: point.view,
+              symmetry: point.symmetry,
+              attachment: point.attachment,
+              measurement: point.measurement,
+            }),
+          });
+      } catch {
+        dirtyPoints.current.add(key);
+        refused += 1;
+      }
     }
+    if (refused > 0) throw new Error(`${String(refused)} of ${String(keys.length)} points did not store`);
     return latest;
   }, [specId]);
 
