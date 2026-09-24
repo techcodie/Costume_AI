@@ -1434,6 +1434,301 @@ describe('garment type and fit profile', () => {
   });
 });
 
+/*
+ * ══ CUSTOM BODY POINTS (0066) ══
+ *
+ * The points a designer adds themselves — "Pocket opening", "Dart apex" —
+ * beside the predefined landmarks. Each one is a row addressed by the id the
+ * browser minted for it, and that addressing is the point of these tests: a
+ * write that touches one must not be able to reach another.
+ */
+describe('custom body points — the points a designer adds themselves', () => {
+  /** A point on the left of the waist, the commonest shape there is. */
+  const WAIST_POINT = {
+    label: 'Pocket opening',
+    view: 'front',
+    symmetry: 'left',
+    attachment: { on: 'body', from: 'waist', t: 0.4, v: -0.7 },
+    measurement: null,
+  };
+  const BUST_POINT = {
+    label: 'Dart apex',
+    view: 'front',
+    symmetry: 'symmetric',
+    attachment: { on: 'body', from: 'bust', t: 0.2, v: -0.55 },
+    measurement: { kind: 'vertical', valueCm: 6.5 },
+  };
+  const KEY_A = 'custom-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const KEY_B = 'custom-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+
+  interface Stored {
+    id: string; origin: string; label: string; view: string; symmetry: string;
+    attachment: Record<string, unknown>;
+    measurement: { kind: string; valueCm: number | null } | null;
+  }
+  const pointsOf = (r: { body: string }) => (JSON.parse(r.body) as { customPoints: Stored[] }).customPoints;
+
+  const put = (specId: string, key: string, payload: unknown) =>
+    asAlice('PUT', `/v1/measurement-specifications/${specId}/custom-points/${key}`, payload);
+
+  it('a specification nobody has added a point to comes back with an empty list', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(pointsOf(response)).toEqual([]);
+  });
+
+  it('stores a point and gives it back whole, attachment and all', async () => {
+    const spec = await createSpec();
+    const response = await put(spec.id, KEY_A, WAIST_POINT);
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response)).toEqual([{
+      id: KEY_A,
+      origin: 'custom',
+      label: 'Pocket opening',
+      view: 'front',
+      symmetry: 'left',
+      attachment: { on: 'body', from: 'waist', t: 0.4, v: -0.7 },
+      measurement: null,
+    }]);
+  });
+
+  /** A kind with no value is a REAL state — "this is a vertical distance and
+   * nobody has taken it yet" — and must not come back as zero. */
+  it('keeps a measurement that has a kind but no value taken yet', async () => {
+    const spec = await createSpec();
+    const response = await put(spec.id, KEY_A, {
+      ...WAIST_POINT, measurement: { kind: 'circumference', valueCm: null },
+    });
+    expect(pointsOf(response)[0]?.measurement).toEqual({ kind: 'circumference', valueCm: null });
+  });
+
+  it('stores a point on a limb and one carried on the head', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, {
+      label: 'Elbow ease', view: 'front', symmetry: 'right',
+      attachment: { on: 'limb', side: 'right', joint: 'elbow', u: 0.6, v: 0.2 },
+      measurement: { kind: 'circumference', valueCm: 28.5 },
+    });
+    const response = await put(spec.id, KEY_B, {
+      label: 'Collar drop', view: 'front', symmetry: 'centre',
+      attachment: { on: 'head', dx: 0, dy: -0.05 },
+      measurement: null,
+    });
+    const stored = pointsOf(response);
+    expect(stored.map((p) => p.label)).toEqual(['Collar drop', 'Elbow ease']);
+    expect(stored.find((p) => p.label === 'Elbow ease')?.attachment)
+      .toEqual({ on: 'limb', side: 'right', joint: 'elbow', u: 0.6, v: 0.2 });
+    expect(stored.find((p) => p.label === 'Collar drop')?.attachment)
+      .toEqual({ on: 'head', dx: 0, dy: -0.05 });
+  });
+
+  /**
+   * THE REASON THIS IS A ROUTE PER POINT. A designer moves one marker at a
+   * time and the browser autosaves as they drag. If a write carried the whole
+   * list, two markers moved inside one debounce window would end with the
+   * second snapshot discarding the first — silently, and only discovered on
+   * the next reload.
+   */
+  it('editing one point leaves every other exactly as it was', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    await put(spec.id, KEY_B, BUST_POINT);
+    const before = pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`));
+
+    const after = pointsOf(await put(spec.id, KEY_A, {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 0.9, v: -0.2 },
+    }));
+    expect(after.find((p) => p.id === KEY_A)?.attachment)
+      .toEqual({ on: 'body', from: 'waist', t: 0.9, v: -0.2 });
+    expect(after.find((p) => p.id === KEY_B)).toEqual(before.find((p) => p.id === KEY_B));
+  });
+
+  it('deleting one point leaves every other exactly as it was', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    await put(spec.id, KEY_B, BUST_POINT);
+    const before = pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`));
+
+    const response = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`,
+    );
+    expect(response.statusCode).toBe(200);
+    const after = pointsOf(response);
+    expect(after).toHaveLength(1);
+    expect(after[0]).toEqual(before.find((p) => p.id === KEY_B));
+  });
+
+  /** A rename is a rename: the id is minted, never derived from the label, so
+   * the row keeps its identity and its place. */
+  it('renaming a point keeps its id and its place', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const after = pointsOf(await put(spec.id, KEY_A, { ...WAIST_POINT, label: 'Welt opening' }));
+    expect(after).toHaveLength(1);
+    expect(after[0]?.id).toBe(KEY_A);
+    expect(after[0]?.label).toBe('Welt opening');
+    expect(after[0]?.attachment).toEqual({ on: 'body', from: 'waist', t: 0.4, v: -0.7 });
+  });
+
+  /**
+   * DELETING WHAT IS NOT THERE IS NOT AN ERROR. The browser writes what its
+   * dirty set holds, so a point created and removed inside one debounce window
+   * arrives as a delete with no row behind it. A 404 would put the surface
+   * into a failed-save state over work that is correctly absent.
+   */
+  it('removing a point that was never stored succeeds and changes nothing', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_B}`,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response).map((p) => p.id)).toEqual([KEY_A]);
+  });
+
+  it('refuses an id the browser did not mint', async () => {
+    const spec = await createSpec();
+    const response = await put(spec.id, 'waist', WAIST_POINT);
+    expect(response.statusCode).toBe(400);
+  });
+
+  /*
+   * EVERY SHAPE BELOW IS ONE THE BROWSER'S READER WOULD REFUSE. Stored, each
+   * would load as nothing and read to a designer as work that vanished — so
+   * each has to come back as a 400 the surface can render as "not stored"
+   * while the point is still on screen.
+   */
+  it.each([
+    ['no name', { ...WAIST_POINT, label: '   ' }],
+    ['a name past the field', { ...WAIST_POINT, label: 'x'.repeat(49) }],
+    ['a view the sketch has not got', { ...WAIST_POINT, view: 'three-quarter' }],
+    ['a symmetry the panel does not offer', { ...WAIST_POINT, symmetry: 'mirrored' }],
+    ['no attachment at all', { ...WAIST_POINT, attachment: null }],
+    ['an attachment of no known shape', { ...WAIST_POINT, attachment: { on: 'torso', t: 1, v: 0 } }],
+    ['a body level the column has not got', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'left-ankle', t: 0.4, v: 0 },
+    }],
+    ['a coordinate that is not a number', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 'half', v: -0.7 },
+    }],
+    ['a coordinate past what the reader takes', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 0.4, v: -140 },
+    }],
+    ['a limb joint that is not one of the six', {
+      ...WAIST_POINT, symmetry: 'left',
+      attachment: { on: 'limb', side: 'left', joint: 'shoulder', u: 0.5, v: 0 },
+    }],
+    ['a left-only point sitting on the right', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'waist', t: 0.4, v: 0.7 },
+    }],
+    ['a centre point off the axis', {
+      ...WAIST_POINT, symmetry: 'centre', attachment: { on: 'body', from: 'waist', t: 0.4, v: -0.3 },
+    }],
+    ['a centre point on a limb', {
+      ...WAIST_POINT, symmetry: 'centre',
+      attachment: { on: 'limb', side: 'left', joint: 'knee', u: 0.5, v: 0 },
+    }],
+    ['a body point below the hips that is off the centre line', {
+      ...WAIST_POINT, attachment: { on: 'body', from: 'left-thigh', t: 0.4, v: -0.5 },
+    }],
+    ['a measurement kind that is not one of the six', {
+      ...WAIST_POINT, measurement: { kind: 'girth', valueCm: 30 },
+    }],
+    ['a measurement no body or garment could have', {
+      ...WAIST_POINT, measurement: { kind: 'vertical', valueCm: 0.2 },
+    }],
+  ])('refuses %s, and stores nothing', async (_why, payload) => {
+    const spec = await createSpec();
+    const response = await put(spec.id, KEY_A, payload);
+    expect(response.statusCode).toBe(400);
+    const stored = pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`));
+    expect(stored).toEqual([]);
+  });
+
+  /**
+   * A NAME IS UNIQUE ON A VIEW, case-insensitively, because two points called
+   * the same thing are two facts nobody can tell apart when the name is read
+   * out at a fitting — and the reader drops the second, so the second is what
+   * would disappear.
+   */
+  it('refuses a second point with the same name on the same view', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await put(spec.id, KEY_B, { ...WAIST_POINT, label: 'POCKET OPENING' });
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body)).toMatchObject({ error: expect.stringContaining('already has that name') });
+  });
+
+  /** A front pocket and a back pocket are different points. */
+  it('accepts the same name on a different view', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await put(spec.id, KEY_B, { ...WAIST_POINT, view: 'back' });
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response)).toHaveLength(2);
+  });
+
+  /** Re-sending a point under its own id is a replacement, not a clash with
+   * itself — which is what every autosave after the first one is. */
+  it('re-sending a point under its own name replaces it', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const response = await put(spec.id, KEY_A, WAIST_POINT);
+    expect(response.statusCode).toBe(200);
+    expect(pointsOf(response)).toHaveLength(1);
+  });
+
+  /** Two specifications are two bodies. A point on one is not on the other,
+   * and the ids being identical must not make them the same row. */
+  it('a point on one specification does not reach another', async () => {
+    const one = await createSpec();
+    const two = await createSpec();
+    await put(one.id, KEY_A, WAIST_POINT);
+    await put(two.id, KEY_A, { ...WAIST_POINT, label: 'Hem rise' });
+    expect(pointsOf(await asAlice('GET', `/v1/measurement-specifications/${one.id}`))
+      .map((p) => p.label)).toEqual(['Pocket opening']);
+    expect(pointsOf(await asAlice('GET', `/v1/measurement-specifications/${two.id}`))
+      .map((p) => p.label)).toEqual(['Hem rise']);
+  });
+
+  /** The org boundary, with a real second organisation rather than a mocked
+   * membership. Bob cannot read Alice's points and cannot write over them. */
+  it('another organisation can neither read nor write these points', async () => {
+    const spec = await createSpec();
+    await put(spec.id, KEY_A, WAIST_POINT);
+    const read = await asBob('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(read.statusCode).toBe(404);
+    const write = await asBob(
+      'PUT', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`, WAIST_POINT,
+    );
+    expect(write.statusCode).toBe(404);
+    const removed = await asBob(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`,
+    );
+    expect(removed.statusCode).toBe(404);
+    expect(pointsOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)))
+      .toHaveLength(1);
+  });
+
+  /** Curves and points are different work on one screen and share no storage.
+   * Writing either must leave the other exactly where it was. */
+  it('points and curves do not touch each other', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 });
+    const withPoint = await put(spec.id, KEY_A, WAIST_POINT);
+    expect(JSON.parse(withPoint.body).bodyCurves).toEqual({ 'waist-side': -0.12 });
+
+    const bent = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 },
+    );
+    expect(pointsOf(bent)).toHaveLength(1);
+    const removed = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/custom-points/${KEY_A}`,
+    );
+    expect(JSON.parse(removed.body).bodyCurves).toEqual({ 'waist-side': -0.12, 'hip-side': 0.2 });
+  });
+});
+
 describe('body curves — the shaping a designer authors by hand', () => {
   it('a specification with no saved curves comes back with an empty map', async () => {
     const spec = await createSpec();

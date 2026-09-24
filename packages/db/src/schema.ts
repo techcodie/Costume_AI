@@ -1172,6 +1172,164 @@ export const specificationBodyCurves = pgTable('specification_body_curves', {
 ]);
 
 /**
+ * ── A POINT THE DESIGNER PUT THERE, KEPT (0066) ──
+ *
+ * One row per custom body point, addressed by the id the browser minted for
+ * it. A row rather than a document for the same reason a curve is a row: a
+ * whole-list write is where an edit to one point erases an edit to another,
+ * and this way editing or deleting one cannot touch its neighbours at all.
+ *
+ * What is stored is an ATTACHMENT — where on the body the point sits — never a
+ * screen position, so the point is at the same anatomical place at every window
+ * size and follows the body when a measurement changes it. The three shapes get
+ * their own columns rather than being flattened into a generic pair, because
+ * `dx` is a frame offset, `t` is a fraction of a bracket and `u` is a fraction
+ * of a limb, and calling those one thing would be a lie about meaning.
+ *
+ * The CHECKs look numerous. Each refuses exactly one row shape that
+ * `parseCustomPoints` would REFUSE on the way back out — a row that stores
+ * fine, loads as nothing, and reads to a designer as work that vanished.
+ */
+export const specificationCustomPoints = pgTable('specification_custom_points', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /** `custom-` and 32 hex characters, minted in the browser and stable for the
+   * life of the point. Never derived from the label, so a rename is a rename. */
+  pointKey: text('point_key').notNull(),
+  label: text('label').notNull(),
+  view: text('view').notNull(),
+  symmetry: text('symmetry').notNull(),
+  attachOn: text('attach_on').notNull(),
+  attachFrom: text('attach_from'),
+  attachSide: text('attach_side'),
+  attachJoint: text('attach_joint'),
+  attachDx: numeric('attach_dx', { precision: 12, scale: 9 }),
+  attachDy: numeric('attach_dy', { precision: 12, scale: 9 }),
+  attachT: numeric('attach_t', { precision: 12, scale: 9 }),
+  attachU: numeric('attach_u', { precision: 12, scale: 9 }),
+  attachV: numeric('attach_v', { precision: 12, scale: 9 }),
+  /** A NULL kind is "no measurement". A kind with a NULL value is "nobody has
+   * taken it yet", which is a different fact from zero. */
+  measurementKind: text('measurement_kind'),
+  measurementValueCm: numeric('measurement_value_cm', { precision: 6, scale: 1 }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_custom_points_org_idx').on(t.orgId),
+  uniqueIndex('specification_custom_points_spec_key').on(t.specificationId, t.pointKey),
+  /** Two points on one view with the same name are two facts nobody can tell
+   * apart when the name is read out at a fitting — and the reader refuses the
+   * second, so the second is the one that would disappear. */
+  uniqueIndex('specification_custom_points_spec_view_label')
+    .on(t.specificationId, t.view, sql`lower(${t.label})`),
+  check('specification_custom_points_key_shape', sql`${t.pointKey} ~ '^custom-[A-Za-z0-9-]{1,64}$'`),
+  /** LABEL_MAX is 48. NOT NULL, so both arms are total. */
+  check(
+    'specification_custom_points_label_usable',
+    sql`btrim(${t.label}) <> '' and length(${t.label}) <= 48`,
+  ),
+  check('specification_custom_points_view_valid', sql`${t.view} in ('front','side','back')`),
+  /**
+   * ONE ATTACHMENT SHAPE AT A TIME. `attach_on` is NOT NULL so the CASE always
+   * selects an arm, and every nullable column inside an arm is tested with
+   * IS NULL / IS NOT NULL before it is compared — an enumeration over a NULL
+   * column is UNKNOWN, and a CHECK admits UNKNOWN.
+   */
+  check(
+    'specification_custom_points_attachment_valid',
+    sql`case ${t.attachOn}
+      when 'head' then
+        ${t.attachDx} is not null and ${t.attachDy} is not null
+        and ${t.attachFrom} is null and ${t.attachSide} is null and ${t.attachJoint} is null
+        and ${t.attachT} is null and ${t.attachU} is null and ${t.attachV} is null
+      when 'body' then
+        ${t.attachFrom} is not null
+        and ${t.attachFrom} in (
+          'neck','left-shoulder','upper-bust','bust','under-bust','waist',
+          'left-hip','left-thigh','left-knee'
+        )
+        and ${t.attachT} is not null and ${t.attachV} is not null
+        and ${t.attachSide} is null and ${t.attachJoint} is null
+        and ${t.attachDx} is null and ${t.attachDy} is null and ${t.attachU} is null
+      when 'limb' then
+        ${t.attachSide} is not null and ${t.attachSide} in ('left','right')
+        and ${t.attachJoint} is not null
+        and ${t.attachJoint} in ('upper-arm','elbow','wrist','thigh','knee','ankle')
+        and ${t.attachU} is not null and ${t.attachV} is not null
+        and ${t.attachFrom} is null and ${t.attachDx} is null and ${t.attachDy} is null
+        and ${t.attachT} is null
+      else false
+    end`,
+  ),
+  /** The reader's own bounds, to the digit. Each arm opens on IS NULL, which
+   * is total, so an absent column passes and a present one is compared. */
+  check(
+    'specification_custom_points_attachment_in_range',
+    sql`(${t.attachDx} is null or (${t.attachDx} >= -1 and ${t.attachDx} <= 1))
+      and (${t.attachDy} is null or (${t.attachDy} >= -1 and ${t.attachDy} <= 1))
+      and (${t.attachT} is null or (${t.attachT} >= -20 and ${t.attachT} <= 20))
+      and (${t.attachU} is null or (${t.attachU} >= -20 and ${t.attachU} <= 20))
+      and (${t.attachV} is null or (${t.attachV} >= -100 and ${t.attachV} <= 100))`,
+  ),
+  /** Below the hips the body has no width — only legs — so the only place on
+   * "the body" down there is the centre line. */
+  check(
+    'specification_custom_points_below_hip_is_centre',
+    sql`${t.attachOn} <> 'body'
+      or ${t.attachFrom} is null
+      or ${t.attachFrom} in ('neck','left-shoulder','upper-bust','bust','under-bust','waist')
+      or (${t.attachV} is not null and ${t.attachV} = 0)`,
+  ),
+  /**
+   * A symmetric point stores ONE attachment, its LEFT marker's; the right
+   * marker is the mirror and has no row. So symmetric and left-only sit on the
+   * left or the axis, right-only on the right or the axis, centre only on the
+   * axis. A row that disagrees with its own setting draws somewhere its name
+   * says it is not.
+   *
+   * It carries the column's DOMAIN too. A separate enumeration would be
+   * unreachable — every value outside the four fails every arm here as well,
+   * so which of the two Postgres reported would be an ordering nobody
+   * controls, and a constraint that can never be shown to fire is exactly what
+   * `constraints.test.ts` exists to refuse.
+   */
+  check(
+    'specification_custom_points_symmetry_agrees',
+    sql`case ${t.attachOn}
+      when 'limb' then
+        ${t.attachSide} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachSide} = 'left')
+             or (${t.symmetry} = 'right' and ${t.attachSide} = 'right'))
+      when 'head' then
+        ${t.attachDx} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachDx} <= 0)
+             or (${t.symmetry} = 'right' and ${t.attachDx} >= 0)
+             or (${t.symmetry} = 'centre' and ${t.attachDx} = 0))
+      when 'body' then
+        ${t.attachV} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachV} <= 0)
+             or (${t.symmetry} = 'right' and ${t.attachV} >= 0)
+             or (${t.symmetry} = 'centre' and ${t.attachV} = 0))
+      else false
+    end`,
+  ),
+  /** The same six kinds the predefined measurements carry; a value cannot exist
+   * without a kind to say what it measures; and the bounds refuse what no body
+   * or garment could be. Every arm opens on IS NULL, so all three are total. */
+  check(
+    'specification_custom_points_measurement_readable',
+    sql`(${t.measurementKind} is null or ${t.measurementKind} in (
+        'width','circumference','half-circumference','height','vertical','point-to-point'
+      ))
+      and (${t.measurementValueCm} is null or ${t.measurementKind} is not null)
+      and (${t.measurementValueCm} is null
+           or (${t.measurementValueCm} >= 0.5 and ${t.measurementValueCm} <= 300))`,
+  ),
+]);
+
+/**
  * ONE REGION'S EASE, SET BY HAND — the exception to the fit profile, not a
  * second copy of it.
  *

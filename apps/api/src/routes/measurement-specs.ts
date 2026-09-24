@@ -201,6 +201,174 @@ const BODY_CURVE_KEYS = [
   'under-bust-line', 'blade-line', 'seat-line',
 ] as const;
 
+/*
+ * ── A CUSTOM BODY POINT, AS THE DATABASE WILL TAKE IT (0066) ──
+ *
+ * The same closed sets as `apps/web/lib/body-custom-points.ts` and the same
+ * ones 0066 enforces, for the reason `BODY_CURVE_KEYS` above already gives:
+ * the alternative is the API importing from the web app.
+ *
+ * VALIDATED HERE SO A BAD POINT IS A NAMED 400 AND NOT A CONSTRAINT-VIOLATION
+ * 500. That matters more for this table than for most: the browser autosaves
+ * as a designer drags, so a rejected write has to arrive as something the
+ * surface can render as "not stored" rather than as a server error.
+ */
+const CUSTOM_POINT_VIEWS = ['front', 'side', 'back'] as const;
+const CUSTOM_SYMMETRIES = ['symmetric', 'left', 'right', 'centre'] as const;
+/** The torso-and-leg column a `body` attachment hangs between two levels of.
+ * The last entry of the chain starts no bracket and is not in this list. */
+const CUSTOM_BODY_LEVELS = [
+  'neck', 'left-shoulder', 'upper-bust', 'bust', 'under-bust', 'waist',
+  'left-hip', 'left-thigh', 'left-knee',
+] as const;
+/** Above this many entries in, the body still has a width. Below it there are
+ * only legs, so the centre line is the only place on "the body". */
+const TORSO_LEVELS = 6;
+const CUSTOM_LIMB_JOINTS = ['upper-arm', 'elbow', 'wrist', 'thigh', 'knee', 'ankle'] as const;
+const CUSTOM_MEASUREMENT_KINDS = [
+  'width', 'circumference', 'half-circumference', 'height', 'vertical', 'point-to-point',
+] as const;
+const CUSTOM_LABEL_MAX = 48;
+const CUSTOM_MEASUREMENT_MIN_CM = 0.5;
+const CUSTOM_MEASUREMENT_MAX_CM = 300;
+const CUSTOM_POINT_KEY = /^custom-[A-Za-z0-9-]{1,64}$/;
+
+interface CustomPointColumns {
+  label: string;
+  view: string;
+  symmetry: string;
+  attachOn: string;
+  attachFrom: string | null;
+  attachSide: string | null;
+  attachJoint: string | null;
+  attachDx: number | null;
+  attachDy: number | null;
+  attachT: number | null;
+  attachU: number | null;
+  attachV: number | null;
+  measurementKind: string | null;
+  measurementValueCm: number | null;
+}
+
+function bounded(raw: unknown, limit: number): number | null {
+  return typeof raw === 'number' && Number.isFinite(raw) && Math.abs(raw) <= limit ? raw : null;
+}
+
+function oneOf<T extends string>(raw: unknown, allowed: readonly T[]): T | null {
+  return typeof raw === 'string' && (allowed as readonly string[]).includes(raw) ? (raw as T) : null;
+}
+
+/** Which side of the axis an attachment puts its point on — the same reading
+ * `body-custom-points.ts` takes, so the two cannot disagree about a point. */
+function customPointSide(a: CustomPointColumns): 'left' | 'right' | 'centre' {
+  if (a.attachOn === 'limb') return a.attachSide === 'right' ? 'right' : 'left';
+  const across = a.attachOn === 'head' ? a.attachDx : a.attachV;
+  if (across === null || across === 0) return 'centre';
+  return across < 0 ? 'left' : 'right';
+}
+
+/**
+ * READ A POINT, or say in one sentence what is wrong with it.
+ *
+ * A string back is the 400's message. Nothing here clamps or repairs: a
+ * coordinate moved to 0 is a point in the corner of the frame, and nobody can
+ * tell that from one somebody put there.
+ */
+function readCustomPoint(body: Record<string, unknown>): CustomPointColumns | string {
+  const rawLabel = body['label'];
+  if (typeof rawLabel !== 'string') return 'label must be a string';
+  const label = rawLabel.trim().replace(/\s+/g, ' ');
+  if (label === '') return 'a point needs a name';
+  if (label.length > CUSTOM_LABEL_MAX) return `a name may be at most ${String(CUSTOM_LABEL_MAX)} characters`;
+
+  const view = oneOf(body['view'], CUSTOM_POINT_VIEWS);
+  if (view === null) return `view must be one of ${CUSTOM_POINT_VIEWS.join(', ')}`;
+  const symmetry = oneOf(body['symmetry'], CUSTOM_SYMMETRIES);
+  if (symmetry === null) return `symmetry must be one of ${CUSTOM_SYMMETRIES.join(', ')}`;
+
+  const rawAttachment = body['attachment'];
+  if (typeof rawAttachment !== 'object' || rawAttachment === null || Array.isArray(rawAttachment)) {
+    return 'attachment must be an object';
+  }
+  const a = rawAttachment as Record<string, unknown>;
+  const empty = {
+    label, view, symmetry,
+    attachFrom: null, attachSide: null, attachJoint: null,
+    attachDx: null, attachDy: null, attachT: null, attachU: null, attachV: null,
+  };
+  let point: CustomPointColumns;
+  if (a['on'] === 'head') {
+    const dx = bounded(a['dx'], 1);
+    const dy = bounded(a['dy'], 1);
+    if (dx === null || dy === null) return 'a head offset must be a number between -1 and 1';
+    point = { ...empty, attachOn: 'head', attachDx: dx, attachDy: dy, measurementKind: null, measurementValueCm: null };
+  } else if (a['on'] === 'body') {
+    const from = oneOf(a['from'], CUSTOM_BODY_LEVELS);
+    if (from === null) return `a body attachment must hang from one of ${CUSTOM_BODY_LEVELS.join(', ')}`;
+    const t = bounded(a['t'], 20);
+    const v = bounded(a['v'], 100);
+    if (t === null || v === null) return 'a body position must be a number within range';
+    /* Below the hips `v` has nothing to be a fraction of — there is no body
+       width down there, only legs — so the centre line is the only place. */
+    if (CUSTOM_BODY_LEVELS.indexOf(from) >= TORSO_LEVELS && v !== 0) {
+      return 'below the hips a body point must be on the centre line';
+    }
+    point = { ...empty, attachOn: 'body', attachFrom: from, attachT: t, attachV: v, measurementKind: null, measurementValueCm: null };
+  } else if (a['on'] === 'limb') {
+    const side = oneOf(a['side'], ['left', 'right'] as const);
+    if (side === null) return "a limb attachment's side must be 'left' or 'right'";
+    const joint = oneOf(a['joint'], CUSTOM_LIMB_JOINTS);
+    if (joint === null) return `a limb joint must be one of ${CUSTOM_LIMB_JOINTS.join(', ')}`;
+    const u = bounded(a['u'], 20);
+    const v = bounded(a['v'], 100);
+    if (u === null || v === null) return 'a limb position must be a number within range';
+    point = {
+      ...empty, attachOn: 'limb', attachSide: side, attachJoint: joint, attachU: u, attachV: v,
+      measurementKind: null, measurementValueCm: null,
+    };
+  } else {
+    return "attachment.on must be 'head', 'body' or 'limb'";
+  }
+
+  /* A symmetric point stores ONE attachment, its left marker's; the right is
+     the mirror and has no row. So a stored point that sits on the wrong side
+     of its own setting would be drawn where its name says it is not. */
+  const side = customPointSide(point);
+  const allowed: Record<string, readonly string[]> = {
+    symmetric: ['left', 'centre'], left: ['left', 'centre'],
+    right: ['right', 'centre'], centre: ['centre'],
+  };
+  if (!(allowed[symmetry] ?? []).includes(side)) {
+    return `a ${symmetry} point cannot be attached on the ${side}`;
+  }
+  if (symmetry === 'centre' && point.attachOn === 'limb') return 'a centre point cannot be on a limb';
+
+  const rawMeasurement = body['measurement'];
+  if (rawMeasurement !== null && rawMeasurement !== undefined) {
+    if (typeof rawMeasurement !== 'object' || Array.isArray(rawMeasurement)) {
+      return 'measurement must be an object or null';
+    }
+    const m = rawMeasurement as Record<string, unknown>;
+    const kind = oneOf(m['kind'], CUSTOM_MEASUREMENT_KINDS);
+    if (kind === null) return `measurement kind must be one of ${CUSTOM_MEASUREMENT_KINDS.join(', ')}`;
+    const rawValue = m['valueCm'];
+    /* A kind with no value is a REAL state — "this is a vertical distance and
+       nobody has taken it yet" — and is not the same fact as zero. */
+    if (rawValue === null || rawValue === undefined) {
+      point = { ...point, measurementKind: kind, measurementValueCm: null };
+    } else {
+      if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) {
+        return 'a measurement must be a number, or null if it has not been taken';
+      }
+      if (rawValue < CUSTOM_MEASUREMENT_MIN_CM || rawValue > CUSTOM_MEASUREMENT_MAX_CM) {
+        return `a measurement must be between ${String(CUSTOM_MEASUREMENT_MIN_CM)}cm and ${String(CUSTOM_MEASUREMENT_MAX_CM)}cm`;
+      }
+      point = { ...point, measurementKind: kind, measurementValueCm: Math.round(rawValue * 10) / 10 };
+    }
+  }
+  return point;
+}
+
 /** `null` clears an optional enum field back to "ungrouped" — the same
  * explicit-null-clears convention `readImageKey` already uses. */
 function readNullableEnum<T extends string>(raw: unknown, allowed: readonly T[]): T | null | 'invalid' {
@@ -1494,6 +1662,100 @@ export function registerMeasurementSpecs(
     return await loadSpecDetail(tx, id, storage);
   }));
 
+  /* ── The points a designer added to the body themselves (0066) ── */
+
+  /**
+   * WRITE ONE POINT. Addressed by the id the browser minted for it, so a save
+   * that touches one point cannot erase another — the same reason a curve is a
+   * PUT per curve rather than a map on the specification PATCH. A designer
+   * moves one marker at a time and the surface autosaves as they drag; a
+   * merged-list write is exactly where the second snapshot discards the first.
+   *
+   * Idempotent: re-sending a point replaces its row, so the debounce coalescing
+   * three drags into one write is correct rather than merely cheap.
+   */
+  app.put('/v1/measurement-specifications/:id/custom-points/:pointKey', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, pointKey } = request.params as { id: string; pointKey: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!CUSTOM_POINT_KEY.test(pointKey)) {
+      return reply.code(400).send({ error: 'point id must be one the browser minted' });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const point = readCustomPoint((request.body ?? {}) as Record<string, unknown>);
+    if (typeof point === 'string') return reply.code(400).send({ error: point });
+
+    /**
+     * A NAME IS UNIQUE ON A VIEW, case-insensitively — the rule the panel
+     * states and the browser's reader enforces, so a stored pair would lose
+     * the second point on the next load. Answered here as a 400 a person can
+     * act on rather than as the unique index's 500.
+     */
+    const clash = await tx<{ point_key: string }[]>`
+      select point_key from specification_custom_points
+      where specification_id = ${id}::uuid and view = ${point.view}
+        and lower(label) = lower(${point.label}) and point_key <> ${pointKey}`;
+    if (clash[0] !== undefined) {
+      return reply.code(400).send({ error: 'a point on this view already has that name' });
+    }
+
+    await tx`
+      insert into specification_custom_points (
+        org_id, specification_id, point_key, label, view, symmetry, attach_on,
+        attach_from, attach_side, attach_joint,
+        attach_dx, attach_dy, attach_t, attach_u, attach_v,
+        measurement_kind, measurement_value_cm
+      ) values (
+        ${membership.orgId}::uuid, ${id}::uuid, ${pointKey}, ${point.label}, ${point.view},
+        ${point.symmetry}, ${point.attachOn},
+        ${point.attachFrom}, ${point.attachSide}, ${point.attachJoint},
+        ${point.attachDx}, ${point.attachDy}, ${point.attachT}, ${point.attachU}, ${point.attachV},
+        ${point.measurementKind}, ${point.measurementValueCm}
+      )
+      on conflict (specification_id, point_key) do update set
+        label = excluded.label, view = excluded.view, symmetry = excluded.symmetry,
+        attach_on = excluded.attach_on, attach_from = excluded.attach_from,
+        attach_side = excluded.attach_side, attach_joint = excluded.attach_joint,
+        attach_dx = excluded.attach_dx, attach_dy = excluded.attach_dy,
+        attach_t = excluded.attach_t, attach_u = excluded.attach_u, attach_v = excluded.attach_v,
+        measurement_kind = excluded.measurement_kind,
+        measurement_value_cm = excluded.measurement_value_cm,
+        updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * REMOVE ONE POINT, and only the one named. There is no bulk delete here
+   * because the panel has no bulk delete: a custom point is removed one at a
+   * time, by its own row's control, and a route that could clear the list is a
+   * route that can be called by mistake.
+   *
+   * Deleting a point that is not there is NOT an error. The browser writes
+   * what its dirty set holds, and a point created and removed inside one
+   * debounce window has no row to delete — answering 404 would put the surface
+   * into a failed-save state over work that is correctly absent.
+   */
+  app.delete('/v1/measurement-specifications/:id/custom-points/:pointKey', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, pointKey } = request.params as { id: string; pointKey: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!CUSTOM_POINT_KEY.test(pointKey)) {
+      return reply.code(400).send({ error: 'point id must be one the browser minted' });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    await tx`
+      delete from specification_custom_points
+      where specification_id = ${id}::uuid and point_key = ${pointKey}`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
   /* ── POM rows within a specification ── */
 
   /**
@@ -2359,6 +2621,52 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
   for (const row of curveRows) bodyCurves[row.curve_key] = Number(row.bend);
 
   /**
+   * THE POINTS A DESIGNER PUT THERE THEMSELVES, in the shape the browser's own
+   * reader takes — one object per point, its attachment nested, ordered by the
+   * name so a fitting sheet reads the same way twice.
+   *
+   * A row per point rather than one document, so that editing or deleting one
+   * cannot touch another. The nulls are not padding: only one attachment shape
+   * uses each column, and which are present is what says which shape it is.
+   */
+  const customRows = await tx<{
+    point_key: string; label: string; view: string; symmetry: string;
+    attach_on: string; attach_from: string | null; attach_side: string | null;
+    attach_joint: string | null;
+    attach_dx: string | null; attach_dy: string | null; attach_t: string | null;
+    attach_u: string | null; attach_v: string | null;
+    measurement_kind: string | null; measurement_value_cm: string | null;
+  }[]>`
+    select point_key, label, view, symmetry, attach_on, attach_from, attach_side,
+           attach_joint, attach_dx, attach_dy, attach_t, attach_u, attach_v,
+           measurement_kind, measurement_value_cm
+    from specification_custom_points
+    where specification_id = ${id}::uuid
+    order by label asc, point_key asc`;
+  const customPoints = customRows.map((row) => {
+    const attachment = row.attach_on === 'head'
+      ? { on: 'head', dx: Number(row.attach_dx), dy: Number(row.attach_dy) }
+      : row.attach_on === 'body'
+        ? { on: 'body', from: row.attach_from, t: Number(row.attach_t), v: Number(row.attach_v) }
+        : {
+          on: 'limb', side: row.attach_side, joint: row.attach_joint,
+          u: Number(row.attach_u), v: Number(row.attach_v),
+        };
+    return {
+      id: row.point_key,
+      origin: 'custom',
+      label: row.label,
+      view: row.view,
+      symmetry: row.symmetry,
+      attachment,
+      measurement: row.measurement_kind === null ? null : {
+        kind: row.measurement_kind,
+        valueCm: row.measurement_value_cm === null ? null : Number(row.measurement_value_cm),
+      },
+    };
+  });
+
+  /**
    * Only the regions somebody has actually overridden come back. An ABSENT
    * region means "use the profile's answer", which is a different fact from
    * "zero ease" — and zero is a legal, storable override. Sending a full
@@ -2457,6 +2765,7 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     fitProfile: spec.fit_profile,
     easeOverrides,
     bodyCurves,
+    customPoints,
     garments,
     sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
     frontImageUrl: imageUrl(spec.front_image_key),

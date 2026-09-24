@@ -2518,6 +2518,250 @@ describe('specification_body_curves: a bend that is a bend, on a curve that exis
   });
 });
 
+/*
+ * ══ specification_custom_points — 0066 ══
+ *
+ * A point a designer placed on the body, with the name they gave it and the
+ * attachment that keeps it in the same anatomical place on every body and at
+ * every window size.
+ *
+ * WHY THERE ARE NINE CHECKS AND NINE TESTS WATCHING THEM REJECT.
+ *
+ * `parseCustomPoints` REFUSES a malformed point rather than repairing it —
+ * deliberately, because a coordinate moved to 0 is a point in the corner of
+ * the frame and nobody can tell that from one somebody put there. So every row
+ * shape the reader would refuse is a row that stores fine, loads as nothing,
+ * and reads to a designer as work that vanished. These constraints refuse those
+ * rows where an error can still be answered. Each test below inserts one and
+ * watches the named constraint reject it — the existence of the constraint is
+ * not the claim, its firing is.
+ */
+describe('specification_custom_points: a point the reader will still be able to load', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Pointed bodice', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  let n = 0;
+  /**
+   * A point on the waist, left of the axis — the commonest shape there is.
+   * `point_key` and `label` default to fresh ones so a test that is not about
+   * uniqueness never trips the unique indexes instead of the CHECK it named.
+   */
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    n += 1;
+    const row: Record<string, unknown> = {
+      point_key: `custom-${String(n).padStart(32, '0')}`,
+      label: `Point ${String(n)}`,
+      view: 'front',
+      symmetry: 'left',
+      attach_on: 'body',
+      attach_from: 'waist',
+      attach_side: null,
+      attach_joint: null,
+      attach_dx: null,
+      attach_dy: null,
+      attach_t: 0.4,
+      attach_u: null,
+      attach_v: -0.7,
+      measurement_kind: null,
+      measurement_value_cm: null,
+      ...over,
+    };
+    return sql`
+      insert into specification_custom_points ${sql({ org_id: ORG, specification_id: specificationId, ...row })}`;
+  };
+
+  it('accepts a point attached to the body, on the left of the waist', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a point carried rigidly on the head', async () => {
+    await expect(insert({
+      symmetry: 'centre', attach_on: 'head', attach_from: null,
+      attach_dx: 0, attach_dy: -0.05, attach_t: null, attach_v: null,
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts a point on a limb, with the measurement a designer took there', async () => {
+    await expect(insert({
+      attach_on: 'limb', attach_from: null, attach_side: 'left', attach_joint: 'elbow',
+      attach_t: null, attach_u: 0.6, attach_v: 0.2,
+      measurement_kind: 'circumference', measurement_value_cm: 28.5,
+    })()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so the match is total. A key of another shape is a point the
+   * reader will not load — and its id is what a rename is addressed by. */
+  it('rejects an id that is not one the browser minted', async () => {
+    await expectCheckViolation('specification_custom_points_key_shape',
+      insert({ point_key: 'waist' }));
+  });
+
+  it('rejects a name that is blank once trimmed', async () => {
+    await expectCheckViolation('specification_custom_points_label_usable',
+      insert({ label: '   ' }));
+  });
+
+  it('rejects a name longer than the field accepts', async () => {
+    await expectCheckViolation('specification_custom_points_label_usable',
+      insert({ label: 'x'.repeat(49) }));
+  });
+
+  it('rejects a view the sketch does not have', async () => {
+    await expectCheckViolation('specification_custom_points_view_valid',
+      insert({ view: 'three-quarter' }));
+  });
+
+  /**
+   * THE NULL HOLE THIS SCHEMA IS MOST EXPOSED TO, and the reason the CASE
+   * decides IS NOT NULL before it compares. Five of the attachment columns are
+   * nullable because each shape uses only its own, and `attach_from in (...)`
+   * over a NULL column is UNKNOWN — not FALSE. Written the obvious way, this
+   * row goes in: a body attachment with no level to hang from, which the
+   * reader then drops and a designer reads as work that vanished.
+   *
+   * The rest of the row is deliberately WELL FORMED — `attach_v` is present
+   * and on the left, where a left-only point belongs — so that
+   * attachment_valid is the only constraint that can reject it. A row that
+   * violates two is a test at the mercy of whichever Postgres reports first.
+   */
+  it('rejects a body attachment with no level, which a NULL-blind CHECK would admit', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({ attach_from: null }));
+  });
+
+  /** The same hole on the other shape: an offset half-given. */
+  it('rejects a head attachment carrying only half its offset', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({
+        symmetry: 'centre', attach_on: 'head', attach_from: null,
+        attach_dx: 0, attach_dy: null, attach_t: null, attach_v: null,
+      }));
+  });
+
+  /** One shape at a time. A body attachment carrying a limb's joint is two
+   * answers to "where is this point", and the reader takes neither. */
+  it('rejects a body attachment wearing a limb\'s columns', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({ attach_joint: 'elbow' }));
+  });
+
+  /** The ankle ends the column and starts no bracket, so it is not a level a
+   * point can hang from. On the centre line, so below_hip_is_centre is
+   * satisfied and cannot be the constraint that answers. */
+  it('rejects a body level the column does not have', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({ symmetry: 'centre', attach_from: 'left-ankle', attach_v: 0 }));
+  });
+
+  it('rejects a limb joint that is not one of the six', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({
+        attach_on: 'limb', attach_from: null, attach_side: 'left', attach_joint: 'shoulder',
+        attach_t: null, attach_u: 0.6, attach_v: 0.2,
+      }));
+  });
+
+  /** The reader's own bounds, to the digit: beyond them it drops the point. */
+  it('rejects a coordinate outside what the reader accepts', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_in_range',
+      insert({ attach_v: -140 }));
+  });
+
+  /**
+   * Below the hips the body has no width — only legs — so `v` has nothing to
+   * be a fraction of, and the only place on "the body" down there is the
+   * centre line.
+   */
+  it('rejects a body point below the hips that is off the centre line', async () => {
+    await expectCheckViolation('specification_custom_points_below_hip_is_centre',
+      insert({ symmetry: 'left', attach_from: 'left-thigh', attach_v: -0.5 }));
+  });
+
+  it('accepts a body point below the hips that is on the centre line', async () => {
+    await expect(insert({
+      symmetry: 'centre', attach_from: 'left-knee', attach_v: 0,
+    })()).resolves.toBeDefined();
+  });
+
+  /** A "left only" point attached on the right would be drawn somewhere its
+   * own name says it is not. */
+  it('rejects a left-only point attached on the right of the axis', async () => {
+    await expectCheckViolation('specification_custom_points_symmetry_agrees',
+      insert({ symmetry: 'left', attach_v: 0.7 }));
+  });
+
+  /** A symmetric point stores its LEFT marker; the right one is the mirror and
+   * has no row of its own. */
+  it('rejects a symmetric point stored on the right rather than mirrored', async () => {
+    await expectCheckViolation('specification_custom_points_symmetry_agrees',
+      insert({
+        symmetry: 'symmetric', attach_on: 'limb', attach_from: null,
+        attach_side: 'right', attach_joint: 'knee',
+        attach_t: null, attach_u: 0.5, attach_v: 0.1,
+      }));
+  });
+
+  it('rejects a centre point that is not on the axis', async () => {
+    await expectCheckViolation('specification_custom_points_symmetry_agrees',
+      insert({ symmetry: 'centre', attach_v: -0.3 }));
+  });
+
+  it('rejects an unknown measurement kind', async () => {
+    await expectCheckViolation('specification_custom_points_measurement_readable',
+      insert({ measurement_kind: 'girth', measurement_value_cm: 30 }));
+  });
+
+  /** A number with nothing to say what it measures is not a measurement. */
+  it('rejects a measured value with no kind beside it', async () => {
+    await expectCheckViolation('specification_custom_points_measurement_readable',
+      insert({ measurement_kind: null, measurement_value_cm: 30 }));
+  });
+
+  it('rejects a measurement no body or garment could have', async () => {
+    await expectCheckViolation('specification_custom_points_measurement_readable',
+      insert({ measurement_kind: 'vertical', measurement_value_cm: 0.2 }));
+  });
+
+  /** A kind with no value yet is a REAL state — "this is a vertical distance
+   * and nobody has taken it" — and is not the same fact as zero. */
+  it('accepts a kind with no value taken yet', async () => {
+    await expect(insert({
+      measurement_kind: 'vertical', measurement_value_cm: null,
+    })()).resolves.toBeDefined();
+  });
+
+  /** One row per point per specification. A second row for one id would be two
+   * answers to where that point is. */
+  it('refuses a second row for the same point on the same specification', async () => {
+    const key = 'custom-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    await expect(insert({ point_key: key })()).resolves.toBeDefined();
+    await expect(insert({ point_key: key })()).rejects.toThrow();
+  });
+
+  /**
+   * The panel refuses a duplicate name case-insensitively and so does the
+   * reader — which means a stored pair would lose the SECOND point silently.
+   * Refused here instead, where it can be answered.
+   */
+  it('refuses two points with the same name on one view, whatever the case', async () => {
+    await expect(insert({ label: 'Pocket opening' })()).resolves.toBeDefined();
+    await expect(insert({ label: 'POCKET OPENING' })()).rejects.toThrow();
+  });
+
+  /** A front pocket and a back pocket are different points and may share a
+   * name, which is the rule `labelProblem` states. */
+  it('accepts the same name on a different view', async () => {
+    await expect(insert({ view: 'front', label: 'Dart apex' })()).resolves.toBeDefined();
+    await expect(insert({ view: 'back', label: 'Dart apex' })()).resolves.toBeDefined();
+  });
+});
+
 /* ────────────────────────────────────────────────────────────────────────────
  * specification_pom_values — one cell: this POM, at this size
  * ──────────────────────────────────────────────────────────────────────────*/
@@ -3101,6 +3345,50 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'specification_body_curves_key_valid',
       'specification_body_curves_bend_in_range',
       'specification_body_curves_bend_not_neutral',
+      /*
+       * ── 0066, THE CUSTOM POINTS ──
+       *
+       * Five of the attachment columns are NULLABLE, because each attachment
+       * shape uses only its own. That is the widest NULL exposure any table
+       * here has, and it is why the two CASE constraints test IS NOT NULL
+       * before they compare: `attach_from in (...)` over a NULL column is
+       * UNKNOWN, UNKNOWN is not FALSE, and the row would be admitted.
+       *
+       * `specification_custom_points_key_shape` — `point_key` is NOT NULL, so
+       *   the regex match is total.
+       * `specification_custom_points_label_usable` — `label` is NOT NULL, so
+       *   both arms are total.
+       * `specification_custom_points_view_valid` — `view` is NOT NULL, so the
+       *   `in` list is total.
+       * `specification_custom_points_attachment_valid` — the substantive one.
+       *   `attach_on` is NOT NULL so the CASE always selects an arm and
+       *   `ELSE false` catches a discriminant outside the three; inside each
+       *   arm every nullable column is decided by IS NULL / IS NOT NULL
+       *   before any comparison, so no arm can evaluate to UNKNOWN.
+       * `specification_custom_points_attachment_in_range` — every arm opens
+       *   `col IS NULL OR ...`, which is total, so an absent column passes and
+       *   a present one is compared.
+       * `specification_custom_points_below_hip_is_centre` — `attach_on` is NOT
+       *   NULL so the first arm is total; the rest are IS NULL arms.
+       * `specification_custom_points_symmetry_agrees` — same CASE shape as
+       *   attachment_valid, and the same IS NOT NULL guard on the one nullable
+       *   column each arm reads. It carries the symmetry column's DOMAIN as
+       *   well, because a separate enumeration would be unreachable: a value
+       *   outside the four fails every arm here too, and which of the two
+       *   Postgres reported would be an ordering nobody controls.
+       * `specification_custom_points_measurement_readable` — all three arms
+       *   open on IS NULL. A NULL kind is "no measurement" and a NULL value
+       *   beside a kind is "nobody has taken it yet"; both are legitimate and
+       *   are permitted as their own arm rather than falling through.
+       */
+      'specification_custom_points_key_shape',
+      'specification_custom_points_label_usable',
+      'specification_custom_points_view_valid',
+      'specification_custom_points_attachment_valid',
+      'specification_custom_points_attachment_in_range',
+      'specification_custom_points_below_hip_is_centre',
+      'specification_custom_points_symmetry_agrees',
+      'specification_custom_points_measurement_readable',
       'specification_poms_anchors_complete',
       'specification_poms_anchors_in_range',
       'specification_calibrations_view_valid',
