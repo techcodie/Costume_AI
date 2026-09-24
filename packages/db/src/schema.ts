@@ -1119,6 +1119,59 @@ export const specificationCalibrations = pgTable('specification_calibrations', {
 ]);
 
 /**
+ * HOW FAR A DESIGNER BENT ONE EDGE OF THE BODY, kept.
+ *
+ * One number per curve: the bend, as a FRACTION OF THAT CURVE'S OWN SPAN.
+ * Nothing about a viewport is stored — the handle's position is derived from
+ * the bend and the figure's current geometry on every frame, so a resize, a
+ * body-type change or an edited measurement cannot move a saved curve. That is
+ * the rule `specification_poms`' anchors already follow.
+ *
+ * NO `view` COLUMN, AND ITS ABSENCE IS THE POINT. `body-curves.ts` splits
+ * curves into `outline` — the body's own edge, the same silhouette from in
+ * front and behind, so one bend serves both views — and `contour`, a line only
+ * one view shows. A per-view column would let the waist hold a front bend and
+ * a back bend that disagree, and the figure has one waist. Which views show a
+ * contour is the catalogue's job, in the code that draws it.
+ *
+ * A curve at rest has NO ROW: `bend <> 0` is enforced so reset deletes rather
+ * than storing a neutral value, because "returned to its natural shape" and
+ * "nobody ever touched this" are different facts.
+ */
+export const specificationBodyCurves = pgTable('specification_body_curves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  curveKey: text('curve_key').notNull(),
+  bend: numeric('bend', { precision: 6, scale: 4 }).notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_body_curves_org_idx').on(t.orgId),
+  uniqueIndex('specification_body_curves_spec_curve_key').on(t.specificationId, t.curveKey),
+  /** The catalogue in body-curves.ts, as a closed set. A key nothing draws is
+   * invisible until somebody reloads and finds their work missing. */
+  check(
+    'specification_body_curves_key_valid',
+    sql`${t.curveKey} in (
+      'shoulder-slope','bust-side','waist-side','hip-side','thigh-side',
+      'under-bust-line','blade-line','seat-line'
+    )`,
+  ),
+  /**
+   * WIDER THAN THE PRODUCT'S OWN STOPS, deliberately. Each curve has its own
+   * limits in `body-curves.ts`, chosen so the furthest a drag can go still
+   * draws a body; freezing eight pairs of tuning constants into a CHECK would
+   * make every future adjustment a migration — the reasoning `fit_profile`
+   * already records for its ease allowances. This refuses what is not a bend
+   * at all. Both columns are NOT NULL, so the comparisons are total.
+   */
+  check('specification_body_curves_bend_in_range', sql`${t.bend} >= -1 and ${t.bend} <= 1`),
+  check('specification_body_curves_bend_not_neutral', sql`${t.bend} <> 0`),
+]);
+
+/**
  * ONE REGION'S EASE, SET BY HAND — the exception to the fit profile, not a
  * second copy of it.
  *

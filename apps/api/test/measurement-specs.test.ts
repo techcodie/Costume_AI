@@ -1434,6 +1434,119 @@ describe('garment type and fit profile', () => {
   });
 });
 
+describe('body curves — the shaping a designer authors by hand', () => {
+  it('a specification with no saved curves comes back with an empty map', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({});
+  });
+
+  it('stores one bend and leaves every other curve at its natural shape', async () => {
+    const spec = await createSpec();
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 },
+    )).body) as { bodyCurves: Record<string, number> };
+    // ONLY the bent curve. An absent key means the edge's own shape.
+    expect(body.bodyCurves).toEqual({ 'waist-side': -0.12 });
+  });
+
+  /**
+   * The reason this is a PUT per curve rather than a map on the spec PATCH:
+   * a designer bends one edge at a time, and two handles moved in quick
+   * succession must both survive. A merged-object write is where the second
+   * snapshot silently discards the first.
+   */
+  it('two curves written separately both survive', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/blade-line`, { bend: -0.08 });
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({ 'hip-side': 0.2, 'blade-line': -0.08 });
+  });
+
+  it('re-bending the same curve replaces it rather than adding a second', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/bust-side`, { bend: 0.1 });
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/bust-side`, { bend: -0.05 },
+    )).body) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({ 'bust-side': -0.05 });
+  });
+
+  /**
+   * RESET IS A DELETE, and the schema refuses a stored zero so that the two
+   * cannot be confused. Both spellings of "put it back" are accepted, because
+   * dragging a handle to the middle sends a zero and a Reset sends null —
+   * and a person cannot act on a 400 for either.
+   */
+  it('null returns one curve to its natural shape and touches no other', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 });
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 });
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: null },
+    )).body) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({ 'hip-side': 0.2 });
+  });
+
+  it('a zero is the same reset, not a stored flat curve', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/seat-line`, { bend: 0.3 });
+    const body = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/seat-line`, { bend: 0 },
+    )).body) as { bodyCurves: Record<string, number> };
+    expect(body.bodyCurves).toEqual({});
+    expect(Object.hasOwn(body.bodyCurves, 'seat-line')).toBe(false);
+  });
+
+  it('refuses a curve the catalogue does not have', async () => {
+    const spec = await createSpec();
+    const response = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/elbow-line`, { bend: 0.1 },
+    );
+    expect(response.statusCode).toBe(400);
+    expect(JSON.parse(response.body).error).toContain('curve must be one of');
+  });
+
+  /**
+   * NaN IS NOT IN THIS LIST, AND CANNOT BE. `JSON.stringify({bend: NaN})` is
+   * `{"bend":null}`, so a NaN never arrives as a NaN — it arrives as the reset
+   * signal and is honoured as one. Asserting a 400 for it was asserting
+   * something the wire cannot deliver; the guard against a non-finite number
+   * stays in the route for callers that are not JSON.
+   */
+  it('refuses a bend that is not a fraction of a span', async () => {
+    const spec = await createSpec();
+    for (const bend of [4, -4, 'a lot', true, { bend: 0.1 }]) {
+      const response = await asAlice(
+        'PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend },
+      );
+      expect(response.statusCode, `accepted ${JSON.stringify(bend)}`).toBe(400);
+    }
+  });
+
+  /** Curves belong to ONE specification. A character with two specifications
+   * shapes each of them separately. */
+  it('two specifications keep their own shaping', async () => {
+    const one = await createSpec();
+    const two = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${one.id}/curves/waist-side`, { bend: -0.2 });
+    await asAlice('PUT', `/v1/measurement-specifications/${two.id}/curves/waist-side`, { bend: 0.15 });
+    const a = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${one.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    const b = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${two.id}`)).body,
+    ) as { bodyCurves: Record<string, number> };
+    expect(a.bodyCurves).toEqual({ 'waist-side': -0.2 });
+    expect(b.bodyCurves).toEqual({ 'waist-side': 0.15 });
+  });
+});
+
 describe('per-region ease overrides', () => {
   it('stores an override for one region and leaves the others absent', async () => {
     const spec = await createSpec();

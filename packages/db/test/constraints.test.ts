@@ -2452,6 +2452,72 @@ describe('specification_calibrations: two distinct points and a real distance', 
   });
 });
 
+/*
+ * ══ specification_body_curves — 0065 ══
+ *
+ * One number per curve: how far a designer bent that edge, as a fraction of
+ * its own span. Nothing here is a screen quantity, and the constraints refuse
+ * the three things that would be invisible until somebody reloaded and found
+ * their work missing or wrong.
+ */
+describe('specification_body_curves: a bend that is a bend, on a curve that exists', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Shaped bodice', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { curve_key: 'waist-side', bend: -0.12, ...over };
+    return sql`
+      insert into specification_body_curves (org_id, specification_id, curve_key, bend)
+      values (${ORG}, ${specificationId}, ${row.curve_key as string}, ${row.bend as number})`;
+  };
+
+  it('accepts a real bend', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so the `in` list is never UNKNOWN. A key outside the catalogue
+   * is a stored curve nothing draws. */
+  it('rejects a curve key the catalogue does not have', async () => {
+    await expectCheckViolation('specification_body_curves_key_valid',
+      insert({ curve_key: 'elbow-line' }));
+  });
+
+  it('rejects a bend that is not a fraction of a span', async () => {
+    await expectCheckViolation('specification_body_curves_bend_in_range',
+      insert({ curve_key: 'hip-side', bend: 4 }));
+  });
+
+  /**
+   * THE SUBSTANTIVE ONE. A curve at rest has no row, so reset DELETES rather
+   * than writing a neutral value. Were a zero storable, "returned to its
+   * natural shape" and "nobody ever touched this" would read identically, and
+   * only one of them is a decision somebody made.
+   */
+  it('rejects a stored zero, because absence is how a curve rests', async () => {
+    await expectCheckViolation('specification_body_curves_bend_not_neutral',
+      insert({ curve_key: 'bust-side', bend: 0 }));
+  });
+
+  /** One row per curve per specification: a second bend for the same edge
+   * would be two answers to one question. */
+  it('refuses a second bend for the same curve on the same specification', async () => {
+    await expect(insert({ curve_key: 'thigh-side', bend: 0.05 })()).resolves.toBeDefined();
+    await expect(insert({ curve_key: 'thigh-side', bend: 0.09 })()).rejects.toThrow();
+  });
+
+  /** Both ends of the permitted range are usable. */
+  it('accepts a bend at either extreme', async () => {
+    await expect(insert({ curve_key: 'shoulder-slope', bend: -1 })()).resolves.toBeDefined();
+    await expect(insert({ curve_key: 'seat-line', bend: 1 })()).resolves.toBeDefined();
+  });
+});
+
 /* ────────────────────────────────────────────────────────────────────────────
  * specification_pom_values — one cell: this POM, at this size
  * ──────────────────────────────────────────────────────────────────────────*/
@@ -3017,6 +3083,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   identical points give zero distance and `known_cm / 0` is Infinity.
        *   Both columns NOT NULL, so `<>` is total.
        */
+      /*
+       * ── 0065, THE BODY CURVES ──
+       *
+       * `specification_body_curves_key_valid` — `curve_key` is NOT NULL, so
+       *   the `in` list is total. A key outside the catalogue would be a
+       *   stored curve nothing draws, and nobody would find out until they
+       *   reloaded and their work was missing.
+       * `specification_body_curves_bend_in_range` — `bend` is NOT NULL, so
+       *   both comparisons are total. Deliberately wider than the product's
+       *   own per-curve stops, which are tuning constants and stay in code.
+       * `specification_body_curves_bend_not_neutral` — the substantive one.
+       *   A curve at rest must have NO ROW rather than a stored zero, so that
+       *   "returned to its natural shape" and "nobody ever touched this"
+       *   cannot read identically. NOT NULL, so `<>` is total.
+       */
+      'specification_body_curves_key_valid',
+      'specification_body_curves_bend_in_range',
+      'specification_body_curves_bend_not_neutral',
       'specification_poms_anchors_complete',
       'specification_poms_anchors_in_range',
       'specification_calibrations_view_valid',

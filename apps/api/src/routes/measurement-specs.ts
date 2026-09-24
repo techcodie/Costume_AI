@@ -182,6 +182,25 @@ const BODY_REGIONS = [
   'knee', 'ankle', 'length',
 ] as const;
 
+/**
+ * The bendable edges, mirroring the catalogue in `apps/web/lib/body-curves.ts`
+ * and the CHECK in 0065.
+ *
+ * Three spellings of one closed set is two more than this file would like, and
+ * the alternative — the API importing from the web app — is worse. The
+ * CONSTRAINT is the one that actually refuses a bad row; this list exists so a
+ * wrong key comes back as a 400 naming the vocabulary rather than as a 500
+ * from Postgres.
+ *
+ * Which VIEWS show a curve is deliberately not decided here: an `outline`
+ * curve is one edge seen from either side, and that belongs where the drawing
+ * happens.
+ */
+const BODY_CURVE_KEYS = [
+  'shoulder-slope', 'bust-side', 'waist-side', 'hip-side', 'thigh-side',
+  'under-bust-line', 'blade-line', 'seat-line',
+] as const;
+
 /** `null` clears an optional enum field back to "ungrouped" — the same
  * explicit-null-clears convention `readImageKey` already uses. */
 function readNullableEnum<T extends string>(raw: unknown, allowed: readonly T[]): T | null | 'invalid' {
@@ -1416,6 +1435,65 @@ export function registerMeasurementSpecs(
     return await loadSpecDetail(tx, id, storage);
   }));
 
+  /**
+   * ── ONE CURVE'S BEND ──
+   *
+   * Addressed individually, like an ease override and for the same reason: a
+   * designer bends one edge at a time with one control, so the write is a PUT
+   * on that edge rather than a rewrite of every curve at once. Two handles
+   * moved in quick succession cannot then lose each other, and a save that
+   * only touches the waist cannot erase the hip.
+   *
+   * `bend: null` DELETES, because a curve at rest has no row — the schema
+   * refuses a stored zero so that "returned to its natural shape" and "nobody
+   * ever touched this" stay different facts.
+   *
+   * The per-curve stops live in the client's catalogue and are applied on the
+   * way in; this refuses only what is not a bend at all, which is the same
+   * division the CHECK constraint makes.
+   */
+  app.put('/v1/measurement-specifications/:id/curves/:curveKey', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, curveKey } = request.params as { id: string; curveKey: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(BODY_CURVE_KEYS as readonly string[]).includes(curveKey)) {
+      return reply.code(400).send({ error: `curve must be one of ${BODY_CURVE_KEYS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const raw = body['bend'];
+    if (raw === null) {
+      await tx`
+        delete from specification_body_curves
+        where specification_id = ${id}::uuid and curve_key = ${curveKey}`;
+      return await loadSpecDetail(tx, id, storage);
+    }
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < -1 || raw > 1) {
+      return reply.code(400).send({
+        error: 'bend must be a number between -1 and 1, or null to return the curve to its natural shape',
+      });
+    }
+    /* A zero IS a reset, and the schema refuses to store one. Treated as the
+       delete it means rather than refused with an error a person cannot act
+       on: dragging a handle back to the middle is exactly this request. */
+    if (raw === 0) {
+      await tx`
+        delete from specification_body_curves
+        where specification_id = ${id}::uuid and curve_key = ${curveKey}`;
+      return await loadSpecDetail(tx, id, storage);
+    }
+    await tx`
+      insert into specification_body_curves (org_id, specification_id, curve_key, bend)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${curveKey}, ${raw})
+      on conflict (specification_id, curve_key)
+        do update set bend = excluded.bend, updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
   /* ── POM rows within a specification ── */
 
   /**
@@ -2265,6 +2343,22 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
   });
 
   /**
+   * ONLY THE CURVES SOMEBODY BENT. A curve at rest has no row — the schema
+   * refuses a stored zero — so an absent key means "its natural shape" rather
+   * than "deliberately flat", and the client fills the rest from the
+   * catalogue. Sending all eight with zeros would erase that distinction on
+   * the wire, the same way a full ease map would.
+   *
+   * No `view`: a bend belongs to the curve, not to a side. `body-curves.ts`
+   * decides which views show which curve.
+   */
+  const curveRows = await tx<{ curve_key: string; bend: string }[]>`
+    select curve_key, bend from specification_body_curves
+    where specification_id = ${id}::uuid order by curve_key asc`;
+  const bodyCurves: Record<string, number> = {};
+  for (const row of curveRows) bodyCurves[row.curve_key] = Number(row.bend);
+
+  /**
    * Only the regions somebody has actually overridden come back. An ABSENT
    * region means "use the profile's answer", which is a different fact from
    * "zero ease" — and zero is a legal, storable override. Sending a full
@@ -2362,6 +2456,7 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     garmentType: spec.garment_type,
     fitProfile: spec.fit_profile,
     easeOverrides,
+    bodyCurves,
     garments,
     sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
     frontImageUrl: imageUrl(spec.front_image_key),
