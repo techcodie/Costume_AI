@@ -33,6 +33,7 @@ import {
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
 import { describeDesign } from '../lib/embroidery';
+import { costumeErrorMessage } from '../lib/costume-errors';
 
 interface Draft {
   name: string;
@@ -118,14 +119,18 @@ export function CostumeEditor({
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(typeof body.error === 'string' ? body.error : 'Could not create the costume.');
+        /* The server's own words name request shapes and internal fields;
+           what goes on the panel is what the person can act on. */
+        console.error('costume create refused', body.error);
+        setError(costumeErrorMessage(body.error, 'create'));
         return;
       }
       setCostumes((current) => [...current, body]);
       setSelectedId(body.id);
       setDraft(draftFrom(body));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume create failed', cause);
+      setError(costumeErrorMessage(null, 'create'));
     } finally {
       setBusy(false);
     }
@@ -149,13 +154,15 @@ export function CostumeEditor({
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(typeof body.error === 'string' ? body.error : 'Could not save the costume.');
+        console.error('costume save refused', body.error);
+        setError(costumeErrorMessage(body.error, 'save'));
         return;
       }
       setCostumes((current) => current.map((c) => (c.id === body.id ? body : c)));
       setDraft(draftFrom(body));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume save failed', cause);
+      setError(costumeErrorMessage(null, 'save'));
     } finally {
       setBusy(false);
     }
@@ -168,7 +175,7 @@ export function CostumeEditor({
     try {
       const response = await fetch(`/api/costumes/${selectedId}`, { method: 'DELETE' });
       if (!response.ok && response.status !== 204) {
-        setError('Could not delete the costume.');
+        setError(costumeErrorMessage(null, 'delete'));
         return;
       }
       const remaining = costumes.filter((c) => c.id !== selectedId);
@@ -177,7 +184,8 @@ export function CostumeEditor({
       setSelectedId(next?.id ?? null);
       setDraft(next === null ? null : draftFrom(next));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume delete failed', cause);
+      setError(costumeErrorMessage(null, 'delete'));
     } finally {
       setBusy(false);
     }

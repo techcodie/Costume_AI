@@ -582,4 +582,75 @@ test.describe('costumes', () => {
     expect(copy, 'no duplicated row came back').toBeDefined();
     expect(copy?.key, 'the duplicate lost the design').toBe(before?.['sourceKey']);
   });
+
+  /**
+   * ══ A REFUSAL IS EXPLAINED, NOT QUOTED ══
+   *
+   * The editor put the API's own `error` string on the panel. That string is
+   * written for whoever holds the request and it names request shapes —
+   * `config.embroidery.sourceKey no longer accepted` is the one that actually
+   * reached a screen during this work. A costume supervisor reading it learns
+   * nothing they can act on and learns the name of a field they should never
+   * have to know exists.
+   *
+   * The 400 here is forced by intercepting the route rather than by
+   * constructing a costume the server hates, so the test says what it means:
+   * given a refusal, what does the person see?
+   */
+  test('a refused save explains itself without quoting the server', async ({ page, context }) => {
+    const org = await seedOrg('costume-error-copy');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    await openEditor(page, characterId);
+
+    await page.getByTestId('new-costume').click();
+    await expect(page.getByTestId('costume-item')).toHaveCount(1);
+    await page.getByTestId('costume-name').fill('Field jacket');
+
+    await page.route('**/api/costumes/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: 'config.embroidery.sourceKey no longer accepted',
+          detail: 'Send config.embroidery.sourceSha256 instead. The storage key is derived '
+            + 'from your organisation and this costume\'s project; it is not yours to name.',
+        }),
+      });
+    });
+
+    await page.getByTestId('save-costume').click();
+    const panel = page.getByTestId('editor-error');
+    await expect(panel).toBeVisible();
+
+    /* It says something a person can act on. */
+    await expect(panel).toContainText('out of date');
+    await expect(panel).toContainText('Reload');
+
+    /* And none of the server's own vocabulary reaches the screen — not from
+       this panel and not from anywhere else on the page. */
+    const visible = await page.locator('body').innerText();
+    for (const leak of [
+      'sourceKey', 'sourceSha256', 'config.embroidery', 'storage key',
+      'organisation and this costume', '{', '}',
+    ]) {
+      expect(visible, `the page is showing "${leak}"`).not.toContain(leak);
+    }
+
+    /* The application is still usable and the work is still there: the name
+       the user typed survived the refusal. */
+    await expect(page.getByTestId('costume-name')).toHaveValue('Field jacket');
+    await expect(page.getByTestId('save-costume')).toBeEnabled();
+
+    /* AND A SUCCESS STILL SUCCEEDS. An error path that swallowed the good
+       one would pass every assertion above. */
+    await page.unroute('**/api/costumes/*');
+    await page.getByTestId('costume-name').fill('Field jacket, weathered');
+    await page.getByTestId('save-costume').click();
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toContainText('Field jacket, weathered');
+  });
 });
