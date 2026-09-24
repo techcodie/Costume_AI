@@ -107,6 +107,33 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const pendingThreads = useRef<string[] | null>(null);
 
   /**
+   * The current palette, reachable without depending on it.
+   *
+   * Clearing a costume needs the artwork's natural thread mapping, and the
+   * costume load effect must not list `palette` among its dependencies — that
+   * would re-fetch the costume every time an upload recomputed the colours and
+   * re-apply the stored settings over whatever the user had just changed.
+   */
+  const paletteRef = useRef<PaletteEntry[]>([]);
+  useEffect(() => { paletteRef.current = palette; }, [palette]);
+
+  /**
+   * WHICH COSTUME THE CURRENT SETTINGS BELONG TO, or null when they are the
+   * user's own unsaved composition.
+   *
+   * This is what separates the two cases that both look like "selecting a
+   * costume with no design". Composing a design and THEN choosing where to
+   * save it must keep the work; arriving from a costume whose design was
+   * loaded must not carry that costume's settings onto the next one. Without
+   * the distinction, fixing the second breaks the first — the destination
+   * picker would wipe whatever the designer had just set up.
+   *
+   * Set when a design is loaded from a costume, and when one is saved to it:
+   * a save is what binds the configuration on screen to that costume.
+   */
+  const appliedFrom = useRef<string | null>(null);
+
+  /**
    * THE THREADS FOLLOW THE ARTWORK UNTIL SOMEBODY OVERRIDES THEM.
    *
    * A new upload gets the nearest spool to each colour it is actually made of,
@@ -210,7 +237,44 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
         if (!live) return;
         const saved = body?.config?.embroidery ?? null;
         setOnCostume(saved);
-        if (saved === null) return;
+        /*
+         * ── A COSTUME WITH NO DESIGN SHOWS NO DESIGN ──
+         *
+         * This used to return here and leave every control where the LAST
+         * costume put them: style, density, stitch length, thickness,
+         * simplify, threads and the whole placement. The "already on this
+         * costume" panel correctly vanished at the same time, so the studio
+         * showed one look's configuration while stating that nothing was on
+         * the other — and saving then wrote settings nobody had chosen onto
+         * the second costume.
+         *
+         * The defaults come from the same two records the Reset control uses,
+         * so there is one answer to "what does an unconfigured design look
+         * like" rather than two that can drift. The ARTWORK is deliberately
+         * kept: it is the document the user is working on, not something the
+         * costume owns, and clearing it would throw away an upload every time
+         * they compared two looks.
+         */
+        if (saved === null) {
+          /* Only clear what belonged to ANOTHER costume. An unsaved
+             composition is the user's own work and survives choosing where to
+             put it. */
+          if (appliedFrom.current !== null) {
+            appliedFrom.current = null;
+            pendingThreads.current = null;
+            setSettings({
+              ...DEFAULT_SETTINGS,
+              threadKeys: paletteRef.current.map((p) => nearestThreadKey(p.rgb)),
+            });
+            setPlacement(DEFAULT_PLACEMENT);
+            /* The previous costume's "Saved to this costume." must not stay on
+               screen claiming a save that belongs somewhere else. */
+            setSave('idle');
+            setSaveNote(null);
+          }
+          return;
+        }
+        appliedFrom.current = costumeId;
         pendingThreads.current = saved.threadKeys;
         setSettings((s) => ({
           ...s,
@@ -347,6 +411,9 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
         }),
       });
       if (!patched.ok) throw new Error('The costume did not accept the design.');
+      /* The configuration on screen now belongs to this costume, so moving to
+         one with no design clears it rather than carrying it across. */
+      appliedFrom.current = costumeId;
       setSave('saved');
       setSaveNote('Saved to this costume.');
     } catch (cause) {

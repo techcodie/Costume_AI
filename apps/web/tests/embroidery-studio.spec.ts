@@ -777,4 +777,132 @@ test.describe('the embroidery studio', () => {
 
     expect(accent, 'the selection box was drawn into the export').toBeLessThan(20);
   });
+
+  /**
+   * ══ ONE COSTUME'S DESIGN NEVER BECOMES ANOTHER'S ══
+   *
+   * Selecting a costume that HAS a design restored it. Selecting one that has
+   * none took an early return and left every setting where the last costume
+   * put them — style, density, stitch length, thickness, simplify, threads and
+   * the whole placement. Meanwhile the "already on this costume" panel
+   * correctly disappeared, so the screen showed the PREVIOUS look's
+   * configuration while stating that nothing was on this one.
+   *
+   * A costume supervisor working two looks for the same character would then
+   * save the second and get the first one's back-placed, heavy, high-density
+   * settings that they never chose. Nothing announces it: the design is
+   * plausible, it is just not theirs.
+   *
+   * The assertions are on the CONTROLS rather than on a screenshot, because
+   * the claim is about what the studio would write, and the controls are what
+   * it writes from.
+   */
+  test('switching to a costume with no design shows that costume, not the last one',
+    async ({ page }) => {
+      const org = seeded;
+      const characterId = await seedCharacter(org);
+      const [lookA, lookB] = await page.evaluate(async (id) => {
+        const make = async (name: string): Promise<string> => {
+          const r = await fetch(`/api/characters/${id}/costumes`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ name }),
+          });
+          return ((await r.json()) as { id?: string }).id ?? '';
+        };
+        return [await make('Look A'), await make('Look B')];
+      }, characterId);
+      expect(lookA, 'could not seed Look A').toBeTruthy();
+      expect(lookB, 'could not seed Look B').toBeTruthy();
+
+      await page.reload();
+      await upload(page);
+
+      /* ── Look A, deliberately nothing like the defaults ── */
+      await page.getByTestId('emb-style-puff').click();
+      await page.getByTestId('emb-density-high').click();
+      await page.getByTestId('emb-length-long').click();
+      await page.getByTestId('emb-thickness-heavy').click();
+      /* The style has to be read off the design canvas BEFORE a placement is
+         chosen: choosing one switches the stage to the garment view, which
+         unmounts the canvas that carries the plan. */
+      await expect.poll(async () => (await plan(page)).style).toBe('puff');
+      await page.getByTestId('emb-placement-back').click();
+
+      await page.getByTestId('emb-character').selectOption(characterId);
+      await page.getByTestId('emb-costume').selectOption(lookA);
+      await page.getByTestId('emb-save').click();
+      await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+      /* ── Look B has never been near the studio ── */
+      await page.getByTestId('emb-costume').selectOption(lookB);
+
+      /* Nothing is on it, and the panel says so. */
+      await expect(page.getByTestId('emb-saved')).toHaveCount(0);
+
+      /* And every control is back at the canonical default rather than
+         carrying Look A's choices. These are the values in DEFAULT_SETTINGS
+         and DEFAULT_PLACEMENT — the studio has one source for them. */
+      for (const [testId, def] of [
+        ['emb-style', 'satin'], ['emb-density', 'medium'],
+        ['emb-length', 'medium'], ['emb-thickness', 'standard'],
+      ] as const) {
+        await expect(
+          page.getByTestId(`${testId}-${def}`),
+          `${testId} still carries Look A's choice`,
+        ).toHaveAttribute('aria-pressed', 'true');
+      }
+      await expect(
+        page.getByTestId('emb-placement-left-chest'),
+        'the placement is still Look A\'s back placement',
+      ).toHaveAttribute('aria-pressed', 'true');
+
+      /* The stale save note from Look A must not still be claiming a save. */
+      await expect(page.getByTestId('emb-save-note')).toHaveCount(0);
+
+      /* Merely LOOKING at Look B writes nothing to it. */
+      const beforeSave = await page.evaluate(async (id) => {
+        const r = await fetch(`/api/costumes/${id}`);
+        const body = await r.json() as { config?: { embroidery?: unknown } };
+        return body.config?.embroidery ?? null;
+      }, lookB);
+      expect(beforeSave, 'visiting Look B wrote a design to it').toBeNull();
+
+      /* Saving Look B now stores LOOK B's configuration — the defaults it is
+         showing — and not the settings Look A was left in. */
+      await page.getByTestId('emb-save').click();
+      await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+      const storedB = await page.evaluate(async (id) => {
+        const r = await fetch(`/api/costumes/${id}`);
+        const body = await r.json() as {
+          config?: { embroidery?: Record<string, unknown> | null };
+        };
+        return body.config?.embroidery ?? null;
+      }, lookB);
+      expect(storedB, 'Look B saved nothing').not.toBeNull();
+      expect(storedB?.['style'], 'Look B inherited Look A\'s style').toBe('satin');
+      expect(storedB?.['density'], 'Look B inherited Look A\'s density').toBe('medium');
+      expect(storedB?.['stitchLength']).toBe('medium');
+      expect(storedB?.['thickness']).toBe('standard');
+      expect(
+        (storedB?.['placement'] as { preset?: string } | undefined)?.preset,
+        'Look B inherited Look A\'s back placement',
+      ).toBe('left-chest');
+
+      /* ── And Look A is untouched by any of it ── */
+      await page.getByTestId('emb-costume').selectOption(lookA);
+      await expect(page.getByTestId('emb-saved')).toBeVisible();
+      await expect(page.getByTestId('emb-style-puff')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('emb-placement-back')).toHaveAttribute('aria-pressed', 'true');
+      const storedA = await page.evaluate(async (id) => {
+        const r = await fetch(`/api/costumes/${id}`);
+        const body = await r.json() as {
+          config?: { embroidery?: Record<string, unknown> | null };
+        };
+        return body.config?.embroidery ?? null;
+      }, lookA);
+      expect(storedA?.['style'], 'Look A was changed by work on Look B').toBe('puff');
+      expect(storedA?.['density']).toBe('high');
+      expect((storedA?.['placement'] as { preset?: string } | undefined)?.preset).toBe('back');
+    });
 });
