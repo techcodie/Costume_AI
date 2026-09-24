@@ -29,7 +29,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { renderStitchedLayer } from './EmbroideryCanvas';
 import type { Placement, StitchPlan } from '../lib/embroidery';
 
-export const GARMENT_SRC = '/embroidery/garment-front.svg';
+/**
+ * WHICH SIDE OF THE GARMENT THE GUIDE SHOWS.
+ *
+ * A placement is a production instruction, not decoration. Showing a motif on
+ * the front while the saved instruction says "back" tells a costume
+ * department something untrue about the garment they are about to make, so
+ * the preset and the picture read from the same fact.
+ */
+export type GarmentSide = 'front' | 'back';
+
+export const GARMENT_SRC: Record<GarmentSide, string> = {
+  front: '/embroidery/garment-front.svg',
+  back: '/embroidery/garment-back.svg',
+};
 
 /**
  * Paint one composed frame — garment, shadow, stitches, garment again.
@@ -97,6 +110,9 @@ export interface EmbroideryPlacementProps {
    * the same state. */
   onMove?: (x: number, y: number) => void;
   onGarmentReady?: (img: HTMLImageElement | null) => void;
+  /** Which side of the garment to draw. Defaults to the front, which is what
+   * every placement except `back` sits on. */
+  side?: GarmentSide;
 }
 
 /**
@@ -139,7 +155,7 @@ function Marquee({ plan, placement, fit }: {
 }
 
 export function EmbroideryPlacementView({
-  plan, placement, onMove, onGarmentReady,
+  plan, placement, onMove, onGarmentReady, side = 'front',
 }: EmbroideryPlacementProps): React.ReactElement {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -152,9 +168,9 @@ export function EmbroideryPlacementView({
     let live = true;
     img.onload = () => { if (live) setGarment(img); };
     img.onerror = () => { if (live) setGarment(null); };
-    img.src = GARMENT_SRC;
+    img.src = GARMENT_SRC[side];
     return () => { live = false; };
-  }, []);
+  }, [side]);
 
   useEffect(() => { onGarmentReady?.(garment); }, [garment, onGarmentReady]);
 

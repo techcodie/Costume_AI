@@ -905,4 +905,97 @@ test.describe('the embroidery studio', () => {
       expect(storedA?.['density']).toBe('high');
       expect((storedA?.['placement'] as { preset?: string } | undefined)?.preset).toBe('back');
     });
+
+  /**
+   * ══ A BACK PLACEMENT IS DRAWN ON THE BACK ══
+   *
+   * The studio has always offered a Back preset, and its own hint says a
+   * design can go on "the chest, a sleeve or the back" — but the guide was
+   * `garment-front.svg` unconditionally, so choosing Back composited the
+   * motif onto a picture of the FRONT. A placement is a production
+   * instruction, and the stored instruction said one thing while the picture
+   * said another.
+   *
+   * The assertion is on PIXELS, not on the word "Back". A label can be right
+   * while the picture is wrong, which is the entire defect. The two guides
+   * differ at the neckline — a back neck is high and shallow where a front
+   * scoops — so the band across the neck is where they are compared.
+   */
+  async function neckPixels(page: Page): Promise<number> {
+    return page.getByTestId('emb-garment-canvas').evaluate((c) => {
+      if (!(c instanceof HTMLCanvasElement)) return -1;
+      const g = c.getContext('2d');
+      if (g === null) return -1;
+      /* The neckline band: the garment spans the full height, and the neck
+         sits in the top fifth between the shoulder points. */
+      const y0 = Math.round(c.height * 0.10);
+      const y1 = Math.round(c.height * 0.20);
+      const x0 = Math.round(c.width * 0.36);
+      const x1 = Math.round(c.width * 0.64);
+      const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+      /* Cloth is warm and light; the paper ground behind the garment is
+         lighter still. Count the CLOTH, which is what the neckline moves. */
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] ?? 0; const gr = d[i + 1] ?? 0; const b = d[i + 2] ?? 0;
+        if (r > 190 && r < 246 && gr > 180 && b > 160 && b < 232) n += 1;
+      }
+      return n;
+    });
+  }
+
+  test('a back placement is previewed on the back of the garment', async ({ page }) => {
+    await upload(page);
+
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    /* Non-vacuity: the guide has to have drawn something before a difference
+       between two drawings means anything. */
+    await expect.poll(async () => neckPixels(page), { timeout: 15_000 })
+      .toBeGreaterThan(200);
+    const front = await neckPixels(page);
+
+    await page.getByTestId('emb-placement-back').click();
+    await expect(page.getByTestId('emb-placement-back')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => neckPixels(page), { timeout: 15_000 })
+      .not.toBe(front);
+    const back = await neckPixels(page);
+
+    /* The back neck is higher, so MORE cloth fills the neckline band. */
+    expect(back, 'the back guide is not filling the neckline differently')
+      .toBeGreaterThan(front);
+
+    /* Going back to a front preset restores the front guide rather than
+       leaving the back one behind. */
+    await page.getByTestId('emb-placement-left-chest').click();
+    await expect.poll(async () => neckPixels(page), { timeout: 15_000 }).toBe(front);
+  });
+
+  /**
+   * Dragging a back-placed design must not flip the garment under the
+   * pointer. Dragging sets the preset to `custom`, and deriving the side from
+   * the preset alone would send the guide back to the front mid-gesture.
+   */
+  test('dragging a back placement keeps the back guide, and says what custom cannot store',
+    async ({ page }) => {
+      await upload(page);
+      await page.getByTestId('emb-placement-back').click();
+      await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+      await expect.poll(async () => neckPixels(page), { timeout: 15_000 })
+        .toBeGreaterThan(200);
+      const back = await neckPixels(page);
+
+      /* Nudge it with the numeric control, which is the same path a drag
+         takes: both go through `nudge` and both set the preset to custom. */
+      await page.getByTestId('emb-y').fill('0.5');
+      await expect(page.getByTestId('emb-placement-custom')).toHaveAttribute('aria-pressed', 'true');
+
+      expect(await neckPixels(page), 'the guide flipped to the front while positioning')
+        .toBe(back);
+
+      /* And the surface states the thing the stored format cannot express. */
+      await expect(page.getByTestId('emb-placement-custom-note')).toBeVisible();
+      await expect(page.getByTestId('emb-placement-custom-note'))
+        .toContainText('saved without a side');
+    });
 });

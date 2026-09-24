@@ -38,7 +38,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EmbroideryCanvas, MAX_THREADS, renderStitchedLayer, type PreviewMode,
 } from './EmbroideryCanvas';
-import { EmbroideryPlacementView, composeOnGarment } from './EmbroideryPlacement';
+import {
+  EmbroideryPlacementView, composeOnGarment, type GarmentSide,
+} from './EmbroideryPlacement';
 import {
   DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
   describeDesign, nearestThreadKey, presetPlacement, styleLabel, threadByKey,
@@ -85,6 +87,13 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const [view, setView] = useState<View>('design');
   const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [garmentImage, setGarmentImage] = useState<HTMLImageElement | null>(null);
+  /**
+   * WHICH SIDE THE GUIDE SHOWS. Chosen by the preset, and deliberately NOT
+   * re-derived while dragging: nudging a back-placed motif turns the preset
+   * into `custom`, and flipping the garment to the front mid-drag would move
+   * the picture out from under the pointer.
+   */
+  const [garmentSide, setGarmentSide] = useState<GarmentSide>('front');
   const [dropping, setDropping] = useState(false);
   const [zoom, setZoom] = useState(1);
 
@@ -267,6 +276,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               threadKeys: paletteRef.current.map((p) => nearestThreadKey(p.rgb)),
             });
             setPlacement(DEFAULT_PLACEMENT);
+            setGarmentSide('front');
             /* The previous costume's "Saved to this costume." must not stay on
                screen claiming a save that belongs somewhere else. */
             setSave('idle');
@@ -286,6 +296,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           removeBackground: saved.removeBackground,
         }));
         setPlacement(saved.placement);
+        setGarmentSide(saved.placement.preset === 'back' ? 'back' : 'front');
       })
       .catch(() => { if (live) setOnCostume(null); });
     return () => { live = false; };
@@ -308,6 +319,10 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     setPlacement((p) => (preset === 'custom'
       ? { ...p, preset }
       : { ...presetPlacement(preset), rotation: p.rotation }));
+    /* `custom` is reached by dragging rather than by choosing, so it keeps
+       whichever side is already showing. */
+    if (preset === 'back') setGarmentSide('back');
+    else if (preset !== 'custom') setGarmentSide('front');
     setView('garment');
   }, []);
 
@@ -318,6 +333,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const resetAll = useCallback(() => {
     setSettings((s) => ({ ...DEFAULT_SETTINGS, threadKeys: palette.map((p) => nearestThreadKey(p.rgb)) }));
     setPlacement(DEFAULT_PLACEMENT);
+    setGarmentSide('front');
     setMode('split');
     setSplit(0.5);
     setZoom(1);
@@ -676,6 +692,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               />
             ) : (
               <EmbroideryPlacementView
+                side={garmentSide}
                 plan={plan}
                 placement={placement}
                 onMove={(x, y) => nudge({ x, y })}
@@ -820,6 +837,22 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 >{p.label}</button>
               ))}
             </div>
+            {/*
+              THE ONE THING A SAVED PLACEMENT CANNOT SAY.
+
+              A position is stored as a preset plus fractions, and dragging
+              turns the preset into `custom` — which records WHERE the motif
+              sits but not WHICH SIDE it sits on. So a custom position
+              re-opens against the front. Rather than let that look like a
+              decision somebody made, it says so, and names the control that
+              does record a side.
+            */}
+            {ready && placement.preset === 'custom' ? (
+              <p className="emb__muted" data-testid="emb-placement-custom-note">
+                A dragged position is saved without a side, so it re-opens on the
+                front. Use <b>Back</b> if the design belongs on the back.
+              </p>
+            ) : null}
             <Slider
               label="Size" testId="emb-scale" min={0.05} max={0.8} step={0.01}
               value={placement.scale} disabled={!ready}
