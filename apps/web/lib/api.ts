@@ -1195,6 +1195,17 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
    */
   bodyCurves: Record<string, number>;
   /**
+   * THE POINTS A DESIGNER ADDED THEMSELVES, beside the predefined landmarks.
+   *
+   * `unknown` ON PURPOSE. Each entry is a stored document, and
+   * `body-custom-points.ts` is the one reader that decides whether one is
+   * loadable — it refuses a malformed point rather than repairing it, because
+   * a coordinate moved to 0 is a point in the corner of the frame and nobody
+   * can tell that from one somebody put there. Typing this as `CustomPoint[]`
+   * would assert here what only that reader can establish.
+   */
+  customPoints: readonly unknown[];
+  /**
    * EVERY GARMENT OF THIS COSTUME, in layer order.
    *
    * EMPTY IS THE ORDINARY CASE and it does not mean "no clothes": it means this

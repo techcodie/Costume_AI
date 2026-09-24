@@ -106,8 +106,9 @@ import {
 import { referenceFromMeasurements, type WarpReference } from '../lib/body-photo';
 import {
   CUSTOM_SYMMETRIES, LABEL_NOTE, MEASUREMENT_KINDS, SYMMETRY_LABEL, attachmentFor, baseFrame,
-  deleteCustomPoint, describeAttachment, labelProblem, markerSides, normaliseLabel,
-  readCustomMeasurement, renameCustomPoint, resolve, sectionOf, setCustomMeasurement, withSymmetry,
+  customPointsFrom, deleteCustomPoint, describeAttachment, labelProblem, markerSides,
+  normaliseLabel, readCustomMeasurement, renameCustomPoint, resolve, sameCustomPoint, sectionOf,
+  setCustomMeasurement, withSymmetry,
   type CustomPoint, type CustomPointDraft, type CustomPointId, type CustomSection,
   type CustomSymmetry,
 } from '../lib/body-custom-points';
@@ -449,11 +450,26 @@ export function ActorReferenceWorkspace({
    * switch and the workspace does not. What each holds is its ATTACHMENT to
    * the body, never a screen position — see `lib/body-custom-points.ts`.
    *
-   * NOTHING PERSISTS THEM, and the panel says so. Storing them needs a column
-   * the specification does not have, in Ritik's schema; that is reported as a
-   * blocker rather than papered over with a store nobody else can see.
+   * SAVED, since 0066. Seeded from the specification and written back one
+   * point at a time. This note used to say nothing persisted them and that the
+   * column was a blocker; the column exists, so the note is a save state now.
    */
-  const [customPoints, setCustomPoints] = useState<CustomPoint[]>([]);
+  const [customPoints, setCustomPoints] = useState<CustomPoint[]>(
+    () => customPointsFrom(spec.customPoints).points,
+  );
+  /**
+   * WHAT THE SPECIFICATION HELD THAT COULD NOT BE READ BACK.
+   *
+   * `customPointsFrom` REFUSES a malformed point rather than repairing it, and
+   * a point that quietly fails to appear is the exact shape of "my work
+   * vanished". So the count is kept and said on the surface. The rows are left
+   * alone: they are not in the list, so nothing marks them dirty, so nothing
+   * deletes them — a stored point nobody can draw is still recoverable, and
+   * loading is not the moment to decide otherwise.
+   */
+  const [unreadablePoints, setUnreadablePoints] = useState(
+    () => customPointsFrom(spec.customPoints).rejected.length,
+  );
   const [selectedCustom, setSelectedCustom] = useState<CustomPointId | null>(null);
   const [customForm, setCustomForm] = useState<CustomForm>(EMPTY_FORM);
   const [placing, setPlacing] = useState<CustomPointDraft | null>(null);
@@ -560,6 +576,94 @@ export function ActorReferenceWorkspace({
     });
     curveSave.trigger(flushCurves, (fresh) => { if (fresh !== null) onSpecChanged(fresh); });
   }, [curveSave, flushCurves, onSpecChanged]);
+
+  /**
+   * WHICH POINTS ARE WAITING TO BE WRITTEN — the same set the curves keep, for
+   * the same reason: `trigger` REPLACES a pending save outright, so dragging
+   * marker A, then marker B, then A again inside one debounce window would
+   * otherwise send whichever task was installed last and silently drop the
+   * rest. The task writes whatever is dirty AT THE MOMENT IT RUNS, so a
+   * replaced timer loses nothing — the set accumulates across every
+   * replacement, and an id in it is resolved against the current list, not
+   * against whatever it held when the edit happened.
+   */
+  const dirtyPoints = useRef<Set<CustomPointId>>(new Set());
+  const pointSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const customPointsRef = useRef<readonly CustomPoint[]>(customPoints);
+  useEffect(() => { customPointsRef.current = customPoints; }, [customPoints]);
+
+  /* A different specification is a different body. Keyed on the id, so
+     re-rendering with the same spec — which happens after every save — cannot
+     stamp on an edit in progress. */
+  useEffect(() => {
+    const read = customPointsFrom(spec.customPoints);
+    setCustomPoints(read.points);
+    setUnreadablePoints(read.rejected.length);
+    setSelectedCustom(null);
+    dirtyPoints.current = new Set();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps -- by id, see above */
+  }, [specId]);
+
+  /**
+   * Write every point that is waiting: one PUT each, or a DELETE for one that
+   * is no longer in the list.
+   *
+   * Per point because that is how the row is addressed. A save that moves one
+   * marker cannot erase another, and removing one cannot remove its
+   * neighbours — structurally, not by the client being careful. The server
+   * returns the whole specification so the editor's copy stays canonical.
+   */
+  const flushPoints = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    const keys = [...dirtyPoints.current];
+    dirtyPoints.current = new Set();
+    let latest: MeasurementSpecificationDetail | null = null;
+    for (const key of keys) {
+      const point = customPointsRef.current.find((p) => p.id === key);
+      const url = `/api/measurement-specs/${specId}/custom-points/${encodeURIComponent(key)}`;
+      latest = point === undefined
+        ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+        : await json<MeasurementSpecificationDetail>(url, {
+          method: 'PUT',
+          body: JSON.stringify({
+            label: point.label,
+            view: point.view,
+            symmetry: point.symmetry,
+            attachment: point.attachment,
+            measurement: point.measurement,
+          }),
+        });
+    }
+    return latest;
+  }, [specId]);
+
+  /**
+   * THE ONE WAY THE LIST CHANGES. Every control writes through here so that
+   * nothing can edit a point without the edit being recorded as dirty — the
+   * failure that would look like a save working everywhere except the one
+   * control somebody forgot.
+   *
+   * A failed write leaves the point on screen and the state 'error'. The
+   * dirty set has already been taken by the task, so the edit is not retried
+   * on its own; moving the point again marks it dirty and tries afresh, which
+   * is what the surface tells the person to do.
+   */
+  const editCustomPoints = useCallback((
+    update: CustomPoint[] | ((current: CustomPoint[]) => CustomPoint[]),
+  ) => {
+    setCustomPoints((current) => {
+      const next = typeof update === 'function' ? update(current) : update;
+      const before = new Map(current.map((p) => [p.id, p]));
+      for (const p of next) {
+        const was = before.get(p.id);
+        if (was === undefined || !sameCustomPoint(was, p)) dirtyPoints.current.add(p.id);
+      }
+      const after = new Set(next.map((p) => p.id));
+      for (const id of before.keys()) if (!after.has(id)) dirtyPoints.current.add(id);
+      customPointsRef.current = next;
+      return next;
+    });
+    pointSave.trigger(flushPoints, (fresh) => { if (fresh !== null) onSpecChanged(fresh); });
+  }, [pointSave, flushPoints, onSpecChanged]);
 
   /**
    * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND ONLY FOR THE SESSION ──
@@ -1864,13 +1968,41 @@ export function ActorReferenceWorkspace({
             A custom point&apos;s measurement is recorded with it and does not reshape the
             body — only the measurements under Measure do.
           </span>
-          {/* SAID ON THE SURFACE, not discovered after a reload. */}
-          <span className="actorws__note-row" data-testid="custom-point-unsaved">
-            <span className="actorws__pill">
-              Custom points are not saved yet — a reload removes them. The specification
-              has nowhere to store them so far.
-            </span>
+          {/*
+            WAS A WARNING, IS NOW A STATE. This said custom points were not
+            saved and that the specification had nowhere to put them. Both were
+            true and neither is any longer. What replaces it is not a
+            reassurance but a report: a person needs to know their points are
+            safe BEFORE they close the tab, and needs to know when they are not.
+
+            NO STATE'S WORDING MAY CONTAIN ANOTHER'S — "Unsaved changes" holds
+            the word "saved", and a test looking for it once passed while a
+            save was still in flight, which is also how a person skims a status
+            line. The stored state says "stored" and no other state spells that
+            word the same way round.
+          */}
+          <span className="actorws__hint" data-testid="custom-point-save">
+            {pointSave.state === 'saving' ? 'Storing the points…'
+              : pointSave.state === 'error'
+                ? 'The points did not store. They are still on screen — move one to try again.'
+                : pointSave.state === 'dirty' ? 'Points not yet stored.'
+                  : customPoints.length > 0 ? 'Points stored with this specification.'
+                    : 'No points on this body yet.'}
           </span>
+          {/*
+            A POINT THAT WAS STORED AND CANNOT BE READ BACK IS NOT AN ABSENCE.
+            The reader refuses a malformed point rather than repairing it — a
+            coordinate moved to 0 is a point in the corner of the frame, and
+            nobody can tell that from one somebody put there. So the count is
+            said rather than swallowed, and the rows are left where they are.
+          */}
+          {unreadablePoints > 0 ? (
+            <span className="actorws__warn" data-testid="custom-point-unreadable">
+              {unreadablePoints === 1
+                ? 'One stored point could not be read back and is not on screen. It has not been removed.'
+                : `${String(unreadablePoints)} stored points could not be read back and are not on screen. They have not been removed.`}
+            </span>
+          ) : null}
           <ul className="bodypt__custom-list" data-testid="custom-point-list">
             {visibleCustom.map((p) => {
               const nameProblem = renaming !== null && renaming.id === p.id
@@ -1899,7 +2031,7 @@ export function ActorReferenceWorkspace({
                         const raw = e.target.value;
                         setRenaming({ id: p.id, raw });
                         const renamed = renameCustomPoint(customPoints, p.id, raw);
-                        if (renamed.problem === null) setCustomPoints(renamed.points);
+                        if (renamed.problem === null) editCustomPoints(renamed.points);
                       }}
                       onBlur={() => setRenaming(null)}
                     />
@@ -1915,7 +2047,7 @@ export function ActorReferenceWorkspace({
                         const next = CUSTOM_SYMMETRIES.find((s) => s === e.target.value);
                         if (next === undefined) return;
                         const placed = baseFrame(points);
-                        setCustomPoints((cs) => cs.map((q) => (q.id === p.id ? withSymmetry(q, placed, next) : q)));
+                        editCustomPoints((cs) => cs.map((q) => (q.id === p.id ? withSymmetry(q, placed, next) : q)));
                       }}
                     >
                       {CUSTOM_SYMMETRIES.map((s) => <option key={s} value={s}>{SYMMETRY_LABEL[s]}</option>)}
@@ -1930,7 +2062,7 @@ export function ActorReferenceWorkspace({
                       disabled={locked}
                       onChange={(e) => {
                         const kind = MEASUREMENT_KINDS.find((k) => k === e.target.value);
-                        setCustomPoints((cs) => setCustomMeasurement(
+                        editCustomPoints((cs) => setCustomMeasurement(
                           cs, p.id, kind === undefined ? null : { kind, valueCm: m?.valueCm ?? null },
                         ));
                       }}
@@ -1959,7 +2091,7 @@ export function ActorReferenceWorkspace({
                           const read = readCustomMeasurement(raw, gridUnit);
                           if (read.validity === 'ok' || read.validity === 'empty') {
                             setCustomInvalid(null);
-                            setCustomPoints((cs) => setCustomMeasurement(cs, p.id, { kind: m.kind, valueCm: read.value }));
+                            editCustomPoints((cs) => setCustomMeasurement(cs, p.id, { kind: m.kind, valueCm: read.value }));
                           } else {
                             setCustomInvalid({ id: p.id, why: read.validity });
                           }
@@ -1979,7 +2111,7 @@ export function ActorReferenceWorkspace({
                     aria-label={`Delete ${p.label}`}
                     disabled={locked}
                     onClick={() => {
-                      setCustomPoints((cs) => deleteCustomPoint(cs, p.id));
+                      editCustomPoints((cs) => deleteCustomPoint(cs, p.id));
                       if (selectedCustom === p.id) setSelectedCustom(null);
                     }}
                   >
@@ -2207,7 +2339,7 @@ export function ActorReferenceWorkspace({
             photoReference={photoReference}
             view={bodyView}
             customPoints={customPoints}
-            onCustomPoints={setCustomPoints}
+            onCustomPoints={editCustomPoints}
             selectedCustomId={selectedCustom}
             onSelectCustom={selectCustom}
             placing={placing}
@@ -2309,7 +2441,7 @@ export function ActorReferenceWorkspace({
                 photoReference={photoReference}
                 view={bodyView}
                 customPoints={customPoints}
-                onCustomPoints={setCustomPoints}
+                onCustomPoints={editCustomPoints}
                 selectedCustomId={null}
                 onSelectCustom={() => {}}
                 placing={null}
