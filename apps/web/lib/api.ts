@@ -1182,6 +1182,19 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
    */
   easeOverrides: Record<string, number>;
   /**
+   * HOW FAR EACH EDGE OF THE BODY HAS BEEN BENT, keyed by curve.
+   *
+   * ONLY THE CURVES SOMEBODY BENT. A curve at rest has no entry — the database
+   * refuses a stored zero — so an absent key means "its natural shape" rather
+   * than "deliberately flat", and `body-curves.ts` fills the rest from its
+   * catalogue.
+   *
+   * No view dimension, and that is deliberate: an `outline` curve is the
+   * body's own edge, the same silhouette from in front and behind, so one bend
+   * serves both. Which views show which curve is the catalogue's job.
+   */
+  bodyCurves: Record<string, number>;
+  /**
    * EVERY GARMENT OF THIS COSTUME, in layer order.
    *
    * EMPTY IS THE ORDINARY CASE and it does not mean "no clothes": it means this

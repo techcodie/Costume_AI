@@ -81,8 +81,11 @@ import {
 } from '../lib/units';
 import { BodyPointCanvas, SHAPE_MAX, SHAPE_MIN, type PointTool } from './BodyPointCanvas';
 import {
-  NO_BENDS, curveName, curvesIn, isBent, type CurveBends, type CurveId,
+  CURVE_IDS, NO_BENDS, curveBendsFrom, curveName, curvesIn, isBent,
+  type CurveBends, type CurveId,
 } from '../lib/body-curves';
+import { useAutosave } from '../lib/use-autosave';
+import { json } from '../lib/http';
 import {
   DEFAULT_FRAME, frameDisplay, frameFromInput, toReal, type ModelFrame,
 } from '../lib/body-grid';
@@ -488,11 +491,75 @@ export function ActorReferenceWorkspace({
    * touched by a switch.
    */
   const [bodyView, setBodyView] = useState<BodyView>('front');
-  /** The outline's curve bends, one per curve and shared by both sides — and
-   * by both views where the curve is the body's own edge. Session state, like
-   * the landmarks, and said so on the Curves bar. */
-  const [curveBends, setCurveBends] = useState<CurveBends>(NO_BENDS);
+  /**
+   * The outline's curve bends, one per curve and shared by both sides — and by
+   * both views where the curve is the body's own edge.
+   *
+   * SAVED, since 0065. Seeded from the specification and written back one
+   * curve at a time; an absent key is a curve at its natural shape, which is
+   * why this starts from `spec.bodyCurves` rather than merging over defaults.
+   */
+  const [curveBends, setCurveBends] = useState<CurveBends>(
+    () => curveBendsFrom(spec.bodyCurves),
+  );
   const [selectedCurve, setSelectedCurve] = useState<CurveId | null>(null);
+  /**
+   * WHICH CURVES ARE WAITING TO BE WRITTEN.
+   *
+   * A set rather than a value, because `trigger` REPLACES a pending save
+   * outright — bending the waist and then the hip inside one debounce window
+   * would otherwise send the hip and silently drop the waist. The task always
+   * writes whatever is dirty at the moment it runs, so a replaced timer loses
+   * nothing: the set accumulates across every replacement.
+   */
+  const dirtyCurves = useRef<Set<CurveId>>(new Set());
+  const curveSave = useAutosave<MeasurementSpecificationDetail | null>();
+  /** The latest bends, readable from inside a save task without making the
+   * task depend on them and re-arm the debounce on every keystroke. */
+  const curveBendsRef = useRef<CurveBends>(curveBends);
+  useEffect(() => { curveBendsRef.current = curveBends; }, [curveBends]);
+
+  /* A different specification is a different body: take its shaping, not the
+     one on screen. Keyed on the id so re-rendering with the same spec — which
+     happens on every save — cannot stamp on an edit in progress. */
+  const specId = spec.id;
+  useEffect(() => {
+    setCurveBends(curveBendsFrom(spec.bodyCurves));
+    dirtyCurves.current = new Set();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps -- by id, see above */
+  }, [specId]);
+
+  /**
+   * Write every curve that is waiting, one PUT each.
+   *
+   * Per curve because that is how the row is addressed: a save that touches
+   * the waist cannot erase the hip, and the server returns the whole
+   * specification so the editor's copy stays canonical.
+   */
+  const flushCurves = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    const keys = [...dirtyCurves.current];
+    dirtyCurves.current = new Set();
+    let latest: MeasurementSpecificationDetail | null = null;
+    for (const key of keys) {
+      const bend = curveBendsRef.current[key] ?? 0;
+      latest = await json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${specId}/curves/${encodeURIComponent(key)}`,
+        { method: 'PUT', body: JSON.stringify({ bend: bend === 0 ? null : bend }) },
+      );
+    }
+    return latest;
+  }, [specId]);
+
+  const editCurves = useCallback((next: CurveBends) => {
+    setCurveBends((current) => {
+      for (const id of CURVE_IDS) {
+        if ((current[id] ?? 0) !== (next[id] ?? 0)) dirtyCurves.current.add(id);
+      }
+      curveBendsRef.current = next;
+      return next;
+    });
+    curveSave.trigger(flushCurves, (fresh) => { if (fresh !== null) onSpecChanged(fresh); });
+  }, [curveSave, flushCurves, onSpecChanged]);
 
   /**
    * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND ONLY FOR THE SESSION ──
@@ -1521,7 +1588,7 @@ export function ActorReferenceWorkspace({
           <button
             type="button" className="actorws__seg" data-testid="body-curve-reset"
             disabled={locked || !isBent(curveBends)}
-            onClick={() => { setCurveBends(NO_BENDS); }}
+            onClick={() => { editCurves(NO_BENDS); }}
           >
             Reset curves
           </button>
@@ -1530,8 +1597,26 @@ export function ActorReferenceWorkspace({
             use the arrow keys. The measurements still set where the body is and
             how wide.
           </span>
-          <span className="actorws__warn" data-testid="body-curve-unsaved">
-            Curves are not saved yet — a reload returns them to their natural shape.
+          {/*
+            WAS A WARNING, IS NOW A STATE. The sentence here used to say curves
+            were not saved, which was true and is no longer. What replaces it
+            is not a reassurance but a report: a person needs to know their
+            shaping is safe BEFORE they close the tab, and needs to know when
+            it is not.
+          */}
+          <span className="actorws__hint" data-testid="body-curve-save">
+            {/*
+              NO STATE'S WORDING MAY CONTAIN ANOTHER'S. "Unsaved changes" holds
+              the word "saved", and a test looking for it passed while a save
+              was still pending — which is the same way a person skims a
+              status line. The stored state says "stored".
+            */}
+            {curveSave.state === 'saving' ? 'Storing the shaping…'
+              : curveSave.state === 'error'
+                ? 'The shaping did not store. It is still on screen — move a handle to try again.'
+                : curveSave.state === 'dirty' ? 'Shaping not yet stored.'
+                  : isBent(curveBends) ? 'Shaping stored with this specification.'
+                    : 'Every edge is at its natural shape.'}
           </span>
         </div>
       ) : null}
@@ -2132,7 +2217,7 @@ export function ActorReferenceWorkspace({
               setCustomForm(EMPTY_FORM);
             }}
             curveBends={curveBends}
-            onCurveBends={setCurveBends}
+            onCurveBends={editCurves}
             selectedCurve={selectedCurve}
             onSelectCurve={setSelectedCurve}
           />

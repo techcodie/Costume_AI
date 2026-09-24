@@ -91,6 +91,7 @@ import {
 } from '../lib/units';
 import { MeasurementStandardSelect } from './MeasurementStandardSelect';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
+import { json } from '../lib/http';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
@@ -148,16 +149,6 @@ function defaultScaleForCategory(categoryName: string | null): number {
  * says which of the two is on screen.
  */
 const FALLBACK_ACTOR_IMAGE = '/actor-references/reference-front.svg';
-
-async function json<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'save failed');
-  return body as T;
-}
 
 /** Stable, human-readable, and safe as a DOM key even for a POM with no
  * marker labels yet — falls back to its id rather than the nullable code
