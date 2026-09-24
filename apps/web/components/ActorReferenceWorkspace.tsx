@@ -2003,8 +2003,15 @@ export function ActorReferenceWorkspace({
               : pointSave.state === 'error'
                 ? 'The points did not store. They are still on screen — move one to try again.'
                 : pointSave.state === 'dirty' ? 'Points not yet stored.'
-                  : customPoints.length > 0 ? 'Points stored with this specification.'
-                    : 'No points on this body yet.'}
+                  : visibleCustom.length > 0 ? 'Points stored with this specification.'
+                    : customPoints.length > 0
+                      /* THE LIST BELOW IS ONE VIEW'S; THIS BAR IS THE WHOLE
+                         SPECIFICATION'S. Deleting the last point on the Front
+                         used to leave "Points stored" over an empty list,
+                         which is true of the specification and reads as a
+                         deletion that did not take. Say which. */
+                      ? 'Points stored with this specification — none on this view.'
+                      : 'No points on this body yet.'}
           </span>
           {/*
             A POINT THAT WAS STORED AND CANNOT BE READ BACK IS NOT AN ABSENCE.

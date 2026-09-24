@@ -662,6 +662,41 @@ test.describe('custom body points — still there after the tab is closed', () =
   });
 
   /**
+   * THE LIST IS ONE VIEW'S; THE SAVE BAR IS THE WHOLE SPECIFICATION'S.
+   *
+   * Deleting the last point on the Front left "Points stored" sitting over an
+   * empty list — true of the specification, and it reads as a deletion that
+   * did not take. Found by looking at the screen rather than by a failing
+   * assertion, which is the only way this kind of thing is found.
+   */
+  test('the save bar says when the stored points are on another view', async ({ page }) => {
+    await openCustom(page);
+    const c = (await pointsModel(page)).centreX;
+    const b0 = await bodyModel(page);
+    const bar = page.getByTestId('custom-point-save');
+    await expect(bar).toContainText('No points on this body yet');
+
+    const front = await addPoint(page, { label: 'Front pocket', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y } });
+    await expect(bar).toContainText('Points stored with this specification.', { timeout: 15_000 });
+
+    await page.getByTestId('body-view-back').click();
+    await page.getByTestId('body-point-tool-custom').click();
+    await addPoint(page, { label: 'Yoke seam', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'bust').y } });
+    await expect(bar).toContainText('Points stored with this specification.', { timeout: 15_000 });
+
+    /* Back to the Front and delete its only point: the specification still
+       holds one, and the bar has to say which fact it is reporting. */
+    await page.getByTestId('body-view-front').click();
+    await page.getByTestId('body-point-tool-custom').click();
+    await page.getByTestId(`custom-point-delete-${front.id}`).click();
+    await expect(bar).toContainText('none on this view', { timeout: 15_000 });
+    expect((await pointsModel(page)).custom).toEqual([]);
+
+    /* And it is not the empty-body state, which would be false here. */
+    await expect(bar).not.toContainText('No points on this body yet');
+  });
+
+  /**
    * TWO EDITS INSIDE ONE DEBOUNCE WINDOW MUST BOTH SURVIVE.
    *
    * `useAutosave.trigger` REPLACES a pending task outright — the earlier save
