@@ -39,8 +39,12 @@ import {
   EmbroideryCanvas, MAX_THREADS, renderStitchedLayer, type PreviewMode,
 } from './EmbroideryCanvas';
 import {
-  EmbroideryPlacementView, composeOnGarment, type GarmentSide,
+  EmbroideryPlacementView, composeOnGarment,
 } from './EmbroideryPlacement';
+import {
+  DEFAULT_GARMENT, GARMENT_ASSETS, garmentAsset, garmentSrc, isGarmentAssetKey,
+  type GarmentAssetKey, type GarmentSide,
+} from '../lib/garment-assets';
 import {
   DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
   describeDesign, nearestThreadKey, presetPlacement, styleLabel, threadByKey,
@@ -94,6 +98,15 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
    * the picture out from under the pointer.
    */
   const [garmentSide, setGarmentSide] = useState<GarmentSide>('front');
+  /**
+   * WHICH GARMENT THE DESIGN IS BEING PREVIEWED ON.
+   *
+   * A surface, not a costume relationship. It travels WITH the design — a
+   * designer who approved a crest on a jacket has to find a jacket when they
+   * reopen that costume — but it makes no claim that the costume IS a jacket:
+   * a costume's own components are free text and say nothing about cut.
+   */
+  const [garment, setGarment] = useState<GarmentAssetKey>(DEFAULT_GARMENT);
   const [dropping, setDropping] = useState(false);
   const [zoom, setZoom] = useState(1);
 
@@ -277,6 +290,11 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
             });
             setPlacement(DEFAULT_PLACEMENT);
             setGarmentSide('front');
+            /* The surface is part of the other costume's design, so it goes
+               back to the default with the rest of it. Leaving a jacket on
+               screen would be the previous costume bleeding through in the one
+               place a person would not think to check. */
+            setGarment(DEFAULT_GARMENT);
             /* The previous costume's "Saved to this costume." must not stay on
                screen claiming a save that belongs somewhere else. */
             setSave('idle');
@@ -297,6 +315,10 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
         }));
         setPlacement(saved.placement);
         setGarmentSide(saved.placement.preset === 'back' ? 'back' : 'front');
+        /* A design saved before the surface existed has no garment on it; the
+           default is the surface it was actually drawn against, so it is the
+           honest fallback rather than a guess. */
+        setGarment(isGarmentAssetKey(saved.garment) ? saved.garment : DEFAULT_GARMENT);
       })
       .catch(() => { if (live) setOnCostume(null); });
     return () => { live = false; };
@@ -326,6 +348,16 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     setView('garment');
   }, []);
 
+  /**
+   * PULL A GARMENT IN. One click, and the preview is already on it — no
+   * second "apply" step, and no manual switch to the costume view, because
+   * choosing a surface IS asking to see the design on it.
+   */
+  const chooseGarment = useCallback((key: GarmentAssetKey) => {
+    setGarment(key);
+    setView('garment');
+  }, []);
+
   const nudge = useCallback((patch: Partial<Placement>) => {
     setPlacement((p) => ({ ...p, ...patch, preset: 'custom' }));
   }, []);
@@ -334,6 +366,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     setSettings((s) => ({ ...DEFAULT_SETTINGS, threadKeys: palette.map((p) => nearestThreadKey(p.rgb)) }));
     setPlacement(DEFAULT_PLACEMENT);
     setGarmentSide('front');
+    setGarment(DEFAULT_GARMENT);
     setMode('split');
     setSplit(0.5);
     setZoom(1);
@@ -421,6 +454,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               simplify: settings.simplify,
               removeBackground: settings.removeBackground,
               threadKeys: settings.threadKeys,
+              garment,
               placement,
             },
           },
@@ -437,7 +471,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
       /* The user is told what to do next, not what the stack said. */
       setSaveNote(cause instanceof Error ? cause.message : 'That did not save.');
     }
-  }, [costumeId, plan, file, settings, placement]);
+  }, [costumeId, plan, file, settings, placement, garment]);
 
   const ready = image !== null && plan !== null;
 
@@ -538,7 +572,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               A drop target competing with the work for attention is a drop
               target that has already done its job. */}
           <section className="emb__block">
-            <Step n={1} label="Design" />
+            <Step n={1} label="Artwork" />
             {image === null ? (
               <p className="emb__muted">
                 Start by dropping artwork into the panel in the middle — a logo, a
@@ -551,7 +585,53 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           </section>
 
           <section className="emb__block">
-            <Step n={2} label="Embroidery style" />
+            <Step n={2} label="Garment" />
+            {/*
+              ── GARMENT ASSETS ──
+
+              A view over `GARMENT_PATTERNS`, which is the product's own
+              garment vocabulary and is enforced by a CHECK on
+              `measurement_specifications.garment_type`. Nothing here is a new
+              catalogue: the labels, the notes and the cuts are the ones the
+              rest of the application already stores.
+
+              Upper-body only, and the note says why — every placement preset
+              below names a place on a torso, so a waistband is not a surface
+              this vocabulary can describe.
+            */}
+            <ul className="emb__garments" data-testid="emb-garments">
+              {GARMENT_ASSETS.map((g) => (
+                <li key={g.key}>
+                  <button
+                    type="button"
+                    className={`emb__garment${garment === g.key ? ' is-active' : ''}`}
+                    aria-pressed={garment === g.key}
+                    data-testid={`emb-garment-${g.key}`}
+                    title={g.note}
+                    onClick={() => chooseGarment(g.key)}
+                  >
+                    <img
+                      className="emb__garment-art"
+                      src={garmentSrc(g.key, 'front')}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                    />
+                    <span className="emb__garment-name">{g.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="emb__field-note" data-testid="emb-garment-note">
+              {garmentAsset(garment).note}
+            </p>
+            <p className="emb__field-note emb__garment-scope">
+              Upper body only — every placement below names a place on a torso.
+            </p>
+          </section>
+
+          <section className="emb__block">
+            <Step n={3} label="Style" />
             <div className="emb__styles" role="group" aria-label="Embroidery style">
               {STYLE_OPTIONS.map((s) => (
                 <button
@@ -570,250 +650,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           </section>
 
           <section className="emb__block">
-            <Step n={3} label="Stitch" />
-            <Choice
-              label="Density" value={settings.density} options={DENSITIES}
-              onPick={(v) => set('density', v as Density)} testId="emb-density"
-              note="How close the rows are laid."
-            />
-            <Choice
-              label="Stitch length" value={settings.stitchLength} options={LENGTHS}
-              onPick={(v) => set('stitchLength', v as StitchLength)} testId="emb-length"
-            />
-            <Choice
-              label="Thread thickness" value={settings.thickness} options={THICKNESSES}
-              onPick={(v) => set('thickness', v as Thickness)} testId="emb-thickness"
-            />
-          </section>
-
-          <section className="emb__block">
-            <Step n={4} label="Artwork" />
-            <label className="emb__field">
-              <span className="emb__field-head">
-                <span className="emb__field-label">Simplify</span>
-                <span className="emb__field-value" data-testid="emb-simplify-value">
-                  {['None', 'Light', 'Medium', 'Strong'][settings.simplify] ?? 'Light'}
-                </span>
-              </span>
-              <input
-                type="range" min={0} max={3} step={1}
-                value={settings.simplify}
-                className="emb__range"
-                data-testid="emb-simplify"
-                aria-label="Simplify"
-                onChange={(e) => set('simplify', Number(e.target.value))}
-              />
-              <span className="emb__field-note">
-                Drops detail too small to stitch. Very fine strokes stay rough however
-                this is set — thread has a minimum size. The original is never changed.
-              </span>
-            </label>
-            <Choice
-              label="Flat background"
-              value={settings.removeBackground ? 'remove' : 'keep'}
-              options={[{ key: 'remove', label: 'Remove' }, { key: 'keep', label: 'Keep' }]}
-              onPick={(v) => set('removeBackground', v === 'remove')}
-              testId="emb-background"
-              /* SAYS WHAT IT ACTUALLY DOES. It lifts a plain ground away from
-                 the edges of the artwork — it is not a cut-out tool, and a
-                 label that let somebody expect one on a photograph would be
-                 promising something this does not do. */
-              note="Lifts a plain ground away from the artwork's edges. It cannot cut a subject out of a photograph."
-            />
-          </section>
-        </aside>
-
-        {/* ── CENTRE · the work, and it gets the room ── */}
-        <section className="emb__centre">
-          <div className="emb__viewbar">
-            <Step n={5} label="Preview" />
-            <div className="emb__views">
-              <div className="actorws__group" role="group" aria-label="Compare">
-                {(['original', 'embroidery', 'split'] as PreviewMode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={`actorws__seg${view === 'design' && mode === m ? ' is-active' : ''}`}
-                    aria-pressed={view === 'design' && mode === m}
-                    data-testid={`emb-mode-${m}`}
-                    onClick={() => { setMode(m); setView('design'); }}
-                  >
-                    {m === 'original' ? 'Original' : m === 'embroidery' ? 'Embroidery' : 'Side by side'}
-                  </button>
-                ))}
-              </div>
-              {view === 'design' ? (
-                <div className="actorws__group" role="group" aria-label="Zoom">
-                  {([[1, 'Fit'], [2, '2×'], [3, '3×']] as const).map(([z, label]) => (
-                    <button
-                      key={z}
-                      type="button"
-                      className={`actorws__seg${zoom === z ? ' is-active' : ''}`}
-                      aria-pressed={zoom === z}
-                      data-testid={`emb-zoom-${z}`}
-                      onClick={() => setZoom(z)}
-                    >{label}</button>
-                  ))}
-                </div>
-              ) : null}
-              <span className="emb__views-then" aria-hidden="true">then</span>
-              <div className="actorws__group" role="group" aria-label="Costume">
-                <button
-                  type="button"
-                  className={`actorws__seg${view === 'garment' ? ' is-active' : ''}`}
-                  aria-pressed={view === 'garment'}
-                  data-testid="emb-view-garment"
-                  onClick={() => setView('garment')}
-                >On the costume</button>
-              </div>
-            </div>
-          </div>
-
-          <div className="emb__hero">
-            {image === null ? (
-              <div className="emb__welcome" data-testid="emb-no-design">
-                {dropzone}
-                <p className="emb__welcome-note">
-                  Your artwork is read here in the browser and redrawn as thread —
-                  colours reduced to a working set of spools, laid as stitches that
-                  follow the shapes.
-                </p>
-              </div>
-            ) : view === 'design' ? (
-              <EmbroideryCanvas
-                image={image}
-                settings={settings}
-                mode={mode}
-                split={split}
-                onSplit={setSplit}
-                zoom={zoom}
-                onPalette={setPalette}
-                onPlan={setPlan}
-              />
-            ) : (
-              <EmbroideryPlacementView
-                side={garmentSide}
-                plan={plan}
-                placement={placement}
-                onMove={(x, y) => nudge({ x, y })}
-                onGarmentReady={setGarmentImage}
-              />
-            )}
-          </div>
-
-          <p className="emb__stagenote">
-            {image === null
-              ? 'Nothing is uploaded anywhere until you save the design onto a costume.'
-              : view === 'design'
-                ? mode === 'split'
-                  ? 'Drag the divider to compare the artwork with the embroidery.'
-                  : 'Adjust the style and stitch settings on the left; the preview follows.'
-                : 'Drag the design to move it. The garment is a plain guide for size and position — not this costume’s own pattern.'}
-          </p>
-
-          {/* ── WHAT WAS DECIDED, AND THE WAY OUT ── */}
-          <div className="emb__bottom">
-            {summary === null ? (
-              <p className="emb__bottom-note">No design yet.</p>
-            ) : (
-              <ul className="emb__facts" data-testid="emb-summary">
-                <li><b>{summary.threads}</b> thread{summary.threads === 1 ? '' : 's'}</li>
-                <li>{summary.style} stitch</li>
-                <li>{summary.density} density</li>
-                <li><b>{summary.stitches.toLocaleString()}</b> stitches</li>
-              </ul>
-            )}
-            <span className="emb__bottom-tools">
-              <button
-                type="button" className="emb__ghost" data-testid="emb-reset"
-                onClick={resetAll} disabled={!ready}
-              >Reset</button>
-              <button
-                type="button" className="emb__primary" data-testid="emb-export"
-                onClick={exportPng} disabled={!ready}
-              >Export Preview PNG</button>
-            </span>
-          </div>
-          <p className="emb__caption">
-            <b>Preview PNG — not a DST/PES machine file.</b> A machine file is a
-            separate digitising step this does not do, so the export must not be
-            sent to a machine shop as though it were one.
-          </p>
-        </section>
-
-        {/* ── RIGHT · the threads, the placement, the costume ── */}
-        <aside className="emb__rail">
-          <section className="emb__block">
-            <Step n={6} label="Thread palette" />
-            {palette.length === 0 ? (
-              <p className="emb__muted" data-testid="emb-no-palette">
-                The colours your artwork is made of appear here, each paired with the
-                spool it would be worked in.
-              </p>
-            ) : (
-              <ul className="emb__threads" data-testid="emb-threads">
-                {palette.slice(0, MAX_THREADS).map((entry, i) => {
-                  const chosen = settings.threadKeys[i] ?? nearestThreadKey(entry.rgb);
-                  const worked = stitched.has(i);
-                  const spool = threadByKey(chosen);
-                  return (
-                    <li
-                      key={entry.hex + String(i)}
-                      className={`emb__thread-row${worked ? '' : ' is-unworked'}`}
-                      data-testid={`emb-thread-row-${i}`}
-                      data-worked={worked ? 'true' : 'false'}
-                    >
-                      <span className="emb__thread-head">
-                        <span
-                          className="emb__thread-from"
-                          style={{ background: entry.hex }}
-                          aria-hidden="true"
-                        />
-                        <span className="emb__thread-share">
-                          {worked
-                            ? `${Math.max(1, Math.round(workedShare(i) * 100))}% of the stitching`
-                            : `${Math.round(entry.share * 100)}% of the artwork`}
-                        </span>
-                        {worked ? (
-                          /* THE SPOOL HAS A NAME. A ring around one of eight
-                             identical dots says WHICH is chosen and never says
-                             WHAT it is, and "the gold one" is how a costume
-                             department actually refers to it. */
-                          <span className="emb__thread-name" data-testid={`emb-thread-name-${i}`}>
-                            {spool.name}
-                          </span>
-                        ) : (
-                          <span className="emb__thread-off" data-testid={`emb-thread-off-${i}`}>
-                            ground — lifted away
-                          </span>
-                        )}
-                      </span>
-                      {worked ? (
-                        <span className="emb__thread-picks">
-                          {THREADS.map((t) => (
-                            <button
-                              key={t.key}
-                              type="button"
-                              className={`emb__swatch${chosen === t.key ? ' is-active' : ''}`}
-                              style={{ background: t.hex }}
-                              title={t.name}
-                              aria-label={`${t.name} thread for the colour that is ${Math.max(1, Math.round(workedShare(i) * 100))} per cent of the stitching`}
-                              aria-pressed={chosen === t.key}
-                              data-testid={`emb-thread-${i}-${t.key}`}
-                              onClick={() => setThread(i, t.key)}
-                            />
-                          ))}
-                        </span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          <section className="emb__block">
-            <Step n={7} label="Place on the costume" />
+            <Step n={4} label="Placement" />
             {/* NOT OFFERED BEFORE THERE IS ANYTHING TO PLACE. Four live
                 sliders reading 16%, 0°, 38%, 34% against an empty stage are
                 four numbers about nothing, and they are the loudest thing on
@@ -880,7 +717,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           </section>
 
           <section className="emb__block">
-            <Step n={8} label="Save to a costume" />
+            <Step n={5} label="Save to a costume" />
             <label className="emb__field">
               <span className="emb__field-label">Character</span>
               <select
@@ -968,6 +805,260 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 data-testid="emb-save-note"
               >{saveNote}</p>
             ) : null}
+          </section>
+        </aside>
+
+        {/* ── CENTRE · the work, and it gets the room ── */}
+        <section className="emb__centre">
+          <div className="emb__viewbar">
+            {/* NOT A NUMBERED STEP. The preview is the stage every step acts
+                on, not a thing a person does fifth. Numbering it made the rail
+                read 1-2-3-4 and then jump the centre column. */}
+            <h2 className="emb__eyebrow emb__eyebrow--stage">Preview</h2>
+            <div className="emb__views">
+              <div className="actorws__group" role="group" aria-label="Compare">
+                {(['original', 'embroidery', 'split'] as PreviewMode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={`actorws__seg${view === 'design' && mode === m ? ' is-active' : ''}`}
+                    aria-pressed={view === 'design' && mode === m}
+                    data-testid={`emb-mode-${m}`}
+                    onClick={() => { setMode(m); setView('design'); }}
+                  >
+                    {m === 'original' ? 'Original' : m === 'embroidery' ? 'Embroidery' : 'Side by side'}
+                  </button>
+                ))}
+              </div>
+              {view === 'design' ? (
+                <div className="actorws__group" role="group" aria-label="Zoom">
+                  {([[1, 'Fit'], [2, '2×'], [3, '3×']] as const).map(([z, label]) => (
+                    <button
+                      key={z}
+                      type="button"
+                      className={`actorws__seg${zoom === z ? ' is-active' : ''}`}
+                      aria-pressed={zoom === z}
+                      data-testid={`emb-zoom-${z}`}
+                      onClick={() => setZoom(z)}
+                    >{label}</button>
+                  ))}
+                </div>
+              ) : null}
+              <span className="emb__views-then" aria-hidden="true">then</span>
+              <div className="actorws__group" role="group" aria-label="Costume">
+                <button
+                  type="button"
+                  className={`actorws__seg${view === 'garment' ? ' is-active' : ''}`}
+                  aria-pressed={view === 'garment'}
+                  data-testid="emb-view-garment"
+                  onClick={() => setView('garment')}
+                >On the costume</button>
+              </div>
+            </div>
+          </div>
+
+          <div className="emb__hero">
+            {image === null ? (
+              <div className="emb__welcome" data-testid="emb-no-design">
+                {dropzone}
+                <p className="emb__welcome-note">
+                  Your artwork is read here in the browser and redrawn as thread —
+                  colours reduced to a working set of spools, laid as stitches that
+                  follow the shapes.
+                </p>
+              </div>
+            ) : view === 'design' ? (
+              <EmbroideryCanvas
+                image={image}
+                settings={settings}
+                mode={mode}
+                split={split}
+                onSplit={setSplit}
+                zoom={zoom}
+                onPalette={setPalette}
+                onPlan={setPlan}
+              />
+            ) : (
+              <EmbroideryPlacementView
+                side={garmentSide}
+                garment={garment}
+                plan={plan}
+                placement={placement}
+                onMove={(x, y) => nudge({ x, y })}
+                onGarmentReady={setGarmentImage}
+              />
+            )}
+          </div>
+
+          <p className="emb__stagenote">
+            {image === null
+              ? 'Nothing is uploaded anywhere until you save the design onto a costume.'
+              : view === 'design'
+                ? mode === 'split'
+                  ? 'Drag the divider to compare the artwork with the embroidery.'
+                  : 'Adjust the style and stitch settings on the left; the preview follows.'
+                : 'Drag the design to move it. The garment is a plain guide for size and position — not this costume’s own pattern.'}
+          </p>
+
+          {/* ── WHAT WAS DECIDED, AND THE WAY OUT ── */}
+          <div className="emb__bottom">
+            {summary === null ? (
+              <p className="emb__bottom-note">No design yet.</p>
+            ) : (
+              <ul className="emb__facts" data-testid="emb-summary">
+                <li><b>{summary.threads}</b> thread{summary.threads === 1 ? '' : 's'}</li>
+                <li>{summary.style} stitch</li>
+                <li>{summary.density} density</li>
+                <li><b>{summary.stitches.toLocaleString()}</b> stitches</li>
+              </ul>
+            )}
+            <span className="emb__bottom-tools">
+              <button
+                type="button" className="emb__ghost" data-testid="emb-reset"
+                onClick={resetAll} disabled={!ready}
+              >Reset</button>
+              <button
+                type="button" className="emb__primary" data-testid="emb-export"
+                onClick={exportPng} disabled={!ready}
+              >Export Preview PNG</button>
+            </span>
+          </div>
+          <p className="emb__caption">
+            <b>Preview PNG — not a DST/PES machine file.</b> A machine file is a
+            separate digitising step this does not do, so the export must not be
+            sent to a machine shop as though it were one.
+          </p>
+        </section>
+
+        {/* ── RIGHT · the threads, the placement, the costume ── */}
+        <aside className="emb__rail">
+          <section className="emb__block emb__block--refine">
+            <h3 className="emb__refine-head">Refine</h3>
+            <p className="emb__refine-note">
+              How the stitching is worked. The defaults suit most artwork.
+            </p>
+          </section>
+
+          <section className="emb__block">
+            <h4 className="emb__sub">Stitch</h4>
+            <Choice
+              label="Density" value={settings.density} options={DENSITIES}
+              onPick={(v) => set('density', v as Density)} testId="emb-density"
+              note="How close the rows are laid."
+            />
+            <Choice
+              label="Stitch length" value={settings.stitchLength} options={LENGTHS}
+              onPick={(v) => set('stitchLength', v as StitchLength)} testId="emb-length"
+            />
+            <Choice
+              label="Thread thickness" value={settings.thickness} options={THICKNESSES}
+              onPick={(v) => set('thickness', v as Thickness)} testId="emb-thickness"
+            />
+          </section>
+
+          <section className="emb__block">
+            <h4 className="emb__sub">Artwork</h4>
+            <label className="emb__field">
+              <span className="emb__field-head">
+                <span className="emb__field-label">Simplify</span>
+                <span className="emb__field-value" data-testid="emb-simplify-value">
+                  {['None', 'Light', 'Medium', 'Strong'][settings.simplify] ?? 'Light'}
+                </span>
+              </span>
+              <input
+                type="range" min={0} max={3} step={1}
+                value={settings.simplify}
+                className="emb__range"
+                data-testid="emb-simplify"
+                aria-label="Simplify"
+                onChange={(e) => set('simplify', Number(e.target.value))}
+              />
+              <span className="emb__field-note">
+                Drops detail too small to stitch. Very fine strokes stay rough however
+                this is set — thread has a minimum size. The original is never changed.
+              </span>
+            </label>
+            <Choice
+              label="Flat background"
+              value={settings.removeBackground ? 'remove' : 'keep'}
+              options={[{ key: 'remove', label: 'Remove' }, { key: 'keep', label: 'Keep' }]}
+              onPick={(v) => set('removeBackground', v === 'remove')}
+              testId="emb-background"
+              /* SAYS WHAT IT ACTUALLY DOES. It lifts a plain ground away from
+                 the edges of the artwork — it is not a cut-out tool, and a
+                 label that let somebody expect one on a photograph would be
+                 promising something this does not do. */
+              note="Lifts a plain ground away from the artwork's edges. It cannot cut a subject out of a photograph."
+            />
+          </section>
+
+          <section className="emb__block">
+            <h4 className="emb__sub">Thread palette</h4>
+            {palette.length === 0 ? (
+              <p className="emb__muted" data-testid="emb-no-palette">
+                The colours your artwork is made of appear here, each paired with the
+                spool it would be worked in.
+              </p>
+            ) : (
+              <ul className="emb__threads" data-testid="emb-threads">
+                {palette.slice(0, MAX_THREADS).map((entry, i) => {
+                  const chosen = settings.threadKeys[i] ?? nearestThreadKey(entry.rgb);
+                  const worked = stitched.has(i);
+                  const spool = threadByKey(chosen);
+                  return (
+                    <li
+                      key={entry.hex + String(i)}
+                      className={`emb__thread-row${worked ? '' : ' is-unworked'}`}
+                      data-testid={`emb-thread-row-${i}`}
+                      data-worked={worked ? 'true' : 'false'}
+                    >
+                      <span className="emb__thread-head">
+                        <span
+                          className="emb__thread-from"
+                          style={{ background: entry.hex }}
+                          aria-hidden="true"
+                        />
+                        <span className="emb__thread-share">
+                          {worked
+                            ? `${Math.max(1, Math.round(workedShare(i) * 100))}% of the stitching`
+                            : `${Math.round(entry.share * 100)}% of the artwork`}
+                        </span>
+                        {worked ? (
+                          /* THE SPOOL HAS A NAME. A ring around one of eight
+                             identical dots says WHICH is chosen and never says
+                             WHAT it is, and "the gold one" is how a costume
+                             department actually refers to it. */
+                          <span className="emb__thread-name" data-testid={`emb-thread-name-${i}`}>
+                            {spool.name}
+                          </span>
+                        ) : (
+                          <span className="emb__thread-off" data-testid={`emb-thread-off-${i}`}>
+                            ground — lifted away
+                          </span>
+                        )}
+                      </span>
+                      {worked ? (
+                        <span className="emb__thread-picks">
+                          {THREADS.map((t) => (
+                            <button
+                              key={t.key}
+                              type="button"
+                              className={`emb__swatch${chosen === t.key ? ' is-active' : ''}`}
+                              style={{ background: t.hex }}
+                              title={t.name}
+                              aria-label={`${t.name} thread for the colour that is ${Math.max(1, Math.round(workedShare(i) * 100))} per cent of the stitching`}
+                              aria-pressed={chosen === t.key}
+                              data-testid={`emb-thread-${i}-${t.key}`}
+                              onClick={() => setThread(i, t.key)}
+                            />
+                          ))}
+                        </span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
         </aside>
       </div>

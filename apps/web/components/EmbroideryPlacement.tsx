@@ -28,21 +28,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { renderStitchedLayer } from './EmbroideryCanvas';
 import type { Placement, StitchPlan } from '../lib/embroidery';
+import {
+  DEFAULT_GARMENT, garmentSrc, type GarmentAssetKey, type GarmentSide,
+} from '../lib/garment-assets';
 
 /**
- * WHICH SIDE OF THE GARMENT THE GUIDE SHOWS.
+ * WHICH SIDE OF THE GARMENT THE GUIDE SHOWS, and WHICH GARMENT.
  *
  * A placement is a production instruction, not decoration. Showing a motif on
  * the front while the saved instruction says "back" tells a costume
  * department something untrue about the garment they are about to make, so
  * the preset and the picture read from the same fact.
+ *
+ * The side type and the surface catalogue both live in `lib/garment-assets`
+ * now — a component is the wrong place for a vocabulary the API and the tests
+ * also have to agree with. Re-exported here so the existing importers keep
+ * working unchanged.
  */
-export type GarmentSide = 'front' | 'back';
-
-export const GARMENT_SRC: Record<GarmentSide, string> = {
-  front: '/embroidery/garment-front.svg',
-  back: '/embroidery/garment-back.svg',
-};
+export type { GarmentSide } from '../lib/garment-assets';
 
 /**
  * Paint one composed frame — garment, shadow, stitches, garment again.
@@ -113,6 +116,9 @@ export interface EmbroideryPlacementProps {
   /** Which side of the garment to draw. Defaults to the front, which is what
    * every placement except `back` sits on. */
   side?: GarmentSide;
+  /** WHICH garment to draw it on. Defaults to the committed t-shirt, so every
+   * caller that has not chosen a surface behaves exactly as it did before. */
+  garment?: GarmentAssetKey;
 }
 
 /**
@@ -155,7 +161,7 @@ function Marquee({ plan, placement, fit }: {
 }
 
 export function EmbroideryPlacementView({
-  plan, placement, onMove, onGarmentReady, side = 'front',
+  plan, placement, onMove, onGarmentReady, side = 'front', garment: garmentKey = DEFAULT_GARMENT,
 }: EmbroideryPlacementProps): React.ReactElement {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -168,9 +174,9 @@ export function EmbroideryPlacementView({
     let live = true;
     img.onload = () => { if (live) setGarment(img); };
     img.onerror = () => { if (live) setGarment(null); };
-    img.src = GARMENT_SRC[side];
+    img.src = garmentSrc(garmentKey, side);
     return () => { live = false; };
-  }, [side]);
+  }, [side, garmentKey]);
 
   useEffect(() => { onGarmentReady?.(garment); }, [garment, onGarmentReady]);
 

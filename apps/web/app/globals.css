@@ -4948,6 +4948,72 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .emb__style.is-active .emb__style-name { color: var(--accent); }
 .emb__style-note { font-size: 9px; color: var(--ink-tertiary); line-height: 1.4; }
 
+/* ── GARMENT ASSETS ──
+
+   IMAGE-FIRST, because the thing being chosen is a shape. A row of names
+   would make a designer read "Blouse" and guess at the neckline, which is
+   exactly the judgement the picture exists to make for them.
+
+   Two columns, because the rail is 232px and the garments are taller than
+   they are wide — one column wastes half the rail and three makes every
+   garment too small to tell a crew neck from a V. */
+.emb__garments {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 6px;
+  /* AUTO-FILL, NOT A FIXED TWO.
+     The rail is 232px on a wide screen and the FULL WIDTH below 900px, where
+     a two-column grid produced garment cards 354px across — one row of the
+     library filling the viewport and pushing every other step off the page.
+     A minimum card width lets the same grid be two columns in the rail and
+     one row of six when the rail spans the page. */
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+.emb__garment {
+  display: grid; gap: 3px; width: 100%; cursor: pointer; padding: 5px 5px 6px;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 2px;
+  text-align: center; transition: border-color .12s ease, background .12s ease;
+}
+.emb__garment:hover { border-color: var(--rule-faint); background: var(--surface); }
+.emb__garment.is-active { border-color: var(--accent); background: var(--surface); }
+.emb__garment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The art is drawn on its own ground, so the card does not need a second one.
+   `contain` rather than `cover`: a cropped garment is a different garment. */
+.emb__garment-art {
+  display: block; width: 100%; aspect-ratio: 8 / 9; object-fit: contain;
+  border-radius: 1px; background: var(--ground);
+}
+.emb__garment-name {
+  font-size: 9px; font-weight: 600; line-height: 1.25; color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.emb__garment.is-active .emb__garment-name { color: var(--accent); }
+/* The limitation, stated on the surface rather than discovered by looking for
+   a garment that is not there. */
+.emb__garment-scope { font-style: italic; }
+
+/* ── THE REFINE RAIL ──
+
+   Everything here is real and none of it is hidden; it is SUBORDINATE. The
+   five numbered steps are the work, and these are how the stitching is
+   worked once the work is decided. Collapsing them behind a disclosure was
+   the other option and it would have put thirty assertions across twenty-three
+   tests behind a click, which is a worse trade than a quieter panel. */
+.emb__block--refine {
+  gap: 4px; background: var(--inset); border-style: dashed;
+}
+.emb__refine-head {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.emb__refine-note { margin: 0; font-size: 9px; line-height: 1.45; color: var(--ink-tertiary); }
+/* A sub-heading in the refine rail: the same eyebrow, without a numeral,
+   because these are not steps in the sequence. */
+.emb__sub {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-secondary);
+}
+.emb__eyebrow--stage { color: var(--ink-tertiary); }
+
 /* ── THE CANVAS ── */
 /* MIN-WIDTH 0 ALL THE WAY DOWN. A grid or flex item's automatic minimum is
    its MIN-CONTENT, so a zoomed canvas four thousand pixels wide widens the

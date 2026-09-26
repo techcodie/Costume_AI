@@ -64,6 +64,21 @@ const EMBROIDERY_STYLES = ['flat', 'satin', 'puff'] as const;
 const EMBROIDERY_DENSITIES = ['low', 'medium', 'high'] as const;
 const EMBROIDERY_LENGTHS = ['short', 'medium', 'long'] as const;
 const EMBROIDERY_THICKNESSES = ['fine', 'standard', 'heavy'] as const;
+/**
+ * THE GARMENT A DESIGN WAS PREVIEWED ON — a subset of the product's own
+ * `GarmentType` vocabulary, never a new catalogue.
+ *
+ * Upper-body only, because every placement preset above names a place on a
+ * torso: "left chest" on a waistband is not an instruction anybody can act on.
+ * Kept in step with `GARMENT_ASSET_KEYS` in the web client, for the reason the
+ * curve keys and the body regions are — three spellings of one closed set is
+ * two more than this file would like, and the alternative is the API importing
+ * from the web app.
+ */
+const EMBROIDERY_GARMENTS = [
+  'tshirt', 'top', 'blouse', 'jacket', 'dress', 'costume_top',
+] as const;
+
 const EMBROIDERY_PLACEMENTS = [
   'left-chest', 'right-chest', 'centre-chest', 'sleeve', 'back', 'custom',
 ] as const;
@@ -100,6 +115,16 @@ export interface EmbroideryDesign {
   removeBackground: boolean;
   /** One thread key per colour the artwork was reduced to, in that order. */
   threadKeys: string[];
+  /**
+   * THE SURFACE, not a costume relationship.
+   *
+   * Which garment the design was composed against, so reopening the costume
+   * shows the preview that was approved rather than whichever surface the
+   * studio happens to default to. It does NOT make the garment own the design,
+   * and it does not claim the costume IS this garment — a costume's own
+   * components are free text and say nothing about cut.
+   */
+  garment: (typeof EMBROIDERY_GARMENTS)[number];
   placement: EmbroideryPlacement;
 }
 
@@ -237,6 +262,9 @@ export function normalizeEmbroidery(
       .map((k) => readString(k, 40))
       .filter((k): k is string => k !== null)
       .slice(0, MAX_THREAD_KEYS),
+    /* Defaulting to the t-shirt is what makes every design saved before this
+       field existed keep rendering on the surface it was drawn against. */
+    garment: oneOf(input['garment'], EMBROIDERY_GARMENTS, 'tshirt'),
     placement: {
       preset: oneOf(placeIn['preset'], EMBROIDERY_PLACEMENTS, 'left-chest'),
       x: clamped(placeIn['x'], 0, 1, 0.375),

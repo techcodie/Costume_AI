@@ -675,6 +675,9 @@ export interface CostumeEmbroidery {
   simplify: number;
   removeBackground: boolean;
   threadKeys: string[];
+  /** Which garment surface the design was composed against. The preview
+   * surface, not a claim about what the costume is. */
+  garment: 'tshirt' | 'top' | 'blouse' | 'jacket' | 'dress' | 'costume_top';
   placement: {
     preset: 'left-chest' | 'right-chest' | 'centre-chest' | 'sleeve' | 'back' | 'custom';
     x: number;

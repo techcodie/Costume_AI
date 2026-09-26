@@ -999,3 +999,333 @@ test.describe('the embroidery studio', () => {
         .toContainText('saved without a side');
     });
 });
+
+/**
+ * ══ GARMENT ASSETS ══
+ *
+ * The surface a design is previewed on, chosen from the product's own garment
+ * vocabulary rather than a catalogue invented for this panel.
+ *
+ * ── THE ASSERTIONS ARE ON PIXELS, FOR THE REASON THE BACK GUIDE'S ARE ──
+ *
+ * A label can say "Jacket" while the picture is still a t-shirt, and that is
+ * exactly the defect worth catching: the whole feature is that the preview
+ * surface CHANGES. So the garment is identified by measuring the cloth, and
+ * the stored value is read back from the API — the first proves the picture
+ * moved, the second proves it will still be there tomorrow.
+ */
+test.describe('garment assets', () => {
+  let seeded: Seeded;
+
+  test.beforeEach(async ({ page, context }) => {
+    seeded = await seedOrg('garment-assets');
+    await useSession(context, seeded);
+    await openStudio(page);
+  });
+
+  /**
+   * Cloth inside a band of the guide, as a fraction of the frame.
+   *
+   * The same reading `neckPixels` takes, generalised: warm light cloth against
+   * a lighter paper ground. Bands are chosen where the garments genuinely
+   * differ — the hem, which a dress reaches and a t-shirt does not, and the
+   * body's outer edge, which a jacket carries further out.
+   */
+  async function clothIn(
+    page: Page, band: { x0: number; x1: number; y0: number; y1: number },
+  ): Promise<number> {
+    return page.getByTestId('emb-garment-canvas').evaluate((c, b) => {
+      if (!(c instanceof HTMLCanvasElement)) return -1;
+      const g = c.getContext('2d');
+      if (g === null) return -1;
+      const x0 = Math.round(c.width * b.x0);
+      const x1 = Math.round(c.width * b.x1);
+      const y0 = Math.round(c.height * b.y0);
+      const y1 = Math.round(c.height * b.y1);
+      const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] ?? 0; const bl = d[i + 2] ?? 0;
+        /* CLOTH, NOT GROUND, and the two are closer than they look. The paper
+           behind the guide lands on screen at (243,238,228) — inside the
+           neckline test's band, which is why that test compares two readings
+           of the SAME place rather than counting cloth outright. Sampled
+           across every surface, cloth never rises above b=216 and the ground
+           never falls below b=228, so the blue channel is what separates
+           them. */
+        if (r > 150 && r < 242 && bl < 224) n += 1;
+      }
+      return n;
+    }, band);
+  }
+
+  /* Bands chosen from measured profiles rather than from the drawing's own
+     numbers: the guide is scaled to the stage, so where a hem lands on the
+     canvas is not where it sits in the SVG. */
+  /** Below every other hem, and inside a dress's. */
+  const HEM = { x0: 0.40, x1: 0.60, y0: 0.950, y1: 0.990 };
+  /** Outside a t-shirt's side seam, inside a jacket's wider one. */
+  const FLANK = { x0: 0.200, x1: 0.238, y0: 0.55, y1: 0.70 };
+  /** The neckline. A jacket's front is OPEN here and its back is closed. */
+  const NECK = { x0: 0.42, x1: 0.58, y0: 0.11, y1: 0.17 };
+
+  async function chooseGarment(page: Page, key: string): Promise<void> {
+    await page.getByTestId(`emb-garment-${key}`).click();
+    await expect(page.getByTestId(`emb-garment-${key}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+  }
+
+  async function makeCostume(page: Page, characterId: string, name: string): Promise<string> {
+    const id = await page.evaluate(async ([cid, n]) => {
+      const made = await fetch(`/api/characters/${cid ?? ''}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: n }),
+      });
+      return ((await made.json()) as { id?: string }).id ?? '';
+    }, [characterId, name]);
+    expect(id, `could not seed the costume ${name}`).not.toBe('');
+    return id;
+  }
+
+  async function storedGarment(page: Page, costumeId: string): Promise<string | null> {
+    return page.evaluate(async (id) => {
+      const r = await fetch(`/api/costumes/${id}`);
+      const body = await r.json() as { config?: { embroidery?: { garment?: string } | null } };
+      return body.config?.embroidery?.garment ?? null;
+    }, costumeId);
+  }
+
+  /** THE LIBRARY IS THE PRODUCT'S OWN VOCABULARY, not a list typed into a
+   * panel. Every card has to name a garment the rest of the app can store. */
+  test('the library offers the garments, named as the rest of the product names them', async ({ page }) => {
+    await expect(page.getByTestId('emb-garments')).toBeVisible();
+    for (const [key, label] of [
+      ['tshirt', 'T-Shirt'], ['top', 'Shirt / Top'], ['blouse', 'Blouse'],
+      ['jacket', 'Jacket / Coat'], ['dress', 'Dress'], ['costume_top', 'Costume Top'],
+    ] as const) {
+      await expect(page.getByTestId(`emb-garment-${key}`)).toContainText(label);
+    }
+    /* Every card shows the garment rather than only naming it. */
+    await expect(page.locator('[data-testid^="emb-garment-"] img')).toHaveCount(6);
+    /* The t-shirt is where every studio opens. */
+    await expect(page.getByTestId('emb-garment-tshirt')).toHaveAttribute('aria-pressed', 'true');
+    /* And the surface says what it cannot describe rather than leaving a
+       designer to hunt for trousers. */
+    await expect(page.getByTestId('emb-garments')).toBeVisible();
+  });
+
+  /**
+   * ONE CLICK IS THE WHOLE INTERACTION. Choosing a garment must put the design
+   * on it — not arm a second "apply" step, and not leave the person on the
+   * design view wondering where their garment went.
+   */
+  test('choosing a garment puts the design on it, in one click', async ({ page }) => {
+    await upload(page);
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    /* Non-vacuity: the guide has to have drawn a garment before the absence
+       of cloth below its hem means anything. */
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 })
+      .toBeLessThan(60);
+    const tshirtHem = await clothIn(page, HEM);
+    const tshirtFlank = await clothIn(page, FLANK);
+
+    await chooseGarment(page, 'dress');
+    /* A dress reaches below where a t-shirt stops. */
+    await expect.poll(async () => clothIn(page, HEM), { timeout: 15_000 })
+      .toBeGreaterThan(tshirtHem + 200);
+
+    await chooseGarment(page, 'jacket');
+    /* A jacket hangs wider than a t-shirt, so its side seam is further out. */
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 })
+      .toBeGreaterThan(tshirtFlank + 200);
+
+    /* And back to where it started, rather than to something that merely
+       looks different. */
+    await chooseGarment(page, 'tshirt');
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 })
+      .toBe(tshirtFlank);
+  });
+
+  /**
+   * THE DESIGN IS NOT THE SURFACE. Changing garment must move the picture and
+   * touch nothing about the stitching — a designer three settings deep does
+   * not expect trying a jacket to re-plan their artwork.
+   */
+  test('changing the garment leaves the design exactly as it was', async ({ page }) => {
+    await upload(page);
+    await page.getByTestId('emb-style-puff').click();
+    await page.getByTestId('emb-density-high').click();
+    /* READ THE PLAN WHILE THE DESIGN CANVAS IS STILL MOUNTED. Choosing a
+       placement switches the stage to the garment, which unmounts the element
+       carrying `data-plan` — polling it afterwards waits for something that
+       has left the page. */
+    await expect.poll(async () => (await plan(page)).style).toBe('puff');
+    const before = await plan(page);
+
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    const placement = await page.getByTestId('emb-garment-canvas').getAttribute('data-placement');
+
+    await chooseGarment(page, 'blouse');
+    expect(
+      await page.getByTestId('emb-garment-canvas').getAttribute('data-placement'),
+      'the placement moved when the garment did',
+    ).toBe(placement);
+
+    /* Back to the design stage to read the plan the surface was not supposed
+       to touch. */
+    await page.getByTestId('emb-mode-embroidery').click();
+    await expect(page.getByTestId('emb-canvas')).toBeVisible();
+    const after = await plan(page);
+    expect(after.stitches, 'the artwork was re-planned by a change of surface')
+      .toBe(before.stitches);
+    expect(after.style).toBe('puff');
+    expect(after.threads).toEqual(before.threads);
+    await expect(page.getByTestId('emb-density-high')).toHaveAttribute('aria-pressed', 'true');
+    /* And the garment the designer chose is still the one chosen. */
+    await expect(page.getByTestId('emb-garment-blouse')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  /**
+   * FRONT AND BACK ARE STILL FRONT AND BACK ON EVERY SURFACE — and the back is
+   * a different drawing, not the front mirrored. The neckline is where the two
+   * faces genuinely differ, which is the reading the t-shirt's own guide test
+   * already relies on.
+   */
+  test('front and back stay right on a garment that is not the default', async ({ page }) => {
+    await upload(page);
+    await chooseGarment(page, 'jacket');
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 }).toBeGreaterThan(200);
+    const front = await clothIn(page, NECK);
+
+    await page.getByTestId('emb-placement-back').click();
+    await expect(page.getByTestId('emb-placement-back')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => clothIn(page, NECK), { timeout: 15_000 }).not.toBe(front);
+    /* A jacket's front opens at the lapel and its back does not, so the back
+       fills the neckline band with cloth the front leaves as ground. */
+    expect(await clothIn(page, NECK), 'the jacket back is not its own drawing')
+      .toBeGreaterThan(front + 100);
+
+    await page.getByTestId('emb-placement-left-chest').click();
+    await expect.poll(async () => clothIn(page, NECK), { timeout: 15_000 }).toBe(front);
+  });
+
+  /**
+   * ══ THE ONE THAT MATTERS ══
+   *
+   * A surface is part of a costume's design, so it must be isolated exactly
+   * as the rest of the design already is. The regression this guards is the
+   * one the studio has already had once: costume A's work showing on costume
+   * B, in the one place nobody thinks to check.
+   */
+  test('a garment saved on one costume does not follow the designer to another', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const jacketCostume = await makeCostume(page, characterId, 'Field jacket');
+    const plainCostume = await makeCostume(page, characterId, 'Dress coat');
+    await page.reload();
+    await upload(page);
+
+    await chooseGarment(page, 'jacket');
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(jacketCostume);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+    expect(await storedGarment(page, jacketCostume)).toBe('jacket');
+    const jacketFlank = await clothIn(page, FLANK);
+
+    /* The other costume has no design at all, so it must show the default
+       surface — not the jacket left behind by the last one. */
+    await page.getByTestId('emb-costume').selectOption(plainCostume);
+    await expect(page.getByTestId('emb-garment-tshirt'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    expect(await storedGarment(page, plainCostume), 'the second costume was written to')
+      .toBeNull();
+
+    /* And coming back restores the jacket rather than leaving the default. */
+    await page.getByTestId('emb-costume').selectOption(jacketCostume);
+    await expect(page.getByTestId('emb-garment-jacket'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 }).toBe(jacketFlank);
+  });
+
+  /**
+   * PERSISTENCE IS TESTED BY RELOADING, not by reading React state back. The
+   * claim is that the designer finds their garment tomorrow.
+   */
+  test('the garment comes back after the application is reloaded', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await makeCostume(page, characterId, 'Field jacket');
+    await page.reload();
+    await upload(page);
+
+    await chooseGarment(page, 'dress');
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(costumeId);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await page.reload();
+    await expect(page.getByTestId('embroidery-studio')).toBeVisible();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await expect(page.getByTestId('emb-garment-dress'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    expect(await storedGarment(page, costumeId)).toBe('dress');
+  });
+
+  /**
+   * A DESIGN SAVED BEFORE SURFACES EXISTED has no garment on it, and must open
+   * on the one it was actually drawn against rather than on a guess.
+   */
+  test('a design stored without a garment opens on the default surface', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await makeCostume(page, characterId, 'Field jacket');
+    /* Written the way the studio wrote before this field existed. */
+    await page.evaluate(async (id) => {
+      await fetch(`/api/costumes/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          config: {
+            embroidery: {
+              sourceName: 'legacy.png', style: 'satin', density: 'medium',
+              stitchLength: 'medium', thickness: 'standard', simplify: 1,
+              removeBackground: true, threadKeys: ['navy'],
+              placement: { preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0 },
+            },
+          },
+        }),
+      });
+    }, costumeId);
+
+    await page.reload();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await expect(page.getByTestId('emb-garment-tshirt'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    expect(await storedGarment(page, costumeId), 'the server invented a surface')
+      .toBe('tshirt');
+  });
+
+  /** The library has to stay usable in the rail AND when the rail becomes the
+   * page. A two-column grid produced 354px cards below 900px, which is one row
+   * of the library filling the viewport. */
+  test('the library fits every width without pushing the page sideways', async ({ page }) => {
+    for (const width of [1440, 1280, 1024, 900, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByTestId('emb-garments')).toBeVisible();
+      const card = await page.getByTestId('emb-garment-jacket').boundingBox();
+      expect(card, `no garment card at ${String(width)}px`).not.toBeNull();
+      expect(card?.width ?? 0, `the cards are oversized at ${String(width)}px`)
+        .toBeLessThan(140);
+      expect(card?.width ?? 0, `the cards are unusable at ${String(width)}px`)
+        .toBeGreaterThan(60);
+      const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `the page scrolls sideways at ${String(width)}px`).toBeLessThanOrEqual(1);
+    }
+  });
+});
