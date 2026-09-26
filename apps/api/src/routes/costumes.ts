@@ -25,7 +25,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
-import { storageKeyFor } from '../storage.js';
+import { storageKeyFor, type Storage } from '../storage.js';
 import { toCostumeSummary, type CostumeListRow } from './characters.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -277,7 +277,31 @@ export function normalizeEmbroidery(
 
 const SELECT_COLUMNS = 'id, name, variation_label, status, scene_id, config';
 
-export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper): void {
+/**
+ * A PRESIGNED URL FOR THE ARTWORK, COMPUTED AT READ TIME.
+ *
+ * `sourceKey` is a storage key and the row stores only that, deliberately: a
+ * presigned URL has an expiry and a stored one is a reference with a shelf
+ * life nothing marks. So the URL is minted on every read instead, from the key
+ * the SERVER derived — a caller still cannot name an object, and cannot reach
+ * one outside its own organisation, because the row it comes from is behind
+ * RLS.
+ *
+ * This is the same shape `loadSpecDetail` already uses for the specification
+ * photographs, and it is deliberately NOT part of the stored config: the read
+ * shape carries it, the write shape does not, and `normalizeEmbroidery` keeps
+ * it that way by whitelisting.
+ */
+function artworkUrlFor(config: unknown, storage: Storage): string | null {
+  if (typeof config !== 'object' || config === null) return null;
+  const design = (config as { embroidery?: { sourceKey?: unknown } | null }).embroidery;
+  const key = design?.sourceKey;
+  return typeof key === 'string' && key !== '' ? storage.presignDownload(key).url : null;
+}
+
+export function registerCostumes(
+  app: FastifyInstance, orgRoute: OrgRouteWrapper, storage: Storage,
+): void {
   /** GET /v1/characters/:id/costumes — every look for one character. */
   app.get('/v1/characters/:id/costumes', orgRoute(async ({ tx, request, reply }) => {
     const characterId = (request.params as { id: string }).id;
@@ -374,7 +398,17 @@ export function registerCostumes(app: FastifyInstance, orgRoute: OrgRouteWrapper
       from costumes where id = ${costumeId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'costume not found' });
-    return { ...toCostumeSummary(row), characterId: row.character_id };
+    /*
+     * `artworkUrl` is a SIBLING of the config, not a field inside it. Putting
+     * it in `config.embroidery` would make the shape that comes out differ
+     * from the shape that goes in, and this config is written back WHOLESALE —
+     * so a client echoing what it read would be sending a URL to be stored.
+     */
+    return {
+      ...toCostumeSummary(row),
+      characterId: row.character_id,
+      artworkUrl: artworkUrlFor(row.config, storage),
+    };
   }));
 
   /**

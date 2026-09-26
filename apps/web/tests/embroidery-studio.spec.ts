@@ -687,8 +687,10 @@ test.describe('the embroidery studio', () => {
 
     await expect(page.getByTestId('emb-saved')).toBeVisible();
     await expect(page.getByTestId('emb-saved')).toContainText('3D Puff');
-    /* It says what it did NOT bring back, too. */
-    await expect(page.getByTestId('emb-saved')).toContainText('not re-opened for you');
+    /* It used to say what it did NOT bring back. It brings the artwork back
+       now, so the sentence states that instead of disclaiming it. */
+    await expect(page.getByTestId('emb-saved')).toContainText('artwork, settings and placement');
+    await expect(page.getByTestId('emb-saved')).not.toContainText('not re-opened');
 
     await expect(page.getByTestId('emb-style-puff')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('emb-density-high')).toHaveAttribute('aria-pressed', 'true');
@@ -698,11 +700,336 @@ test.describe('the embroidery studio', () => {
 
     /* AND THE THREAD CHOICES COME BACK WITH THE ARTWORK THEY BELONG TO.
        They cannot be applied before it, because which artwork colour each
-       spool belongs to is not known until the palette has been read. */
-    await upload(page);
+       spool belongs to is not known until the palette has been read — so this
+       is also a second reading of the restore: no `upload` here, because the
+       artwork returns on its own now and the threads reconcile against it. */
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await plan(page)).threads.join(','))
       .toBe(saved.join(','));
     expect(saved, 'the fixture never had a green thread to restore').toContain('green');
+  });
+
+  /**
+   * ══ THE ARTWORK ITSELF COMES BACK ══
+   *
+   * Settings, placement and garment already survived a reload; the artwork did
+   * not, so a saved design could not be looked at, adjusted or exported without
+   * still having the original file to hand. Its bytes were in storage the whole
+   * time under a key the costume holds — what was missing was a read path.
+   *
+   * THE ASSERTION IS ON THE PLAN, NOT ON A FILENAME. A placeholder would have a
+   * name too. The stitch count and the resolved thread set are properties of
+   * THESE bytes, so matching them is what says the same artwork came back.
+   */
+  test('the saved artwork itself is restored, without re-uploading it', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await page.evaluate(async (id) => {
+      const made = await fetch(`/api/characters/${id}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Field jacket' }),
+      });
+      return ((await made.json()) as { id?: string }).id ?? '';
+    }, characterId);
+    expect(costumeId, 'could not seed a costume').not.toBe('');
+
+    await page.reload();
+    await upload(page);
+    await page.getByTestId('emb-style-puff').click();
+    await page.getByTestId('emb-density-high').click();
+    await page.getByTestId('emb-thread-1-green').click();
+    await expect.poll(async () => (await plan(page)).style).toBe('puff');
+    const before = await plan(page);
+    expect(before.stitches, 'nothing was planned to restore').toBeGreaterThan(200);
+
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    /* A REAL RELOAD. Anything still in memory would prove nothing. */
+    await page.reload();
+    await expect(page.getByTestId('emb-no-design')).toBeVisible();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+
+    /* NO SECOND UPLOAD. That is the whole claim. */
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('emb-no-design')).toHaveCount(0);
+
+    const after = await plan(page);
+    expect(after.stitches, 'a different artwork came back').toBe(before.stitches);
+    expect(after.threads, 'the threads did not come back with their artwork')
+      .toEqual(before.threads);
+    expect(after.style).toBe('puff');
+    /* And it was DRAWN, not merely planned. */
+    expect(await threadPixels(page, [34, 64, 124]), 'the restored artwork drew no thread')
+      .toBeGreaterThan(500);
+  });
+
+  /**
+   * A SECOND, DELIBERATELY DIFFERENT ARTWORK. Different colours and a
+   * different amount of ink, so the two resolve to different thread sets and
+   * different stitch counts — which is what lets a test say WHICH artwork came
+   * back rather than merely that one did.
+   */
+  async function altBytes(page: Page): Promise<Buffer> {
+    const base64 = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = 320;
+      const g = c.getContext('2d');
+      if (g === null) return '';
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, 320, 320);
+      g.fillStyle = '#7a1d3f';
+      g.fillRect(40, 40, 240, 240);
+      g.fillStyle = '#3ad8b1';
+      g.fillRect(110, 110, 100, 100);
+      return c.toDataURL('image/png').split(',')[1] ?? '';
+    });
+    return Buffer.from(base64, 'base64');
+  }
+
+  async function uploadAlt(page: Page): Promise<void> {
+    await page.getByTestId('emb-file').setInputFiles({
+      name: 'badge.png', mimeType: 'image/png', buffer: await altBytes(page),
+    });
+    await expect(page.getByTestId('emb-canvas')).toBeVisible();
+    await expect.poll(async () => (await plan(page)).stitches).toBeGreaterThan(200);
+  }
+
+  async function makeCostumeNamed(page: Page, characterId: string, name: string): Promise<string> {
+    const id = await page.evaluate(async ([cid, n]) => {
+      const made = await fetch(`/api/characters/${cid ?? ''}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: n }),
+      });
+      return ((await made.json()) as { id?: string }).id ?? '';
+    }, [characterId, name]);
+    expect(id, `could not seed the costume ${name}`).not.toBe('');
+    return id;
+  }
+
+  /**
+   * THE SERVER HANDS BACK A URL, NOT A KEY TO GUESS AT.
+   *
+   * The row stores a storage key and only a key — a presigned URL has an
+   * expiry and one written into a row is a reference with a shelf life nothing
+   * marks. So the URL is minted per read, and this checks both halves: that
+   * one arrives, and that it is a real link to the object rather than the key
+   * echoed back.
+   */
+  test('the costume read mints a download URL for its stored artwork', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await makeCostumeNamed(page, characterId, 'Field jacket');
+    await page.reload();
+    await upload(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    const read = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/costumes/${id}`);
+      const body = await r.json() as {
+        artworkUrl?: string | null;
+        config?: { embroidery?: { sourceKey?: string } | null };
+      };
+      return { url: body.artworkUrl ?? null, key: body.config?.embroidery?.sourceKey ?? null };
+    }, costumeId);
+
+    expect(read.key, 'the artwork key did not persist').toBeTruthy();
+    expect(read.url, 'no download URL was minted for the stored artwork').toBeTruthy();
+    expect(read.url, 'the key was echoed back instead of a link').not.toBe(read.key);
+    expect(read.url ?? '', 'the URL is not a link').toMatch(/^https?:\/\//);
+    /* And it actually resolves to the bytes. */
+    const status = await page.evaluate(async (u) => (await fetch(u)).status, read.url ?? '');
+    expect(status, 'the minted URL does not fetch the object').toBe(200);
+  });
+
+  /**
+   * ══ ARTWORK DOES NOT LEAK BETWEEN COSTUMES ══
+   *
+   * Two costumes, two genuinely different designs. The failure this forbids is
+   * the one that looks like success: costume B showing A's picture under B's
+   * settings, which nobody authored and nobody would notice until it was made.
+   */
+  test('each costume reopens with its own artwork, not the last one looked at', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const a = await makeCostumeNamed(page, characterId, 'Field jacket');
+    const b = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    await upload(page);
+    const planA = await plan(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await uploadAlt(page);
+    const planB = await plan(page);
+    expect(planB.stitches, 'the two fixtures are not distinguishable')
+      .not.toBe(planA.stitches);
+    await page.getByTestId('emb-costume').selectOption(b);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    /* A REAL RELOAD, then A → B → A entirely from storage. */
+    await page.reload();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planA.stitches);
+
+    await page.getByTestId('emb-costume').selectOption(b);
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planB.stitches);
+
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planA.stitches);
+  });
+
+  /**
+   * A COSTUME WITH NO ARTWORK IS AN ORDINARY EMPTY STATE, never an error, and
+   * never an excuse to leave the previous costume's picture on screen with no
+   * explanation. The artwork on the bench is the PERSON'S document, so it
+   * stays — what must not appear is a failure message about a costume that
+   * simply has nothing saved.
+   */
+  test('a costume with no saved artwork reports no failure', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const empty = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(empty);
+    await expect(page.getByTestId('emb-restore-error')).toHaveCount(0);
+    await expect(page.getByTestId('emb-saved')).toHaveCount(0);
+    await expect(page.getByTestId('emb-no-design')).toBeVisible();
+  });
+
+  /**
+   * WHEN THE BYTES CANNOT BE FETCHED, SAY SO IN WORDS AND SHOW NOTHING.
+   *
+   * Leaving the previous costume's artwork on screen beside this costume's
+   * settings would be a composition nobody made, and it is the more dangerous
+   * of the two failures because it looks like a design.
+   */
+  test('an artwork that will not download is reported, and does not show the last one', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const a = await makeCostumeNamed(page, characterId, 'Field jacket');
+    const b = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    /* Give each costume a design so both have artwork to restore. */
+    await upload(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+    await uploadAlt(page);
+    await page.getByTestId('emb-costume').selectOption(b);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await page.reload();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    const restoredA = (await plan(page)).stitches;
+
+    /* Now break storage and move to the other costume. */
+    await page.route('**/costume-web-e2e/**', (route) => route.abort());
+    await page.getByTestId('emb-costume').selectOption(b);
+
+    await expect(page.getByTestId('emb-restore-error')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('emb-restore-error')).toContainText('could not be opened');
+    /* A's picture must not be sitting under B's settings. */
+    await expect(page.getByTestId('emb-canvas')).toHaveCount(0);
+    expect(restoredA, 'the fixture never restored anything to leak').toBeGreaterThan(200);
+    /* The rest of the design is still usable. */
+    await expect(page.getByTestId('emb-saved')).toBeVisible();
+  });
+
+  /**
+   * ══ A SLOW ARTWORK CANNOT WIN A RACE IT STARTED FIRST ══
+   *
+   * Costume A's artwork is delayed past the point where costume B has loaded.
+   * Without a guard the late response applies to whatever is on screen, which
+   * is B — the same class of defect as a stale autosave response, and it is
+   * invisible because the picture looks like a picture.
+   *
+   * The guard is structural rather than timed: the request is held until B has
+   * demonstrably arrived, so there is no threshold and nothing to tune.
+   *
+   * IT TAKES BOTH GUARDS TO FAIL THIS, and that was checked rather than
+   * assumed. Removing the blob check alone leaves the decode check to catch
+   * it; removing the decode check alone leaves the blob check. With both gone
+   * costume A's artwork lands on costume B and this test says so. They cover
+   * different windows — a late response and a late decode — so the redundancy
+   * is the point, and this test measures the pair.
+   */
+  test('a slow artwork request cannot land on the costume chosen after it', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const a = await makeCostumeNamed(page, characterId, 'Field jacket');
+    const b = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    await upload(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+    const planA = await plan(page);
+
+    await uploadAlt(page);
+    const planB = await plan(page);
+    await page.getByTestId('emb-costume').selectOption(b);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await page.reload();
+
+    /* HOLD every artwork fetch until released. Both costumes' requests queue,
+       so the one issued first is still in flight when the second costume is
+       chosen — which is exactly the ordering the guard has to survive. */
+    /* Initialised to a no-op rather than null: control-flow narrowing cannot
+       see the executor's assignment, so a nullable here types as `never` at
+       the call site. */
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = () => { resolve(); }; });
+    let firstHeld = false;
+    await page.route('**/costume-web-e2e/**', async (route) => {
+      if (!firstHeld) {
+        firstHeld = true;
+        await held;
+      }
+      await route.continue();
+    });
+
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect.poll(() => firstHeld, { timeout: 20_000 }).toBe(true);
+
+    /* B is chosen while A's bytes are still held. */
+    await page.getByTestId('emb-costume').selectOption(b);
+    await expect(page.getByTestId('emb-saved')).toContainText('badge.png', { timeout: 20_000 });
+    release();
+
+    /* B's own artwork arrives; A's, released late, must be discarded. */
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planB.stitches);
+    expect(planA.stitches, 'the fixtures are not distinguishable').not.toBe(planB.stitches);
+    /* And it stays B's — a late arrival would overwrite it after the fact. */
+    await page.waitForTimeout(1500);
+    expect((await plan(page)).stitches, "costume A's artwork landed on costume B")
+      .toBe(planB.stitches);
   });
 
   /**

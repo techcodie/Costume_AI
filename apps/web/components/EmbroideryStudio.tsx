@@ -116,6 +116,9 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const [save, setSave] = useState<SaveState>('idle');
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [onCostume, setOnCostume] = useState<CostumeEmbroidery | null>(null);
+  /** Set only when a costume HAS stored artwork and it could not be fetched.
+   * A costume with no artwork is an ordinary empty state, never this. */
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const objectUrl = useRef<string | null>(null);
   /**
    * THREAD CHOICES WAITING FOR THE ARTWORK THEY BELONG TO.
@@ -187,7 +190,18 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     });
   }, [palette]);
 
-  const openFile = useCallback((next: File | null) => {
+  /**
+   * ONE WAY IN FOR ARTWORK, whether a person chose it or a costume brought it
+   * back. A second path would be a second set of rules about object URLs,
+   * thread reconciliation and error text, and they would drift.
+   *
+   * `stillWanted` exists because decoding an image is ASYNC and a costume can
+   * be changed while it runs. Without it, artwork requested for costume A can
+   * land after costume B has loaded and appear on B — which is the leak this
+   * studio has already had once, in a different form. The manual upload path
+   * passes nothing and behaves exactly as before.
+   */
+  const openFile = useCallback((next: File | null, stillWanted?: () => boolean) => {
     if (next === null) return;
     setLoadError(null);
     if (!next.type.startsWith('image/')) {
@@ -203,16 +217,27 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     objectUrl.current = url;
     const img = new Image();
     img.onload = () => {
+      /* Superseded while it decoded: drop it, and take its URL with it rather
+         than leaving one alive that nothing will ever draw. */
+      if (stillWanted !== undefined && !stillWanted()) {
+        URL.revokeObjectURL(url);
+        if (objectUrl.current === url) objectUrl.current = null;
+        return;
+      }
       setImage(img);
       setFile(next);
       /* A NEW DESIGN IS A NEW SET OF COLOURS. Carrying the old thread list
          across would map this artwork's colours onto the last one's choices,
-         silently. */
+         silently. A design restored from a costume gets its own threads back
+         through `pendingThreads`, which this emptying is what triggers. */
       setSettings((s) => ({ ...s, threadKeys: [] }));
       setSave('idle');
       setSaveNote(null);
     };
-    img.onerror = () => setLoadError('That image could not be opened.');
+    img.onerror = () => {
+      if (stillWanted !== undefined && !stillWanted()) return;
+      setLoadError('That image could not be opened.');
+    };
     img.src = url;
   }, []);
 
@@ -238,6 +263,59 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   }, [characterId]);
 
   /**
+   * ── BRING BACK THE ARTWORK A COSTUME WAS SAVED WITH ──
+   *
+   * The bytes were always in storage; what was missing was a way to read them.
+   * The costume read now mints a presigned URL from the key the SERVER derived,
+   * so nothing here names an object and nothing here can reach outside the
+   * organisation the costume belongs to.
+   *
+   * IT COMES BACK AS A `File`, NOT JUST AN IMAGE, and that is load-bearing.
+   * `saveDesign` derives the artwork reference from the file it holds; an
+   * image with no file behind it would make the next save send no digest at
+   * all, and the normaliser would write `sourceKey: null` — a save that
+   * silently DELETED the artwork it had just restored. Round-tripping the
+   * bytes keeps one save path and re-derives the identical digest, so the key
+   * does not move.
+   *
+   * A COSTUME WITH NO ARTWORK IS NOT AN ERROR. It returns having done nothing,
+   * leaving whatever the person is working on alone — an unsaved composition
+   * is their document, not the costume's.
+   */
+  const restoreArtwork = useCallback(async (
+    url: string | null, name: string | null, stillWanted: () => boolean,
+  ): Promise<void> => {
+    if (url === null) return;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`storage answered ${String(response.status)}`);
+      const blob = await response.blob();
+      if (!stillWanted()) return;
+      openFile(
+        new File([blob], name ?? 'artwork', { type: blob.type || 'image/png' }),
+        stillWanted,
+      );
+    } catch {
+      if (!stillWanted()) return;
+      /*
+       * THE WRONG ARTWORK IS WORSE THAN NONE. This costume has a design with
+       * artwork we could not fetch; leaving the previous costume's picture on
+       * screen beside THIS costume's settings would be a composition nobody
+       * authored. So it is cleared and said, and every other control stays
+       * usable.
+       */
+      if (objectUrl.current !== null) {
+        URL.revokeObjectURL(objectUrl.current);
+        objectUrl.current = null;
+      }
+      setImage(null);
+      setFile(null);
+      setRestoreError('The saved artwork could not be opened. Its settings are still here — '
+        + 'upload the file again to work on it.');
+    }
+  }, [openFile]);
+
+  /**
    * ── WHAT IS ALREADY ON THIS COSTUME ──
    *
    * A save that lands in the database and leaves the screen blank on the next
@@ -255,10 +333,12 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     let live = true;
     void fetch(`/api/costumes/${costumeId}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((body: { config?: CostumeConfig } | null) => {
+      .then((body: { config?: CostumeConfig; artworkUrl?: string | null } | null) => {
         if (!live) return;
         const saved = body?.config?.embroidery ?? null;
         setOnCostume(saved);
+        setRestoreError(null);
+        void restoreArtwork(body?.artworkUrl ?? null, saved?.sourceName ?? null, () => live);
         /*
          * ── A COSTUME WITH NO DESIGN SHOWS NO DESIGN ──
          *
@@ -582,6 +662,12 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
             {loadError !== null ? (
               <p className="emb__warn" data-testid="emb-upload-error">{loadError}</p>
             ) : null}
+            {/* A SAVED ARTWORK THAT WOULD NOT OPEN. Not the same thing as a
+                file the person just picked being unreadable, and not the same
+                thing as a costume having no artwork at all. */}
+            {restoreError !== null ? (
+              <p className="emb__warn" data-testid="emb-restore-error">{restoreError}</p>
+            ) : null}
           </section>
 
           <section className="emb__block">
@@ -784,9 +870,10 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 <span className="emb__saved-head">Already on this costume</span>
                 <span className="emb__saved-body">{describeDesign(onCostume)}</span>
                 <span className="emb__saved-note">
-                  Its settings and placement are restored above. Open{' '}
-                  {onCostume.sourceName === null ? 'the artwork' : onCostume.sourceName} again to
-                  see it worked — the artwork is not re-opened for you in this version.
+                  {/* WAS A LIMITATION, IS NOW A FACT. This said the artwork was
+                      not re-opened; it is, so the sentence had to go rather
+                      than survive as a stale disclaimer. */}
+                  Its artwork, settings and placement are all restored above.
                 </span>
               </div>
             )}

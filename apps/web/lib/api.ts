@@ -701,6 +701,14 @@ export interface CostumeConfig {
 
 export interface Costume {
   id: string;
+  /**
+   * A PRESIGNED URL FOR THE SAVED ARTWORK, minted at read time and absent from
+   * the list endpoints — only the single-costume read computes one, because
+   * only the studio needs it. Never stored: it expires, and `sourceKey` is the
+   * durable reference. Read-only, and deliberately a sibling of `config` so
+   * that echoing a config back on write cannot carry it.
+   */
+  artworkUrl?: string | null;
   name: string;
   /** "Casual", "Formal" — a variation is a sibling row, not a nested thing. */
   variationLabel: string | null;
