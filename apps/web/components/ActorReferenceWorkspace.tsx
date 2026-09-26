@@ -101,7 +101,8 @@ import {
   type DeformAmounts,
 } from '../lib/body-deform';
 import {
-  DEFAULT_POSITIONS, centreLineX, type BodyPointId, type BodyPointPositions,
+  BODY_POINT_IDS, DEFAULT_POSITIONS, centreLineX, isDefaultPosition, landmarksFrom,
+  type BodyPointId, type BodyPointPositions,
 } from '../lib/body-points';
 import { referenceFromMeasurements, type WarpReference } from '../lib/body-photo';
 import {
@@ -385,11 +386,15 @@ export function ActorReferenceWorkspace({
    * reference, found the hard way. The workspace outlives the tab, so the
    * points do too.
    *
-   * NOTHING PERSISTS THEM. There is no column for a landmark and Phase 1 does
-   * not add one; a reload starts from the predefined positions, and the surface
-   * says so on its face rather than letting a person find out afterwards.
+   * SAVED, since 0067. Seeded from the specification and written back one
+   * landmark at a time. A landmark nobody moved has NO ROW, so this starts
+   * from the stored overrides laid over `DEFAULT_POSITIONS` rather than from a
+   * full map — which is what lets an untouched landmark follow the model when
+   * the standard positions are revised, while a placed one stays put.
    */
-  const [points, setPoints] = useState<BodyPointPositions>(DEFAULT_POSITIONS);
+  const [points, setPoints] = useState<BodyPointPositions>(
+    () => landmarksFrom(spec.landmarks),
+  );
   const [selectedPoint, setSelectedPoint] = useState<BodyPointId | null>(null);
   /**
    * ── THE SHAPE, HELD BESIDE THE LANDMARKS AND NOT MIXED INTO THEM ──
@@ -565,6 +570,89 @@ export function ActorReferenceWorkspace({
     }
     return latest;
   }, [specId]);
+
+  /**
+   * ── WHICH LANDMARKS ARE WAITING TO BE WRITTEN ──
+   *
+   * A set, and here it is not merely prudent — it is unavoidable. `movePoint`
+   * is not a one-landmark operation: dragging a paired point moves its partner,
+   * and dragging the AXIS moves all twenty-two. So the dirty set is filled by
+   * DIFFING the whole map rather than by recording which handle the pointer was
+   * on, because the handle is not the answer.
+   *
+   * It is also what makes `trigger`'s task-replacement safe: the task writes
+   * whatever is dirty at the moment it runs, so a replaced timer loses nothing.
+   */
+  const dirtyLandmarks = useRef<Set<BodyPointId>>(new Set());
+  const landmarkSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const pointsRef = useRef<BodyPointPositions>(points);
+  useEffect(() => { pointsRef.current = points; }, [points]);
+
+  useEffect(() => {
+    setPoints(landmarksFrom(spec.landmarks));
+    setSelectedPoint(null);
+    dirtyLandmarks.current = new Set();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps -- by id, see above */
+  }, [specId]);
+
+  /**
+   * Write every landmark that is waiting: a PUT for one that has been moved,
+   * a DELETE for one that is back where the model puts it.
+   *
+   * THE DELETE IS THE RESET, and it is decided here rather than by a separate
+   * control, so that dragging a landmark home and pressing Reset landmarks
+   * produce the same stored state — which they should, because they are the
+   * same act.
+   */
+  const flushLandmarks = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    const keys = [...dirtyLandmarks.current];
+    dirtyLandmarks.current = new Set();
+    let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
+    for (const key of keys) {
+      const at = pointsRef.current[key];
+      const url = `/api/measurement-specs/${specId}/landmarks/${encodeURIComponent(key)}`;
+      try {
+        latest = isDefaultPosition(key, at)
+          ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+          : await json<MeasurementSpecificationDetail>(url, {
+            method: 'PUT', body: JSON.stringify({ x: at.x, y: at.y }),
+          });
+      } catch {
+        /* Back in the queue so the next edit carries it, rather than dropping
+           every landmark behind this one in a queue already emptied. */
+        dirtyLandmarks.current.add(key);
+        refused += 1;
+      }
+    }
+    if (refused > 0) {
+      throw new Error(`${String(refused)} of ${String(keys.length)} landmarks did not store`);
+    }
+    return latest;
+  }, [specId]);
+
+  /**
+   * THE ONE WAY THE LANDMARKS CHANGE. Every control writes through here, so no
+   * edit can happen without being recorded — the failure that would look like
+   * saving working everywhere except the one handle somebody forgot.
+   */
+  /** How many landmarks are away from standard — which is exactly how many
+   * rows this specification holds, because absence IS the standard position. */
+  const movedLandmarks = BODY_POINT_IDS
+    .filter((id) => !isDefaultPosition(id, points[id])).length;
+
+  const editLandmarks = useCallback((next: BodyPointPositions) => {
+    setPoints((current) => {
+      for (const id of BODY_POINT_IDS) {
+        const was = current[id];
+        const now = next[id];
+        if (was.x !== now.x || was.y !== now.y) dirtyLandmarks.current.add(id);
+      }
+      pointsRef.current = next;
+      return next;
+    });
+    landmarkSave.trigger(flushLandmarks, (fresh) => { if (fresh !== null) onSpecChanged(fresh); });
+  }, [landmarkSave, flushLandmarks, onSpecChanged]);
 
   const editCurves = useCallback((next: CurveBends) => {
     setCurveBends((current) => {
@@ -1605,7 +1693,7 @@ export function ActorReferenceWorkspace({
           <button
             type="button" className="actorws__seg" data-testid="body-point-reset"
             disabled={locked}
-            onClick={() => { setPoints(DEFAULT_POSITIONS); setSelectedPoint(null); }}
+            onClick={() => { editLandmarks(DEFAULT_POSITIONS); setSelectedPoint(null); }}
           >
             Reset landmarks
           </button>
@@ -1633,10 +1721,26 @@ export function ActorReferenceWorkspace({
             settled and forgets on reload is the failure this product names
             elsewhere, and a note costs nothing.
           */}
-          <span className="actorws__note-row" data-testid="body-point-unsaved">
-            <span className="actorws__pill">
-              Landmarks are not saved yet — a reload returns them to the standard positions.
-            </span>
+          {/*
+            WAS A WARNING, IS NOW A STATE. This said landmarks were not saved
+            and that a reload returned them to standard. Both were true and
+            neither is any longer. What replaces it reports rather than
+            reassures: a person needs to know their placements are safe BEFORE
+            they close the tab, and needs to know when they are not.
+
+            NO STATE'S WORDING MAY CONTAIN ANOTHER'S — "Unsaved" holds the word
+            "saved", and that once let an assertion pass while a write was
+            still in flight. The stored state says "stored" and no other state
+            spells it the same way round.
+          */}
+          <span className="actorws__hint" data-testid="body-point-save">
+            {landmarkSave.state === 'saving' ? 'Storing the landmarks…'
+              : landmarkSave.state === 'error'
+                ? 'The landmarks did not store. They are still on screen — move one to try again.'
+                : landmarkSave.state === 'dirty' ? 'Landmarks not yet stored.'
+                  : movedLandmarks > 0
+                    ? `${String(movedLandmarks)} landmark${movedLandmarks === 1 ? '' : 's'} stored with this specification.`
+                    : 'Every landmark is at its standard position.'}
           </span>
         </div>
       ) : null}
@@ -2347,7 +2451,7 @@ export function ActorReferenceWorkspace({
             backImageUrl={spec.backImageUrl}
             viewLabel={VIEW_TITLE[bodyView]}
             positions={points}
-            onChange={setPoints}
+            onChange={editLandmarks}
             selectedId={selectedPoint}
             onSelect={selectLandmark}
             readOnly={locked}
@@ -2449,7 +2553,7 @@ export function ActorReferenceWorkspace({
                 backImageUrl={spec.backImageUrl}
                 viewLabel={VIEW_TITLE[bodyView]}
                 positions={points}
-                onChange={setPoints}
+                onChange={editLandmarks}
                 selectedId={null}
                 onSelect={() => {}}
                 readOnly

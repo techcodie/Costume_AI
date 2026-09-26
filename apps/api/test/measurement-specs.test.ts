@@ -1435,6 +1435,147 @@ describe('garment type and fit profile', () => {
 });
 
 /*
+ * ══ BODY LANDMARKS (0067) ══
+ *
+ * Where a designer moved the body's anatomical landmarks. The whole model is
+ * that a landmark nobody moved has NO ROW — so these tests are as much about
+ * what is absent as about what is stored.
+ */
+describe('body landmarks — where a designer put the body', () => {
+  const landmarksOf = (r: { body: string }) =>
+    (JSON.parse(r.body) as { landmarks: Record<string, { x: number; y: number }> }).landmarks;
+
+  const put = (specId: string, key: string, payload: unknown) =>
+    asAlice('PUT', `/v1/measurement-specifications/${specId}/landmarks/${key}`, payload);
+
+  it('a specification nobody has moved comes back with no landmarks at all', async () => {
+    const spec = await createSpec();
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(landmarksOf(read)).toEqual({});
+  });
+
+  it('stores one landmark and leaves every other at its standard position', async () => {
+    const spec = await createSpec();
+    const body = await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    expect(body.statusCode).toBe(200);
+    /* ONLY the one that moved. Twenty-one absences are the other half of the
+       claim: nothing was written for landmarks nobody touched. */
+    expect(landmarksOf(body)).toEqual({ waist: { x: 0.42, y: 0.51 } });
+  });
+
+  it('keeps the six decimal places the renderer rounds to', async () => {
+    const spec = await createSpec();
+    const body = await put(spec.id, 'neck', { x: 0.123456, y: 0.654321 });
+    expect(landmarksOf(body)['neck']).toEqual({ x: 0.123456, y: 0.654321 });
+  });
+
+  /** Dragging the axis moves twenty-two landmarks, so two written in
+   * succession must both survive — the reason this is a route per landmark. */
+  it('two landmarks written separately both survive', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'left-hip', { x: 0.38, y: 0.6 });
+    await put(spec.id, 'right-hip', { x: 0.62, y: 0.6 });
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(landmarksOf(read)).toEqual({
+      'left-hip': { x: 0.38, y: 0.6 },
+      'right-hip': { x: 0.62, y: 0.6 },
+    });
+  });
+
+  it('moving the same landmark again replaces it rather than adding a second', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'bust', { x: 0.5, y: 0.3 });
+    const body = await put(spec.id, 'bust', { x: 0.5, y: 0.34 });
+    expect(landmarksOf(body)).toEqual({ bust: { x: 0.5, y: 0.34 } });
+  });
+
+  /**
+   * ══ RESET IS A DELETE ══
+   *
+   * Putting a landmark back to standard REMOVES its row, so that "where the
+   * model puts it" and "deliberately at the default" cannot read the same. The
+   * absence is the reset.
+   */
+  it('resetting one landmark removes it and touches no other', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    await put(spec.id, 'neck', { x: 0.5, y: 0.09 });
+    const after = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/landmarks/waist`,
+    );
+    expect(after.statusCode).toBe(200);
+    expect(landmarksOf(after)).toEqual({ neck: { x: 0.5, y: 0.09 } });
+  });
+
+  /** Resetting the whole body sends twenty-two deletes and most will have had
+   * nothing stored. A 404 would fail a surface over work correctly absent. */
+  it('resetting a landmark that was never moved succeeds and changes nothing', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'neck', { x: 0.5, y: 0.09 });
+    const after = await asAlice(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/landmarks/left-ankle`,
+    );
+    expect(after.statusCode).toBe(200);
+    expect(landmarksOf(after)).toEqual({ neck: { x: 0.5, y: 0.09 } });
+  });
+
+  it.each([
+    ['a landmark the catalogue has not got', 'left-eyebrow', { x: 0.5, y: 0.5 }],
+    ['a coordinate off the frame', 'waist', { x: 1.4, y: 0.5 }],
+    ['a negative coordinate', 'waist', { x: 0.5, y: -0.1 }],
+    ['a coordinate that is not a number', 'waist', { x: 'half', y: 0.5 }],
+    ['a missing coordinate', 'waist', { x: 0.5 }],
+  ])('refuses %s, and stores nothing', async (_why, key, payload) => {
+    const spec = await createSpec();
+    const response = await put(spec.id, key, payload);
+    expect(response.statusCode).toBe(400);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect(landmarksOf(read)).toEqual({});
+  });
+
+  /** Two specifications are two bodies. */
+  it('a landmark on one specification does not reach another', async () => {
+    const one = await createSpec();
+    const two = await createSpec();
+    await put(one.id, 'waist', { x: 0.42, y: 0.51 });
+    await put(two.id, 'waist', { x: 0.58, y: 0.49 });
+    expect(landmarksOf(await asAlice('GET', `/v1/measurement-specifications/${one.id}`)))
+      .toEqual({ waist: { x: 0.42, y: 0.51 } });
+    expect(landmarksOf(await asAlice('GET', `/v1/measurement-specifications/${two.id}`)))
+      .toEqual({ waist: { x: 0.58, y: 0.49 } });
+  });
+
+  /** The org boundary, with a real second organisation. */
+  it('another organisation can neither read nor move these landmarks', async () => {
+    const spec = await createSpec();
+    await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    expect((await asBob('GET', `/v1/measurement-specifications/${spec.id}`)).statusCode).toBe(404);
+    expect((await asBob(
+      'PUT', `/v1/measurement-specifications/${spec.id}/landmarks/waist`, { x: 0.1, y: 0.1 },
+    )).statusCode).toBe(404);
+    expect((await asBob(
+      'DELETE', `/v1/measurement-specifications/${spec.id}/landmarks/waist`,
+    )).statusCode).toBe(404);
+    expect(landmarksOf(await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)))
+      .toEqual({ waist: { x: 0.42, y: 0.51 } });
+  });
+
+  /** Landmarks, curves and custom points are three kinds of work on one body
+   * and share no storage. */
+  it('landmarks do not disturb the curves or the custom points', async () => {
+    const spec = await createSpec();
+    await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/curves/waist-side`, { bend: -0.12 });
+    const withLandmark = await put(spec.id, 'waist', { x: 0.42, y: 0.51 });
+    expect(JSON.parse(withLandmark.body).bodyCurves).toEqual({ 'waist-side': -0.12 });
+
+    const bent = await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/curves/hip-side`, { bend: 0.2 },
+    );
+    expect(landmarksOf(bent)).toEqual({ waist: { x: 0.42, y: 0.51 } });
+  });
+});
+
+/*
  * ══ CUSTOM BODY POINTS (0066) ══
  *
  * The points a designer adds themselves — "Pocket opening", "Dart apex" —

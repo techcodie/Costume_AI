@@ -201,6 +201,24 @@ const BODY_CURVE_KEYS = [
   'under-bust-line', 'blade-line', 'seat-line',
 ] as const;
 
+/**
+ * ── THE BODY'S ANATOMICAL LANDMARKS (0067) ──
+ *
+ * The catalogue in `apps/web/lib/body-points.ts`, and the same closed set
+ * 0067 enforces. Restated here for the reason `BODY_CURVE_KEYS` gives: the
+ * alternative is the API importing from the web app.
+ *
+ * A landmark nobody moved is ABSENT, not stored at its default — so there is
+ * no "reset" payload, only a DELETE.
+ */
+const LANDMARK_KEYS = [
+  'neck', 'upper-bust', 'bust', 'under-bust', 'waist', 'body-centre',
+  'left-shoulder', 'right-shoulder', 'left-upper-arm', 'right-upper-arm',
+  'left-elbow', 'right-elbow', 'left-wrist', 'right-wrist',
+  'left-hip', 'right-hip', 'left-thigh', 'right-thigh',
+  'left-knee', 'right-knee', 'left-ankle', 'right-ankle',
+] as const;
+
 /*
  * ── A CUSTOM BODY POINT, AS THE DATABASE WILL TAKE IT (0066) ──
  *
@@ -1756,6 +1774,74 @@ export function registerMeasurementSpecs(
     return await loadSpecDetail(tx, id, storage);
   }));
 
+  /* ── Where a designer moved the body's landmarks (0067) ── */
+
+  /**
+   * MOVE ONE LANDMARK. Addressed per landmark for the reason a curve and a
+   * custom point are: dragging the axis moves twenty-two of them at once and
+   * the browser writes whichever are dirty, so a write that touches the neck
+   * cannot erase the waist.
+   *
+   * There is no payload that means "reset". A landmark at its standard
+   * position has no row, so putting it back is a DELETE — see below.
+   */
+  app.put('/v1/measurement-specifications/:id/landmarks/:landmarkKey', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, landmarkKey } = request.params as { id: string; landmarkKey: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(LANDMARK_KEYS as readonly string[]).includes(landmarkKey)) {
+      return reply.code(400).send({ error: `landmark must be one of ${LANDMARK_KEYS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const x = body['x'];
+    const y = body['y'];
+    /* Refused rather than clamped. A landmark silently moved to the edge of
+       the frame is indistinguishable from one somebody put there. */
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1
+      || typeof y !== 'number' || !Number.isFinite(y) || y < 0 || y > 1) {
+      return reply.code(400).send({
+        error: 'x and y must be numbers between 0 and 1 — fractions of the model frame',
+      });
+    }
+
+    await tx`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${landmarkKey}, ${x}, ${y})
+      on conflict (specification_id, landmark_key)
+        do update set x = excluded.x, y = excluded.y, updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * PUT ONE LANDMARK BACK TO STANDARD, which is to remove its row.
+   *
+   * Deleting a landmark that has no row is NOT an error. Resetting the whole
+   * body sends twenty-two of these and most of them will have had nothing
+   * stored; answering 404 would put the surface into a failed state over work
+   * that is correctly absent.
+   */
+  app.delete('/v1/measurement-specifications/:id/landmarks/:landmarkKey', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, landmarkKey } = request.params as { id: string; landmarkKey: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(LANDMARK_KEYS as readonly string[]).includes(landmarkKey)) {
+      return reply.code(400).send({ error: `landmark must be one of ${LANDMARK_KEYS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    await tx`
+      delete from specification_landmarks
+      where specification_id = ${id}::uuid and landmark_key = ${landmarkKey}`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
   /* ── POM rows within a specification ── */
 
   /**
@@ -2621,6 +2707,23 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
   for (const row of curveRows) bodyCurves[row.curve_key] = Number(row.bend);
 
   /**
+   * ONLY THE LANDMARKS SOMEBODY MOVED.
+   *
+   * A landmark at its standard position has no row, so an absent key means
+   * "where the model puts it" rather than "deliberately at the default" — the
+   * same distinction the curves draw, and the client fills the rest from
+   * `DEFAULT_POSITIONS`. Sending all twenty-two with their defaults would
+   * erase that on the wire and freeze a catalogue the client owns.
+   */
+  const landmarkRows = await tx<{ landmark_key: string; x: string; y: string }[]>`
+    select landmark_key, x, y from specification_landmarks
+    where specification_id = ${id}::uuid order by landmark_key asc`;
+  const landmarks: Record<string, { x: number; y: number }> = {};
+  for (const row of landmarkRows) {
+    landmarks[row.landmark_key] = { x: Number(row.x), y: Number(row.y) };
+  }
+
+  /**
    * THE POINTS A DESIGNER PUT THERE THEMSELVES, in the shape the browser's own
    * reader takes — one object per point, its attachment nested, ordered by the
    * name so a fitting sheet reads the same way twice.
@@ -2766,6 +2869,7 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     easeOverrides,
     bodyCurves,
     customPoints,
+    landmarks,
     garments,
     sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
     frontImageUrl: imageUrl(spec.front_image_key),

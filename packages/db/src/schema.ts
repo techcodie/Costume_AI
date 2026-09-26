@@ -1172,6 +1172,59 @@ export const specificationBodyCurves = pgTable('specification_body_curves', {
 ]);
 
 /**
+ * ── WHERE THE DESIGNER PUT A LANDMARK, KEPT (0067) ──
+ *
+ * One row per landmark a person MOVED. A landmark nobody touched has no row
+ * and resolves to `DEFAULT_POSITIONS` — a static catalogue that depends on
+ * nothing else, so absence is well defined without asking the body type, the
+ * measurements or a photograph.
+ *
+ * The default is not refused by a CHECK the way a zero bend is in 0065: the
+ * equivalent constraint would be forty-four coordinates frozen into SQL and
+ * re-migrated whenever the body model is adjusted. The client deletes the row
+ * when a landmark returns to standard; the schema refuses only what is not a
+ * position.
+ *
+ * No `view` column — the workspace passes ONE positions map whichever way the
+ * body faces, and only the NAME changes between views.
+ */
+export const specificationLandmarks = pgTable('specification_landmarks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  landmarkKey: text('landmark_key').notNull(),
+  /** Fractions of the model frame. `movePoint` rounds to six places, so six is
+   * exact and a stored landmark round-trips without moving. */
+  x: numeric('x', { precision: 9, scale: 6 }).notNull(),
+  y: numeric('y', { precision: 9, scale: 6 }).notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_landmarks_org_idx').on(t.orgId),
+  uniqueIndex('specification_landmarks_spec_key').on(t.specificationId, t.landmarkKey),
+  /** The catalogue in body-points.ts, as a closed set. NOT NULL, so the `in`
+   * list is total. */
+  check(
+    'specification_landmarks_key_valid',
+    sql`${t.landmarkKey} in (
+      'neck','upper-bust','bust','under-bust','waist','body-centre',
+      'left-shoulder','right-shoulder','left-upper-arm','right-upper-arm',
+      'left-elbow','right-elbow','left-wrist','right-wrist',
+      'left-hip','right-hip','left-thigh','right-thigh',
+      'left-knee','right-knee','left-ankle','right-ankle'
+    )`,
+  ),
+  /** ONE CLAIM, TWO COLUMNS: the landmark is inside the frame. `movePoint`
+   * clamps both axes before it returns, so anything outside did not come from
+   * the product. Both columns NOT NULL, so every comparison is total. */
+  check(
+    'specification_landmarks_position_in_range',
+    sql`${t.x} >= 0 and ${t.x} <= 1 and ${t.y} >= 0 and ${t.y} <= 1`,
+  ),
+]);
+
+/**
  * ── A POINT THE DESIGNER PUT THERE, KEPT (0066) ──
  *
  * One row per custom body point, addressed by the id the browser minted for

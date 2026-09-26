@@ -2519,6 +2519,112 @@ describe('specification_body_curves: a bend that is a bend, on a curve that exis
 });
 
 /*
+ * ══ specification_landmarks — 0067 ══
+ *
+ * Where a designer moved one of the body's twenty-two anatomical landmarks.
+ * A landmark nobody moved has NO ROW and resolves to the standard position,
+ * so the only rows here are deliberate placements.
+ *
+ * TWO CONSTRAINTS, AND THAT IS THE RIGHT NUMBER. A key outside the catalogue
+ * is a landmark nothing draws; a coordinate outside the frame is not a
+ * position. Everything else about a landmark — that it is not the default,
+ * that a pair stays mirrored — is decided by code that owns the catalogue and
+ * the symmetry rule, and freezing either into SQL would re-migrate the schema
+ * every time the body model is adjusted.
+ */
+describe('specification_landmarks: a landmark that exists, inside the frame', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Placed body', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { landmark_key: 'waist', x: 0.5, y: 0.42, ...over };
+    return sql`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y)
+      values (${ORG}, ${specificationId}, ${row.landmark_key as string},
+              ${row.x as number}, ${row.y as number})`;
+  };
+
+  it('accepts a landmark somebody moved', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** Six decimal places is what `movePoint` rounds to, so a stored landmark
+   * comes back exactly where it was put rather than near it. */
+  it('stores the full precision the renderer rounds to', async () => {
+    await expect(insert({ landmark_key: 'neck', x: 0.123456, y: 0.654321 })())
+      .resolves.toBeDefined();
+    const [row] = await sql<{ x: string; y: string }[]>`
+      select x, y from specification_landmarks
+      where specification_id = ${specificationId} and landmark_key = 'neck'`;
+    expect(Number(row?.x)).toBe(0.123456);
+    expect(Number(row?.y)).toBe(0.654321);
+  });
+
+  /** NOT NULL, so the `in` list is never UNKNOWN. A key outside the catalogue
+   * is a landmark nothing draws — invisible until somebody reloads. */
+  it('rejects a landmark the catalogue does not have', async () => {
+    await expectCheckViolation('specification_landmarks_key_valid',
+      insert({ landmark_key: 'left-eyebrow' }));
+  });
+
+  /** The two halves of one claim: the landmark is inside the frame. */
+  it('rejects a position off the left of the frame', async () => {
+    await expectCheckViolation('specification_landmarks_position_in_range',
+      insert({ landmark_key: 'bust', x: -0.2 }));
+  });
+
+  it('rejects a position below the frame', async () => {
+    await expectCheckViolation('specification_landmarks_position_in_range',
+      insert({ landmark_key: 'left-knee', y: 1.4 }));
+  });
+
+  /** Both edges are legitimate places to put a landmark. */
+  it('accepts a landmark on either edge of the frame', async () => {
+    await expect(insert({ landmark_key: 'left-wrist', x: 0, y: 0 })()).resolves.toBeDefined();
+    await expect(insert({ landmark_key: 'right-wrist', x: 1, y: 1 })()).resolves.toBeDefined();
+  });
+
+  /** One row per landmark per specification: a second waist would be two
+   * answers to where the waist is. */
+  it('refuses a second row for the same landmark on one specification', async () => {
+    await expect(insert({ landmark_key: 'left-hip' })()).resolves.toBeDefined();
+    await expect(insert({ landmark_key: 'left-hip', x: 0.2 })()).rejects.toThrow();
+  });
+
+  /** The same landmark on ANOTHER specification is a different body. */
+  it('accepts the same landmark on a different specification', async () => {
+    const [other] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Another body', ${sql.array(['M'])}, 'M') returning id`;
+    await expect(sql`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y)
+      values (${ORG}, ${other?.id ?? ''}, 'waist', 0.31, 0.44)`).resolves.toBeDefined();
+  });
+
+  /** Deleting the specification takes its landmarks with it — they describe
+   * that body and nothing else. */
+  it('a deleted specification takes its landmarks with it', async () => {
+    const [doomed] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Doomed body', ${sql.array(['M'])}, 'M') returning id`;
+    const id = doomed?.id ?? '';
+    await sql`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y)
+      values (${ORG}, ${id}, 'neck', 0.5, 0.1)`;
+    await sql`delete from measurement_specifications where id = ${id}`;
+    const left = await sql<{ n: string }[]>`
+      select count(*)::text as n from specification_landmarks where specification_id = ${id}`;
+    expect(left[0]?.n).toBe('0');
+  });
+});
+
+/*
  * ══ specification_custom_points — 0066 ══
  *
  * A point a designer placed on the body, with the name they gave it and the
@@ -3345,6 +3451,24 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'specification_body_curves_key_valid',
       'specification_body_curves_bend_in_range',
       'specification_body_curves_bend_not_neutral',
+      /*
+       * ── 0067, THE LANDMARKS ──
+       *
+       * `specification_landmarks_key_valid` — `landmark_key` is NOT NULL, so
+       *   the `in` list is total. A key outside the catalogue is a landmark
+       *   nothing draws.
+       * `specification_landmarks_position_in_range` — `x` and `y` are both
+       *   NOT NULL, so all four comparisons are total. One claim over two
+       *   columns: the landmark is inside the frame.
+       *
+       * THERE IS DELIBERATELY NO "NOT THE DEFAULT" CONSTRAINT, where 0065 has
+       * one for a zero bend. The equivalent here is forty-four coordinates
+       * frozen into SQL and re-migrated whenever the body model changes —
+       * the trade 0065 itself refused for the per-curve stops. The client
+       * deletes the row when a landmark returns to standard.
+       */
+      'specification_landmarks_key_valid',
+      'specification_landmarks_position_in_range',
       /*
        * ── 0066, THE CUSTOM POINTS ──
        *

@@ -1217,6 +1217,15 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
    */
   customPoints: readonly unknown[];
   /**
+   * ONLY THE LANDMARKS SOMEBODY MOVED, keyed by landmark.
+   *
+   * An absent key means "where the model puts it", not "deliberately at the
+   * default" — `DEFAULT_POSITIONS` in `body-points.ts` fills the rest, and it
+   * is a static catalogue so absence is well defined without asking the body
+   * type, the measurements or a photograph.
+   */
+  landmarks: Record<string, { x: number; y: number }>;
+  /**
    * EVERY GARMENT OF THIS COSTUME, in layer order.
    *
    * EMPTY IS THE ORDINARY CASE and it does not mean "no clothes": it means this
