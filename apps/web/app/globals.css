@@ -1178,7 +1178,25 @@ a.button {
 /* Its own scroll container: a wide table must never make the PAGE scroll
    sideways. */
 .table-wrap { overflow-x: auto; margin-top: var(--space-lg); }
+/*
+ * POSITIONED, SO ITS SCREEN-READER TEXT STAYS INSIDE THE SCROLLER.
+ *
+ * The Edit column's header is a `.visually-hidden` span — `position: absolute`,
+ * as that pattern has to be. `.table-wrap` clips the table's overflow, but an
+ * absolutely positioned descendant is clipped only if its CONTAINING BLOCK is
+ * inside the scroller, and `.table-wrap` is not positioned, so the span's block
+ * was the page. At any viewport narrower than the table it landed outside the
+ * wrapper, 1px wide and 39px past the edge, and took the whole document
+ * sideways with it. Measured at 900px: scrollWidth 939 against 900, one
+ * element ending at exactly 939 — this span.
+ *
+ * Positioning the TABLE, not the wrapper: `.guide-popover` is also absolutely
+ * positioned and the spec editor renders one near its own `.table-wrap`, so
+ * making every wrapper a containing block could move or clip a working dialog.
+ * This table has nothing positioned inside it but the span.
+ */
 .sizes {
+  position: relative;
   width: 100%; border-collapse: collapse; background: var(--surface);
   border: 1px solid var(--rule); border-radius: var(--radius);
 }
