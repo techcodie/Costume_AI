@@ -80,10 +80,23 @@ function load(src: string): Promise<HTMLImageElement> {
 }
 
 export function CostumeDesignPreview({
-  costumeId, design,
+  costumeId, design, artworkUrl, testId = 'costume-design-preview',
 }: {
   costumeId: string;
   design: CostumeEmbroidery;
+  /**
+   * The presigned artwork URL, when the CALLER already has one.
+   *
+   * A server-rendered page that read the costume holds it already, and asking
+   * for it again would be a second read of the same row for the same bytes.
+   * Omitted, the component fetches the costume itself — which is what the
+   * costume editor needs, because it holds a draft rather than a server read.
+   *
+   * Either way the bytes are round-tripped through a Blob: see the header.
+   */
+  artworkUrl?: string | null;
+  /** So two surfaces can carry the same frame without sharing one test id. */
+  testId?: string;
 }): React.ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -104,10 +117,13 @@ export function CostumeDesignPreview({
          * time somebody clicked into a costume. This is the single-costume
          * read the studio already uses for exactly this.
          */
-        const response = await fetch(`/api/costumes/${costumeId}`);
-        if (!response.ok) throw new Error(`costume read answered ${String(response.status)}`);
-        const body = await response.json() as { artworkUrl?: string | null };
-        const url = body.artworkUrl ?? null;
+        let url = artworkUrl ?? null;
+        if (artworkUrl === undefined) {
+          const response = await fetch(`/api/costumes/${costumeId}`);
+          if (!response.ok) throw new Error(`costume read answered ${String(response.status)}`);
+          const body = await response.json() as { artworkUrl?: string | null };
+          url = body.artworkUrl ?? null;
+        }
         if (url === null) throw new Error('no artwork on this costume');
 
         const blob = await (await fetch(url)).blob();
@@ -180,7 +196,7 @@ export function CostumeDesignPreview({
        would redraw forever. The fields that change the picture are listed. */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    costumeId, garment, side, design.style, design.density, design.stitchLength,
+    costumeId, artworkUrl, testId, garment, side, design.style, design.density, design.stitchLength,
     design.thickness, design.simplify, design.removeBackground,
     design.threadKeys.join(','), design.placement.x, design.placement.y,
     design.placement.scale, design.placement.rotation, design.placement.preset,
@@ -192,7 +208,7 @@ export function CostumeDesignPreview({
 
   if (state.kind === 'unavailable') {
     return (
-      <p className="design-frame__note" data-testid="costume-design-unavailable">
+      <p className="design-frame__note" data-design-state="unavailable" data-testid="costume-design-unavailable">
         This costume has a design and its artwork could not be opened. Its settings are
         still here — open the Embroidery Studio to work on it.
       </p>
@@ -200,7 +216,9 @@ export function CostumeDesignPreview({
   }
 
   return (
-    <figure className="design-frame">
+    /* `data-design-state` is read by the print toolbar: a canvas is not an
+       image, so nothing else makes a browser wait for it before printing. */
+    <figure className="design-frame" data-design-state={state.kind}>
       <canvas
         ref={canvasRef}
         className="design-frame__canvas"
@@ -209,7 +227,7 @@ export function CostumeDesignPreview({
            the real frame is set — visible as a jump on every load. */
         width={W}
         height={H}
-        data-testid="costume-design-preview"
+        data-testid={testId}
         data-garment={garment}
         data-side={side}
         /* The accessible name carries the same three facts the picture does.

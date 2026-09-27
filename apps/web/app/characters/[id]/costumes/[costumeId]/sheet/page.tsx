@@ -11,6 +11,7 @@ import {
 import type { CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery } from '../../../../../../lib/api';
 import { describeDesign, placementLabel, styleLabel, threadByKey } from '../../../../../../lib/embroidery';
 import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
+import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 
 /**
@@ -179,7 +180,13 @@ export default async function CostumeSheetPage(
 
   return (
     <main className="print-sheet" data-testid="costume-sheet" data-status={look.status}>
-      <PrintButtonClient backHref={`/characters/${who.id}`} backLabel="Back to the character" />
+      <PrintButtonClient
+        backHref={`/characters/${who.id}`}
+        backLabel="Back to the character"
+        /* The design frame is a canvas, which a browser will not wait for.
+           While it reads `loading` this selector matches and the print holds. */
+        pendingSelector='[data-design-state="loading"]'
+      />
       <header className="print-sheet__header">
         <div className="print-sheet__org" data-testid="sheet-production-house">{house ?? '—'}</div>
         <h1 className="print-sheet__title" data-testid="sheet-costume-name">{look.name}</h1>
@@ -260,20 +267,51 @@ export default async function CostumeSheetPage(
           </p>
         ) : (
           <div className="print-sheet__embroidery">
-            {look.artworkUrl !== null ? (
-              // A presigned read of the artwork the studio stored — minted for
-              // this request, never kept. eslint-disable-next-line @next/next/no-img-element
-              <img
-                className="print-sheet__artwork"
-                data-testid="sheet-artwork"
-                src={look.artworkUrl}
-                alt={`${design.sourceName ?? 'The design'} — the artwork embroidered on this costume`}
-              />
-            ) : (
-              <p className="print-sheet__note" data-testid="sheet-artwork-none">
-                The artwork file is no longer readable; the settings below are still the design's.
-              </p>
-            )}
+            {/*
+              * TWO PICTURES, AND THEY ARE FOR TWO DIFFERENT READERS.
+              *
+              * The frame is how the design will SIT on the garment — what a
+              * fitting room and a costume supervisor are looking for, and the
+              * thing this product exists to work out. The artwork below it is
+              * the FILE as supplied, which is what a digitiser converts to a
+              * machine format; a picture of a crest on a coat is no use to
+              * them. Neither replaces the other, so the sheet prints both and
+              * labels which is which.
+              */}
+            <div className="print-sheet__design">
+              {/* NO CAPTION AROUND THE FRAME. It writes its own — naming the
+                  garment and refusing the word "photograph" — and a second
+                  sentence under it said the same thing twice, which is what a
+                  reader has to reconcile rather than read. */}
+              {look.artworkUrl !== null ? (
+                <CostumeDesignPreview
+                  costumeId={look.id}
+                  design={design}
+                  artworkUrl={look.artworkUrl}
+                  testId="sheet-design-preview"
+                />
+              ) : null}
+              {look.artworkUrl !== null ? (
+                <figure className="print-sheet__artwork-figure">
+                  {/* A presigned read of the artwork the studio stored — minted
+                      for this request, never kept.
+                      eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    className="print-sheet__artwork"
+                    data-testid="sheet-artwork"
+                    src={look.artworkUrl}
+                    alt={`${design.sourceName ?? 'The design'} — the artwork embroidered on this costume`}
+                  />
+                  <figcaption className="print-sheet__design-caption">
+                    The artwork as supplied — the file to digitise.
+                  </figcaption>
+                </figure>
+              ) : (
+                <p className="print-sheet__note" data-testid="sheet-artwork-none">
+                  The artwork file is no longer readable; the settings below are still the design's.
+                </p>
+              )}
+            </div>
             <dl className="print-sheet__facts">
               <div>
                 <dt>Design</dt>
