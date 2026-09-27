@@ -428,8 +428,10 @@ export function ActorReferenceWorkspace({
   /**
    * ── TWO PIECES OF MEASUREMENT STATE, AND THEY ARE NOT THE SAME THING ──
    *
-   * `localBody` holds the measurements that have NO stored home — height,
-   * upper bust and under bust, which the region vocabulary cannot carry. The
+   * `localBody` holds the measurements that have NO stored home — since 0068
+   * only leg length, the outer leg from hip to ankle, which is not the inseam
+   * and has no region of its own yet. Height and the bust bands moved into the
+   * region vocabulary and are read from the specification like bust is. The
    * ones that do have a home are not copied here at all: they are read from
    * the specification's own measurements every render, which is what stops the
    * body engine and the measurement table from holding two bodies.

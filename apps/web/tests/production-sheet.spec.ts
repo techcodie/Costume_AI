@@ -287,7 +287,8 @@ test.describe('the production measurement sheet', () => {
     await expect(bust).toHaveValue('100');
     await Promise.all([page.waitForResponse(pomPatch), bust.fill('96.5')]);
     await bust.blur();
-    /* Height has no stored home: the workspace holds it for the session. */
+    /* Height is a place a tape goes (0068), but nothing in this table is tagged
+       so: the workspace holds the typed value for the session only. */
     const height = page.getByTestId('body-measure-input-height');
     await height.fill('170');
     await height.blur();
@@ -299,9 +300,9 @@ test.describe('the production measurement sheet', () => {
     await expect(page.getByTestId('print-body-bust')).toHaveAttribute('data-body-cm', '96.50');
     await expect(page.getByTestId('print-body-bust')).toContainText('From “Chest”');
     /* The session height is NOT on paper as a value — and the sheet says why. */
-    await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-state', 'unstored');
+    await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-state', 'unmeasured');
     await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-body-cm', '');
-    await expect(page.getByTestId('print-body-height')).toContainText('Not stored');
+    await expect(page.getByTestId('print-body-height')).toContainText('Not measured');
     await expect(page.getByTestId('print-body-height')).not.toContainText('170');
     await expect(page.getByTestId('print-body-waist')).toHaveAttribute('data-state', 'unmeasured');
     await expect(page.getByTestId('print-body-not-stored')).toContainText('reference image');
