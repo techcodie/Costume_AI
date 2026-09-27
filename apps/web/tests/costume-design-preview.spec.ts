@@ -216,4 +216,50 @@ test.describe('the costume file shows the design it was given', () => {
     await expect.poll(async () => (await ink(page)).total, { timeout: 20_000 })
       .toBeGreaterThan(200);
   });
+
+  /**
+   * THE COSTUME FILE IS NOT IN THE PRODUCT-WIDE RESPONSIVE GUARD.
+   *
+   * That guard walks eleven surfaces and `/characters` is the ROSTER; the file
+   * itself — `/characters/:id`, where this frame lives — is not one of them. So
+   * a canvas added here is a picture at five widths that nothing measures, and
+   * a canvas is exactly the element that takes a page sideways when a column
+   * stops being able to shrink.
+   *
+   * Measured the same way the product-wide guard measures: the DOCUMENT's own
+   * scroll width against its client width, which an intentional internal
+   * scroller cannot inflate.
+   */
+  test('the frame holds at every supported width', async ({ page, context }) => {
+    test.setTimeout(300_000);
+    const seeded: Seeded = await seedOrg('design-preview-widths');
+    await useSession(context, seeded);
+    const { characterId } = await seedCostumeWithDesign(page, 'emb-garment-jacket', 'emb-placement-left-chest');
+
+    for (const width of [1440, 1280, 1024, 900, 768]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(`/characters/${characterId}`);
+
+      const preview = page.getByTestId('costume-design-preview');
+      await expect(preview).toBeVisible({ timeout: 20_000 });
+      /* The DRAWN frame, not the loading one — the picture is what has to fit,
+         and waiting on the element alone would measure an empty box. */
+      await expect(page.getByTestId('costume-design-caption'))
+        .not.toContainText('Drawing the saved design', { timeout: 30_000 });
+
+      const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `the costume file scrolls sideways at ${width}px`).toBeLessThanOrEqual(1);
+
+      /* And the frame itself is inside the viewport horizontally, with a real
+         size — a 0-wide canvas cannot overflow and proves nothing. */
+      const box = await preview.boundingBox();
+      expect(box, `no frame box at ${width}px`).not.toBeNull();
+      expect(box?.width ?? 0, `the frame has no width at ${width}px`).toBeGreaterThan(80);
+      expect(
+        (box?.x ?? 0) + (box?.width ?? 0),
+        `the frame runs past the right edge at ${width}px`,
+      ).toBeLessThanOrEqual(width + 1);
+    }
+  });
 });
