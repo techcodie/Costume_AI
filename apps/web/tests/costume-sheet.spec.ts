@@ -195,7 +195,9 @@ test.describe('the costume sheet', () => {
     await expect(page.getByTestId('sheet-component-top')).toHaveAttribute('data-set', 'false');
     await expect(page.getByTestId('sheet-artwork')).toHaveCount(0);
     await expect(page.getByTestId('sheet-embroidery-none')).toBeVisible();
-    await expect(page.getByTestId('sheet-embroidery-none').getByRole('link')).toHaveAttribute('href', '/embroidery');
+    /* The studio, opened on THIS costume — the link says where, and on what. */
+    await expect(page.getByTestId('sheet-embroidery-none').getByRole('link'))
+      .toHaveAttribute('href', `/embroidery?character=${characterId}&costume=${costumeId}`);
     await expect(page.getByTestId('sheet-measurements-none')).toBeVisible();
     await expect(page.getByTestId('sheet-measurements-none').getByRole('link'))
       .toHaveAttribute('href', `/characters/${characterId}`);

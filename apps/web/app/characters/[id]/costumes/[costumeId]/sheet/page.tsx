@@ -173,6 +173,8 @@ export default async function CostumeSheetPage(
   const unit = measurements?.preferredUnit ?? 'cm';
   const linked = specs === null ? null : specs.filter((s) => s.characterId === who.id);
   const faceWord = design === null ? null : garmentLabel(design.garment);
+  /* The studio, opened on THIS costume — the same door the editor offers. */
+  const studioHref = `/embroidery?character=${who.id}&costume=${look.id}`;
   const fabric = config.fabric.material === null
     ? null
     : config.fabric.material === 'other' ? (config.fabric.custom ?? 'Other') : config.fabric.material;
@@ -256,7 +258,7 @@ export default async function CostumeSheetPage(
         {design === null ? (
           <p className="print-sheet__note" data-testid="sheet-embroidery-none">
             No embroidery on this costume. Designs are made and saved onto a costume in the{' '}
-            <Link className="link" href="/embroidery">Embroidery Studio</Link>.
+            <Link className="link" data-testid="sheet-embroidery-link" href={studioHref}>Embroidery Studio</Link>.
           </p>
         ) : (
           <div className="print-sheet__embroidery">
@@ -324,6 +326,15 @@ export default async function CostumeSheetPage(
             </dl>
           </div>
         )}
+        {design !== null ? (
+          <ul className="print-sheet__links no-print">
+            <li>
+              <Link className="link" data-testid="sheet-embroidery-link" href={studioHref}>
+                Open in Embroidery Studio
+              </Link>
+            </li>
+          </ul>
+        ) : null}
       </section>
 
       {/* ── THE ACTOR'S MEASUREMENTS: the character page's own numbers ── */}
