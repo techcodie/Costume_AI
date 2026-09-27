@@ -1225,6 +1225,94 @@ export const specificationLandmarks = pgTable('specification_landmarks', {
 ]);
 
 /**
+ * ══ THE REFERENCE PERSON — A PICTURE, AND WHAT A DESIGNER PUT ON IT (0069) ══
+ *
+ * One row per technical view a specification has a reference picture for.
+ * `imageKey` is a STORAGE KEY the API derives (org it verified, project the
+ * specification belongs to, the file's digest) — never a URL, never bytes —
+ * and the CHECK on its shape pins that derivation. The face region is one
+ * ellipse per picture; four NULLs mean "where the marks put it".
+ *
+ * The marks hang off THIS row (below), not off the specification: a mark is
+ * a place on one picture, so a replaced picture is a new row and the old
+ * marks go with the old one.
+ */
+export const specificationReferences = pgTable('specification_references', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  view: text('view').notNull(),
+  imageKey: text('image_key').notNull(),
+  source: text('source').notNull().default('person'),
+  faceCx: numeric('face_cx', { precision: 9, scale: 6 }),
+  faceCy: numeric('face_cy', { precision: 9, scale: 6 }),
+  faceRx: numeric('face_rx', { precision: 9, scale: 6 }),
+  faceRy: numeric('face_ry', { precision: 9, scale: 6 }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_references_org_idx').on(t.orgId),
+  uniqueIndex('specification_references_spec_view').on(t.specificationId, t.view),
+  check('specification_references_view_valid', sql`${t.view} in ('front','back')`),
+  check('specification_references_source_valid', sql`${t.source} in ('person','ai-image','other')`),
+  check(
+    'specification_references_image_key_shape',
+    sql`${t.imageKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$'`,
+  ),
+  /* All four or none — and "none" is decided first, with IS NULL, so a
+     partial face is FALSE rather than UNKNOWN. */
+  check(
+    'specification_references_face_complete',
+    sql`(${t.faceCx} is null and ${t.faceCy} is null and ${t.faceRx} is null and ${t.faceRy} is null)
+      or (${t.faceCx} is not null and ${t.faceCy} is not null
+          and ${t.faceRx} is not null and ${t.faceRy} is not null
+          and ${t.faceCx} >= 0 and ${t.faceCx} <= 1 and ${t.faceCy} >= 0 and ${t.faceCy} <= 1
+          and ${t.faceRx} > 0 and ${t.faceRx} <= 1 and ${t.faceRy} > 0 and ${t.faceRy} <= 1)`,
+  ),
+]);
+
+/**
+ * A mark a designer moved or placed on ONE reference picture. Absence is the
+ * starting place, unplaced. `x` is NULL for the two levels (crown, floor) —
+ * a height on the axis and nothing else — and required for a landmark.
+ */
+export const specificationReferenceMarks = pgTable('specification_reference_marks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  referenceId: uuid('reference_id').notNull()
+    .references(() => specificationReferences.id, { onDelete: 'cascade' }),
+  markKey: text('mark_key').notNull(),
+  x: numeric('x', { precision: 9, scale: 6 }),
+  y: numeric('y', { precision: 9, scale: 6 }).notNull(),
+  placed: boolean('placed').notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_reference_marks_org_idx').on(t.orgId),
+  uniqueIndex('specification_reference_marks_reference_key').on(t.referenceId, t.markKey),
+  check(
+    'specification_reference_marks_key_valid',
+    sql`${t.markKey} in (
+      'neck','upper-bust','bust','under-bust','waist','body-centre',
+      'left-shoulder','right-shoulder','left-upper-arm','right-upper-arm',
+      'left-elbow','right-elbow','left-wrist','right-wrist',
+      'left-hip','right-hip','left-thigh','right-thigh',
+      'left-knee','right-knee','left-ankle','right-ankle',
+      'crown','floor'
+    )`,
+  ),
+  check(
+    'specification_reference_marks_level_has_no_x',
+    sql`(${t.markKey} in ('crown','floor')) = (${t.x} is null)`,
+  ),
+  check(
+    'specification_reference_marks_position_in_range',
+    sql`(${t.x} is null or (${t.x} >= 0 and ${t.x} <= 1)) and ${t.y} >= 0 and ${t.y} <= 1`,
+  ),
+]);
+
+/**
  * ── A POINT THE DESIGNER PUT THERE, KEPT (0066) ──
  *
  * One row per custom body point, addressed by the id the browser minted for
