@@ -916,6 +916,19 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 data-testid="emb-save-note"
               >{saveNote}</p>
             ) : null}
+            {/* WHERE THE DESIGN ENDS UP. The costume sheet is the page that
+                shows this design on the costume beside its garments and the
+                actor's measurements — the thing to open after a save. Only
+                once a costume is chosen: there is no sheet for no costume. */}
+            {characterId !== '' && costumeId !== '' ? (
+              <a
+                className="emb__sheet-link"
+                data-testid="emb-sheet-link"
+                href={`/characters/${characterId}/costumes/${costumeId}/sheet`}
+              >
+                Open this costume’s sheet →
+              </a>
+            ) : null}
           </section>
         </aside>
 

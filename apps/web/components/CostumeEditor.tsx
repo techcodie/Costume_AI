@@ -344,16 +344,35 @@ export function CostumeEditor({
                 * wrote, not a second copy — and says what is on the garment in
                 * the studio's own words.
                 *
-                * IT USED TO SAY ONLY THAT. The note here recorded that the
-                * artwork could not be drawn because its bytes lived "under a
-                * key with no download route", which was true when it was
-                * written and stopped being true: the single-costume read now
-                * mints a presigned `artworkUrl`, which is what lets the studio
-                * reopen a saved design at all. So the sentence stayed and the
-                * picture became possible. `CostumeDesignPreview` draws it with
-                * the studio's own renderer — the words below are kept because
-                * they are what a person quotes in a fitting room.
+                * IT USED TO SAY ONLY THAT, and the reason has expired twice over.
+                * The note here recorded that the artwork could not be drawn
+                * because its bytes lived "under a key with no download route",
+                * which was true when it was written and stopped being true: the
+                * single-costume read mints a presigned `artworkUrl`, which is
+                * what lets the studio reopen a saved design at all.
+                *
+                * So it is drawn in BOTH places, and they are not duplicates.
+                * `CostumeDesignPreview` below renders it with the studio's own
+                * renderer, here, where a designer is editing the costume. The
+                * SHEET is the printable page a supervisor is handed — the whole
+                * costume, garments and measurements together. The words are kept
+                * beside the picture because they are what a person quotes in a
+                * fitting room.
                 */}
+              {/* THE OUTPUT. Everything this editor and the studio put on the
+                  costume, on one printable page — the thing a supervisor is
+                  handed. Per costume, by id, never by position. */}
+              {selectedId !== null ? (
+                <a
+                  className="preview__sheet-link"
+                  data-testid="preview-sheet-link"
+                  href={`/characters/${characterId}/costumes/${selectedId}/sheet`}
+                >
+                  Open the costume sheet →
+                </a>
+              ) : null}
+              {/* `selectedId` is required, not incidental: the frame reads the
+                  costume by id to reach its presigned artwork. */}
               {draft.config.embroidery !== null && selectedId !== null ? (
                 <div className="preview__embroidery" data-testid="preview-embroidery">
                   <span className="preview__embroidery-head">EMBROIDERY</span>

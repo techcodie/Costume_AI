@@ -89,6 +89,10 @@ interface Surface {
    */
   populate?: (page: Page) => Promise<void>;
   populated?: readonly Critical[];
+  /** A PRINTED DOCUMENT: deliberately without the app shell, like the sheets
+   * under /print. The width guard still holds — nothing sideways, everything
+   * critical inside the viewport — but there is no navigation to assert. */
+  document?: true;
 }
 
 /* ── the seed ─────────────────────────────────────────────────────────────── */
@@ -307,6 +311,17 @@ const SURFACES: readonly Surface[] = [
       { id: 'emb-export', label: 'Export' },
     ],
   },
+  {
+    name: 'Costume Sheet',
+    path: () => `/characters/${characterId}/costumes/${costumeId}/sheet`,
+    document: true,
+    critical: [
+      { id: 'costume-sheet', label: 'the costume sheet' },
+      { id: 'sheet-embroidery', label: 'the embroidery block' },
+      { id: 'sheet-artwork', label: 'the artwork' },
+      { id: 'print-now', label: 'the print action' },
+    ],
+  },
 ];
 
 /* ── the measurements ─────────────────────────────────────────────────────── */
@@ -424,7 +439,7 @@ test.describe('every built surface holds at every supported width', () => {
         if (surface.ready !== undefined) await surface.ready(page);
 
         assertions += await assertInFrame(page, where, width, surface.critical);
-        await assertShell(page, where, width);
+        if (surface.document !== true) await assertShell(page, where, width);
 
         const rest = await pageOverflow(page);
         expect(

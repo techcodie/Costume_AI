@@ -396,8 +396,13 @@ test.describe('the production measurement sheet', () => {
   });
 
   test('there is no second measurement source: the sheet fetches the specification, the account and the projects — nothing else', () => {
-    const file = path.join(HERE, '..', 'app', 'measurements', 'specs', '[id]', 'print', 'page.tsx');
-    const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    /* The page AND the one helper it reads the production house through:
+       the projects call moved into lib/production-house.ts so a second sheet
+       could share it, and a scan of the page alone would have read that move
+       as the call disappearing. Both files together are the claim. */
+    const strip = (file: string): string => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const source = strip(path.join(HERE, '..', 'app', 'measurements', 'specs', '[id]', 'print', 'page.tsx'))
+      + '\n' + strip(path.join(HERE, '..', 'lib', 'production-house.ts'));
     const paths = [...source.matchAll(/apiFetch<[^>]*>\(\s*session,\s*[`']([^`']+)[`']/g)].map((m) => m[1]);
     expect(paths.sort()).toEqual(['/v1/measurement-specifications/${id}', '/v1/orgs/current', '/v1/projects${query}'].sort());
     expect(source).not.toMatch(/localStorage|sessionStorage|\bfetch\(/);

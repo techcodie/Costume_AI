@@ -1980,6 +1980,33 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__value { font-variant-numeric: tabular-nums; }
 .print-sheet__base { font-weight: 700; }
 .print-sheet__block { margin-top: var(--space-xl); }
+/* ── the costume sheet: the same document, with colour and a picture on it ── */
+.print-sheet__facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-sm) var(--space-lg);
+  margin: 0; font-size: var(--size-meta);
+}
+.print-sheet__facts dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__facts dd { margin: 0; }
+.print-sheet__unset { color: var(--ink-tertiary); font-style: italic; }
+.print-sheet__chips { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
+.print-sheet__chip {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--size-meta); border: 1px solid var(--rule); padding: 2px var(--space-sm);
+}
+.print-sheet__chip-colour {
+  display: inline-block; width: 14px; height: 14px; border: 1px solid var(--rule-strong);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.print-sheet__chip-colour.is-empty { background: repeating-linear-gradient(45deg, var(--rule) 0 2px, transparent 2px 5px); }
+.print-sheet__chip-hex { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.print-sheet__embroidery { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.print-sheet__artwork {
+  display: block; width: 100%; max-width: 220px; height: auto;
+  border: 1px solid var(--rule); background: #fff; padding: var(--space-sm);
+}
+.print-sheet__links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-md) 0 0; padding: 0; list-style: none; font-size: var(--size-meta); }
+@media (max-width: 600px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
+.preview__sheet-link, .emb__sheet-link { display: inline-block; margin-top: var(--space-sm); font-size: var(--size-meta); font-weight: 600; }
 .print-sheet__lines { display: flex; flex-direction: column; }
 .print-sheet__lines span { display: block; height: 2.4em; border-bottom: 1px solid var(--rule); }
 .print-sheet__sign {
