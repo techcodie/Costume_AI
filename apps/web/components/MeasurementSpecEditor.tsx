@@ -92,6 +92,8 @@ import {
 import { MeasurementStandardSelect } from './MeasurementStandardSelect';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
 import { json } from '../lib/http';
+import type { BodyView } from '../lib/body-points';
+import type { ReferenceSource } from '../lib/body-reference';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
@@ -1601,30 +1603,38 @@ export function MeasurementSpecEditor({
    * Uploads a reference photo for the GIVEN view, reusing the exact
    * presigned-upload path scripts already use.
    */
+  /**
+   * THE PRESIGNED-UPLOAD PATH scripts already use, and the only way bytes
+   * leave this editor: hash, ask for a PUT, put. Returns the DIGEST — the one
+   * thing the API takes back; the storage key is derived server-side from the
+   * org and project it verified, so no response field is ever echoed.
+   */
+  const uploadBytes = useCallback(async (file: File): Promise<string> => {
+    const digest = await sha256(file);
+    const presign = await fetch('/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sha256: digest }),
+    });
+    if (!presign.ok) {
+      const body = await presign.json().catch(() => ({}));
+      throw new Error(typeof body.error === 'string' ? body.error : 'Could not get an upload URL.');
+    }
+    /*
+     * ONLY THE URL. The response still carries `storageKey`; sending it back
+     * is what the API now refuses. The digest is enough — the server derives
+     * the same key from it, and cannot be pointed at another org's prefix.
+     */
+    const { url } = await presign.json() as { url: string; storageKey: string };
+    const put = await fetch(url, { method: 'PUT', body: file });
+    if (!put.ok) throw new Error('The image did not finish uploading. Try again.');
+    return digest;
+  }, []);
   const uploadSketchImage = useCallback(async (view: SketchView, file: File) => {
     setUploadBusy(view);
     setUploadError(null);
     try {
-      const digest = await sha256(file);
-      const presign = await fetch('/api/uploads', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sha256: digest }),
-      });
-      if (!presign.ok) {
-        const body = await presign.json().catch(() => ({}));
-        throw new Error(typeof body.error === 'string' ? body.error : 'Could not get an upload URL.');
-      }
-      /*
-       * ONLY THE URL. The response still carries `storageKey`; sending it back
-       * is what the API now refuses. The digest is enough — the server derives
-       * the same key from it, and cannot be pointed at another org's prefix.
-       */
-      const { url } = await presign.json() as { url: string; storageKey: string };
-
-      const put = await fetch(url, { method: 'PUT', body: file });
-      if (!put.ok) throw new Error('The image did not finish uploading. Try again.');
-
+      const digest = await uploadBytes(file);
       const updated = await json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ [IMAGE_KEY_FIELD[view]]: digest }),
@@ -1635,7 +1645,25 @@ export function MeasurementSpecEditor({
     } finally {
       setUploadBusy(null);
     }
-  }, [spec.id]);
+  }, [spec.id, uploadBytes]);
+  /**
+   * A REFERENCE PICTURE for a view (0069): the same bytes path, then a PUT to
+   * the view's reference rather than a PATCH to the specification, because a
+   * reference is a row of its own with the marks hanging off it. Throws rather
+   * than setting `uploadError`: the workspace reports the failure beside the
+   * picture it is about, and keeps the picture on screen for the session.
+   */
+  const uploadReferenceImage = useCallback(
+    async (view: BodyView, file: File, source: ReferenceSource): Promise<void> => {
+      const digest = await uploadBytes(file);
+      const updated = await json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${spec.id}/references/${view}`,
+        { method: 'PUT', body: JSON.stringify({ imageSha256: digest, source }) },
+      );
+      setSpec(updated);
+    },
+    [spec.id, uploadBytes],
+  );
 
   /** Clears a view's reference photo back to the plain grid. The API
    * already accepts an explicit `null` here to clear the column — this was
@@ -1998,6 +2026,7 @@ export function MeasurementSpecEditor({
           onSelectPom={setSelectedPomId}
           onUploadPhoto={uploadSketchImage}
           onRemovePhoto={removeSketchImage}
+          onUploadReference={uploadReferenceImage}
           /* The reference the anatomical landmarks sit on before anybody has
              uploaded anything. The SAME stand-in the projection falls back to,
              from the same constant — a second drawing for a second surface is

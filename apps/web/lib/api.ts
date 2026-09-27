@@ -830,15 +830,19 @@ export interface MeasurementCategory {
  * THIS IS NOT THE LIST THE CROQUIS CAN RESIZE, and the difference is the point.
  * It used to be: the schematic figure was the only reader, so "somewhere a tape
  * goes" and "a shape the drawing can stretch" were the same nine words. A knee
- * and an ankle are measured on every trouser and every boot, and the figure has
- * geometry for neither. `SimulationRegion` in BodySimulationPanel.tsx narrows
- * this to the nine it can draw; a measurement outside that narrowing is stored,
- * typed, tagged, drawn on the actor photograph and reported in the table, and
- * moves nothing on the croquis.
+ * and an ankle are measured on every trouser and every boot — and since 0060
+ * the figure has geometry for both. Height and the two bust bands (0068) are
+ * the ones it does NOT resize by: `SimulationRegion` in BodySimulationPanel.tsx
+ * excludes them, so a measurement tagged to one is stored, typed, tagged and
+ * reported in the table, and moves nothing on the croquis.
  */
 export type BodyRegion =
   | 'neck' | 'shoulder' | 'chest' | 'waist' | 'hip' | 'sleeve' | 'inseam' | 'thigh'
-  | 'knee' | 'ankle' | 'length';
+  | 'knee' | 'ankle' | 'length'
+  /* 0068: three more places a tape goes, and — unlike the knee and the ankle
+     — not three more shapes. Height is stature, not a girth; the bust bands
+     have no warp geometry. `SimulationRegion` excludes them, by name. */
+  | 'height' | 'upper-bust' | 'under-bust';
 
 /**
  * How a measurement was taken, stored per measurement (migration 0058).
@@ -854,7 +858,7 @@ export type MeasurementType = 'point_to_point' | 'circumference';
  * when somebody picks a region — never to decide one that is already
  * stored. */
 export const CIRCUMFERENCE_BY_CONVENTION: ReadonlySet<BodyRegion> =
-  new Set<BodyRegion>(['neck', 'chest', 'waist', 'hip', 'thigh']);
+  new Set<BodyRegion>(['neck', 'chest', 'waist', 'hip', 'thigh', 'upper-bust', 'under-bust']);
 
 /**
  * Every landmark, HEAD TO TOE — so a picker reads like a body rather than like
@@ -869,14 +873,18 @@ export const CIRCUMFERENCE_BY_CONVENTION: ReadonlySet<BodyRegion> =
  * reach a control unnamed.
  */
 export const BODY_REGIONS_HEAD_TO_TOE: readonly BodyRegion[] = [
-  'neck', 'shoulder', 'chest', 'sleeve', 'waist', 'hip', 'thigh', 'inseam',
-  'knee', 'ankle', 'length',
+  /* Height first: it is the whole body, and it is where a measurement sheet
+     starts. The bust bands sit either side of the chest, as they do on one. */
+  'height', 'neck', 'shoulder', 'upper-bust', 'chest', 'under-bust', 'sleeve',
+  'waist', 'hip', 'thigh', 'inseam', 'knee', 'ankle', 'length',
 ];
 
 export const REGION_LABELS: Record<BodyRegion, string> = {
   neck: 'Neck', shoulder: 'Shoulder', chest: 'Chest', sleeve: 'Sleeve / Arm',
   waist: 'Waist', hip: 'Hip', thigh: 'Thigh', inseam: 'Inseam',
   knee: 'Knee', ankle: 'Ankle', length: 'Length',
+  /* The measurement table's own words, so the two surfaces say the same. */
+  height: 'Height', 'upper-bust': 'Upper bust', 'under-bust': 'Under bust',
 };
 
 export const MEASUREMENT_TYPE_LABELS: Record<MeasurementType, string> = {
@@ -1169,6 +1177,25 @@ export type GarmentType =
  * not anybody chose one, which is why the column is NOT NULL with a default. */
 export type FitProfile = 'fitted' | 'regular' | 'relaxed' | 'oversized';
 
+/** A mark on the reference picture, as stored: `x` is null for a level
+ * (crown, floor), which is a height and nothing else. Absence is the
+ * starting place, unplaced — `referenceMarksFrom` fills the rest. */
+export interface StoredReferenceMark { x: number | null; y: number; placed: boolean }
+
+/** One view's reference person, as the API returns it. */
+export interface SpecificationReference {
+  id: string;
+  /** Presigned and short-lived — minted on every read, never stored, and
+   * never written back. */
+  imageUrl: string;
+  /** What the person said the picture is; `ReferenceSource` in
+   * body-reference.ts, read back through `REFERENCE_SOURCES`. */
+  source: string;
+  /** Null means "where the marks put it". */
+  face: { cx: number; cy: number; rx: number; ry: number } | null;
+  marks: Record<string, StoredReferenceMark>;
+}
+
 export interface MeasurementSpecificationDetail extends SpecificationContext {
   id: string;
   projectId: string;
@@ -1225,6 +1252,13 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
    * type, the measurements or a photograph.
    */
   landmarks: Record<string, { x: number; y: number }>;
+  /**
+   * THE REFERENCE PERSON, PER VIEW (0069): the picture, its label, the face
+   * region and the marks a designer moved or placed on THAT picture. Null
+   * where a view has no picture. The marks and the face hang off the row's
+   * `id`, which is what a write names — a replaced picture is a new row.
+   */
+  references: { front: SpecificationReference | null; back: SpecificationReference | null };
   /**
    * EVERY GARMENT OF THIS COSTUME, in layer order.
    *

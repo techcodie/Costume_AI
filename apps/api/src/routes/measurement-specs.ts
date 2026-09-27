@@ -180,6 +180,10 @@ const STATUSES = ['draft', 'final'] as const;
 const BODY_REGIONS = [
   'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh',
   'knee', 'ankle', 'length',
+  /* 0068. Where a tape goes — height is stature, the bust bands are the
+     ribcage above and below the chest. None of the three is a shape the
+     croquis resizes; the web client narrows `SimulationRegion` to say so. */
+  'height', 'upper-bust', 'under-bust',
 ] as const;
 
 /**
@@ -218,6 +222,25 @@ const LANDMARK_KEYS = [
   'left-hip', 'right-hip', 'left-thigh', 'right-thigh',
   'left-knee', 'right-knee', 'left-ankle', 'right-ankle',
 ] as const;
+
+/*
+ * ── THE REFERENCE PERSON, AS THE DATABASE WILL TAKE IT (0069) ──
+ *
+ * A picture per view — the front/back landmark model has no side view — with
+ * a label a person chose for it, and the marks on it: the twenty-two
+ * landmarks plus the two ends of the stature, which are LEVELS (a height, no
+ * x). The same closed sets 0069 enforces; see `BODY_CURVE_KEYS` for why they
+ * are spelled here rather than imported from the web app.
+ */
+const REFERENCE_VIEWS = ['front', 'back'] as const;
+const REFERENCE_SOURCES = ['person', 'ai-image', 'other'] as const;
+const REFERENCE_LEVELS = ['crown', 'floor'] as const;
+const REFERENCE_MARK_KEYS = [...LANDMARK_KEYS, ...REFERENCE_LEVELS] as const;
+
+/** A fraction of the picture: a finite number from 0 to 1 inclusive. */
+function unitFraction(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw : null;
+}
 
 /*
  * ── A CUSTOM BODY POINT, AS THE DATABASE WILL TAKE IT (0066) ──
@@ -1842,6 +1865,240 @@ export function registerMeasurementSpecs(
     return await loadSpecDetail(tx, id, storage);
   }));
 
+  /* ── The reference person: a picture per view, and what is on it (0069) ── */
+
+  /**
+   * PUT A PICTURE ON A VIEW. The body carries the file's DIGEST — the same one
+   * the browser hashed to get its presigned upload — and the key is derived
+   * here from the org this caller was verified into and the project the
+   * specification belongs to, exactly as the actor photographs' keys are.
+   * There is no arrangement of the body that names another org's object.
+   *
+   * A NEW PICTURE IS A NEW REFERENCE, even when the bytes are the same: the
+   * old row is deleted and its marks go with it (ON DELETE CASCADE), in this
+   * one transaction. The surface resets its marks the moment a picture is
+   * chosen, and the store agrees with the surface rather than quietly keeping
+   * marks a person watched disappear.
+   */
+  app.put('/v1/measurement-specifications/:id/references/:view', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, view } = request.params as { id: string; view: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(REFERENCE_VIEWS as readonly string[]).includes(view)) {
+      return reply.code(400).send({ error: `view must be one of ${REFERENCE_VIEWS.join(', ')}` });
+    }
+    const found = await tx<{ id: string; project_id: string }[]>`
+      select id, project_id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const sha = readImageSha256(body['imageSha256']);
+    if (sha === null || sha === 'invalid') {
+      return reply.code(400).send({ error: 'imageSha256 must be the 64-character hex digest of the uploaded picture' });
+    }
+    const source = body['source'] === undefined ? 'person' : readNullableEnum(body['source'], REFERENCE_SOURCES);
+    if (source === null || source === 'invalid') {
+      return reply.code(400).send({ error: `source must be one of ${REFERENCE_SOURCES.join(', ')}` });
+    }
+    const imageKey = storageKeyFor(membership.orgId, found[0].project_id, sha);
+    await tx`
+      delete from specification_references
+      where specification_id = ${id}::uuid and view = ${view}`;
+    await tx`
+      insert into specification_references (org_id, specification_id, view, image_key, source)
+      values (${membership.orgId}::uuid, ${id}::uuid, ${view}, ${imageKey}, ${source})`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /** RELABEL THE PICTURE — what the person says it is — without touching the
+   * picture or anything on it. */
+  app.patch('/v1/measurement-specifications/:id/references/:view', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, view } = request.params as { id: string; view: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(REFERENCE_VIEWS as readonly string[]).includes(view)) {
+      return reply.code(400).send({ error: `view must be one of ${REFERENCE_VIEWS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const source = readNullableEnum(body['source'], REFERENCE_SOURCES);
+    if (source === null || source === 'invalid') {
+      return reply.code(400).send({ error: `source must be one of ${REFERENCE_SOURCES.join(', ')}` });
+    }
+    const updated = await tx<{ id: string }[]>`
+      update specification_references set source = ${source}, updated_at = now()
+      where specification_id = ${id}::uuid and view = ${view} returning id`;
+    if (updated[0] === undefined) {
+      return reply.code(404).send({ error: 'no reference picture on this view' });
+    }
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * TAKE THE PICTURE OFF A VIEW. Its marks and its face go with it, in the
+   * same statement. Removing a view that has no picture is NOT an error: the
+   * surface may clear a slot that was never stored, and answering 404 would
+   * put it into a failed state over work that is correctly absent.
+   */
+  app.delete('/v1/measurement-specifications/:id/references/:view', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, view } = request.params as { id: string; view: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!(REFERENCE_VIEWS as readonly string[]).includes(view)) {
+      return reply.code(400).send({ error: `view must be one of ${REFERENCE_VIEWS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    await tx`
+      delete from specification_references
+      where specification_id = ${id}::uuid and view = ${view}`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * THE MARKS AND THE FACE ARE ADDRESSED BY THE PICTURE'S ROW, not by the view.
+   *
+   * A view is a slot; a row is one particular picture. A write that arrives
+   * for a picture that has since been replaced finds no row and is refused —
+   * so last week's shoulders cannot land on this week's photograph through a
+   * flush that was already on the wire when the picture changed.
+   */
+  const findReference = async (
+    tx: OrgTx, specId: string, referenceId: string,
+  ): Promise<{ id: string } | undefined> => {
+    const rows = await tx<{ id: string }[]>`
+      select id from specification_references
+      where id = ${referenceId}::uuid and specification_id = ${specId}::uuid`;
+    return rows[0];
+  };
+
+  /** WHERE THE FACE IS ON THIS PICTURE: an ellipse, centre inside the picture,
+   * a size above zero. Refused rather than clamped. */
+  app.put('/v1/measurement-specifications/:id/references/:referenceId/face', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, referenceId } = request.params as { id: string; referenceId: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(referenceId)) return reply.code(400).send({ error: 'reference id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    if (await findReference(tx, id, referenceId) === undefined) {
+      return reply.code(404).send({ error: 'reference picture not found — it may have been replaced' });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const cx = unitFraction(body['cx']);
+    const cy = unitFraction(body['cy']);
+    const rx = unitFraction(body['rx']);
+    const ry = unitFraction(body['ry']);
+    if (cx === null || cy === null || rx === null || ry === null || rx <= 0 || ry <= 0) {
+      return reply.code(400).send({
+        error: 'cx, cy, rx and ry must be numbers between 0 and 1 — fractions of the picture — with rx and ry above zero',
+      });
+    }
+    await tx`
+      update specification_references
+      set face_cx = ${cx}, face_cy = ${cy}, face_rx = ${rx}, face_ry = ${ry}, updated_at = now()
+      where id = ${referenceId}::uuid`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /** PUT THE FACE BACK WHERE THE MARKS PUT IT: four NULLs. A face that was
+   * never moved is already there, and that is not an error. */
+  app.delete('/v1/measurement-specifications/:id/references/:referenceId/face', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, referenceId } = request.params as { id: string; referenceId: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(referenceId)) return reply.code(400).send({ error: 'reference id must be a uuid' });
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    if (await findReference(tx, id, referenceId) === undefined) {
+      return reply.code(404).send({ error: 'reference picture not found — it may have been replaced' });
+    }
+    await tx`
+      update specification_references
+      set face_cx = null, face_cy = null, face_rx = null, face_ry = null, updated_at = now()
+      where id = ${referenceId}::uuid`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /**
+   * MOVE OR PLACE ONE MARK ON THIS PICTURE. Per mark, for the reason a
+   * landmark is: dragging a pair moves two, dragging the axis moves
+   * twenty-two, and the browser writes whichever are dirty.
+   *
+   * `placed` is a fact of its own — an unplaced mark is never read — so it is
+   * carried explicitly rather than inferred from the position. The crown and
+   * the floor are levels: a `y` and no `x`.
+   */
+  app.put('/v1/measurement-specifications/:id/references/:referenceId/marks/:markKey', orgRoute(async ({
+    tx, request, reply, membership,
+  }) => {
+    const { id, referenceId, markKey } = request.params as { id: string; referenceId: string; markKey: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(referenceId)) return reply.code(400).send({ error: 'reference id must be a uuid' });
+    if (!(REFERENCE_MARK_KEYS as readonly string[]).includes(markKey)) {
+      return reply.code(400).send({ error: `mark must be one of ${REFERENCE_MARK_KEYS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    if (await findReference(tx, id, referenceId) === undefined) {
+      return reply.code(404).send({ error: 'reference picture not found — it may have been replaced' });
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const isLevel = (REFERENCE_LEVELS as readonly string[]).includes(markKey);
+    const y = unitFraction(body['y']);
+    const placed = body['placed'];
+    const rawX = body['x'];
+    const x = isLevel ? null : unitFraction(rawX);
+    if (y === null || typeof placed !== 'boolean'
+      || (isLevel ? rawX !== undefined && rawX !== null : x === null)) {
+      return reply.code(400).send({
+        error: isLevel
+          ? 'a level takes y — a number between 0 and 1, a fraction of the picture — and placed, and no x'
+          : 'x and y must be numbers between 0 and 1 — fractions of the picture — and placed must be true or false',
+      });
+    }
+    await tx`
+      insert into specification_reference_marks (org_id, reference_id, mark_key, x, y, placed)
+      values (${membership.orgId}::uuid, ${referenceId}::uuid, ${markKey}, ${x}, ${y}, ${placed})
+      on conflict (reference_id, mark_key)
+        do update set x = excluded.x, y = excluded.y, placed = excluded.placed, updated_at = now()`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
+  /** PUT ONE MARK BACK TO ITS STARTING PLACE, unplaced — which is to remove
+   * its row. A mark with no row is already there, and that is not an error:
+   * Reset marks sends twenty-four of these. */
+  app.delete('/v1/measurement-specifications/:id/references/:referenceId/marks/:markKey', orgRoute(async ({
+    tx, request, reply,
+  }) => {
+    const { id, referenceId, markKey } = request.params as { id: string; referenceId: string; markKey: string };
+    if (!UUID.test(id)) return reply.code(400).send({ error: 'specification id must be a uuid' });
+    if (!UUID.test(referenceId)) return reply.code(400).send({ error: 'reference id must be a uuid' });
+    if (!(REFERENCE_MARK_KEYS as readonly string[]).includes(markKey)) {
+      return reply.code(400).send({ error: `mark must be one of ${REFERENCE_MARK_KEYS.join(', ')}` });
+    }
+    const found = await tx<{ id: string }[]>`
+      select id from measurement_specifications where id = ${id}::uuid`;
+    if (found[0] === undefined) return reply.code(404).send({ error: 'specification not found' });
+    if (await findReference(tx, id, referenceId) === undefined) {
+      return reply.code(404).send({ error: 'reference picture not found — it may have been replaced' });
+    }
+    await tx`
+      delete from specification_reference_marks
+      where reference_id = ${referenceId}::uuid and mark_key = ${markKey}`;
+    return await loadSpecDetail(tx, id, storage);
+  }));
+
   /* ── POM rows within a specification ── */
 
   /**
@@ -2635,6 +2892,16 @@ async function loadIdentities(tx: OrgTx, ids: readonly string[]) {
   return out;
 }
 
+/** One view's reference person, as the browser restores it. */
+interface SpecificationReferenceDetail {
+  id: string;
+  /** Presigned, short-lived — minted on every read, never stored. */
+  imageUrl: string;
+  source: string;
+  face: { cx: number; cy: number; rx: number; ry: number } | null;
+  marks: Record<string, { x: number | null; y: number; placed: boolean }>;
+}
+
 async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
   const rows = await tx<{
     id: string; project_id: string; name: string; size_labels: string[]; base_size_label: string;
@@ -2721,6 +2988,42 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
   const landmarks: Record<string, { x: number; y: number }> = {};
   for (const row of landmarkRows) {
     landmarks[row.landmark_key] = { x: Number(row.x), y: Number(row.y) };
+  }
+
+  /**
+   * THE REFERENCE PERSON, PER VIEW (0069): the picture as a presigned read,
+   * the label, the face region (null = where the marks put it) and ONLY the
+   * marks somebody moved or placed, keyed by mark. Absence is the starting
+   * place; the client fills the rest from `DEFAULT_REFERENCE_MARKS`.
+   */
+  const referenceRows = await tx<{
+    id: string; view: string; image_key: string; source: string;
+    face_cx: string | null; face_cy: string | null; face_rx: string | null; face_ry: string | null;
+  }[]>`
+    select id, view, image_key, source, face_cx, face_cy, face_rx, face_ry
+    from specification_references where specification_id = ${id}::uuid`;
+  const references: {
+    front: SpecificationReferenceDetail | null; back: SpecificationReferenceDetail | null;
+  } = { front: null, back: null };
+  for (const row of referenceRows) {
+    const markRows = await tx<{ mark_key: string; x: string | null; y: string; placed: boolean }[]>`
+      select mark_key, x, y, placed from specification_reference_marks
+      where reference_id = ${row.id}::uuid order by mark_key asc`;
+    const marks: Record<string, { x: number | null; y: number; placed: boolean }> = {};
+    for (const m of markRows) {
+      marks[m.mark_key] = { x: m.x === null ? null : Number(m.x), y: Number(m.y), placed: m.placed };
+    }
+    const detail: SpecificationReferenceDetail = {
+      id: row.id,
+      imageUrl: storage.presignDownload(row.image_key).url,
+      source: row.source,
+      face: row.face_cx === null || row.face_cy === null || row.face_rx === null || row.face_ry === null
+        ? null
+        : { cx: Number(row.face_cx), cy: Number(row.face_cy), rx: Number(row.face_rx), ry: Number(row.face_ry) },
+      marks,
+    };
+    if (row.view === 'front') references.front = detail;
+    else if (row.view === 'back') references.back = detail;
   }
 
   /**
@@ -2871,6 +3174,7 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     customPoints,
     landmarks,
     garments,
+    references,
     sketchScaleCmPerUnit: Number(spec.sketch_scale_cm_per_unit),
     frontImageUrl: imageUrl(spec.front_image_key),
     sideImageUrl: imageUrl(spec.side_image_key),

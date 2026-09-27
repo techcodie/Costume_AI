@@ -2519,6 +2519,67 @@ describe('specification_body_curves: a bend that is a bend, on a curve that exis
 });
 
 /*
+ * ══ THE REGION VOCABULARY, WIDENED — 0068 ══
+ *
+ * Height and the two bust bands become places a tape goes. The existing tests
+ * above prove each region CHECK still REFUSES a word outside the vocabulary;
+ * these prove the four tables all ACCEPT the three new ones — because a region
+ * a person can pick on a measurement but cannot save on the library entry, or
+ * cannot set ease for, reads as an arbitrary failure. Four tables, one list.
+ */
+describe('0068: height, upper bust and under bust are places a tape goes, everywhere', () => {
+  let specificationId = '';
+  let identityId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Measured stature', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+    const [identity] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Bodice', 'top', 'regular') returning id`;
+    identityId = identity?.id ?? '';
+  });
+
+  const NEW_REGIONS = ['height', 'upper-bust', 'under-bust'] as const;
+
+  it.each(NEW_REGIONS)('the POM library accepts %s', async (region) => {
+    await expect(sql`
+      insert into pom_definitions (org_id, name, code, body_region)
+      values (${ORG}, ${`Library ${region}`}, ${`L-${region}`}, ${region})`).resolves.toBeDefined();
+  });
+
+  it.each(NEW_REGIONS)('a measurement on a specification accepts %s', async (region) => {
+    await expect(sql`
+      insert into specification_poms (org_id, specification_id, base_value_cm, body_region)
+      values (${ORG}, ${specificationId}, 90, ${region})`).resolves.toBeDefined();
+  });
+
+  it.each(NEW_REGIONS)('an ease override on the specification accepts %s', async (region) => {
+    await expect(sql`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${ORG}, ${specificationId}, ${region}, 2)`).resolves.toBeDefined();
+  });
+
+  /** THE FOURTH TABLE — the one a three-table widening would have missed, and
+   * the one the per-garment ease route writes. */
+  it.each(NEW_REGIONS)('a garment identity\'s own ease accepts %s', async (region) => {
+    await expect(sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${identityId}, ${region}, 2)`).resolves.toBeDefined();
+  });
+
+  /** And widening did not loosen: the same word the old tests refuse is still
+   * refused, by the same constraint, on the table the widening added. */
+  it('still refuses a region outside the vocabulary on the garment identity table', async () => {
+    await expectCheckViolation('garment_identity_ease_region_valid', () => sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${identityId}, 'bicep', 2)`);
+  });
+});
+
+/*
  * ══ specification_landmarks — 0067 ══
  *
  * Where a designer moved one of the body's twenty-two anatomical landmarks.
@@ -2620,6 +2681,209 @@ describe('specification_landmarks: a landmark that exists, inside the frame', ()
     await sql`delete from measurement_specifications where id = ${id}`;
     const left = await sql<{ n: string }[]>`
       select count(*)::text as n from specification_landmarks where specification_id = ${id}`;
+    expect(left[0]?.n).toBe('0');
+  });
+});
+
+/*
+ * ══ specification_references / specification_reference_marks — 0069 ══
+ *
+ * A reference picture per view, and the marks a designer put on THAT picture.
+ * The marks hang off the reference row so a replaced picture takes its marks
+ * with it — the one invariant the rest of the feature depends on, watched at
+ * the end by deleting a reference and counting what is left.
+ */
+describe('specification_references: one picture per view, a face that is whole or absent', () => {
+  let specificationId = '';
+  let strictId = '';
+  const SHA = 'a'.repeat(64);
+  const keyFor = (sha: string): string => `orgs/${ORG}/projects/${projectId}/${sha}`;
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Reference person', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+    /* A second specification for the refusals, so a refusal can never be the
+       unique index answering instead of the CHECK under test. */
+    const [strict] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Refused references', ${sql.array(['M'])}, 'M') returning id`;
+    strictId = strict?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      specification_id: strictId, view: 'front', image_key: keyFor(SHA), source: 'person',
+      face_cx: null, face_cy: null, face_rx: null, face_ry: null, ...over,
+    };
+    return sql`
+      insert into specification_references
+        (org_id, specification_id, view, image_key, source, face_cx, face_cy, face_rx, face_ry)
+      values (${ORG}, ${row.specification_id as string}, ${row.view as string},
+              ${row.image_key as string}, ${row.source as string},
+              ${row.face_cx as number | null}, ${row.face_cy as number | null},
+              ${row.face_rx as number | null}, ${row.face_ry as number | null})`;
+  };
+
+  it('accepts a front reference with the key the API derives', async () => {
+    await expect(insert({ specification_id: specificationId })()).resolves.toBeDefined();
+  });
+
+  it('accepts a back reference beside it — two pictures, two sets of marks', async () => {
+    await expect(insert({ specification_id: specificationId, view: 'back', image_key: keyFor('b'.repeat(64)) })())
+      .resolves.toBeDefined();
+  });
+
+  /** One picture per view: a second front reference would be two answers to
+   * which picture the front marks are on. */
+  it('refuses a second front reference on one specification', async () => {
+    await expect(insert({ specification_id: specificationId, image_key: keyFor('c'.repeat(64)) })())
+      .rejects.toThrow();
+  });
+
+  /** The actor has a side photograph; the reference does not — the marks are
+   * the front/back landmark model, which has no side. */
+  it('rejects a view the reference does not have', async () => {
+    await expectCheckViolation('specification_references_view_valid', insert({ view: 'side' }));
+  });
+
+  it('rejects a source outside what a person can say the picture is', async () => {
+    await expectCheckViolation('specification_references_source_valid', insert({ source: 'scan' }));
+  });
+
+  /** The key is the API's derivation and nothing else — not a bare digest,
+   * and never a URL, which is an expiry stored as a location. */
+  it('rejects a key that is not org-prefixed and content-addressed', async () => {
+    await expectCheckViolation('specification_references_image_key_shape', insert({ image_key: SHA }));
+    await expectCheckViolation('specification_references_image_key_shape',
+      insert({ image_key: `https://example.test/${SHA}` }));
+  });
+
+  it('accepts a face given whole, inside the picture', async () => {
+    const [fresh] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Faced reference', ${sql.array(['M'])}, 'M') returning id`;
+    await expect(insert({
+      specification_id: fresh?.id ?? '', face_cx: 0.5, face_cy: 0.12, face_rx: 0.08, face_ry: 0.06,
+    })()).resolves.toBeDefined();
+  });
+
+  /** Four or none. A face given in part is the NULL hole this file exists to
+   * refuse: it must come back FALSE, not UNKNOWN. */
+  it('rejects a face given in part', async () => {
+    await expectCheckViolation('specification_references_face_complete', insert({ face_cx: 0.5 }));
+    await expectCheckViolation('specification_references_face_complete',
+      insert({ face_cx: 0.5, face_cy: 0.1, face_rx: 0.08 }));
+  });
+
+  it('rejects a face with no size, and one centred off the picture', async () => {
+    await expectCheckViolation('specification_references_face_complete',
+      insert({ face_cx: 0.5, face_cy: 0.1, face_rx: 0, face_ry: 0.06 }));
+    await expectCheckViolation('specification_references_face_complete',
+      insert({ face_cx: 1.2, face_cy: 0.1, face_rx: 0.08, face_ry: 0.06 }));
+  });
+
+  it('a deleted specification takes its reference with it', async () => {
+    const [doomed] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Doomed reference', ${sql.array(['M'])}, 'M') returning id`;
+    const id = doomed?.id ?? '';
+    await insert({ specification_id: id })();
+    await sql`delete from measurement_specifications where id = ${id}`;
+    const left = await sql<{ n: string }[]>`
+      select count(*)::text as n from specification_references where specification_id = ${id}`;
+    expect(left[0]?.n).toBe('0');
+  });
+});
+
+describe('specification_reference_marks: a place on ONE picture', () => {
+  let frontId = '';
+  let backId = '';
+  const keyFor = (sha: string): string => `orgs/${ORG}/projects/${projectId}/${sha}`;
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Marked reference', ${sql.array(['M'])}, 'M') returning id`;
+    const specificationId = spec?.id ?? '';
+    const [front] = await sql<{ id: string }[]>`
+      insert into specification_references (org_id, specification_id, view, image_key)
+      values (${ORG}, ${specificationId}, 'front', ${keyFor('e'.repeat(64))}) returning id`;
+    const [back] = await sql<{ id: string }[]>`
+      insert into specification_references (org_id, specification_id, view, image_key)
+      values (${ORG}, ${specificationId}, 'back', ${keyFor('f'.repeat(64))}) returning id`;
+    frontId = front?.id ?? '';
+    backId = back?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { reference_id: frontId, mark_key: 'left-shoulder', x: 0.31, y: 0.22, placed: true, ...over };
+    return sql`
+      insert into specification_reference_marks (org_id, reference_id, mark_key, x, y, placed)
+      values (${ORG}, ${row.reference_id as string}, ${row.mark_key as string},
+              ${row.x as number | null}, ${row.y as number}, ${row.placed as boolean})`;
+  };
+
+  it('accepts a landmark a person placed', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** Dragging the figure by its axis moves a landmark without placing it —
+   * a position that is stored and a fact that says it is not the picture's. */
+  it('accepts a landmark moved but not placed', async () => {
+    await expect(insert({ mark_key: 'left-wrist', placed: false })()).resolves.toBeDefined();
+  });
+
+  it('accepts a level with no x — the crown is a height and nothing else', async () => {
+    await expect(insert({ mark_key: 'crown', x: null, y: 0.04 })()).resolves.toBeDefined();
+  });
+
+  it('rejects a level given an x', async () => {
+    await expectCheckViolation('specification_reference_marks_level_has_no_x',
+      insert({ mark_key: 'floor', x: 0.5, y: 0.96 }));
+  });
+
+  it('rejects a landmark without an x', async () => {
+    await expectCheckViolation('specification_reference_marks_level_has_no_x',
+      insert({ mark_key: 'waist', x: null }));
+  });
+
+  it('rejects a mark the vocabulary has not got', async () => {
+    await expectCheckViolation('specification_reference_marks_key_valid',
+      insert({ mark_key: 'left-eyebrow' }));
+  });
+
+  it('rejects a position off the picture', async () => {
+    await expectCheckViolation('specification_reference_marks_position_in_range',
+      insert({ mark_key: 'bust', x: 1.4 }));
+    await expectCheckViolation('specification_reference_marks_position_in_range',
+      insert({ mark_key: 'left-knee', y: -0.1 }));
+  });
+
+  it('refuses a second row for the same mark on one picture', async () => {
+    await expect(insert({ x: 0.2 })()).rejects.toThrow();
+  });
+
+  it('accepts the same mark on the other picture', async () => {
+    await expect(insert({ reference_id: backId })()).resolves.toBeDefined();
+  });
+
+  /** THE INVARIANT. A replaced picture is a new row; the old row's marks
+   * go with it, in the same statement, so no route can find them later. */
+  it('a deleted reference takes its marks with it', async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Replaced reference', ${sql.array(['M'])}, 'M') returning id`;
+    const [doomed] = await sql<{ id: string }[]>`
+      insert into specification_references (org_id, specification_id, view, image_key)
+      values (${ORG}, ${spec?.id ?? ''}, 'front', ${keyFor('0'.repeat(64))}) returning id`;
+    const id = doomed?.id ?? '';
+    await insert({ reference_id: id })();
+    await insert({ reference_id: id, mark_key: 'crown', x: null, y: 0.05 })();
+    await sql`delete from specification_references where id = ${id}`;
+    const left = await sql<{ n: string }[]>`
+      select count(*)::text as n from specification_reference_marks where reference_id = ${id}`;
     expect(left[0]?.n).toBe('0');
   });
 });
@@ -3469,6 +3733,36 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        */
       'specification_landmarks_key_valid',
       'specification_landmarks_position_in_range',
+      /*
+       * ── 0069, THE REFERENCE PERSON ──
+       *
+       * `specification_references_view_valid` — `view` is NOT NULL; total.
+       * `specification_references_source_valid` — `source` is NOT NULL; total.
+       * `specification_references_image_key_shape` — `image_key` is NOT NULL,
+       *   so the regex match is total. It pins the API's derivation: an
+       *   org-prefixed, content-addressed key and nothing else.
+       * `specification_references_face_complete` — the four face columns are
+       *   NULLABLE, and that is the point: four NULLs mean "where the marks
+       *   put it". The first arm is four IS NULL tests, total; the second
+       *   starts with four IS NOT NULL tests, so a face given in part is
+       *   FALSE AND UNKNOWN = FALSE — refused, never admitted.
+       * `specification_reference_marks_key_valid` — `mark_key` is NOT NULL;
+       *   total.
+       * `specification_reference_marks_level_has_no_x` — `x` is NULLABLE on
+       *   purpose, and the constraint compares two total booleans: `mark_key
+       *   in (...)` over a NOT NULL column, and `x IS NULL`. Their equality is
+       *   never UNKNOWN.
+       * `specification_reference_marks_position_in_range` — `x IS NULL` is
+       *   decided first, so a level's absent x is TRUE and a landmark's x is
+       *   compared; `y` is NOT NULL, so its comparisons are total.
+       */
+      'specification_references_view_valid',
+      'specification_references_source_valid',
+      'specification_references_image_key_shape',
+      'specification_references_face_complete',
+      'specification_reference_marks_key_valid',
+      'specification_reference_marks_level_has_no_x',
+      'specification_reference_marks_position_in_range',
       /*
        * ── 0066, THE CUSTOM POINTS ──
        *
