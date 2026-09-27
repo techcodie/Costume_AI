@@ -338,6 +338,7 @@ const SURFACES: readonly Surface[] = [
     },
     critical: [
       { id: 'costume-sheet', label: 'the costume sheet' },
+      { id: 'sheet-workflow', label: 'the production status' },
       { id: 'sheet-embroidery', label: 'the embroidery block' },
       { id: 'sheet-composition-image', label: 'the design on the garment' },
       { id: 'sheet-artwork', label: 'the artwork' },

@@ -17,7 +17,15 @@ import type { Character, MeasurementCategory, MeasurementSpecificationSummary } 
 
 export const dynamic = 'force-dynamic';
 
-export default async function MeasurementSpecsPage() {
+export default async function MeasurementSpecsPage(
+  { searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> },
+) {
+  /* `?character=<id>` opens the list with the new-specification form already
+     bound to that character — the costume sheet's "make one for Vesna". The
+     id is decided against the cast the page hands over, never trusted. */
+  const query = await searchParams;
+  const linkedCharacter = typeof query['character'] === 'string' && query['character'].trim() !== ''
+    ? query['character'].trim() : null;
   const session = await readSession();
 
   if (session === null) {
@@ -51,6 +59,7 @@ export default async function MeasurementSpecsPage() {
           categories={categories.ok ? categories.body.categories : []}
           characters={characters.ok ? characters.body.characters : []}
           initial={specs.body.specifications}
+          linkedCharacterId={linkedCharacter}
         />
       </Shell>
     );

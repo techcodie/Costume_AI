@@ -60,17 +60,25 @@ function draftFrom(costume: Costume): Draft {
 }
 
 export function CostumeEditor({
-  characterId, characterName, initial, appearances,
+  characterId, characterName, initial, appearances, linkedCostumeId = null,
 }: {
   characterId: string;
   characterName: string;
   initial: Costume[];
   appearances: CharacterAppearance[];
+  /** The costume a link named (`?costume=`), or null. Honoured only if it
+   * is one of THIS character's; otherwise nothing is selected and the
+   * refusal is said — never the first costume in the list, which is a
+   * costume the link did not name. */
+  linkedCostumeId?: string | null;
 }): React.ReactElement {
   const [costumes, setCostumes] = useState<Costume[]>(initial);
-  const [selectedId, setSelectedId] = useState<string | null>(initial[0]?.id ?? null);
+  const linked = linkedCostumeId === null ? null : initial.find((c) => c.id === linkedCostumeId) ?? null;
+  const linkRefused = linkedCostumeId !== null && linked === null;
+  const opening = linked ?? (linkRefused ? undefined : initial[0]);
+  const [selectedId, setSelectedId] = useState<string | null>(opening?.id ?? null);
   const [draft, setDraft] = useState<Draft | null>(
-    initial[0] === undefined ? null : draftFrom(initial[0]),
+    opening === undefined ? null : draftFrom(opening),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -218,6 +226,11 @@ export function CostumeEditor({
 
       <div className="editor__panes">
         <aside className="editor__list" aria-label="Costumes">
+          {linkRefused ? (
+            <p className="editor__empty" data-testid="costume-link-note">
+              The link named a costume that is not {characterName}’s. Choose one of theirs below.
+            </p>
+          ) : null}
           {costumes.length === 0 ? (
             <p className="editor__empty" data-testid="no-costumes">
               No costumes yet. Start one from scratch, or from a preset below.

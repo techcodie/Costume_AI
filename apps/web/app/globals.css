@@ -1979,6 +1979,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__chip-hex { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
 .print-sheet__embroidery { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
 .print-sheet__composed { display: flex; flex-direction: column; gap: var(--space-sm); }
+.print-sheet__workflow td:first-child { font-weight: 600; white-space: nowrap; }
+.print-sheet__workflow tr[data-state="missing"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="undescribed"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="no-specification"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="unreadable"] td:nth-child(2) { color: var(--ink-tertiary); font-style: italic; }
 .print-sheet__composition { margin: 0; }
 .print-sheet__composition-image {
   display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: #fff;

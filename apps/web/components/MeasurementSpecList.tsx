@@ -27,26 +27,41 @@ function parseSizeLabels(raw: string): string[] {
 }
 
 export function MeasurementSpecList({
-  categories, characters, initial,
+  categories, characters, initial, linkedCharacterId = null,
 }: {
   categories: MeasurementCategory[];
   characters: Character[];
   initial: MeasurementSpecificationSummary[];
+  /** A character a link named (`?character=`): the form opens bound to
+   * them. One not in this cast is refused and said, and the form is the
+   * plain one. */
+  linkedCharacterId?: string | null;
 }): React.ReactElement {
   const router = useRouter();
   const [specs, setSpecs] = useState(initial);
-  const [showForm, setShowForm] = useState(false);
+  const linkedKnown = linkedCharacterId !== null && characters.some((c) => c.id === linkedCharacterId);
+  const linkRefused = linkedCharacterId !== null && !linkedKnown;
+  const [showForm, setShowForm] = useState(linkedCharacterId !== null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [newCategory, setNewCategory] = useState('');
-  const [characterId, setCharacterId] = useState('');
+  const [characterId, setCharacterId] = useState(linkedKnown && linkedCharacterId !== null ? linkedCharacterId : '');
   const [sizeText, setSizeText] = useState('XS, S, M, L, XL');
   const [baseSizeLabel, setBaseSizeLabel] = useState('M');
 
-  const sizeLabels = useMemo(() => parseSizeLabels(sizeText), [sizeText]);
+  /* A specification made FOR a linked character is that character's own
+     measurements — one column, as the editor makes it when a character is
+     chosen there — not a chart of sizes with a name on it. Only for the
+     character the link named; a character chosen by hand keeps the form as
+     it always was. */
+  const forLinkedCharacter = linkedKnown && characterId !== '' && characterId === linkedCharacterId;
+  const sizeLabels = useMemo(
+    () => (forLinkedCharacter ? [baseSizeLabel] : parseSizeLabels(sizeText)),
+    [forLinkedCharacter, baseSizeLabel, sizeText],
+  );
 
   const create = useCallback(async () => {
     if (name.trim() === '' || sizeLabels.length === 0) return;
@@ -112,6 +127,17 @@ export function MeasurementSpecList({
 
       {showForm ? (
         <div className="spec-form" data-testid="new-spec-form">
+          {linkRefused ? (
+            <p className="field__problem" data-testid="spec-link-note">
+              The link named a character who is not in this production. Choose one below, or none.
+            </p>
+          ) : null}
+          {forLinkedCharacter ? (
+            <p className="editor__empty" data-testid="spec-link-for">
+              For {characters.find((c) => c.id === characterId)?.canonicalName ?? 'this character'} —
+              one size column, their own measurements. Choose “General size chart” below for a chart of sizes instead.
+            </p>
+          ) : null}
           {error !== null ? <div className="editor__error">{error}</div> : null}
           <div className="spec-form__grid">
             <label className="field field--wide" htmlFor="spec-name">
@@ -164,6 +190,7 @@ export function MeasurementSpecList({
                 <select
                   id="spec-character"
                   className="field__input"
+                  data-testid="spec-character"
                   value={characterId}
                   onChange={(e) => setCharacterId(e.target.value)}
                 >
@@ -175,19 +202,23 @@ export function MeasurementSpecList({
               </span>
             </label>
 
-            <label className="field field--wide" htmlFor="spec-sizes">
-              <span className="field__label">Size range</span>
-              <span className="field__wrap">
-                <input
-                  id="spec-sizes"
-                  className="field__input"
-                  data-testid="spec-sizes-input"
-                  value={sizeText}
-                  placeholder="XS, S, M, L, XL"
-                  onChange={(e) => setSizeText(e.target.value)}
-                />
-              </span>
-            </label>
+            {/* One column for the linked character: no size range to type,
+                so none is offered as though typing into it did something. */}
+            {forLinkedCharacter ? null : (
+              <label className="field field--wide" htmlFor="spec-sizes">
+                <span className="field__label">Size range</span>
+                <span className="field__wrap">
+                  <input
+                    id="spec-sizes"
+                    className="field__input"
+                    data-testid="spec-sizes-input"
+                    value={sizeText}
+                    placeholder="XS, S, M, L, XL"
+                    onChange={(e) => setSizeText(e.target.value)}
+                  />
+                </span>
+              </label>
+            )}
 
             <label className="field field--wide" htmlFor="spec-base">
               <span className="field__label">Base size</span>
