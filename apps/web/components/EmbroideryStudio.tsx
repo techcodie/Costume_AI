@@ -44,6 +44,7 @@ import {
 import {
   DEFAULT_GARMENT, GARMENT_ASSETS, garmentAsset, garmentSrc, isGarmentAssetKey,
   type GarmentAssetKey, type GarmentSide,
+  sideForPlacement,
 } from '../lib/garment-assets';
 import {
   DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
@@ -460,7 +461,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
           removeBackground: saved.removeBackground,
         }));
         setPlacement(saved.placement);
-        setGarmentSide(saved.placement.preset === 'back' ? 'back' : 'front');
+        setGarmentSide(sideForPlacement(saved.placement.preset));
         /* A design saved before the surface existed has no garment on it; the
            default is the surface it was actually drawn against, so it is the
            honest fallback rather than a guess. */

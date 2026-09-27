@@ -12,6 +12,8 @@ import type { CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery
 import { describeDesign, placementLabel, styleLabel, threadByKey } from '../../../../../../lib/embroidery';
 import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
+import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
+import { sideForPlacement } from '../../../../../../lib/garment-assets';
 
 /**
  * ══ THE COSTUME SHEET — "THIS IS THE COSTUME", ON ONE PAGE ══
@@ -117,8 +119,11 @@ const DENSITY: Record<CostumeEmbroidery['density'], string> = { low: 'Low', medi
 const STITCH: Record<CostumeEmbroidery['stitchLength'], string> = { short: 'Short', medium: 'Medium', long: 'Long' };
 const THICKNESS: Record<CostumeEmbroidery['thickness'], string> = { fine: 'Fine', standard: 'Standard', heavy: 'Heavy' };
 
-function garmentLabel(key: string): string {
-  return GARMENT_ASSETS.find((asset) => asset.key === key)?.label ?? key;
+/** The garment's name in the library; a design saved before the library
+ * existed, or against a garment since removed, is said as such. */
+function garmentLabel(key: string | null | undefined): string {
+  if (typeof key !== 'string' || key === '') return 'No garment saved with this design';
+  return GARMENT_ASSETS.find((asset) => asset.key === key)?.label ?? `${key} (not in the garment library)`;
 }
 
 function Unset({ children = 'not set' }: { children?: string }): React.ReactElement {
@@ -262,20 +267,22 @@ export default async function CostumeSheetPage(
           </p>
         ) : (
           <div className="print-sheet__embroidery">
-            {look.artworkUrl !== null ? (
-              // A presigned read of the artwork the studio stored — minted for
-              // this request, never kept. eslint-disable-next-line @next/next/no-img-element
-              <img
-                className="print-sheet__artwork"
-                data-testid="sheet-artwork"
-                src={look.artworkUrl}
-                alt={`${design.sourceName ?? 'The design'} — the artwork embroidered on this costume`}
-              />
-            ) : (
-              <p className="print-sheet__note" data-testid="sheet-artwork-none">
-                The artwork file is no longer readable; the settings below are still the design's.
-              </p>
-            )}
+            <div className="print-sheet__composed">
+              {/* THE GARMENT WITH THE DESIGN ON IT — composed in the browser
+                  from the stored configuration by the studio's own functions.
+                  What a supervisor needs to see first. */}
+              <CostumeDesignPreview artworkUrl={look.artworkUrl} design={design} />
+              {look.artworkUrl !== null ? (
+                // The artwork as uploaded, small, beside the composition — a
+                // presigned read minted for this request, never kept.
+                <img
+                  className="print-sheet__artwork"
+                  data-testid="sheet-artwork"
+                  src={look.artworkUrl}
+                  alt={`${design.sourceName ?? 'The design'} — the artwork as uploaded`}
+                />
+              ) : null}
+            </div>
             <dl className="print-sheet__facts">
               <div>
                 <dt>Design</dt>
@@ -284,6 +291,10 @@ export default async function CostumeSheetPage(
               <div>
                 <dt>On</dt>
                 <dd data-testid="sheet-embroidery-garment">{faceWord}</dd>
+              </div>
+              <div>
+                <dt>Side</dt>
+                <dd data-testid="sheet-embroidery-side">{sideForPlacement(design.placement.preset)}</dd>
               </div>
               <div>
                 <dt>Placement</dt>

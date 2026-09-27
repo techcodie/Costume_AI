@@ -42,6 +42,7 @@
  * embroidery and stop it reading as a sticker. A flat silhouette would make
  * that pass do nothing, so every generated surface carries the same gradients.
  */
+import type { PlacementPreset } from './embroidery';
 import { GARMENT_PATTERNS, type GarmentPattern, type GarmentType } from './garment';
 
 /** Which face of the garment is being drawn. */
@@ -60,6 +61,16 @@ export type GarmentAssetKey = typeof GARMENT_ASSET_KEYS[number];
 /** The surface every studio opens on, and what a costume with no stored
  * garment falls back to. The committed drawing. */
 export const DEFAULT_GARMENT: GarmentAssetKey = 'tshirt';
+
+/**
+ * WHICH SIDE A PLACEMENT IS ON. The back preset is the only placement on the
+ * back; everything else, custom included, is on the front — a custom
+ * placement stores no side, which the studio says on its own surface. One
+ * rule, used by the studio's restore and by the costume sheet.
+ */
+export function sideForPlacement(preset: PlacementPreset): GarmentSide {
+  return preset === 'back' ? 'back' : 'front';
+}
 
 export function isGarmentAssetKey(value: unknown): value is GarmentAssetKey {
   return typeof value === 'string'

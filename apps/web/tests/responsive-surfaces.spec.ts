@@ -330,9 +330,16 @@ const SURFACES: readonly Surface[] = [
     name: 'Costume Sheet',
     path: () => `/characters/${characterId}/costumes/${costumeId}/sheet`,
     document: true,
+    /* The composed state, not the loading note: the picture of the garment
+       with the design on it is what must fit. */
+    ready: async (page) => {
+      await expect(page.getByTestId('sheet-composition'))
+        .toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+    },
     critical: [
       { id: 'costume-sheet', label: 'the costume sheet' },
       { id: 'sheet-embroidery', label: 'the embroidery block' },
+      { id: 'sheet-composition-image', label: 'the design on the garment' },
       { id: 'sheet-artwork', label: 'the artwork' },
       { id: 'print-now', label: 'the print action' },
     ],
