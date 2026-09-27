@@ -565,6 +565,64 @@ describe('pom body-region tagging for the simulation panel', () => {
   });
 
   /*
+   * ── 0068: HEIGHT AND THE BUST BANDS ──
+   *
+   * The same drift as above, one migration later: 0068 widens the CHECK on
+   * four tables, and this route's `BODY_REGIONS` is the copy that must agree.
+   * Each test crosses both — a 201 here AND the row read back from the
+   * database afterwards, because an echo of the request proves neither.
+   */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts %s, which 0068 added as a place a tape goes, and reads it back', async (bodyRegion) => {
+    const spec = await createSpec();
+    const created = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion,
+    });
+    expect(created.statusCode).toBe(201);
+    const pomId = (JSON.parse(created.body) as PomBody).id;
+
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    const pom = (JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pomId);
+    expect(pom?.bodyRegion).toBe(bodyRegion);
+
+    /* And on ITS specification only: a sibling has no measurement tagged so. */
+    const other = await createSpec();
+    const sibling = JSON.parse((await asAlice('GET', `/v1/measurement-specifications/${other.id}`)).body) as { poms: PomBody[] };
+    expect(sibling.poms.filter((p) => p.bodyRegion === bodyRegion)).toHaveLength(0);
+  });
+
+  it.each(['height', 'upper-bust', 'under-bust'])('retags an existing measurement to %s', async (bodyRegion) => {
+    const spec = await createSpec();
+    const pom = await addPom(spec.id, 45, 1);
+    const response = await asAlice('PATCH', `/v1/measurement-specifications/${spec.id}/poms/${pom.id}`, { bodyRegion });
+    expect(response.statusCode).toBe(200);
+    const read = await asAlice('GET', `/v1/measurement-specifications/${spec.id}`);
+    expect((JSON.parse(read.body) as { poms: PomBody[] }).poms.find((p) => p.id === pom.id)?.bodyRegion).toBe(bodyRegion);
+  });
+
+  it.each(['height', 'upper-bust', 'under-bust'])('files %s in the POM library too', async (bodyRegion) => {
+    const created = await asAlice('POST', '/v1/pom-definitions', { name: `Library ${bodyRegion}`, bodyRegion });
+    expect(created.statusCode).toBe(201);
+    expect((JSON.parse(created.body) as { bodyRegion: string | null }).bodyRegion).toBe(bodyRegion);
+  });
+
+  /** Widening is not loosening: a word outside the list is still a named 400. */
+  it('still refuses a region outside the vocabulary on a measurement', async () => {
+    const spec = await createSpec();
+    const response = await asAlice('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion: 'stature',
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it('does not let one org tag a height onto another org\'s specification', async () => {
+    const spec = await createSpec();
+    const response = await asBob('POST', `/v1/measurement-specifications/${spec.id}/poms`, {
+      startX: 0, startY: 0, endX: 10, endY: 0, bodyRegion: 'height',
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  /*
    * ── 0059: ACTOR ANCHORS AND PHOTO CALIBRATION ──
    *
    * The distinguishing property throughout: a stored anchor is in ACTOR
@@ -2030,6 +2088,17 @@ describe('per-region ease overrides', () => {
     expect(body.easeOverrides).toEqual({ chest: 10, thigh: 7.5 });
   });
 
+  /** 0068: the allowance route validates against the same widened list. */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts an allowance on %s, which 0068 added', async (region) => {
+    const spec = await createSpec();
+    const response = await asAlice('PUT', `/v1/measurement-specifications/${spec.id}/ease/${region}`, { easeCm: 2 });
+    expect(response.statusCode).toBe(200);
+    const body = JSON.parse(
+      (await asAlice('GET', `/v1/measurement-specifications/${spec.id}`)).body,
+    ) as { easeOverrides: Record<string, number> };
+    expect(body.easeOverrides).toEqual({ [region]: 2 });
+  });
+
   it('refuses an unknown region and a negative allowance', async () => {
     const spec = await createSpec();
     const region = await asAlice(
@@ -2208,6 +2277,19 @@ describe('costume garments', () => {
     expect(body.garments[0]?.name).toBe('Base layer');
     expect(body.garments[0]?.garmentType).toBeNull();
     expect(body.garments[0]?.easeOverrides).toEqual({ waist: 3 });
+  });
+
+  /** 0068: the per-garment route validates against the same list, so a
+   * bodice's under-bust allowance is a number the product can keep. */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts a garment allowance on %s', async (region) => {
+    const spec = await createSpec();
+    const body = await addGarment(spec.id, { name: 'Bodice', garmentType: 'top' });
+    const bodice = body.garments.find((g) => g.name === 'Bodice');
+    const after = JSON.parse((await asAlice(
+      'PUT', `/v1/measurement-specifications/${spec.id}/garments/${bodice?.id}/ease/${region}`, { easeCm: 1.5 },
+    )).body) as SpecWithGarments;
+    expect(after.garments.find((g) => g.id === bodice?.id)?.easeOverrides).toEqual({ [region]: 1.5 });
+    expect(after.easeOverrides).toEqual({});
   });
 
   /** §47 — a shirt's chest and a jacket's chest are two numbers about one
@@ -2746,6 +2828,16 @@ describe('reusable garment identities', () => {
     expect(first.id).not.toBe(second.id);
     const wardrobe = await readIdentities();
     expect(wardrobe.filter((i) => i.name === 'Grey Coat').length).toBeGreaterThanOrEqual(2);
+  });
+
+  /** 0068: a recurring piece's own allowance on the new regions — and, as
+   * everywhere on this route, not from another org. */
+  it.each(['height', 'upper-bust', 'under-bust'])('accepts a piece\'s allowance on %s, and not from another org', async (region) => {
+    const piece = await createIdentity({ name: `Piece ${region}`, garmentType: 'top' });
+    expect((await asAlice('PUT', `/v1/garment-identities/${piece.id}/ease/${region}`,
+      { easeCm: 3 })).statusCode).toBe(200);
+    expect((await asBob('PUT', `/v1/garment-identities/${piece.id}/ease/${region}`,
+      { easeCm: 3 })).statusCode).toBe(404);
   });
 
   /** Validation, so a bad value is a named 400 rather than a raw 500 from a

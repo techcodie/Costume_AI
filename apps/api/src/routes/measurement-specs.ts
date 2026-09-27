@@ -180,6 +180,10 @@ const STATUSES = ['draft', 'final'] as const;
 const BODY_REGIONS = [
   'neck', 'shoulder', 'chest', 'waist', 'hip', 'sleeve', 'inseam', 'thigh',
   'knee', 'ankle', 'length',
+  /* 0068. Where a tape goes — height is stature, the bust bands are the
+     ribcage above and below the chest. None of the three is a shape the
+     croquis resizes; the web client narrows `SimulationRegion` to say so. */
+  'height', 'upper-bust', 'under-bust',
 ] as const;
 
 /**
