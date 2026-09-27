@@ -1177,6 +1177,25 @@ export type GarmentType =
  * not anybody chose one, which is why the column is NOT NULL with a default. */
 export type FitProfile = 'fitted' | 'regular' | 'relaxed' | 'oversized';
 
+/** A mark on the reference picture, as stored: `x` is null for a level
+ * (crown, floor), which is a height and nothing else. Absence is the
+ * starting place, unplaced — `referenceMarksFrom` fills the rest. */
+export interface StoredReferenceMark { x: number | null; y: number; placed: boolean }
+
+/** One view's reference person, as the API returns it. */
+export interface SpecificationReference {
+  id: string;
+  /** Presigned and short-lived — minted on every read, never stored, and
+   * never written back. */
+  imageUrl: string;
+  /** What the person said the picture is; `ReferenceSource` in
+   * body-reference.ts, read back through `REFERENCE_SOURCES`. */
+  source: string;
+  /** Null means "where the marks put it". */
+  face: { cx: number; cy: number; rx: number; ry: number } | null;
+  marks: Record<string, StoredReferenceMark>;
+}
+
 export interface MeasurementSpecificationDetail extends SpecificationContext {
   id: string;
   projectId: string;
@@ -1233,6 +1252,13 @@ export interface MeasurementSpecificationDetail extends SpecificationContext {
    * type, the measurements or a photograph.
    */
   landmarks: Record<string, { x: number; y: number }>;
+  /**
+   * THE REFERENCE PERSON, PER VIEW (0069): the picture, its label, the face
+   * region and the marks a designer moved or placed on THAT picture. Null
+   * where a view has no picture. The marks and the face hang off the row's
+   * `id`, which is what a write names — a replaced picture is a new row.
+   */
+  references: { front: SpecificationReference | null; back: SpecificationReference | null };
   /**
    * EVERY GARMENT OF THIS COSTUME, in layer order.
    *

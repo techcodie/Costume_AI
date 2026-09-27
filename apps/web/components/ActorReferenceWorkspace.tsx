@@ -120,11 +120,13 @@ import {
 import { BODY_VIEWS, VIEW_TITLE, landmarkName, type BodyView } from '../lib/body-views';
 import {
   DEFAULT_REFERENCE_MARKS, NOT_FROM_A_PICTURE, PROPOSABLE, READS, REFERENCE_SOURCES, SOURCE_LABEL,
-  markName, planReference, proposeFromReference, referenceProportions,
+  REFERENCE_MARKS, changedReferenceMarks, markName, planReference, proposeFromReference,
+  referenceMarksFrom, referenceProportions, storedReferenceMark,
   type ProposableId, type Proposal, type ReferenceMark, type ReferenceMarks, type ReferenceSource,
 } from '../lib/body-reference';
 import { defaultFaceRegion, type FaceRegion } from '../lib/reference-face';
 import { ReferencePersonCanvas, type ReferenceTool } from './ReferencePersonCanvas';
+import type { SpecificationReference } from '../lib/api';
 import type { PresetWrite } from '../lib/body-types';
 
 /** Every view a photograph is stored for. Back is the same actor from behind:
@@ -142,14 +144,37 @@ type ActorTool = 'select' | 'measure' | 'calibrate';
 
 /** One side's reference person: the picture and everything placed on it. */
 interface ReferenceSlot {
+  /** The stored row this picture is — or null while it is only on screen:
+   * chosen and not yet stored, or a store that failed. The marks and the
+   * face are written against this id, never against the view. */
+  id: string | null;
   image: { url: string; name: string } | null;
   /** The image's natural width over height — null until it has loaded. */
   aspect: number | null;
+  /** What the person says the picture is. */
+  source: ReferenceSource;
   marks: ReferenceMarks;
   /** Null means "where the marks put it"; set once a person moves it. */
   face: FaceRegion | null;
 }
-const EMPTY_REFERENCE: ReferenceSlot = { image: null, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null };
+const EMPTY_REFERENCE: ReferenceSlot = {
+  id: null, image: null, aspect: null, source: 'person', marks: DEFAULT_REFERENCE_MARKS, face: null,
+};
+
+/** A slot from what the specification stores for a view: nothing, or a
+ * picture with its label, its marks and its face. The URL is presigned and
+ * short-lived; the aspect is learned when the picture loads, as always. */
+function slotFromStored(stored: SpecificationReference | null): ReferenceSlot {
+  if (stored === null) return EMPTY_REFERENCE;
+  return {
+    id: stored.id,
+    image: { url: stored.imageUrl, name: 'Stored reference' },
+    aspect: null,
+    source: REFERENCE_SOURCES.find((candidate) => candidate === stored.source) ?? 'person',
+    marks: referenceMarksFrom(stored.marks),
+    face: stored.face,
+  };
+}
 
 /**
  * FOUR SURFACES, AND THE DIFFERENCE BETWEEN THEM IS THE POINT.
@@ -294,7 +319,7 @@ const SECTION_LABEL: Record<CustomSection, string> = {
 
 export function ActorReferenceWorkspace({
   spec, unit, locked, selectedPomId, uploadBusy,
-  onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, simulation, bodySimulator,
+  onSpecChanged, onSelectPom, onUploadPhoto, onRemovePhoto, onUploadReference, simulation, bodySimulator,
   standInImageUrl, bodyPoms, onSetBodyValue, photoReference = null, onPhotoReference,
 }: {
   spec: MeasurementSpecificationDetail;
@@ -309,6 +334,10 @@ export function ActorReferenceWorkspace({
    * workspace borrows it rather than growing a second storage client. */
   onUploadPhoto: (view: SketchView, file: File) => Promise<void> | void;
   onRemovePhoto: (view: SketchView) => void;
+  /** A reference picture, by the same presigned path — and then a PUT to the
+   * view's reference row (0069). Rejects on failure; this workspace reports
+   * it beside the picture and keeps the picture on screen. */
+  onUploadReference: (view: BodyView, file: File, source: ReferenceSource) => Promise<void>;
   /**
    * The croquis, as a function of the view this workspace has chosen.
    *
@@ -773,36 +802,42 @@ export function ActorReferenceWorkspace({
   }, [pointSave, flushPoints, onSpecChanged]);
 
   /**
-   * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND ONLY FOR THE SESSION ──
+   * ── A REFERENCE PERSON (PHASE 9) — HELD HERE, AND STORED (0069) ──
    *
    * Here for the reason the landmarks are: the canvas unmounts on a tab switch
    * and the workspace does not.
    *
-   * NOTHING PERSISTS ANY OF IT. The image is an object URL in this browser and
-   * is never uploaded: there is no column for a reference image, and putting
-   * one in object storage with no row pointing at it would be a file nobody can
-   * see, find or delete. The marks and the face region have no column either.
-   * The surface says so. What DOES persist is whatever a person applies — and
-   * that persists as measurements, exactly as if they had typed them.
+   * THIS USED TO SAY NOTHING PERSISTED ANY OF IT, and it was true. Now the
+   * picture goes to object storage by the editor's presigned path — only its
+   * digest leaves this browser; the key is derived server-side — and comes
+   * back as a short-lived URL minted on every read. The marks and the face
+   * region are rows on the picture's OWN row, written against its id, so a
+   * write already on the wire when the picture changed finds nothing rather
+   * than the new picture. What a person applies still persists as
+   * measurements, exactly as if they had typed them.
    */
   /* ONE REFERENCE PER SIDE. A front reference and a back reference are two
-     pictures, each with its own marks, aspect and face region — marks placed
-     on one picture mean nothing on the other. The Front/Back choice picks the
-     one on screen; the other is kept, not cleared. */
-  const [refSlots, setRefSlots] = useState<Record<BodyView, ReferenceSlot>>(
-    { front: EMPTY_REFERENCE, back: EMPTY_REFERENCE },
-  );
+     pictures, each with its own marks, aspect, label and face region — marks
+     placed on one picture mean nothing on the other. The Front/Back choice
+     picks the one on screen; the other is kept, not cleared. */
+  const [refSlots, setRefSlots] = useState<Record<BodyView, ReferenceSlot>>(() => ({
+    front: slotFromStored(spec.references.front), back: slotFromStored(spec.references.back),
+  }));
+  const refSlotsRef = useRef<Record<BodyView, ReferenceSlot>>(refSlots);
+  useEffect(() => { refSlotsRef.current = refSlots; }, [refSlots]);
+  /** Change one side — on the ref at once, because a flush may run before
+   * React re-renders, and in state. */
   const patchReference = useCallback((side: BodyView, patch: Partial<ReferenceSlot>): void => {
-    setRefSlots((s) => ({ ...s, [side]: { ...s[side], ...patch } }));
+    refSlotsRef.current = { ...refSlotsRef.current, [side]: { ...refSlotsRef.current[side], ...patch } };
+    setRefSlots((current) => ({ ...current, [side]: { ...current[side], ...patch } }));
   }, []);
   /* Bound to the side on screen AT THIS RENDER, so a picture that finishes
      loading after a switch still reports to the side it belongs to. */
   const refSide = bodyView;
-  const { image: refImage, aspect: refAspect, marks: refMarks, face: refFace } = refSlots[refSide];
-  const setRefMarks = (next: ReferenceMarks): void => { patchReference(refSide, { marks: next }); };
-  const setRefFace = (next: FaceRegion): void => { patchReference(refSide, { face: next }); };
+  const {
+    id: refId, image: refImage, aspect: refAspect, source: refSource, marks: refMarks, face: refFace,
+  } = refSlots[refSide];
   const setRefAspect = (aspect: number): void => { patchReference(refSide, { aspect }); };
-  const [refSource, setRefSource] = useState<ReferenceSource>('person');
   const [refTool, setRefTool] = useState<ReferenceTool>('mark');
   const [refSelected, setRefSelected] = useState<ReferenceMark | null>(null);
   /** Which estimates an Apply would write. All by default; each can be left
@@ -814,13 +849,220 @@ export function ActorReferenceWorkspace({
    * picture it came from is. */
   const [refApplied, setRefApplied] = useState<readonly PresetWrite[] | null>(null);
   const refFileRef = useRef<HTMLInputElement | null>(null);
+
+  /*
+   * ── WRITING THE REFERENCE ──
+   *
+   * Three autosave instances, one per kind of work, so a face that fails to
+   * store cannot clear a mark that is waiting, and the reverse. Each side has
+   * its own dirty set; a flush drains whatever is dirty for a side that HAS a
+   * row and leaves the rest for when it does — a mark placed while the
+   * picture is still being stored is written the moment its row arrives.
+   */
+  const dirtyRefMarks = useRef<Record<BodyView, Set<ReferenceMark>>>({ front: new Set(), back: new Set() });
+  const dirtyRefFace = useRef<Record<BodyView, boolean>>({ front: false, back: false });
+  const refMarkSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const refFaceSave = useAutosave<MeasurementSpecificationDetail | null>();
+  const refImageSave = useAutosave<MeasurementSpecificationDetail | null>();
+  /** What the picture's own store was last asked to do, so a failure can say
+   * which act it was. */
+  const refImageAct = useRef<'label' | 'remove'>('label');
+  /** The picture's upload: on its way, failed, or neither. Per side. */
+  const [refUpload, setRefUpload] = useState<
+    Record<BodyView, { state: 'idle' | 'storing' | 'error'; message: string | null }>
+  >({ front: { state: 'idle', message: null }, back: { state: 'idle', message: null } });
+  /**
+   * A picture chosen on screen is waiting for its row. `previousId` is the
+   * row the store had when it was chosen — the one being replaced, or none —
+   * so the arrival of a DIFFERENT row is recognised as this picture's, and
+   * the old row, still in the store until the replacement lands, is not.
+   */
+  const awaitingRow = useRef<Record<BodyView, { previousId: string | null } | null>>({ front: null, back: null });
+  const onSpecFresh = useCallback((fresh: MeasurementSpecificationDetail | null): void => {
+    if (fresh !== null) onSpecChanged(fresh);
+  }, [onSpecChanged]);
+
+  const flushRefMarks = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
+    let attempted = 0;
+    for (const side of BODY_VIEWS) {
+      const slot = refSlotsRef.current[side];
+      const keys = [...dirtyRefMarks.current[side]];
+      /* No row yet — the picture is still being stored, or was not. The marks
+         stay dirty and are written when the row arrives. */
+      if (keys.length === 0 || slot.id === null) continue;
+      dirtyRefMarks.current[side] = new Set();
+      for (const key of keys) {
+        const stored = storedReferenceMark(slot.marks, key);
+        const url = `/api/measurement-specs/${specId}/references/${slot.id}/marks/${encodeURIComponent(key)}`;
+        attempted += 1;
+        try {
+          latest = stored === null
+            ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+            : await json<MeasurementSpecificationDetail>(url, { method: 'PUT', body: JSON.stringify(stored) });
+        } catch {
+          /* Back in the queue so the next edit carries it, rather than dropping
+             every mark behind this one in a queue already emptied. */
+          dirtyRefMarks.current[side].add(key);
+          refused += 1;
+        }
+      }
+    }
+    if (refused > 0) throw new Error(`${String(refused)} of ${String(attempted)} marks did not store`);
+    return latest;
+  }, [specId]);
+  const flushRefFace = useCallback(async (): Promise<MeasurementSpecificationDetail | null> => {
+    let latest: MeasurementSpecificationDetail | null = null;
+    let refused = 0;
+    for (const side of BODY_VIEWS) {
+      const slot = refSlotsRef.current[side];
+      if (!dirtyRefFace.current[side] || slot.id === null) continue;
+      dirtyRefFace.current[side] = false;
+      const url = `/api/measurement-specs/${specId}/references/${slot.id}/face`;
+      try {
+        latest = slot.face === null
+          ? await json<MeasurementSpecificationDetail>(url, { method: 'DELETE' })
+          : await json<MeasurementSpecificationDetail>(url, { method: 'PUT', body: JSON.stringify(slot.face) });
+      } catch {
+        dirtyRefFace.current[side] = true;
+        refused += 1;
+      }
+    }
+    if (refused > 0) throw new Error('the face region did not store');
+    return latest;
+  }, [specId]);
+  const triggerMarkSave = refMarkSave.trigger;
+  const triggerFaceSave = refFaceSave.trigger;
+  const triggerImageNow = refImageSave.triggerNow;
+  /** THE ONE WAY THE MARKS CHANGE: every control writes through here, so no
+   * edit can happen without being recorded — the same rule the landmarks
+   * keep. What changed is decided in STORED form, so a pair moved together
+   * is two marks and a mark dragged home is a delete. */
+  const setRefMarks = useCallback((next: ReferenceMarks): void => {
+    const side = refSide;
+    for (const key of changedReferenceMarks(refSlotsRef.current[side].marks, next)) {
+      dirtyRefMarks.current[side].add(key);
+    }
+    patchReference(side, { marks: next });
+    triggerMarkSave(flushRefMarks, onSpecFresh);
+  }, [refSide, patchReference, triggerMarkSave, flushRefMarks, onSpecFresh]);
+  /** Null puts the face back where the marks put it — a discrete act, sent
+   * at once; a drag is debounced like every other drag. */
+  const setRefFace = useCallback((next: FaceRegion | null): void => {
+    const side = refSide;
+    dirtyRefFace.current[side] = true;
+    patchReference(side, { face: next });
+    if (next === null) refFaceSave.triggerNow(flushRefFace, onSpecFresh);
+    else triggerFaceSave(flushRefFace, onSpecFresh);
+  }, [refSide, patchReference, refFaceSave, triggerFaceSave, flushRefFace, onSpecFresh]);
+  /** The label is a fact about the picture and is stored with it — at once,
+   * since a select is a discrete act. A picture with no row yet carries its
+   * label up with the upload instead. */
+  const setRefSource = useCallback((next: ReferenceSource): void => {
+    const side = refSide;
+    const slot = refSlotsRef.current[side];
+    patchReference(side, { source: next });
+    if (slot.id === null) return;
+    refImageAct.current = 'label';
+    triggerImageNow(
+      () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${specId}/references/${side}`, {
+        method: 'PATCH', body: JSON.stringify({ source: next }),
+      }),
+      onSpecFresh,
+    );
+  }, [refSide, patchReference, triggerImageNow, specId, onSpecFresh]);
+  /**
+   * FOLLOW THE STORE BY IDENTITY, NOT BY URL. The presigned URL changes on
+   * every read of the specification, and reloading the picture each time a
+   * landmark stores would flash it. So a slot is re-read from the store only
+   * when its ROW changes: the row a chosen picture was waiting for is adopted
+   * (the picture on screen stays; its marks and face are written now); any
+   * other change — another specification, a picture replaced or removed
+   * elsewhere, a removal confirmed — replaces the slot with what is stored.
+   */
+  const storedFront = spec.references.front;
+  const storedBack = spec.references.back;
+  useEffect(() => {
+    let next = refSlotsRef.current;
+    const adopted: BodyView[] = [];
+    for (const [side, stored] of [['front', storedFront], ['back', storedBack]] as const) {
+      const slot = next[side];
+      const waiting = awaitingRow.current[side];
+      if (waiting !== null) {
+        if (stored === null || stored.id === waiting.previousId) continue;
+        awaitingRow.current[side] = null;
+        next = { ...next, [side]: { ...slot, id: stored.id } };
+        adopted.push(side);
+        continue;
+      }
+      if ((stored?.id ?? null) === slot.id) continue;
+      next = { ...next, [side]: slotFromStored(stored) };
+    }
+    if (next !== refSlotsRef.current) {
+      refSlotsRef.current = next;
+      setRefSlots(next);
+    }
+    for (const side of adopted) {
+      const stored = side === 'front' ? storedFront : storedBack;
+      const label = next[side].source;
+      if (stored !== null && stored.source !== label) {
+        refImageAct.current = 'label';
+        triggerImageNow(
+          () => json<MeasurementSpecificationDetail>(`/api/measurement-specs/${specId}/references/${side}`, {
+            method: 'PATCH', body: JSON.stringify({ source: label }),
+          }),
+          onSpecFresh,
+        );
+      }
+      if (dirtyRefMarks.current[side].size > 0) triggerMarkSave(flushRefMarks, onSpecFresh);
+      if (dirtyRefFace.current[side]) triggerFaceSave(flushRefFace, onSpecFresh);
+    }
+  }, [
+    storedFront, storedBack, specId, triggerImageNow, triggerMarkSave, triggerFaceSave,
+    flushRefMarks, flushRefFace, onSpecFresh,
+  ]);
+  /** A stored picture whose URL expired while the tab sat elsewhere: mint a
+   * fresh one by re-reading the specification — once per row, so a picture
+   * that is genuinely gone cannot loop. */
+  const refreshedRow = useRef<Record<BodyView, string | null>>({ front: null, back: null });
+  const refreshReferenceImage = useCallback((side: BodyView): void => {
+    const slot = refSlotsRef.current[side];
+    if (slot.id === null || refreshedRow.current[side] === slot.id) return;
+    refreshedRow.current[side] = slot.id;
+    void json<MeasurementSpecificationDetail>(`/api/measurement-specs/${specId}`).then((fresh) => {
+      const stored = fresh.references[side];
+      if (stored !== null && stored.id === slot.id) {
+        patchReference(side, { image: { url: stored.imageUrl, name: 'Stored reference' } });
+      }
+      onSpecChanged(fresh);
+    }).catch(() => { /* the picture stays broken on screen, and its line says so */ });
+  }, [specId, patchReference, onSpecChanged]);
+  /** Send the chosen file up and, on failure, say so beside the picture —
+   * which stays on screen for the session, marks and all. */
+  const storeReferenceImage = useCallback((side: BodyView, file: File): void => {
+    setRefUpload((u) => ({ ...u, [side]: { state: 'storing', message: null } }));
+    onUploadReference(side, file, refSlotsRef.current[side].source).then(
+      () => { setRefUpload((u) => ({ ...u, [side]: { state: 'idle', message: null } })); },
+      (cause: unknown) => {
+        setRefUpload((u) => ({
+          ...u, [side]: { state: 'error', message: cause instanceof Error ? cause.message : String(cause) },
+        }));
+      },
+    );
+  }, [onUploadReference]);
   /* An object URL holds the file's bytes until it is revoked. Revoked when it
      is replaced and when the workspace goes, so a reference cleared from the
-     screen is also cleared from memory. */
+     screen is also cleared from memory. A stored picture's URL is not an
+     object URL and there is nothing to revoke. */
   const frontRefUrl = refSlots.front.image?.url ?? null;
   const backRefUrl = refSlots.back.image?.url ?? null;
-  useEffect(() => () => { if (frontRefUrl !== null) URL.revokeObjectURL(frontRefUrl); }, [frontRefUrl]);
-  useEffect(() => () => { if (backRefUrl !== null) URL.revokeObjectURL(backRefUrl); }, [backRefUrl]);
+  useEffect(() => () => {
+    if (frontRefUrl !== null && frontRefUrl.startsWith('blob:')) URL.revokeObjectURL(frontRefUrl);
+  }, [frontRefUrl]);
+  useEffect(() => () => {
+    if (backRefUrl !== null && backRefUrl.startsWith('blob:')) URL.revokeObjectURL(backRefUrl);
+  }, [backRefUrl]);
 
   const [drag, setDrag] = useState<Drag | null>(null);
   /** What "Replace photo" is waiting for an answer about. Null when nothing is
@@ -1311,11 +1553,40 @@ export function ActorReferenceWorkspace({
    * another, so they go with it — as does the face, and the note about what
    * the last Apply wrote. The MEASUREMENTS stay: they are the body's now. */
   const setReferenceImage = (next: { url: string; name: string } | null): void => {
-    patchReference(refSide, { image: next, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null });
+    const side = refSide;
+    const current = refSlotsRef.current[side];
+    /* Whatever was waiting to be written was about the OLD picture. */
+    dirtyRefMarks.current[side] = new Set();
+    dirtyRefFace.current[side] = false;
+    if (next === null) {
+      /* The id is KEPT on the emptied slot until the store confirms: the
+         store's read of this specification names the old row until the
+         DELETE lands, and a slot without the id would be refilled from it. */
+      awaitingRow.current[side] = null;
+      patchReference(side, { ...EMPTY_REFERENCE, id: current.id, source: current.source });
+      setRefUpload((u) => ({ ...u, [side]: { state: 'idle', message: null } }));
+      if (current.id !== null) {
+        refImageAct.current = 'remove';
+        triggerImageNow(
+          () => json<MeasurementSpecificationDetail>(
+            `/api/measurement-specs/${specId}/references/${side}`, { method: 'DELETE' },
+          ),
+          onSpecFresh,
+        );
+      }
+    } else {
+      awaitingRow.current[side] = { previousId: current.id };
+      patchReference(side, { id: null, image: next, aspect: null, marks: DEFAULT_REFERENCE_MARKS, face: null });
+    }
     setRefSelected(null);
     setRefPending(false);
     setRefApplied(null);
   };
+  /** What the bar reports about the reference: how many marks would be
+   * stored, and what the excluded region is called on this side. */
+  const refStoredMarks = REFERENCE_MARKS.filter((m) => storedReferenceMark(refMarks, m) !== null).length;
+  const refUploadState = refUpload[refSide];
+  const refFaceWord = refSide === 'back' ? 'Head region' : 'Face region';
   /* Overwriting a value saved on the specification is asked about first; a
      value held only for the session is not worth a question. */
   const chooseBodyType = (id: BodyTypeId): void => {
@@ -2282,7 +2553,10 @@ export function ActorReferenceWorkspace({
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              if (file !== undefined) setReferenceImage({ url: URL.createObjectURL(file), name: file.name });
+              if (file === undefined) return;
+              const side = refSide;
+              setReferenceImage({ url: URL.createObjectURL(file), name: file.name });
+              storeReferenceImage(side, file);
             }}
           />
           <button
@@ -2330,22 +2604,72 @@ export function ActorReferenceWorkspace({
           </div>
           <button
             type="button" className="actorws__seg" data-testid="reference-reset-marks"
-            disabled={refImage === null || refMarks.placed.length === 0}
+            disabled={refImage === null || refStoredMarks === 0}
             onClick={() => { setRefMarks(DEFAULT_REFERENCE_MARKS); setRefSelected(null); }}
           >
             Reset marks
+          </button>
+          <button
+            type="button" className="actorws__seg" data-testid="reference-reset-face"
+            disabled={refImage === null || refFace === null}
+            onClick={() => { setRefFace(null); }}
+          >
+            Reset {refSide === 'back' ? 'head' : 'face'}
           </button>
           <span className="actorws__hint bodypt__readout-line" data-testid="reference-honesty">
             Nothing on this page analyses the image. You move each mark onto the reference, and
             proportions are read only from marks you have moved.
           </span>
-          <span className="actorws__note-row" data-testid="reference-unsaved">
-            <span className="actorws__pill">
-              The reference, its marks and its face region are not saved — a reload clears them.
-              Estimates you apply become measurements, saved wherever this specification has a place
-              for them.
+          {/*
+            WAS A WARNING, IS NOW THREE STATES. This said the reference, its
+            marks and its face region were not saved and that a reload cleared
+            them. All true, none any longer. What replaces it reports rather
+            than reassures — one line per kind of work, because the picture,
+            the marks and the face are stored separately and can fail
+            separately, and a person needs to know WHICH is safe before they
+            close the tab.
+
+            NO STATE'S WORDING MAY CONTAIN ANOTHER'S: the stored state says
+            "stored with this specification" and no other state spells it so.
+          */}
+          {refImage !== null || refImageSave.state === 'error' ? (
+            <span className="actorws__hint" data-testid="reference-image-save">
+              {refUploadState.state === 'storing' ? 'Storing the reference picture…'
+                : refUploadState.state === 'error'
+                  ? `The reference picture did not store${refUploadState.message === null ? '' : ` — ${refUploadState.message}`}. `
+                    + 'It is still on screen — choose it again to try again.'
+                  : refImageSave.state === 'error'
+                    ? (refImageAct.current === 'remove'
+                      ? 'The reference picture could not be removed — it is still kept. Reload to see it.'
+                      : 'The picture’s label did not store. Choose the label again to try again.')
+                    : refId !== null ? 'Reference picture stored with this specification.'
+                      : 'Reference picture not yet stored.'}
             </span>
-          </span>
+          ) : null}
+          {refImage !== null ? (
+            <span className="actorws__hint" data-testid="reference-mark-save">
+              {refId === null && (refStoredMarks > 0 || refMarkSave.state === 'dirty')
+                ? 'Marks wait for the picture.'
+                : refMarkSave.state === 'saving' ? 'Storing the marks…'
+                  : refMarkSave.state === 'error'
+                    ? 'The marks did not store. They are still on screen — move one to try again.'
+                    : refMarkSave.state === 'dirty' ? 'Marks not yet stored.'
+                      : refStoredMarks > 0
+                        ? `${String(refStoredMarks)} mark${refStoredMarks === 1 ? '' : 's'} stored with this specification.`
+                        : 'Every mark is at its starting place.'}
+            </span>
+          ) : null}
+          {refImage !== null ? (
+            <span className="actorws__hint" data-testid="reference-face-save">
+              {refId === null && refFace !== null ? `${refFaceWord} waits for the picture.`
+                : refFaceSave.state === 'saving' ? `Storing the ${refFaceWord.toLowerCase()}…`
+                  : refFaceSave.state === 'error'
+                    ? `The ${refFaceWord.toLowerCase()} did not store. It is still on screen — move it to try again.`
+                    : refFaceSave.state === 'dirty' ? `${refFaceWord} not yet stored.`
+                      : refFace !== null ? `${refFaceWord} stored with this specification.`
+                        : `${refFaceWord} follows the marks.`}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -2500,6 +2824,7 @@ export function ActorReferenceWorkspace({
             data-testid="reference-workspace"
             data-loaded={refImage !== null}
             data-aspect={refAspect ?? ''}
+            data-reference-id={refId ?? ''}
           >
             <section className="bodyref__col" aria-label="Reference">
               <h4 className="bodyref__eyebrow" data-testid="reference-side" data-side={refSide}>
@@ -2537,6 +2862,7 @@ export function ActorReferenceWorkspace({
                   readOnly={false}
                   onAspect={setRefAspect}
                   faceLabel={refSide === 'back' ? 'Head' : 'Face'}
+                  onImageError={() => { refreshReferenceImage(refSide); }}
                 />
               )}
               <p className="bodyref__caption" data-testid="reference-caption">

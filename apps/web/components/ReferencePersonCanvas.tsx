@@ -94,11 +94,14 @@ export interface ReferencePersonCanvasProps {
   /** What the excluded region is called on this picture: the face from the
    * front, the back of the head from behind. Either way no measurement uses it. */
   faceLabel?: string;
+  /** The picture failed to load — a stored picture's short-lived URL may have
+   * expired while the tab sat elsewhere. The workspace decides what to do. */
+  onImageError?: () => void;
 }
 
 export function ReferencePersonCanvas({
   imageUrl, alt, marks, onMarks, face, onFace, tool, selected, onSelect, readOnly, onAspect,
-  faceLabel = 'Face',
+  faceLabel = 'Face', onImageError,
 }: ReferencePersonCanvasProps): React.ReactElement {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const [carrying, setCarrying] = useState<Carrying | null>(null);
@@ -223,6 +226,7 @@ export function ReferencePersonCanvas({
             const img = e.currentTarget;
             if (img.naturalHeight > 0) onAspect(img.naturalWidth / img.naturalHeight);
           }}
+          onError={onImageError}
         />
 
         <svg

@@ -486,9 +486,16 @@ export default async function PrintableSpecPage(
             })}
           </tbody>
         </table>
+        {/*
+          THIS USED TO SAY NONE OF IT WAS STORED, and it was true. Custom body
+          points (0066) and the reference image with its marks (0069) are
+          stored now; they stay off the sheet because they are authoring
+          marks, not measurements — a different reason, and the one printed.
+        */}
         <p className="print-sheet__note" data-testid="print-body-not-stored">
-          Not on this sheet, because none of it is stored: custom body points, a reference image and
-          its marks, and any measurement the fitting workspace holds for the session only.
+          Not on this sheet: custom body points and the reference image with its marks — kept with
+          the specification, but authoring marks rather than measurements — and any measurement the
+          fitting workspace holds for the session only, which is not stored.
         </p>
       </section>
 
