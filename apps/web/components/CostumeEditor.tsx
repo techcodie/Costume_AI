@@ -343,11 +343,23 @@ export function CostumeEditor({
                 * wrote, not a second copy — and says what is on the garment in
                 * the studio's own words.
                 *
-                * It deliberately does NOT draw the artwork: the bytes live in
-                * storage under a key with no download route, and a placeholder
-                * where a motif should be is the confident-looking picture this
-                * editor's header refuses to render.
+                * It does not draw the artwork here: the costume SHEET does,
+                * from the presigned `artworkUrl` the costume read carries, and
+                * that sheet is where a supervisor reads the whole costume —
+                * garments, embroidery, measurements — on one page.
                 */}
+              {/* THE OUTPUT. Everything this editor and the studio put on the
+                  costume, on one printable page — the thing a supervisor is
+                  handed. Per costume, by id, never by position. */}
+              {selectedId !== null ? (
+                <a
+                  className="preview__sheet-link"
+                  data-testid="preview-sheet-link"
+                  href={`/characters/${characterId}/costumes/${selectedId}/sheet`}
+                >
+                  Open the costume sheet →
+                </a>
+              ) : null}
               {draft.config.embroidery !== null ? (
                 <div className="preview__embroidery" data-testid="preview-embroidery">
                   <span className="preview__embroidery-head">EMBROIDERY</span>
