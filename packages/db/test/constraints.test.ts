@@ -2519,6 +2519,67 @@ describe('specification_body_curves: a bend that is a bend, on a curve that exis
 });
 
 /*
+ * ══ THE REGION VOCABULARY, WIDENED — 0068 ══
+ *
+ * Height and the two bust bands become places a tape goes. The existing tests
+ * above prove each region CHECK still REFUSES a word outside the vocabulary;
+ * these prove the four tables all ACCEPT the three new ones — because a region
+ * a person can pick on a measurement but cannot save on the library entry, or
+ * cannot set ease for, reads as an arbitrary failure. Four tables, one list.
+ */
+describe('0068: height, upper bust and under bust are places a tape goes, everywhere', () => {
+  let specificationId = '';
+  let identityId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Measured stature', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+    const [identity] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Bodice', 'top', 'regular') returning id`;
+    identityId = identity?.id ?? '';
+  });
+
+  const NEW_REGIONS = ['height', 'upper-bust', 'under-bust'] as const;
+
+  it.each(NEW_REGIONS)('the POM library accepts %s', async (region) => {
+    await expect(sql`
+      insert into pom_definitions (org_id, name, code, body_region)
+      values (${ORG}, ${`Library ${region}`}, ${`L-${region}`}, ${region})`).resolves.toBeDefined();
+  });
+
+  it.each(NEW_REGIONS)('a measurement on a specification accepts %s', async (region) => {
+    await expect(sql`
+      insert into specification_poms (org_id, specification_id, base_value_cm, body_region)
+      values (${ORG}, ${specificationId}, 90, ${region})`).resolves.toBeDefined();
+  });
+
+  it.each(NEW_REGIONS)('an ease override on the specification accepts %s', async (region) => {
+    await expect(sql`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${ORG}, ${specificationId}, ${region}, 2)`).resolves.toBeDefined();
+  });
+
+  /** THE FOURTH TABLE — the one a three-table widening would have missed, and
+   * the one the per-garment ease route writes. */
+  it.each(NEW_REGIONS)('a garment identity\'s own ease accepts %s', async (region) => {
+    await expect(sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${identityId}, ${region}, 2)`).resolves.toBeDefined();
+  });
+
+  /** And widening did not loosen: the same word the old tests refuse is still
+   * refused, by the same constraint, on the table the widening added. */
+  it('still refuses a region outside the vocabulary on the garment identity table', async () => {
+    await expectCheckViolation('garment_identity_ease_region_valid', () => sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${identityId}, 'bicep', 2)`);
+  });
+});
+
+/*
  * ══ specification_landmarks — 0067 ══
  *
  * Where a designer moved one of the body's twenty-two anatomical landmarks.

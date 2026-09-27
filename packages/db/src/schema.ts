@@ -713,7 +713,7 @@ export const pomDefinitions = pgTable('pom_definitions', {
     'pom_definitions_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
 ]);
 
@@ -1032,7 +1032,7 @@ export const specificationPoms = pgTable('specification_poms', {
     'specification_poms_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Either all four coordinates are set, or none are — a measurement is
    * two points or it is not on the sketch at all; it cannot be half-placed. */
@@ -1505,7 +1505,7 @@ export const garmentIdentityEase = pgTable('garment_identity_ease', {
     'garment_identity_ease_region_valid',
     sql`${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Zero is a real answer; negative is not. Same band as the specification's
    * own overrides. */
@@ -1664,7 +1664,7 @@ export const specificationEaseOverrides = pgTable('specification_ease_overrides'
     'specification_ease_overrides_region_valid',
     sql`${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Zero is a real answer — "this garment has no ease here". Negative is not:
    * a garment smaller than the body would render inside the figure, and this
