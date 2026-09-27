@@ -76,11 +76,24 @@ const THICKNESSES: { key: Thickness; label: string }[] = [
   { key: 'fine', label: 'Fine' }, { key: 'standard', label: 'Standard' }, { key: 'heavy', label: 'Heavy' },
 ];
 
+/** What a link asked for: read once, on the first render, and never again. */
+export interface StudioDeepLink {
+  characterId: string | null;
+  costumeId: string | null;
+}
+
+/** Why a link could not be honoured — one sentence on screen, no selection. */
+type LinkNote = 'character-unknown' | 'costume-not-theirs';
+
 export interface EmbroideryStudioProps {
+  /** The costume a link named, if any. Decided against `characters` — the
+   * org-scoped cast — and against the character's own costume list, so a
+   * link can never reach outside the organisation or across characters. */
+  deepLink?: StudioDeepLink;
   characters: Character[];
 }
 
-export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.ReactElement {
+export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps): React.ReactElement {
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -111,7 +124,27 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const [dropping, setDropping] = useState(false);
   const [zoom, setZoom] = useState(1);
 
-  const [characterId, setCharacterId] = useState<string>('');
+  /*
+   * ── THE LINK, HONOURED OR REFUSED ──
+   *
+   * A character the link names is chosen only if it is in this production's
+   * cast — the list the server handed over under the session's own org, so
+   * another organisation's id is simply not there. The costume it names is
+   * chosen only if it turns out to be that character's (decided when the
+   * character's costumes arrive, below). Anything else leaves the field
+   * empty and puts one sentence beside it. It is NOT replaced with the first
+   * costume in the list: that is somebody's costume, and not the one asked
+   * for.
+   */
+  const linkedCharacter = deepLink?.characterId ?? null;
+  const characterLinked = linkedCharacter !== null && characters.some((c) => c.id === linkedCharacter);
+  const [characterId, setCharacterId] = useState<string>(characterLinked ? linkedCharacter : '');
+  const [linkNote, setLinkNote] = useState<LinkNote | null>(
+    linkedCharacter !== null && !characterLinked ? 'character-unknown' : null,
+  );
+  /** The costume the link asked for, consumed by the first costume list that
+   * arrives and never consulted again — a later choice by hand is a choice. */
+  const wantedCostume = useRef<string | null>(characterLinked ? (deepLink?.costumeId ?? null) : null);
   const [costumes, setCostumes] = useState<Costume[]>([]);
   const [costumeId, setCostumeId] = useState<string>('');
   const [save, setSave] = useState<SaveState>('idle');
@@ -257,7 +290,17 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
         if (!live) return;
         const list = body.costumes ?? [];
         setCostumes(list);
-        setCostumeId(list[0]?.id ?? '');
+        const wanted = wantedCostume.current;
+        wantedCostume.current = null;
+        if (wanted === null) {
+          setCostumeId(list[0]?.id ?? '');
+          return;
+        }
+        /* The link's costume, if it is this character's; otherwise nothing,
+           and the note says so. Never the first one — see above. */
+        const found = list.find((c) => c.id === wanted);
+        setCostumeId(found?.id ?? '');
+        setLinkNote(found === undefined ? 'costume-not-theirs' : null);
       })
       .catch(() => { if (live) setCostumes([]); });
     return () => { live = false; };
@@ -283,6 +326,29 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
    * leaving whatever the person is working on alone — an unsaved composition
    * is their document, not the costume's.
    */
+  /*
+   * THE ADDRESS BAR FOLLOWS THE CHOICE. A studio opened on a costume can be
+   * copied from the address bar and opened again on the same costume — and a
+   * link that named the wrong costume stops claiming it once nothing is
+   * chosen. `replaceState`, not a navigation: the server has nothing new to
+   * render and the studio keeps its state.
+   */
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (characterId === '') {
+      url.searchParams.delete('character');
+      url.searchParams.delete('costume');
+    } else {
+      url.searchParams.set('character', characterId);
+      if (costumeId === '') url.searchParams.delete('costume');
+      else url.searchParams.set('costume', costumeId);
+    }
+    const next = `${url.pathname}${url.search}`;
+    if (next !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  }, [characterId, costumeId]);
+
   const restoreArtwork = useCallback(async (
     url: string | null, name: string | null, stillWanted: () => boolean,
   ): Promise<void> => {
@@ -833,7 +899,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               <select
                 className="emb__select" data-testid="emb-character"
                 value={characterId}
-                onChange={(e) => setCharacterId(e.target.value)}
+                onChange={(e) => { setLinkNote(null); setCharacterId(e.target.value); }}
               >
                 <option value="">Choose a character…</option>
                 {characters.map((c) => (
@@ -847,9 +913,9 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 className="emb__select" data-testid="emb-costume"
                 value={costumeId}
                 disabled={costumes.length === 0}
-                onChange={(e) => setCostumeId(e.target.value)}
+                onChange={(e) => { setLinkNote(null); setCostumeId(e.target.value); }}
               >
-                {costumes.length === 0 ? <option value="">No costumes yet</option> : null}
+                {costumes.length === 0 || costumeId === '' ? <option value="">{costumes.length === 0 ? 'No costumes yet' : 'Choose a costume'}</option> : null}
                 {costumes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}{c.variationLabel === null ? '' : ` · ${c.variationLabel}`}
@@ -875,6 +941,15 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               not a state anybody is in — nothing has been asked — and a note
               would answer a question the reader has not got to.
             */}
+            {linkNote !== null ? (
+              <span className="emb__field-note emb__warn" data-testid="emb-link-note">
+                {linkNote === 'character-unknown'
+                  ? 'The link named a character who is not in this production. Choose one above.'
+                  : `The link named a costume that is not ${
+                    characters.find((c) => c.id === characterId)?.canonicalName ?? 'this character'
+                  }’s. Choose one of theirs, or open the right character.`}
+              </span>
+            ) : null}
             {characterId !== '' && costumes.length === 0 ? (
               <span className="emb__field-note" data-testid="emb-no-costumes">
                 This character has no costume to attach a design to yet. Costumes are made

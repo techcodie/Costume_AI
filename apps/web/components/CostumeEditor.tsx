@@ -371,6 +371,18 @@ export function CostumeEditor({
                   Open the costume sheet →
                 </a>
               ) : null}
+              {/* NO DESIGN YET: the same door, said as the next step rather
+                  than a description of nothing. Exactly one studio link per
+                  costume, whichever state it is in. */}
+              {draft.config.embroidery === null && selectedId !== null ? (
+                <a
+                  className="preview__embroidery-link"
+                  data-testid="preview-embroidery-link"
+                  href={`/embroidery?character=${characterId}&costume=${selectedId}`}
+                >
+                  Add embroidery in the Embroidery Studio →
+                </a>
+              ) : null}
               {/* `selectedId` is required, not incidental: the frame reads the
                   costume by id to reach its presigned artwork. */}
               {draft.config.embroidery !== null && selectedId !== null ? (
@@ -383,8 +395,12 @@ export function CostumeEditor({
                   <span className="preview__embroidery-body">
                     {describeDesign(draft.config.embroidery)}
                   </span>
-                  <a className="preview__embroidery-link" href="/embroidery">
-                    Open the Embroidery Studio
+                  <a
+                    className="preview__embroidery-link"
+                    data-testid="preview-embroidery-link"
+                    href={`/embroidery?character=${characterId}&costume=${selectedId ?? ''}`}
+                  >
+                    Open in Embroidery Studio
                   </a>
                 </div>
               ) : null}

@@ -312,6 +312,21 @@ const SURFACES: readonly Surface[] = [
     ],
   },
   {
+    /* The studio as a link opens it: already on a costume, its design and
+       artwork restored — the working layout reached with no click. */
+    name: 'Embroidery Studio (opened by a link)',
+    path: () => `/embroidery?character=${characterId}&costume=${costumeId}`,
+    ready: async (page) => {
+      await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    },
+    critical: [
+      { id: 'embroidery-studio', label: 'the studio' },
+      { id: 'emb-canvas', label: 'the design canvas' },
+      { id: 'emb-threads', label: 'the thread palette' },
+      { id: 'emb-save', label: 'Save design' },
+    ],
+  },
+  {
     name: 'Costume Sheet',
     path: () => `/characters/${characterId}/costumes/${costumeId}/sheet`,
     document: true,
