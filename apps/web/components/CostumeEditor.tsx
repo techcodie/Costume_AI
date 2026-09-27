@@ -33,6 +33,7 @@ import {
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
 import { describeDesign } from '../lib/embroidery';
+import { CostumeDesignPreview } from './CostumeDesignPreview';
 import { costumeErrorMessage } from '../lib/costume-errors';
 
 interface Draft {
@@ -343,14 +344,23 @@ export function CostumeEditor({
                 * wrote, not a second copy — and says what is on the garment in
                 * the studio's own words.
                 *
-                * It deliberately does NOT draw the artwork: the bytes live in
-                * storage under a key with no download route, and a placeholder
-                * where a motif should be is the confident-looking picture this
-                * editor's header refuses to render.
+                * IT USED TO SAY ONLY THAT. The note here recorded that the
+                * artwork could not be drawn because its bytes lived "under a
+                * key with no download route", which was true when it was
+                * written and stopped being true: the single-costume read now
+                * mints a presigned `artworkUrl`, which is what lets the studio
+                * reopen a saved design at all. So the sentence stayed and the
+                * picture became possible. `CostumeDesignPreview` draws it with
+                * the studio's own renderer — the words below are kept because
+                * they are what a person quotes in a fitting room.
                 */}
-              {draft.config.embroidery !== null ? (
+              {draft.config.embroidery !== null && selectedId !== null ? (
                 <div className="preview__embroidery" data-testid="preview-embroidery">
                   <span className="preview__embroidery-head">EMBROIDERY</span>
+                  <CostumeDesignPreview
+                    costumeId={selectedId}
+                    design={draft.config.embroidery}
+                  />
                   <span className="preview__embroidery-body">
                     {describeDesign(draft.config.embroidery)}
                   </span>

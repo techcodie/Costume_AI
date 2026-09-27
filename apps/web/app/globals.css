@@ -1111,6 +1111,28 @@ a.button {
 }
 .preview__embroidery-link:hover { color: var(--accent-hover); }
 
+/* ── THE SAVED DESIGN, DRAWN ─────────────────────────────────────────────
+   The frame sits inside the embroidery block on the costume file. It is the
+   studio's own composed picture at the studio's own aspect (640×720), so the
+   canvas is width-constrained and lets height follow rather than being given
+   a box to distort into. `max-width: 100%` keeps it inside the specification
+   column at every width the responsive guard checks — the column is already
+   `min-width: 0`, so the picture shrinks instead of taking the page sideways.
+*/
+.design-frame { margin: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.design-frame__canvas {
+  display: block; width: 100%; max-width: 100%; height: auto;
+  border: 1px solid var(--rule); background: var(--paper);
+}
+.design-frame__caption {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); line-height: 1.5;
+}
+.design-frame__note {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-body); margin: 0; overflow-wrap: anywhere;
+}
+
 .editor__controls { display: flex; flex-direction: column; gap: var(--space-lg); }
 .control-group { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
 .control-group__label {
