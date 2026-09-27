@@ -12,7 +12,9 @@ import Link from 'next/link';
  * — not here. On screen only. OPTIONAL, because the breakdown's print routes
  * render this button too and have no fitting workspace to go back to; they
  * are unchanged by it. */
-export function PrintButtonClient({ backHref }: { backHref?: string } = {}): React.ReactElement {
+export function PrintButtonClient(
+  { backHref, backLabel = 'Back to the fitting workspace' }: { backHref?: string; backLabel?: string } = {},
+): React.ReactElement {
   return (
     <div className="print-sheet__toolbar no-print">
       <button type="button" className="button" data-testid="print-now" onClick={() => window.print()}>
@@ -20,7 +22,7 @@ export function PrintButtonClient({ backHref }: { backHref?: string } = {}): Rea
       </button>
       {backHref !== undefined ? (
         <Link className="button button--ghost" data-testid="print-back" href={backHref}>
-          Back to the fitting workspace
+          {backLabel}
         </Link>
       ) : null}
     </div>
