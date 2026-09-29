@@ -2499,6 +2499,276 @@ describe('specification_pom_values: calculated or override, never negative', () 
  * The coupling that holds the rest up
  * ──────────────────────────────────────────────────────────────────────────*/
 
+/**
+ * WARDROBE SPEND — what a production actually paid. Migration 0071.
+ *
+ * PROPOSAL: this table lives in packages/**, which is Ritik's area.
+ *
+ * Every CHECK here is proved by an INSERT that comes back REJECTED, naming the
+ * constraint that rejected it. A test that queried `pg_constraint` and found
+ * the row would pass against every version of the NULL-hole bug — the
+ * constraint existed in all three sightings and simply did not fire.
+ */
+describe('wardrobe_spend: what a production actually paid', () => {
+  /** A row that must be ACCEPTED, so every refusal below is about one field. */
+  const ok = (): Record<string, unknown> => ({
+    kind: 'invoice',
+    change_key: `c:VESNA:p:${'a'.repeat(32)}`,
+    amount_minor: 5_000_000,
+    currency: 'INR',
+    payee: 'Atelier Ltd',
+    reference: null,
+    incurred_on: '2026-09-30',
+    note: null,
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const r = { ...ok(), ...over };
+    return sql`
+      insert into wardrobe_spend
+        (org_id, script_id, kind, change_key, amount_minor, currency,
+         payee, reference, incurred_on, note, created_by)
+      values
+        (${ORG}, ${scriptId}, ${r['kind'] as string}, ${r['change_key'] as string},
+         ${r['amount_minor'] as number}, ${r['currency'] as string},
+         ${r['payee'] as string | null}, ${r['reference'] as string | null},
+         ${r['incurred_on'] as string}, ${r['note'] as string | null}, ${userId})`;
+  };
+
+  it('accepts a real invoice', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /**
+   * THE STRUCTURAL HALF OF THE V1 DECISION.
+   *
+   * A commitment and a payment are refused by the database, not discouraged by
+   * a comment. With one permitted kind there is nothing for SUM(amount_minor)
+   * to cross, so the double count is ABSENT rather than mitigated. When this
+   * widens it widens in a migration somebody wrote on purpose.
+   */
+  it('refuses a kind other than invoice — the double count is closed at the column', async () => {
+    await expectCheckViolation('wardrobe_spend_kind_valid', insert({ kind: 'payment' }));
+    await expectCheckViolation('wardrobe_spend_kind_valid', insert({ kind: 'commitment' }));
+  });
+
+  it('refuses a currency that is not a currency', async () => {
+    await expectCheckViolation('wardrobe_spend_currency_shape', insert({ currency: 'rupees' }));
+  });
+
+  /**
+   * Zero is ACCEPTED — a donated or borrowed costume is a real entry at 0, and
+   * refusing it would push somebody to omit the row, losing the fact that the
+   * costume was sourced at all. Negative is refused: a correction is a new row,
+   * and a negative amount is the shape that would bypass the chain.
+   */
+  it('accepts zero and refuses a negative amount', async () => {
+    await expect(insert({ amount_minor: 0 })()).resolves.toBeDefined();
+    await expectCheckViolation('wardrobe_spend_amount_non_negative',
+      insert({ amount_minor: -1 }));
+  });
+
+  /**
+   * THE ANCHOR. A bare `scenes` row uuid is the defect this schema has now met
+   * four times; the column refuses it rather than trusting the next writer.
+   */
+  it('refuses a scenes row uuid in place of a derived key', async () => {
+    await expectCheckViolation('wardrobe_spend_change_key_is_anchored',
+      insert({ change_key: sceneId }));
+  });
+
+  it('refuses a change key outside the p/m/a vocabulary', async () => {
+    await expectCheckViolation('wardrobe_spend_change_key_is_anchored',
+      insert({ change_key: 'c:VESNA:x:abcdef' }));
+  });
+
+  /**
+   * WIDTH-AGNOSTIC ON PURPOSE. `p:` is 32 hex and `m:` is 16, so a pattern
+   * pinning {32} would refuse a legitimate merged-scene anchor. The CHECK's job
+   * is to refuse a uuid and pin the vocabulary, not to validate a digest length.
+   */
+  it('accepts a 16-hex merged anchor and an added-scene anchor, not only 32-hex', async () => {
+    await expect(insert({ change_key: `c:DRAGUTIN:m:${'b'.repeat(16)}` })())
+      .resolves.toBeDefined();
+    await expect(insert({ change_key: 'c:DRAGUTIN:a:42' })()).resolves.toBeDefined();
+  });
+
+  /**
+   * THE NULLABLE ARMS. Each is `col IS NULL OR <pred>`, so an absent value is
+   * admitted and a present one genuinely evaluated. Written as a PAIR — null
+   * accepted, blank refused — because a test that only checked the blank would
+   * pass against `btrim(col) <> ''` alone, which is the NULL hole itself.
+   */
+  it('accepts a null payee and refuses a blank one', async () => {
+    await expect(insert({ payee: null })()).resolves.toBeDefined();
+    await expectCheckViolation('wardrobe_spend_payee_usable', insert({ payee: '   ' }));
+  });
+
+  it('accepts a null reference and refuses a blank one', async () => {
+    await expect(insert({ reference: null })()).resolves.toBeDefined();
+    await expectCheckViolation('wardrobe_spend_reference_usable', insert({ reference: '' }));
+  });
+
+  it('accepts a null note and refuses one over 500 characters', async () => {
+    await expect(insert({ note: null })()).resolves.toBeDefined();
+    await expectCheckViolation('wardrobe_spend_note_short',
+      insert({ note: 'x'.repeat(501) }));
+  });
+
+  it('accepts a real voided reason and refuses a blank one', async () => {
+    await expect(sql`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on,
+         voided_reason, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 1000, 'INR',
+              '2026-09-30', 'entered against the wrong costume', ${userId})`)
+      .resolves.toBeDefined();
+
+    await expectCheckViolation('wardrobe_spend_voided_reason_usable', () => sql`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on,
+         voided_reason, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 1000, 'INR',
+              '2026-09-30', '  ', ${userId})`);
+  });
+
+  /**
+   * SUPERSEDED AND VOIDED ARE DIFFERENT FACTS. A corrected invoice and a
+   * withdrawn one mean different things to anybody reconciling against a
+   * supplier's ledger, and a row claiming both leaves a reader to guess.
+   */
+  it('refuses a row that is both superseded and voided', async () => {
+    const [first] = await sql<{ id: string }[]>`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 2000, 'INR',
+              '2026-09-30', ${userId})
+      returning id`;
+    const target = first?.id ?? '';
+    expect(target, 'the row to supersede must exist').not.toBe('');
+
+    await expectCheckViolation('wardrobe_spend_not_both_ended', () => sql`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on,
+         superseded_by, voided_reason, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 2000, 'INR',
+              '2026-09-30', ${target}, 'withdrawn', ${userId})`);
+  });
+
+  /**
+   * A ROW CANNOT SUPERSEDE ITSELF. `id` defaults, so the id is supplied
+   * explicitly to make the self-reference expressible at all — without that the
+   * constraint could never be shown to fire, which is the shape this file
+   * exists to refuse.
+   */
+  it('refuses a row that supersedes itself', async () => {
+    const selfId = '44444444-4444-4444-8444-444444444444';
+    await expectCheckViolation('wardrobe_spend_supersedes_not_self', () => sql`
+      insert into wardrobe_spend
+        (id, org_id, script_id, change_key, amount_minor, currency, incurred_on,
+         supersedes, created_by)
+      values (${selfId}, ${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 3000,
+              'INR', '2026-09-30', ${selfId}, ${userId})`);
+  });
+
+  it('refuses a row superseded by itself', async () => {
+    const selfId = '55555555-5555-4555-8555-555555555555';
+    await expectCheckViolation('wardrobe_spend_superseded_by_not_self', () => sql`
+      insert into wardrobe_spend
+        (id, org_id, script_id, change_key, amount_minor, currency, incurred_on,
+         superseded_by, created_by)
+      values (${selfId}, ${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 3000,
+              'INR', '2026-09-30', ${selfId}, ${userId})`);
+  });
+
+  /**
+   * NOT NULL, NOT A CHECK — so this asserts 23502 directly rather than going
+   * through `expectCheckViolation`, which would fail for the right reason with
+   * the wrong message. "Nothing enters a number without a human behind it"
+   * (architecture.md §4.4b) is enforced by the column's nullability.
+   */
+  it('refuses a money row with no human behind it', async () => {
+    let caught: unknown;
+    try {
+      await sql`
+        insert into wardrobe_spend
+          (org_id, script_id, change_key, amount_minor, currency, incurred_on, created_by)
+        values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 4000, 'INR',
+                '2026-09-30', null)`;
+    } catch (error) { caught = error; }
+    expect(caught, 'a money row with a null author was ACCEPTED').toBeDefined();
+    expect((caught as { code?: string }).code, 'expected not_null_violation').toBe('23502');
+  });
+
+  /**
+   * A CORRECTION DOES NOT LOSE THE ORIGINAL. This is the property the
+   * append-only shape exists for, and the one `garment_choices` cannot offer.
+   */
+  it('a superseded row keeps its original amount and the chain is traversable', async () => {
+    const [original] = await sql<{ id: string }[]>`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 7_700_000, 'INR',
+              '2026-09-30', ${userId})
+      returning id`;
+    const originalId = original?.id ?? '';
+    expect(originalId, 'the original must exist').not.toBe('');
+
+    const [correction] = await sql<{ id: string }[]>`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on,
+         supersedes, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 8_100_000, 'INR',
+              '2026-09-30', ${originalId}, ${userId})
+      returning id`;
+    const correctionId = correction?.id ?? '';
+    expect(correctionId, 'the correction must exist').not.toBe('');
+
+    await sql`
+      update wardrobe_spend set superseded_by = ${correctionId} where id = ${originalId}`;
+
+    const [back] = await sql<{ amount_minor: string; superseded_by: string | null }[]>`
+      select amount_minor, superseded_by from wardrobe_spend where id = ${originalId}`;
+    expect(Number(back?.amount_minor), 'the original amount was lost').toBe(7_700_000);
+    expect(back?.superseded_by, 'the chain does not point forward').toBe(correctionId);
+  });
+
+  /**
+   * A ROW MAY BE SUPERSEDED BY AT MOST ONE OTHER. Without the partial unique
+   * index a correction could FORK — two rows both claiming to replace one
+   * original — and "which is current" would have two answers.
+   */
+  it('refuses a second correction of the same row', async () => {
+    const [original] = await sql<{ id: string }[]>`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 1_000_000, 'INR',
+              '2026-09-30', ${userId})
+      returning id`;
+    const originalId = original?.id ?? '';
+    expect(originalId, 'the original must exist').not.toBe('');
+
+    await expect(sql`
+      insert into wardrobe_spend
+        (org_id, script_id, change_key, amount_minor, currency, incurred_on,
+         supersedes, created_by)
+      values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 1_100_000, 'INR',
+              '2026-09-30', ${originalId}, ${userId})`).resolves.toBeDefined();
+
+    let caught: unknown;
+    try {
+      await sql`
+        insert into wardrobe_spend
+          (org_id, script_id, change_key, amount_minor, currency, incurred_on,
+           supersedes, created_by)
+        values (${ORG}, ${scriptId}, ${ok()['change_key'] as string}, 1_200_000, 'INR',
+                '2026-09-30', ${originalId}, ${userId})`;
+    } catch (error) { caught = error; }
+    expect(caught, 'a forked correction was ACCEPTED').toBeDefined();
+    expect((caught as { code?: string }).code, 'expected unique_violation').toBe('23505');
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -2513,6 +2783,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
     // 0064: the CHECK is a bare regex, sound only while this cannot be NULL.
     ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
+    // 0071: all four are bare predicates over NOT NULL columns. `kind` is the
+    // load-bearing one — `kind = 'invoice'` goes UNKNOWN on a NULL and admits
+    // the row, which would reopen the double count the CHECK exists to close.
+    ['wardrobe_spend', 'kind', 'wardrobe_spend_kind_valid'],
+    ['wardrobe_spend', 'change_key', 'wardrobe_spend_change_key_is_anchored'],
+    ['wardrobe_spend', 'currency', 'wardrobe_spend_currency_shape'],
+    ['wardrobe_spend', 'amount_minor', 'wardrobe_spend_amount_non_negative'],
+    ['wardrobe_spend', 'created_by', 'wardrobe_spend_kind_valid'],
     ['scene_analyses', 'mood_declined', 'scene_analyses_mood_declined_exclusive'],
     ['scene_analyses', 'mood_applicable', 'scene_analyses_mood_applicable'],
     ['scene_analyses', 'status', 'scene_analyses_status_valid'],
@@ -2574,6 +2852,34 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0071 · wardrobe_spend. Four are bare predicates over NOT NULL columns
+       * (pinned in LOAD_BEARING above, so dropping one of those NOT NULLs fails
+       * there rather than silently here):
+       *   _kind_valid               `kind = 'invoice'` — NOT NULL, total. The
+       *                             structural half of the V1 decision: with one
+       *                             permitted kind there is nothing to sum across.
+       *   _change_key_is_anchored   NOT NULL regex, total. Refuses a row uuid.
+       *   _currency_shape           NOT NULL regex, total.
+       *   _amount_non_negative      NOT NULL comparison, total.
+       * The rest each open on IS NULL, which is total, so an absent value is
+       * admitted and a present one is genuinely compared:
+       *   _payee_usable, _reference_usable, _voided_reason_usable, _note_short
+       *   _not_both_ended           superseded and voided are different facts;
+       *                             both arms decide NULL first.
+       *   _supersedes_not_self, _superseded_by_not_self
+       */
+      'wardrobe_spend_kind_valid',
+      'wardrobe_spend_currency_shape',
+      'wardrobe_spend_amount_non_negative',
+      'wardrobe_spend_change_key_is_anchored',
+      'wardrobe_spend_payee_usable',
+      'wardrobe_spend_reference_usable',
+      'wardrobe_spend_voided_reason_usable',
+      'wardrobe_spend_note_short',
+      'wardrobe_spend_not_both_ended',
+      'wardrobe_spend_supersedes_not_self',
+      'wardrobe_spend_superseded_by_not_self',
       'breakdown_operations_body_is_object',
       'rate_cards_shoot_rate_positive',
       'costume_images_dimensions_positive',

@@ -28,6 +28,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -1852,6 +1853,99 @@ export const rateCards = pgTable('rate_cards', {
   check('rate_cards_source_valid', sql`${t.source} in ('user', 'seed')`),
   check('rate_cards_total_budget_non_negative',
     sql`${t.totalBudget} is null or ${t.totalBudget} >= 0`),
+]);
+
+/**
+ * WHAT A PRODUCTION ACTUALLY PAID. Migration 0071.
+ *
+ * PROPOSAL — see `docs/wardrobe-spend.md`. `BudgetPanel` opens by stating that
+ * nothing in this system knows what anyone paid, so "spent so far" is a label
+ * it cannot honestly print. This is the table that changes that, and until it
+ * has rows every money figure in the product remains a projection.
+ *
+ * ── V1 RECORDS INVOICES ONLY ──
+ *
+ * A commitment, an invoice and a payment are the same shape, so one table with
+ * a `kind` discriminator is right long-term. Shipping all three at once ships a
+ * double count: nothing relates a payment to the invoice it settles, so one
+ * coat recorded three ways is three rows and a naive sum reports three times
+ * the money. `kind` therefore exists as the widening point and a CHECK admits
+ * only 'invoice' — with one permitted value there is nothing to sum across.
+ *
+ * ── APPEND-ONLY ──
+ *
+ * `garment_choices` is the counter-example: updated in place, and 6 of 140 rows
+ * have `updated_at > created_at` with nothing recording what they used to say.
+ * A corrected invoice INSERTS and marks the original. No UPDATE path, no DELETE
+ * path. Current means `supersededBy IS NULL AND voidedReason IS NULL`.
+ *
+ * ── IDENTITY ──
+ *
+ * `changeKey` anchors on where the costume change BEGINS, never on its extent
+ * and never on a `scenes` row uuid. A look is extent-sensitive and should be; a
+ * payment is not, because re-cutting a span does not unspend money.
+ */
+export const wardrobeSpend = pgTable('wardrobe_spend', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+
+  /** V1: 'invoice' only, enforced by CHECK. The column is the widening point. */
+  kind: text('kind').notNull().default('invoice'),
+
+  /** `c:CHARACTER:p|m|a:<hex|digits>`. Never a scenes row uuid. */
+  changeKey: text('change_key').notNull(),
+
+  /** Paise. Minor units as an integer — no float ever goes near money. */
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+
+  payee: text('payee'),
+  /** The supplier's own invoice number, for reconciling against their ledger. */
+  reference: text('reference'),
+  /** THE DOCUMENT'S date, never now(). An invoice dated last month is last
+   *  month's cost, and defaulting to the clock would make every figure a fact
+   *  about data entry instead of about the production. */
+  incurredOn: date('incurred_on').notNull(),
+  note: text('note'),
+
+  supersedes: uuid('supersedes'),
+  supersededBy: uuid('superseded_by'),
+  voidedReason: text('voided_reason'),
+
+  /**
+   * NOT NULL, and stricter than `breakdown_operations` or `rate_cards` on
+   * purpose. architecture.md §4.4b: "nothing enters a number without a human
+   * behind it". Those tables tolerate a null author for rows predating
+   * attribution; this one has no such rows and never will. There is no service
+   * account, and a model may never originate a figure of money.
+   *
+   * ON DELETE RESTRICT: a money row's author is not erasable.
+   */
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('wardrobe_spend_script_idx').on(t.scriptId, t.incurredOn),
+  index('wardrobe_spend_change_idx').on(t.scriptId, t.changeKey),
+  check('wardrobe_spend_kind_valid', sql`${t.kind} = 'invoice'`),
+  check('wardrobe_spend_currency_shape', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+  check('wardrobe_spend_amount_non_negative', sql`${t.amountMinor} >= 0`),
+  check('wardrobe_spend_change_key_is_anchored',
+    sql`${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  // Every nullable column decides NULL first: `IS NULL` is total, so the row is
+  // admitted for an absent value and genuinely evaluated for a present one.
+  check('wardrobe_spend_payee_usable', sql`${t.payee} is null or btrim(${t.payee}) <> ''`),
+  check('wardrobe_spend_reference_usable',
+    sql`${t.reference} is null or btrim(${t.reference}) <> ''`),
+  check('wardrobe_spend_voided_reason_usable',
+    sql`${t.voidedReason} is null or btrim(${t.voidedReason}) <> ''`),
+  check('wardrobe_spend_note_short', sql`${t.note} is null or length(${t.note}) <= 500`),
+  check('wardrobe_spend_not_both_ended',
+    sql`${t.supersededBy} is null or ${t.voidedReason} is null`),
+  check('wardrobe_spend_supersedes_not_self',
+    sql`${t.supersedes} is null or ${t.supersedes} <> ${t.id}`),
+  check('wardrobe_spend_superseded_by_not_self',
+    sql`${t.supersededBy} is null or ${t.supersededBy} <> ${t.id}`),
 ]);
 
 export const ALL_TABLES = [
