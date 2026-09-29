@@ -5525,3 +5525,106 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__table td { vertical-align: top; }
 .print-sheet [data-testid="print-body-model"] tr[data-state="unstored"] td,
 .print-sheet [data-testid="print-body-model"] tr[data-state="unmeasured"] td { color: var(--ink-tertiary); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   WARDROBE SPEND — the ledger on the costume detail, and the Budgeting page.
+
+   PROPOSAL. docs/wardrobe-spend.md, migration 0071.
+
+   APPENDED AS A BLOCK rather than woven into the rules above: an unmerged
+   39-commit branch exists in this file, and an appended block merges cleanly
+   where an edited rule conflicts.
+
+   Every value is a token. Machine-generated figures — amounts, dates, counts,
+   references — are mono; prose is sans; the editorial line is serif. A refusal
+   is never distinguished by colour alone: it carries its own words too.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.spend {
+  margin-top: var(--space-3xl); padding-top: var(--space-xl);
+  border-top: 1px solid var(--rule-soft);
+}
+.spend__title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-md);
+}
+/* Said once, and in mono so it reads as a statement of record, not as chrome. */
+.spend__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: 0 0 var(--space-lg); line-height: 1.5;
+}
+.spend__note, .spend__empty {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg); line-height: 1.55;
+}
+.spend__total {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg);
+}
+.spend__amount {
+  font-family: var(--font-mono); font-size: var(--size-ledger); font-weight: 600;
+  color: var(--ink);
+}
+.spend__count { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+/* WIDE CONTENT SCROLLS INSIDE ITS OWN CONTAINER. The page body never scrolls
+   sideways — no-page-scrolls-sideways.spec.ts holds every page to this. */
+.spend__scroll { overflow-x: auto; margin-bottom: var(--space-lg); }
+.spend__table { border-collapse: collapse; width: 100%; min-width: max-content; }
+.spend__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-lg) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.spend__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-sm) var(--space-lg) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); vertical-align: top;
+}
+.spend__table tr:last-child td { border-bottom: 0; }
+.spend__cell-mono { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+.spend__cell-who { font-family: var(--font-mono); color: var(--ink-tertiary); }
+/* A corrected or withdrawn entry stays visible and legible — it is still a fact
+   about what was believed and when. Marked, never hidden. */
+.spend__table tr[data-current="false"] .spend__cell-mono { color: var(--ink-tertiary); }
+.spend__superseded, .spend__voided {
+  display: inline-block; margin-left: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  text-transform: uppercase; letter-spacing: .4px; color: var(--warn-ink);
+}
+
+.spend__form { margin-top: var(--space-lg); }
+.spend__fields {
+  display: grid; gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin-bottom: var(--space-lg);
+}
+.spend__field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.spend__field > span {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.spend__input {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+.spend__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ONE REMEDY AND ONE ACTION, the ParseErrorPanel shape. Marked on the edge as
+   well as in the words, so it does not depend on colour alone. */
+.spend__error {
+  border-left: 3px solid var(--accent); background: var(--warn-bg);
+  border-radius: var(--radius); padding: var(--space-lg);
+  margin: 0 0 var(--space-lg);
+}
+.spend__error-head {
+  display: block; font-family: var(--font-mono); font-size: var(--size-meta);
+  font-weight: 600; color: var(--warn-ink);
+}
+.spend__error-why {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-body); margin: var(--space-sm) 0 var(--space-md); line-height: 1.55;
+}

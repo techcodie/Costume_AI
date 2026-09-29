@@ -45,6 +45,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScriptBook } from './ScriptBook';
 import { GarmentImagePanel, type GarmentImage } from './GarmentImages';
 import { CostumeRecord } from './CostumeRecord';
+// PROPOSAL — wardrobe spend. docs/wardrobe-spend.md.
+import { SpendLedger } from './SpendLedger';
 import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
 
 /**
@@ -575,6 +577,18 @@ export function CostumeDetail({
           )}
         </>
       )}
+
+      {/*
+        WHAT IT ACTUALLY COST, beneath what it should cost. A designer knows a
+        cost while looking at the costume, which is why entry lives here rather
+        than on a screen of its own — condition-state.md §10 is what happens
+        when a table ships with no way in.
+      */}
+      <SpendLedger
+        scriptId={scriptId}
+        changeKey={costume.changeKey}
+        character={costume.character}
+      />
 
     </section>
   );
