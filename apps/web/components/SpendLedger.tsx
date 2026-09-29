@@ -140,9 +140,9 @@ export function SpendLedger({ scriptId, changeKey, character }: {
    */
   if (changeKey === undefined || changeKey === '') {
     return (
-      <section className="spend" data-testid="spend-ledger" data-state="unanchored">
-        <h3 className="spend__title">What this cost</h3>
-        <p className="spend__note" data-testid="spend-unanchored">
+      <section className="wspend" data-testid="wardrobe-ledger" data-state="unanchored">
+        <h3 className="wspend__title">What this cost</h3>
+        <p className="wspend__note" data-testid="wardrobe-unanchored">
           This costume has no stable identity yet, so an invoice cannot be attached to it.
           Reload the page; if it persists, the breakdown may be part-way through a re-parse.
         </p>
@@ -208,33 +208,33 @@ export function SpendLedger({ scriptId, changeKey, character }: {
   };
 
   return (
-    <section className="spend" data-testid="spend-ledger" data-state={phase}>
-      <h3 className="spend__title">What this cost</h3>
+    <section className="wspend" data-testid="wardrobe-ledger" data-state={phase}>
+      <h3 className="wspend__title">What this cost</h3>
 
       {/*
         SAID ONCE, HERE. The estimate elsewhere on this page is the parser's
         cast structure times the production's rates; the figures below are typed
         off supplier documents. Neither was written by a model.
       */}
-      <p className="spend__provenance" data-testid="spend-provenance">
+      <p className="wspend__provenance" data-testid="wardrobe-provenance">
         Entered by hand from supplier invoices. Nothing here is proposed, defaulted or
         written by a model.
       </p>
 
       {phase === 'loading' ? (
-        <p className="spend__note" data-testid="spend-loading">Reading the ledger…</p>
+        <p className="wspend__note" data-testid="wardrobe-loading">Reading the ledger…</p>
       ) : null}
 
       {phase === 'failed' ? (
-        <div className="spend__error" data-testid="spend-failed">
-          <b className="spend__error-head">The ledger could not be read</b>
-          <p className="spend__error-why">
+        <div className="wspend__error" data-testid="wardrobe-failed">
+          <b className="wspend__error-head">The ledger could not be read</b>
+          <p className="wspend__error-why">
             {failure} <b>This is a failed request, not a statement about this costume.</b>{' '}
             Nothing has been lost.
           </p>
           <button
             type="button" className="button button--sm"
-            data-testid="spend-retry" onClick={() => { void load(); }}
+            data-testid="wardrobe-retry" onClick={() => { void load(); }}
           >
             Try again
           </button>
@@ -249,23 +249,23 @@ export function SpendLedger({ scriptId, changeKey, character }: {
             this costume cost nothing.
           */}
           {current.length === 0 ? (
-            <p className="spend__empty" data-testid="spend-empty">
+            <p className="wspend__empty" data-testid="wardrobe-empty">
               <b>Nothing invoiced yet</b> for {character}&rsquo;s costume. When a supplier
               bills for it, enter the invoice below and it will be compared against the
               estimate on the Budgeting page.
             </p>
           ) : (
-            <p className="spend__total" data-testid="spend-total">
-              <span className="spend__amount">{money(invoicedMinor, currency)}</span>
+            <p className="wspend__total" data-testid="wardrobe-total">
+              <span className="wspend__amount">{money(invoicedMinor, currency)}</span>
               {' '}invoiced across{' '}
-              <span className="spend__count">{current.length}</span>
+              <span className="wspend__count">{current.length}</span>
               {current.length === 1 ? ' entry' : ' entries'}
             </p>
           )}
 
           {mine.length > 0 ? (
-            <div className="spend__scroll">
-              <table className="spend__table" data-testid="spend-table">
+            <div className="wspend__scroll">
+              <table className="wspend__table" data-testid="wardrobe-table">
                 <thead>
                   <tr>
                     <th scope="col">Date</th>
@@ -284,22 +284,22 @@ export function SpendLedger({ scriptId, changeKey, character }: {
                   {mine.map((e) => (
                     <tr
                       key={e.id}
-                      data-testid="spend-row"
+                      data-testid="wardrobe-row"
                       data-current={e.current ? 'true' : 'false'}
                     >
-                      <td className="spend__cell-mono">{e.incurredOn}</td>
-                      <td className="spend__cell-mono">{money(e.amountMinor, e.currency)}</td>
+                      <td className="wspend__cell-mono">{e.incurredOn}</td>
+                      <td className="wspend__cell-mono">{money(e.amountMinor, e.currency)}</td>
                       <td>{e.payee ?? '—'}</td>
-                      <td className="spend__cell-mono">{e.reference ?? '—'}</td>
-                      <td className="spend__cell-who">
+                      <td className="wspend__cell-mono">{e.reference ?? '—'}</td>
+                      <td className="wspend__cell-who">
                         {e.enteredBy ?? 'unattributed'}
                         {e.supersededBy !== null ? (
-                          <span className="spend__superseded" data-testid="spend-superseded">
+                          <span className="wspend__superseded" data-testid="wardrobe-superseded">
                             corrected
                           </span>
                         ) : null}
                         {e.voidedReason !== null ? (
-                          <span className="spend__voided" data-testid="spend-voided">
+                          <span className="wspend__voided" data-testid="wardrobe-voided">
                             withdrawn
                           </span>
                         ) : null}
@@ -311,43 +311,43 @@ export function SpendLedger({ scriptId, changeKey, character }: {
             </div>
           ) : null}
 
-          <form className="spend__form" onSubmit={(e) => { void submit(e); }}>
-            <div className="spend__fields">
-              <label className="spend__field">
+          <form className="wspend__form" onSubmit={(e) => { void submit(e); }}>
+            <div className="wspend__fields">
+              <label className="wspend__field">
                 <span>Amount (paise)</span>
                 <input
-                  className="spend__input" data-testid="spend-amount" inputMode="numeric"
+                  className="wspend__input" data-testid="wardrobe-amount" inputMode="numeric"
                   value={amount} onChange={(e) => setAmount(e.target.value)}
                   placeholder="500000"
                 />
               </label>
-              <label className="spend__field">
+              <label className="wspend__field">
                 <span>Invoice date</span>
                 <input
-                  className="spend__input" data-testid="spend-date" type="date"
+                  className="wspend__input" data-testid="wardrobe-date" type="date"
                   value={incurredOn} onChange={(e) => setIncurredOn(e.target.value)}
                 />
               </label>
-              <label className="spend__field">
+              <label className="wspend__field">
                 <span>Payee</span>
                 <input
-                  className="spend__input" data-testid="spend-payee"
+                  className="wspend__input" data-testid="wardrobe-payee"
                   value={payee} onChange={(e) => setPayee(e.target.value)}
                 />
               </label>
-              <label className="spend__field">
+              <label className="wspend__field">
                 <span>Invoice no.</span>
                 <input
-                  className="spend__input" data-testid="spend-reference"
+                  className="wspend__input" data-testid="wardrobe-reference"
                   value={reference} onChange={(e) => setReference(e.target.value)}
                 />
               </label>
             </div>
 
             {saveError !== null ? (
-              <div className="spend__error" data-testid="spend-save-error">
-                <b className="spend__error-head">{saveError.error}</b>
-                <p className="spend__error-why" data-testid="spend-save-remedy">
+              <div className="wspend__error" data-testid="wardrobe-save-error">
+                <b className="wspend__error-head">{saveError.error}</b>
+                <p className="wspend__error-why" data-testid="wardrobe-save-remedy">
                   {REMEDY[saveError.error] ?? saveError.detail
                     ?? 'The entry was refused and nothing was recorded.'}
                 </p>
@@ -356,7 +356,7 @@ export function SpendLedger({ scriptId, changeKey, character }: {
 
             <button
               type="submit" className="button button--sm"
-              data-testid="spend-save" disabled={saving}
+              data-testid="wardrobe-save" disabled={saving}
             >
               {saving ? 'Recording…' : 'Record invoice'}
             </button>
