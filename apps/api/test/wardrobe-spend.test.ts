@@ -228,7 +228,8 @@ describe('a correction is a new row', () => {
     });
     expect(listed.statusCode, listed.body).toBe(200);
     const entries = listed.json().entries as {
-      id: string; amountMinor: number; current: boolean; supersededBy: string | null;
+      id: string; amountMinor: number; current: boolean;
+      supersedes: string | null; supersededBy: string | null;
     }[];
     expect(entries.length, 'the ledger returned nothing to assert over')
       .toBeGreaterThan(0);
@@ -239,6 +240,18 @@ describe('a correction is a new row', () => {
     expect(original?.amountMinor, 'the original amount was lost').toBe(7_700_000);
     expect(original?.current, 'a superseded row must not read as current').toBe(false);
     expect(original?.supersededBy, 'the chain does not point forward').not.toBeNull();
+
+    /*
+     * TRAVERSABLE IN BOTH DIRECTIONS, which is what makes the chain auditable.
+     * Forward alone answers "was this corrected"; backward answers "what did
+     * this correct", and a reconciliation needs both ends.
+     */
+    const correction = entries.find((e) => e.id === original?.supersededBy);
+    expect(correction, 'the correction named by the original is not in the ledger')
+      .toBeDefined();
+    expect(correction?.supersedes, 'the chain does not point back').toBe(originalId);
+    expect(correction?.amountMinor, 'the correction lost its own amount').toBe(8_100_000);
+    expect(correction?.current, 'the correction must be the current row').toBe(true);
   });
 
   /**
@@ -296,6 +309,53 @@ describe('variance', () => {
     expect(JSON.stringify(a)).not.toContain('4.25');
     expect(Object.keys(a)).not.toContain('totalUsd');
   });
+
+  /**
+   * NO RATE CARD REFUSES RATHER THAN GUESSES.
+   *
+   * This fixture seeds no rate card on purpose, so the refusal is the DEFAULT
+   * state here rather than something contrived. /costume already prints CANNOT
+   * ESTIMATE rather than a number for the same reason: a guessed figure is the
+   * one a crew gets planned around.
+   *
+   * The second half seeds a card and asserts the response FLIPS — without it
+   * this test would pass against a route that could only ever refuse.
+   */
+  it('refuses to compare with no rate card, and compares once there is one', async () => {
+    const before = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/variance`, headers: auth(),
+    });
+    expect(before.statusCode, before.body).toBe(200);
+    const b = before.json() as Record<string, unknown>;
+    expect(b['status'], 'with no rate card there is nothing to compare against')
+      .toBe('cannot_compare');
+    // A refusal carries no difference at all — not a difference of zero.
+    expect(Object.keys(b)).not.toContain('perChange');
+    expect(Object.keys(b)).not.toContain('estimateMinor');
+    // And the invoiced figures ARE still reported: they are facts either way.
+    expect(typeof b['invoicedMinor'], 'invoiced totals are facts, card or no card')
+      .toBe('number');
+
+    await owner`
+      insert into rate_cards (
+        org_id, project_id, version, currency,
+        costume_principal, costume_supporting, costume_incidental,
+        principal_count, buffer_bps, created_by
+      )
+      select ${ORG}::uuid, ${projectId}::uuid, coalesce(max(version), 0) + 1, 'INR',
+             600000, 250000, 80000, 3, 1500, ${userId}::uuid
+      from rate_cards where project_id = ${projectId}::uuid`;
+
+    const after = await app.inject({
+      method: 'GET', url: `/v1/scripts/${scriptId}/variance`, headers: auth(),
+    });
+    expect(after.statusCode, after.body).toBe(200);
+    const a = after.json() as Record<string, unknown>;
+    expect(a['status'], 'a rate card exists, so the comparison must happen').toBe('ok');
+    expect(typeof a['estimateMinor'], 'an estimate must be reported once it exists')
+      .toBe('number');
+    expect(Array.isArray(a['perChange']), 'per-change variance must be reported').toBe(true);
+  }, 120_000);
 
   it('carries the denominator and the rate card source', async () => {
     const response = await app.inject({
