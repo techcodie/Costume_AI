@@ -1,8 +1,47 @@
 # Wardrobe spend — a spec, not an implementation
 
-**Status: PROPOSED. No code, no migration, no table.** This is a specification
-for `packages/**`, which is Ritik's area; it is written to be read and argued
-with before anything is built.
+**Status: AMENDED 2026-09-30, IMPLEMENTING. V1 RECORDS INVOICES ONLY.** This is
+a specification for `packages/**`, which is Ritik's area; it is written to be
+read and argued with, and the implementation on `feat/wardrobe-spend` is a
+proposal rather than something to merge.
+
+### Amendment, 2026-09-30 — what the Gate 0 review found
+
+The first version of this document was written in one sitting and reviewed by
+nobody. A review before implementation found a real defect, and it is recorded
+here rather than quietly corrected:
+
+> §9 promised a readout — *"commitments outstanding — agreed, not yet
+> invoiced"* — that the object model in §2.2 cannot compute. There was no
+> settlement link: nothing tied an invoice to the commitment it fulfils or a
+> payment to the invoice it settles, and the words `settle` and `fulfil`
+> appeared nowhere in the document.
+>
+> Worse, three kinds in one table with no rule against aggregating them meant
+> `SUM(amount_minor)` turned one ₹50,000 coat — recorded as a purchase order,
+> then an invoice, then a payment — into ₹1,50,000. The document carried an
+> emphatic rule against combining rupees with dollars (§3) and no rule at all
+> against combining rupees with the same rupees counted three times.
+>
+> §2.1's defence of the discriminator was also overstated: *"a consumer that
+> does not understand `kind` cannot accidentally render a commitment as money
+> spent"* is true of a TypeScript discriminated union and false of the table.
+> `SUM(amount_minor)` needs no discriminator.
+
+**The resolution: V1 records invoices only.** `kind` stays as a column so
+widening is additive, and a CHECK admits only `'invoice'` — a constraint, not a
+comment and not a default. **With one permitted kind there is nothing to sum
+across, so the hazard is closed structurally rather than by a rule in prose.**
+That is the house move: make the column refuse anything else, so the next writer
+cannot reintroduce the problem without reading this.
+
+The "commitments outstanding" readout is **removed**, not deferred behind a
+placeholder. A settlement model is genuine accounting design and is out of
+scope — §10.
+
+Widening to `commitment` and `payment` is a later migration a person writes
+deliberately, the way `element_categories` ships thirteen rows with twelve
+disabled and a category is enabled in the commit that builds it.
 
 Every figure below either comes from a command run while writing this, or is
 labelled with the file it is carried forward from. Scripts are `SCRIPT-A` and
@@ -60,23 +99,31 @@ business answering. §9 states what may then go on that page.
 A production's money moves through three distinct events, and collapsing them is
 the commonest way a spend ledger starts lying:
 
-| event | what it asserts | may it move a variance figure? |
-|---|---|---|
-| **commitment** (a purchase order) | we have agreed to spend this | **no** — it is an intention |
-| **invoice** | a supplier has billed this | **yes**, as *incurred* |
-| **payment** | money has left | **yes**, as *paid* |
+| event | what it asserts | may it move a variance figure? | recordable in V1? |
+|---|---|---|---|
+| **commitment** (a purchase order) | we have agreed to spend this | **no** — it is an intention | **no** |
+| **invoice** | a supplier has billed this | **yes**, as *incurred* | **yes** |
+| **payment** | money has left | **yes**, as *paid* | **no** |
 
-This spec records **all three, as one table with a `kind` discriminator**, not
-three tables. The reason is that they are the same shape — an amount, a
-currency, a date, a payee, an attachment, a human — and differ only in what they
-claim. Three tables would triplicate every constraint in §6 and invite the join
-that sums across them.
+**V1 RECORDS ONLY THE MIDDLE ROW.** The three are the same shape — an amount, a
+currency, a date, a payee, an attachment, a human — and one table with a `kind`
+discriminator is the right long-term structure. But shipping all three at once
+ships the double-count with them, because nothing relates a payment to the
+invoice it settles (see the amendment note above).
+
+So `kind` exists as a column and **a CHECK admits only `'invoice'`**. One
+permitted value means `SUM(amount_minor)` cannot cross kinds, because there are
+no other kinds in the table. The hazard is not mitigated, it is absent.
 
 **The discriminator is on the row, exactly as `kind: 'estimate'` is on the budget
 envelope.** §1's premise is that the estimate/actual distinction lives in the
-data rather than in a label, and this keeps that property: a consumer that does
-not understand `kind` cannot accidentally render a commitment as money spent,
-because it has to read the field to get an amount out at all.
+data rather than in a label, and this keeps that property — an invoice row is
+visibly an actual, and a future commitment row will be visibly not one.
+
+What that defence does **not** buy, and the first version of this document
+wrongly claimed it did: protection against aggregation. A discriminated union
+protects a TypeScript consumer; it does nothing for `SUM(amount_minor)`. Only
+the CHECK does.
 
 ### 2.2 · The columns
 
@@ -87,7 +134,7 @@ wardrobe_spend
   id             uuid primary key
   org_id         uuid not null                     -- RLS, as every table here
   script_id      uuid not null
-  kind           text not null                     -- commitment | invoice | payment
+  kind           text not null                     -- V1: 'invoice' ONLY, by CHECK. §2.1
   change_key     text not null                     -- §4. NOT a scenes row uuid
   amount_minor   bigint not null                   -- paise. §2.3
   currency       text not null                     -- '^[A-Z]{3}$'
@@ -326,8 +373,13 @@ Proposed constraints, each written to be total:
 
 ```sql
 -- NOT NULL columns: total by construction.
+--
+-- ONE PERMITTED VALUE, AND THAT IS THE POINT. The column exists so widening is
+-- additive; the CHECK exists so nothing can be summed across kinds while no
+-- settlement model relates them. A row of any other kind is refused by the
+-- database rather than discouraged by a comment.
 CONSTRAINT wardrobe_spend_kind_valid
-  CHECK (kind IN ('commitment','invoice','payment'))
+  CHECK (kind = 'invoice')
 
 CONSTRAINT wardrobe_spend_currency_shape
   CHECK (currency ~ '^[A-Z]{3}$')          -- follows rate_cards_currency_shape
@@ -504,7 +556,7 @@ recorded, `/budget` finally has something `/costume` does not:
 |---|---|
 | variance per change: estimate, incurred, paid, difference | `/costume` shows one costume; variance is a comparison across the production |
 | `N of M costumes invoiced`, and which M−N are not | a worklist about money, not about design |
-| commitments outstanding — agreed, not yet invoiced | a production-level cash question |
+| *(a commitments-outstanding line was here and is removed — see the 2026-09-30 amendment. It needed a settlement link the object model does not have, and a placeholder row would have been a promise of a figure nobody can compute.)* | |
 | the orphan line (§8.3) | a consequence of edits made elsewhere |
 | the rate card that the comparison is against, with its version and `source` | `/costume` reaches it through a button; here it is the basis of every figure on the page and must be visible |
 
@@ -536,6 +588,17 @@ Named so they are not re-proposed as oversights:
 - **Vendors as objects, and the Tailor Network.** `payee` is free text on
   purpose. A vendor table implies contact, rating, history and quoting; that is
   a feature, not a column.
+- **A SETTLEMENT MODEL, and this is the one to read before re-proposing
+  anything here.** Nothing relates an invoice to a purchase order it fulfils, or
+  a payment to an invoice it settles. That is why V1 admits only `'invoice'`
+  (§2.1): the three kinds cannot be aggregated safely until something says which
+  rows describe the same money, and deciding that is genuine accounting design —
+  partial settlement, over-payment, credit notes, and what "outstanding" means
+  when a PO is part-invoiced. It is a feature, not a column, and it is not
+  smuggled in as a nullable self-FK.
+- **Commitments and payments as recordable kinds.** Blocked on the above. The
+  `kind` column and its CHECK are the widening point; adding a value is a
+  migration a person writes deliberately.
 - **Approvals and authorisation workflow.** Who may approve spend above what
   threshold is an org-permissions model this product does not have.
 - **Tax.** GST, TDS, inclusive versus exclusive amounts, and per-line tax
@@ -626,6 +689,11 @@ The claims this spec makes, which a test must eventually prove:
   a paise figure and a USD figure; no variance computation reads
   `usage_events`. Asserted by inspecting the response shapes, not by reading
   rendered copy.
+- **No response returns a figure summed across `kind`.** In V1 this is true
+  because only one kind exists, and the assertion is written anyway so that
+  widening the CHECK later fails it rather than passing silently. An INSERT of
+  any kind other than `'invoice'` comes back rejected by
+  `wardrobe_spend_kind_valid`.
 - **Every CHECK refuses its row.** For each constraint in §6, an INSERT that
   violates it comes back rejected with SQLSTATE `23514` and the matching
   `constraint_name` — never a `pg_constraint` existence query.
