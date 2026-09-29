@@ -15,6 +15,18 @@ Labels used throughout, because real titles do not go in this repo
 Every figure below came from a command run against those two. Where a number is
 derived at read time rather than stored, it says so.
 
+**Route count corrected 2026-09-30, on `chore/repo-truth` (`b53f4df`).**
+`apps/web/app` now has **16** page routes
+(`find apps/web/app -name 'page.tsx' | wc -l`) — six more than the ten
+`no-model-claims.spec.ts` scans (see §7): `/embroidery`, `/characters/[id]`,
+`/measurements/specs`, `/measurements/specs/[id]`,
+`/measurements/specs/[id]/print`, and the root redirect at `/`. **Every other
+figure in this document — §1 through §6, §7's account of what happened, and
+§8 — is unchanged since 2026-09-06 against `fc2756b` and was NOT re-measured in
+this pass.** Those figures come from the two real scripts in
+`~/costume-scripts/`, which this pass did not access. Read them as "true as of
+`fc2756b`, not re-verified," not as current.
+
 ---
 
 ## 1 · Disabled is a state, not a gap
@@ -202,7 +214,9 @@ Generator* — for the whole life of the repo. Nothing caught it, because copy
 typechecks and renders and no test read it.
 
 Fixed 2026-09-06, and `apps/web/tests/no-model-claims.spec.ts` now scans the
-rendered text of all ten reachable routes. Two notes for whoever edits it:
+rendered text of all ten reachable routes *(still ten as of 2026-09-30, against
+sixteen page routes that exist today — see the corrected-route-count note at
+the top of this document)*. Two notes for whoever edits it:
 
 - It pairs a model word with a build verb *and* a parser noun. "A model
   contributed" must keep passing; "AI builds the breakdown" must not.

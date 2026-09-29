@@ -188,11 +188,14 @@ quote, share, upload.
 ## What is actually built
 
 **This section said "Scene Studio (`/scene`) and nothing else" until
-2026-09-06, and by then it was wrong.** Ten routes render. The ✗ marks in the
+2026-09-06, when it went to ten routes; it was corrected again 2026-09-30 on
+`chore/repo-truth` (`b53f4df`) — sixteen routes render**
+(`find apps/web/app -name 'page.tsx' | wc -l`, verified). The ✗ marks in the
 tables above are the status of a *design section*, not of a route, and several
 things now exist that the prototype never drew — the printable breakdown most of
-all. A doc that under-claims is safer than one that over-claims, and it is still
-a doc nobody can plan from.
+all, and the two newest routes below have no design section either. A doc that
+under-claims is safer than one that over-claims, and it is still a doc nobody
+can plan from.
 
 `apps/web/app/page.tsx` is a redirect to `/scene`. Routes under
 `apps/web/app/api/` are proxies the pages need.
@@ -205,6 +208,8 @@ a doc nobody can plan from.
 | `/characters`, `/characters/[id]` | cast roster |
 | `/cast` | Cast & Mood — the parser's speaking roster and the cues behind it |
 | `/measurements`, `/measurements/specs`, `/measurements/specs/[id]` | sizes, and garment specifications |
+| `/measurements/specs/[id]/print` | printable measurement spec sheet. **No design section**, same shape as the breakdown print routes below |
+| `/embroidery` | Embroidery — added since the 2026-09-06 count. **No design section**: `embroidery` appears in the prototype's markup but not as one of its 18 top-level `sec-*` sections (verified by grep), so this was not laid out from a mockup either |
 | `/history` | Revision History — the replayed edit log |
 | `/projects` | Productions — read-only |
 | `/breakdown/print`, `/breakdown/print/character` | the printable master breakdown and per-character plots. **No design section** — laid out from measured fill rates |
