@@ -86,6 +86,20 @@ design/uploads/*
 reference/
 costume-ai-demo.mp4
 
+# Root-scoped (leading /): 24.6 MB of .mp4s were committed loose here once already.
+/*.mp4
+/*.mov
+/*.m4v
+/*.avi
+/*.mkv
+/*.webm
+/*.png
+/*.jpg
+/*.jpeg
+/*.gif
+/*.webp
+/*.bmp
+
 # ---------------------------------------------------------------------------
 # macOS
 # ---------------------------------------------------------------------------
