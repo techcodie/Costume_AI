@@ -1,5 +1,12 @@
 /**
- * Navigation. Sixteen items visible, nine of them real.
+ * Navigation. Eighteen items visible, eleven of them real.
+ *
+ * (That count was already stale before Dashboard was enabled — it read
+ * "sixteen / nine" against an actual eighteen / ten, having missed Embroidery
+ * Studio and Breakdown Export being switched on. Counted from GROUPS rather
+ * than remembered; `NAV_ITEM_COUNT` and `BUILT_ITEM_KEYS` at the foot of this
+ * file are the values a test should read, since a prose count in a header is
+ * exactly the thing that goes stale silently.)
  *
  * Keeping the unbuilt seven visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
@@ -72,13 +79,18 @@ interface NavItem {
  */
 const CARRIES_SCRIPT = new Set([
   'scene', 'costume', 'budget', 'cast', 'reports', 'breakdown', 'history',
+  'dashboard',
 ]);
 
 const GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'WORKSPACE',
     items: [
-      { key: 'dashboard', icon: '▦', name: 'Dashboard' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      // It was the one permanently-disabled item at the top of the nav: the
+      // obvious version of this page prints §3's three falsehoods, so the
+      // route had to refuse them before the link could exist.
+      { key: 'dashboard', icon: '▦', name: 'Dashboard', href: '/dashboard' },
       { key: 'projects', icon: '▣', name: 'Productions', href: '/projects' },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
       { key: 'content-studio', icon: '✨', name: 'Content Studio' },
