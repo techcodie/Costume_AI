@@ -1763,20 +1763,21 @@ describe('measurement_specifications: the size chart, and the base it grades fro
       name: 'Field jacket', size_labels: ['S', 'M', 'L'], base_size_label: 'M',
       preferred_unit: 'cm', sketch_scale_cm_per_unit: 10, section: null,
       simulation_body_kind: null, status: 'draft',
-      garment_type: null, fit_profile: 'regular',
+      garment_type: null, fit_profile: 'regular', scene_key: null,
       ...over,
     };
     return sql`
       insert into measurement_specifications
         (org_id, project_id, name, size_labels, base_size_label, preferred_unit,
          sketch_scale_cm_per_unit, section, simulation_body_kind, status,
-         garment_type, fit_profile)
+         garment_type, fit_profile, scene_key)
       values (${ORG}, ${projectId}, ${row.name as string},
               ${sql.array(row.size_labels as (string | null)[])},
               ${row.base_size_label as string}, ${row.preferred_unit as string},
               ${row.sketch_scale_cm_per_unit as number}, ${row.section as string | null},
               ${row.simulation_body_kind as string | null}, ${row.status as string},
-              ${row.garment_type as string | null}, ${row.fit_profile as string})`;
+              ${row.garment_type as string | null}, ${row.fit_profile as string},
+              ${row.scene_key as string | null})`;
   };
 
   it('accepts a well-formed size chart', async () => {
@@ -1880,6 +1881,48 @@ describe('measurement_specifications: the size chart, and the base it grades fro
     await expect(insert({ fit_profile: 'oversized' })()).resolves.toBeDefined();
     await expectCheckViolation('measurement_specifications_fit_profile_valid',
       insert({ fit_profile: 'snug' }));
+  });
+
+  /*
+   * ── 0070: scene_key, the fix for "scene_id does not survive a re-parse" ──
+   *
+   * `scene_id` was a bare row uuid, ON DELETE SET NULL, and `scenes` rows are
+   * deleted and re-inserted whole on every re-parse — so the link silently
+   * went null on the next one. `scene_key` stores the derived `p:<fingerprint>`
+   * identity instead. This is the constraint that refuses the exact row that
+   * used to be written: a raw uuid in the column a re-parse cannot invalidate,
+   * because nothing here has EVER stored one — the vocabulary refuses it.
+   */
+  it('accepts NULL, and the two derived forms this column actually stores', async () => {
+    await expect(insert({ scene_key: null })()).resolves.toBeDefined();
+    await expect(insert({ scene_key: `p:${'a'.repeat(32)}` })()).resolves.toBeDefined();
+    await expect(insert({ scene_key: 'u:00000000-0000-0000-0000-000000000000' })())
+      .resolves.toBeDefined();
+  });
+
+  /**
+   * THE ROW THE OLD COLUMN ADMITTED, EVERY TIME. A raw scene uuid is exactly
+   * what `scene_id` held and exactly what a re-parse could silently orphan —
+   * proving this constraint refuses it is proving the regression cannot
+   * reappear by a future writer reaching for the obvious column.
+   */
+  it('rejects a raw scene uuid — the value the old column stored', async () => {
+    await expectCheckViolation('measurement_specifications_scene_key_shape',
+      insert({ scene_key: sceneId }));
+  });
+
+  it('rejects a value in none of the four forms', async () => {
+    await expectCheckViolation('measurement_specifications_scene_key_shape',
+      insert({ scene_key: 'not-a-key' }));
+  });
+
+  /** `m:` and `a:` are accepted even though this table's own write path never
+   * produces them yet (only parsed scenes can be linked today) — the CHECK
+   * guards the vocabulary every breakdown-scene identity shares, not only the
+   * subset one caller currently writes. */
+  it('accepts the merged and added forms too, on the general vocabulary', async () => {
+    await expect(insert({ scene_key: `m:${'b'.repeat(16)}` })()).resolves.toBeDefined();
+    await expect(insert({ scene_key: 'a:5' })()).resolves.toBeDefined();
   });
 });
 
@@ -2889,6 +2932,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'measurement_specifications_status_valid',
       'measurement_specifications_garment_type_valid',
       'measurement_specifications_fit_profile_valid',
+      /*
+       * 0070. `scene_key` IS nullable — a specification need not name a scene
+       * at all — and the `is null` arm is evaluated FIRST and is total: for a
+       * NULL value it alone makes the whole OR TRUE, so the regex on the
+       * right is never what admits a NULL row. For a non-null value the regex
+       * is total too (`~` against a non-null text and a valid pattern is
+       * always TRUE or FALSE, never UNKNOWN), so a value outside the four
+       * forms loses on the regex by itself. Audited by four tests above: NULL
+       * and both derived forms this table actually writes are accepted, a raw
+       * uuid — what the old `scene_id` column held — is rejected by name, and
+       * so is an arbitrary string in none of the four forms.
+       */
+      'measurement_specifications_scene_key_shape',
       /*
        * 0062, all four audited.
        *
