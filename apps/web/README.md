@@ -32,7 +32,7 @@ app/
                              the other fourteen routes — design/README.md and
                              docs/what-is-built.md describe what each one does
   globals.css               ALL styling. One file, on purpose.
-  api/                      56 route.ts files, thin proxies to the Fastify API
+  api/                      55 route.ts files, thin proxies to the Fastify API
                              that attach the session cookie — not enumerated
                              here; dev-login/route.ts is the one discussed below
 components/                 48 files — see the reuse table below (a curated
