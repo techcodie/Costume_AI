@@ -19,6 +19,7 @@ test.describe('what a person can now reach', () => {
     await page.goto('/scene');
 
     for (const [key, href] of [
+      ['dashboard', '/dashboard'],
       ['budget', '/budget'],
       ['vendors', '/vendors'],
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],

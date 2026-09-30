@@ -1,8 +1,21 @@
 /**
- * Navigation. Eighteen items visible, eleven of them real (`grep -c` on the
- * item list, not a count carried forward — this line said "sixteen, nine"
- * before Embroidery and Moodboards each flipped their own item to enabled in
- * their own commit, which is what this comment failing to keep up looks like).
+ * Navigation. The item list below is the inventory; this comment deliberately
+ * does not count it.
+ *
+ * ── WHY THERE IS NO NUMBER HERE ──
+ *
+ * There was one, and it was wrong on main before any of this: it read
+ * "sixteen items visible, nine of them real" against an actual eighteen and
+ * ten, having missed Embroidery Studio and Breakdown Export being switched on.
+ * Then four branches each enabled one item and three of them corrected the
+ * figure — to a value true only on their own branch. They disagreed at merge
+ * time, and every one of them was already stale.
+ *
+ * A shared number every contributor has to edit is a merge conflict waiting to
+ * happen, and it is usually a proxy for a fact that can be asserted directly.
+ * `NAV_ITEM_COUNT` and `BUILT_ITEM_KEYS` at the foot of this file are that
+ * fact, derived from GROUPS on every render. A test reads those; prose cannot
+ * go stale if it makes no claim.
  *
  * Keeping the unbuilt seven visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
@@ -75,13 +88,18 @@ interface NavItem {
  */
 const CARRIES_SCRIPT = new Set([
   'scene', 'costume', 'budget', 'cast', 'reports', 'breakdown', 'history',
+  'dashboard',
 ]);
 
 const GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'WORKSPACE',
     items: [
-      { key: 'dashboard', icon: '▦', name: 'Dashboard' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      // It was the one permanently-disabled item at the top of the nav: the
+      // obvious version of this page prints §3's three falsehoods, so the
+      // route had to refuse them before the link could exist.
+      { key: 'dashboard', icon: '▦', name: 'Dashboard', href: '/dashboard' },
       { key: 'projects', icon: '▣', name: 'Productions', href: '/projects' },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
       { key: 'content-studio', icon: '❉', name: 'Content Studio' },

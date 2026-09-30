@@ -6151,6 +6151,89 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border-radius: var(--radius); padding: var(--space-xl); margin-top: var(--space-xl);
 }
 .vendir__form-title {
+   DASHBOARD  (/dashboard)
+
+   APPENDED AS A BLOCK, not woven into the rules above. Another branch is 39
+   commits ahead in this file; an appended block merges cleanly where an edited
+   rule conflicts.
+
+   Every value here is a token. The two states a tile can be in — a publishable
+   figure and a refusal — are deliberately NOT distinguished by colour alone:
+   the refusal carries its own headline text ("CANNOT DETERMINE."), because a
+   reader who cannot separate the accent red from the body ink must still be
+   able to tell a number from the absence of one.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.dash { margin-top: var(--space-xl); }
+
+/* Said once, at the top, and in mono so it reads as a statement of record
+   rather than as chrome. */
+.dash__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+  margin: 0 0 var(--space-xl); padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+/* auto-fit rather than a fixed column count: the page must not scroll sideways
+   at any width, and a tile is allowed to become full-width instead. */
+.dash__grid {
+  display: grid; gap: var(--space-xl);
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.dash-tile {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl);
+  min-width: 0; /* a grid item defaults to min-content and would push the row wide */
+}
+/* A refused tile is marked on its edge as well as in its words. */
+.dash-tile[data-state="refused"] { border-left: 3px solid var(--accent); }
+
+.dash-tile__label {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+
+/* ── a publishable figure ── */
+
+.dash-figure__value {
+  font-family: var(--font-mono); font-size: var(--size-h2); font-weight: 600;
+  color: var(--ink); line-height: 1.1;
+}
+/* THE PROVENANCE LINE. Directly beneath the number, never floated away from
+   it — the whole rule this page implements is that the two are read together. */
+.dash-figure__provenance {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-muted); margin: var(--space-sm) 0 0;
+}
+.dash-figure__note {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: var(--space-md) 0 0; line-height: 1.5;
+}
+
+/* ── a refusal ── */
+
+.dash-refusal__head {
+  font-family: var(--font-mono); font-size: var(--size-body-lg); font-weight: 600;
+  letter-spacing: .4px; color: var(--accent); display: block;
+}
+.dash-refusal__why {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: var(--space-md) 0 0; line-height: 1.55;
+}
+/* Machine-generated values stay mono even inside editorial prose, so a reader
+   can tell a measurement from a sentence at a glance. */
+.dash-num { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+/* ── panels: stages and the activity feed ── */
+
+.dash-panel {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl); margin-top: var(--space-xl);
+}
+.dash-panel__label {
   font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
   letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
   margin: 0 0 var(--space-lg);
@@ -6295,4 +6378,55 @@ th.spec-table__base-col { background: var(--rule-strong); }
 
 .moodboards__upload-error {
   font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+.dash-panel__note {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: var(--space-lg) 0 0; line-height: 1.5;
+}
+.dash-panel__warn {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-radius: var(--radius); padding: var(--space-md) var(--space-lg);
+  margin: 0 0 var(--space-lg); line-height: 1.5;
+}
+
+.dash-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-md); }
+.dash-stages__item {
+  display: grid; grid-template-columns: max-content 1fr max-content;
+  gap: var(--space-lg); align-items: baseline;
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+}
+.dash-stages__item:last-child { border-bottom: 0; padding-bottom: 0; }
+.dash-stages__mark { font-family: var(--font-mono); color: var(--rule-faint); }
+.dash-stages__item[data-done="true"] .dash-stages__mark { color: var(--accent); }
+.dash-stages__label { font-family: var(--font-sans); font-size: var(--size-body); color: var(--ink-body); }
+/* The stage the API suggests next. Weighted, not coloured alone. */
+.dash-stages__item[data-suggested="true"] .dash-stages__label { font-weight: 600; color: var(--ink); }
+.dash-stages__detail {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); text-align: right;
+}
+
+/* WIDE CONTENT SCROLLS INSIDE ITS OWN CONTAINER. The page body never scrolls
+   sideways — `no-page-scrolls-sideways.spec.ts` holds every page to this. */
+.dash-scroll { overflow-x: auto; }
+
+.dash-feed { list-style: none; margin: 0; padding: 0; min-width: max-content; }
+.dash-feed__row {
+  display: grid; grid-template-columns: max-content max-content 1fr max-content;
+  gap: var(--space-lg); align-items: baseline;
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule-soft);
+}
+.dash-feed__row:last-child { border-bottom: 0; }
+.dash-feed__at { color: var(--ink-tertiary); }
+.dash-feed__kind { color: var(--ink); font-weight: 600; }
+.dash-feed__who { color: var(--ink-tertiary); overflow-wrap: anywhere; }
+/* An undone operation is still in the log and still true; it simply no longer
+   applies. Struck rather than hidden. */
+.dash-feed__row[data-undone="true"] .dash-feed__kind {
+  text-decoration: line-through; color: var(--ink-tertiary); font-weight: 400;
+}
+.dash-feed__undone {
+  font-size: var(--size-micro); color: var(--warn-ink);
+  text-transform: uppercase; letter-spacing: .4px;
 }
