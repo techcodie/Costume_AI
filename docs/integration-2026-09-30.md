@@ -6,6 +6,10 @@ is the inventory taken before any merge, and the record of what the merge did.
 Base: `origin/main` at `0a42692`. Branch: `integration/all`.
 Every figure here came from a command run on the date in its section heading.
 
+Written in two passes. §1–§4 and §8 are the merge itself. §5 was rewritten after
+the 31 red Playwright tests were triaged one at a time — §5.3 is that record,
+and it is where the two features this merge silently deleted are written down.
+
 ---
 
 ## 1 · Inventory (taken before any merge)
@@ -194,6 +198,11 @@ renumber.
 
 ## 5 · Suite results on the merged tree
 
+Two runs, and the difference between them is the whole of §5.1 and §5.3. The
+first is the merged tree as the merges left it; the second is after the triage.
+
+**Run 1 — before triage. Carried forward from the first pass of this document.**
+
 ```
 @costume/db    Test Files  8 passed (8)        Tests  488 passed (488)
 @costume/api   Test Files 47 passed (47)       Tests  788 passed (788)
@@ -201,45 +210,36 @@ renumber.
 typecheck      Tasks: 9 successful, 9 total    Cached: 0 cached, 9 total
 ```
 
-`@costume/api` was **red on the first run** — 1 of 788 — and is green after the
-fix in §5.2. The Playwright figure is from the run before the two fixes that
-followed it; see §5.1 for what remains.
+**Run 2 — after triage. Every line below was pasted from a runner in the
+session that wrote this section.**
 
-### 5.1 · The 31 Playwright failures, attributed
+```
+@costume/db       Test Files  8 passed (8)        Tests  488 passed (488)
+@costume/api      Test Files 47 passed (47)       Tests  788 passed (788)
+@costume/parser   Test Files 21 passed (21)       Tests  236 passed (236)
+@costume/web      769 passed (21.5m)              [full Playwright, one run]
+typecheck         Tasks: 9 successful, 9 total    Cached: 5 cached, 9 total
+```
 
-| n | spec | cause | attribution |
-|---|---|---|---|
-| 14 | `costume-sheet-composition`, `costume-sheet-hub`, `responsive-surfaces` | `getByTestId('sheet-composition')` not found | **INTEGRATION.** §3.1's resolution. See below — **needs a decision** |
-| 8 | `wardrobe-spend` | `budget-table` not found | **NOT integration.** First-ever execution of that spec |
-| 5 | `moodboards` | a board filtered by name finds 0 | **NOT integration.** First-ever execution |
-| 3 | `measurement-specs`, `production-sheet` | `scene-current` reads `×` | **INTEGRATION**, 0070's contract change. Not fixed |
-| 1 | `scene-studio` | `nav-moodboard` asserted unbuilt | **INTEGRATION.** Fixed in `ba6d36c` |
+**769 is the same 769**: 31 failed + 738 passed. Nothing was deleted, skipped or
+marked flaky to get there, and that is asserted rather than assumed — over the
+runner log, `grep -cE "✘|✕|×"` is **0**, `grep -c "✓"` is **769**, and a grep
+for `skipped|flaky|did not run|interrupted` returns nothing.
 
-**The 14, and why they are not mine to settle.** `integration/teacher-demo` and
-`audit/product-audit` both reshaped `CostumeDesignPreview`, incompatibly.
-teacher-demo's hardcodes `data-testid="sheet-composition"` (plus `-image`,
-`-note`); audit's takes a `testId` prop defaulting to
-`costume-design-preview`, emits `costume-design-caption` and
-`costume-design-unavailable`, and the sheet page passes `sheet-design-preview`.
-The merged tree has audit's, so `sheet-composition` exists nowhere and
-teacher-demo's 14 assertions find nothing.
+### 5.1 · The 31 Playwright failures, attributed and resolved
 
-Taking audit's component was forced: `CostumeEditor` is a second consumer that
-teacher-demo's signature cannot serve. Making it emit teacher-demo's test
-surface as well is not a merge resolution — it is choosing which of two
-contributors' designs is canonical, and both are techcodie's. **Recorded, not
-fixed.** The smallest bridge, if wanted, is for the sheet page to pass
-`testId="sheet-composition"` and for the component to derive `${testId}-image`
-on its `<img>`; that satisfies 23 of the 24 uses.
+| n | spec | what was actually wrong | category | fixed in |
+|---|---|---|---|---|
+| 14 | `costume-sheet-composition`, `costume-sheet-hub`, `costume-sheet-shows-the-stitching`, `responsive-surfaces` | two branches' `CostumeDesignPreview`, and **two features the merge deleted** | design bridge + feature | `a6e2327` |
+| 8 | `wardrobe-spend` | `openACostume` waits for `budget-table`, which renders only once the budget resolves `ok` — 5 tests had no rate card, 3 cascaded off them | precondition missing | `7f085ff` |
+| 5 | `moodboards` | a board's name lives in an uncontrolled `<input>` — 4 filtered on it as text; 1 clicked a remove button that had no test hook | spec wrong (4), missing hook (1) | `dc8caff` |
+| 3 | `measurement-specs`, `production-sheet` | the fixture seeded `fingerprint = 'fp-<orgId>'`, which no parser can emit | spec wrong (fixture) | `59e765e` |
+| 1 | `scene-studio` | a nav assertion claimed a built page was unbuilt | spec wrong | `ba6d36c` |
 
-**The 8 and the 5 are not regressions.** `feat/wardrobe-spend`'s e2e was blocked
-at boot by the drift guard and `web/moodboards`' was never run, so this
-integration run is the first time either spec has executed anywhere. They are
-unverified specs meeting reality, not work this merge broke. `wardrobe-spend`'s
-failure is the missing-rate-card precondition — `openACostume` waits for
-`budget-table`, which `BudgetPanel` renders only when the budget resolves `ok`
-— which `web/tailor-network` hit and fixed on its own branch; that fix was
-never carried across.
+**Not one was fixed by weakening an assertion.** Where a test asserted a shape
+the surviving code no longer has, the test was re-aimed at the surviving shape
+and kept asserting the same thing. Where it asserted behaviour that was
+genuinely gone, the behaviour came back. §5.3 says which is which, per failure.
 
 ### 5.2 · The API defect, fixed — `dc40db3`
 
@@ -258,6 +258,134 @@ the exact new value rather than relaxed.
 `sceneId` and now carries a scene KEY. A client reading it as a uuid gets a
 `p:`-prefixed string. Renaming a response field is a contract change.
 
+### 5.3 · The triage, failure by failure
+
+The question asked of each was the same one: **is the SPEC wrong, or is the
+FEATURE wrong?** Answering it before touching either is the only reason the two
+lost features below were found at all — the cheap fix for every one of the 14
+was to soften an assertion, and softening them would have shipped the loss.
+
+**Three bugs, and a lost feature, found because a test was believed**
+
+**(a) `moodboards` — a name in an input is not text.** `dc8caff`. Five tests
+found zero boards. The captured `error-context.md` was opened before any theory
+was formed, and the page snapshot showed the board present, correctly named,
+inside a `textbox` — so creation worked and the *locator* was wrong.
+`filter({ hasText })` reads text content, and a value typed into an uncontrolled
+`<input>` is not text content; the assertion could never have matched, on any
+data. **The article had no machine-readable name at all**, which is the real
+defect: a surface that makes identity-matching impossible is the bug, not the
+test that wanted it. `data-board-name={board.name}` was added to the `<article>`
+and the six filters became a `boardNamed()` locator.
+
+The sixth was the image-removal test. The remove button existed, carried an
+`aria-label`, and its click already fired
+`DELETE /api/moodboards/:id/images/:imageId`. It had no `data-testid`. The
+behaviour was present; only the hook was missing.
+
+**(b) `wardrobe-spend` — a helper that assumed a precondition it never made.**
+`7f085ff`. `openACostume` waits for `budget-table`, which `BudgetPanel` renders
+only when the budget resolves `ok`, which needs a rate card. Four costume tests
+had none. `uploadAndOpenCostume` also opened a costume record with no looks
+seeded, so three more failed downstream as "target page closed" / `ERR_ABORTED`
+— cascades, not distinct defects. The helper was split into `uploadScript` and
+`uploadAndOpenCostume(page, orgId)`, and the seeding it needs was made an
+assertion rather than a hope:
+
+```ts
+expect(seeded.count, 'no looks were seeded — nothing after this is a test')
+  .toBeGreaterThan(0);
+```
+
+That line is the point of the fix. A helper that silently seeds nothing produces
+a test that asserts over an empty collection, which this repo has already been
+bitten by twice (`[].every()`, count-before-collection). **One test was
+deliberately NOT given a rate card** — "an example rate card is labelled as one"
+must run without one, or it verifies nothing — so it was repointed at
+`uploadScript`.
+
+**(c) `measurement-specs` / `production-sheet` — an impossible fingerprint.**
+`59e765e`. Both fixtures seeded `fingerprint = 'fp-${org.orgId}'` and the
+`scene-current` cell rendered `×`. A fingerprint is `sha256(...).slice(0, 32)`;
+`fp-<uuid>` is not one, so the join could never resolve. Fixed by making the
+fixture produce what a parser produces, **not** by loosening the join or the
+CHECK:
+
+```ts
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
+}
+```
+
+**A third of the same shape remains and is NOT a live defect.**
+`apps/web/tests/fixtures.ts:244` seeds `fingerprint = 'wfp-${i}'`. It writes to
+`scenes.fingerprint`, which has no CHECK; `0070`'s key-vocabulary constraint is
+on `measurement_specifications.scene_key`. `seedWarnedScript` is called only
+from `scene-studio.spec.ts`, whose scenes are never linked to a specification,
+so nothing refuses it today. It becomes the same `23514` the moment anything
+does. It is also on Ritik's surface — **reported, not changed**.
+
+**(d) The 14 sheet failures: a bridge, and two features the merge deleted.**
+`a6e2327`. §3.1 took `audit/product-audit`'s `CostumeDesignPreview` because
+`CostumeEditor` is a second consumer that teacher-demo's signature cannot serve.
+That decision stands and is still right. What it cost had not been measured.
+
+*Adapted, because the test asserted a shape rather than a behaviour:*
+
+| the assertion | why it was shape, not behaviour |
+|---|---|
+| `sheet-design-preview` → `sheet-composition` | a test id, not a claim |
+| `getAttribute('src')` → `evaluate(el => el.toDataURL())` | the surviving frame draws into a `<canvas>` where the other used an `<img>`. The claim — *these pixels are this colour in this box* — is unchanged |
+| `data-status` `'ready'` → `'drawn'` | two state machines, one vocabulary each |
+| poll `canvas.width > 0` before reading pixels | a canvas is async-rendered content, and a one-shot read of it is the defect this repo has a standing rule about |
+
+*Restored, because the behaviour was genuinely gone:*
+
+1. **`data-placement`, `data-rotation`, `data-garment-known`.** The surviving
+   canvas computed all three and published none. Four assertions read `""`. An
+   attribute the component already knows and does not expose is an
+   observability gap, and adding it is smaller than deleting four assertions.
+
+2. **The sheet's "Production status" block — `sheet-workflow` and its six
+   `sheet-step-*` rows — was deleted by the merge.** The resolution took
+   `audit`'s sheet page wholesale; teacher-demo's was 581 lines, audit's 471,
+   and the difference included a whole section. The tell that settles it is in
+   the stylesheet: `print-sheet__workflow` appears in **5 rules in the merged
+   `globals.css` and 5 in teacher-demo's** — surviving CSS for a section
+   nothing renders. Restored with the plumbing it needs (the `SpecFacts` shape,
+   the per-specification detail read that carries the reference picture, the
+   `steps` computation and the table).
+
+3. **The honest wording for a garment that is not in the library.** The frame
+   falls back to the T-shirt both for a design with no garment saved and for one
+   naming a garment the library has not got. The surviving caption read
+   *"the T-shirt it was composed against"* in both cases — **a provenance claim
+   that is false in both**, and exactly the failure mode this repo's rules about
+   labels are written against. `garmentLabel` had the same shape: `?? key`
+   printed an unknown garment as though it were a garment name, and its `string`
+   signature could not be given the `null` a pre-library design has.
+
+   One assertion here was *also* pointed at the wrong element — it asked a
+   `<canvas>` to contain text. A canvas has no text; the sentence lives in the
+   sibling `<figcaption>`. That half is shape. The sentence itself was gone, and
+   that half is feature.
+
+```
+tests/costume-sheet-composition.spec.ts tests/costume-sheet-hub.spec.ts
+tests/costume-sheet-shows-the-stitching.spec.ts: 21 passed (58.3s)
+```
+
+**What this says about the merge, and it is the finding worth carrying.** Both
+lost features compiled. Both left their CSS behind. Neither showed up in any
+diff anybody would read, because the resolution was "take one side of a file"
+and the loss is a *subtraction inside a file that was taken whole*. The only
+thing that found them was a test that had been written against the deleted
+behaviour and was believed when it went red. Had the 14 been resolved the cheap
+way — re-aim the ids, soften the four attribute assertions, delete the five
+workflow ones as "asserting a shape that no longer exists" — the suite would be
+green, the document would say so, and a production-status hub and an honesty
+disclaimer would be gone from the product with nothing anywhere recording it.
+
 ---
 
 ## 6 · Defects found
@@ -268,17 +396,24 @@ the exact new value rather than relaxed.
 | 2 | `globals.css` corrupted by my own merge splice; Next build failed | `apps/web/app/globals.css` | **fixed** `8bb8073` |
 | 3 | nav assertion claimed a built page was unbuilt | `apps/web/tests/scene-studio.spec.ts` | **fixed** `ba6d36c` |
 | 4 | duplicate `sideForPlacement` + import from a clean auto-merge | `apps/web/lib/garment-assets.ts` | **fixed** in `069b34d` |
-| 5 | `CostumeDesignPreview` test surfaces incompatible between two branches | `apps/web` | **open — needs a decision**, §5.1 |
-| 6 | `sceneId` on the wire now carries a key, not an id | `apps/api` | **open — contract question** |
-| 7 | `wardrobe-spend` and `moodboards` e2e specs have never passed anywhere | `apps/web/tests` | **open**, §5.1 |
+| 5 | `CostumeDesignPreview` test surfaces incompatible between two branches | `apps/web` | **fixed** `a6e2327`, §5.3(d) |
+| 6 | `sceneId` on the wire now carries a key, not an id | `apps/api` | **open — contract question**, §7 |
+| 7 | `wardrobe-spend` and `moodboards` e2e specs had never passed anywhere | `apps/web/tests` | **fixed** `7f085ff`, `dc8caff` |
 | 8 | `what-is-built.md` §1 said "Seven" above a list of eight | `docs` | **fixed** `cae7f70` |
+| 9 | **the merge deleted the sheet's production-status hub** — `sheet-workflow` and its six steps — leaving five CSS rules for a section nothing rendered | `apps/web/app/characters/[id]/costumes/[costumeId]/sheet/page.tsx` | **fixed** `a6e2327`, §5.3(d) |
+| 10 | **a caption said a design was "composed against" a garment it was not**, for every design with no garment saved and every one naming a garment the library has not got; `garmentLabel`'s `?? key` printed an unknown garment as though it were a garment name | `apps/web/components/CostumeDesignPreview.tsx` and the sheet page | **fixed** `a6e2327`, §5.3(d) |
+| 11 | a moodboard `<article>` carried no machine-readable name — the name is an `<input>` value, which no text matcher can reach | `apps/web/components/MoodboardsWorkspace.tsx` | **fixed** `dc8caff` |
+| 12 | `uploadAndOpenCostume` opened a costume record with nothing seeded, so every assertion after it ran over an empty collection | `apps/web/tests/wardrobe-spend.spec.ts` | **fixed** `7f085ff` |
+| 13 | a third fixture seeds an impossible fingerprint. **Latent**: it writes `scenes.fingerprint`, which has no CHECK, and its scenes are never linked to a specification | `apps/web/tests/fixtures.ts:244` | **open — reported**, §5.3(c). Ritik's surface |
 
 ---
 
 ## 7 · What needs Ritik's review before any of this reaches `main`
 
 His last commit on `main` is 2026-09-16. **24 files under `packages/**` or
-`apps/api/**` changed**, across five branches, none of them reviewed by him:
+`apps/api/**` changed**, across five branches, none of them reviewed by him.
+The triage in §5.3 did not add to that count: `git diff --name-only
+a725360..HEAD | grep -c "^packages/\|^apps/api/"` is **0**.
 
 **`packages/db` — nine migrations and the schema**
 `0065`–`0069` (teacher-demo, body simulation), `0070` (the derived scene key),
@@ -292,12 +427,38 @@ read, not just a review.
 `routes/costumes.ts`, `routes/measurement-specs.ts`, `src/storage.ts` and
 `src/app.ts`, and five test files.
 
-Two questions for him specifically:
+**A shared surface changed, and this file says that gets said out loud rather
+than noted after the fact.** `apps/web/components/CostumeDesignPreview.tsx` is
+rendered by two consumers — the costume sheet and `CostumeEditor` — and
+`a6e2327` changed both what it publishes and what it says:
 
-1. **`sceneId` on the wire now carries a `p:` key** (§5.2). Rename, or document?
-2. **`0070`'s CHECK pins `p:` to exactly 32 hex**, where `0064`'s equivalent is
-   width-agnostic. Both are defensible; they are now inconsistent with each
-   other in the same schema, and the strict one is what refused a test fixture.
+- *additive*: `data-status`, `data-placement`, `data-rotation`,
+  `data-garment-known` on the canvas, and `${testId}-note` on the unavailable
+  note. Nothing that existed was renamed away from a consumer.
+- *behavioural, and visible in `CostumeEditor` too*: the caption now states
+  when no garment was saved, or when the stored garment is not in the library,
+  instead of claiming the T-shirt is what the design was composed against. That
+  is a wording change on somebody else's screen as well as mine. It is
+  **correcting a false claim**, so it is not a change I would hold for
+  agreement — but it is one he should see, and reverting it is one commit.
+
+**The question that remains for him:**
+
+1. **`sceneId` on the wire now carries a `p:` key** (§5.2). The field is named
+   for a row id and returns a derived key; a client reading it as a uuid gets a
+   `p:`-prefixed string. Rename it, or document it? Renaming a response field is
+   a contract change and is his call, not mine.
+
+**A question that was here and has been withdrawn, with the reasoning, so it is
+not raised again.** The first pass of this document asked why `0070`'s CHECK
+pins `p:` to exactly 32 hex where `0064`'s equivalent is width-agnostic
+(`[0-9a-z]+`), and called them inconsistent. **They are not.** The two constrain
+different things: `0064` constrains a `change_key`, which embeds a key of
+varying width *inside a larger string*, so a width-agnostic class is the only
+one that can match; `0070` constrains a `scene_key`, which stores exactly one
+key whose three forms have known widths, so pinning them is the stricter and
+more correct reading of the same vocabulary. Each is right for its own column.
+No change is wanted and there is nothing to ask.
 
 ---
 
@@ -318,4 +479,17 @@ Two questions for him specifically:
 
 **Does not exist:** `web/houses-and-types`.
 
-Nothing is pushed.
+**The triage commits on `integration/all`,** newest first — each is one spec
+family, and `a6e2327` is the one that carries restored behaviour rather than
+only test changes:
+
+```
+a6e2327  fix(web): restore the sheet's workflow hub and the garment-fallback wording the merge dropped
+59e765e  fix(web): the scene-link fixtures seeded a fingerprint no parser can emit
+7f085ff  fix(web): wardrobe-spend — two preconditions the spec never had
+dc8caff  fix(web): moodboards — a name in an input is not text, and a button with no hook
+```
+
+Nothing is pushed, so **CI has not run on any of it** and the bar in
+`CLAUDE.md` — a task is not complete until CI is green on the pushed commit —
+is not met and cannot be met from here. Everything above is local green.
