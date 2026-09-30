@@ -482,11 +482,21 @@ test.describe('navigation', () => {
     await expect(embroidery).toHaveAttribute('data-built', 'true');
     await expect(embroidery).toHaveAttribute('href', '/embroidery');
 
-    const moodboard = page.getByTestId('nav-moodboard');
-    await expect(moodboard).toHaveAttribute('aria-disabled', 'true');
-    await expect(moodboard).toHaveAttribute('data-built', 'false');
-    await expect(moodboard).not.toHaveAttribute('href', /./);
-    await expect(moodboard).toContainText('SOON');
+    /*
+     * REPOINTED AT A KEY THAT IS STILL DARK. This named `nav-moodboard`, which
+     * `web/moodboards` has since built and enabled — so the assertion was
+     * claiming an item is unbuilt when it is on the screen and clickable.
+     *
+     * The claim being made is "an unbuilt item is honest about being unbuilt",
+     * not "Moodboards specifically is unbuilt", so it now names one that
+     * genuinely is. Read from GROUPS on the merged tree, the items with no
+     * href are content-studio, houses, content and settings.
+     */
+    const unbuilt = page.getByTestId('nav-content-studio');
+    await expect(unbuilt).toHaveAttribute('aria-disabled', 'true');
+    await expect(unbuilt).toHaveAttribute('data-built', 'false');
+    await expect(unbuilt).not.toHaveAttribute('href', /./);
+    await expect(unbuilt).toContainText('SOON');
 
     // The invented counts are gone. A number beside a disabled item reads as
     // real data behind a locked door.
