@@ -398,7 +398,9 @@ test.describe('the back photograph of the same actor', () => {
     await expect.poll(async () => (await attr<PointsModel>(page, 'data-points')).custom.map((c) => c.label))
       .toContain('Back pocket');
 
-    /* A body type changes the body under the photograph, not the photograph. */
+    /* A body type changes the body — and the BACK photograph is redrawn to it,
+       never the front one. The photograph itself is untouched: the <img> still
+       holds it, covered by its projection. */
     await page.getByTestId('body-point-tool-measure').click();
     await page.getByTestId('body-type-select').selectOption('plus-size');
     await expect(page.getByTestId('body-type-confirm')).toBeVisible();
@@ -408,6 +410,13 @@ test.describe('the back photograph of the same actor', () => {
       .toBeGreaterThan(80);
     await expect.poll(() => natural(page.getByTestId('body-back-photo'))).toBe(BACK.w);
     await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-photo', 'back');
+    await expect(page.getByTestId('body-point-frame')).toHaveAttribute('data-projected', 'true');
+    await expect.poll(() => page.getByTestId('body-photo-projection').evaluate((c: HTMLCanvasElement) => {
+      const ctx = c.getContext('2d');
+      if (ctx === null || c.width === 0) return [-1, -1, -1];
+      const d = ctx.getImageData(Math.round(c.width / 2), Math.round(c.height * 0.15), 1, 1).data;
+      return [d[0] ?? -1, d[1] ?? -1, d[2] ?? -1];
+    }).then((px) => isPhoto(px, BACK))).toBe(true);
   });
 
   test('Reference keeps a front reference and a back reference, each with its own head region', async ({ page, context }) => {

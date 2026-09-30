@@ -72,13 +72,33 @@ export const DEFAULT_BANDS: Record<WarpRegion, { y: number; halfWidth: number }>
 const REACH = 0.085;
 
 /**
- * How far past the body edge the displacement takes to die away, as a multiple
- * of the body's half-width at that height.
+ * How far out from the centre line the picture is scaled PROPORTIONALLY, as a
+ * multiple of the body's half-width at that height.
  *
- * It is what keeps the background still. It also has to stay at or above 1: the
- * displacement at the edge is `halfWidth × (scale − 1)`, and fading it over a
- * shorter distance than that would make the mapping non-monotonic — the image
- * would fold over itself and paint a seam that looks like a tear.
+ * The half-width is the model's — the landmarks' — and a real person is not the
+ * model. Measured on the demo photographs, front and back: the leggings at the
+ * waist were 1.25–1.28× the outline's half-width from the centre, at the hip
+ * 1.29–1.31×. With the proportional zone ending at 1× those edges sat where the
+ * displacement is capped, so a +10% waist moved the outline's edge 4.0px and
+ * widened the photographed waist by 6.9% instead of 10%.
+ *
+ * Inside this zone a point moves `offset × (scale − 1)`, so at the outline's
+ * own half-width it still moves exactly as the outline does; beyond it the
+ * displacement is held and faded, which is what leaves the background still.
+ */
+const CORE = 1.35;
+
+/**
+ * How far past the proportional zone the displacement takes to die away, as a
+ * multiple of the body's half-width — never less than twice the displacement
+ * being faded.
+ *
+ * Fading a displacement `d` over a distance shorter than `d` makes the mapping
+ * non-monotonic: the image folds over itself and paints a seam that looks like a
+ * tear. A raised cosine's steepest slope is π/2 over its length, so twice `d`
+ * keeps every point strictly to the right of its neighbour at any ratio.
+ * Without that floor the old fixed length folded from a ratio of 1.75 — a bust
+ * typed from 92cm to 161cm — which no slider reaches and a keyboard does.
  */
 const OUTER = 1.15;
 
@@ -92,10 +112,32 @@ export interface WarpBand {
   ratio: number;
 }
 
+/**
+ * One level of a body OUTLINE: where it is, how wide the body is there, and how
+ * much wider it has become. Unlike a band it is not a region with a falloff of
+ * its own — it is a vertex, and the rows between two vertices are between them.
+ */
+export interface WarpProfilePoint {
+  y: number;
+  halfWidth: number;
+  ratio: number;
+}
+
 export interface WarpModel {
   /** The body's centre line, normalised. Everything is displaced about it. */
   cx: number;
   bands: WarpBand[];
+  /**
+   * The outline the photograph must follow, top to bottom, when there is one.
+   *
+   * A band model only knows a region's own row: its raised cosine is a guess at
+   * how far a change reaches. A body drawn by the engine already says how far —
+   * every landmark has its own width — so a surface that draws that body over
+   * the photograph hands the landmarks over here, and each row is then read
+   * BETWEEN the two landmarks around it rather than as a fading average of the
+   * nearest anchors. Absent, the bands decide exactly as they always have.
+   */
+  profile?: readonly WarpProfilePoint[];
 }
 
 /** A raised cosine on [0,1], 1 at the centre and 0 at the edge, with zero
@@ -118,6 +160,7 @@ interface RowShape { scale: number; halfWidth: number; weight: number }
  * something the drawing has to be trusted to get right.
  */
 export function rowShape(model: WarpModel, v: number): RowShape {
+  if (model.profile !== undefined && model.profile.length >= 2) return profileShape(model.profile, v);
   let gain = 0;
   let widthSum = 0;
   let weightSum = 0;
@@ -142,23 +185,70 @@ export function rowShape(model: WarpModel, v: number): RowShape {
 }
 
 /**
+ * A row of an OUTLINE-following projection.
+ *
+ * Between two landmarks the width ratio and the body's half-width are both
+ * interpolated linearly, which is how the outline itself runs from vertex to
+ * vertex — so at every landmark the photograph's edge is displaced by exactly
+ * the outline's displacement, and between landmarks by the value in between.
+ *
+ * Above the first landmark and below the last the change fades out over
+ * `REACH`, as a band's does. The outline starts at the shoulders and ends at
+ * the ankles, and the ends carry a ratio of 1 unless their own measurement
+ * moved — so the head and the floor are the untouched rows, not a fade.
+ */
+function profileShape(profile: readonly WarpProfilePoint[], v: number): RowShape {
+  const first = profile[0];
+  const last = profile[profile.length - 1];
+  if (first === undefined || last === undefined) return { scale: 1, halfWidth: 0.1, weight: 0 };
+  const beyond = (end: WarpProfilePoint, distance: number): RowShape => {
+    const w = kernel(distance / REACH);
+    return w === 0 || end.ratio === 1
+      ? { scale: 1, halfWidth: end.halfWidth, weight: 0 }
+      : { scale: 1 + (end.ratio - 1) * w, halfWidth: end.halfWidth, weight: w };
+  };
+  if (v <= first.y) return beyond(first, first.y - v);
+  if (v >= last.y) return beyond(last, v - last.y);
+  for (let i = 1; i < profile.length; i += 1) {
+    const hi = profile[i];
+    const lo = profile[i - 1];
+    if (hi === undefined || lo === undefined || v > hi.y) continue;
+    const span = hi.y - lo.y;
+    const t = span > 0 ? (v - lo.y) / span : 0;
+    return {
+      scale: lo.ratio + (hi.ratio - lo.ratio) * t,
+      halfWidth: lo.halfWidth + (hi.halfWidth - lo.halfWidth) * t,
+      weight: 1,
+    };
+  }
+  return { scale: 1, halfWidth: last.halfWidth, weight: 0 };
+}
+
+/**
  * WHERE A POINT OF THE IMAGE ENDS UP — the whole model, in one function.
  *
- * Inside the body the displacement is linear in `u`, which is what makes the
- * torso simply wider rather than distorted. Outside it is held at the edge
- * value and faded to nothing over `OUTER`, which is what leaves the background
- * where it was.
+ * Inside the proportional zone (`CORE` half-widths) the displacement is linear
+ * in `u`, which is what makes the torso simply wider rather than distorted.
+ * Outside it is held at the zone's edge value and faded to nothing, which is
+ * what leaves the background where it was.
  */
 export function warpU(model: WarpModel, u: number, v: number): number {
   const { scale, halfWidth } = rowShape(model, v);
   if (scale === 1 || halfWidth <= 0) return u;
   const offset = u - model.cx;
-  const t = Math.abs(offset) / halfWidth;
+  const { core, length } = zones(halfWidth, scale);
+  if (Math.abs(offset) <= core) return u + offset * (scale - 1);
   const sign = offset < 0 ? -1 : 1;
-  const edge = halfWidth * (scale - 1);
-  if (t <= 1) return u + offset * (scale - 1);
-  const fade = kernel(Math.min(1, (t - 1) / OUTER));
+  const edge = core * (scale - 1);
+  const fade = kernel(Math.min(1, (Math.abs(offset) - core) / length));
   return u + sign * edge * fade;
+}
+
+/** Where a row's proportional zone ends, and how long its fade is — one
+ * function, so the mapping and the redraw's column cuts cannot disagree. */
+function zones(halfWidth: number, scale: number): { core: number; length: number } {
+  const core = halfWidth * CORE;
+  return { core, length: Math.max(halfWidth * OUTER, 2 * Math.abs(core * (scale - 1))) };
 }
 
 /**
@@ -183,4 +273,101 @@ export function buildWarp(
     bands.push({ region, y: place.y, halfWidth: place.halfWidth, ratio: current / reference });
   }
   return { cx, bands };
+}
+
+/**
+ * ── THE REDRAW, SHARED BY EVERY SURFACE THAT PROJECTS A PHOTOGRAPH ──
+ *
+ * Strips and columns the redraw is built from. Horizontal displacement only,
+ * so rows carry the detail and columns only need to be fine enough to follow
+ * the falloff — hence many more of the first than the second.
+ *
+ * Every strip is drawn at ONE scale, and the true displacement varies smoothly
+ * down the image, so a near-vertical edge is rebuilt as a staircase with one
+ * step per strip. At a ten-centimetre change the steps are under a pixel and
+ * invisible. At thirty they are a visible sawtooth down the whole silhouette —
+ * found by pushing every slider to the top of its range and looking, which is
+ * not a thing any assertion in this repo does.
+ *
+ * A fixed 72 was therefore a count tuned to the size the canvas happened to be
+ * and to the change somebody happened to try. Tying it to the height instead
+ * keeps the step at roughly two device pixels whatever the display, and the
+ * cost is bounded: a row NO BAND REACHES is one `drawImage` regardless, so the
+ * extra work falls only on the rows that are actually moving.
+ *
+ * Two, not four: where a body tapers fast — the hip into the thigh, taken +20%
+ * — the displacement changes by about seven pixels over eighty, and four-pixel
+ * strips drew that as a staircase down the edge of the leggings.
+ */
+const ROW_PITCH = 2;
+const ROWS_MIN = 72;
+const ROWS_MAX = 720;
+const COLS = 22;
+/**
+ * Extra column cuts through each side's fade, on top of the even ones.
+ *
+ * A column is stretched uniformly, so it can only reproduce a mapping that is
+ * linear across it. The mapping is exactly linear inside the proportional zone
+ * and a raised cosine through the fade — and the kink between them moves a
+ * little from row to row as the body's width changes. Left inside a column, the
+ * kink was approximated differently on every strip, and a hip edge taken +20%
+ * came out as a visible staircase one strip tall. So every row is also cut AT
+ * the kink and at even steps through the fade.
+ */
+const FADE_CUTS = 8;
+/** Destination rectangles overlap by this much, in device pixels, so the seam
+ * between two strips is covered rather than left as a hairline of background. */
+const OVERLAP = 0.7;
+
+/**
+ * Draw `source` (`sw` × `sh`) into a `w` × `h` context under `model`.
+ *
+ * Every strip keeps its own vertical place — the model displaces `u` and never
+ * `v` — so this is a horizontal remap and nothing in the picture moves up or
+ * down. Live Body and the Body tab both call this, so the two projections of
+ * one photograph cannot be drawn by two different rules.
+ */
+export function drawWarped(
+  ctx: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  sw: number,
+  sh: number,
+  model: WarpModel,
+  w: number,
+  h: number,
+): void {
+  const rows = Math.max(ROWS_MIN, Math.min(ROWS_MAX, Math.round(h / ROW_PITCH)));
+  for (let r = 0; r < rows; r += 1) {
+    const v0 = r / rows;
+    const vc = (r + 0.5) / rows;
+    const shape = rowShape(model, vc);
+    const sy = v0 * sh;
+    const rowH = sh / rows;
+    const dy = v0 * h;
+    const dh = h / rows + OVERLAP;
+    /* A row no band reaches is ONE drawImage, unscaled. The head and the
+       floor take this path, which is why they are not approximately
+       unchanged but the same pixels in the same places. */
+    if (shape.weight === 0 || shape.scale === 1) {
+      ctx.drawImage(source, 0, sy, sw, rowH, 0, dy, w, dh);
+      continue;
+    }
+    const { core, length } = zones(shape.halfWidth, shape.scale);
+    const cuts: number[] = [];
+    for (let c = 0; c <= COLS; c += 1) cuts.push(c / COLS);
+    for (const side of [-1, 1]) {
+      for (let k = 0; k <= FADE_CUTS; k += 1) cuts.push(model.cx + side * (core + (length * k) / FADE_CUTS));
+    }
+    const us = cuts.filter((u) => u >= 0 && u <= 1).sort((a, b) => a - b);
+    for (let i = 1; i < us.length; i += 1) {
+      const u0 = us[i - 1] ?? 0;
+      const u1 = us[i] ?? 0;
+      if (u1 - u0 < 1e-6) continue;
+      const d0 = warpU(model, u0, vc);
+      const d1 = warpU(model, u1, vc);
+      const dw = (d1 - d0) * w;
+      if (dw <= 0) continue;
+      ctx.drawImage(source, u0 * sw, sy, (u1 - u0) * sw, rowH, d0 * w, dy, dw + OVERLAP, dh);
+    }
+  }
 }

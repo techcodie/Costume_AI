@@ -25,13 +25,15 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import {
-  EMPTY_COSTUME_CONFIG,
+  EMPTY_COSTUME_CONFIG, costumeConfigForWrite,
   type CharacterAppearance, type Costume, type CostumeConfig,
 } from '../lib/api';
 import {
   COLOR_ROLES, COLOR_SWATCHES, COMPONENT_SLOTS, COSTUME_PRESETS,
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
+import { describeDesign } from '../lib/embroidery';
+import { costumeErrorMessage } from '../lib/costume-errors';
 
 interface Draft {
   name: string;
@@ -58,17 +60,25 @@ function draftFrom(costume: Costume): Draft {
 }
 
 export function CostumeEditor({
-  characterId, characterName, initial, appearances,
+  characterId, characterName, initial, appearances, linkedCostumeId = null,
 }: {
   characterId: string;
   characterName: string;
   initial: Costume[];
   appearances: CharacterAppearance[];
+  /** The costume a link named (`?costume=`), or null. Honoured only if it
+   * is one of THIS character's; otherwise nothing is selected and the
+   * refusal is said — never the first costume in the list, which is a
+   * costume the link did not name. */
+  linkedCostumeId?: string | null;
 }): React.ReactElement {
   const [costumes, setCostumes] = useState<Costume[]>(initial);
-  const [selectedId, setSelectedId] = useState<string | null>(initial[0]?.id ?? null);
+  const linked = linkedCostumeId === null ? null : initial.find((c) => c.id === linkedCostumeId) ?? null;
+  const linkRefused = linkedCostumeId !== null && linked === null;
+  const opening = linked ?? (linkRefused ? undefined : initial[0]);
+  const [selectedId, setSelectedId] = useState<string | null>(opening?.id ?? null);
   const [draft, setDraft] = useState<Draft | null>(
-    initial[0] === undefined ? null : draftFrom(initial[0]),
+    opening === undefined ? null : draftFrom(opening),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,19 +120,25 @@ export function CostumeEditor({
           name: seed.name,
           variationLabel: seed.variationLabel ?? null,
           sceneId: seed.sceneId ?? null,
-          config: seed.config ?? EMPTY_COSTUME_CONFIG,
+          /* Duplicating sends the source costume's config, so this path
+             carries a design too whenever the original had one. */
+          config: costumeConfigForWrite(seed.config ?? EMPTY_COSTUME_CONFIG),
         }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(typeof body.error === 'string' ? body.error : 'Could not create the costume.');
+        /* The server's own words name request shapes and internal fields;
+           what goes on the panel is what the person can act on. */
+        console.error('costume create refused', body.error);
+        setError(costumeErrorMessage(body.error, 'create'));
         return;
       }
       setCostumes((current) => [...current, body]);
       setSelectedId(body.id);
       setDraft(draftFrom(body));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume create failed', cause);
+      setError(costumeErrorMessage(null, 'create'));
     } finally {
       setBusy(false);
     }
@@ -141,18 +157,20 @@ export function CostumeEditor({
           variationLabel: draft.variationLabel === '' ? null : draft.variationLabel,
           status: draft.status,
           sceneId: draft.sceneId,
-          config: draft.config,
+          config: costumeConfigForWrite(draft.config),
         }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(typeof body.error === 'string' ? body.error : 'Could not save the costume.');
+        console.error('costume save refused', body.error);
+        setError(costumeErrorMessage(body.error, 'save'));
         return;
       }
       setCostumes((current) => current.map((c) => (c.id === body.id ? body : c)));
       setDraft(draftFrom(body));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume save failed', cause);
+      setError(costumeErrorMessage(null, 'save'));
     } finally {
       setBusy(false);
     }
@@ -165,7 +183,7 @@ export function CostumeEditor({
     try {
       const response = await fetch(`/api/costumes/${selectedId}`, { method: 'DELETE' });
       if (!response.ok && response.status !== 204) {
-        setError('Could not delete the costume.');
+        setError(costumeErrorMessage(null, 'delete'));
         return;
       }
       const remaining = costumes.filter((c) => c.id !== selectedId);
@@ -174,7 +192,8 @@ export function CostumeEditor({
       setSelectedId(next?.id ?? null);
       setDraft(next === null ? null : draftFrom(next));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      console.error('costume delete failed', cause);
+      setError(costumeErrorMessage(null, 'delete'));
     } finally {
       setBusy(false);
     }
@@ -207,6 +226,11 @@ export function CostumeEditor({
 
       <div className="editor__panes">
         <aside className="editor__list" aria-label="Costumes">
+          {linkRefused ? (
+            <p className="editor__empty" data-testid="costume-link-note">
+              The link named a costume that is not {characterName}’s. Choose one of theirs below.
+            </p>
+          ) : null}
           {costumes.length === 0 ? (
             <p className="editor__empty" data-testid="no-costumes">
               No costumes yet. Start one from scratch, or from a preset below.
@@ -319,6 +343,61 @@ export function CostumeEditor({
                   {draft.config.accessories.map((item) => (
                     <span key={item} className="preview__accessory">{item}</span>
                   ))}
+                </div>
+              ) : null}
+
+              {/*
+                * THE DESIGN IS PART OF THE SPECIFICATION.
+                *
+                * A design saved in the Embroidery Studio was stored on this
+                * costume and then appeared nowhere on it, so the costume a
+                * supervisor reads gave no sign the work existed. This reads
+                * the design off `config.embroidery` — the same row the studio
+                * wrote, not a second copy — and says what is on the garment in
+                * the studio's own words.
+                *
+                * It does not draw the artwork here: the costume SHEET does,
+                * from the presigned `artworkUrl` the costume read carries, and
+                * that sheet is where a supervisor reads the whole costume —
+                * garments, embroidery, measurements — on one page.
+                */}
+              {/* THE OUTPUT. Everything this editor and the studio put on the
+                  costume, on one printable page — the thing a supervisor is
+                  handed. Per costume, by id, never by position. */}
+              {selectedId !== null ? (
+                <a
+                  className="preview__sheet-link"
+                  data-testid="preview-sheet-link"
+                  href={`/characters/${characterId}/costumes/${selectedId}/sheet`}
+                >
+                  Open the costume sheet →
+                </a>
+              ) : null}
+              {/* NO DESIGN YET: the same door, said as the next step rather
+                  than a description of nothing. Exactly one studio link per
+                  costume, whichever state it is in. */}
+              {draft.config.embroidery === null && selectedId !== null ? (
+                <a
+                  className="preview__embroidery-link"
+                  data-testid="preview-embroidery-link"
+                  href={`/embroidery?character=${characterId}&costume=${selectedId}`}
+                >
+                  Add embroidery in the Embroidery Studio →
+                </a>
+              ) : null}
+              {draft.config.embroidery !== null ? (
+                <div className="preview__embroidery" data-testid="preview-embroidery">
+                  <span className="preview__embroidery-head">EMBROIDERY</span>
+                  <span className="preview__embroidery-body">
+                    {describeDesign(draft.config.embroidery)}
+                  </span>
+                  <a
+                    className="preview__embroidery-link"
+                    data-testid="preview-embroidery-link"
+                    href={`/embroidery?character=${characterId}&costume=${selectedId ?? ''}`}
+                  >
+                    Open in Embroidery Studio
+                  </a>
                 </div>
               ) : null}
             </div>

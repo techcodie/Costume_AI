@@ -137,6 +137,27 @@ export function clampBend(id: CurveId, bend: number): number {
   return Number(Math.min(def.max, Math.max(def.min, bend)).toFixed(4));
 }
 
+/**
+ * The saved map, read back as bends.
+ *
+ * Keys the specification does not carry are simply absent, which is a curve at
+ * its natural shape — the database refuses a stored zero precisely so the two
+ * cannot be confused. Anything outside the catalogue or outside a curve's own
+ * stops is dropped rather than drawn: a row written by an older client should
+ * not be able to fold an edge.
+ */
+export function curveBendsFrom(saved: Record<string, number> | undefined): CurveBends {
+  if (saved === undefined) return NO_BENDS;
+  const out: Partial<Record<CurveId, number>> = {};
+  for (const id of CURVE_IDS) {
+    const raw = saved[id];
+    if (raw === undefined || !Number.isFinite(raw)) continue;
+    const bend = clampBend(id, raw);
+    if (bend !== 0) out[id] = bend;
+  }
+  return out;
+}
+
 export function bendOf(bends: CurveBends, id: CurveId): number {
   const v = bends[id];
   return v === undefined || !Number.isFinite(v) ? 0 : v;

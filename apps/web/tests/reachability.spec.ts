@@ -35,6 +35,34 @@ test.describe('what a person can now reach', () => {
   });
 
   /**
+   * ── ONE ICON SET, NOT TWO ──
+   *
+   * The rail carried thirteen monochrome glyphs and five full-colour emoji
+   * (a mask, a ruler, a spool, a printer, sparkles). The emoji render in the
+   * platform's own palette, which no token here controls, so on the one
+   * surface visible from every screen the product looked like two designs
+   * stacked — the editorial one, and whatever the operating system ships.
+   *
+   * The icons are decorative (`aria-hidden`), so this asserts appearance
+   * rather than meaning: nothing in the rail may carry Emoji_Presentation,
+   * which is the property that makes a glyph ignore the surrounding colour.
+   */
+  test('the navigation icons are one set, not glyphs plus emoji', async ({ page, context }) => {
+    const org = await seedOrg('reach-nav-icons');
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    const icons = page.locator('.nav__icon');
+    // Non-vacuity: an empty rail would satisfy every assertion below.
+    await expect(icons).toHaveCount(18);
+
+    const emoji = await icons.evaluateAll((nodes) => nodes
+      .map((n) => n.textContent ?? '')
+      .filter((t) => /\p{Emoji_Presentation}/u.test(t)));
+    expect(emoji, `these nav icons render as colour emoji: ${emoji.join(' ')}`).toEqual([]);
+  });
+
+  /**
    * `character_aliases` was written on every parse since the beginning and read
    * by nothing. The cues are the evidence behind a merge, and until now they
    * were reachable only with psql.

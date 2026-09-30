@@ -110,7 +110,7 @@ test.describe('the roster', () => {
 });
 
 test.describe('measurements', () => {
-  test('saves, survives reload, and the cm/in toggle converts display only', async ({ page, context }) => {
+  test('saves, survives reload, and the unit standard converts display only', async ({ page, context }) => {
     const org = await seedOrg('measure');
     await useSession(context, org);
     const { characterId } = await seedCast(org);
@@ -136,11 +136,11 @@ test.describe('measurements', () => {
 
     // Switching units reformats the SAME stored value — 92cm is 36.22in — and
     // must not itself count as an edit.
-    await page.getByTestId('unit-in').click();
+    await page.getByTestId('unit-us').click();
     await expect(page.getByTestId('field-chestCm')).toHaveValue('36.22');
     await expect(page.getByTestId('unsaved')).toHaveCount(0);
 
-    await page.getByTestId('unit-cm').click();
+    await page.getByTestId('unit-current').click();
     await expect(page.getByTestId('field-chestCm')).toHaveValue('92');
   });
 
@@ -172,6 +172,176 @@ test.describe('measurements', () => {
     const row = page.getByTestId('sizes-row').first();
     await expect(row).toContainText('VIKTORIA');
     await expect(row).toContainText('90');
+  });
+  /* The field ids a section renders, read in DOM order once the count is in —
+     so an empty section cannot pass by having nothing to compare. */
+  async function fieldsIn(page: Page, section: string, count: number): Promise<(string | null)[]> {
+    const fields = page.getByTestId(`measure-section-${section}`).locator('[data-testid^="field-"]');
+    await expect(fields).toHaveCount(count);
+    return fields.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+  }
+
+  async function storedRow(characterId: string): Promise<{ chest: number | null; weight: number | null; unit: string }> {
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    try {
+      const [row] = await sql<{ chest_cm: string | null; weight_kg: string | null; preferred_unit: string }[]>`
+        select chest_cm, weight_kg, preferred_unit
+          from character_measurements where character_id = ${characterId}::uuid`;
+      if (row === undefined) throw new Error('no measurement row was saved');
+      return {
+        chest: row.chest_cm === null ? null : Number(row.chest_cm),
+        weight: row.weight_kg === null ? null : Number(row.weight_kg),
+        unit: row.preferred_unit,
+      };
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  test('the standard selector names its unit, and US / UK / Current change the display only', async ({ page, context }) => {
+    const org = await seedOrg('measure-standard');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+
+    await page.goto(`/characters/${characterId}`);
+    const selector = page.getByTestId('unit-standard');
+    await expect(selector).toHaveAttribute('data-standard', 'current');
+    await expect(selector).toHaveAttribute('data-unit', 'cm');
+    await expect(page.getByTestId('unit-current')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('unit-current')).toHaveText('Currentcm');
+    await expect(page.getByTestId('unit-us')).toHaveText('USin');
+    await expect(page.getByTestId('unit-uk')).toHaveText('UKcm');
+    await expect(page.getByTestId('unit-note')).toHaveText('Lengths in centimetres · weight in kg');
+
+    await page.getByTestId('field-chestCm').fill('92');
+    await page.getByTestId('field-weightKg').fill('70');
+    await page.getByTestId('save-measurements').click();
+    await expect(page.getByTestId('saved')).toBeVisible();
+    expect(await storedRow(characterId)).toEqual({ chest: 92, weight: 70, unit: 'cm' });
+
+    await page.getByTestId('unit-us').click();
+    await expect(selector).toHaveAttribute('data-unit', 'in');
+    await expect(page.getByTestId('unit-us')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('unit-current')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('unit-note')).toHaveText('Lengths in inches · weight in kg');
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('36.22');
+    await expect(page.getByTestId('field-weightKg')).toHaveValue('70');
+    await expect(page.locator('label[for="chestCm"] .field__suffix')).toHaveText('in');
+    await expect(page.locator('label[for="weightKg"] .field__suffix')).toHaveText('kg');
+    // Not an edit: nothing to save, and nothing was written.
+    await expect(page.getByTestId('unsaved')).toHaveCount(0);
+    await expect(page.getByTestId('save-measurements')).toBeDisabled();
+
+    await page.getByTestId('unit-uk').click();
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('92');
+    await page.getByTestId('unit-us').click();
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('36.22');
+    await page.getByTestId('unit-current').click();
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('92');
+    await expect(page.getByTestId('unsaved')).toHaveCount(0);
+    expect(await storedRow(characterId)).toEqual({ chest: 92, weight: 70, unit: 'cm' });
+  });
+
+  test('a value typed under US is stored in centimetres, and Current then reads in inches', async ({ page, context }) => {
+    const org = await seedOrg('measure-standard-us');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+
+    await page.goto(`/characters/${characterId}`);
+    await page.getByTestId('unit-us').click();
+    await page.getByTestId('field-chestCm').fill('40');
+    await page.getByTestId('field-weightKg').fill('70');
+    await expect(page.getByTestId('unsaved')).toBeVisible();
+    await page.getByTestId('save-measurements').click();
+    await expect(page.getByTestId('saved')).toBeVisible();
+
+    // 40in is 101.6cm, stored as centimetres; the unit is a preference beside it.
+    expect(await storedRow(characterId)).toEqual({ chest: 101.6, weight: 70, unit: 'in' });
+
+    await page.reload();
+    await expect(page.getByTestId('unit-current')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('unit-current')).toHaveText('Currentin');
+    await expect(page.getByTestId('unit-standard')).toHaveAttribute('data-unit', 'in');
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('40');
+    await page.getByTestId('unit-uk').click();
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('101.6');
+    await page.getByTestId('unit-current').click();
+    await expect(page.getByTestId('field-chestCm')).toHaveValue('40');
+
+    // Editing still works after switching, and still writes centimetres.
+    await page.getByTestId('unit-uk').click();
+    await page.getByTestId('field-chestCm').fill('95.5');
+    await page.getByTestId('save-measurements').click();
+    await expect(page.getByTestId('saved')).toBeVisible();
+    expect(await storedRow(characterId)).toEqual({ chest: 95.5, weight: 70, unit: 'cm' });
+  });
+
+  test('the form reads Basic, Upper body, Lower body, Other — halves side by side on a wide screen', async ({ page, context }) => {
+    const org = await seedOrg('measure-sections');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/characters/${characterId}`);
+
+    const titles = page.locator('[data-testid^="measure-section-"] > h3');
+    await expect(titles).toHaveText(['Basic', 'Upper body', 'Lower body', 'Other']);
+
+    expect(await fieldsIn(page, 'basic', 3)).toEqual(['field-heightCm', 'field-weightKg', 'field-bodyType']);
+    expect(await fieldsIn(page, 'upper', 6)).toEqual([
+      'field-neckCm', 'field-shoulderWidthCm', 'field-chestCm',
+      'field-waistCm', 'field-sleeveLengthCm', 'field-armLengthCm',
+    ]);
+    expect(await fieldsIn(page, 'lower', 3)).toEqual(['field-hipsCm', 'field-thighCm', 'field-inseamCm']);
+    expect(await fieldsIn(page, 'other', 2)).toEqual(['field-shoeSize', 'field-notes']);
+
+    // Each section is a named group for a screen reader too.
+    await expect(page.getByRole('region', { name: 'Upper body' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Lower body' })).toBeVisible();
+
+    const upper = await page.getByTestId('measure-section-upper').boundingBox();
+    const lower = await page.getByTestId('measure-section-lower').boundingBox();
+    if (upper === null || lower === null) throw new Error('sections not laid out');
+    expect(lower.x).toBeGreaterThan(upper.x + upper.width - 1);
+    expect(Math.abs(lower.y - upper.y)).toBeLessThan(2);
+  });
+
+  test('at a phone-sized content width the sections stack, and nothing leaves the form', async ({ page, context }) => {
+    const org = await seedOrg('measure-narrow');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    /* 640 leaves the page about 360px beside the sidebar — a phone's width
+       of FORM. The sidebar itself does not collapse at any width yet, so a
+       390px window leaves the page ~120px and the whole app scrolls sideways
+       there; that is the app shell, not this form, and this test does not
+       claim otherwise. What it claims is that the form fits what it is given. */
+    await page.setViewportSize({ width: 640, height: 1000 });
+    await page.goto(`/characters/${characterId}`);
+    await expect(page.getByTestId('measurements-form')).toBeVisible();
+    await expect(page.getByTestId('field-inseamCm')).toBeVisible();
+
+    const upper = await page.getByTestId('measure-section-upper').boundingBox();
+    const lower = await page.getByTestId('measure-section-lower').boundingBox();
+    if (upper === null || lower === null) throw new Error('sections not laid out');
+    expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height - 1);
+
+    const escaped = await page.getByTestId('measurements-form').evaluate((form) => {
+      const f = form.getBoundingClientRect();
+      const all = [...form.querySelectorAll('*')];
+      return {
+        checked: all.length,
+        outside: all.filter((el) => {
+          const b = el.getBoundingClientRect();
+          return b.right > f.right + 1 || b.left < f.left - 1;
+        }).map((el) => el.getAttribute('data-testid') ?? el.className),
+      };
+    });
+    expect(escaped.checked).toBeGreaterThan(50);
+    expect(escaped.outside).toEqual([]);
+
+    // Still usable at this width: a switch and an edit.
+    await page.getByTestId('unit-us').click();
+    await page.getByTestId('field-inseamCm').fill('32');
+    await expect(page.getByTestId('save-measurements')).toBeEnabled();
   });
 });
 
@@ -291,5 +461,196 @@ test.describe('costumes', () => {
     await page.getByTestId('costume-scene').selectOption(sceneId);
     await page.getByTestId('save-costume').click();
     await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+  });
+
+  /**
+   * ── A COSTUME THAT CARRIES A DESIGN IS STILL A COSTUME ──
+   *
+   * `sourceKey` is DERIVED server-side and RETURNED on every read, and the
+   * costume route refuses any request that carries one — correctly, because
+   * the key is built from the caller's organisation and is not a client's to
+   * name. The editor, meanwhile, loads a costume and PATCHes the config it
+   * read straight back.
+   *
+   * For a costume that has been through the Embroidery Studio those two facts
+   * collide, and there is no request the editor can make that works:
+   *
+   *   send the config as read  ->  400, "sourceKey no longer accepted"
+   *   omit the embroidery      ->  config is replaced wholesale, design gone
+   *
+   * So renaming a costume, recolouring it, or duplicating it fails from the
+   * moment a design is saved onto it — the one costume in the demo that has
+   * been all the way through the workflow is the one that can no longer be
+   * edited. This asserts the whole round trip: the edit lands, AND the design
+   * is still on it afterwards.
+   */
+  test('a costume carrying an embroidery design can still be renamed, and keeps the design', async ({ page, context }) => {
+    const org = await seedOrg('costume-embroidery-edit');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    await openEditor(page, characterId);
+
+    /* Seeded through the real API, by the same shape the studio writes: the
+       client sends a digest, the server derives the key from it. */
+    const digest = 'a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801';
+    const costumeId = await page.evaluate(async ({ id, sha }) => {
+      const made = await fetch(`/api/characters/${id}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Field jacket',
+          config: {
+            embroidery: { sourceSha256: sha, sourceName: 'crest.png', style: 'puff' },
+          },
+        }),
+      });
+      const body = await made.json() as { id?: string };
+      return body.id ?? null;
+    }, { id: characterId, sha: digest });
+    expect(costumeId, 'could not seed a costume carrying a design').toBeTruthy();
+
+    async function designOn(id: string): Promise<Record<string, unknown> | null> {
+      return page.evaluate(async (costume) => {
+        const r = await fetch(`/api/costumes/${costume}`);
+        const body = await r.json() as {
+          config?: { embroidery?: Record<string, unknown> | null };
+        };
+        return body.config?.embroidery ?? null;
+      }, id);
+    }
+
+    /* The design really is on it before the edit — otherwise the assertion
+       after the edit would be satisfied by a costume that never had one. */
+    const before = await designOn(costumeId ?? '');
+    expect(before, 'the seed did not attach a design').not.toBeNull();
+    expect(before?.['sourceKey'], 'the server did not derive an artwork key').toBeTruthy();
+
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toHaveCount(1);
+
+    /* The specification says the design is on it, in the studio's own words —
+       a costume that has been through the workflow used to look identical to
+       one that never had. */
+    const summary = page.getByTestId('preview-embroidery');
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText('crest.png');
+    await expect(summary).toContainText('3D Puff');
+    await expect(summary).toContainText('Left chest');
+
+    await page.getByTestId('costume-name').fill('Field jacket, weathered');
+    await page.getByTestId('save-costume').click();
+
+    /* The save lands: nothing refused, nothing left pending. */
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toContainText('Field jacket, weathered');
+
+    /* And the design survived the edit, key and settings both. */
+    const after = await designOn(costumeId ?? '');
+    expect(after, 'editing the costume destroyed its embroidery').not.toBeNull();
+    expect(after?.['style']).toBe('puff');
+    expect(after?.['sourceName']).toBe('crest.png');
+    expect(after?.['sourceKey'], 'the artwork key did not survive the edit')
+      .toBe(before?.['sourceKey']);
+
+    /*
+     * DUPLICATING IS THE OTHER WRITE PATH, and it carries the config too —
+     * "duplicate as variation" is a POST with the source costume's config in
+     * the body, so it was refused for exactly the same reason. A variation of
+     * a look keeps the look's design, and the artwork is content-addressed, so
+     * both rows name one stored file rather than a copy of it.
+     */
+    await page.getByTestId('duplicate-costume').click();
+    await expect(page.getByTestId('costume-item')).toHaveCount(2);
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('preview-embroidery')).toContainText('crest.png');
+
+    const both = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/characters/${id}/costumes`);
+      const body = await r.json() as {
+        costumes: { name: string; config?: { embroidery?: { sourceKey?: string } | null } }[];
+      };
+      return body.costumes.map((c) => ({
+        name: c.name, key: c.config?.embroidery?.sourceKey ?? null,
+      }));
+    }, characterId);
+    expect(both, 'the duplicate did not reach the server').toHaveLength(2);
+    /* Matched by identity, not by row order: the copy is the one the editor
+       named, and the list's order is not this test's to assume. */
+    const copy = both.find((c) => c.name.includes('(copy)'));
+    expect(copy, 'no duplicated row came back').toBeDefined();
+    expect(copy?.key, 'the duplicate lost the design').toBe(before?.['sourceKey']);
+  });
+
+  /**
+   * ══ A REFUSAL IS EXPLAINED, NOT QUOTED ══
+   *
+   * The editor put the API's own `error` string on the panel. That string is
+   * written for whoever holds the request and it names request shapes —
+   * `config.embroidery.sourceKey no longer accepted` is the one that actually
+   * reached a screen during this work. A costume supervisor reading it learns
+   * nothing they can act on and learns the name of a field they should never
+   * have to know exists.
+   *
+   * The 400 here is forced by intercepting the route rather than by
+   * constructing a costume the server hates, so the test says what it means:
+   * given a refusal, what does the person see?
+   */
+  test('a refused save explains itself without quoting the server', async ({ page, context }) => {
+    const org = await seedOrg('costume-error-copy');
+    await useSession(context, org);
+    const { characterId } = await seedCast(org);
+    await openEditor(page, characterId);
+
+    await page.getByTestId('new-costume').click();
+    await expect(page.getByTestId('costume-item')).toHaveCount(1);
+    await page.getByTestId('costume-name').fill('Field jacket');
+
+    await page.route('**/api/costumes/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: 'config.embroidery.sourceKey no longer accepted',
+          detail: 'Send config.embroidery.sourceSha256 instead. The storage key is derived '
+            + 'from your organisation and this costume\'s project; it is not yours to name.',
+        }),
+      });
+    });
+
+    await page.getByTestId('save-costume').click();
+    const panel = page.getByTestId('editor-error');
+    await expect(panel).toBeVisible();
+
+    /* It says something a person can act on. */
+    await expect(panel).toContainText('out of date');
+    await expect(panel).toContainText('Reload');
+
+    /* And none of the server's own vocabulary reaches the screen — not from
+       this panel and not from anywhere else on the page. */
+    const visible = await page.locator('body').innerText();
+    for (const leak of [
+      'sourceKey', 'sourceSha256', 'config.embroidery', 'storage key',
+      'organisation and this costume', '{', '}',
+    ]) {
+      expect(visible, `the page is showing "${leak}"`).not.toContain(leak);
+    }
+
+    /* The application is still usable and the work is still there: the name
+       the user typed survived the refusal. */
+    await expect(page.getByTestId('costume-name')).toHaveValue('Field jacket');
+    await expect(page.getByTestId('save-costume')).toBeEnabled();
+
+    /* AND A SUCCESS STILL SUCCEEDS. An error path that swallowed the good
+       one would pass every assertion above. */
+    await page.unroute('**/api/costumes/*');
+    await page.getByTestId('costume-name').fill('Field jacket, weathered');
+    await page.getByTestId('save-costume').click();
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('costume-unsaved')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('costume-item')).toContainText('Field jacket, weathered');
   });
 });

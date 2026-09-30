@@ -80,13 +80,20 @@ import {
 import { ActorReferenceWorkspace } from './ActorReferenceWorkspace';
 import { BodySimulationPanel, type AddGarmentRequest } from './BodySimulationPanel';
 import { ActorBodySimulator } from './ActorBodySimulator';
-import type { WarpRegion } from '../lib/body-warp';
+import { WARP_REGIONS } from '../lib/body-warp';
+import { mergeReference, type WarpReference } from '../lib/body-photo';
 import { MeasurementCanvas, type PendingStart } from './MeasurementCanvas';
 import { PomPicker } from './PomPicker';
 import { garmentFit, resolveGarments, LEGACY_GARMENT_ID } from '../lib/garment';
 import { bodyByRegion, fitForPom, type FitStatus, type PomFit } from '../lib/fit';
-import { fromInput, toDisplay, unitLabel, type MeasurementUnit } from '../lib/units';
+import {
+  fromInput, toDisplay, unitLabel, type MeasurementStandard, type MeasurementUnit,
+} from '../lib/units';
+import { MeasurementStandardSelect } from './MeasurementStandardSelect';
 import { useAutosave, type SaveState } from '../lib/use-autosave';
+import { json } from '../lib/http';
+import type { BodyView } from '../lib/body-points';
+import type { ReferenceSource } from '../lib/body-reference';
 
 const VIEWS: readonly SketchView[] = ['front', 'side', 'back'];
 
@@ -144,16 +151,6 @@ function defaultScaleForCategory(categoryName: string | null): number {
  * says which of the two is on screen.
  */
 const FALLBACK_ACTOR_IMAGE = '/actor-references/reference-front.svg';
-
-async function json<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { 'content-type': 'application/json', ...(init.headers ?? {}) },
-  });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : 'save failed');
-  return body as T;
-}
 
 /** Stable, human-readable, and safe as a DOM key even for a POM with no
  * marker labels yet — falls back to its id rather than the nullable code
@@ -545,6 +542,11 @@ export function MeasurementSpecEditor({
     return () => root.removeEventListener('error', onError, true);
   }, [refreshPhotoLinks]);
   const [unit, setUnit] = useState<MeasurementUnit>(initial.preferredUnit);
+  /* The unit header autosaves on every choice, so "Current" here is the unit
+     the specification was OPENED in — the one it was written in — rather than
+     whatever the last click saved a moment ago. */
+  const [openedUnit] = useState<MeasurementUnit>(initial.preferredUnit);
+  const [standard, setStandard] = useState<MeasurementStandard>('current');
   const [newSize, setNewSize] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [selectedPomId, setSelectedPomId] = useState<string | null>(null);
@@ -1342,8 +1344,37 @@ export function MeasurementSpecEditor({
   /** The projection's before-picture. Here rather than in the simulator so it
    * survives the Photo/Live Body tab switch, which unmounts that component —
    * see `BodySimulatorProps.reference`. */
-  const [bodyReference, setBodyReference] =
-    useState<Partial<Record<WarpRegion, number>> | null>(null);
+  const [bodyReference, setBodyReference] = useState<WarpReference | null>(null);
+  /** Adds regions the reference has not seen yet; never changes one it has. */
+  const extendBodyReference = useCallback((found: WarpReference) => {
+    setBodyReference((current) => mergeReference(current, found));
+  }, []);
+  /*
+   * ── TAKEN FROM THE SAVED MEASUREMENTS THE PAGE OPENED WITH ──
+   *
+   * It used to be taken by Live Body when that tab first opened, from the LIVE
+   * values. Measurements edited anywhere before that — the Body tab, the table
+   * — became the before-picture: every ratio read 1.000 and neither photograph
+   * moved, while the outline had.
+   *
+   * ONCE, from the specification as loaded. Not from later saves: a
+   * measurement is created with the length of the line drawn on the sketch and
+   * only then given its real value, so "the first value saved" is a sketch
+   * length, not a body. A specification that opened with no girths gets its
+   * reference when a surface that redraws the photograph first opens — see
+   * `ActorReferenceWorkspace` — which is what Live Body always did.
+   */
+  const loadedPoms = useRef(spec.poms);
+  const loadedSize = useRef(spec.baseSizeLabel);
+  useEffect(() => {
+    const saved = bodyByRegion(loadedPoms.current, loadedSize.current);
+    const found: WarpReference = {};
+    for (const region of WARP_REGIONS) {
+      const entry = saved[region];
+      if (entry !== undefined) found[region] = entry.cm;
+    }
+    extendBodyReference(found);
+  }, [extendBodyReference]);
 
   const setBodyValue = useCallback((pomId: string, valueCm: number) => {
     noteLiveEdit(pomId, { baseValueCm: valueCm });
@@ -1572,30 +1603,38 @@ export function MeasurementSpecEditor({
    * Uploads a reference photo for the GIVEN view, reusing the exact
    * presigned-upload path scripts already use.
    */
+  /**
+   * THE PRESIGNED-UPLOAD PATH scripts already use, and the only way bytes
+   * leave this editor: hash, ask for a PUT, put. Returns the DIGEST — the one
+   * thing the API takes back; the storage key is derived server-side from the
+   * org and project it verified, so no response field is ever echoed.
+   */
+  const uploadBytes = useCallback(async (file: File): Promise<string> => {
+    const digest = await sha256(file);
+    const presign = await fetch('/api/uploads', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sha256: digest }),
+    });
+    if (!presign.ok) {
+      const body = await presign.json().catch(() => ({}));
+      throw new Error(typeof body.error === 'string' ? body.error : 'Could not get an upload URL.');
+    }
+    /*
+     * ONLY THE URL. The response still carries `storageKey`; sending it back
+     * is what the API now refuses. The digest is enough — the server derives
+     * the same key from it, and cannot be pointed at another org's prefix.
+     */
+    const { url } = await presign.json() as { url: string; storageKey: string };
+    const put = await fetch(url, { method: 'PUT', body: file });
+    if (!put.ok) throw new Error('The image did not finish uploading. Try again.');
+    return digest;
+  }, []);
   const uploadSketchImage = useCallback(async (view: SketchView, file: File) => {
     setUploadBusy(view);
     setUploadError(null);
     try {
-      const digest = await sha256(file);
-      const presign = await fetch('/api/uploads', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ sha256: digest }),
-      });
-      if (!presign.ok) {
-        const body = await presign.json().catch(() => ({}));
-        throw new Error(typeof body.error === 'string' ? body.error : 'Could not get an upload URL.');
-      }
-      /*
-       * ONLY THE URL. The response still carries `storageKey`; sending it back
-       * is what the API now refuses. The digest is enough — the server derives
-       * the same key from it, and cannot be pointed at another org's prefix.
-       */
-      const { url } = await presign.json() as { url: string; storageKey: string };
-
-      const put = await fetch(url, { method: 'PUT', body: file });
-      if (!put.ok) throw new Error('The image did not finish uploading. Try again.');
-
+      const digest = await uploadBytes(file);
       const updated = await json<MeasurementSpecificationDetail>(`/api/measurement-specs/${spec.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ [IMAGE_KEY_FIELD[view]]: digest }),
@@ -1606,7 +1645,25 @@ export function MeasurementSpecEditor({
     } finally {
       setUploadBusy(null);
     }
-  }, [spec.id]);
+  }, [spec.id, uploadBytes]);
+  /**
+   * A REFERENCE PICTURE for a view (0069): the same bytes path, then a PUT to
+   * the view's reference rather than a PATCH to the specification, because a
+   * reference is a row of its own with the marks hanging off it. Throws rather
+   * than setting `uploadError`: the workspace reports the failure beside the
+   * picture it is about, and keeps the picture on screen for the session.
+   */
+  const uploadReferenceImage = useCallback(
+    async (view: BodyView, file: File, source: ReferenceSource): Promise<void> => {
+      const digest = await uploadBytes(file);
+      const updated = await json<MeasurementSpecificationDetail>(
+        `/api/measurement-specs/${spec.id}/references/${view}`,
+        { method: 'PUT', body: JSON.stringify({ imageSha256: digest, source }) },
+      );
+      setSpec(updated);
+    },
+    [spec.id, uploadBytes],
+  );
 
   /** Clears a view's reference photo back to the plain grid. The API
    * already accepts an explicit `null` here to clear the column — this was
@@ -1824,20 +1881,17 @@ export function MeasurementSpecEditor({
             </span>
           </label>
 
-          <div className="unit-toggle" role="group" aria-label="Units">
-            {(['cm', 'in'] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={`unit-toggle__option${unit === option ? ' is-active' : ''}`}
-                data-testid={`spec-unit-${option}`}
-                aria-pressed={unit === option}
-                onClick={() => { setUnit(option); saveHeaderNow({ preferredUnit: option }); }}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
+          <MeasurementStandardSelect
+            value={standard}
+            savedUnit={openedUnit}
+            testIdPrefix="spec-unit"
+            onChange={(next, nextUnit) => {
+              setStandard(next);
+              if (nextUnit === unit) return;
+              setUnit(nextUnit);
+              saveHeaderNow({ preferredUnit: nextUnit });
+            }}
+          />
           <StatusBadge state={headerState} />
         </div>
 
@@ -1972,6 +2026,7 @@ export function MeasurementSpecEditor({
           onSelectPom={setSelectedPomId}
           onUploadPhoto={uploadSketchImage}
           onRemovePhoto={removeSketchImage}
+          onUploadReference={uploadReferenceImage}
           /* The reference the anatomical landmarks sit on before anybody has
              uploaded anything. The SAME stand-in the projection falls back to,
              from the same constant — a second drawing for a second surface is
@@ -1983,6 +2038,10 @@ export function MeasurementSpecEditor({
              body, which is the rule lib/fit.ts exists to keep. */
           bodyPoms={livePoms}
           onSetBodyValue={locked ? undefined : setBodyValue}
+          /* The before-picture Live Body compares against, so the photograph
+             under the body model is projected against the same one. */
+          photoReference={bodyReference}
+          onPhotoReference={extendBodyReference}
           /* The photograph projected to the current measurements. `livePoms` —
              the same array the croquis and the table read — so the slider, the
              callout and the deformation are three renderings of one number. */
@@ -2002,7 +2061,7 @@ export function MeasurementSpecEditor({
               isPhotograph={imageUrl !== null}
               saveIndicator={<SaveDot state={bodySave} />}
               reference={bodyReference}
-              onCaptureReference={setBodyReference}
+              onCaptureReference={extendBodyReference}
               poms={livePoms}
               sizeLabel={spec.baseSizeLabel}
               unit={unit}

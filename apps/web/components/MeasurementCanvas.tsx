@@ -64,6 +64,12 @@ const ZOOM_STEP = 0.15;
  * poster. A user reaching for +/- past this is a deliberate choice; Fit
  * (manual or automatic, on a layout change) never makes that choice for them. */
 const MAX_FIT_ZOOM = 1.7;
+/**
+ * How far the pointer must travel before a press counts as a drag, in CSS
+ * pixels. The conventional click slop: a press and release on one spot moves
+ * by a pixel or two and must not be recorded as an edit to a measurement.
+ */
+const DRAG_THRESHOLD_PX = 3;
 
 export interface PendingPoint {
   x: number;
@@ -310,6 +316,14 @@ function ViewPanel({
   setDragPreview: (p: { start: PendingPoint; end: PendingPoint } | null) => void;
 }): React.ReactElement {
   const svgRef = useRef<SVGSVGElement>(null);
+  /**
+   * WHERE THE POINTER WENT DOWN, AND WHETHER IT HAS MOVED SINCE.
+   *
+   * A ref rather than state: it changes on every pointermove and nothing
+   * renders from it, so putting it in state would re-render the panel for a
+   * value only the handlers read.
+   */
+  const grab = useRef<{ x: number; y: number; moved: boolean } | null>(null);
 
   const toGrid = useCallback((clientX: number, clientY: number): PendingPoint => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -350,13 +364,41 @@ function dragLengthCm(
     const origEnd = { x: pom.endX ?? 0, y: pom.endY ?? 0 };
     const state: DragState = { pomId: pom.id, view, which, origStart, origEnd };
     setDragging(state);
-    const next = computeStretch(state, toGrid(e.clientX, e.clientY));
-    setDragPreview(next);
-    onDragValue?.(pom.id, dragLengthCm(next, scaleCmPerUnit));
-  }, [onMovePoints, onDragValue, armed, toGrid, view, scaleCmPerUnit, setDragging, setDragPreview]);
+    grab.current = { x: e.clientX, y: e.clientY, moved: false };
+    /*
+     * ── A PRESS CHANGES NOTHING. ONLY A MOVE DOES. ──
+     *
+     * This used to seed the preview with `computeStretch` at the POINTERDOWN
+     * position, and that made a plain click destructive. For the middle
+     * handle it was total: the grab point IS the midpoint, so the projection
+     * `t` is zero, both endpoints collapse onto the centre, and `endDrag`
+     * committed it. One click on the handle of a 100cm measurement turned it
+     * into 0cm and PATCHed that to the server — measured, not inferred:
+     * (2,2)–(12,2) value 100 became (7,2)–(7,2) value 0.
+     *
+     * The endpoint markers had the same bug in a quieter form: the grab point
+     * is roughly where the marker already is, so a click nudged the endpoint
+     * by up to a rounding step instead of annihilating the measurement.
+     *
+     * Seeding with the ORIGINAL points is what makes the press inert. The
+     * segment renders exactly where it was until the pointer actually travels.
+     */
+    setDragPreview({ start: origStart, end: origEnd });
+  }, [onMovePoints, armed, view, setDragging, setDragPreview]);
 
   const moveDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     if (dragging === null || dragging.view !== view) return;
+    /*
+     * The threshold is what separates a click from a drag. Below it the
+     * pointer has not travelled far enough to be an intent to move anything —
+     * a press and release on one spot jitters by a pixel or two, and treating
+     * that as a measurement edit is how the defect above reached production.
+     */
+    const g = grab.current;
+    if (g !== null && !g.moved) {
+      if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < DRAG_THRESHOLD_PX) return;
+      g.moved = true;
+    }
     const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
     setDragPreview(next);
     onDragValue?.(dragging.pomId, dragLengthCm(next, scaleCmPerUnit));
@@ -397,6 +439,20 @@ function dragLengthCm(
       );
       return;
     }
+    /*
+     * A CLICK COMMITS NOTHING. See `startDrag` for what this prevents: the
+     * pointer never travelled, so there is no move to record, and writing one
+     * anyway is what turned a click on the middle handle into a 0cm
+     * measurement. Selection still happens — that is the <g>'s own onClick,
+     * which this does not touch.
+     */
+    if (grab.current?.moved !== true) {
+      grab.current = null;
+      setDragging(null);
+      setDragPreview(null);
+      return;
+    }
+    grab.current = null;
     const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
     // Reported one last time, and deliberately NOT cleared: the PATCH this
     // fires takes a round trip to come back, and dropping the live value here
@@ -454,6 +510,8 @@ function dragLengthCm(
             : pom.baseValueCm;
           const midX = (start.x + end.x) / 2;
           const midY = (start.y + end.y) / 2;
+          const text = `${label} · ${toDisplay(round2(displayCm), unit, 'length')}${unit}`;
+          const caption = captionPlacement(text, start, end, gridWidth);
 
           return (
             // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
@@ -475,12 +533,12 @@ function dragLengthCm(
             >
               <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} className="measurement-line__stroke" />
               <text
-                x={midX}
-                y={midY - 0.8}
+                x={caption.x}
+                y={midY + 0.45}
                 className="measurement-line__label"
-                textAnchor="middle"
+                textAnchor={caption.anchor}
               >
-                {label} · {toDisplay(round2(displayCm), unit, 'length')}{unit}
+                {text}
               </text>
               <MarkerPoint
                 x={start.x} y={start.y} letter={pom.startLabel ?? '?'}
@@ -522,6 +580,53 @@ function Grid({ width, height, faint }: { width: number; height: number; faint: 
     thin.push(<line key={`h${y}`} x1={0} y1={y} x2={width} y2={y} className={y % 5 === 0 ? 'grid-line--bold' : 'grid-line'} />);
   }
   return <g className={faint ? 'canvas-grid is-faint' : 'canvas-grid'}>{thin}</g>;
+}
+
+/**
+ * WHERE A MEASUREMENT'S CAPTION GOES: beside the line, never on it.
+ *
+ * It used to sit at the midpoint, centred, one unit above the stroke. That
+ * reads fine for one long measurement and falls apart for the real case. A
+ * chest girth drawn across ten grid units carries roughly eighteen characters
+ * of monospace — about fourteen units of text on a ten-unit line — so it
+ * overhung BOTH end markers, and the A/B letters those markers carry sit in
+ * exactly the band the caption was using. Four girths four units apart then
+ * stacked four captions into the same strip of canvas. Every one of them was
+ * legible on its own and the group was unreadable.
+ *
+ * Moving it outboard fixes all three collisions at once: the caption clears
+ * the stroke, it clears both markers and their letters, and neighbouring rows
+ * no longer share a band. It is also the treatment Live Body already gives the
+ * same fact — a plate of text set off to the side of the measurement — so the
+ * two views of one measurement now read the same way.
+ *
+ * The side is chosen, not fixed: a line whose right end is near the frame edge
+ * puts its caption on the left instead, so the text is never clipped by the
+ * canvas. `PER_CHAR` is the monospace advance at the caption's font size
+ * (1.3 user units, see .measurement-line__label) — an estimate, and only ever
+ * used to decide which side has room.
+ */
+const PER_CHAR = 0.78;
+const CAPTION_GAP = 1.5;
+
+export function captionPlacement(
+  text: string,
+  start: { x: number },
+  end: { x: number },
+  gridWidth: number,
+): { x: number; anchor: 'start' | 'end' } {
+  const right = Math.max(start.x, end.x);
+  const left = Math.min(start.x, end.x);
+  const width = text.length * PER_CHAR;
+  /*
+   * BOTH SIDES ARE BOUNDED, and the second one is not symmetry for its own
+   * sake. The right-hand test is what CHOOSES the side; without the matching
+   * clamp on the left, a long caption on a line that starts near the frame
+   * edge runs off the canvas and is cut off by the SVG's own clip — invisible
+   * text, which reads as a missing measurement rather than a misplaced label.
+   */
+  if (right + CAPTION_GAP + width <= gridWidth) return { x: right + CAPTION_GAP, anchor: 'start' };
+  return { x: Math.max(width, left - CAPTION_GAP), anchor: 'end' };
 }
 
 function MarkerPoint({

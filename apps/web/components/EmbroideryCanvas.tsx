@@ -249,6 +249,22 @@ export interface EmbroideryPlanResult {
 }
 
 /**
+ * THE SAME THREE STEPS THE CANVAS TAKES — sample, palette, regions, plan —
+ * for a caller with no canvas on screen. The costume sheet composes a saved
+ * design headlessly through this, so a sheet and the studio cannot plan the
+ * same artwork two ways. The canvas keeps its own memoised copies of the
+ * steps below so a thread change does not refilter the regions; the order
+ * and the functions are these.
+ */
+export function planArtwork(image: HTMLImageElement, settings: EmbroiderySettings): EmbroideryPlanResult {
+  const artwork = sampleArtwork(image);
+  if (artwork === null) return { palette: [], plan: null };
+  const palette = dominantColours(artwork, MAX_THREADS);
+  const regions = buildRegions(artwork, palette, settings);
+  return { palette, plan: buildPlan(regions, palette, settings) };
+}
+
+/**
  * Resample the artwork to the working size and read it back.
  *
  * `WORKING_SIZE` rather than the source's own dimensions so a 4000px logo and

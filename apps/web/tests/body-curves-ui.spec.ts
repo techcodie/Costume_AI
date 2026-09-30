@@ -109,7 +109,9 @@ test.describe('curves — the surface', () => {
 
     await tool(page, 'curve');
     await expect(page.getByTestId('body-curve-bar')).toBeVisible();
-    await expect(page.getByTestId('body-curve-unsaved')).toContainText(/not saved/i);
+    /* Curves are saved since 0065, so the bar reports a STATE rather than
+       warning that the work is temporary. An untouched body says so. */
+    await expect(page.getByTestId('body-curve-save')).toContainText(/natural shape/i);
     await expect(handles).toHaveCount(12);
     for (const id of ['shoulder-slope', 'bust-side', 'waist-side', 'hip-side', 'thigh-side', 'under-bust-line']) {
       for (const side of ['left', 'right']) await expect(page.getByTestId(`body-curve-${id}-${side}`)).toBeVisible();
@@ -269,5 +271,78 @@ test.describe('curves — the surface', () => {
     await expect(page.locator('[data-curve-id="seat-line"]')).toHaveCount(0);
     await expect(page.locator('[data-curve-id="blade-line"]')).toHaveCount(0);
     expect((await curves(page)).bends['seat-line']).toBeCloseTo(0.04, 6);
+  });
+
+  /**
+   * ══ SHAPING SURVIVES THE TAB BEING CLOSED ══
+   *
+   * The whole point of 0065. Shaping a body is the slowest thing a designer
+   * does on this screen, and it used to be the only thing on it that a reload
+   * threw away. The assertion is the requirement stated literally: bend it,
+   * RELOAD THE APPLICATION, and find the same number.
+   *
+   * Read off `data-curves` rather than a screenshot, because the claim is
+   * about the value the outline is drawn from — a handle that merely LOOKS
+   * moved is what a restored-but-wrong bend would produce.
+   */
+  test('a bent curve is still bent after a reload, and a reset is still reset', async ({ page }) => {
+    await newSpec(page);
+    await tool(page, 'curve');
+    await drag(page, 'body-curve-bust-side-left', -12, 0);
+
+    const bent = (await curves(page)).bends['bust-side'];
+    expect(bent, 'the drag did not bend anything').toBeDefined();
+    expect(Math.abs(bent ?? 0), 'the drag did not bend anything').toBeGreaterThan(0.01);
+
+    /* The bar stops saying "unsaved" once the write lands. */
+    /* "stored", not /saved/i — "Unsaved" contains "saved", and an earlier
+       version of this assertion passed while the write was still pending. */
+    await expect(page.getByTestId('body-curve-save'))
+      .toContainText('Shaping stored', { timeout: 15_000 });
+
+    await page.reload();
+    await page.getByTestId('actor-mode-points').click();
+    await expect.poll(async () => (await curves(page)).handles.length).toBeGreaterThan(0);
+    await tool(page, 'curve');
+
+    expect(
+      (await curves(page)).bends['bust-side'],
+      'the shaping did not survive the reload',
+    ).toBeCloseTo(bent ?? 0, 4);
+
+    /* And Reset is just as persistent: putting an edge back must not come
+       undone on the next visit either. */
+    await page.getByTestId('body-curve-reset').click();
+    await expect.poll(async () => (await curves(page)).bends['bust-side'] ?? 0).toBe(0);
+    await expect(page.getByTestId('body-curve-save')).toContainText(/natural shape/i, { timeout: 15_000 });
+
+    await page.reload();
+    await page.getByTestId('actor-mode-points').click();
+    await expect.poll(async () => (await curves(page)).handles.length).toBeGreaterThan(0);
+    expect(
+      (await curves(page)).bends['bust-side'] ?? 0,
+      'the reset came undone on reload',
+    ).toBe(0);
+  });
+
+  /**
+   * Two specifications are two bodies. A character can have several, and
+   * shaping one must not reach the other — the row is keyed on the
+   * specification, and this is what that key is for.
+   */
+  test('shaping one specification does not reach another', async ({ page }) => {
+    await newSpec(page);
+    await tool(page, 'curve');
+    await drag(page, 'body-curve-hip-side-left', -12, 0);
+    const first = (await curves(page)).bends['hip-side'] ?? 0;
+    expect(Math.abs(first)).toBeGreaterThan(0.01);
+    await expect(page.getByTestId('body-curve-save')).toContainText('Shaping stored', { timeout: 15_000 });
+
+    await newSpec(page);
+    await tool(page, 'curve');
+    expect(
+      (await curves(page)).bends['hip-side'] ?? 0,
+      'a new specification arrived already shaped',
+    ).toBe(0);
   });
 });

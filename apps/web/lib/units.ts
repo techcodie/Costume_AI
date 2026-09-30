@@ -4,8 +4,9 @@
  * ── ONE CANONICAL UNIT, CONVERTED ONLY FOR DISPLAY ──
  *
  * Every length is stored in CENTIMETRES, everywhere: the column, the API, this
- * module's state. The cm/in toggle converts on the way to the input and back on
- * the way out, and nothing else in the system ever holds inches.
+ * module's state. The unit selector (US / UK / Current, below) converts on the
+ * way to the input and back on the way out, and nothing else in the system ever
+ * holds inches.
  *
  * The alternative — storing whichever unit was typed alongside a unit flag — is
  * the shape that produces two values for one fact. A chest measured at 92cm and
@@ -22,6 +23,45 @@
 
 export type MeasurementUnit = 'cm' | 'in';
 
+/**
+ * ── THE MEASUREMENT STANDARD A PERSON PICKS ──
+ *
+ * A standard chooses the DISPLAY UNIT and nothing else. It is not stored, it
+ * converts nothing that is saved, and every length stays in centimetres.
+ *
+ *   us       inches — how a US fitting sheet is taped.
+ *   uk       centimetres — UK garment labelling is metric first.
+ *   current  whatever unit this record was saved in. It is the "as it was"
+ *            choice, so a person can look at a sheet in another standard and
+ *            return to the one it was written in without remembering which
+ *            that was.
+ *
+ * US and UK body sizes (a UK 10 against a US 6) are a different thing again,
+ * and nothing here pretends to convert them: a size label is not a length.
+ */
+export type MeasurementStandard = 'us' | 'uk' | 'current';
+
+export const MEASUREMENT_STANDARDS: readonly { id: MeasurementStandard; label: string }[] = [
+  { id: 'current', label: 'Current' },
+  { id: 'us', label: 'US' },
+  { id: 'uk', label: 'UK' },
+] as const;
+
+const STANDARD_UNIT: Record<Exclude<MeasurementStandard, 'current'>, MeasurementUnit> = {
+  us: 'in',
+  uk: 'cm',
+};
+
+/** The unit a standard displays in. `current` is the record's own saved unit. */
+export function unitForStandard(standard: MeasurementStandard, savedUnit: MeasurementUnit): MeasurementUnit {
+  return standard === 'current' ? savedUnit : STANDARD_UNIT[standard];
+}
+
+/** A unit spelled out, for a sentence or an accessible name. */
+export function unitName(unit: MeasurementUnit): string {
+  return unit === 'cm' ? 'centimetres' : 'inches';
+}
+
 export interface MeasurementField {
   /** Matches the API field name exactly. Always the cm-denominated one. */
   key: string;
@@ -32,23 +72,44 @@ export interface MeasurementField {
    * lb conversion nobody asked for is a second thing to get wrong.
    */
   kind: 'length' | 'weight';
-  group: 'basic' | 'body';
+  /** The form section the field is shown in. Presentation only — the key,
+   * the column and the API field are unchanged by it. */
+  group: MeasurementSection;
   /** Sanity bound for the inline validator, in cm. */
   max: number;
 }
 
+/**
+ * ── SECTIONS: WHERE ON THE BODY, NOT WHAT KIND OF NUMBER ──
+ *
+ * Upper and lower body, as a fitter reads a tape sheet. The line is drawn where
+ * a garment is drawn: waist belongs to the upper sheet (bodice, jacket), hips
+ * and everything below to the lower (skirt, trouser). Weight is not a length
+ * and height is the whole body, so both stay in Basic.
+ */
+export type MeasurementSection = 'basic' | 'upper' | 'lower';
+
+export const MEASUREMENT_SECTIONS: readonly { id: MeasurementSection; title: string }[] = [
+  { id: 'basic', title: 'Basic' },
+  { id: 'upper', title: 'Upper body' },
+  { id: 'lower', title: 'Lower body' },
+] as const;
+
+/* Head to toe inside each section, so the form reads down a body. The summary
+   table filters this list and keeps its order: height, chest, waist, hips —
+   the same four in the same order as before. */
 export const MEASUREMENT_FIELDS: readonly MeasurementField[] = [
   { key: 'heightCm', label: 'Height', kind: 'length', group: 'basic', max: 260 },
   { key: 'weightKg', label: 'Weight', kind: 'weight', group: 'basic', max: 400 },
-  { key: 'chestCm', label: 'Chest', kind: 'length', group: 'body', max: 200 },
-  { key: 'waistCm', label: 'Waist', kind: 'length', group: 'body', max: 200 },
-  { key: 'hipsCm', label: 'Hips', kind: 'length', group: 'body', max: 200 },
-  { key: 'shoulderWidthCm', label: 'Shoulder width', kind: 'length', group: 'body', max: 100 },
-  { key: 'sleeveLengthCm', label: 'Sleeve length', kind: 'length', group: 'body', max: 120 },
-  { key: 'inseamCm', label: 'Inseam', kind: 'length', group: 'body', max: 140 },
-  { key: 'neckCm', label: 'Neck', kind: 'length', group: 'body', max: 80 },
-  { key: 'armLengthCm', label: 'Arm length', kind: 'length', group: 'body', max: 120 },
-  { key: 'thighCm', label: 'Thigh', kind: 'length', group: 'body', max: 120 },
+  { key: 'neckCm', label: 'Neck', kind: 'length', group: 'upper', max: 80 },
+  { key: 'shoulderWidthCm', label: 'Shoulder width', kind: 'length', group: 'upper', max: 100 },
+  { key: 'chestCm', label: 'Chest', kind: 'length', group: 'upper', max: 200 },
+  { key: 'waistCm', label: 'Waist', kind: 'length', group: 'upper', max: 200 },
+  { key: 'sleeveLengthCm', label: 'Sleeve length', kind: 'length', group: 'upper', max: 120 },
+  { key: 'armLengthCm', label: 'Arm length', kind: 'length', group: 'upper', max: 120 },
+  { key: 'hipsCm', label: 'Hips', kind: 'length', group: 'lower', max: 200 },
+  { key: 'thighCm', label: 'Thigh', kind: 'length', group: 'lower', max: 120 },
+  { key: 'inseamCm', label: 'Inseam', kind: 'length', group: 'lower', max: 140 },
 ] as const;
 
 /** The subset shown in the roster-wide table, where eleven columns will not fit. */

@@ -427,7 +427,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerProjects(app, orgRoute);
   registerScripts(app, orgRoute, storage);
   registerCharacters(app, orgRoute);
-  registerCostumes(app, orgRoute);
+  registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
 
   return app;

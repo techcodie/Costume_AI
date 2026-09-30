@@ -22,6 +22,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { seedOrg, useSession } from './fixtures';
 import { BODY_POINT_IDS } from '../lib/body-points';
 import { measurementDef, readMeasurement, type BodyMeasurementId } from '../lib/body-measurements';
+import { DEFAULT_REFERENCE_MARKS } from '../lib/body-reference';
 import { pomBodyCm } from '../lib/fit';
 import type { MeasurementSpecificationDetail } from '../lib/api';
 
@@ -506,12 +507,234 @@ test.describe('a reference person — the surface', () => {
     await expect(page.getByTestId('reference-face-handle')).toHaveAttribute('aria-label', /Not used for any measurement/);
   });
 
-  test('the reference is not saved, and the page says so before a reload proves it', async ({ page }) => {
+  /*
+   * ══ THE REFERENCE IS STILL THERE TOMORROW — 0069 ══
+   *
+   * The picture, the marks and the face region used to live in this tab and
+   * nowhere else; a reload cleared them, and the page said so. Now the picture
+   * is stored (by its digest, read back presigned) and the marks and the face
+   * hang off the picture's own row. These tests are the claim, and each of
+   * the reload ones fails against the session-only implementation: the
+   * stored-state lines they wait for did not exist, and after a reload the
+   * tab was empty.
+   */
+  const SECOND_SVG = Buffer.from([
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600">',
+    '<rect width="400" height="600" fill="#e6efe9"/>',
+    '<rect x="175" y="30" width="50" height="62" rx="22" fill="#7f8f86"/>',
+    '<rect x="142" y="100" width="116" height="210" rx="10" fill="#7f8f86"/>',
+    '<rect x="154" y="310" width="42" height="260" fill="#7f8f86"/>',
+    '<rect x="204" y="310" width="42" height="260" fill="#7f8f86"/>',
+    '</svg>',
+  ].join(''));
+  const SECOND_ASPECT = 400 / 600;
+  const stored = (page: Page, id: string) =>
+    expect(page.getByTestId(id)).toContainText('stored with this specification', { timeout: 20_000 });
+  /** The row this picture is — published so identity, not a URL, is asserted. */
+  const referenceId = async (page: Page): Promise<string> => {
+    const loc = page.getByTestId('reference-workspace');
+    await expect(loc).toHaveAttribute('data-reference-id', /\S/);
+    return (await loc.getAttribute('data-reference-id')) ?? '';
+  };
+  const face = (page: Page) => json<{ cx: number; cy: number; rx: number; ry: number }>(page, 'reference-canvas', 'data-face');
+  async function moveFace(page: Page): Promise<void> {
+    await page.getByTestId('reference-tool-face').click();
+    await press(page.getByTestId('reference-face-handle'), 'ArrowRight', 6);
+    await press(page.getByTestId('reference-face-handle'), 'ArrowDown', 4);
+    await page.getByTestId('reference-tool-mark').click();
+  }
+  /** LEAVE ENTIRELY, then come back to the reference tab. */
+  async function reopen(page: Page, id: string): Promise<void> {
+    await page.goto('/characters');
+    await page.goto(`/measurements/specs/${id}`);
+    await openReference(page);
+    await expect(page.getByTestId('reference-image')).toBeVisible();
+    await expect(page.getByTestId('reference-workspace')).toHaveAttribute('data-aspect', /\S/);
+  }
+  async function loadSecond(page: Page): Promise<void> {
+    await page.getByTestId('reference-input').setInputFiles({
+      name: 'second-figure.svg', mimeType: 'image/svg+xml', buffer: SECOND_SVG,
+    });
+    await expect(page.getByTestId('reference-image')).toBeVisible();
+    await expect(page.getByTestId('reference-workspace')).toHaveAttribute('data-aspect', String(SECOND_ASPECT));
+  }
+
+  test('the picture, its marks, its face region and its label are still there after leaving the page', async ({ page }) => {
+    const id = await newSpec(page);
+    await openReference(page);
+    await loadReference(page);
+    await stored(page, 'reference-image-save');
+    const rowId = await referenceId(page);
+    const placed = await placeMarks(page);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('8 marks stored with this specification', { timeout: 20_000 });
+    await moveFace(page);
+    await stored(page, 'reference-face-save');
+    const faceMoved = await face(page);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/references/') && r.request().method() === 'PATCH'),
+      page.getByTestId('reference-source').selectOption('ai-image'),
+    ]);
+
+    await reopen(page, id);
+    /* The picture comes back from the STORE, not from this browser — an
+       object URL would have died with the page. And it is the same row. */
+    await expect(page.getByTestId('reference-image')).toHaveAttribute('src', /^https?:/);
+    expect(await referenceId(page)).toBe(rowId);
+    await expect(page.getByTestId('reference-workspace')).toHaveAttribute('data-aspect', String(ASPECT));
+    await expect.poll(() => marks(page)).toEqual(placed);
+    await expect.poll(() => face(page)).toEqual(faceMoved);
+    await expect(page.getByTestId('reference-source')).toHaveValue('ai-image');
+    await expect(page.getByTestId('reference-image-save')).toContainText('stored with this specification');
+    await expect(page.getByTestId('reference-mark-save')).toContainText('8 marks stored with this specification');
+    await expect(page.getByTestId('reference-face-save')).toContainText('stored with this specification');
+  });
+
+  /**
+   * ══ RESET MEANS THE STARTING PLACE, NOT THE LAST STORED ONE ══
+   *
+   * A reset mark has no row; a reset face has no columns. After a reload the
+   * reset ones must be where the model puts them and the one placed again
+   * must be where it was put — the whole point of storing only what moved.
+   */
+  test('a reset mark comes back at its starting place, a reset face follows the marks again, and the rest stay put', async ({ page }) => {
+    const id = await newSpec(page);
+    await openReference(page);
+    await loadReference(page);
+    await stored(page, 'reference-image-save');
+    /* Where the marks put the face before anything moves. */
+    const faceAtRest = await face(page);
+    await placeMarks(page);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('8 marks stored with this specification', { timeout: 20_000 });
+    await moveFace(page);
+    await stored(page, 'reference-face-save');
+    expect(await face(page)).not.toEqual(faceAtRest);
+
+    await page.getByTestId('reference-reset-face').click();
+    await expect(page.getByTestId('reference-face-save')).toContainText('follows the marks', { timeout: 20_000 });
+    await page.getByTestId('reference-reset-marks').click();
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('Every mark is at its starting place', { timeout: 20_000 });
+    /* One pair placed again: two rows, and nothing else. */
+    await press(page.getByTestId('reference-point-left-hip'), 'ArrowDown', 2);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('2 marks stored with this specification', { timeout: 20_000 });
+    const hip = mark(await marks(page), 'left-hip');
+
+    await page.reload();
+    await openReference(page);
+    await expect(page.getByTestId('reference-image')).toBeVisible();
+    await expect.poll(async () => [...(await marks(page)).placed].sort()).toEqual(['left-hip', 'right-hip']);
+    const after = await marks(page);
+    expect(mark(after, 'left-hip')).toEqual(hip);
+    expect(after.crownY, 'the reset crown came back where it had been moved to').toBe(DEFAULT_REFERENCE_MARKS.crownY);
+    expect(after.floorY).toBe(DEFAULT_REFERENCE_MARKS.floorY);
+    await expect.poll(() => face(page)).toEqual(faceAtRest);
+    await expect(page.getByTestId('reference-face-save')).toContainText('follows the marks');
+  });
+
+  /**
+   * ══ A NEW PICTURE IS A NEW REFERENCE ══
+   *
+   * Marks are places on ONE picture. Replacing it is a new row on the store
+   * and a clean slate on screen — and after a reload the old marks and the
+   * old face do not come back onto the new picture.
+   */
+  test('replacing the picture starts again: the old marks and face do not come back', async ({ page }) => {
+    const id = await newSpec(page);
+    await openReference(page);
+    await loadReference(page);
+    await stored(page, 'reference-image-save');
+    const first = await referenceId(page);
+    await placeMarks(page);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('8 marks stored with this specification', { timeout: 20_000 });
+    await moveFace(page);
+    await stored(page, 'reference-face-save');
+
+    await loadSecond(page);
+    expect((await marks(page)).placed).toEqual([]);
+    await stored(page, 'reference-image-save');
+    const second = await referenceId(page);
+    expect(second, 'the replacement kept the old row').not.toBe(first);
+    await expect(page.getByTestId('reference-mark-save')).toContainText('Every mark is at its starting place');
+    await expect(page.getByTestId('reference-face-save')).toContainText('follows the marks');
+
+    await reopen(page, id);
+    await expect(page.getByTestId('reference-workspace')).toHaveAttribute('data-aspect', String(SECOND_ASPECT));
+    expect(await referenceId(page)).toBe(second);
+    expect((await marks(page)).placed).toEqual([]);
+    await expect(page.getByTestId('reference-mark-save')).toContainText('Every mark is at its starting place');
+    await expect(page.getByTestId('reference-face-save')).toContainText('follows the marks');
+  });
+
+  test('removing the picture removes what was on it', async ({ page }) => {
+    const id = await newSpec(page);
+    await openReference(page);
+    await loadReference(page);
+    await stored(page, 'reference-image-save');
+    await placeMarks(page);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('8 marks stored with this specification', { timeout: 20_000 });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/references/') && r.request().method() === 'DELETE'),
+      page.getByTestId('reference-clear').click(),
+    ]);
+    await expect(page.getByTestId('reference-empty')).toBeVisible();
+    await page.goto('/characters');
+    await page.goto(`/measurements/specs/${id}`);
+    await openReference(page);
+    await expect(page.getByTestId('reference-empty')).toBeVisible();
+    await expect(page.getByTestId('reference-image')).toHaveCount(0);
+  });
+
+  /** A front reference and a back reference are two pictures with two sets
+   * of marks, and each comes back on its own side. */
+  test('the back reference is its own picture, and both sides survive a reload', async ({ page }) => {
+    const id = await newSpec(page);
+    await openReference(page);
+    await loadReference(page);
+    await stored(page, 'reference-image-save');
+    const front = await placeMarks(page);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('8 marks stored with this specification', { timeout: 20_000 });
+
+    await page.getByTestId('body-view-back').click();
+    await expect(page.getByTestId('reference-empty')).toBeVisible();
+    await loadSecond(page);
+    await stored(page, 'reference-image-save');
+    expect((await marks(page)).placed).toEqual([]);
+    await press(page.getByTestId('reference-level-crown'), 'ArrowUp', 1);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('1 mark stored with this specification', { timeout: 20_000 });
+    const back = await marks(page);
+
+    await reopen(page, id);
+    await expect.poll(() => marks(page)).toEqual(front);
+    await page.getByTestId('body-view-back').click();
+    await expect(page.getByTestId('reference-image')).toBeVisible();
+    await expect(page.getByTestId('reference-workspace')).toHaveAttribute('data-aspect', String(SECOND_ASPECT));
+    await expect.poll(() => marks(page)).toEqual(back);
+  });
+
+  /**
+   * Two specifications are two references.
+   *
+   * HONESTLY: this one passes against the session-only implementation too —
+   * nothing persisting satisfies it just as well as persisting correctly does.
+   * It is kept for what it will catch later, not offered as evidence now. The
+   * five tests above do fail without persistence.
+   */
+  test('a reference on one specification is not on another', async ({ page }) => {
     await newSpec(page);
     await openReference(page);
     await loadReference(page);
-    await expect(page.getByTestId('reference-unsaved')).toContainText('not saved');
-    await page.reload();
+    await stored(page, 'reference-image-save');
+    await placeMarks(page);
+    await expect(page.getByTestId('reference-mark-save'))
+      .toContainText('8 marks stored with this specification', { timeout: 20_000 });
+    await newSpec(page);
     await openReference(page);
     await expect(page.getByTestId('reference-empty')).toBeVisible();
     await expect(page.getByTestId('reference-image')).toHaveCount(0);

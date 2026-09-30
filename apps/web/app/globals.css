@@ -239,6 +239,27 @@ html, body {
 }
 .button--ghost:hover { border-color: var(--accent); color: var(--accent); }
 
+/*
+ * A LINK WEARING `.button` IS STILL AN INLINE BOX.
+ *
+ * `.button` sets a height and horizontal padding and no `display`. A <button>
+ * has a UA default that centres its content in a box, so it looks right; an
+ * <a> defaults to `display: inline`, where the height does nothing, vertical
+ * centring does nothing, and the UA underline survives. "Generate Printable"
+ * on the specification editor is the one anchor in the product carrying this
+ * class — it opens the production sheet in a new tab, so it has to be a link —
+ * and it sat in a row of four controls rendering as bare underlined text
+ * beside three bordered buttons.
+ *
+ * Scoped to `a` deliberately: every real <button> already lays out correctly
+ * and must not move. This only gives an anchor the box its class already
+ * claims it has.
+ */
+a.button {
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
+
 .field { display: flex; flex-direction: column; gap: var(--space-sm); }
 .field__label {
   font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .7px;
@@ -495,7 +516,84 @@ html, body {
   font-family: var(--font-mono); font-size: var(--size-meta);
   color: #8a6a2f; font-variant-numeric: tabular-nums;
 }
-.dev-banner__server code { font-family: inherit; font-weight: 600; }
+.dev-banner__server code {
+  font-family: inherit; font-weight: 600;
+  /* A 40-character branch name in an unbreakable monospace run was the last
+     thing pushing a narrow window sideways — 93px of it at 390px, on every
+     page, because this banner is on every page of a demo build. Monospace is
+     kept (the SHA is meant to be compared against `git log`); only the refusal
+     to wrap is given up. */
+  overflow-wrap: anywhere;
+}
+
+/*
+ * ── BELOW 860px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
+ *
+ * This is a desktop tool: a 272px fixed rail beside 40×56 measurement canvases,
+ * a three-panel technical sketch and an ease table. Nobody fits a costume on a
+ * phone, and pretending otherwise would mean a second navigation to keep true.
+ *
+ * But "not the target" is not the same as "unusable", and unusable is what it
+ * was. The rail is `flex: 0 0 272px` inside a flex ROW, so at 390px it took 272
+ * of the 390 and left the entire application 118px wide — measured, on every
+ * page — and every page then scrolled sideways by 381px. That is not a degraded
+ * experience, it is a broken one, and a teacher or a producer who opens the
+ * link on a phone sees it before they see anything else.
+ *
+ * So at narrow widths the rail stops being a column and becomes a strip: the
+ * shell stacks, the nav sits above the content at full width, and its items lay
+ * out in one horizontally-scrollable row. The group headings go — they organise
+ * a tall list and only cost space in a short one — and the wordmark shrinks.
+ * Content gets the full width, which is the point.
+ *
+ * Contained on purpose: everything is inside this one query, so the desktop
+ * layout is byte-for-byte what it was, and there is no JavaScript, no drawer
+ * and no second nav component to keep in step with the real one.
+ */
+@media (max-width: 860px) {
+  .shell { flex-direction: column; }
+  .nav {
+    /* `align-self: flex-start` is what makes the rail stick on desktop. In a
+       stacked (column) shell it means the OPPOSITE — shrink-to-fit on the cross
+       axis — so the nav sized itself to the full width of its one-row item
+       list, 3471px, and took the document sideways with it. Stretch is what a
+       full-width strip needs. */
+    align-self: stretch;
+    width: auto; max-width: 100%; flex: 0 0 auto;
+    /* RELATIVE, NOT STATIC. Un-sticking it is the whole intent here, and
+       `static` does that — but it also stops the nav being a containing block,
+       and `.nav::after` is absolutely positioned against it. Static sent that
+       3px accent edge off to the initial containing block, where it rendered
+       as a red-to-black bar lying across the measurements form a page further
+       down. `relative` un-sticks it and keeps the edge attached. */
+    position: relative; height: auto;
+    box-shadow: 0 10px 30px -22px rgba(60, 44, 24, .55);
+  }
+  /* The accent edge was the rail's right-hand side; stacked, it is the seam
+     underneath, so it turns through ninety degrees rather than disappearing. */
+  .nav::after {
+    top: auto; right: 0; left: 0; bottom: 0; width: auto; height: 3px;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 28%, #2c241b 78%);
+  }
+  .nav__head { padding: var(--space-lg) var(--space-xl) var(--space-md); }
+  .nav__wordmark { font-size: 19px; }
+  .nav__groups {
+    flex: 0 0 auto; display: flex; flex-direction: row; gap: var(--space-md);
+    /* min-width:0 is what lets the row actually overflow rather than pushing
+       its parent wider — a flex item's automatic minimum is its content. */
+    min-width: 0;
+    overflow-x: auto; overflow-y: hidden;
+    padding: 0 var(--space-lg) var(--space-lg);
+  }
+  .nav__group { display: flex; gap: var(--space-xs); margin-bottom: 0; flex: 0 0 auto; }
+  .nav__group-label { display: none; }
+  .nav__item { white-space: nowrap; }
+  /* The pipeline note is ambient status, not navigation. In a 272px column it
+     is three tidy lines; in a 390px strip it wrapped to nine and made the nav
+     480px tall — half a phone screen of chrome before any content. */
+  .nav__status { display: none; }
+  .main { padding: var(--space-xl) var(--space-lg); }
+}
 
 /* ── scene detail panel ─────────────────────────────────────────────────
  * Where the prototype's video plate was. The script itself is the primary
@@ -821,15 +919,42 @@ html, body {
   display: flex; justify-content: space-between; align-items: flex-start;
   gap: var(--space-xl); flex-wrap: wrap;
 }
-.measure__group { margin-top: var(--space-xl); }
+.measure__group { margin-top: var(--space-xl); min-width: 0; }
 .measure__group-label {
-  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .75px;
+  font-family: var(--font-mono); font-size: var(--size-meta); font-weight: 400;
+  letter-spacing: .75px; text-transform: uppercase;
   color: var(--ink-tertiary); padding-bottom: var(--space-md);
-  border-bottom: 1px solid var(--rule); margin-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--rule); margin: 0 0 var(--space-lg);
 }
 .measure__grid {
   display: grid; gap: var(--space-lg);
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+}
+/* Upper and lower body side by side: six fields in three columns beside three
+   in two, so both halves are two rows deep — the depth of the single BODY
+   block they replaced. Stacked when the form is too narrow for five columns. */
+.measure__halves {
+  display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  column-gap: var(--space-3xl);
+}
+.measure__halves > .measure__group:first-child > .measure__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.measure__halves > .measure__group:last-child > .measure__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Shoe size is a short code; notes are prose and take the rest of the row. */
+.measure__grid--other { grid-template-columns: minmax(140px, 1fr) minmax(0, 3fr); }
+/* Measured against the FORM, not the window: the sidebar takes a different
+   share of the window on every page width. */
+.measure__body { container-type: inline-size; }
+@container (max-width: 820px) {
+  .measure__halves { grid-template-columns: minmax(0, 1fr); }
+  /* Same selectors as the wide rule above — a container query adds no
+     specificity, so a shorter selector here would silently lose to it. */
+  .measure__halves > .measure__group:first-child > .measure__grid,
+  .measure__halves > .measure__group:last-child > .measure__grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  }
+}
+@container (max-width: 480px) {
+  .measure__grid--other { grid-template-columns: minmax(0, 1fr); }
 }
 .measure__foot {
   display: flex; align-items: center; gap: var(--space-lg);
@@ -853,6 +978,16 @@ html, body {
   font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
 }
 .unit-toggle__option.is-active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.unit-toggle__option:disabled { cursor: not-allowed; opacity: .55; }
+.unit-toggle__option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The unit a standard means, on the option itself: "US in", "UK cm". */
+.unit-toggle__unit { margin-left: 5px; opacity: .7; font-weight: 400; }
+/* Current / US / UK, and one line saying in words what the numbers are in. */
+.unit-standard { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.unit-standard__note {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  letter-spacing: .3px; white-space: nowrap;
+}
 
 /* ── costume editor ─────────────────────────────────────────────────────── */
 
@@ -955,6 +1090,27 @@ html, body {
   border: 1px solid var(--rule-soft); border-radius: var(--radius-sharp); padding: 2px 6px;
 }
 
+/* The design on this costume. Same rule and rhythm as the accessories block
+   above it, so it reads as one more line of the specification rather than a
+   panel borrowed from another screen. */
+.preview__embroidery {
+  display: flex; flex-direction: column; gap: var(--space-xs);
+  margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--rule);
+}
+.preview__embroidery-head {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary);
+}
+.preview__embroidery-body {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
+.preview__embroidery-link {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--accent);
+  align-self: flex-start;
+}
+.preview__embroidery-link:hover { color: var(--accent-hover); }
+
 .editor__controls { display: flex; flex-direction: column; gap: var(--space-lg); }
 .control-group { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
 .control-group__label {
@@ -1022,7 +1178,25 @@ html, body {
 /* Its own scroll container: a wide table must never make the PAGE scroll
    sideways. */
 .table-wrap { overflow-x: auto; margin-top: var(--space-lg); }
+/*
+ * POSITIONED, SO ITS SCREEN-READER TEXT STAYS INSIDE THE SCROLLER.
+ *
+ * The Edit column's header is a `.visually-hidden` span — `position: absolute`,
+ * as that pattern has to be. `.table-wrap` clips the table's overflow, but an
+ * absolutely positioned descendant is clipped only if its CONTAINING BLOCK is
+ * inside the scroller, and `.table-wrap` is not positioned, so the span's block
+ * was the page. At any viewport narrower than the table it landed outside the
+ * wrapper, 1px wide and 39px past the edge, and took the whole document
+ * sideways with it. Measured at 900px: scrollWidth 939 against 900, one
+ * element ending at exactly 939 — this span.
+ *
+ * Positioning the TABLE, not the wrapper: `.guide-popover` is also absolutely
+ * positioned and the spec editor renders one near its own `.table-wrap`, so
+ * making every wrapper a containing block could move or clip a working dialog.
+ * This table has nothing positioned inside it but the span.
+ */
 .sizes {
+  position: relative;
   width: 100%; border-collapse: collapse; background: var(--surface);
   border: 1px solid var(--rule); border-radius: var(--radius);
 }
@@ -1105,7 +1279,7 @@ html, body {
 }
 .meta-bar .field__input:focus { outline: none; border-bottom: 1px solid var(--accent); }
 .meta-bar .field__wrap { gap: var(--space-xs); }
-.meta-bar .unit-toggle { align-self: center; }
+.meta-bar .unit-standard { align-self: center; }
 
 .spec-editor__context.meta-bar .scene-picker__empty { padding-bottom: var(--space-xs); }
 .scene-picker { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; min-height: 30px; }
@@ -1784,6 +1958,45 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__value { font-variant-numeric: tabular-nums; }
 .print-sheet__base { font-weight: 700; }
 .print-sheet__block { margin-top: var(--space-xl); }
+/* ── the costume sheet: the same document, with colour and a picture on it ── */
+.print-sheet__facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-sm) var(--space-lg);
+  margin: 0; font-size: var(--size-meta);
+}
+.print-sheet__facts dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__facts dd { margin: 0; }
+.print-sheet__unset { color: var(--ink-tertiary); font-style: italic; }
+.print-sheet__chips { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
+.print-sheet__chip {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  font-size: var(--size-meta); border: 1px solid var(--rule); padding: 2px var(--space-sm);
+}
+.print-sheet__chip-colour {
+  display: inline-block; width: 14px; height: 14px; border: 1px solid var(--rule-strong);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.print-sheet__chip-colour.is-empty { background: repeating-linear-gradient(45deg, var(--rule) 0 2px, transparent 2px 5px); }
+.print-sheet__chip-hex { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.print-sheet__embroidery { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+.print-sheet__composed { display: flex; flex-direction: column; gap: var(--space-sm); }
+.print-sheet__workflow td:first-child { font-weight: 600; white-space: nowrap; }
+.print-sheet__workflow tr[data-state="missing"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="undescribed"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="no-specification"] td:nth-child(2),
+.print-sheet__workflow tr[data-state="unreadable"] td:nth-child(2) { color: var(--ink-tertiary); font-style: italic; }
+.print-sheet__composition { margin: 0; }
+.print-sheet__composition-image {
+  display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: #fff;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.print-sheet__composition figcaption { margin-top: var(--space-xs); }
+.print-sheet__artwork {
+  display: block; width: 96px; height: auto;
+  border: 1px solid var(--rule); background: #fff; padding: var(--space-xs);
+}
+.print-sheet__links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-md) 0 0; padding: 0; list-style: none; font-size: var(--size-meta); }
+@media (max-width: 600px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
+.preview__sheet-link, .emb__sheet-link { display: inline-block; margin-top: var(--space-sm); font-size: var(--size-meta); font-weight: 600; }
 .print-sheet__lines { display: flex; flex-direction: column; }
 .print-sheet__lines span { display: block; height: 2.4em; border-bottom: 1px solid var(--rule); }
 .print-sheet__sign {
@@ -2437,14 +2650,38 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .measurement-line { cursor: pointer; }
 .measurement-line__stroke { stroke: var(--ink-tertiary); stroke-width: .18; }
 .measurement-line.is-selected .measurement-line__stroke { stroke: var(--accent); stroke-width: .26; }
+/*
+ * A HALO, BECAUSE THE CAPTION SITS OVER THE PHOTOGRAPH.
+ *
+ * captionPlacement() puts it outboard of the line, which takes it off the
+ * paper grid and onto the reference image. A stroke in the ground colour
+ * painted UNDER the glyphs is the cheapest legible plate — no second element
+ * to keep positioned, and it holds over a dark garment and a light backdrop
+ * alike. `paint-order` is what makes it a halo rather than an outline; without
+ * it the stroke is drawn over the letterforms and thickens them into mush.
+ *
+ * `pointer-events: none` is not decoration. A caption is a readout, never a
+ * target: it must not swallow a click meant for the line it describes, and on
+ * a surface whose other furniture is draggable measurement handles it must not
+ * put its own painted box into the hit test at all.
+ *
+ * The A/B markers take the same halo for the same reason — their letters were
+ * already over the photograph and are smaller than the caption — but they stay
+ * hittable, because dragging them is the point.
+ */
 .measurement-line__label {
   font-family: var(--font-mono); font-size: 1.3px; fill: var(--ink-body);
+  paint-order: stroke fill;
+  stroke: var(--ground); stroke-width: .65; stroke-linejoin: round;
+  pointer-events: none;
 }
 .measurement-line.is-selected .measurement-line__label { fill: var(--accent); font-weight: 600; }
 
 .measurement-marker circle { fill: var(--surface); stroke: var(--ink-tertiary); stroke-width: .12; }
 .measurement-marker text {
   font-family: var(--font-mono); font-size: 1.6px; font-weight: 600; fill: var(--ink); text-anchor: middle;
+  paint-order: stroke fill;
+  stroke: var(--ground); stroke-width: .7; stroke-linejoin: round;
 }
 .measurement-line.is-selected .measurement-marker circle { stroke: var(--accent); }
 .measurement-marker.is-pending circle { fill: var(--accent); stroke: var(--accent); }
@@ -4733,6 +4970,11 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums;
 }
 .emb__field-note { font-size: 9px; line-height: 1.45; color: var(--ink-tertiary); }
+/* The one note here that carries a way out — see the "no costumes" gate in
+   EmbroideryStudio. The accent rather than the browser's blue, which is the
+   one link colour this product does not use anywhere. */
+.emb__field-note a { color: var(--accent); }
+.emb__field-note a:hover { color: var(--accent-hover); }
 .emb__range { width: 100%; accent-color: var(--accent); margin: 0; display: block; }
 .emb__range:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .emb__select {
@@ -4762,6 +5004,72 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .emb__style-name { font-size: 12px; font-weight: 600; color: var(--ink); }
 .emb__style.is-active .emb__style-name { color: var(--accent); }
 .emb__style-note { font-size: 9px; color: var(--ink-tertiary); line-height: 1.4; }
+
+/* ── GARMENT ASSETS ──
+
+   IMAGE-FIRST, because the thing being chosen is a shape. A row of names
+   would make a designer read "Blouse" and guess at the neckline, which is
+   exactly the judgement the picture exists to make for them.
+
+   Two columns, because the rail is 232px and the garments are taller than
+   they are wide — one column wastes half the rail and three makes every
+   garment too small to tell a crew neck from a V. */
+.emb__garments {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 6px;
+  /* AUTO-FILL, NOT A FIXED TWO.
+     The rail is 232px on a wide screen and the FULL WIDTH below 900px, where
+     a two-column grid produced garment cards 354px across — one row of the
+     library filling the viewport and pushing every other step off the page.
+     A minimum card width lets the same grid be two columns in the rail and
+     one row of six when the rail spans the page. */
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+.emb__garment {
+  display: grid; gap: 3px; width: 100%; cursor: pointer; padding: 5px 5px 6px;
+  background: var(--inset); border: 1px solid var(--rule); border-radius: 2px;
+  text-align: center; transition: border-color .12s ease, background .12s ease;
+}
+.emb__garment:hover { border-color: var(--rule-faint); background: var(--surface); }
+.emb__garment.is-active { border-color: var(--accent); background: var(--surface); }
+.emb__garment:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The art is drawn on its own ground, so the card does not need a second one.
+   `contain` rather than `cover`: a cropped garment is a different garment. */
+.emb__garment-art {
+  display: block; width: 100%; aspect-ratio: 8 / 9; object-fit: contain;
+  border-radius: 1px; background: var(--ground);
+}
+.emb__garment-name {
+  font-size: 9px; font-weight: 600; line-height: 1.25; color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.emb__garment.is-active .emb__garment-name { color: var(--accent); }
+/* The limitation, stated on the surface rather than discovered by looking for
+   a garment that is not there. */
+.emb__garment-scope { font-style: italic; }
+
+/* ── THE REFINE RAIL ──
+
+   Everything here is real and none of it is hidden; it is SUBORDINATE. The
+   five numbered steps are the work, and these are how the stitching is
+   worked once the work is decided. Collapsing them behind a disclosure was
+   the other option and it would have put thirty assertions across twenty-three
+   tests behind a click, which is a worse trade than a quieter panel. */
+.emb__block--refine {
+  gap: 4px; background: var(--inset); border-style: dashed;
+}
+.emb__refine-head {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.emb__refine-note { margin: 0; font-size: 9px; line-height: 1.45; color: var(--ink-tertiary); }
+/* A sub-heading in the refine rail: the same eyebrow, without a numeral,
+   because these are not steps in the sequence. */
+.emb__sub {
+  margin: 0; font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-secondary);
+}
+.emb__eyebrow--stage { color: var(--ink-tertiary); }
 
 /* ── THE CANVAS ── */
 /* MIN-WIDTH 0 ALL THE WAY DOWN. A grid or flex item's automatic minimum is
@@ -5201,6 +5509,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .bodypt__measure-field input[aria-invalid="true"] { border-color: var(--warn-ink); }
 .bodypt__measure-field input:disabled { opacity: .55; cursor: not-allowed; }
 
+/* Basic · Upper body · Lower body — a small heading over a row of the same
+   field cards, and nothing else: no second border around cards that already
+   have one. Each section wraps as a unit, so a heading stays over its fields. */
+.bodypt__measure-section { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; }
+.bodypt__measure-heading {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+.bodypt__measure-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-md); }
+
 /* ── Phase 6: custom body points ─────────────────────────────────────────── */
 /* HOLLOW, so a custom point reads as the person's own at a glance while being
    the same size and the same control as a landmark. Selection fills it, as a
@@ -5264,6 +5582,16 @@ th.spec-table__base-col { background: var(--rule-strong); }
   width: 100%; height: 100%;
   object-fit: contain;
   pointer-events: none; user-select: none;
+}
+/* The picture under the body, redrawn to the current measurements. Laid over
+   the picture it stands for, in the same box, so the frame keeps its size.
+   Its own class: `.bodypt__projection` is the Measure panel's "half … · front ≈
+   … (projected)" note, and sharing the name pulled every one of those notes out
+   of its card and stacked them over the page's top-left corner. */
+.bodypt__photo-projection {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
 }
 /* Over a photograph the hair is the photograph's: the head keeps its outline
    and drops the fill that would paint over it. */

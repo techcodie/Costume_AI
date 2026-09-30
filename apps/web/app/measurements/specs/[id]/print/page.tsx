@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 
 import { utcDate } from '../../../../../lib/format';
 import { apiFetch, readSession } from '../../../../../lib/proxy';
+import { productionHouseOf } from '../../../../../lib/production-house';
 import { toDisplay, unitLabel } from '../../../../../lib/units';
 import { BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS } from '../../../../../lib/api';
 import type { MeasurementSpecificationDetail } from '../../../../../lib/api';
@@ -64,41 +65,6 @@ function buildDocumentTitle(
   return `CostumeAI_${safeFileSegment(spec.name)}_${suffix}`;
 }
 
-type Session = NonNullable<Awaited<ReturnType<typeof readSession>>>;
-
-interface ProjectPage {
-  projects: { id: string; productionHouse: string | null }[];
-  nextCursor: string | null;
-}
-
-/** A backstop against a cursor that never ends, far above any real number of
- * projects in one production house's account. */
-const PROJECT_PAGES_MAX = 50;
-
-/**
- * THE PRODUCTION HOUSE THIS SPECIFICATION'S PROJECT NAMES, or null.
- *
- * `projects.production_house` is the product's own field for it — the one the
- * Projects page shows. Found BY THE PROJECT'S ID, page by page, never by where
- * it sits in a list: a list somebody else sorts is a list whose first row is
- * somebody else's project the day the order changes.
- */
-async function productionHouseOf(session: Session, projectId: string): Promise<string | null> {
-  let cursor: string | null = null;
-  for (let i = 0; i < PROJECT_PAGES_MAX; i += 1) {
-    const query: string = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
-    const result = await apiFetch<ProjectPage>(session, `/v1/projects${query}`);
-    if (!result.ok) return null;
-    const found = result.body.projects.find((p) => p.id === projectId);
-    if (found !== undefined) {
-      const name = found.productionHouse?.trim() ?? '';
-      return name === '' ? null : name;
-    }
-    if (result.body.nextCursor === null) return null;
-    cursor = result.body.nextCursor;
-  }
-  return null;
-}
 
 /** One consistent shape regardless of whether a session exists — every
  * field is independently nullable rather than the shape itself varying, so
@@ -486,9 +452,16 @@ export default async function PrintableSpecPage(
             })}
           </tbody>
         </table>
+        {/*
+          THIS USED TO SAY NONE OF IT WAS STORED, and it was true. Custom body
+          points (0066) and the reference image with its marks (0069) are
+          stored now; they stay off the sheet because they are authoring
+          marks, not measurements — a different reason, and the one printed.
+        */}
         <p className="print-sheet__note" data-testid="print-body-not-stored">
-          Not on this sheet, because none of it is stored: custom body points, a reference image and
-          its marks, and any measurement the fitting workspace holds for the session only.
+          Not on this sheet: custom body points and the reference image with its marks — kept with
+          the specification, but authoring marks rather than measurements — and any measurement the
+          fitting workspace holds for the session only, which is not stored.
         </p>
       </section>
 

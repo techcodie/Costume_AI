@@ -608,17 +608,17 @@ test.describe('the specification editor: grading, tolerance, overrides', () => {
     await expect(page.getByTestId('reset-AB-M')).toHaveCount(0);
   });
 
-  test('the cm/in toggle converts display without changing the stored value', async ({ page, context }) => {
+  test('the US / UK standard converts display without changing the stored value', async ({ page, context }) => {
     const org = await seedOrg('spec-units');
     await useSession(context, org);
     await createSpecification(page, 'Bomber Jacket');
     await measureOnCanvas(page); // base = 100cm
 
-    await page.getByTestId('spec-unit-in').click();
+    await page.getByTestId('spec-unit-us').click();
     // 100cm / 2.54 = 39.370..., displayed to two decimals in inches.
     await expect(page.getByTestId('base-AB')).toHaveValue('39.37');
 
-    await page.getByTestId('spec-unit-cm').click();
+    await page.getByTestId('spec-unit-uk').click();
     await expect(page.getByTestId('base-AB')).toHaveValue('100');
   });
 
@@ -741,6 +741,59 @@ test.describe('stretching from the middle handle', () => {
     await expect(page.getByTestId('base-AB')).toHaveValue(String(patched.baseValueCm));
     // The endpoints moved symmetrically — neither marker stayed where it was.
     await expect(page.getByTestId('sketch-measurement-A-B')).toBeVisible();
+  });
+
+  /**
+   * A PRESS AND RELEASE ON ONE SPOT IS A SELECTION, NOT A MEASUREMENT EDIT.
+   *
+   * The defect this pins was total and silent. `startDrag` seeded the drag
+   * preview by projecting the POINTERDOWN position, and `endDrag` committed
+   * whatever the preview held. For the middle handle the grab point IS the
+   * midpoint, so the projection `t` came out zero, both endpoints collapsed
+   * onto the centre, and the collapse was PATCHed: a single click on the
+   * handle of a 100cm measurement stored 0cm. Measured in a browser before
+   * the fix — (2,2)–(12,2) value 100 became (7,2)–(7,2) value 0.
+   *
+   * It is asserted on the SERVER's count of writes as well as on the value,
+   * because "the number came back" and "nothing was written" are different
+   * claims and only the second one rules out a silent round trip that
+   * happened to land on the same figure.
+   *
+   * Both handle kinds, because they failed differently: the middle handle
+   * annihilated the measurement, the endpoint markers nudged one end by up to
+   * a rounding step — quieter, and worse for being plausible.
+   */
+  test('clicking a handle selects it and writes nothing — only a real drag edits the measurement', async ({
+    page, context,
+  }) => {
+    const org = await seedOrg('click-is-not-a-drag');
+    await useSession(context, org);
+    await createSpecification(page, 'Bomber Jacket');
+    await measureOnCanvas(page); // A(2,2)–B(12,2), 100cm
+
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+
+    let patches = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/poms/') && r.method() === 'PATCH') patches += 1;
+    });
+
+    await page.getByTestId('measurement-middle-A-B').click();
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+
+    await page.locator('[data-testid="sketch-measurement-A-B"] .measurement-marker')
+      .first().click({ force: true });
+    await expect(page.getByTestId('base-AB')).toHaveValue('100');
+
+    expect(patches, 'a click on a handle wrote to the server').toBe(0);
+
+    // And the drag itself still works, from the same untouched geometry.
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/poms/') && !r.url().includes('/values/') && r.request().method() === 'PATCH'),
+      dragHandle(page, 'front', 'measurement-middle-A-B', 13, 2),
+    ]);
+    const patched = await response.json() as { baseValueCm: number };
+    expect(patched.baseValueCm).toBeGreaterThan(110);
   });
 
   test('an override survives a middle-handle stretch, the same as it survives a drag or a grade change', async ({

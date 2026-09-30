@@ -713,7 +713,7 @@ export const pomDefinitions = pgTable('pom_definitions', {
     'pom_definitions_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
 ]);
 
@@ -1032,7 +1032,7 @@ export const specificationPoms = pgTable('specification_poms', {
     'specification_poms_body_region_valid',
     sql`${t.bodyRegion} is null or ${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Either all four coordinates are set, or none are — a measurement is
    * two points or it is not on the sketch at all; it cannot be half-placed. */
@@ -1116,6 +1116,358 @@ export const specificationCalibrations = pgTable('specification_calibrations', {
    * boundary rather than guarded at every call site. Every column here is NOT
    * NULL, so this comparison is total. */
   check('specification_calibrations_points_distinct', sql`${t.ax} <> ${t.bx} or ${t.ay} <> ${t.by}`),
+]);
+
+/**
+ * HOW FAR A DESIGNER BENT ONE EDGE OF THE BODY, kept.
+ *
+ * One number per curve: the bend, as a FRACTION OF THAT CURVE'S OWN SPAN.
+ * Nothing about a viewport is stored — the handle's position is derived from
+ * the bend and the figure's current geometry on every frame, so a resize, a
+ * body-type change or an edited measurement cannot move a saved curve. That is
+ * the rule `specification_poms`' anchors already follow.
+ *
+ * NO `view` COLUMN, AND ITS ABSENCE IS THE POINT. `body-curves.ts` splits
+ * curves into `outline` — the body's own edge, the same silhouette from in
+ * front and behind, so one bend serves both views — and `contour`, a line only
+ * one view shows. A per-view column would let the waist hold a front bend and
+ * a back bend that disagree, and the figure has one waist. Which views show a
+ * contour is the catalogue's job, in the code that draws it.
+ *
+ * A curve at rest has NO ROW: `bend <> 0` is enforced so reset deletes rather
+ * than storing a neutral value, because "returned to its natural shape" and
+ * "nobody ever touched this" are different facts.
+ */
+export const specificationBodyCurves = pgTable('specification_body_curves', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  curveKey: text('curve_key').notNull(),
+  bend: numeric('bend', { precision: 6, scale: 4 }).notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_body_curves_org_idx').on(t.orgId),
+  uniqueIndex('specification_body_curves_spec_curve_key').on(t.specificationId, t.curveKey),
+  /** The catalogue in body-curves.ts, as a closed set. A key nothing draws is
+   * invisible until somebody reloads and finds their work missing. */
+  check(
+    'specification_body_curves_key_valid',
+    sql`${t.curveKey} in (
+      'shoulder-slope','bust-side','waist-side','hip-side','thigh-side',
+      'under-bust-line','blade-line','seat-line'
+    )`,
+  ),
+  /**
+   * WIDER THAN THE PRODUCT'S OWN STOPS, deliberately. Each curve has its own
+   * limits in `body-curves.ts`, chosen so the furthest a drag can go still
+   * draws a body; freezing eight pairs of tuning constants into a CHECK would
+   * make every future adjustment a migration — the reasoning `fit_profile`
+   * already records for its ease allowances. This refuses what is not a bend
+   * at all. Both columns are NOT NULL, so the comparisons are total.
+   */
+  check('specification_body_curves_bend_in_range', sql`${t.bend} >= -1 and ${t.bend} <= 1`),
+  check('specification_body_curves_bend_not_neutral', sql`${t.bend} <> 0`),
+]);
+
+/**
+ * ── WHERE THE DESIGNER PUT A LANDMARK, KEPT (0067) ──
+ *
+ * One row per landmark a person MOVED. A landmark nobody touched has no row
+ * and resolves to `DEFAULT_POSITIONS` — a static catalogue that depends on
+ * nothing else, so absence is well defined without asking the body type, the
+ * measurements or a photograph.
+ *
+ * The default is not refused by a CHECK the way a zero bend is in 0065: the
+ * equivalent constraint would be forty-four coordinates frozen into SQL and
+ * re-migrated whenever the body model is adjusted. The client deletes the row
+ * when a landmark returns to standard; the schema refuses only what is not a
+ * position.
+ *
+ * No `view` column — the workspace passes ONE positions map whichever way the
+ * body faces, and only the NAME changes between views.
+ */
+export const specificationLandmarks = pgTable('specification_landmarks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  landmarkKey: text('landmark_key').notNull(),
+  /** Fractions of the model frame. `movePoint` rounds to six places, so six is
+   * exact and a stored landmark round-trips without moving. */
+  x: numeric('x', { precision: 9, scale: 6 }).notNull(),
+  y: numeric('y', { precision: 9, scale: 6 }).notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_landmarks_org_idx').on(t.orgId),
+  uniqueIndex('specification_landmarks_spec_key').on(t.specificationId, t.landmarkKey),
+  /** The catalogue in body-points.ts, as a closed set. NOT NULL, so the `in`
+   * list is total. */
+  check(
+    'specification_landmarks_key_valid',
+    sql`${t.landmarkKey} in (
+      'neck','upper-bust','bust','under-bust','waist','body-centre',
+      'left-shoulder','right-shoulder','left-upper-arm','right-upper-arm',
+      'left-elbow','right-elbow','left-wrist','right-wrist',
+      'left-hip','right-hip','left-thigh','right-thigh',
+      'left-knee','right-knee','left-ankle','right-ankle'
+    )`,
+  ),
+  /** ONE CLAIM, TWO COLUMNS: the landmark is inside the frame. `movePoint`
+   * clamps both axes before it returns, so anything outside did not come from
+   * the product. Both columns NOT NULL, so every comparison is total. */
+  check(
+    'specification_landmarks_position_in_range',
+    sql`${t.x} >= 0 and ${t.x} <= 1 and ${t.y} >= 0 and ${t.y} <= 1`,
+  ),
+]);
+
+/**
+ * ══ THE REFERENCE PERSON — A PICTURE, AND WHAT A DESIGNER PUT ON IT (0069) ══
+ *
+ * One row per technical view a specification has a reference picture for.
+ * `imageKey` is a STORAGE KEY the API derives (org it verified, project the
+ * specification belongs to, the file's digest) — never a URL, never bytes —
+ * and the CHECK on its shape pins that derivation. The face region is one
+ * ellipse per picture; four NULLs mean "where the marks put it".
+ *
+ * The marks hang off THIS row (below), not off the specification: a mark is
+ * a place on one picture, so a replaced picture is a new row and the old
+ * marks go with the old one.
+ */
+export const specificationReferences = pgTable('specification_references', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  view: text('view').notNull(),
+  imageKey: text('image_key').notNull(),
+  source: text('source').notNull().default('person'),
+  faceCx: numeric('face_cx', { precision: 9, scale: 6 }),
+  faceCy: numeric('face_cy', { precision: 9, scale: 6 }),
+  faceRx: numeric('face_rx', { precision: 9, scale: 6 }),
+  faceRy: numeric('face_ry', { precision: 9, scale: 6 }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_references_org_idx').on(t.orgId),
+  uniqueIndex('specification_references_spec_view').on(t.specificationId, t.view),
+  check('specification_references_view_valid', sql`${t.view} in ('front','back')`),
+  check('specification_references_source_valid', sql`${t.source} in ('person','ai-image','other')`),
+  check(
+    'specification_references_image_key_shape',
+    sql`${t.imageKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$'`,
+  ),
+  /* All four or none — and "none" is decided first, with IS NULL, so a
+     partial face is FALSE rather than UNKNOWN. */
+  check(
+    'specification_references_face_complete',
+    sql`(${t.faceCx} is null and ${t.faceCy} is null and ${t.faceRx} is null and ${t.faceRy} is null)
+      or (${t.faceCx} is not null and ${t.faceCy} is not null
+          and ${t.faceRx} is not null and ${t.faceRy} is not null
+          and ${t.faceCx} >= 0 and ${t.faceCx} <= 1 and ${t.faceCy} >= 0 and ${t.faceCy} <= 1
+          and ${t.faceRx} > 0 and ${t.faceRx} <= 1 and ${t.faceRy} > 0 and ${t.faceRy} <= 1)`,
+  ),
+]);
+
+/**
+ * A mark a designer moved or placed on ONE reference picture. Absence is the
+ * starting place, unplaced. `x` is NULL for the two levels (crown, floor) —
+ * a height on the axis and nothing else — and required for a landmark.
+ */
+export const specificationReferenceMarks = pgTable('specification_reference_marks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  referenceId: uuid('reference_id').notNull()
+    .references(() => specificationReferences.id, { onDelete: 'cascade' }),
+  markKey: text('mark_key').notNull(),
+  x: numeric('x', { precision: 9, scale: 6 }),
+  y: numeric('y', { precision: 9, scale: 6 }).notNull(),
+  placed: boolean('placed').notNull(),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_reference_marks_org_idx').on(t.orgId),
+  uniqueIndex('specification_reference_marks_reference_key').on(t.referenceId, t.markKey),
+  check(
+    'specification_reference_marks_key_valid',
+    sql`${t.markKey} in (
+      'neck','upper-bust','bust','under-bust','waist','body-centre',
+      'left-shoulder','right-shoulder','left-upper-arm','right-upper-arm',
+      'left-elbow','right-elbow','left-wrist','right-wrist',
+      'left-hip','right-hip','left-thigh','right-thigh',
+      'left-knee','right-knee','left-ankle','right-ankle',
+      'crown','floor'
+    )`,
+  ),
+  check(
+    'specification_reference_marks_level_has_no_x',
+    sql`(${t.markKey} in ('crown','floor')) = (${t.x} is null)`,
+  ),
+  check(
+    'specification_reference_marks_position_in_range',
+    sql`(${t.x} is null or (${t.x} >= 0 and ${t.x} <= 1)) and ${t.y} >= 0 and ${t.y} <= 1`,
+  ),
+]);
+
+/**
+ * ── A POINT THE DESIGNER PUT THERE, KEPT (0066) ──
+ *
+ * One row per custom body point, addressed by the id the browser minted for
+ * it. A row rather than a document for the same reason a curve is a row: a
+ * whole-list write is where an edit to one point erases an edit to another,
+ * and this way editing or deleting one cannot touch its neighbours at all.
+ *
+ * What is stored is an ATTACHMENT — where on the body the point sits — never a
+ * screen position, so the point is at the same anatomical place at every window
+ * size and follows the body when a measurement changes it. The three shapes get
+ * their own columns rather than being flattened into a generic pair, because
+ * `dx` is a frame offset, `t` is a fraction of a bracket and `u` is a fraction
+ * of a limb, and calling those one thing would be a lie about meaning.
+ *
+ * The CHECKs look numerous. Each refuses exactly one row shape that
+ * `parseCustomPoints` would REFUSE on the way back out — a row that stores
+ * fine, loads as nothing, and reads to a designer as work that vanished.
+ */
+export const specificationCustomPoints = pgTable('specification_custom_points', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  specificationId: uuid('specification_id').notNull()
+    .references(() => measurementSpecifications.id, { onDelete: 'cascade' }),
+  /** `custom-` and 32 hex characters, minted in the browser and stable for the
+   * life of the point. Never derived from the label, so a rename is a rename. */
+  pointKey: text('point_key').notNull(),
+  label: text('label').notNull(),
+  view: text('view').notNull(),
+  symmetry: text('symmetry').notNull(),
+  attachOn: text('attach_on').notNull(),
+  attachFrom: text('attach_from'),
+  attachSide: text('attach_side'),
+  attachJoint: text('attach_joint'),
+  attachDx: numeric('attach_dx', { precision: 12, scale: 9 }),
+  attachDy: numeric('attach_dy', { precision: 12, scale: 9 }),
+  attachT: numeric('attach_t', { precision: 12, scale: 9 }),
+  attachU: numeric('attach_u', { precision: 12, scale: 9 }),
+  attachV: numeric('attach_v', { precision: 12, scale: 9 }),
+  /** A NULL kind is "no measurement". A kind with a NULL value is "nobody has
+   * taken it yet", which is a different fact from zero. */
+  measurementKind: text('measurement_kind'),
+  measurementValueCm: numeric('measurement_value_cm', { precision: 6, scale: 1 }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('specification_custom_points_org_idx').on(t.orgId),
+  uniqueIndex('specification_custom_points_spec_key').on(t.specificationId, t.pointKey),
+  /** Two points on one view with the same name are two facts nobody can tell
+   * apart when the name is read out at a fitting — and the reader refuses the
+   * second, so the second is the one that would disappear. */
+  uniqueIndex('specification_custom_points_spec_view_label')
+    .on(t.specificationId, t.view, sql`lower(${t.label})`),
+  check('specification_custom_points_key_shape', sql`${t.pointKey} ~ '^custom-[A-Za-z0-9-]{1,64}$'`),
+  /** LABEL_MAX is 48. NOT NULL, so both arms are total. */
+  check(
+    'specification_custom_points_label_usable',
+    sql`btrim(${t.label}) <> '' and length(${t.label}) <= 48`,
+  ),
+  check('specification_custom_points_view_valid', sql`${t.view} in ('front','side','back')`),
+  /**
+   * ONE ATTACHMENT SHAPE AT A TIME. `attach_on` is NOT NULL so the CASE always
+   * selects an arm, and every nullable column inside an arm is tested with
+   * IS NULL / IS NOT NULL before it is compared — an enumeration over a NULL
+   * column is UNKNOWN, and a CHECK admits UNKNOWN.
+   */
+  check(
+    'specification_custom_points_attachment_valid',
+    sql`case ${t.attachOn}
+      when 'head' then
+        ${t.attachDx} is not null and ${t.attachDy} is not null
+        and ${t.attachFrom} is null and ${t.attachSide} is null and ${t.attachJoint} is null
+        and ${t.attachT} is null and ${t.attachU} is null and ${t.attachV} is null
+      when 'body' then
+        ${t.attachFrom} is not null
+        and ${t.attachFrom} in (
+          'neck','left-shoulder','upper-bust','bust','under-bust','waist',
+          'left-hip','left-thigh','left-knee'
+        )
+        and ${t.attachT} is not null and ${t.attachV} is not null
+        and ${t.attachSide} is null and ${t.attachJoint} is null
+        and ${t.attachDx} is null and ${t.attachDy} is null and ${t.attachU} is null
+      when 'limb' then
+        ${t.attachSide} is not null and ${t.attachSide} in ('left','right')
+        and ${t.attachJoint} is not null
+        and ${t.attachJoint} in ('upper-arm','elbow','wrist','thigh','knee','ankle')
+        and ${t.attachU} is not null and ${t.attachV} is not null
+        and ${t.attachFrom} is null and ${t.attachDx} is null and ${t.attachDy} is null
+        and ${t.attachT} is null
+      else false
+    end`,
+  ),
+  /** The reader's own bounds, to the digit. Each arm opens on IS NULL, which
+   * is total, so an absent column passes and a present one is compared. */
+  check(
+    'specification_custom_points_attachment_in_range',
+    sql`(${t.attachDx} is null or (${t.attachDx} >= -1 and ${t.attachDx} <= 1))
+      and (${t.attachDy} is null or (${t.attachDy} >= -1 and ${t.attachDy} <= 1))
+      and (${t.attachT} is null or (${t.attachT} >= -20 and ${t.attachT} <= 20))
+      and (${t.attachU} is null or (${t.attachU} >= -20 and ${t.attachU} <= 20))
+      and (${t.attachV} is null or (${t.attachV} >= -100 and ${t.attachV} <= 100))`,
+  ),
+  /** Below the hips the body has no width — only legs — so the only place on
+   * "the body" down there is the centre line. */
+  check(
+    'specification_custom_points_below_hip_is_centre',
+    sql`${t.attachOn} <> 'body'
+      or ${t.attachFrom} is null
+      or ${t.attachFrom} in ('neck','left-shoulder','upper-bust','bust','under-bust','waist')
+      or (${t.attachV} is not null and ${t.attachV} = 0)`,
+  ),
+  /**
+   * A symmetric point stores ONE attachment, its LEFT marker's; the right
+   * marker is the mirror and has no row. So symmetric and left-only sit on the
+   * left or the axis, right-only on the right or the axis, centre only on the
+   * axis. A row that disagrees with its own setting draws somewhere its name
+   * says it is not.
+   *
+   * It carries the column's DOMAIN too. A separate enumeration would be
+   * unreachable — every value outside the four fails every arm here as well,
+   * so which of the two Postgres reported would be an ordering nobody
+   * controls, and a constraint that can never be shown to fire is exactly what
+   * `constraints.test.ts` exists to refuse.
+   */
+  check(
+    'specification_custom_points_symmetry_agrees',
+    sql`case ${t.attachOn}
+      when 'limb' then
+        ${t.attachSide} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachSide} = 'left')
+             or (${t.symmetry} = 'right' and ${t.attachSide} = 'right'))
+      when 'head' then
+        ${t.attachDx} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachDx} <= 0)
+             or (${t.symmetry} = 'right' and ${t.attachDx} >= 0)
+             or (${t.symmetry} = 'centre' and ${t.attachDx} = 0))
+      when 'body' then
+        ${t.attachV} is not null
+        and ((${t.symmetry} in ('symmetric','left') and ${t.attachV} <= 0)
+             or (${t.symmetry} = 'right' and ${t.attachV} >= 0)
+             or (${t.symmetry} = 'centre' and ${t.attachV} = 0))
+      else false
+    end`,
+  ),
+  /** The same six kinds the predefined measurements carry; a value cannot exist
+   * without a kind to say what it measures; and the bounds refuse what no body
+   * or garment could be. Every arm opens on IS NULL, so all three are total. */
+  check(
+    'specification_custom_points_measurement_readable',
+    sql`(${t.measurementKind} is null or ${t.measurementKind} in (
+        'width','circumference','half-circumference','height','vertical','point-to-point'
+      ))
+      and (${t.measurementValueCm} is null or ${t.measurementKind} is not null)
+      and (${t.measurementValueCm} is null
+           or (${t.measurementValueCm} >= 0.5 and ${t.measurementValueCm} <= 300))`,
+  ),
 ]);
 
 /**
@@ -1241,7 +1593,7 @@ export const garmentIdentityEase = pgTable('garment_identity_ease', {
     'garment_identity_ease_region_valid',
     sql`${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Zero is a real answer; negative is not. Same band as the specification's
    * own overrides. */
@@ -1400,7 +1752,7 @@ export const specificationEaseOverrides = pgTable('specification_ease_overrides'
     'specification_ease_overrides_region_valid',
     sql`${t.bodyRegion} in
       ('neck','shoulder','chest','waist','hip','sleeve','inseam','thigh',
-       'knee','ankle','length')`,
+       'knee','ankle','length','height','upper-bust','under-bust')`,
   ),
   /** Zero is a real answer — "this garment has no ease here". Negative is not:
    * a garment smaller than the body would render inside the figure, and this

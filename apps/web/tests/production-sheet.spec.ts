@@ -287,7 +287,8 @@ test.describe('the production measurement sheet', () => {
     await expect(bust).toHaveValue('100');
     await Promise.all([page.waitForResponse(pomPatch), bust.fill('96.5')]);
     await bust.blur();
-    /* Height has no stored home: the workspace holds it for the session. */
+    /* Height is a place a tape goes (0068), but nothing in this table is tagged
+       so: the workspace holds the typed value for the session only. */
     const height = page.getByTestId('body-measure-input-height');
     await height.fill('170');
     await height.blur();
@@ -299,9 +300,9 @@ test.describe('the production measurement sheet', () => {
     await expect(page.getByTestId('print-body-bust')).toHaveAttribute('data-body-cm', '96.50');
     await expect(page.getByTestId('print-body-bust')).toContainText('From “Chest”');
     /* The session height is NOT on paper as a value — and the sheet says why. */
-    await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-state', 'unstored');
+    await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-state', 'unmeasured');
     await expect(page.getByTestId('print-body-height')).toHaveAttribute('data-body-cm', '');
-    await expect(page.getByTestId('print-body-height')).toContainText('Not stored');
+    await expect(page.getByTestId('print-body-height')).toContainText('Not measured');
     await expect(page.getByTestId('print-body-height')).not.toContainText('170');
     await expect(page.getByTestId('print-body-waist')).toHaveAttribute('data-state', 'unmeasured');
     await expect(page.getByTestId('print-body-not-stored')).toContainText('reference image');
@@ -395,8 +396,13 @@ test.describe('the production measurement sheet', () => {
   });
 
   test('there is no second measurement source: the sheet fetches the specification, the account and the projects — nothing else', () => {
-    const file = path.join(HERE, '..', 'app', 'measurements', 'specs', '[id]', 'print', 'page.tsx');
-    const source = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    /* The page AND the one helper it reads the production house through:
+       the projects call moved into lib/production-house.ts so a second sheet
+       could share it, and a scan of the page alone would have read that move
+       as the call disappearing. Both files together are the claim. */
+    const strip = (file: string): string => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    const source = strip(path.join(HERE, '..', 'app', 'measurements', 'specs', '[id]', 'print', 'page.tsx'))
+      + '\n' + strip(path.join(HERE, '..', 'lib', 'production-house.ts'));
     const paths = [...source.matchAll(/apiFetch<[^>]*>\(\s*session,\s*[`']([^`']+)[`']/g)].map((m) => m[1]);
     expect(paths.sort()).toEqual(['/v1/measurement-specifications/${id}', '/v1/orgs/current', '/v1/projects${query}'].sort());
     expect(source).not.toMatch(/localStorage|sessionStorage|\bfetch\(/);

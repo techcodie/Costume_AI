@@ -42,7 +42,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { bodyByRegion } from '../lib/fit';
 import {
-  buildWarp, rowShape, warpU, DEFAULT_BANDS, WARP_REGIONS,
+  buildWarp, drawWarped, warpU, DEFAULT_BANDS, WARP_REGIONS,
   type WarpModel, type WarpRegion,
 } from '../lib/body-warp';
 import { type SketchView, REGION_LABELS, type SpecificationPom } from '../lib/api';
@@ -51,32 +51,21 @@ import { toDisplay, type MeasurementUnit } from '../lib/units';
 type ViewMode = 'original' | 'simulation' | 'split';
 
 /**
- * Strips and columns the redraw is built from. Horizontal displacement only,
- * so rows carry the detail and columns only need to be fine enough to follow
- * the falloff — hence many more of the first than the second.
+ * What each comparison mode is CALLED, in one place.
  *
- * ── WHY THE ROW COUNT FOLLOWS THE CANVAS ──
- *
- * Every strip is drawn at ONE scale, and the true displacement varies smoothly
- * down the image, so a near-vertical edge is rebuilt as a staircase with one
- * step per strip. At a ten-centimetre change the steps are under a pixel and
- * invisible. At thirty they are a visible sawtooth down the whole silhouette —
- * found by pushing every slider to the top of its range and looking, which is
- * not a thing any assertion in this repo does.
- *
- * A fixed 72 was therefore a count tuned to the size the canvas happened to be
- * and to the change somebody happened to try. Tying it to the height instead
- * keeps the step at roughly four device pixels whatever the display, and the
- * cost is bounded: a row NO BAND REACHES is one `drawImage` regardless, so the
- * extra work falls only on the rows that are actually moving.
+ * The split view's own badge used to read "SIMULATION" while the control
+ * directly beneath it called the same state "Changed" — both on screen at
+ * once, naming one thing twice. "Simulation" is the internal key, and it is
+ * already spoken for elsewhere: the workspace mode called `simulation` is
+ * labelled "Fitting". So the key never reaches a reader, and the two places
+ * that name a mode read the same row.
  */
-const ROW_PITCH = 4;
-const ROWS_MIN = 72;
-const ROWS_MAX = 260;
-const COLS = 22;
-/** Destination rectangles overlap by this much, in device pixels, so the seam
- * between two strips is covered rather than left as a hairline of background. */
-const OVERLAP = 0.7;
+const VIEW_MODE_LABEL: Record<ViewMode, string> = {
+  original: 'Original', simulation: 'Changed', split: 'Split',
+};
+
+/* The strip counts the redraw is built from live beside `drawWarped` in
+   lib/body-warp.ts, which the Body tab's projection calls too. */
 
 /** How far a slider may move a measurement, as a fraction of the reference.
  * A demo control with no bounds invites a 300cm chest; bounds tied to the
@@ -315,39 +304,9 @@ export function ActorBodySimulator({
 
     const plain = (): void => { ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, w, h); };
 
-    /* THE REDRAW ITSELF. Every strip keeps its own vertical place — the model
-       displaces `u` and never `v` — so this is a horizontal remap and nothing
-       in the picture moves up or down. */
-    const rows = Math.max(ROWS_MIN, Math.min(ROWS_MAX, Math.round(h / ROW_PITCH)));
-    const warped = (): void => {
-      const iw = img.width;
-      const ih = img.height;
-      for (let r = 0; r < rows; r += 1) {
-        const v0 = r / rows;
-        const vc = (r + 0.5) / rows;
-        const shape = rowShape(model, vc);
-        const sy = v0 * ih;
-        const sh = ih / rows;
-        const dy = v0 * h;
-        const dh = h / rows + OVERLAP;
-        /* A row no band reaches is ONE drawImage, unscaled. The head and the
-           floor take this path, which is why they are not approximately
-           unchanged but the same pixels in the same places. */
-        if (shape.weight === 0 || shape.scale === 1) {
-          ctx.drawImage(img, 0, sy, iw, sh, 0, dy, w, dh);
-          continue;
-        }
-        for (let c = 0; c < COLS; c += 1) {
-          const u0 = c / COLS;
-          const u1 = (c + 1) / COLS;
-          const d0 = warpU(model, u0, vc);
-          const d1 = warpU(model, u1, vc);
-          const dw = (d1 - d0) * w;
-          if (dw <= 0) continue;
-          ctx.drawImage(img, u0 * iw, sy, iw / COLS, sh, d0 * w, dy, dw + OVERLAP, dh);
-        }
-      }
-    };
+    /* THE REDRAW ITSELF — the shared one, so this surface and the Body tab
+       cannot project one photograph by two rules. */
+    const warped = (): void => { drawWarped(ctx, img, img.width, img.height, model, w, h); };
 
     if (mode === 'original') { plain(); return; }
     if (mode === 'simulation') { warped(); return; }
@@ -514,7 +473,8 @@ export function ActorBodySimulator({
     ctx.textBaseline = 'top';
     const pad = 9 * dpr;
     for (const [text, align, at] of [
-      ['ORIGINAL', 'left', pad], ['SIMULATION', 'right', w - pad],
+      [VIEW_MODE_LABEL.original.toUpperCase(), 'left', pad],
+      [VIEW_MODE_LABEL.simulation.toUpperCase(), 'right', w - pad],
     ] as const) {
       const tw = ctx.measureText(text).width;
       const bx = align === 'left' ? at : at - tw;
@@ -685,7 +645,7 @@ export function ActorBodySimulator({
                     data-testid={`body-sim-mode-${m}`}
                     onClick={() => setMode(m)}
                   >
-                    {m === 'original' ? 'Original' : m === 'simulation' ? 'Changed' : 'Split'}
+                    {VIEW_MODE_LABEL[m]}
                   </button>
                 ))}
               </div>

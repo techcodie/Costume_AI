@@ -20,9 +20,17 @@ import type { CharacterDetail } from '../../../lib/api';
 export const dynamic = 'force-dynamic';
 
 export default async function CharacterPage(
-  { params }: { params: Promise<{ id: string }> },
+  { params, searchParams }: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+  },
 ) {
   const { id } = await params;
+  /* `?costume=<id>` opens the editor on that costume — the costume sheet's
+     way back. Decided in the editor against this character's own costumes. */
+  const query = await searchParams;
+  const linkedCostume = typeof query['costume'] === 'string' && query['costume'].trim() !== ''
+    ? query['costume'].trim() : null;
   const session = await readSession();
 
   if (session === null) {
@@ -103,6 +111,7 @@ export default async function CharacterPage(
         characterName={character.canonicalName}
         initial={character.costumes}
         appearances={character.appearances}
+        linkedCostumeId={linkedCostume}
       />
 
       <section className="appearances">

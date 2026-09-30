@@ -30,7 +30,7 @@
  */
 import type { BodyRegion } from './api';
 import type { BodyPointId } from './body-points';
-import { cmToIn, inToCm, type MeasurementUnit } from './units';
+import { cmToIn, inToCm, type MeasurementSection, type MeasurementUnit } from './units';
 
 /**
  * ── THE SIX KINDS OF QUANTITY ──
@@ -119,7 +119,7 @@ export interface BodyMeasurementDef {
 export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
   {
     id: 'height', displayName: 'Height', kind: 'height',
-    landmarks: [], region: null,
+    landmarks: [], region: 'height',
     minCm: 60, maxCm: 230, standardCm: 168,
   },
   {
@@ -129,7 +129,7 @@ export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
   },
   {
     id: 'upper-bust', displayName: 'Upper bust', kind: 'circumference',
-    landmarks: ['upper-bust'], region: null,
+    landmarks: ['upper-bust'], region: 'upper-bust',
     minCm: 50, maxCm: 180, standardCm: 86,
   },
   {
@@ -139,7 +139,7 @@ export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
   },
   {
     id: 'under-bust', displayName: 'Under bust', kind: 'circumference',
-    landmarks: ['under-bust'], region: null,
+    landmarks: ['under-bust'], region: 'under-bust',
     minCm: 45, maxCm: 180, standardCm: 76,
   },
   {
@@ -184,6 +184,25 @@ export const BODY_MEASUREMENTS: readonly BodyMeasurementDef[] = [
     minCm: 40, maxCm: 130, standardCm: 84.5,
   },
 ];
+
+/**
+ * Which form section each measurement is shown in — the same Basic / Upper
+ * body / Lower body split the character measurement form uses
+ * (`MEASUREMENT_SECTIONS`). Presentation only: ids, bindings and regions are
+ * untouched by it. A Record, so a new id without a section fails to compile.
+ */
+export const BODY_MEASUREMENT_SECTION: Record<BodyMeasurementId, MeasurementSection> = {
+  height: 'basic',
+  'shoulder-width': 'upper',
+  'upper-bust': 'upper',
+  bust: 'upper',
+  'under-bust': 'upper',
+  waist: 'upper',
+  arm: 'upper',
+  hip: 'lower',
+  thigh: 'lower',
+  'leg-length': 'lower',
+};
 
 const BY_ID = new Map<BodyMeasurementId, BodyMeasurementDef>(
   BODY_MEASUREMENTS.map((m) => [m.id, m]),

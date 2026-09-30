@@ -2452,6 +2452,686 @@ describe('specification_calibrations: two distinct points and a real distance', 
   });
 });
 
+/*
+ * ══ specification_body_curves — 0065 ══
+ *
+ * One number per curve: how far a designer bent that edge, as a fraction of
+ * its own span. Nothing here is a screen quantity, and the constraints refuse
+ * the three things that would be invisible until somebody reloaded and found
+ * their work missing or wrong.
+ */
+describe('specification_body_curves: a bend that is a bend, on a curve that exists', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Shaped bodice', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { curve_key: 'waist-side', bend: -0.12, ...over };
+    return sql`
+      insert into specification_body_curves (org_id, specification_id, curve_key, bend)
+      values (${ORG}, ${specificationId}, ${row.curve_key as string}, ${row.bend as number})`;
+  };
+
+  it('accepts a real bend', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so the `in` list is never UNKNOWN. A key outside the catalogue
+   * is a stored curve nothing draws. */
+  it('rejects a curve key the catalogue does not have', async () => {
+    await expectCheckViolation('specification_body_curves_key_valid',
+      insert({ curve_key: 'elbow-line' }));
+  });
+
+  it('rejects a bend that is not a fraction of a span', async () => {
+    await expectCheckViolation('specification_body_curves_bend_in_range',
+      insert({ curve_key: 'hip-side', bend: 4 }));
+  });
+
+  /**
+   * THE SUBSTANTIVE ONE. A curve at rest has no row, so reset DELETES rather
+   * than writing a neutral value. Were a zero storable, "returned to its
+   * natural shape" and "nobody ever touched this" would read identically, and
+   * only one of them is a decision somebody made.
+   */
+  it('rejects a stored zero, because absence is how a curve rests', async () => {
+    await expectCheckViolation('specification_body_curves_bend_not_neutral',
+      insert({ curve_key: 'bust-side', bend: 0 }));
+  });
+
+  /** One row per curve per specification: a second bend for the same edge
+   * would be two answers to one question. */
+  it('refuses a second bend for the same curve on the same specification', async () => {
+    await expect(insert({ curve_key: 'thigh-side', bend: 0.05 })()).resolves.toBeDefined();
+    await expect(insert({ curve_key: 'thigh-side', bend: 0.09 })()).rejects.toThrow();
+  });
+
+  /** Both ends of the permitted range are usable. */
+  it('accepts a bend at either extreme', async () => {
+    await expect(insert({ curve_key: 'shoulder-slope', bend: -1 })()).resolves.toBeDefined();
+    await expect(insert({ curve_key: 'seat-line', bend: 1 })()).resolves.toBeDefined();
+  });
+});
+
+/*
+ * ══ THE REGION VOCABULARY, WIDENED — 0068 ══
+ *
+ * Height and the two bust bands become places a tape goes. The existing tests
+ * above prove each region CHECK still REFUSES a word outside the vocabulary;
+ * these prove the four tables all ACCEPT the three new ones — because a region
+ * a person can pick on a measurement but cannot save on the library entry, or
+ * cannot set ease for, reads as an arbitrary failure. Four tables, one list.
+ */
+describe('0068: height, upper bust and under bust are places a tape goes, everywhere', () => {
+  let specificationId = '';
+  let identityId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Measured stature', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+    const [identity] = await sql<{ id: string }[]>`
+      insert into garment_identities (org_id, project_id, name, garment_type, default_fit_profile)
+      values (${ORG}, ${projectId}, 'Bodice', 'top', 'regular') returning id`;
+    identityId = identity?.id ?? '';
+  });
+
+  const NEW_REGIONS = ['height', 'upper-bust', 'under-bust'] as const;
+
+  it.each(NEW_REGIONS)('the POM library accepts %s', async (region) => {
+    await expect(sql`
+      insert into pom_definitions (org_id, name, code, body_region)
+      values (${ORG}, ${`Library ${region}`}, ${`L-${region}`}, ${region})`).resolves.toBeDefined();
+  });
+
+  it.each(NEW_REGIONS)('a measurement on a specification accepts %s', async (region) => {
+    await expect(sql`
+      insert into specification_poms (org_id, specification_id, base_value_cm, body_region)
+      values (${ORG}, ${specificationId}, 90, ${region})`).resolves.toBeDefined();
+  });
+
+  it.each(NEW_REGIONS)('an ease override on the specification accepts %s', async (region) => {
+    await expect(sql`
+      insert into specification_ease_overrides (org_id, specification_id, body_region, ease_cm)
+      values (${ORG}, ${specificationId}, ${region}, 2)`).resolves.toBeDefined();
+  });
+
+  /** THE FOURTH TABLE — the one a three-table widening would have missed, and
+   * the one the per-garment ease route writes. */
+  it.each(NEW_REGIONS)('a garment identity\'s own ease accepts %s', async (region) => {
+    await expect(sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${identityId}, ${region}, 2)`).resolves.toBeDefined();
+  });
+
+  /** And widening did not loosen: the same word the old tests refuse is still
+   * refused, by the same constraint, on the table the widening added. */
+  it('still refuses a region outside the vocabulary on the garment identity table', async () => {
+    await expectCheckViolation('garment_identity_ease_region_valid', () => sql`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm)
+      values (${ORG}, ${identityId}, 'bicep', 2)`);
+  });
+});
+
+/*
+ * ══ specification_landmarks — 0067 ══
+ *
+ * Where a designer moved one of the body's twenty-two anatomical landmarks.
+ * A landmark nobody moved has NO ROW and resolves to the standard position,
+ * so the only rows here are deliberate placements.
+ *
+ * TWO CONSTRAINTS, AND THAT IS THE RIGHT NUMBER. A key outside the catalogue
+ * is a landmark nothing draws; a coordinate outside the frame is not a
+ * position. Everything else about a landmark — that it is not the default,
+ * that a pair stays mirrored — is decided by code that owns the catalogue and
+ * the symmetry rule, and freezing either into SQL would re-migrate the schema
+ * every time the body model is adjusted.
+ */
+describe('specification_landmarks: a landmark that exists, inside the frame', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Placed body', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { landmark_key: 'waist', x: 0.5, y: 0.42, ...over };
+    return sql`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y)
+      values (${ORG}, ${specificationId}, ${row.landmark_key as string},
+              ${row.x as number}, ${row.y as number})`;
+  };
+
+  it('accepts a landmark somebody moved', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** Six decimal places is what `movePoint` rounds to, so a stored landmark
+   * comes back exactly where it was put rather than near it. */
+  it('stores the full precision the renderer rounds to', async () => {
+    await expect(insert({ landmark_key: 'neck', x: 0.123456, y: 0.654321 })())
+      .resolves.toBeDefined();
+    const [row] = await sql<{ x: string; y: string }[]>`
+      select x, y from specification_landmarks
+      where specification_id = ${specificationId} and landmark_key = 'neck'`;
+    expect(Number(row?.x)).toBe(0.123456);
+    expect(Number(row?.y)).toBe(0.654321);
+  });
+
+  /** NOT NULL, so the `in` list is never UNKNOWN. A key outside the catalogue
+   * is a landmark nothing draws — invisible until somebody reloads. */
+  it('rejects a landmark the catalogue does not have', async () => {
+    await expectCheckViolation('specification_landmarks_key_valid',
+      insert({ landmark_key: 'left-eyebrow' }));
+  });
+
+  /** The two halves of one claim: the landmark is inside the frame. */
+  it('rejects a position off the left of the frame', async () => {
+    await expectCheckViolation('specification_landmarks_position_in_range',
+      insert({ landmark_key: 'bust', x: -0.2 }));
+  });
+
+  it('rejects a position below the frame', async () => {
+    await expectCheckViolation('specification_landmarks_position_in_range',
+      insert({ landmark_key: 'left-knee', y: 1.4 }));
+  });
+
+  /** Both edges are legitimate places to put a landmark. */
+  it('accepts a landmark on either edge of the frame', async () => {
+    await expect(insert({ landmark_key: 'left-wrist', x: 0, y: 0 })()).resolves.toBeDefined();
+    await expect(insert({ landmark_key: 'right-wrist', x: 1, y: 1 })()).resolves.toBeDefined();
+  });
+
+  /** One row per landmark per specification: a second waist would be two
+   * answers to where the waist is. */
+  it('refuses a second row for the same landmark on one specification', async () => {
+    await expect(insert({ landmark_key: 'left-hip' })()).resolves.toBeDefined();
+    await expect(insert({ landmark_key: 'left-hip', x: 0.2 })()).rejects.toThrow();
+  });
+
+  /** The same landmark on ANOTHER specification is a different body. */
+  it('accepts the same landmark on a different specification', async () => {
+    const [other] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Another body', ${sql.array(['M'])}, 'M') returning id`;
+    await expect(sql`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y)
+      values (${ORG}, ${other?.id ?? ''}, 'waist', 0.31, 0.44)`).resolves.toBeDefined();
+  });
+
+  /** Deleting the specification takes its landmarks with it — they describe
+   * that body and nothing else. */
+  it('a deleted specification takes its landmarks with it', async () => {
+    const [doomed] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Doomed body', ${sql.array(['M'])}, 'M') returning id`;
+    const id = doomed?.id ?? '';
+    await sql`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y)
+      values (${ORG}, ${id}, 'neck', 0.5, 0.1)`;
+    await sql`delete from measurement_specifications where id = ${id}`;
+    const left = await sql<{ n: string }[]>`
+      select count(*)::text as n from specification_landmarks where specification_id = ${id}`;
+    expect(left[0]?.n).toBe('0');
+  });
+});
+
+/*
+ * ══ specification_references / specification_reference_marks — 0069 ══
+ *
+ * A reference picture per view, and the marks a designer put on THAT picture.
+ * The marks hang off the reference row so a replaced picture takes its marks
+ * with it — the one invariant the rest of the feature depends on, watched at
+ * the end by deleting a reference and counting what is left.
+ */
+describe('specification_references: one picture per view, a face that is whole or absent', () => {
+  let specificationId = '';
+  let strictId = '';
+  const SHA = 'a'.repeat(64);
+  const keyFor = (sha: string): string => `orgs/${ORG}/projects/${projectId}/${sha}`;
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Reference person', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+    /* A second specification for the refusals, so a refusal can never be the
+       unique index answering instead of the CHECK under test. */
+    const [strict] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Refused references', ${sql.array(['M'])}, 'M') returning id`;
+    strictId = strict?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      specification_id: strictId, view: 'front', image_key: keyFor(SHA), source: 'person',
+      face_cx: null, face_cy: null, face_rx: null, face_ry: null, ...over,
+    };
+    return sql`
+      insert into specification_references
+        (org_id, specification_id, view, image_key, source, face_cx, face_cy, face_rx, face_ry)
+      values (${ORG}, ${row.specification_id as string}, ${row.view as string},
+              ${row.image_key as string}, ${row.source as string},
+              ${row.face_cx as number | null}, ${row.face_cy as number | null},
+              ${row.face_rx as number | null}, ${row.face_ry as number | null})`;
+  };
+
+  it('accepts a front reference with the key the API derives', async () => {
+    await expect(insert({ specification_id: specificationId })()).resolves.toBeDefined();
+  });
+
+  it('accepts a back reference beside it — two pictures, two sets of marks', async () => {
+    await expect(insert({ specification_id: specificationId, view: 'back', image_key: keyFor('b'.repeat(64)) })())
+      .resolves.toBeDefined();
+  });
+
+  /** One picture per view: a second front reference would be two answers to
+   * which picture the front marks are on. */
+  it('refuses a second front reference on one specification', async () => {
+    await expect(insert({ specification_id: specificationId, image_key: keyFor('c'.repeat(64)) })())
+      .rejects.toThrow();
+  });
+
+  /** The actor has a side photograph; the reference does not — the marks are
+   * the front/back landmark model, which has no side. */
+  it('rejects a view the reference does not have', async () => {
+    await expectCheckViolation('specification_references_view_valid', insert({ view: 'side' }));
+  });
+
+  it('rejects a source outside what a person can say the picture is', async () => {
+    await expectCheckViolation('specification_references_source_valid', insert({ source: 'scan' }));
+  });
+
+  /** The key is the API's derivation and nothing else — not a bare digest,
+   * and never a URL, which is an expiry stored as a location. */
+  it('rejects a key that is not org-prefixed and content-addressed', async () => {
+    await expectCheckViolation('specification_references_image_key_shape', insert({ image_key: SHA }));
+    await expectCheckViolation('specification_references_image_key_shape',
+      insert({ image_key: `https://example.test/${SHA}` }));
+  });
+
+  it('accepts a face given whole, inside the picture', async () => {
+    const [fresh] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Faced reference', ${sql.array(['M'])}, 'M') returning id`;
+    await expect(insert({
+      specification_id: fresh?.id ?? '', face_cx: 0.5, face_cy: 0.12, face_rx: 0.08, face_ry: 0.06,
+    })()).resolves.toBeDefined();
+  });
+
+  /** Four or none. A face given in part is the NULL hole this file exists to
+   * refuse: it must come back FALSE, not UNKNOWN. */
+  it('rejects a face given in part', async () => {
+    await expectCheckViolation('specification_references_face_complete', insert({ face_cx: 0.5 }));
+    await expectCheckViolation('specification_references_face_complete',
+      insert({ face_cx: 0.5, face_cy: 0.1, face_rx: 0.08 }));
+  });
+
+  it('rejects a face with no size, and one centred off the picture', async () => {
+    await expectCheckViolation('specification_references_face_complete',
+      insert({ face_cx: 0.5, face_cy: 0.1, face_rx: 0, face_ry: 0.06 }));
+    await expectCheckViolation('specification_references_face_complete',
+      insert({ face_cx: 1.2, face_cy: 0.1, face_rx: 0.08, face_ry: 0.06 }));
+  });
+
+  it('a deleted specification takes its reference with it', async () => {
+    const [doomed] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Doomed reference', ${sql.array(['M'])}, 'M') returning id`;
+    const id = doomed?.id ?? '';
+    await insert({ specification_id: id })();
+    await sql`delete from measurement_specifications where id = ${id}`;
+    const left = await sql<{ n: string }[]>`
+      select count(*)::text as n from specification_references where specification_id = ${id}`;
+    expect(left[0]?.n).toBe('0');
+  });
+});
+
+describe('specification_reference_marks: a place on ONE picture', () => {
+  let frontId = '';
+  let backId = '';
+  const keyFor = (sha: string): string => `orgs/${ORG}/projects/${projectId}/${sha}`;
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Marked reference', ${sql.array(['M'])}, 'M') returning id`;
+    const specificationId = spec?.id ?? '';
+    const [front] = await sql<{ id: string }[]>`
+      insert into specification_references (org_id, specification_id, view, image_key)
+      values (${ORG}, ${specificationId}, 'front', ${keyFor('e'.repeat(64))}) returning id`;
+    const [back] = await sql<{ id: string }[]>`
+      insert into specification_references (org_id, specification_id, view, image_key)
+      values (${ORG}, ${specificationId}, 'back', ${keyFor('f'.repeat(64))}) returning id`;
+    frontId = front?.id ?? '';
+    backId = back?.id ?? '';
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = { reference_id: frontId, mark_key: 'left-shoulder', x: 0.31, y: 0.22, placed: true, ...over };
+    return sql`
+      insert into specification_reference_marks (org_id, reference_id, mark_key, x, y, placed)
+      values (${ORG}, ${row.reference_id as string}, ${row.mark_key as string},
+              ${row.x as number | null}, ${row.y as number}, ${row.placed as boolean})`;
+  };
+
+  it('accepts a landmark a person placed', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  /** Dragging the figure by its axis moves a landmark without placing it —
+   * a position that is stored and a fact that says it is not the picture's. */
+  it('accepts a landmark moved but not placed', async () => {
+    await expect(insert({ mark_key: 'left-wrist', placed: false })()).resolves.toBeDefined();
+  });
+
+  it('accepts a level with no x — the crown is a height and nothing else', async () => {
+    await expect(insert({ mark_key: 'crown', x: null, y: 0.04 })()).resolves.toBeDefined();
+  });
+
+  it('rejects a level given an x', async () => {
+    await expectCheckViolation('specification_reference_marks_level_has_no_x',
+      insert({ mark_key: 'floor', x: 0.5, y: 0.96 }));
+  });
+
+  it('rejects a landmark without an x', async () => {
+    await expectCheckViolation('specification_reference_marks_level_has_no_x',
+      insert({ mark_key: 'waist', x: null }));
+  });
+
+  it('rejects a mark the vocabulary has not got', async () => {
+    await expectCheckViolation('specification_reference_marks_key_valid',
+      insert({ mark_key: 'left-eyebrow' }));
+  });
+
+  it('rejects a position off the picture', async () => {
+    await expectCheckViolation('specification_reference_marks_position_in_range',
+      insert({ mark_key: 'bust', x: 1.4 }));
+    await expectCheckViolation('specification_reference_marks_position_in_range',
+      insert({ mark_key: 'left-knee', y: -0.1 }));
+  });
+
+  it('refuses a second row for the same mark on one picture', async () => {
+    await expect(insert({ x: 0.2 })()).rejects.toThrow();
+  });
+
+  it('accepts the same mark on the other picture', async () => {
+    await expect(insert({ reference_id: backId })()).resolves.toBeDefined();
+  });
+
+  /** THE INVARIANT. A replaced picture is a new row; the old row's marks
+   * go with it, in the same statement, so no route can find them later. */
+  it('a deleted reference takes its marks with it', async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Replaced reference', ${sql.array(['M'])}, 'M') returning id`;
+    const [doomed] = await sql<{ id: string }[]>`
+      insert into specification_references (org_id, specification_id, view, image_key)
+      values (${ORG}, ${spec?.id ?? ''}, 'front', ${keyFor('0'.repeat(64))}) returning id`;
+    const id = doomed?.id ?? '';
+    await insert({ reference_id: id })();
+    await insert({ reference_id: id, mark_key: 'crown', x: null, y: 0.05 })();
+    await sql`delete from specification_references where id = ${id}`;
+    const left = await sql<{ n: string }[]>`
+      select count(*)::text as n from specification_reference_marks where reference_id = ${id}`;
+    expect(left[0]?.n).toBe('0');
+  });
+});
+
+/*
+ * ══ specification_custom_points — 0066 ══
+ *
+ * A point a designer placed on the body, with the name they gave it and the
+ * attachment that keeps it in the same anatomical place on every body and at
+ * every window size.
+ *
+ * WHY THERE ARE NINE CHECKS AND NINE TESTS WATCHING THEM REJECT.
+ *
+ * `parseCustomPoints` REFUSES a malformed point rather than repairing it —
+ * deliberately, because a coordinate moved to 0 is a point in the corner of
+ * the frame and nobody can tell that from one somebody put there. So every row
+ * shape the reader would refuse is a row that stores fine, loads as nothing,
+ * and reads to a designer as work that vanished. These constraints refuse those
+ * rows where an error can still be answered. Each test below inserts one and
+ * watches the named constraint reject it — the existence of the constraint is
+ * not the claim, its firing is.
+ */
+describe('specification_custom_points: a point the reader will still be able to load', () => {
+  let specificationId = '';
+
+  beforeAll(async () => {
+    const [spec] = await sql<{ id: string }[]>`
+      insert into measurement_specifications (org_id, project_id, name, size_labels, base_size_label)
+      values (${ORG}, ${projectId}, 'Pointed bodice', ${sql.array(['M'])}, 'M') returning id`;
+    specificationId = spec?.id ?? '';
+  });
+
+  let n = 0;
+  /**
+   * A point on the waist, left of the axis — the commonest shape there is.
+   * `point_key` and `label` default to fresh ones so a test that is not about
+   * uniqueness never trips the unique indexes instead of the CHECK it named.
+   */
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    n += 1;
+    const row: Record<string, unknown> = {
+      point_key: `custom-${String(n).padStart(32, '0')}`,
+      label: `Point ${String(n)}`,
+      view: 'front',
+      symmetry: 'left',
+      attach_on: 'body',
+      attach_from: 'waist',
+      attach_side: null,
+      attach_joint: null,
+      attach_dx: null,
+      attach_dy: null,
+      attach_t: 0.4,
+      attach_u: null,
+      attach_v: -0.7,
+      measurement_kind: null,
+      measurement_value_cm: null,
+      ...over,
+    };
+    return sql`
+      insert into specification_custom_points ${sql({ org_id: ORG, specification_id: specificationId, ...row })}`;
+  };
+
+  it('accepts a point attached to the body, on the left of the waist', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a point carried rigidly on the head', async () => {
+    await expect(insert({
+      symmetry: 'centre', attach_on: 'head', attach_from: null,
+      attach_dx: 0, attach_dy: -0.05, attach_t: null, attach_v: null,
+    })()).resolves.toBeDefined();
+  });
+
+  it('accepts a point on a limb, with the measurement a designer took there', async () => {
+    await expect(insert({
+      attach_on: 'limb', attach_from: null, attach_side: 'left', attach_joint: 'elbow',
+      attach_t: null, attach_u: 0.6, attach_v: 0.2,
+      measurement_kind: 'circumference', measurement_value_cm: 28.5,
+    })()).resolves.toBeDefined();
+  });
+
+  /** NOT NULL, so the match is total. A key of another shape is a point the
+   * reader will not load — and its id is what a rename is addressed by. */
+  it('rejects an id that is not one the browser minted', async () => {
+    await expectCheckViolation('specification_custom_points_key_shape',
+      insert({ point_key: 'waist' }));
+  });
+
+  it('rejects a name that is blank once trimmed', async () => {
+    await expectCheckViolation('specification_custom_points_label_usable',
+      insert({ label: '   ' }));
+  });
+
+  it('rejects a name longer than the field accepts', async () => {
+    await expectCheckViolation('specification_custom_points_label_usable',
+      insert({ label: 'x'.repeat(49) }));
+  });
+
+  it('rejects a view the sketch does not have', async () => {
+    await expectCheckViolation('specification_custom_points_view_valid',
+      insert({ view: 'three-quarter' }));
+  });
+
+  /**
+   * THE NULL HOLE THIS SCHEMA IS MOST EXPOSED TO, and the reason the CASE
+   * decides IS NOT NULL before it compares. Five of the attachment columns are
+   * nullable because each shape uses only its own, and `attach_from in (...)`
+   * over a NULL column is UNKNOWN — not FALSE. Written the obvious way, this
+   * row goes in: a body attachment with no level to hang from, which the
+   * reader then drops and a designer reads as work that vanished.
+   *
+   * The rest of the row is deliberately WELL FORMED — `attach_v` is present
+   * and on the left, where a left-only point belongs — so that
+   * attachment_valid is the only constraint that can reject it. A row that
+   * violates two is a test at the mercy of whichever Postgres reports first.
+   */
+  it('rejects a body attachment with no level, which a NULL-blind CHECK would admit', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({ attach_from: null }));
+  });
+
+  /** The same hole on the other shape: an offset half-given. */
+  it('rejects a head attachment carrying only half its offset', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({
+        symmetry: 'centre', attach_on: 'head', attach_from: null,
+        attach_dx: 0, attach_dy: null, attach_t: null, attach_v: null,
+      }));
+  });
+
+  /** One shape at a time. A body attachment carrying a limb's joint is two
+   * answers to "where is this point", and the reader takes neither. */
+  it('rejects a body attachment wearing a limb\'s columns', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({ attach_joint: 'elbow' }));
+  });
+
+  /** The ankle ends the column and starts no bracket, so it is not a level a
+   * point can hang from. On the centre line, so below_hip_is_centre is
+   * satisfied and cannot be the constraint that answers. */
+  it('rejects a body level the column does not have', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({ symmetry: 'centre', attach_from: 'left-ankle', attach_v: 0 }));
+  });
+
+  it('rejects a limb joint that is not one of the six', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_valid',
+      insert({
+        attach_on: 'limb', attach_from: null, attach_side: 'left', attach_joint: 'shoulder',
+        attach_t: null, attach_u: 0.6, attach_v: 0.2,
+      }));
+  });
+
+  /** The reader's own bounds, to the digit: beyond them it drops the point. */
+  it('rejects a coordinate outside what the reader accepts', async () => {
+    await expectCheckViolation('specification_custom_points_attachment_in_range',
+      insert({ attach_v: -140 }));
+  });
+
+  /**
+   * Below the hips the body has no width — only legs — so `v` has nothing to
+   * be a fraction of, and the only place on "the body" down there is the
+   * centre line.
+   */
+  it('rejects a body point below the hips that is off the centre line', async () => {
+    await expectCheckViolation('specification_custom_points_below_hip_is_centre',
+      insert({ symmetry: 'left', attach_from: 'left-thigh', attach_v: -0.5 }));
+  });
+
+  it('accepts a body point below the hips that is on the centre line', async () => {
+    await expect(insert({
+      symmetry: 'centre', attach_from: 'left-knee', attach_v: 0,
+    })()).resolves.toBeDefined();
+  });
+
+  /** A "left only" point attached on the right would be drawn somewhere its
+   * own name says it is not. */
+  it('rejects a left-only point attached on the right of the axis', async () => {
+    await expectCheckViolation('specification_custom_points_symmetry_agrees',
+      insert({ symmetry: 'left', attach_v: 0.7 }));
+  });
+
+  /** A symmetric point stores its LEFT marker; the right one is the mirror and
+   * has no row of its own. */
+  it('rejects a symmetric point stored on the right rather than mirrored', async () => {
+    await expectCheckViolation('specification_custom_points_symmetry_agrees',
+      insert({
+        symmetry: 'symmetric', attach_on: 'limb', attach_from: null,
+        attach_side: 'right', attach_joint: 'knee',
+        attach_t: null, attach_u: 0.5, attach_v: 0.1,
+      }));
+  });
+
+  it('rejects a centre point that is not on the axis', async () => {
+    await expectCheckViolation('specification_custom_points_symmetry_agrees',
+      insert({ symmetry: 'centre', attach_v: -0.3 }));
+  });
+
+  it('rejects an unknown measurement kind', async () => {
+    await expectCheckViolation('specification_custom_points_measurement_readable',
+      insert({ measurement_kind: 'girth', measurement_value_cm: 30 }));
+  });
+
+  /** A number with nothing to say what it measures is not a measurement. */
+  it('rejects a measured value with no kind beside it', async () => {
+    await expectCheckViolation('specification_custom_points_measurement_readable',
+      insert({ measurement_kind: null, measurement_value_cm: 30 }));
+  });
+
+  it('rejects a measurement no body or garment could have', async () => {
+    await expectCheckViolation('specification_custom_points_measurement_readable',
+      insert({ measurement_kind: 'vertical', measurement_value_cm: 0.2 }));
+  });
+
+  /** A kind with no value yet is a REAL state — "this is a vertical distance
+   * and nobody has taken it" — and is not the same fact as zero. */
+  it('accepts a kind with no value taken yet', async () => {
+    await expect(insert({
+      measurement_kind: 'vertical', measurement_value_cm: null,
+    })()).resolves.toBeDefined();
+  });
+
+  /** One row per point per specification. A second row for one id would be two
+   * answers to where that point is. */
+  it('refuses a second row for the same point on the same specification', async () => {
+    const key = 'custom-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    await expect(insert({ point_key: key })()).resolves.toBeDefined();
+    await expect(insert({ point_key: key })()).rejects.toThrow();
+  });
+
+  /**
+   * The panel refuses a duplicate name case-insensitively and so does the
+   * reader — which means a stored pair would lose the SECOND point silently.
+   * Refused here instead, where it can be answered.
+   */
+  it('refuses two points with the same name on one view, whatever the case', async () => {
+    await expect(insert({ label: 'Pocket opening' })()).resolves.toBeDefined();
+    await expect(insert({ label: 'POCKET OPENING' })()).rejects.toThrow();
+  });
+
+  /** A front pocket and a back pocket are different points and may share a
+   * name, which is the rule `labelProblem` states. */
+  it('accepts the same name on a different view', async () => {
+    await expect(insert({ view: 'front', label: 'Dart apex' })()).resolves.toBeDefined();
+    await expect(insert({ view: 'back', label: 'Dart apex' })()).resolves.toBeDefined();
+  });
+});
+
 /* ────────────────────────────────────────────────────────────────────────────
  * specification_pom_values — one cell: this POM, at this size
  * ──────────────────────────────────────────────────────────────────────────*/
@@ -3017,6 +3697,116 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   identical points give zero distance and `known_cm / 0` is Infinity.
        *   Both columns NOT NULL, so `<>` is total.
        */
+      /*
+       * ── 0065, THE BODY CURVES ──
+       *
+       * `specification_body_curves_key_valid` — `curve_key` is NOT NULL, so
+       *   the `in` list is total. A key outside the catalogue would be a
+       *   stored curve nothing draws, and nobody would find out until they
+       *   reloaded and their work was missing.
+       * `specification_body_curves_bend_in_range` — `bend` is NOT NULL, so
+       *   both comparisons are total. Deliberately wider than the product's
+       *   own per-curve stops, which are tuning constants and stay in code.
+       * `specification_body_curves_bend_not_neutral` — the substantive one.
+       *   A curve at rest must have NO ROW rather than a stored zero, so that
+       *   "returned to its natural shape" and "nobody ever touched this"
+       *   cannot read identically. NOT NULL, so `<>` is total.
+       */
+      'specification_body_curves_key_valid',
+      'specification_body_curves_bend_in_range',
+      'specification_body_curves_bend_not_neutral',
+      /*
+       * ── 0067, THE LANDMARKS ──
+       *
+       * `specification_landmarks_key_valid` — `landmark_key` is NOT NULL, so
+       *   the `in` list is total. A key outside the catalogue is a landmark
+       *   nothing draws.
+       * `specification_landmarks_position_in_range` — `x` and `y` are both
+       *   NOT NULL, so all four comparisons are total. One claim over two
+       *   columns: the landmark is inside the frame.
+       *
+       * THERE IS DELIBERATELY NO "NOT THE DEFAULT" CONSTRAINT, where 0065 has
+       * one for a zero bend. The equivalent here is forty-four coordinates
+       * frozen into SQL and re-migrated whenever the body model changes —
+       * the trade 0065 itself refused for the per-curve stops. The client
+       * deletes the row when a landmark returns to standard.
+       */
+      'specification_landmarks_key_valid',
+      'specification_landmarks_position_in_range',
+      /*
+       * ── 0069, THE REFERENCE PERSON ──
+       *
+       * `specification_references_view_valid` — `view` is NOT NULL; total.
+       * `specification_references_source_valid` — `source` is NOT NULL; total.
+       * `specification_references_image_key_shape` — `image_key` is NOT NULL,
+       *   so the regex match is total. It pins the API's derivation: an
+       *   org-prefixed, content-addressed key and nothing else.
+       * `specification_references_face_complete` — the four face columns are
+       *   NULLABLE, and that is the point: four NULLs mean "where the marks
+       *   put it". The first arm is four IS NULL tests, total; the second
+       *   starts with four IS NOT NULL tests, so a face given in part is
+       *   FALSE AND UNKNOWN = FALSE — refused, never admitted.
+       * `specification_reference_marks_key_valid` — `mark_key` is NOT NULL;
+       *   total.
+       * `specification_reference_marks_level_has_no_x` — `x` is NULLABLE on
+       *   purpose, and the constraint compares two total booleans: `mark_key
+       *   in (...)` over a NOT NULL column, and `x IS NULL`. Their equality is
+       *   never UNKNOWN.
+       * `specification_reference_marks_position_in_range` — `x IS NULL` is
+       *   decided first, so a level's absent x is TRUE and a landmark's x is
+       *   compared; `y` is NOT NULL, so its comparisons are total.
+       */
+      'specification_references_view_valid',
+      'specification_references_source_valid',
+      'specification_references_image_key_shape',
+      'specification_references_face_complete',
+      'specification_reference_marks_key_valid',
+      'specification_reference_marks_level_has_no_x',
+      'specification_reference_marks_position_in_range',
+      /*
+       * ── 0066, THE CUSTOM POINTS ──
+       *
+       * Five of the attachment columns are NULLABLE, because each attachment
+       * shape uses only its own. That is the widest NULL exposure any table
+       * here has, and it is why the two CASE constraints test IS NOT NULL
+       * before they compare: `attach_from in (...)` over a NULL column is
+       * UNKNOWN, UNKNOWN is not FALSE, and the row would be admitted.
+       *
+       * `specification_custom_points_key_shape` — `point_key` is NOT NULL, so
+       *   the regex match is total.
+       * `specification_custom_points_label_usable` — `label` is NOT NULL, so
+       *   both arms are total.
+       * `specification_custom_points_view_valid` — `view` is NOT NULL, so the
+       *   `in` list is total.
+       * `specification_custom_points_attachment_valid` — the substantive one.
+       *   `attach_on` is NOT NULL so the CASE always selects an arm and
+       *   `ELSE false` catches a discriminant outside the three; inside each
+       *   arm every nullable column is decided by IS NULL / IS NOT NULL
+       *   before any comparison, so no arm can evaluate to UNKNOWN.
+       * `specification_custom_points_attachment_in_range` — every arm opens
+       *   `col IS NULL OR ...`, which is total, so an absent column passes and
+       *   a present one is compared.
+       * `specification_custom_points_below_hip_is_centre` — `attach_on` is NOT
+       *   NULL so the first arm is total; the rest are IS NULL arms.
+       * `specification_custom_points_symmetry_agrees` — same CASE shape as
+       *   attachment_valid, and the same IS NOT NULL guard on the one nullable
+       *   column each arm reads. It carries the symmetry column's DOMAIN as
+       *   well, because a separate enumeration would be unreachable: a value
+       *   outside the four fails every arm here too, and which of the two
+       *   Postgres reported would be an ordering nobody controls.
+       * `specification_custom_points_measurement_readable` — all three arms
+       *   open on IS NULL. A NULL kind is "no measurement" and a NULL value
+       *   beside a kind is "nobody has taken it yet"; both are legitimate and
+       *   are permitted as their own arm rather than falling through.
+       */
+      'specification_custom_points_key_shape',
+      'specification_custom_points_label_usable',
+      'specification_custom_points_view_valid',
+      'specification_custom_points_attachment_valid',
+      'specification_custom_points_attachment_in_range',
+      'specification_custom_points_below_hip_is_centre',
+      'specification_custom_points_symmetry_agrees',
+      'specification_custom_points_measurement_readable',
       'specification_poms_anchors_complete',
       'specification_poms_anchors_in_range',
       'specification_calibrations_view_valid',

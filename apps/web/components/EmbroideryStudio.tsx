@@ -38,10 +38,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EmbroideryCanvas, MAX_THREADS, renderStitchedLayer, type PreviewMode,
 } from './EmbroideryCanvas';
-import { EmbroideryPlacementView, composeOnGarment } from './EmbroideryPlacement';
 import {
-  DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, THREADS,
-  nearestThreadKey, presetPlacement, threadByKey,
+  EmbroideryPlacementView, composeOnGarment,
+} from './EmbroideryPlacement';
+import {
+  DEFAULT_GARMENT, GARMENT_ASSETS, garmentAsset, garmentSrc, isGarmentAssetKey,
+  type GarmentAssetKey, type GarmentSide,
+  sideForPlacement,
+} from '../lib/garment-assets';
+import {
+  DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
+  describeDesign, nearestThreadKey, presetPlacement, styleLabel, threadByKey,
   type Density, type EmbroiderySettings, type EmbroideryStyle, type PaletteEntry,
   type Placement, type PlacementPreset, type StitchLength, type StitchPlan, type Thickness,
 } from '../lib/embroidery';
@@ -59,11 +66,6 @@ const MAX_BYTES = 12 * 1024 * 1024;
 type View = 'design' | 'garment';
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
-const STYLES: { key: EmbroideryStyle; label: string; note: string }[] = [
-  { key: 'flat', label: 'Flat', note: 'Even fill, one direction' },
-  { key: 'satin', label: 'Satin', note: 'Glossy, follows the shape' },
-  { key: 'puff', label: '3D Puff', note: 'Raised, deeper shadow' },
-];
 const DENSITIES: { key: Density; label: string }[] = [
   { key: 'low', label: 'Low' }, { key: 'medium', label: 'Medium' }, { key: 'high', label: 'High' },
 ];
@@ -74,11 +76,24 @@ const THICKNESSES: { key: Thickness; label: string }[] = [
   { key: 'fine', label: 'Fine' }, { key: 'standard', label: 'Standard' }, { key: 'heavy', label: 'Heavy' },
 ];
 
+/** What a link asked for: read once, on the first render, and never again. */
+export interface StudioDeepLink {
+  characterId: string | null;
+  costumeId: string | null;
+}
+
+/** Why a link could not be honoured — one sentence on screen, no selection. */
+type LinkNote = 'character-unknown' | 'costume-not-theirs';
+
 export interface EmbroideryStudioProps {
+  /** The costume a link named, if any. Decided against `characters` — the
+   * org-scoped cast — and against the character's own costume list, so a
+   * link can never reach outside the organisation or across characters. */
+  deepLink?: StudioDeepLink;
   characters: Character[];
 }
 
-export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.ReactElement {
+export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps): React.ReactElement {
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -90,15 +105,54 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const [view, setView] = useState<View>('design');
   const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [garmentImage, setGarmentImage] = useState<HTMLImageElement | null>(null);
+  /**
+   * WHICH SIDE THE GUIDE SHOWS. Chosen by the preset, and deliberately NOT
+   * re-derived while dragging: nudging a back-placed motif turns the preset
+   * into `custom`, and flipping the garment to the front mid-drag would move
+   * the picture out from under the pointer.
+   */
+  const [garmentSide, setGarmentSide] = useState<GarmentSide>('front');
+  /**
+   * WHICH GARMENT THE DESIGN IS BEING PREVIEWED ON.
+   *
+   * A surface, not a costume relationship. It travels WITH the design — a
+   * designer who approved a crest on a jacket has to find a jacket when they
+   * reopen that costume — but it makes no claim that the costume IS a jacket:
+   * a costume's own components are free text and say nothing about cut.
+   */
+  const [garment, setGarment] = useState<GarmentAssetKey>(DEFAULT_GARMENT);
   const [dropping, setDropping] = useState(false);
   const [zoom, setZoom] = useState(1);
 
-  const [characterId, setCharacterId] = useState<string>('');
+  /*
+   * ── THE LINK, HONOURED OR REFUSED ──
+   *
+   * A character the link names is chosen only if it is in this production's
+   * cast — the list the server handed over under the session's own org, so
+   * another organisation's id is simply not there. The costume it names is
+   * chosen only if it turns out to be that character's (decided when the
+   * character's costumes arrive, below). Anything else leaves the field
+   * empty and puts one sentence beside it. It is NOT replaced with the first
+   * costume in the list: that is somebody's costume, and not the one asked
+   * for.
+   */
+  const linkedCharacter = deepLink?.characterId ?? null;
+  const characterLinked = linkedCharacter !== null && characters.some((c) => c.id === linkedCharacter);
+  const [characterId, setCharacterId] = useState<string>(characterLinked ? linkedCharacter : '');
+  const [linkNote, setLinkNote] = useState<LinkNote | null>(
+    linkedCharacter !== null && !characterLinked ? 'character-unknown' : null,
+  );
+  /** The costume the link asked for, consumed by the first costume list that
+   * arrives and never consulted again — a later choice by hand is a choice. */
+  const wantedCostume = useRef<string | null>(characterLinked ? (deepLink?.costumeId ?? null) : null);
   const [costumes, setCostumes] = useState<Costume[]>([]);
   const [costumeId, setCostumeId] = useState<string>('');
   const [save, setSave] = useState<SaveState>('idle');
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const [onCostume, setOnCostume] = useState<CostumeEmbroidery | null>(null);
+  /** Set only when a costume HAS stored artwork and it could not be fetched.
+   * A costume with no artwork is an ordinary empty state, never this. */
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const objectUrl = useRef<string | null>(null);
   /**
    * THREAD CHOICES WAITING FOR THE ARTWORK THEY BELONG TO.
@@ -110,6 +164,33 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
    * same file produces, and what re-opening a different one does not.
    */
   const pendingThreads = useRef<string[] | null>(null);
+
+  /**
+   * The current palette, reachable without depending on it.
+   *
+   * Clearing a costume needs the artwork's natural thread mapping, and the
+   * costume load effect must not list `palette` among its dependencies — that
+   * would re-fetch the costume every time an upload recomputed the colours and
+   * re-apply the stored settings over whatever the user had just changed.
+   */
+  const paletteRef = useRef<PaletteEntry[]>([]);
+  useEffect(() => { paletteRef.current = palette; }, [palette]);
+
+  /**
+   * WHICH COSTUME THE CURRENT SETTINGS BELONG TO, or null when they are the
+   * user's own unsaved composition.
+   *
+   * This is what separates the two cases that both look like "selecting a
+   * costume with no design". Composing a design and THEN choosing where to
+   * save it must keep the work; arriving from a costume whose design was
+   * loaded must not carry that costume's settings onto the next one. Without
+   * the distinction, fixing the second breaks the first — the destination
+   * picker would wipe whatever the designer had just set up.
+   *
+   * Set when a design is loaded from a costume, and when one is saved to it:
+   * a save is what binds the configuration on screen to that costume.
+   */
+  const appliedFrom = useRef<string | null>(null);
 
   /**
    * THE THREADS FOLLOW THE ARTWORK UNTIL SOMEBODY OVERRIDES THEM.
@@ -143,7 +224,18 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     });
   }, [palette]);
 
-  const openFile = useCallback((next: File | null) => {
+  /**
+   * ONE WAY IN FOR ARTWORK, whether a person chose it or a costume brought it
+   * back. A second path would be a second set of rules about object URLs,
+   * thread reconciliation and error text, and they would drift.
+   *
+   * `stillWanted` exists because decoding an image is ASYNC and a costume can
+   * be changed while it runs. Without it, artwork requested for costume A can
+   * land after costume B has loaded and appear on B — which is the leak this
+   * studio has already had once, in a different form. The manual upload path
+   * passes nothing and behaves exactly as before.
+   */
+  const openFile = useCallback((next: File | null, stillWanted?: () => boolean) => {
     if (next === null) return;
     setLoadError(null);
     if (!next.type.startsWith('image/')) {
@@ -159,16 +251,27 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     objectUrl.current = url;
     const img = new Image();
     img.onload = () => {
+      /* Superseded while it decoded: drop it, and take its URL with it rather
+         than leaving one alive that nothing will ever draw. */
+      if (stillWanted !== undefined && !stillWanted()) {
+        URL.revokeObjectURL(url);
+        if (objectUrl.current === url) objectUrl.current = null;
+        return;
+      }
       setImage(img);
       setFile(next);
       /* A NEW DESIGN IS A NEW SET OF COLOURS. Carrying the old thread list
          across would map this artwork's colours onto the last one's choices,
-         silently. */
+         silently. A design restored from a costume gets its own threads back
+         through `pendingThreads`, which this emptying is what triggers. */
       setSettings((s) => ({ ...s, threadKeys: [] }));
       setSave('idle');
       setSaveNote(null);
     };
-    img.onerror = () => setLoadError('That image could not be opened.');
+    img.onerror = () => {
+      if (stillWanted !== undefined && !stillWanted()) return;
+      setLoadError('That image could not be opened.');
+    };
     img.src = url;
   }, []);
 
@@ -187,11 +290,97 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
         if (!live) return;
         const list = body.costumes ?? [];
         setCostumes(list);
-        setCostumeId(list[0]?.id ?? '');
+        const wanted = wantedCostume.current;
+        wantedCostume.current = null;
+        if (wanted === null) {
+          setCostumeId(list[0]?.id ?? '');
+          return;
+        }
+        /* The link's costume, if it is this character's; otherwise nothing,
+           and the note says so. Never the first one — see above. */
+        const found = list.find((c) => c.id === wanted);
+        setCostumeId(found?.id ?? '');
+        setLinkNote(found === undefined ? 'costume-not-theirs' : null);
       })
       .catch(() => { if (live) setCostumes([]); });
     return () => { live = false; };
   }, [characterId]);
+
+  /**
+   * ── BRING BACK THE ARTWORK A COSTUME WAS SAVED WITH ──
+   *
+   * The bytes were always in storage; what was missing was a way to read them.
+   * The costume read now mints a presigned URL from the key the SERVER derived,
+   * so nothing here names an object and nothing here can reach outside the
+   * organisation the costume belongs to.
+   *
+   * IT COMES BACK AS A `File`, NOT JUST AN IMAGE, and that is load-bearing.
+   * `saveDesign` derives the artwork reference from the file it holds; an
+   * image with no file behind it would make the next save send no digest at
+   * all, and the normaliser would write `sourceKey: null` — a save that
+   * silently DELETED the artwork it had just restored. Round-tripping the
+   * bytes keeps one save path and re-derives the identical digest, so the key
+   * does not move.
+   *
+   * A COSTUME WITH NO ARTWORK IS NOT AN ERROR. It returns having done nothing,
+   * leaving whatever the person is working on alone — an unsaved composition
+   * is their document, not the costume's.
+   */
+  /*
+   * THE ADDRESS BAR FOLLOWS THE CHOICE. A studio opened on a costume can be
+   * copied from the address bar and opened again on the same costume — and a
+   * link that named the wrong costume stops claiming it once nothing is
+   * chosen. `replaceState`, not a navigation: the server has nothing new to
+   * render and the studio keeps its state.
+   */
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (characterId === '') {
+      url.searchParams.delete('character');
+      url.searchParams.delete('costume');
+    } else {
+      url.searchParams.set('character', characterId);
+      if (costumeId === '') url.searchParams.delete('costume');
+      else url.searchParams.set('costume', costumeId);
+    }
+    const next = `${url.pathname}${url.search}`;
+    if (next !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  }, [characterId, costumeId]);
+
+  const restoreArtwork = useCallback(async (
+    url: string | null, name: string | null, stillWanted: () => boolean,
+  ): Promise<void> => {
+    if (url === null) return;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`storage answered ${String(response.status)}`);
+      const blob = await response.blob();
+      if (!stillWanted()) return;
+      openFile(
+        new File([blob], name ?? 'artwork', { type: blob.type || 'image/png' }),
+        stillWanted,
+      );
+    } catch {
+      if (!stillWanted()) return;
+      /*
+       * THE WRONG ARTWORK IS WORSE THAN NONE. This costume has a design with
+       * artwork we could not fetch; leaving the previous costume's picture on
+       * screen beside THIS costume's settings would be a composition nobody
+       * authored. So it is cleared and said, and every other control stays
+       * usable.
+       */
+      if (objectUrl.current !== null) {
+        URL.revokeObjectURL(objectUrl.current);
+        objectUrl.current = null;
+      }
+      setImage(null);
+      setFile(null);
+      setRestoreError('The saved artwork could not be opened. Its settings are still here — '
+        + 'upload the file again to work on it.');
+    }
+  }, [openFile]);
 
   /**
    * ── WHAT IS ALREADY ON THIS COSTUME ──
@@ -211,11 +400,56 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     let live = true;
     void fetch(`/api/costumes/${costumeId}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((body: { config?: CostumeConfig } | null) => {
+      .then((body: { config?: CostumeConfig; artworkUrl?: string | null } | null) => {
         if (!live) return;
         const saved = body?.config?.embroidery ?? null;
         setOnCostume(saved);
-        if (saved === null) return;
+        setRestoreError(null);
+        void restoreArtwork(body?.artworkUrl ?? null, saved?.sourceName ?? null, () => live);
+        /*
+         * ── A COSTUME WITH NO DESIGN SHOWS NO DESIGN ──
+         *
+         * This used to return here and leave every control where the LAST
+         * costume put them: style, density, stitch length, thickness,
+         * simplify, threads and the whole placement. The "already on this
+         * costume" panel correctly vanished at the same time, so the studio
+         * showed one look's configuration while stating that nothing was on
+         * the other — and saving then wrote settings nobody had chosen onto
+         * the second costume.
+         *
+         * The defaults come from the same two records the Reset control uses,
+         * so there is one answer to "what does an unconfigured design look
+         * like" rather than two that can drift. The ARTWORK is deliberately
+         * kept: it is the document the user is working on, not something the
+         * costume owns, and clearing it would throw away an upload every time
+         * they compared two looks.
+         */
+        if (saved === null) {
+          /* Only clear what belonged to ANOTHER costume. An unsaved
+             composition is the user's own work and survives choosing where to
+             put it. */
+          if (appliedFrom.current !== null) {
+            appliedFrom.current = null;
+            pendingThreads.current = null;
+            setSettings({
+              ...DEFAULT_SETTINGS,
+              threadKeys: paletteRef.current.map((p) => nearestThreadKey(p.rgb)),
+            });
+            setPlacement(DEFAULT_PLACEMENT);
+            setGarmentSide('front');
+            /* The surface is part of the other costume's design, so it goes
+               back to the default with the rest of it. Leaving a jacket on
+               screen would be the previous costume bleeding through in the one
+               place a person would not think to check. */
+            setGarment(DEFAULT_GARMENT);
+            /* The previous costume's "Saved to this costume." must not stay on
+               screen claiming a save that belongs somewhere else. */
+            setSave('idle');
+            setSaveNote(null);
+          }
+          return;
+        }
+        appliedFrom.current = costumeId;
         pendingThreads.current = saved.threadKeys;
         setSettings((s) => ({
           ...s,
@@ -227,6 +461,11 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           removeBackground: saved.removeBackground,
         }));
         setPlacement(saved.placement);
+        setGarmentSide(sideForPlacement(saved.placement.preset));
+        /* A design saved before the surface existed has no garment on it; the
+           default is the surface it was actually drawn against, so it is the
+           honest fallback rather than a guess. */
+        setGarment(isGarmentAssetKey(saved.garment) ? saved.garment : DEFAULT_GARMENT);
       })
       .catch(() => { if (live) setOnCostume(null); });
     return () => { live = false; };
@@ -249,6 +488,20 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
     setPlacement((p) => (preset === 'custom'
       ? { ...p, preset }
       : { ...presetPlacement(preset), rotation: p.rotation }));
+    /* `custom` is reached by dragging rather than by choosing, so it keeps
+       whichever side is already showing. */
+    if (preset === 'back') setGarmentSide('back');
+    else if (preset !== 'custom') setGarmentSide('front');
+    setView('garment');
+  }, []);
+
+  /**
+   * PULL A GARMENT IN. One click, and the preview is already on it — no
+   * second "apply" step, and no manual switch to the costume view, because
+   * choosing a surface IS asking to see the design on it.
+   */
+  const chooseGarment = useCallback((key: GarmentAssetKey) => {
+    setGarment(key);
     setView('garment');
   }, []);
 
@@ -259,6 +512,8 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
   const resetAll = useCallback(() => {
     setSettings((s) => ({ ...DEFAULT_SETTINGS, threadKeys: palette.map((p) => nearestThreadKey(p.rgb)) }));
     setPlacement(DEFAULT_PLACEMENT);
+    setGarmentSide('front');
+    setGarment(DEFAULT_GARMENT);
     setMode('split');
     setSplit(0.5);
     setZoom(1);
@@ -346,12 +601,16 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               simplify: settings.simplify,
               removeBackground: settings.removeBackground,
               threadKeys: settings.threadKeys,
+              garment,
               placement,
             },
           },
         }),
       });
       if (!patched.ok) throw new Error('The costume did not accept the design.');
+      /* The configuration on screen now belongs to this costume, so moving to
+         one with no design clears it rather than carrying it across. */
+      appliedFrom.current = costumeId;
       setSave('saved');
       setSaveNote('Saved to this costume.');
     } catch (cause) {
@@ -359,7 +618,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
       /* The user is told what to do next, not what the stack said. */
       setSaveNote(cause instanceof Error ? cause.message : 'That did not save.');
     }
-  }, [costumeId, plan, file, settings, placement]);
+  }, [costumeId, plan, file, settings, placement, garment]);
 
   const ready = image !== null && plan !== null;
 
@@ -413,7 +672,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
    */
   const summary = plan === null ? null : {
     threads: threadCount,
-    style: STYLES.find((x) => x.key === settings.style)?.label ?? settings.style,
+    style: styleLabel(settings.style),
     density: DENSITIES.find((x) => x.key === settings.density)?.label ?? settings.density,
     stitches: plan.stitches.length,
   };
@@ -460,7 +719,7 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               A drop target competing with the work for attention is a drop
               target that has already done its job. */}
           <section className="emb__block">
-            <Step n={1} label="Design" />
+            <Step n={1} label="Artwork" />
             {image === null ? (
               <p className="emb__muted">
                 Start by dropping artwork into the panel in the middle — a logo, a
@@ -470,12 +729,64 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
             {loadError !== null ? (
               <p className="emb__warn" data-testid="emb-upload-error">{loadError}</p>
             ) : null}
+            {/* A SAVED ARTWORK THAT WOULD NOT OPEN. Not the same thing as a
+                file the person just picked being unreadable, and not the same
+                thing as a costume having no artwork at all. */}
+            {restoreError !== null ? (
+              <p className="emb__warn" data-testid="emb-restore-error">{restoreError}</p>
+            ) : null}
           </section>
 
           <section className="emb__block">
-            <Step n={2} label="Embroidery style" />
+            <Step n={2} label="Garment" />
+            {/*
+              ── GARMENT ASSETS ──
+
+              A view over `GARMENT_PATTERNS`, which is the product's own
+              garment vocabulary and is enforced by a CHECK on
+              `measurement_specifications.garment_type`. Nothing here is a new
+              catalogue: the labels, the notes and the cuts are the ones the
+              rest of the application already stores.
+
+              Upper-body only, and the note says why — every placement preset
+              below names a place on a torso, so a waistband is not a surface
+              this vocabulary can describe.
+            */}
+            <ul className="emb__garments" data-testid="emb-garments">
+              {GARMENT_ASSETS.map((g) => (
+                <li key={g.key}>
+                  <button
+                    type="button"
+                    className={`emb__garment${garment === g.key ? ' is-active' : ''}`}
+                    aria-pressed={garment === g.key}
+                    data-testid={`emb-garment-${g.key}`}
+                    title={g.note}
+                    onClick={() => chooseGarment(g.key)}
+                  >
+                    <img
+                      className="emb__garment-art"
+                      src={garmentSrc(g.key, 'front')}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                    />
+                    <span className="emb__garment-name">{g.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="emb__field-note" data-testid="emb-garment-note">
+              {garmentAsset(garment).note}
+            </p>
+            <p className="emb__field-note emb__garment-scope">
+              Upper body only — every placement below names a place on a torso.
+            </p>
+          </section>
+
+          <section className="emb__block">
+            <Step n={3} label="Style" />
             <div className="emb__styles" role="group" aria-label="Embroidery style">
-              {STYLES.map((s) => (
+              {STYLE_OPTIONS.map((s) => (
                 <button
                   key={s.key}
                   type="button"
@@ -492,63 +803,194 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
           </section>
 
           <section className="emb__block">
-            <Step n={3} label="Stitch" />
-            <Choice
-              label="Density" value={settings.density} options={DENSITIES}
-              onPick={(v) => set('density', v as Density)} testId="emb-density"
-              note="How close the rows are laid."
+            <Step n={4} label="Placement" />
+            {/* NOT OFFERED BEFORE THERE IS ANYTHING TO PLACE. Four live
+                sliders reading 16%, 0°, 38%, 34% against an empty stage are
+                four numbers about nothing, and they are the loudest thing on
+                the panel while the eye is looking for where to start. */}
+            {ready ? null : (
+              <p className="emb__muted" data-testid="emb-placement-idle">
+                Once a design is loaded you can drop it on the chest, a sleeve or
+                the back, then drag it into place.
+              </p>
+            )}
+            <div className="emb__presets" role="group" aria-label="Placement">
+              {PLACEMENT_PRESETS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  className={`emb__preset${placement.preset === p.key ? ' is-active' : ''}`}
+                  aria-pressed={placement.preset === p.key}
+                  data-testid={`emb-placement-${p.key}`}
+                  disabled={!ready}
+                  onClick={() => choosePreset(p.key)}
+                >{p.label}</button>
+              ))}
+            </div>
+            {/*
+              THE ONE THING A SAVED PLACEMENT CANNOT SAY.
+
+              A position is stored as a preset plus fractions, and dragging
+              turns the preset into `custom` — which records WHERE the motif
+              sits but not WHICH SIDE it sits on. So a custom position
+              re-opens against the front. Rather than let that look like a
+              decision somebody made, it says so, and names the control that
+              does record a side.
+            */}
+            {ready && placement.preset === 'custom' ? (
+              <p className="emb__muted" data-testid="emb-placement-custom-note">
+                A dragged position is saved without a side, so it re-opens on the
+                front. Use <b>Back</b> if the design belongs on the back.
+              </p>
+            ) : null}
+            <Slider
+              label="Size" testId="emb-scale" min={0.05} max={0.8} step={0.01}
+              value={placement.scale} disabled={!ready}
+              display={`${Math.round(placement.scale * 100)}%`}
+              onChange={(v) => nudge({ scale: v })}
             />
-            <Choice
-              label="Stitch length" value={settings.stitchLength} options={LENGTHS}
-              onPick={(v) => set('stitchLength', v as StitchLength)} testId="emb-length"
+            <Slider
+              label="Rotation" testId="emb-rotation" min={-180} max={180} step={1}
+              value={placement.rotation} disabled={!ready}
+              display={`${Math.round(placement.rotation)}°`}
+              onChange={(v) => nudge({ rotation: v })}
             />
-            <Choice
-              label="Thread thickness" value={settings.thickness} options={THICKNESSES}
-              onPick={(v) => set('thickness', v as Thickness)} testId="emb-thickness"
+            <Slider
+              label="Across" testId="emb-x" min={0.04} max={0.96} step={0.005}
+              value={placement.x} disabled={!ready}
+              display={`${Math.round(placement.x * 100)}%`}
+              onChange={(v) => nudge({ x: v })}
+            />
+            <Slider
+              label="Down" testId="emb-y" min={0.04} max={0.96} step={0.005}
+              value={placement.y} disabled={!ready}
+              display={`${Math.round(placement.y * 100)}%`}
+              onChange={(v) => nudge({ y: v })}
             />
           </section>
 
           <section className="emb__block">
-            <Step n={4} label="Artwork" />
+            <Step n={5} label="Save to a costume" />
             <label className="emb__field">
-              <span className="emb__field-head">
-                <span className="emb__field-label">Simplify</span>
-                <span className="emb__field-value" data-testid="emb-simplify-value">
-                  {['None', 'Light', 'Medium', 'Strong'][settings.simplify] ?? 'Light'}
-                </span>
-              </span>
-              <input
-                type="range" min={0} max={3} step={1}
-                value={settings.simplify}
-                className="emb__range"
-                data-testid="emb-simplify"
-                aria-label="Simplify"
-                onChange={(e) => set('simplify', Number(e.target.value))}
-              />
-              <span className="emb__field-note">
-                Drops detail too small to stitch. Very fine strokes stay rough however
-                this is set — thread has a minimum size. The original is never changed.
-              </span>
+              <span className="emb__field-label">Character</span>
+              <select
+                className="emb__select" data-testid="emb-character"
+                value={characterId}
+                onChange={(e) => { setLinkNote(null); setCharacterId(e.target.value); }}
+              >
+                <option value="">Choose a character…</option>
+                {characters.map((c) => (
+                  <option key={c.id} value={c.id}>{c.canonicalName}</option>
+                ))}
+              </select>
             </label>
-            <Choice
-              label="Flat background"
-              value={settings.removeBackground ? 'remove' : 'keep'}
-              options={[{ key: 'remove', label: 'Remove' }, { key: 'keep', label: 'Keep' }]}
-              onPick={(v) => set('removeBackground', v === 'remove')}
-              testId="emb-background"
-              /* SAYS WHAT IT ACTUALLY DOES. It lifts a plain ground away from
-                 the edges of the artwork — it is not a cut-out tool, and a
-                 label that let somebody expect one on a photograph would be
-                 promising something this does not do. */
-              note="Lifts a plain ground away from the artwork's edges. It cannot cut a subject out of a photograph."
-            />
+            <label className="emb__field">
+              <span className="emb__field-label">Costume</span>
+              <select
+                className="emb__select" data-testid="emb-costume"
+                value={costumeId}
+                disabled={costumes.length === 0}
+                onChange={(e) => { setLinkNote(null); setCostumeId(e.target.value); }}
+              >
+                {costumes.length === 0 || costumeId === '' ? <option value="">{costumes.length === 0 ? 'No costumes yet' : 'Choose a costume'}</option> : null}
+                {costumes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}{c.variationLabel === null ? '' : ` · ${c.variationLabel}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {/*
+              ── A DEAD END IS NOT AN EMPTY STATE ──
+
+              A design can only be saved ONTO a costume, and a character has no
+              costume until somebody makes one. Until then the select is
+              disabled, Save is disabled, and the only thing on screen is the
+              phrase "No costumes yet" — which states the fact and withholds
+              the one thing the reader needs: that costumes are made on the
+              character's own page, and that going there takes a moment. Every
+              other gate in this product says where to go. This one did not,
+              and it sits on the step the whole panel exists for, so the panel
+              read as a feature that does not work rather than one not yet
+              reached.
+
+              ONLY ONCE A CHARACTER IS CHOSEN. Before that, "no costumes" is
+              not a state anybody is in — nothing has been asked — and a note
+              would answer a question the reader has not got to.
+            */}
+            {linkNote !== null ? (
+              <span className="emb__field-note emb__warn" data-testid="emb-link-note">
+                {linkNote === 'character-unknown'
+                  ? 'The link named a character who is not in this production. Choose one above.'
+                  : `The link named a costume that is not ${
+                    characters.find((c) => c.id === characterId)?.canonicalName ?? 'this character'
+                  }’s. Choose one of theirs, or open the right character.`}
+              </span>
+            ) : null}
+            {characterId !== '' && costumes.length === 0 ? (
+              <span className="emb__field-note" data-testid="emb-no-costumes">
+                This character has no costume to attach a design to yet. Costumes are made
+                on the character&rsquo;s own page —{' '}
+                <a href={`/characters/${characterId}`}>
+                  open {characters.find((c) => c.id === characterId)?.canonicalName
+                    ?? 'the character'}
+                </a>{' '}
+                and add one, then come back and choose it here.
+              </span>
+            ) : null}
+            {/* WHAT IS ALREADY THERE, BEFORE ANYTHING IS OVERWRITTEN. Saving
+                replaces the costume's design outright, and a teacher clicking
+                Save should be able to see what that is going to displace. */}
+            {onCostume === null ? null : (
+              <div className="emb__saved" data-testid="emb-saved">
+                <span className="emb__saved-head">Already on this costume</span>
+                <span className="emb__saved-body">{describeDesign(onCostume)}</span>
+                <span className="emb__saved-note">
+                  {/* WAS A LIMITATION, IS NOW A FACT. This said the artwork was
+                      not re-opened; it is, so the sentence had to go rather
+                      than survive as a stale disclaimer. */}
+                  Its artwork, settings and placement are all restored above.
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              className="emb__primary emb__primary--block"
+              data-testid="emb-save"
+              disabled={!ready || costumeId === '' || save === 'saving'}
+              onClick={() => { void saveDesign(); }}
+            >
+              {save === 'saving' ? 'Saving…' : 'Save design'}
+            </button>
+            {saveNote !== null ? (
+              <p
+                className={save === 'error' ? 'emb__warn' : 'emb__good'}
+                data-testid="emb-save-note"
+              >{saveNote}</p>
+            ) : null}
+            {/* WHERE THE DESIGN ENDS UP. The costume sheet is the page that
+                shows this design on the costume beside its garments and the
+                actor's measurements — the thing to open after a save. Only
+                once a costume is chosen: there is no sheet for no costume. */}
+            {characterId !== '' && costumeId !== '' ? (
+              <a
+                className="emb__sheet-link"
+                data-testid="emb-sheet-link"
+                href={`/characters/${characterId}/costumes/${costumeId}/sheet`}
+              >
+                Open this costume’s sheet →
+              </a>
+            ) : null}
           </section>
         </aside>
 
         {/* ── CENTRE · the work, and it gets the room ── */}
         <section className="emb__centre">
           <div className="emb__viewbar">
-            <Step n={5} label="Preview" />
+            {/* NOT A NUMBERED STEP. The preview is the stage every step acts
+                on, not a thing a person does fifth. Numbering it made the rail
+                read 1-2-3-4 and then jump the centre column. */}
+            <h2 className="emb__eyebrow emb__eyebrow--stage">Preview</h2>
             <div className="emb__views">
               <div className="actorws__group" role="group" aria-label="Compare">
                 {(['original', 'embroidery', 'split'] as PreviewMode[]).map((m) => (
@@ -614,6 +1056,8 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
               />
             ) : (
               <EmbroideryPlacementView
+                side={garmentSide}
+                garment={garment}
                 plan={plan}
                 placement={placement}
                 onMove={(x, y) => nudge({ x, y })}
@@ -664,8 +1108,68 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
 
         {/* ── RIGHT · the threads, the placement, the costume ── */}
         <aside className="emb__rail">
+          <section className="emb__block emb__block--refine">
+            <h3 className="emb__refine-head">Refine</h3>
+            <p className="emb__refine-note">
+              How the stitching is worked. The defaults suit most artwork.
+            </p>
+          </section>
+
           <section className="emb__block">
-            <Step n={6} label="Thread palette" />
+            <h4 className="emb__sub">Stitch</h4>
+            <Choice
+              label="Density" value={settings.density} options={DENSITIES}
+              onPick={(v) => set('density', v as Density)} testId="emb-density"
+              note="How close the rows are laid."
+            />
+            <Choice
+              label="Stitch length" value={settings.stitchLength} options={LENGTHS}
+              onPick={(v) => set('stitchLength', v as StitchLength)} testId="emb-length"
+            />
+            <Choice
+              label="Thread thickness" value={settings.thickness} options={THICKNESSES}
+              onPick={(v) => set('thickness', v as Thickness)} testId="emb-thickness"
+            />
+          </section>
+
+          <section className="emb__block">
+            <h4 className="emb__sub">Artwork</h4>
+            <label className="emb__field">
+              <span className="emb__field-head">
+                <span className="emb__field-label">Simplify</span>
+                <span className="emb__field-value" data-testid="emb-simplify-value">
+                  {['None', 'Light', 'Medium', 'Strong'][settings.simplify] ?? 'Light'}
+                </span>
+              </span>
+              <input
+                type="range" min={0} max={3} step={1}
+                value={settings.simplify}
+                className="emb__range"
+                data-testid="emb-simplify"
+                aria-label="Simplify"
+                onChange={(e) => set('simplify', Number(e.target.value))}
+              />
+              <span className="emb__field-note">
+                Drops detail too small to stitch. Very fine strokes stay rough however
+                this is set — thread has a minimum size. The original is never changed.
+              </span>
+            </label>
+            <Choice
+              label="Flat background"
+              value={settings.removeBackground ? 'remove' : 'keep'}
+              options={[{ key: 'remove', label: 'Remove' }, { key: 'keep', label: 'Keep' }]}
+              onPick={(v) => set('removeBackground', v === 'remove')}
+              testId="emb-background"
+              /* SAYS WHAT IT ACTUALLY DOES. It lifts a plain ground away from
+                 the edges of the artwork — it is not a cut-out tool, and a
+                 label that let somebody expect one on a photograph would be
+                 promising something this does not do. */
+              note="Lifts a plain ground away from the artwork's edges. It cannot cut a subject out of a photograph."
+            />
+          </section>
+
+          <section className="emb__block">
+            <h4 className="emb__sub">Thread palette</h4>
             {palette.length === 0 ? (
               <p className="emb__muted" data-testid="emb-no-palette">
                 The colours your artwork is made of appear here, each paired with the
@@ -731,126 +1235,6 @@ export function EmbroideryStudio({ characters }: EmbroideryStudioProps): React.R
                 })}
               </ul>
             )}
-          </section>
-
-          <section className="emb__block">
-            <Step n={7} label="Place on the costume" />
-            {/* NOT OFFERED BEFORE THERE IS ANYTHING TO PLACE. Four live
-                sliders reading 16%, 0°, 38%, 34% against an empty stage are
-                four numbers about nothing, and they are the loudest thing on
-                the panel while the eye is looking for where to start. */}
-            {ready ? null : (
-              <p className="emb__muted" data-testid="emb-placement-idle">
-                Once a design is loaded you can drop it on the chest, a sleeve or
-                the back, then drag it into place.
-              </p>
-            )}
-            <div className="emb__presets" role="group" aria-label="Placement">
-              {PLACEMENT_PRESETS.map((p) => (
-                <button
-                  key={p.key}
-                  type="button"
-                  className={`emb__preset${placement.preset === p.key ? ' is-active' : ''}`}
-                  aria-pressed={placement.preset === p.key}
-                  data-testid={`emb-placement-${p.key}`}
-                  disabled={!ready}
-                  onClick={() => choosePreset(p.key)}
-                >{p.label}</button>
-              ))}
-            </div>
-            <Slider
-              label="Size" testId="emb-scale" min={0.05} max={0.8} step={0.01}
-              value={placement.scale} disabled={!ready}
-              display={`${Math.round(placement.scale * 100)}%`}
-              onChange={(v) => nudge({ scale: v })}
-            />
-            <Slider
-              label="Rotation" testId="emb-rotation" min={-180} max={180} step={1}
-              value={placement.rotation} disabled={!ready}
-              display={`${Math.round(placement.rotation)}°`}
-              onChange={(v) => nudge({ rotation: v })}
-            />
-            <Slider
-              label="Across" testId="emb-x" min={0.04} max={0.96} step={0.005}
-              value={placement.x} disabled={!ready}
-              display={`${Math.round(placement.x * 100)}%`}
-              onChange={(v) => nudge({ x: v })}
-            />
-            <Slider
-              label="Down" testId="emb-y" min={0.04} max={0.96} step={0.005}
-              value={placement.y} disabled={!ready}
-              display={`${Math.round(placement.y * 100)}%`}
-              onChange={(v) => nudge({ y: v })}
-            />
-          </section>
-
-          <section className="emb__block">
-            <Step n={8} label="Save to a costume" />
-            <label className="emb__field">
-              <span className="emb__field-label">Character</span>
-              <select
-                className="emb__select" data-testid="emb-character"
-                value={characterId}
-                onChange={(e) => setCharacterId(e.target.value)}
-              >
-                <option value="">Choose a character…</option>
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id}>{c.canonicalName}</option>
-                ))}
-              </select>
-            </label>
-            <label className="emb__field">
-              <span className="emb__field-label">Costume</span>
-              <select
-                className="emb__select" data-testid="emb-costume"
-                value={costumeId}
-                disabled={costumes.length === 0}
-                onChange={(e) => setCostumeId(e.target.value)}
-              >
-                {costumes.length === 0 ? <option value="">No costumes yet</option> : null}
-                {costumes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}{c.variationLabel === null ? '' : ` · ${c.variationLabel}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {/* WHAT IS ALREADY THERE, BEFORE ANYTHING IS OVERWRITTEN. Saving
-                replaces the costume's design outright, and a teacher clicking
-                Save should be able to see what that is going to displace. */}
-            {onCostume === null ? null : (
-              <div className="emb__saved" data-testid="emb-saved">
-                <span className="emb__saved-head">Already on this costume</span>
-                <span className="emb__saved-body">
-                  {onCostume.sourceName ?? 'A design'} ·{' '}
-                  {STYLES.find((x) => x.key === onCostume.style)?.label ?? onCostume.style} ·{' '}
-                  {onCostume.threadKeys.length} thread
-                  {onCostume.threadKeys.length === 1 ? '' : 's'} ·{' '}
-                  {PLACEMENT_PRESETS.find((p) => p.key === onCostume.placement.preset)?.label
-                    ?? 'custom placement'}
-                </span>
-                <span className="emb__saved-note">
-                  Its settings and placement are restored above. Open{' '}
-                  {onCostume.sourceName === null ? 'the artwork' : onCostume.sourceName} again to
-                  see it worked — the artwork is not re-opened for you in this version.
-                </span>
-              </div>
-            )}
-            <button
-              type="button"
-              className="emb__primary emb__primary--block"
-              data-testid="emb-save"
-              disabled={!ready || costumeId === '' || save === 'saving'}
-              onClick={() => { void saveDesign(); }}
-            >
-              {save === 'saving' ? 'Saving…' : 'Save design'}
-            </button>
-            {saveNote !== null ? (
-              <p
-                className={save === 'error' ? 'emb__warn' : 'emb__good'}
-                data-testid="emb-save-note"
-              >{saveNote}</p>
-            ) : null}
           </section>
         </aside>
       </div>

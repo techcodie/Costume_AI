@@ -232,18 +232,42 @@ export const FIT_EASE_CM: Record<FitProfile, Record<BodyRegion, number>> = {
   fitted: {
     neck: 1.5, shoulder: 0.5, chest: 4, waist: 4, hip: 4,
     sleeve: 1, inseam: 1, thigh: 3, knee: 3, ankle: 2, length: 0,
+    /* 0068. No pattern covers these, so a measurement tagged to one reads as
+       `uncovered` — but `easeFor` still computes the profile figure for that
+       row from here. Height gets none: ease on stature is meaningless. The
+       bust bands take the chest's own number, since a garment enclosing the
+       chest encloses the ribcage either side of it with the same generosity. */
+    height: 0, 'upper-bust': 4, 'under-bust': 4,
   },
   regular: {
     neck: 2.5, shoulder: 1.5, chest: 8, waist: 8, hip: 8,
     sleeve: 1.5, inseam: 2, thigh: 6, knee: 6, ankle: 4, length: 0,
+    /* 0068. No pattern covers these, so a measurement tagged to one reads as
+       `uncovered` — but `easeFor` still computes the profile figure for that
+       row from here. Height gets none: ease on stature is meaningless. The
+       bust bands take the chest's own number, since a garment enclosing the
+       chest encloses the ribcage either side of it with the same generosity. */
+    height: 0, 'upper-bust': 8, 'under-bust': 8,
   },
   relaxed: {
     neck: 3.5, shoulder: 3, chest: 14, waist: 14, hip: 13,
     sleeve: 2, inseam: 2, thigh: 10, knee: 10, ankle: 7, length: 0,
+    /* 0068. No pattern covers these, so a measurement tagged to one reads as
+       `uncovered` — but `easeFor` still computes the profile figure for that
+       row from here. Height gets none: ease on stature is meaningless. The
+       bust bands take the chest's own number, since a garment enclosing the
+       chest encloses the ribcage either side of it with the same generosity. */
+    height: 0, 'upper-bust': 14, 'under-bust': 14,
   },
   oversized: {
     neck: 5, shoulder: 6, chest: 24, waist: 24, hip: 22,
     sleeve: 3, inseam: 2, thigh: 16, knee: 16, ankle: 12, length: 0,
+    /* 0068. No pattern covers these, so a measurement tagged to one reads as
+       `uncovered` — but `easeFor` still computes the profile figure for that
+       row from here. Height gets none: ease on stature is meaningless. The
+       bust bands take the chest's own number, since a garment enclosing the
+       chest encloses the ribcage either side of it with the same generosity. */
+    height: 0, 'upper-bust': 24, 'under-bust': 24,
   },
 };
 
@@ -280,6 +304,8 @@ export const EASE_AXIS: Record<BodyRegion, MeasurementType> = {
   knee: 'circumference',
   ankle: 'circumference',
   length: 'point_to_point',
+  /* 0068. Stature is a straight span; the bust bands are girths. */
+  height: 'point_to_point', 'upper-bust': 'circumference', 'under-bust': 'circumference',
 };
 
 /**

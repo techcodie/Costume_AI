@@ -134,6 +134,7 @@ import {
 } from '../lib/garment';
 import { bodyByRegion, fitForPom, regionForPom, type FitStatus } from '../lib/fit';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
+import { REGION_LABELS } from '../lib/api';
 
 const BODY_KINDS: readonly SimulationBodyKind[] = ['man', 'woman', 'kid'];
 
@@ -172,7 +173,7 @@ const BASELINES: Record<SimulationBodyKind, Record<SimulationRegion, number>> = 
  * baselines, aspects, girth splits, callout sides, labels — stops compiling
  * until somebody has drawn it. A build error is still the right outcome.
  */
-type SimulationRegion = BodyRegion;
+type SimulationRegion = Exclude<BodyRegion, 'height' | 'upper-bust' | 'under-bust'>;
 
 /**
  * The same answer, as the drawing's own question.
@@ -188,8 +189,17 @@ type SimulationRegion = BodyRegion;
  * silently driving the wrong shape is a wrong body presented as a measured
  * one, whichever direction the substitution runs.
  */
+/* 0068 re-establishes a narrowing here. Height is stature, not a girth, and
+   cannot be a band on a figure; the two bust bands have no warp geometry — the
+   body engine records `region: null` for both. Each is stored, typed, tagged
+   and reported in the table, and moves nothing on the croquis: exactly what
+   the knee and the ankle were before they had geometry. */
+const NOT_DRAWN: ReadonlySet<BodyRegion> = new Set<BodyRegion>(['height', 'upper-bust', 'under-bust']);
+
 function simulationRegionFor(pom: SpecificationPom): SimulationRegion | null {
-  return regionForPom(pom);
+  const region = regionForPom(pom);
+  if (region === null || NOT_DRAWN.has(region)) return null;
+  return region as SimulationRegion;
 }
 
 /** Every region's ratio to MAN'S OWN baseline for that same region — see
@@ -2301,6 +2311,19 @@ const REGION_LABEL: Record<SimulationRegion, string> = {
 };
 
 /**
+ * A fit row names a BodyRegion — any region a garment pattern lists — while
+ * this file's labels cover only the regions it draws. The two agree for
+ * everything drawn EXCEPT that this file says "Sleeve" where the shared table
+ * says "Sleeve / Arm", so the panel's own words are kept for the eleven, and
+ * the shared table is consulted only for a region the panel does not draw.
+ * No pattern lists one of those today, so that branch is unreachable in
+ * practice; it exists so the type is honest rather than cast around.
+ */
+function fitRegionLabel(region: BodyRegion): string {
+  return NOT_DRAWN.has(region) ? REGION_LABELS[region] : REGION_LABEL[region as SimulationRegion];
+}
+
+/**
  * On-figure callouts — one dashed leader line and label per DRIVEN region,
  * reading `buildFigure()`'s own anchor points so a label can never point
  * somewhere the body edge actually isn't. Each side's rows stack from a
@@ -3533,7 +3556,7 @@ export function BodySimulationPanel({
             data-garment-cm={selectedFit.garmentCm === null ? '' : selectedFit.garmentCm.toFixed(2)}
             data-fit-status={selectedFit.status}
           >
-            <strong>{REGION_LABEL[selectedFit.region]}</strong>
+            <strong>{fitRegionLabel(selectedFit.region)}</strong>
             {selectedFit.status === 'applied' && selectedFit.bodyCm !== null && selectedFit.garmentCm !== null ? (
               <>
                 {' '}{toDisplay(selectedFit.bodyCm, unit, 'length')}{unit} body

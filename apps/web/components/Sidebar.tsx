@@ -81,9 +81,9 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'dashboard', icon: '▦', name: 'Dashboard' },
       { key: 'projects', icon: '▣', name: 'Productions', href: '/projects' },
       { key: 'scene', icon: '▧', name: 'Scene Studio', href: '/scene' },
-      { key: 'content-studio', icon: '✨', name: 'Content Studio' },
+      { key: 'content-studio', icon: '❉', name: 'Content Studio' },
       { key: 'characters', icon: '♙', name: 'Characters', href: '/characters' },
-      { key: 'cast', icon: '🎭', name: 'Cast & Mood', href: '/cast' },
+      { key: 'cast', icon: '◑', name: 'Cast & Mood', href: '/cast' },
       /*
        * POINTS AT THE SPECS TAB, NOT THE CAST TAB.
        *
@@ -101,7 +101,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
        * The cast tab is now the one reached via the crumb. Both pages pass
        * `active="sizes"`, so the highlight is correct on either.
        */
-      { key: 'sizes', icon: '📏', name: 'Sizes & Measurements', href: '/measurements/specs' },
+      { key: 'sizes', icon: '◹', name: 'Sizes & Measurements', href: '/measurements/specs' },
     ],
   },
   {
@@ -123,7 +123,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
        * link that silently redirects the reader's expectation.
        */
       { key: 'budget', icon: '₹', name: 'Budgeting' },
-      { key: 'costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
+      { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
       { key: 'vendors', icon: '✂', name: 'Tailor Network' },
@@ -135,7 +135,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'moodboard', icon: '⌘', name: 'Moodboards' },
       { key: 'reports', icon: '▢', name: 'Summary', href: '/summary' },
       // Enabled in the SAME commit that makes the route real — never before.
-      { key: 'breakdown', icon: '🖨', name: 'Breakdown Export', href: '/breakdown/print' },
+      { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
       { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
       { key: 'settings', icon: '⚙', name: 'Settings' },
     ],

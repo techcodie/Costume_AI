@@ -394,6 +394,34 @@ test.describe('the actor photo, projected to a measurement', () => {
   });
 
   /**
+   * ── ONE NAME PER MODE ──
+   *
+   * The split view's badge read "SIMULATION" while the control directly under
+   * it called the same state "Changed", both on screen at once. "Simulation"
+   * is the internal key, and it is already spoken for: the workspace mode
+   * called `simulation` is labelled "Fitting". So the word named two different
+   * things on one page, and neither was what the user had just clicked.
+   *
+   * The badge is painted into the canvas and cannot be read as text, so this
+   * asserts the vocabulary at the control. That holds the pair together,
+   * because both now read the same record — the badge is that label
+   * upper-cased, and there is no second place left to change.
+   */
+  test('the comparison modes are named once, and the badge cannot drift from them',
+    async ({ page, context }) => {
+      const org = await seedOrg('bodyphoto-mode-names');
+      await useSession(context, org);
+      await actorRig(page, org);
+      await openBody(page);
+
+      for (const [mode, label] of [
+        ['original', 'Original'], ['simulation', 'Changed'], ['split', 'Split'],
+      ] as const) {
+        await expect(page.getByTestId(`body-sim-mode-${mode}`)).toHaveText(label);
+      }
+    });
+
+  /**
    * THE POINTS ON THE PHOTOGRAPH DECIDE WHERE A BAND SITS.
    *
    * Without marks the projection uses a default frame and says so. Once a

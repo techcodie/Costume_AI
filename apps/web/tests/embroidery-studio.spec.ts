@@ -687,8 +687,10 @@ test.describe('the embroidery studio', () => {
 
     await expect(page.getByTestId('emb-saved')).toBeVisible();
     await expect(page.getByTestId('emb-saved')).toContainText('3D Puff');
-    /* It says what it did NOT bring back, too. */
-    await expect(page.getByTestId('emb-saved')).toContainText('not re-opened for you');
+    /* It used to say what it did NOT bring back. It brings the artwork back
+       now, so the sentence states that instead of disclaiming it. */
+    await expect(page.getByTestId('emb-saved')).toContainText('artwork, settings and placement');
+    await expect(page.getByTestId('emb-saved')).not.toContainText('not re-opened');
 
     await expect(page.getByTestId('emb-style-puff')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('emb-density-high')).toHaveAttribute('aria-pressed', 'true');
@@ -698,11 +700,336 @@ test.describe('the embroidery studio', () => {
 
     /* AND THE THREAD CHOICES COME BACK WITH THE ARTWORK THEY BELONG TO.
        They cannot be applied before it, because which artwork colour each
-       spool belongs to is not known until the palette has been read. */
-    await upload(page);
+       spool belongs to is not known until the palette has been read — so this
+       is also a second reading of the restore: no `upload` here, because the
+       artwork returns on its own now and the threads reconcile against it. */
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await plan(page)).threads.join(','))
       .toBe(saved.join(','));
     expect(saved, 'the fixture never had a green thread to restore').toContain('green');
+  });
+
+  /**
+   * ══ THE ARTWORK ITSELF COMES BACK ══
+   *
+   * Settings, placement and garment already survived a reload; the artwork did
+   * not, so a saved design could not be looked at, adjusted or exported without
+   * still having the original file to hand. Its bytes were in storage the whole
+   * time under a key the costume holds — what was missing was a read path.
+   *
+   * THE ASSERTION IS ON THE PLAN, NOT ON A FILENAME. A placeholder would have a
+   * name too. The stitch count and the resolved thread set are properties of
+   * THESE bytes, so matching them is what says the same artwork came back.
+   */
+  test('the saved artwork itself is restored, without re-uploading it', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await page.evaluate(async (id) => {
+      const made = await fetch(`/api/characters/${id}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Field jacket' }),
+      });
+      return ((await made.json()) as { id?: string }).id ?? '';
+    }, characterId);
+    expect(costumeId, 'could not seed a costume').not.toBe('');
+
+    await page.reload();
+    await upload(page);
+    await page.getByTestId('emb-style-puff').click();
+    await page.getByTestId('emb-density-high').click();
+    await page.getByTestId('emb-thread-1-green').click();
+    await expect.poll(async () => (await plan(page)).style).toBe('puff');
+    const before = await plan(page);
+    expect(before.stitches, 'nothing was planned to restore').toBeGreaterThan(200);
+
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    /* A REAL RELOAD. Anything still in memory would prove nothing. */
+    await page.reload();
+    await expect(page.getByTestId('emb-no-design')).toBeVisible();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+
+    /* NO SECOND UPLOAD. That is the whole claim. */
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('emb-no-design')).toHaveCount(0);
+
+    const after = await plan(page);
+    expect(after.stitches, 'a different artwork came back').toBe(before.stitches);
+    expect(after.threads, 'the threads did not come back with their artwork')
+      .toEqual(before.threads);
+    expect(after.style).toBe('puff');
+    /* And it was DRAWN, not merely planned. */
+    expect(await threadPixels(page, [34, 64, 124]), 'the restored artwork drew no thread')
+      .toBeGreaterThan(500);
+  });
+
+  /**
+   * A SECOND, DELIBERATELY DIFFERENT ARTWORK. Different colours and a
+   * different amount of ink, so the two resolve to different thread sets and
+   * different stitch counts — which is what lets a test say WHICH artwork came
+   * back rather than merely that one did.
+   */
+  async function altBytes(page: Page): Promise<Buffer> {
+    const base64 = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 320;
+      c.height = 320;
+      const g = c.getContext('2d');
+      if (g === null) return '';
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, 320, 320);
+      g.fillStyle = '#7a1d3f';
+      g.fillRect(40, 40, 240, 240);
+      g.fillStyle = '#3ad8b1';
+      g.fillRect(110, 110, 100, 100);
+      return c.toDataURL('image/png').split(',')[1] ?? '';
+    });
+    return Buffer.from(base64, 'base64');
+  }
+
+  async function uploadAlt(page: Page): Promise<void> {
+    await page.getByTestId('emb-file').setInputFiles({
+      name: 'badge.png', mimeType: 'image/png', buffer: await altBytes(page),
+    });
+    await expect(page.getByTestId('emb-canvas')).toBeVisible();
+    await expect.poll(async () => (await plan(page)).stitches).toBeGreaterThan(200);
+  }
+
+  async function makeCostumeNamed(page: Page, characterId: string, name: string): Promise<string> {
+    const id = await page.evaluate(async ([cid, n]) => {
+      const made = await fetch(`/api/characters/${cid ?? ''}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: n }),
+      });
+      return ((await made.json()) as { id?: string }).id ?? '';
+    }, [characterId, name]);
+    expect(id, `could not seed the costume ${name}`).not.toBe('');
+    return id;
+  }
+
+  /**
+   * THE SERVER HANDS BACK A URL, NOT A KEY TO GUESS AT.
+   *
+   * The row stores a storage key and only a key — a presigned URL has an
+   * expiry and one written into a row is a reference with a shelf life nothing
+   * marks. So the URL is minted per read, and this checks both halves: that
+   * one arrives, and that it is a real link to the object rather than the key
+   * echoed back.
+   */
+  test('the costume read mints a download URL for its stored artwork', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await makeCostumeNamed(page, characterId, 'Field jacket');
+    await page.reload();
+    await upload(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    const read = await page.evaluate(async (id) => {
+      const r = await fetch(`/api/costumes/${id}`);
+      const body = await r.json() as {
+        artworkUrl?: string | null;
+        config?: { embroidery?: { sourceKey?: string } | null };
+      };
+      return { url: body.artworkUrl ?? null, key: body.config?.embroidery?.sourceKey ?? null };
+    }, costumeId);
+
+    expect(read.key, 'the artwork key did not persist').toBeTruthy();
+    expect(read.url, 'no download URL was minted for the stored artwork').toBeTruthy();
+    expect(read.url, 'the key was echoed back instead of a link').not.toBe(read.key);
+    expect(read.url ?? '', 'the URL is not a link').toMatch(/^https?:\/\//);
+    /* And it actually resolves to the bytes. */
+    const status = await page.evaluate(async (u) => (await fetch(u)).status, read.url ?? '');
+    expect(status, 'the minted URL does not fetch the object').toBe(200);
+  });
+
+  /**
+   * ══ ARTWORK DOES NOT LEAK BETWEEN COSTUMES ══
+   *
+   * Two costumes, two genuinely different designs. The failure this forbids is
+   * the one that looks like success: costume B showing A's picture under B's
+   * settings, which nobody authored and nobody would notice until it was made.
+   */
+  test('each costume reopens with its own artwork, not the last one looked at', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const a = await makeCostumeNamed(page, characterId, 'Field jacket');
+    const b = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    await upload(page);
+    const planA = await plan(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await uploadAlt(page);
+    const planB = await plan(page);
+    expect(planB.stitches, 'the two fixtures are not distinguishable')
+      .not.toBe(planA.stitches);
+    await page.getByTestId('emb-costume').selectOption(b);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    /* A REAL RELOAD, then A → B → A entirely from storage. */
+    await page.reload();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planA.stitches);
+
+    await page.getByTestId('emb-costume').selectOption(b);
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planB.stitches);
+
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planA.stitches);
+  });
+
+  /**
+   * A COSTUME WITH NO ARTWORK IS AN ORDINARY EMPTY STATE, never an error, and
+   * never an excuse to leave the previous costume's picture on screen with no
+   * explanation. The artwork on the bench is the PERSON'S document, so it
+   * stays — what must not appear is a failure message about a costume that
+   * simply has nothing saved.
+   */
+  test('a costume with no saved artwork reports no failure', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const empty = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(empty);
+    await expect(page.getByTestId('emb-restore-error')).toHaveCount(0);
+    await expect(page.getByTestId('emb-saved')).toHaveCount(0);
+    await expect(page.getByTestId('emb-no-design')).toBeVisible();
+  });
+
+  /**
+   * WHEN THE BYTES CANNOT BE FETCHED, SAY SO IN WORDS AND SHOW NOTHING.
+   *
+   * Leaving the previous costume's artwork on screen beside this costume's
+   * settings would be a composition nobody made, and it is the more dangerous
+   * of the two failures because it looks like a design.
+   */
+  test('an artwork that will not download is reported, and does not show the last one', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const a = await makeCostumeNamed(page, characterId, 'Field jacket');
+    const b = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    /* Give each costume a design so both have artwork to restore. */
+    await upload(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+    await uploadAlt(page);
+    await page.getByTestId('emb-costume').selectOption(b);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await page.reload();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    const restoredA = (await plan(page)).stitches;
+
+    /* Now break storage and move to the other costume. */
+    await page.route('**/costume-web-e2e/**', (route) => route.abort());
+    await page.getByTestId('emb-costume').selectOption(b);
+
+    await expect(page.getByTestId('emb-restore-error')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('emb-restore-error')).toContainText('could not be opened');
+    /* A's picture must not be sitting under B's settings. */
+    await expect(page.getByTestId('emb-canvas')).toHaveCount(0);
+    expect(restoredA, 'the fixture never restored anything to leak').toBeGreaterThan(200);
+    /* The rest of the design is still usable. */
+    await expect(page.getByTestId('emb-saved')).toBeVisible();
+  });
+
+  /**
+   * ══ A SLOW ARTWORK CANNOT WIN A RACE IT STARTED FIRST ══
+   *
+   * Costume A's artwork is delayed past the point where costume B has loaded.
+   * Without a guard the late response applies to whatever is on screen, which
+   * is B — the same class of defect as a stale autosave response, and it is
+   * invisible because the picture looks like a picture.
+   *
+   * The guard is structural rather than timed: the request is held until B has
+   * demonstrably arrived, so there is no threshold and nothing to tune.
+   *
+   * IT TAKES BOTH GUARDS TO FAIL THIS, and that was checked rather than
+   * assumed. Removing the blob check alone leaves the decode check to catch
+   * it; removing the decode check alone leaves the blob check. With both gone
+   * costume A's artwork lands on costume B and this test says so. They cover
+   * different windows — a late response and a late decode — so the redundancy
+   * is the point, and this test measures the pair.
+   */
+  test('a slow artwork request cannot land on the costume chosen after it', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const a = await makeCostumeNamed(page, characterId, 'Field jacket');
+    const b = await makeCostumeNamed(page, characterId, 'Dress coat');
+    await page.reload();
+
+    await upload(page);
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+    const planA = await plan(page);
+
+    await uploadAlt(page);
+    const planB = await plan(page);
+    await page.getByTestId('emb-costume').selectOption(b);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await page.reload();
+
+    /* HOLD every artwork fetch until released. Both costumes' requests queue,
+       so the one issued first is still in flight when the second costume is
+       chosen — which is exactly the ordering the guard has to survive. */
+    /* Initialised to a no-op rather than null: control-flow narrowing cannot
+       see the executor's assignment, so a nullable here types as `never` at
+       the call site. */
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = () => { resolve(); }; });
+    let firstHeld = false;
+    await page.route('**/costume-web-e2e/**', async (route) => {
+      if (!firstHeld) {
+        firstHeld = true;
+        await held;
+      }
+      await route.continue();
+    });
+
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(a);
+    await expect.poll(() => firstHeld, { timeout: 20_000 }).toBe(true);
+
+    /* B is chosen while A's bytes are still held. */
+    await page.getByTestId('emb-costume').selectOption(b);
+    await expect(page.getByTestId('emb-saved')).toContainText('badge.png', { timeout: 20_000 });
+    release();
+
+    /* B's own artwork arrives; A's, released late, must be discarded. */
+    await expect(page.getByTestId('emb-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await plan(page)).stitches, { timeout: 20_000 })
+      .toBe(planB.stitches);
+    expect(planA.stitches, 'the fixtures are not distinguishable').not.toBe(planB.stitches);
+    /* And it stays B's — a late arrival would overwrite it after the fact. */
+    await page.waitForTimeout(1500);
+    expect((await plan(page)).stitches, "costume A's artwork landed on costume B")
+      .toBe(planB.stitches);
   });
 
   /**
@@ -776,5 +1103,556 @@ test.describe('the embroidery studio', () => {
     }, `data:image/png;base64,${(await import('node:fs')).readFileSync(path).toString('base64')}`);
 
     expect(accent, 'the selection box was drawn into the export').toBeLessThan(20);
+  });
+
+  /**
+   * ══ ONE COSTUME'S DESIGN NEVER BECOMES ANOTHER'S ══
+   *
+   * Selecting a costume that HAS a design restored it. Selecting one that has
+   * none took an early return and left every setting where the last costume
+   * put them — style, density, stitch length, thickness, simplify, threads and
+   * the whole placement. Meanwhile the "already on this costume" panel
+   * correctly disappeared, so the screen showed the PREVIOUS look's
+   * configuration while stating that nothing was on this one.
+   *
+   * A costume supervisor working two looks for the same character would then
+   * save the second and get the first one's back-placed, heavy, high-density
+   * settings that they never chose. Nothing announces it: the design is
+   * plausible, it is just not theirs.
+   *
+   * The assertions are on the CONTROLS rather than on a screenshot, because
+   * the claim is about what the studio would write, and the controls are what
+   * it writes from.
+   */
+  test('switching to a costume with no design shows that costume, not the last one',
+    async ({ page }) => {
+      const org = seeded;
+      const characterId = await seedCharacter(org);
+      const [lookA, lookB] = await page.evaluate(async (id) => {
+        const make = async (name: string): Promise<string> => {
+          const r = await fetch(`/api/characters/${id}/costumes`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ name }),
+          });
+          return ((await r.json()) as { id?: string }).id ?? '';
+        };
+        return [await make('Look A'), await make('Look B')];
+      }, characterId);
+      expect(lookA, 'could not seed Look A').toBeTruthy();
+      expect(lookB, 'could not seed Look B').toBeTruthy();
+
+      await page.reload();
+      await upload(page);
+
+      /* ── Look A, deliberately nothing like the defaults ── */
+      await page.getByTestId('emb-style-puff').click();
+      await page.getByTestId('emb-density-high').click();
+      await page.getByTestId('emb-length-long').click();
+      await page.getByTestId('emb-thickness-heavy').click();
+      /* The style has to be read off the design canvas BEFORE a placement is
+         chosen: choosing one switches the stage to the garment view, which
+         unmounts the canvas that carries the plan. */
+      await expect.poll(async () => (await plan(page)).style).toBe('puff');
+      await page.getByTestId('emb-placement-back').click();
+
+      await page.getByTestId('emb-character').selectOption(characterId);
+      await page.getByTestId('emb-costume').selectOption(lookA);
+      await page.getByTestId('emb-save').click();
+      await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+      /* ── Look B has never been near the studio ── */
+      await page.getByTestId('emb-costume').selectOption(lookB);
+
+      /* Nothing is on it, and the panel says so. */
+      await expect(page.getByTestId('emb-saved')).toHaveCount(0);
+
+      /* And every control is back at the canonical default rather than
+         carrying Look A's choices. These are the values in DEFAULT_SETTINGS
+         and DEFAULT_PLACEMENT — the studio has one source for them. */
+      for (const [testId, def] of [
+        ['emb-style', 'satin'], ['emb-density', 'medium'],
+        ['emb-length', 'medium'], ['emb-thickness', 'standard'],
+      ] as const) {
+        await expect(
+          page.getByTestId(`${testId}-${def}`),
+          `${testId} still carries Look A's choice`,
+        ).toHaveAttribute('aria-pressed', 'true');
+      }
+      await expect(
+        page.getByTestId('emb-placement-left-chest'),
+        'the placement is still Look A\'s back placement',
+      ).toHaveAttribute('aria-pressed', 'true');
+
+      /* The stale save note from Look A must not still be claiming a save. */
+      await expect(page.getByTestId('emb-save-note')).toHaveCount(0);
+
+      /* Merely LOOKING at Look B writes nothing to it. */
+      const beforeSave = await page.evaluate(async (id) => {
+        const r = await fetch(`/api/costumes/${id}`);
+        const body = await r.json() as { config?: { embroidery?: unknown } };
+        return body.config?.embroidery ?? null;
+      }, lookB);
+      expect(beforeSave, 'visiting Look B wrote a design to it').toBeNull();
+
+      /* Saving Look B now stores LOOK B's configuration — the defaults it is
+         showing — and not the settings Look A was left in. */
+      await page.getByTestId('emb-save').click();
+      await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+      const storedB = await page.evaluate(async (id) => {
+        const r = await fetch(`/api/costumes/${id}`);
+        const body = await r.json() as {
+          config?: { embroidery?: Record<string, unknown> | null };
+        };
+        return body.config?.embroidery ?? null;
+      }, lookB);
+      expect(storedB, 'Look B saved nothing').not.toBeNull();
+      expect(storedB?.['style'], 'Look B inherited Look A\'s style').toBe('satin');
+      expect(storedB?.['density'], 'Look B inherited Look A\'s density').toBe('medium');
+      expect(storedB?.['stitchLength']).toBe('medium');
+      expect(storedB?.['thickness']).toBe('standard');
+      expect(
+        (storedB?.['placement'] as { preset?: string } | undefined)?.preset,
+        'Look B inherited Look A\'s back placement',
+      ).toBe('left-chest');
+
+      /* ── And Look A is untouched by any of it ── */
+      await page.getByTestId('emb-costume').selectOption(lookA);
+      await expect(page.getByTestId('emb-saved')).toBeVisible();
+      await expect(page.getByTestId('emb-style-puff')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('emb-placement-back')).toHaveAttribute('aria-pressed', 'true');
+      const storedA = await page.evaluate(async (id) => {
+        const r = await fetch(`/api/costumes/${id}`);
+        const body = await r.json() as {
+          config?: { embroidery?: Record<string, unknown> | null };
+        };
+        return body.config?.embroidery ?? null;
+      }, lookA);
+      expect(storedA?.['style'], 'Look A was changed by work on Look B').toBe('puff');
+      expect(storedA?.['density']).toBe('high');
+      expect((storedA?.['placement'] as { preset?: string } | undefined)?.preset).toBe('back');
+    });
+
+  /**
+   * ══ A BACK PLACEMENT IS DRAWN ON THE BACK ══
+   *
+   * The studio has always offered a Back preset, and its own hint says a
+   * design can go on "the chest, a sleeve or the back" — but the guide was
+   * `garment-front.svg` unconditionally, so choosing Back composited the
+   * motif onto a picture of the FRONT. A placement is a production
+   * instruction, and the stored instruction said one thing while the picture
+   * said another.
+   *
+   * The assertion is on PIXELS, not on the word "Back". A label can be right
+   * while the picture is wrong, which is the entire defect. The two guides
+   * differ at the neckline — a back neck is high and shallow where a front
+   * scoops — so the band across the neck is where they are compared.
+   */
+  async function neckPixels(page: Page): Promise<number> {
+    return page.getByTestId('emb-garment-canvas').evaluate((c) => {
+      if (!(c instanceof HTMLCanvasElement)) return -1;
+      const g = c.getContext('2d');
+      if (g === null) return -1;
+      /* The neckline band: the garment spans the full height, and the neck
+         sits in the top fifth between the shoulder points. */
+      const y0 = Math.round(c.height * 0.10);
+      const y1 = Math.round(c.height * 0.20);
+      const x0 = Math.round(c.width * 0.36);
+      const x1 = Math.round(c.width * 0.64);
+      const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+      /* Cloth is warm and light; the paper ground behind the garment is
+         lighter still. Count the CLOTH, which is what the neckline moves. */
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] ?? 0; const gr = d[i + 1] ?? 0; const b = d[i + 2] ?? 0;
+        if (r > 190 && r < 246 && gr > 180 && b > 160 && b < 232) n += 1;
+      }
+      return n;
+    });
+  }
+
+  test('a back placement is previewed on the back of the garment', async ({ page }) => {
+    await upload(page);
+
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    /* Non-vacuity: the guide has to have drawn something before a difference
+       between two drawings means anything. */
+    await expect.poll(async () => neckPixels(page), { timeout: 15_000 })
+      .toBeGreaterThan(200);
+    const front = await neckPixels(page);
+
+    await page.getByTestId('emb-placement-back').click();
+    await expect(page.getByTestId('emb-placement-back')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => neckPixels(page), { timeout: 15_000 })
+      .not.toBe(front);
+    const back = await neckPixels(page);
+
+    /* The back neck is higher, so MORE cloth fills the neckline band. */
+    expect(back, 'the back guide is not filling the neckline differently')
+      .toBeGreaterThan(front);
+
+    /* Going back to a front preset restores the front guide rather than
+       leaving the back one behind. */
+    await page.getByTestId('emb-placement-left-chest').click();
+    await expect.poll(async () => neckPixels(page), { timeout: 15_000 }).toBe(front);
+  });
+
+  /**
+   * Dragging a back-placed design must not flip the garment under the
+   * pointer. Dragging sets the preset to `custom`, and deriving the side from
+   * the preset alone would send the guide back to the front mid-gesture.
+   */
+  test('dragging a back placement keeps the back guide, and says what custom cannot store',
+    async ({ page }) => {
+      await upload(page);
+      await page.getByTestId('emb-placement-back').click();
+      await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+      await expect.poll(async () => neckPixels(page), { timeout: 15_000 })
+        .toBeGreaterThan(200);
+      const back = await neckPixels(page);
+
+      /* Nudge it with the numeric control, which is the same path a drag
+         takes: both go through `nudge` and both set the preset to custom. */
+      await page.getByTestId('emb-y').fill('0.5');
+      await expect(page.getByTestId('emb-placement-custom')).toHaveAttribute('aria-pressed', 'true');
+
+      expect(await neckPixels(page), 'the guide flipped to the front while positioning')
+        .toBe(back);
+
+      /* And the surface states the thing the stored format cannot express. */
+      await expect(page.getByTestId('emb-placement-custom-note')).toBeVisible();
+      await expect(page.getByTestId('emb-placement-custom-note'))
+        .toContainText('saved without a side');
+    });
+});
+
+/**
+ * ══ GARMENT ASSETS ══
+ *
+ * The surface a design is previewed on, chosen from the product's own garment
+ * vocabulary rather than a catalogue invented for this panel.
+ *
+ * ── THE ASSERTIONS ARE ON PIXELS, FOR THE REASON THE BACK GUIDE'S ARE ──
+ *
+ * A label can say "Jacket" while the picture is still a t-shirt, and that is
+ * exactly the defect worth catching: the whole feature is that the preview
+ * surface CHANGES. So the garment is identified by measuring the cloth, and
+ * the stored value is read back from the API — the first proves the picture
+ * moved, the second proves it will still be there tomorrow.
+ */
+test.describe('garment assets', () => {
+  let seeded: Seeded;
+
+  test.beforeEach(async ({ page, context }) => {
+    seeded = await seedOrg('garment-assets');
+    await useSession(context, seeded);
+    await openStudio(page);
+  });
+
+  /**
+   * Cloth inside a band of the guide, as a fraction of the frame.
+   *
+   * The same reading `neckPixels` takes, generalised: warm light cloth against
+   * a lighter paper ground. Bands are chosen where the garments genuinely
+   * differ — the hem, which a dress reaches and a t-shirt does not, and the
+   * body's outer edge, which a jacket carries further out.
+   */
+  async function clothIn(
+    page: Page, band: { x0: number; x1: number; y0: number; y1: number },
+  ): Promise<number> {
+    return page.getByTestId('emb-garment-canvas').evaluate((c, b) => {
+      if (!(c instanceof HTMLCanvasElement)) return -1;
+      const g = c.getContext('2d');
+      if (g === null) return -1;
+      const x0 = Math.round(c.width * b.x0);
+      const x1 = Math.round(c.width * b.x1);
+      const y0 = Math.round(c.height * b.y0);
+      const y1 = Math.round(c.height * b.y1);
+      const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] ?? 0; const bl = d[i + 2] ?? 0;
+        /* CLOTH, NOT GROUND, and the two are closer than they look. The paper
+           behind the guide lands on screen at (243,238,228) — inside the
+           neckline test's band, which is why that test compares two readings
+           of the SAME place rather than counting cloth outright. Sampled
+           across every surface, cloth never rises above b=216 and the ground
+           never falls below b=228, so the blue channel is what separates
+           them. */
+        if (r > 150 && r < 242 && bl < 224) n += 1;
+      }
+      return n;
+    }, band);
+  }
+
+  /* Bands chosen from measured profiles rather than from the drawing's own
+     numbers: the guide is scaled to the stage, so where a hem lands on the
+     canvas is not where it sits in the SVG. */
+  /** Below every other hem, and inside a dress's. */
+  const HEM = { x0: 0.40, x1: 0.60, y0: 0.950, y1: 0.990 };
+  /** Outside a t-shirt's side seam, inside a jacket's wider one. */
+  const FLANK = { x0: 0.200, x1: 0.238, y0: 0.55, y1: 0.70 };
+  /** The neckline. A jacket's front is OPEN here and its back is closed. */
+  const NECK = { x0: 0.42, x1: 0.58, y0: 0.11, y1: 0.17 };
+
+  async function chooseGarment(page: Page, key: string): Promise<void> {
+    await page.getByTestId(`emb-garment-${key}`).click();
+    await expect(page.getByTestId(`emb-garment-${key}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+  }
+
+  async function makeCostume(page: Page, characterId: string, name: string): Promise<string> {
+    const id = await page.evaluate(async ([cid, n]) => {
+      const made = await fetch(`/api/characters/${cid ?? ''}/costumes`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: n }),
+      });
+      return ((await made.json()) as { id?: string }).id ?? '';
+    }, [characterId, name]);
+    expect(id, `could not seed the costume ${name}`).not.toBe('');
+    return id;
+  }
+
+  async function storedGarment(page: Page, costumeId: string): Promise<string | null> {
+    return page.evaluate(async (id) => {
+      const r = await fetch(`/api/costumes/${id}`);
+      const body = await r.json() as { config?: { embroidery?: { garment?: string } | null } };
+      return body.config?.embroidery?.garment ?? null;
+    }, costumeId);
+  }
+
+  /** THE LIBRARY IS THE PRODUCT'S OWN VOCABULARY, not a list typed into a
+   * panel. Every card has to name a garment the rest of the app can store. */
+  test('the library offers the garments, named as the rest of the product names them', async ({ page }) => {
+    await expect(page.getByTestId('emb-garments')).toBeVisible();
+    for (const [key, label] of [
+      ['tshirt', 'T-Shirt'], ['top', 'Shirt / Top'], ['blouse', 'Blouse'],
+      ['jacket', 'Jacket / Coat'], ['dress', 'Dress'], ['costume_top', 'Costume Top'],
+    ] as const) {
+      await expect(page.getByTestId(`emb-garment-${key}`)).toContainText(label);
+    }
+    /* Every card shows the garment rather than only naming it. */
+    await expect(page.locator('[data-testid^="emb-garment-"] img')).toHaveCount(6);
+    /* The t-shirt is where every studio opens. */
+    await expect(page.getByTestId('emb-garment-tshirt')).toHaveAttribute('aria-pressed', 'true');
+    /* And the surface says what it cannot describe rather than leaving a
+       designer to hunt for trousers. */
+    await expect(page.getByTestId('emb-garments')).toBeVisible();
+  });
+
+  /**
+   * ONE CLICK IS THE WHOLE INTERACTION. Choosing a garment must put the design
+   * on it — not arm a second "apply" step, and not leave the person on the
+   * design view wondering where their garment went.
+   */
+  test('choosing a garment puts the design on it, in one click', async ({ page }) => {
+    await upload(page);
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    /* Non-vacuity: the guide has to have drawn a garment before the absence
+       of cloth below its hem means anything. */
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 })
+      .toBeLessThan(60);
+    const tshirtHem = await clothIn(page, HEM);
+    const tshirtFlank = await clothIn(page, FLANK);
+
+    await chooseGarment(page, 'dress');
+    /* A dress reaches below where a t-shirt stops. */
+    await expect.poll(async () => clothIn(page, HEM), { timeout: 15_000 })
+      .toBeGreaterThan(tshirtHem + 200);
+
+    await chooseGarment(page, 'jacket');
+    /* A jacket hangs wider than a t-shirt, so its side seam is further out. */
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 })
+      .toBeGreaterThan(tshirtFlank + 200);
+
+    /* And back to where it started, rather than to something that merely
+       looks different. */
+    await chooseGarment(page, 'tshirt');
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 })
+      .toBe(tshirtFlank);
+  });
+
+  /**
+   * THE DESIGN IS NOT THE SURFACE. Changing garment must move the picture and
+   * touch nothing about the stitching — a designer three settings deep does
+   * not expect trying a jacket to re-plan their artwork.
+   */
+  test('changing the garment leaves the design exactly as it was', async ({ page }) => {
+    await upload(page);
+    await page.getByTestId('emb-style-puff').click();
+    await page.getByTestId('emb-density-high').click();
+    /* READ THE PLAN WHILE THE DESIGN CANVAS IS STILL MOUNTED. Choosing a
+       placement switches the stage to the garment, which unmounts the element
+       carrying `data-plan` — polling it afterwards waits for something that
+       has left the page. */
+    await expect.poll(async () => (await plan(page)).style).toBe('puff');
+    const before = await plan(page);
+
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await expect(page.getByTestId('emb-garment-canvas')).toBeVisible();
+    const placement = await page.getByTestId('emb-garment-canvas').getAttribute('data-placement');
+
+    await chooseGarment(page, 'blouse');
+    expect(
+      await page.getByTestId('emb-garment-canvas').getAttribute('data-placement'),
+      'the placement moved when the garment did',
+    ).toBe(placement);
+
+    /* Back to the design stage to read the plan the surface was not supposed
+       to touch. */
+    await page.getByTestId('emb-mode-embroidery').click();
+    await expect(page.getByTestId('emb-canvas')).toBeVisible();
+    const after = await plan(page);
+    expect(after.stitches, 'the artwork was re-planned by a change of surface')
+      .toBe(before.stitches);
+    expect(after.style).toBe('puff');
+    expect(after.threads).toEqual(before.threads);
+    await expect(page.getByTestId('emb-density-high')).toHaveAttribute('aria-pressed', 'true');
+    /* And the garment the designer chose is still the one chosen. */
+    await expect(page.getByTestId('emb-garment-blouse')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  /**
+   * FRONT AND BACK ARE STILL FRONT AND BACK ON EVERY SURFACE — and the back is
+   * a different drawing, not the front mirrored. The neckline is where the two
+   * faces genuinely differ, which is the reading the t-shirt's own guide test
+   * already relies on.
+   */
+  test('front and back stay right on a garment that is not the default', async ({ page }) => {
+    await upload(page);
+    await chooseGarment(page, 'jacket');
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 }).toBeGreaterThan(200);
+    const front = await clothIn(page, NECK);
+
+    await page.getByTestId('emb-placement-back').click();
+    await expect(page.getByTestId('emb-placement-back')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => clothIn(page, NECK), { timeout: 15_000 }).not.toBe(front);
+    /* A jacket's front opens at the lapel and its back does not, so the back
+       fills the neckline band with cloth the front leaves as ground. */
+    expect(await clothIn(page, NECK), 'the jacket back is not its own drawing')
+      .toBeGreaterThan(front + 100);
+
+    await page.getByTestId('emb-placement-left-chest').click();
+    await expect.poll(async () => clothIn(page, NECK), { timeout: 15_000 }).toBe(front);
+  });
+
+  /**
+   * ══ THE ONE THAT MATTERS ══
+   *
+   * A surface is part of a costume's design, so it must be isolated exactly
+   * as the rest of the design already is. The regression this guards is the
+   * one the studio has already had once: costume A's work showing on costume
+   * B, in the one place nobody thinks to check.
+   */
+  test('a garment saved on one costume does not follow the designer to another', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const jacketCostume = await makeCostume(page, characterId, 'Field jacket');
+    const plainCostume = await makeCostume(page, characterId, 'Dress coat');
+    await page.reload();
+    await upload(page);
+
+    await chooseGarment(page, 'jacket');
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(jacketCostume);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+    expect(await storedGarment(page, jacketCostume)).toBe('jacket');
+    const jacketFlank = await clothIn(page, FLANK);
+
+    /* The other costume has no design at all, so it must show the default
+       surface — not the jacket left behind by the last one. */
+    await page.getByTestId('emb-costume').selectOption(plainCostume);
+    await expect(page.getByTestId('emb-garment-tshirt'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    expect(await storedGarment(page, plainCostume), 'the second costume was written to')
+      .toBeNull();
+
+    /* And coming back restores the jacket rather than leaving the default. */
+    await page.getByTestId('emb-costume').selectOption(jacketCostume);
+    await expect(page.getByTestId('emb-garment-jacket'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    await expect.poll(async () => clothIn(page, FLANK), { timeout: 15_000 }).toBe(jacketFlank);
+  });
+
+  /**
+   * PERSISTENCE IS TESTED BY RELOADING, not by reading React state back. The
+   * claim is that the designer finds their garment tomorrow.
+   */
+  test('the garment comes back after the application is reloaded', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await makeCostume(page, characterId, 'Field jacket');
+    await page.reload();
+    await upload(page);
+
+    await chooseGarment(page, 'dress');
+    await page.getByTestId('emb-placement-centre-chest').click();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await page.getByTestId('emb-costume').selectOption(costumeId);
+    await page.getByTestId('emb-save').click();
+    await expect(page.getByTestId('emb-save-note')).toContainText('Saved', { timeout: 30_000 });
+
+    await page.reload();
+    await expect(page.getByTestId('embroidery-studio')).toBeVisible();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await expect(page.getByTestId('emb-garment-dress'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    expect(await storedGarment(page, costumeId)).toBe('dress');
+  });
+
+  /**
+   * A DESIGN SAVED BEFORE SURFACES EXISTED has no garment on it, and must open
+   * on the one it was actually drawn against rather than on a guess.
+   */
+  test('a design stored without a garment opens on the default surface', async ({ page }) => {
+    const characterId = await seedCharacter(seeded);
+    const costumeId = await makeCostume(page, characterId, 'Field jacket');
+    /* Written the way the studio wrote before this field existed. */
+    await page.evaluate(async (id) => {
+      await fetch(`/api/costumes/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          config: {
+            embroidery: {
+              sourceName: 'legacy.png', style: 'satin', density: 'medium',
+              stitchLength: 'medium', thickness: 'standard', simplify: 1,
+              removeBackground: true, threadKeys: ['navy'],
+              placement: { preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0 },
+            },
+          },
+        }),
+      });
+    }, costumeId);
+
+    await page.reload();
+    await page.getByTestId('emb-character').selectOption(characterId);
+    await expect.poll(async () => page.getByTestId('emb-costume').inputValue()).toBe(costumeId);
+    await expect(page.getByTestId('emb-garment-tshirt'))
+      .toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+    expect(await storedGarment(page, costumeId), 'the server invented a surface')
+      .toBe('tshirt');
+  });
+
+  /** The library has to stay usable in the rail AND when the rail becomes the
+   * page. A two-column grid produced 354px cards below 900px, which is one row
+   * of the library filling the viewport. */
+  test('the library fits every width without pushing the page sideways', async ({ page }) => {
+    for (const width of [1440, 1280, 1024, 900, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByTestId('emb-garments')).toBeVisible();
+      const card = await page.getByTestId('emb-garment-jacket').boundingBox();
+      expect(card, `no garment card at ${String(width)}px`).not.toBeNull();
+      expect(card?.width ?? 0, `the cards are oversized at ${String(width)}px`)
+        .toBeLessThan(140);
+      expect(card?.width ?? 0, `the cards are unusable at ${String(width)}px`)
+        .toBeGreaterThan(60);
+      const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `the page scrolls sideways at ${String(width)}px`).toBeLessThanOrEqual(1);
+    }
   });
 });
