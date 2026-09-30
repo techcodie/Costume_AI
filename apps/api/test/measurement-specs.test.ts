@@ -18,6 +18,8 @@
  * silently overwritten by a recalculation — now including one triggered by
  * dragging a point, which is new in V2.
  */
+import { createHash } from 'node:crypto';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
@@ -36,6 +38,24 @@ const ORG_B = 'f1f1f1f1-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 let app: FastifyInstance;
 const ids = { alice: '', bob: '', projectA: '', projectB: '', characterA: '', sceneA: '', sceneB: '' };
+
+/**
+ * A SCENE FINGERPRINT THE PARSER COULD ACTUALLY HAVE EMITTED.
+ *
+ * This fixture used to seed `fp-<orgId>`, which is not a fingerprint — the
+ * parser's is `sha256(...).slice(0, 32)`, 32 lowercase hex characters
+ * (`packages/screenplay-parser/src/scenes.ts`). It did not matter until
+ * migration 0070 moved `measurement_specifications` off the scene ROW UUID and
+ * onto the derived `p:<fingerprint>` key, with a CHECK pinning that shape. The
+ * synthetic value then failed the CHECK, the insert came back 23514 and the
+ * route answered 500.
+ *
+ * Fixed here rather than by loosening the constraint: the column is right and
+ * the fixture was seeding something no parse could produce.
+ */
+function fingerprintFor(orgId: string): string {
+  return createHash('sha256').update(orgId).digest('hex').slice(0, 32);
+}
 
 async function seed(): Promise<void> {
   const owner = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
@@ -60,10 +80,12 @@ async function seed(): Promise<void> {
           boundary_rule_id
         ) values (
           ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, 0, 1000,
-          ${`fp-${orgId}`}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+          ${fingerprintFor(orgId)}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
           ${owner.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
         ) returning id`;
-      return { userId: user?.id ?? '', projectId: project?.id ?? '', sceneId: scene?.id ?? '' };
+      return {
+        userId: user?.id ?? '', projectId: project?.id ?? '', sceneId: scene?.id ?? '',
+      };
     };
     const a = await mk(ORG_A, 'Gamma', 'alice-specs@gamma.test');
     const b = await mk(ORG_B, 'Delta', 'bob-specs@delta.test');
@@ -331,7 +353,14 @@ describe('optional context: scene, location, character, section, body kind — n
     });
     expect(response.statusCode).toBe(201);
     const body = JSON.parse(response.body) as SpecDetail;
-    expect(body.sceneId).toBe(ids.sceneA);
+    /*
+     * THE DERIVED KEY, NOT THE ROW UUID. Migration 0070 moved this column onto
+     * `p:<fingerprint>` precisely because a scenes row uuid does not survive a
+     * re-parse. The wire field is still called `sceneId` and now carries a key
+     * — see the integration report; renaming it is a contract change and not
+     * this merge's to make. Pinned to the exact value, not merely non-null.
+     */
+    expect(body.sceneId).toBe(`p:${fingerprintFor(ORG_A)}`);
     expect(body.sceneSlug).toBe('INT. WAR ROOM - NIGHT');
     expect(body.sceneLocation).toBe('WAR ROOM');
     expect(body.locationNote).toBe('Backlot Stage 4');
