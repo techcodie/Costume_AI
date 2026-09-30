@@ -50,13 +50,35 @@ const EXPLAINED: Record<string, string> = {
 };
 
 /**
+ * THE SERVER MESSAGES THIS TABLE CLAIMS TO RECOGNISE.
+ *
+ * Exported so something can check they are still the strings the API actually
+ * sends. The whole table works by EXACT match, so a reworded server message
+ * does not fail — it silently falls through to the generic sentence, and an
+ * authored remedy stops being reachable with nothing to show that it has.
+ * `costume-errors-match-the-api.spec.ts` is what notices.
+ */
+export const EXPLAINED_SERVER_MESSAGES: readonly string[] = Object.keys(EXPLAINED);
+
+/**
+ * The authored remedy for a refusal, or null when there is no specific one.
+ *
+ * Separate from `costumeErrorMessage` because a caller with its own good
+ * sentence needs to know whether this table has something BETTER, not merely
+ * something. The embroidery studio already says "The costume did not accept the
+ * design." — more precise than the generic costume sentence — so it wants the
+ * explained remedy where one exists and its own wording otherwise. Returning
+ * the generic message would have made that surface less specific, not more.
+ */
+export function explainedCostumeError(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  return EXPLAINED[raw] ?? null;
+}
+
+/**
  * A sentence to show. Never the server's own words, and never a stack, a
  * column name, a route or raw JSON.
  */
 export function costumeErrorMessage(raw: unknown, action: CostumeAction): string {
-  if (typeof raw === 'string') {
-    const explained = EXPLAINED[raw];
-    if (explained !== undefined) return explained;
-  }
-  return GENERIC[action];
+  return explainedCostumeError(raw) ?? GENERIC[action];
 }

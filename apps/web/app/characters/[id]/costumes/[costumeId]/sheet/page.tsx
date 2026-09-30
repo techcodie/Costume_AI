@@ -11,9 +11,8 @@ import {
 import type { CharacterDetail, CharacterMeasurements, Costume, CostumeEmbroidery } from '../../../../../../lib/api';
 import { describeDesign, placementLabel, styleLabel, threadByKey } from '../../../../../../lib/embroidery';
 import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
-import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
-import { sideForPlacement } from '../../../../../../lib/garment-assets';
+import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
 
 /**
  * ══ THE COSTUME SHEET — "THIS IS THE COSTUME", ON ONE PAGE ══
@@ -50,14 +49,6 @@ interface SpecRow {
   sizeLabels: string[];
 }
 
-/** What a linked specification stores that the sheet reports: whether a
- * reference picture is on it, per side. Read from the specification's own
- * detail — the list summary does not carry it. */
-interface SpecFacts {
-  id: string;
-  referenceSides: ('front' | 'back')[];
-}
-
 const loadSheet = cache(async (characterId: string, costumeId: string): Promise<{
   session: Session | null;
   character: Awaited<ReturnType<typeof apiFetch<CharacterDetail>>> | null;
@@ -65,11 +56,10 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   orgName: string | null;
   projectHouse: string | null;
   specs: SpecRow[] | null;
-  facts: SpecFacts[];
 }> => {
   const session = await readSession();
   if (session === null) {
-    return { session: null, character: null, costume: null, orgName: null, projectHouse: null, specs: null, facts: [] };
+    return { session: null, character: null, costume: null, orgName: null, projectHouse: null, specs: null };
   }
   const [character, costume, org] = await Promise.all([
     apiFetch<CharacterDetail>(session, `/v1/characters/${characterId}`),
@@ -77,35 +67,17 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
     apiFetch<{ name: string }>(session, '/v1/orgs/current'),
   ]);
   const orgName = org.ok && org.body.name.trim() !== '' ? org.body.name : null;
-  if (!character.ok) return { session, character, costume, orgName, projectHouse: null, specs: null, facts: [] };
+  if (!character.ok) return { session, character, costume, orgName, projectHouse: null, specs: null };
   const [projectHouse, specList] = await Promise.all([
     productionHouseOf(session, character.body.projectId),
     apiFetch<{ specifications: SpecRow[] }>(
       session, `/v1/projects/${character.body.projectId}/measurement-specifications`,
     ),
   ]);
-  const specs = specList.ok ? specList.body.specifications : null;
-  /* The character's own specifications, read in full — for the reference
-     picture, which only the detail carries. A handful at most. */
-  const linked = specs === null ? [] : specs.filter((s) => s.characterId === character.body.id);
-  const details = await Promise.all(linked.map((s) =>
-    apiFetch<{ references: { front: { id: string } | null; back: { id: string } | null } }>(
-      session, `/v1/measurement-specifications/${s.id}`,
-    )));
-  const facts: SpecFacts[] = linked.map((s, i) => {
-    const detail = details[i];
-    const sides: ('front' | 'back')[] = [];
-    if (detail?.ok === true) {
-      if (detail.body.references.front !== null) sides.push('front');
-      if (detail.body.references.back !== null) sides.push('back');
-    }
-    return { id: s.id, referenceSides: sides };
-  });
   return {
     session, character, costume, orgName, projectHouse,
     /* A failed list is not "no specifications" — it is shown as unreadable. */
-    specs,
-    facts,
+    specs: specList.ok ? specList.body.specifications : null,
   };
 });
 
@@ -146,11 +118,8 @@ const DENSITY: Record<CostumeEmbroidery['density'], string> = { low: 'Low', medi
 const STITCH: Record<CostumeEmbroidery['stitchLength'], string> = { short: 'Short', medium: 'Medium', long: 'Long' };
 const THICKNESS: Record<CostumeEmbroidery['thickness'], string> = { fine: 'Fine', standard: 'Standard', heavy: 'Heavy' };
 
-/** The garment's name in the library; a design saved before the library
- * existed, or against a garment since removed, is said as such. */
-function garmentLabel(key: string | null | undefined): string {
-  if (typeof key !== 'string' || key === '') return 'No garment saved with this design';
-  return GARMENT_ASSETS.find((asset) => asset.key === key)?.label ?? `${key} (not in the garment library)`;
+function garmentLabel(key: string): string {
+  return GARMENT_ASSETS.find((asset) => asset.key === key)?.label ?? key;
 }
 
 function Unset({ children = 'not set' }: { children?: string }): React.ReactElement {
@@ -178,7 +147,7 @@ export default async function CostumeSheetPage(
   { params }: { params: Promise<{ id: string; costumeId: string }> },
 ) {
   const { id, costumeId } = await params;
-  const { session, character, costume, orgName, projectHouse, specs, facts } = await loadSheet(id, costumeId);
+  const { session, character, costume, orgName, projectHouse, specs } = await loadSheet(id, costumeId);
   if (session === null || character === null || costume === null) {
     return <main className="print-sheet"><p>Not signed in.</p></main>;
   }
@@ -210,91 +179,16 @@ export default async function CostumeSheetPage(
   const fabric = config.fabric.material === null
     ? null
     : config.fabric.material === 'other' ? (config.fabric.custom ?? 'Other') : config.fabric.material;
-  /* The editor, opened on THIS costume; the specification list, opened on
-     THIS character. Links that keep their identity, so a step can be made
-     and the sheet come back to. */
-  const editorHref = `/characters/${who.id}?costume=${look.id}`;
-  const newSpecHref = `/measurements/specs?character=${who.id}`;
-  const described = COMPONENT_SLOTS.some((slot) => config.components[slot.key] !== null) || fabric !== null;
-  const measuredCount = measurements === null ? 0
-    : MEASUREMENT_FIELDS.filter((f) => measurements[f.key as NumericKey] !== null).length;
-  /* The character's specifications, by identity. ONE is a door to itself.
-     MORE THAN ONE is a door to the list, where each is named — "the first"
-     would be a choice by a position somebody else sorts. */
-  const only = linked !== null && linked.length === 1 ? linked[0] ?? null : null;
-  const none = linked !== null && linked.length === 0;
-  const specNamed = (id: string): string => linked?.find((s) => s.id === id)?.name ?? 'a specification';
-  const withReference = facts.filter((f) => f.referenceSides.length > 0);
-  const listHref = '/measurements/specs';
-  /* The garment a design was composed on, in a sentence — or the plain fact
-     that none was saved, which every design from before the library has. */
-  const rawGarment: unknown = design?.garment;
-  const onGarment = design === null ? ''
-    : typeof rawGarment === 'string' && rawGarment !== ''
-      ? ` · on the ${garmentLabel(rawGarment)}`
-      : ' · no garment saved with this design';
-  /* Each step: what the store holds, said plainly, and the door to it. */
-  const steps: {
-    key: string; label: string; state: string; says: string; href: string; action: string;
-  }[] = [
-    {
-      key: 'costume', label: 'Costume',
-      state: described ? 'described' : 'undescribed',
-      says: described
-        ? `${String(COMPONENT_SLOTS.filter((slot) => config.components[slot.key] !== null).length)} of 4 garments named${fabric === null ? '' : ` · ${fabric}`}`
-        : 'No garments or fabric described yet',
-      href: editorHref, action: described ? 'Edit the costume' : 'Describe the costume',
-    },
-    {
-      key: 'measurements', label: 'Measurements',
-      state: measurements === null ? 'missing' : 'taken',
-      says: measurements === null ? `None taken for ${who.canonicalName}` : `${String(measuredCount)} of ${String(MEASUREMENT_FIELDS.length)} taken`,
-      href: editorHref, action: measurements === null ? 'Take measurements' : 'Edit measurements',
-    },
-    {
-      key: 'embroidery', label: 'Embroidery',
-      state: design === null ? 'missing' : 'designed',
-      says: design === null ? 'No design on this costume' : `${describeDesign(design)}${onGarment}`,
-      href: studioHref, action: design === null ? 'Open the Embroidery Studio' : 'Open in the Embroidery Studio',
-    },
-    {
-      key: 'specification', label: 'Specification',
-      state: linked === null ? 'unreadable' : linked.length === 0 ? 'missing' : 'linked',
-      says: linked === null ? 'The specification list could not be read'
-        : none ? `No garment specification for ${who.canonicalName} yet`
-          : linked.map((spec) => `${spec.name} · ${spec.status} · ${String(spec.pomCount)} measurement${spec.pomCount === 1 ? '' : 's'}`).join('; '),
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
-      action: linked === null ? 'Open the specification list'
-        : none ? `Make one for ${who.canonicalName}`
-          : only === null ? 'Open the specification list' : 'Open the specification',
-    },
-    {
-      key: 'reference', label: 'Reference',
-      state: linked === null ? 'unreadable' : none ? 'no-specification' : withReference.length === 0 ? 'missing' : 'stored',
-      says: linked === null ? 'The specification list could not be read'
-        : none ? 'Needs a specification first'
-          : withReference.length === 0
-            ? (only === null ? 'No reference picture on any of the specifications' : 'No reference picture on the specification')
-            : only === null
-              ? `Reference picture stored on ${withReference.map((f) => `${specNamed(f.id)}: ${f.referenceSides.join(' and ')}`).join('; ')}`
-              : `Reference picture stored: ${withReference.map((f) => f.referenceSides.join(' and ')).join('; ')}`,
-      href: linked === null ? listHref : none ? newSpecHref : only === null ? listHref : `/measurements/specs/${only.id}`,
-      action: linked === null ? 'Open the specification list'
-        : none ? `Make a specification for ${who.canonicalName}`
-          : only === null ? 'Open the specification list'
-            : withReference.length === 0 ? 'Add a reference picture' : 'Open the reference',
-    },
-    {
-      key: 'print', label: 'Print',
-      state: 'ready',
-      says: 'This sheet, as stored now',
-      href: '#', action: 'Print / Save as PDF above',
-    },
-  ];
 
   return (
     <main className="print-sheet" data-testid="costume-sheet" data-status={look.status}>
-      <PrintButtonClient backHref={`/characters/${who.id}`} backLabel="Back to the character" />
+      <PrintButtonClient
+        backHref={`/characters/${who.id}`}
+        backLabel="Back to the character"
+        /* The design frame is a canvas, which a browser will not wait for.
+           While it reads `loading` this selector matches and the print holds. */
+        pendingSelector='[data-design-state="loading"]'
+      />
       <header className="print-sheet__header">
         <div className="print-sheet__org" data-testid="sheet-production-house">{house ?? '—'}</div>
         <h1 className="print-sheet__title" data-testid="sheet-costume-name">{look.name}</h1>
@@ -325,35 +219,6 @@ export default async function CostumeSheetPage(
           <dd data-testid="sheet-status">{look.status === 'approved' ? 'Approved' : 'Draft'}</dd>
         </dl>
       </header>
-
-      {/* ── THE WORKFLOW: what is stored at every step, and where it is made ──
-          Nothing subjective — no score, no colour code — one fact per step,
-          from the store, and a link that arrives with the character, costume
-          or specification already chosen. The links are for the screen; on
-          paper only the facts print. */}
-      <section className="print-sheet__block" data-testid="sheet-workflow">
-        <h2 className="print-sheet__section-title">Production status</h2>
-        <table className="print-sheet__table print-sheet__workflow">
-          <thead>
-            <tr><th>Step</th><th>Stored</th><th className="no-print">Go to</th></tr>
-          </thead>
-          <tbody>
-            {steps.map((row) => (
-              <tr key={row.key} data-testid={`sheet-step-${row.key}`} data-state={row.state}>
-                <td>{row.label}</td>
-                <td data-testid={`sheet-step-${row.key}-says`}>{row.says}</td>
-                <td className="no-print">
-                  {row.key === 'print' ? (
-                    <span data-testid="sheet-step-print-action">{row.action}</span>
-                  ) : (
-                    <Link className="link" data-testid={`sheet-step-${row.key}-action`} href={row.href}>{row.action}</Link>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
 
       {/* ── THE GARMENTS: what the costume is made of, from the costume editor ── */}
       <section className="print-sheet__block" data-testid="sheet-garments">
@@ -404,21 +269,50 @@ export default async function CostumeSheetPage(
           </p>
         ) : (
           <div className="print-sheet__embroidery">
-            <div className="print-sheet__composed">
-              {/* THE GARMENT WITH THE DESIGN ON IT — composed in the browser
-                  from the stored configuration by the studio's own functions.
-                  What a supervisor needs to see first. */}
-              <CostumeDesignPreview artworkUrl={look.artworkUrl} design={design} />
+            {/*
+              * TWO PICTURES, AND THEY ARE FOR TWO DIFFERENT READERS.
+              *
+              * The frame is how the design will SIT on the garment — what a
+              * fitting room and a costume supervisor are looking for, and the
+              * thing this product exists to work out. The artwork below it is
+              * the FILE as supplied, which is what a digitiser converts to a
+              * machine format; a picture of a crest on a coat is no use to
+              * them. Neither replaces the other, so the sheet prints both and
+              * labels which is which.
+              */}
+            <div className="print-sheet__design">
+              {/* NO CAPTION AROUND THE FRAME. It writes its own — naming the
+                  garment and refusing the word "photograph" — and a second
+                  sentence under it said the same thing twice, which is what a
+                  reader has to reconcile rather than read. */}
               {look.artworkUrl !== null ? (
-                // The artwork as uploaded, small, beside the composition — a
-                // presigned read minted for this request, never kept.
-                <img
-                  className="print-sheet__artwork"
-                  data-testid="sheet-artwork"
-                  src={look.artworkUrl}
-                  alt={`${design.sourceName ?? 'The design'} — the artwork as uploaded`}
+                <CostumeDesignPreview
+                  costumeId={look.id}
+                  design={design}
+                  artworkUrl={look.artworkUrl}
+                  testId="sheet-design-preview"
                 />
               ) : null}
+              {look.artworkUrl !== null ? (
+                <figure className="print-sheet__artwork-figure">
+                  {/* A presigned read of the artwork the studio stored — minted
+                      for this request, never kept.
+                      eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    className="print-sheet__artwork"
+                    data-testid="sheet-artwork"
+                    src={look.artworkUrl}
+                    alt={`${design.sourceName ?? 'The design'} — the artwork embroidered on this costume`}
+                  />
+                  <figcaption className="print-sheet__design-caption">
+                    The artwork as supplied — the file to digitise.
+                  </figcaption>
+                </figure>
+              ) : (
+                <p className="print-sheet__note" data-testid="sheet-artwork-none">
+                  The artwork file is no longer readable; the settings below are still the design's.
+                </p>
+              )}
             </div>
             <dl className="print-sheet__facts">
               <div>
@@ -428,10 +322,6 @@ export default async function CostumeSheetPage(
               <div>
                 <dt>On</dt>
                 <dd data-testid="sheet-embroidery-garment">{faceWord}</dd>
-              </div>
-              <div>
-                <dt>Side</dt>
-                <dd data-testid="sheet-embroidery-side">{sideForPlacement(design.placement.preset)}</dd>
               </div>
               <div>
                 <dt>Placement</dt>

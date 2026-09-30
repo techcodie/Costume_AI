@@ -41,6 +41,7 @@ import {
 import {
   EmbroideryPlacementView, composeOnGarment,
 } from './EmbroideryPlacement';
+import { explainedCostumeError } from '../lib/costume-errors';
 import {
   DEFAULT_GARMENT, GARMENT_ASSETS, garmentAsset, garmentSrc, isGarmentAssetKey,
   type GarmentAssetKey, type GarmentSide,
@@ -607,7 +608,30 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
           },
         }),
       });
-      if (!patched.ok) throw new Error('The costume did not accept the design.');
+      if (!patched.ok) {
+        /*
+         * THE SERVER'S REASON IS READ, LOGGED, AND ONLY THEN TRANSLATED.
+         *
+         * This used to throw the sentence below and never look at the body, so
+         * the one refusal a person can actually act on was indistinguishable
+         * from every other: `config.embroidery.sourceKey no longer accepted`
+         * means the page loaded before the API stopped taking a storage key —
+         * a tab left open across a rebuild, which is exactly the state a long
+         * demo session gets into. Reloading genuinely fixes it, and
+         * `costume-errors.ts` already had that sentence written; the studio
+         * simply could not reach it, because the editor was the only caller of
+         * this endpoint wired to the table.
+         *
+         * `explainedCostumeError` rather than `costumeErrorMessage`: the
+         * fallback below is MORE specific than the generic costume sentence,
+         * so this asks only for a remedy that beats it.
+         */
+        const refusal = await patched.json().catch(() => ({}));
+        console.error('embroidery save refused', refusal.error);
+        throw new Error(
+          explainedCostumeError(refusal.error) ?? 'The costume did not accept the design.',
+        );
+      }
       /* The configuration on screen now belongs to this costume, so moving to
          one with no design clears it rather than carrying it across. */
       appliedFrom.current = costumeId;

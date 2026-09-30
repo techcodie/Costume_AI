@@ -1111,6 +1111,28 @@ a.button {
 }
 .preview__embroidery-link:hover { color: var(--accent-hover); }
 
+/* ── THE SAVED DESIGN, DRAWN ─────────────────────────────────────────────
+   The frame sits inside the embroidery block on the costume file. It is the
+   studio's own composed picture at the studio's own aspect (640×720), so the
+   canvas is width-constrained and lets height follow rather than being given
+   a box to distort into. `max-width: 100%` keeps it inside the specification
+   column at every width the responsive guard checks — the column is already
+   `min-width: 0`, so the picture shrinks instead of taking the page sideways.
+*/
+.design-frame { margin: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.design-frame__canvas {
+  display: block; width: 100%; max-width: 100%; height: auto;
+  border: 1px solid var(--rule); background: var(--paper);
+}
+.design-frame__caption {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); line-height: 1.5;
+}
+.design-frame__note {
+  font-family: var(--font-mono); font-size: var(--size-meta);
+  color: var(--ink-body); margin: 0; overflow-wrap: anywhere;
+}
+
 .editor__controls { display: flex; flex-direction: column; gap: var(--space-lg); }
 .control-group { border-top: 1px solid var(--rule); padding-top: var(--space-lg); }
 .control-group__label {
@@ -1994,6 +2016,22 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: block; width: 96px; height: auto;
   border: 1px solid var(--rule); background: #fff; padding: var(--space-xs);
 }
+
+/* ── THE DESIGN COLUMN: how it sits, then the file it came from ───────────
+   Stacked inside the existing 220px column rather than widening the grid —
+   the grid is `minmax(0, 220px) minmax(0, 1fr)` and changing what that means
+   would move the facts on every sheet, which is not this change's to do.
+   The frame keeps the studio's 8:9 aspect and shrinks with the column.
+*/
+.print-sheet__design { display: flex; flex-direction: column; gap: var(--space-md); }
+.print-sheet__design-frame, .print-sheet__artwork-figure { margin: 0; }
+.print-sheet__design-caption {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); line-height: 1.5; margin-top: var(--space-xs);
+}
+/* The supplied file is the secondary picture here, so it reads smaller than
+   the frame above it rather than competing with it. */
+.print-sheet__artwork-figure .print-sheet__artwork { max-width: 150px; }
 .print-sheet__links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-md) 0 0; padding: 0; list-style: none; font-size: var(--size-meta); }
 @media (max-width: 600px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
 .preview__sheet-link, .emb__sheet-link { display: inline-block; margin-top: var(--space-sm); font-size: var(--size-meta); font-weight: 600; }

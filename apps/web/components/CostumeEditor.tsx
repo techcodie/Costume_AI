@@ -33,6 +33,7 @@ import {
   FABRIC_OPTIONS, FABRIC_OTHER,
 } from '../lib/costume-options';
 import { describeDesign } from '../lib/embroidery';
+import { CostumeDesignPreview } from './CostumeDesignPreview';
 import { costumeErrorMessage } from '../lib/costume-errors';
 
 interface Draft {
@@ -356,10 +357,20 @@ export function CostumeEditor({
                 * wrote, not a second copy — and says what is on the garment in
                 * the studio's own words.
                 *
-                * It does not draw the artwork here: the costume SHEET does,
-                * from the presigned `artworkUrl` the costume read carries, and
-                * that sheet is where a supervisor reads the whole costume —
-                * garments, embroidery, measurements — on one page.
+                * IT USED TO SAY ONLY THAT, and the reason has expired twice over.
+                * The note here recorded that the artwork could not be drawn
+                * because its bytes lived "under a key with no download route",
+                * which was true when it was written and stopped being true: the
+                * single-costume read mints a presigned `artworkUrl`, which is
+                * what lets the studio reopen a saved design at all.
+                *
+                * So it is drawn in BOTH places, and they are not duplicates.
+                * `CostumeDesignPreview` below renders it with the studio's own
+                * renderer, here, where a designer is editing the costume. The
+                * SHEET is the printable page a supervisor is handed — the whole
+                * costume, garments and measurements together. The words are kept
+                * beside the picture because they are what a person quotes in a
+                * fitting room.
                 */}
               {/* THE OUTPUT. Everything this editor and the studio put on the
                   costume, on one printable page — the thing a supervisor is
@@ -385,9 +396,15 @@ export function CostumeEditor({
                   Add embroidery in the Embroidery Studio →
                 </a>
               ) : null}
-              {draft.config.embroidery !== null ? (
+              {/* `selectedId` is required, not incidental: the frame reads the
+                  costume by id to reach its presigned artwork. */}
+              {draft.config.embroidery !== null && selectedId !== null ? (
                 <div className="preview__embroidery" data-testid="preview-embroidery">
                   <span className="preview__embroidery-head">EMBROIDERY</span>
+                  <CostumeDesignPreview
+                    costumeId={selectedId}
+                    design={draft.config.embroidery}
+                  />
                   <span className="preview__embroidery-body">
                     {describeDesign(draft.config.embroidery)}
                   </span>

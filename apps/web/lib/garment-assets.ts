@@ -42,8 +42,10 @@
  * embroidery and stop it reading as a sticker. A flat silhouette would make
  * that pass do nothing, so every generated surface carries the same gradients.
  */
-import type { PlacementPreset } from './embroidery';
 import { GARMENT_PATTERNS, type GarmentPattern, type GarmentType } from './garment';
+/* Type-only: the placement vocabulary lives with the studio's settings, and a
+   value import here would couple the drawing to the renderer. */
+import type { PlacementPreset } from './embroidery';
 
 /** Which face of the garment is being drawn. */
 export type GarmentSide = 'front' | 'back';
@@ -62,19 +64,27 @@ export type GarmentAssetKey = typeof GARMENT_ASSET_KEYS[number];
  * garment falls back to. The committed drawing. */
 export const DEFAULT_GARMENT: GarmentAssetKey = 'tshirt';
 
-/**
- * WHICH SIDE A PLACEMENT IS ON. The back preset is the only placement on the
- * back; everything else, custom included, is on the front — a custom
- * placement stores no side, which the studio says on its own surface. One
- * rule, used by the studio's restore and by the costume sheet.
- */
-export function sideForPlacement(preset: PlacementPreset): GarmentSide {
-  return preset === 'back' ? 'back' : 'front';
-}
-
 export function isGarmentAssetKey(value: unknown): value is GarmentAssetKey {
   return typeof value === 'string'
     && (GARMENT_ASSET_KEYS as readonly string[]).includes(value);
+}
+
+/**
+ * WHICH FACE A PLACEMENT IMPLIES.
+ *
+ * `back` is the only preset that names the other side of a garment; every
+ * other one names a place on the front. The studio derives the guide from this
+ * when it reopens a saved design, and the costume file has to reach the same
+ * answer or the two show the same design on different faces.
+ *
+ * It lives here rather than in either caller because it was written twice the
+ * moment there were two of them, and a rule spelled in two places is one that
+ * can disagree with itself. `custom` counts as front: a nudged motif keeps the
+ * face it was nudged on, which is what the studio does when a drag turns a
+ * preset into `custom`.
+ */
+export function sideForPlacement(preset: PlacementPreset): GarmentSide {
+  return preset === 'back' ? 'back' : 'front';
 }
 
 export interface GarmentAsset {

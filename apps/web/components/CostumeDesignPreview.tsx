@@ -1,54 +1,76 @@
+/**
+ * ══ THE DESIGN ON THE COSTUME, AS A PICTURE ══
+ *
+ * The costume file used to describe a saved design in four words —
+ * `crest.png · Satin · 3 threads · Left chest` — and draw nothing. Every word
+ * of that is true and none of it is the artefact. A supervisor reading a
+ * costume could not see the one thing this product makes that they would
+ * actually pin to a board.
+ *
+ * ── WHY IT WAS TEXT, AND WHY THAT REASON IS GONE ──
+ *
+ * `CostumeEditor` said so out loud: the artwork's bytes "live in storage under
+ * a key with no download route", so drawing a motif there would have been a
+ * placeholder pretending to be the work. That was true when it was written.
+ * It stopped being true when `GET /v1/costumes/:id` started minting a
+ * presigned `artworkUrl` at read time — the same read that lets the studio
+ * reopen a saved design at all. The picture became possible and nothing
+ * noticed, which is the shape of a stale comment rather than a wrong one.
+ *
+ * ── THE SAME RENDERER, NOT A SECOND ONE ──
+ *
+ * Every step here is the studio's own exported machinery in the studio's own
+ * order: `sampleArtwork` → `dominantColours` → `buildRegions` → `buildPlan` →
+ * `composeOnGarment`, against `garmentSrc` for the surface. Nothing about how
+ * a stitch looks is decided in this file. A second implementation would drift
+ * from the studio, and the whole value of this frame is that it shows what was
+ * approved there.
+ *
+ * ── THE BYTES ARE ROUND-TRIPPED, AND THAT IS LOAD-BEARING ──
+ *
+ * The artwork is fetched and turned into an object URL rather than pointed at
+ * directly. Storage is a different origin, and an image drawn from one taints
+ * the canvas — after which reading a pixel throws, which would take the
+ * export, the tests and any future colour check with it. The studio's restore
+ * path round-trips for the same reason.
+ *
+ * ── IT IS A PREVIEW OF A DESIGN, NOT A PHOTOGRAPH OF A GARMENT ──
+ *
+ * Said on the frame, because a rendered jacket with a crest on it is exactly
+ * the kind of confident-looking picture this product refuses to let stand
+ * unlabelled. The surface is the one the design was composed against; it makes
+ * no claim that the costume IS a jacket. The costume's own components are free
+ * text and say nothing about cut.
+ */
 'use client';
 
-/**
- * ══ THE DESIGN, ON THE GARMENT, FROM WHAT THE COSTUME STORES ══
- *
- * The costume sheet's picture of the embroidery: the saved garment, the saved
- * side, the saved artwork worked in the saved threads and settings, at the
- * saved placement, scale and rotation. Composed HEADLESSLY by the functions
- * the Embroidery Studio composes with — `planArtwork` for the stitches and
- * `composeOnGarment` for the garment — so this sheet cannot show a design the
- * studio would not. There is no second renderer here; there is a caller.
- *
- * ── THE BYTES TAKE THE STUDIO'S ROUTE ──
- *
- * The artwork comes back as a presigned URL on another origin. Drawing it
- * straight into a canvas would taint the canvas and `getImageData` would
- * throw, so the bytes are fetched into a Blob and opened as an object URL —
- * exactly what the studio's restore path does. The result is published as a
- * data URL in an <img>: a picture that prints, and that a test can read.
- *
- * ── WHAT IS SAID INSTEAD OF DRAWN ──
- *
- * No artwork file → said. A file that will not download → said, and nothing
- * else's artwork shown in its place. A stored garment the library does not
- * have → drawn on the T-shirt, which is the surface every design is drawn
- * against, and said so — the studio's own documented fallback.
- */
 import { useEffect, useRef, useState } from 'react';
 
-import { planArtwork } from './EmbroideryCanvas';
 import { composeOnGarment } from './EmbroideryPlacement';
-import type { CostumeEmbroidery } from '../lib/api';
-import { nearestThreadKey, type EmbroiderySettings } from '../lib/embroidery';
+import { MAX_THREADS, sampleArtwork } from './EmbroideryCanvas';
 import {
-  DEFAULT_GARMENT, garmentAsset, garmentSrc, isGarmentAssetKey, sideForPlacement, type GarmentAssetKey,
+  buildPlan, buildRegions, dominantColours, type EmbroiderySettings,
+} from '../lib/embroidery';
+import {
+  DEFAULT_GARMENT, garmentAsset, garmentSrc, isGarmentAssetKey, sideForPlacement,
 } from '../lib/garment-assets';
+import type { CostumeEmbroidery } from '../lib/api';
 
-/** Wide enough to print crisply at the sheet's column width, and fixed —
- * the picture must not depend on the window it was composed in. */
-const COMPOSED_WIDTH = 1200;
+/** The frame the studio composes in. Fixed so a placement — stored as
+ * fractions — lands in the same place here as it does there. */
+const W = 640;
+const H = 720;
 
-type Status = 'loading' | 'ready' | 'no-artwork' | 'artwork-failed';
+type State =
+  | { kind: 'loading' }
+  | { kind: 'drawn' }
+  /** The design is real and its artwork could not be fetched. Distinct from
+   * "no design": one is a costume nobody has designed, the other is work we
+   * cannot currently show, and sending a person to the studio only helps in
+   * the second case. */
+  | { kind: 'unavailable' };
 
-export interface CostumeDesignPreviewProps {
-  /** The presigned read of the stored artwork, or null when the costume has
-   * a design but no readable file. Never stored, never written back. */
-  artworkUrl: string | null;
-  design: CostumeEmbroidery;
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
+function load(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => { resolve(img); };
@@ -57,109 +79,172 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-export function CostumeDesignPreview({ artworkUrl, design }: CostumeDesignPreviewProps): React.ReactElement {
-  /* A design saved before the library existed has no garment at all; one
-     saved against a garment since removed has a key the library has not got.
-     Both are drawn on the T-shirt — the surface every design is drawn
-     against, the studio's own fallback — and both are said. */
-  const rawGarment: unknown = design.garment;
-  const storedGarment: string | null = typeof rawGarment === 'string' && rawGarment !== '' ? rawGarment : null;
-  const garmentKnown = storedGarment !== null && isGarmentAssetKey(storedGarment);
-  const garment: GarmentAssetKey = garmentKnown && isGarmentAssetKey(storedGarment) ? storedGarment : DEFAULT_GARMENT;
-  const side = sideForPlacement(design.placement.preset);
-  const [status, setStatus] = useState<Status>(artworkUrl === null ? 'no-artwork' : 'loading');
-  const [picture, setPicture] = useState<string | null>(null);
+export function CostumeDesignPreview({
+  costumeId, design, artworkUrl, testId = 'costume-design-preview',
+}: {
+  costumeId: string;
+  design: CostumeEmbroidery;
+  /**
+   * The presigned artwork URL, when the CALLER already has one.
+   *
+   * A server-rendered page that read the costume holds it already, and asking
+   * for it again would be a second read of the same row for the same bytes.
+   * Omitted, the component fetches the costume itself — which is what the
+   * costume editor needs, because it holds a draft rather than a server read.
+   *
+   * Either way the bytes are round-tripped through a Blob: see the header.
+   */
+  artworkUrl?: string | null;
+  /** So two surfaces can carry the same frame without sharing one test id. */
+  testId?: string;
+}): React.ReactElement {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [state, setState] = useState<State>({ kind: 'loading' });
   const objectUrl = useRef<string | null>(null);
 
+  const garment = isGarmentAssetKey(design.garment) ? design.garment : DEFAULT_GARMENT;
+  const side = sideForPlacement(design.placement.preset);
+
   useEffect(() => {
-    if (artworkUrl === null) return undefined;
     let live = true;
-    setStatus('loading');
-    setPicture(null);
-    (async () => {
-      const response = await fetch(artworkUrl);
-      if (!response.ok) throw new Error(`storage answered ${String(response.status)}`);
-      const blob = await response.blob();
-      if (!live) return;
-      const url = URL.createObjectURL(blob);
-      if (objectUrl.current !== null) URL.revokeObjectURL(objectUrl.current);
-      objectUrl.current = url;
-      const [artwork, cloth] = await Promise.all([loadImage(url), loadImage(garmentSrc(garment, side))]);
-      if (!live) return;
-      /* The studio's own thread rule: the saved spools are used when they
-         describe this artwork's palette, one for one; otherwise the nearest
-         spool to each colour, as a fresh upload gets. */
-      const base: EmbroiderySettings = {
-        style: design.style,
-        density: design.density,
-        stitchLength: design.stitchLength,
-        thickness: design.thickness,
-        simplify: design.simplify,
-        removeBackground: design.removeBackground,
-        threadKeys: design.threadKeys,
-      };
-      let result = planArtwork(artwork, base);
-      if (result.palette.length !== design.threadKeys.length) {
-        result = planArtwork(artwork, {
-          ...base, threadKeys: result.palette.map((p) => nearestThreadKey(p.rgb)),
-        });
+    setState({ kind: 'loading' });
+
+    void (async () => {
+      try {
+        /*
+         * THE URL IS READ FRESH, never carried from a list. A presigned URL
+         * expires, so one fetched when the roster loaded would be stale by the
+         * time somebody clicked into a costume. This is the single-costume
+         * read the studio already uses for exactly this.
+         */
+        let url = artworkUrl ?? null;
+        if (artworkUrl === undefined) {
+          const response = await fetch(`/api/costumes/${costumeId}`);
+          if (!response.ok) throw new Error(`costume read answered ${String(response.status)}`);
+          const body = await response.json() as { artworkUrl?: string | null };
+          url = body.artworkUrl ?? null;
+        }
+        if (url === null) throw new Error('no artwork on this costume');
+
+        const blob = await (await fetch(url)).blob();
+        if (!live) return;
+        if (objectUrl.current !== null) URL.revokeObjectURL(objectUrl.current);
+        objectUrl.current = URL.createObjectURL(blob);
+
+        const [artwork, surface] = await Promise.all([
+          load(objectUrl.current),
+          load(garmentSrc(garment, side)),
+        ]);
+        if (!live) return;
+
+        /*
+         * THE GARMENT GOES DOWN FIRST, BEFORE THE STITCHES ARE COMPUTED.
+         *
+         * `buildPlan` is the expensive half — it is the same work the studio
+         * does interactively — and until it returned this frame was a large
+         * empty box with a caption under it. At 768, where the column is the
+         * full width of the page, that box is most of a screen of nothing and
+         * reads as broken rather than as busy.
+         *
+         * The surface is already decoded by this point and costs one drawImage,
+         * so the frame shows the garment immediately and the stitching lands on
+         * it a moment later. Nothing is claimed that is not yet true: a garment
+         * with no design on it is exactly what has been drawn so far.
+         */
+        const early = canvasRef.current;
+        if (early !== null) {
+          early.width = W;
+          early.height = H;
+          const ectx = early.getContext('2d');
+          if (ectx !== null) {
+            ectx.clearRect(0, 0, W, H);
+            ectx.drawImage(surface, 0, 0, W, H);
+          }
+        }
+
+        const sampled = sampleArtwork(artwork);
+        if (sampled === null) throw new Error('artwork could not be sampled');
+
+        /* The SAVED settings, not this component's opinion of them. */
+        const settings: EmbroiderySettings = {
+          style: design.style,
+          density: design.density,
+          stitchLength: design.stitchLength,
+          thickness: design.thickness,
+          simplify: design.simplify,
+          removeBackground: design.removeBackground,
+          threadKeys: design.threadKeys,
+        };
+        const palette = dominantColours(sampled, MAX_THREADS);
+        const plan = buildPlan(buildRegions(sampled, palette, settings), palette, settings);
+
+        const canvas = canvasRef.current;
+        if (canvas === null || !live) return;
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        if (ctx === null) throw new Error('no 2d context');
+        composeOnGarment(ctx, surface, plan, design.placement, W, H);
+        setState({ kind: 'drawn' });
+      } catch {
+        if (live) setState({ kind: 'unavailable' });
       }
-      const canvas = document.createElement('canvas');
-      canvas.width = COMPOSED_WIDTH;
-      canvas.height = Math.max(1, Math.round((cloth.height / cloth.width) * COMPOSED_WIDTH));
-      const ctx = canvas.getContext('2d');
-      if (ctx === null) throw new Error('no 2d context');
-      composeOnGarment(ctx, cloth, result.plan, design.placement, canvas.width, canvas.height);
-      if (!live) return;
-      setPicture(canvas.toDataURL('image/png'));
-      setStatus('ready');
-    })().catch(() => { if (live) setStatus('artwork-failed'); });
+    })();
+
     return () => { live = false; };
-  }, [artworkUrl, design, garment, side]);
+    /* `design` is a fresh object every render of the parent, so depending on it
+       would redraw forever. The fields that change the picture are listed. */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    costumeId, artworkUrl, testId, garment, side, design.style, design.density, design.stitchLength,
+    design.thickness, design.simplify, design.removeBackground,
+    design.threadKeys.join(','), design.placement.x, design.placement.y,
+    design.placement.scale, design.placement.rotation, design.placement.preset,
+  ]);
 
   useEffect(() => () => {
     if (objectUrl.current !== null) URL.revokeObjectURL(objectUrl.current);
   }, []);
 
-  const label = garmentAsset(garment).label;
+  if (state.kind === 'unavailable') {
+    return (
+      <p className="design-frame__note" data-design-state="unavailable" data-testid="costume-design-unavailable">
+        This costume has a design and its artwork could not be opened. Its settings are
+        still here — open the Embroidery Studio to work on it.
+      </p>
+    );
+  }
+
   return (
-    <figure
-      className="print-sheet__composition"
-      data-testid="sheet-composition"
-      data-status={status}
-      data-garment={garment}
-      data-garment-known={garmentKnown}
-      data-side={side}
-      data-placement={design.placement.preset}
-      data-rotation={String(design.placement.rotation)}
-      data-scale={String(design.placement.scale)}
-    >
-      {status === 'ready' && picture !== null ? (
-        <img
-          className="print-sheet__composition-image"
-          data-testid="sheet-composition-image"
-          src={picture}
-          alt={`${design.sourceName ?? 'The design'} worked on the ${side} of the ${label}, at ${design.placement.preset === 'custom' ? 'a custom placement' : `the ${design.placement.preset.replace('-', ' ')}`}`}
-        />
-      ) : null}
-      {status === 'loading' ? (
-        <p className="print-sheet__note" data-testid="sheet-composition-note">Composing the design on the {label}…</p>
-      ) : null}
-      {status === 'no-artwork' ? (
-        <p className="print-sheet__note" data-testid="sheet-composition-note">
-          The artwork file is no longer readable, so the design cannot be shown on the {label}. Its settings are still the design’s.
-        </p>
-      ) : null}
-      {status === 'artwork-failed' ? (
-        <p className="print-sheet__note" data-testid="sheet-composition-note">
-          The artwork could not be opened, so the design cannot be shown on the {label}. Its settings are still the design’s — reload, or open the studio to check the file.
-        </p>
-      ) : null}
-      <figcaption className="print-sheet__note">
-        {`${label} · ${side} · ${design.placement.preset === 'custom' ? 'custom placement' : design.placement.preset.replace('-', ' ')}`}
-        {garmentKnown ? '' : storedGarment === null
-          ? ' — no garment was saved with this design; shown on the T-shirt, the surface designs are drawn against.'
-          : ` — the stored garment “${storedGarment}” is not in the library; shown on the T-shirt, the surface designs are drawn against.`}
+    /* `data-design-state` is read by the print toolbar: a canvas is not an
+       image, so nothing else makes a browser wait for it before printing. */
+    <figure className="design-frame" data-design-state={state.kind}>
+      <canvas
+        ref={canvasRef}
+        className="design-frame__canvas"
+        /* Intrinsic size up front. A canvas with no attributes is 300×150, and
+           `height: auto` then reserves a box of the wrong shape that snaps when
+           the real frame is set — visible as a jump on every load. */
+        width={W}
+        height={H}
+        data-testid={testId}
+        data-garment={garment}
+        data-side={side}
+        /* The accessible name carries the same three facts the picture does.
+           A canvas is opaque to a screen reader, so this is the whole of it. */
+        role="img"
+        aria-label={
+          `${design.sourceName ?? 'The saved design'}, worked on the `
+          + `${garmentAsset(garment).label.toLowerCase()}, ${side}`
+        }
+      />
+      <figcaption className="design-frame__caption" data-testid="costume-design-caption">
+        {state.kind === 'loading' ? 'Drawing the saved design…' : (
+          <>
+            A preview of the stitching on the <strong>{garmentAsset(garment).label}</strong> it
+            was composed against — not a photograph, and not a claim about what this costume is.
+          </>
+        )}
       </figcaption>
     </figure>
   );
