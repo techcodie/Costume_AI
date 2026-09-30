@@ -45,6 +45,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ScriptBook } from './ScriptBook';
 import { GarmentImagePanel, type GarmentImage } from './GarmentImages';
 import { CostumeRecord } from './CostumeRecord';
+// PROPOSAL — the tailor network. Migration 0072.
+import { VendorAssignment } from './VendorAssignment';
 import type { BudgetResponse, CostumeView, Scene } from '../lib/api';
 
 /**
@@ -575,6 +577,18 @@ export function CostumeDetail({
           )}
         </>
       )}
+
+      {/*
+        WHO IS MAKING IT, beneath what it is. A designer assigns a tailor while
+        looking at the costume; doing it from the directory would mean picking a
+        costume out of a list by character name, and a character is not an
+        identity here — two costumes for one character are two changes.
+      */}
+      <VendorAssignment
+        scriptId={scriptId}
+        changeKey={costume.changeKey}
+        character={costume.character}
+      />
 
     </section>
   );
