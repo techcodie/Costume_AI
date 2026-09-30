@@ -5525,3 +5525,143 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__table td { vertical-align: top; }
 .print-sheet [data-testid="print-body-model"] tr[data-state="unstored"] td,
 .print-sheet [data-testid="print-body-model"] tr[data-state="unmeasured"] td { color: var(--ink-tertiary); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TAILOR NETWORK — the vendor directory (/vendors) and the assignment control
+   on the costume detail.
+
+   PROPOSAL. Migration 0072.
+
+   APPENDED AS A BLOCK rather than woven into the rules above: an unmerged
+   39-commit branch exists in this file and a parallel session is appending to
+   it too, and an appended block merges cleanly where an edited rule conflicts.
+
+   PREFIXED `vendir__` / `vasg__`, checked against the existing sheet before
+   choosing: a previous branch shipped a collision where one component's
+   `.spend` rules overrode another's on three pages and getByTestId was
+   ambiguous.
+
+   Every value is a token. Counts, kinds and dates are mono; prose is sans.
+   A standing is never distinguished by colour alone — it always carries the
+   name of whoever asserted it.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.vendir { margin-top: var(--space-xl); }
+
+.vendir__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary); margin: 0 0 var(--space-xl);
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+  line-height: 1.5;
+}
+.vendir__note {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg);
+}
+.vendir__count {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg);
+}
+.vendir__num { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+/* Wide content scrolls inside its own container; the page body never scrolls
+   sideways — no-page-scrolls-sideways.spec.ts holds every page to this. */
+.vendir__scroll { overflow-x: auto; margin-bottom: var(--space-xl); }
+.vendir__table { border-collapse: collapse; width: 100%; min-width: max-content; }
+.vendir__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-xl) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.vendir__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-md) var(--space-xl) var(--space-md) 0;
+  border-bottom: 1px solid var(--rule-soft); vertical-align: top;
+}
+.vendir__table tr:last-child td { border-bottom: 0; }
+.vendir__cell-mono { font-family: var(--font-mono); color: var(--ink); }
+/* A retired workshop stays legible: it is still who made something. */
+.vendir__table tr[data-retired="true"] td { color: var(--ink-tertiary); }
+.vendir__retired, .vendir__phone, .vendir__attribution {
+  display: block; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin-top: var(--space-xs);
+}
+.vendir__retired { color: var(--warn-ink); text-transform: uppercase; letter-spacing: .4px; }
+/* "nobody has said" is an ABSENCE, and reads as one — never as a grade. */
+.vendir__unsaid { font-family: var(--font-mono); color: var(--rule-faint); }
+
+.vendir__form {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl); margin-top: var(--space-xl);
+}
+.vendir__form-title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+.vendir__fields {
+  display: grid; gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin-bottom: var(--space-lg);
+}
+.vendir__field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.vendir__field > span {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.vendir__input {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+.vendir__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ONE REMEDY AND ONE ACTION, the ParseErrorPanel shape. Marked on the edge as
+   well as in the words, so it does not depend on colour alone. */
+.vendir__error, .vasg__error {
+  border-left: 3px solid var(--accent); background: var(--warn-bg);
+  border-radius: var(--radius); padding: var(--space-lg); margin: 0 0 var(--space-lg);
+}
+.vendir__error-head, .vasg__error-head {
+  display: block; font-family: var(--font-mono); font-size: var(--size-meta);
+  font-weight: 600; color: var(--warn-ink);
+}
+.vendir__error-why, .vasg__error-why {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-body); margin: var(--space-sm) 0 var(--space-md); line-height: 1.55;
+}
+
+/* ── the assignment control, on the costume detail ── */
+
+.vasg {
+  margin-top: var(--space-3xl); padding-top: var(--space-xl);
+  border-top: 1px solid var(--rule-soft);
+}
+.vasg__title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-md);
+}
+.vasg__note {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg); line-height: 1.55;
+}
+.vasg__list { list-style: none; margin: 0 0 var(--space-lg); padding: 0; }
+.vasg__row {
+  display: grid; grid-template-columns: 1fr max-content max-content;
+  gap: var(--space-lg); align-items: baseline;
+  padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule-soft);
+}
+.vasg__row:last-child { border-bottom: 0; }
+.vasg__name { font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink); }
+.vasg__role {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .4px;
+}
+.vasg__fields { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: flex-end; }
+.vasg__select {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}

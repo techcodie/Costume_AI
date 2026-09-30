@@ -126,7 +126,15 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { key: 'costume', icon: '🧵', name: 'Costume Workspace', href: '/costume' },
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },
-      { key: 'vendors', icon: '✂', name: 'Tailor Network' },
+      /*
+       * ENABLED WITH THE ROUTE, NEVER BEFORE.
+       *
+       * The design called this "Verified tailors for the scene". There is no
+       * verification mechanism and nobody to do any verifying, so what is built
+       * is a directory a production keeps itself: who it works with, and which
+       * costumes each of them is making. The word "verified" appears nowhere.
+       */
+      { key: 'vendors', icon: '✂', name: 'Tailor Network', href: '/vendors' },
     ],
   },
   {
