@@ -1,7 +1,17 @@
 /**
- * Navigation. Sixteen items visible, nine of them real.
+ * Navigation. Unbuilt items stay visible but disabled — never hidden, never a
+ * live link to nowhere.
  *
- * Keeping the unbuilt seven visible is deliberate: a costume director seeing
+ * The counts are `NAV_ITEM_COUNT` and `BUILT_ITEM_KEYS`, exported at the foot
+ * of this file and DERIVED from `GROUPS` below — never written here as a
+ * tally. A tally is a number every contributor who enables an item has to
+ * hand-edit to a value true only for their own branch: two edits on the same
+ * line is a merge conflict, and two edits on DIFFERENT lines — one nudging
+ * the total, one nudging how many are real — merge without a conflict into a
+ * number that is wrong regardless of which side "wins". Read the exports,
+ * never this comment, for how many items there are or which are built.
+ *
+ * Keeping the unbuilt ones visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
  * like a one-trick parser. But a visible item must never be a dead link — one
  * click into a broken page and the working part stops being trusted.
