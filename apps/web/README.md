@@ -8,25 +8,35 @@ briefing.
 
 ## What exists today
 
-**One page: Scene Studio, at `/scene`.** `app/page.tsx` redirects `/` to it.
-Everything else in the product is designed and unbuilt — see `design/README.md`
-at the repo root for the full page inventory and which departures from the
-prototype are already decided.
+**Sixteen routes render** (`find apps/web/app -name 'page.tsx' | wc -l`,
+verified 2026-09-30). This section used to open "One page: Scene Studio" — true
+when it was written, wrong for a long time since. Scene Studio, at `/scene`, is
+still the page this file is written *around*: every convention below (tokens,
+the three states, provenance labelling, the shared-vs-single-consumer split)
+was learned there first. The other fourteen routes are real, running pages now,
+each owned end-to-end by whoever built it — see `CLAUDE.md`'s ownership table.
+`design/README.md` is the maintained page inventory and `docs/what-is-built.md`
+is the maintained map of what each route does and refuses to do; this file
+stays the architecture briefing rather than a second copy of either list, since
+a second copy is a second place for the truth to drift out from under it —
+which is exactly what happened to this section.
 
 ```
 app/
   page.tsx                  redirect → /scene
-  scene/page.tsx            the one real page (server component; fetches, then renders SceneStudio)
+  scene/page.tsx            Scene Studio — the page this file is written around
+  summary/, costume/, characters/, characters/[id]/, cast/,
+  measurements/, measurements/specs/, measurements/specs/[id]/,
+  measurements/specs/[id]/print/, history/, projects/, embroidery/,
+  breakdown/print/, breakdown/print/character/
+                             the other fourteen routes — design/README.md and
+                             docs/what-is-built.md describe what each one does
   globals.css               ALL styling. One file, on purpose.
-  api/                      thin proxies to the Fastify API — they attach the session cookie
-    dev-login/route.ts      the development login shim (see below)
-    drafts/route.ts
-    scripts/route.ts
-    scripts/[id]/route.ts
-    scripts/[id]/scenes/route.ts
-    scripts/[id]/reparse/route.ts
-    uploads/route.ts
-components/                 see the inventory below
+  api/                      55 route.ts files, thin proxies to the Fastify API
+                             that attach the session cookie — not enumerated
+                             here; dev-login/route.ts is the one discussed below
+components/                 48 files — see the reuse table below (a curated
+                             shortlist, not the full inventory)
 lib/
   tokens.ts                 THE design tokens. Start here.
   api.ts                    types + fetch helpers for the API, and SESSION_COOKIE
@@ -133,16 +143,16 @@ reimplement something.
 
 | Component | File | What it does | Reuse it when |
 |---|---|---|---|
-| **SceneCard** | `SceneCard.tsx` (269 ln) | One scene in the contact sheet: slug, scene number, page range, eighths, cast count, mood, scene kind. No photograph — see below. | Any card-shaped summary of a parsed thing. |
-| **SceneStrip** | `SceneStrip.tsx` (108 ln) | The contact sheet. Horizontally **virtualised** by hand (fixed-width window = offset + slice), overscan 4. 134 cards per feature, 1,500+ per series. | Any long horizontal row of fixed-width cards. Do not add a virtualisation dependency. |
-| **ScenePanel** | `ScenePanel.tsx` (360 ln) | The detail panel — where the script is actually *read*. Scene body, cast, metadata, mood, costume brief, and a provenance line. | The pattern for any "click a card, read the thing" surface. |
-| **ParseErrorPanel** | `ParseErrorPanel.tsx` (167 ln) | The full-panel error state, keyed by error **code**, each with its own remedy and its own action button. | Every page. See *Three states* below. |
-| **ProfileStrip** | `ProfileStrip.tsx` (239 ln) | The parse-profile strip **and** the warning display. Warnings are grouped **by code with a count** — ten identical warnings render as one entry saying ×10. | Any page that surfaces parser or model warnings. |
-| **StaleBanner** | `StaleBanner.tsx` (66 ln) | "This breakdown predates the current parser" + an offer to redo it. | Anything derived from a versioned artefact. |
-| **DevBanner** | `DevBanner.tsx` (64 ln) | Announces the dev login shim, permanently, in the UI. Asks the *server* whether the shim is live. | Already global. Do not remove it. |
-| **DraftPicker** | `DraftPicker.tsx` (79 ln) | Which draft is on screen and how to reach the others. Multiple scripts per project is the normal case — a revision **is** a new script and the old draft stays. | Any page scoped to one draft of many. |
-| **Sidebar** | `Sidebar.tsx` (137 ln) | Global nav. Unbuilt items stay **visible but disabled**: reduced opacity, `cursor: not-allowed`, `aria-disabled`, a mono `SOON` tag, **no `href`**. | **You will edit this** — it is how your page becomes reachable. See *Shared surfaces*. |
-| **SceneStudio** | `SceneStudio.tsx` (450 ln) | The page shell: upload, drafts, strip, panel, metadata strip. Also the reference implementation of the upload sequence (browser sha256, idempotency key minted when the file is chosen, `data-hydrated` marker). | Read it before building an upload anywhere. |
+| **SceneCard** | `SceneCard.tsx` (364 ln) | One scene in the contact sheet: slug, scene number, page range, eighths, cast count, mood, scene kind. No photograph — see below. | Any card-shaped summary of a parsed thing. |
+| **SceneStrip** | `SceneStrip.tsx` (138 ln) | The contact sheet. Horizontally **virtualised** by hand (fixed-width window = offset + slice), overscan 4. 134 cards per feature, 1,500+ per series. | Any long horizontal row of fixed-width cards. Do not add a virtualisation dependency. |
+| **ScenePanel** | `ScenePanel.tsx` (396 ln) | The detail panel — where the script is actually *read*. Scene body, cast, metadata, mood, costume brief, and a provenance line. | The pattern for any "click a card, read the thing" surface. |
+| **ParseErrorPanel** | `ParseErrorPanel.tsx` (176 ln) | The full-panel error state, keyed by error **code**, each with its own remedy and its own action button. | Every page. See *Three states* below. |
+| **ProfileStrip** | `ProfileStrip.tsx` (252 ln) | The parse-profile strip **and** the warning display. Warnings are grouped **by code with a count** — ten identical warnings render as one entry saying ×10. | Any page that surfaces parser or model warnings. |
+| **StaleBanner** | `StaleBanner.tsx` (165 ln) | "This breakdown predates the current parser" + an offer to redo it. | Anything derived from a versioned artefact. |
+| **DevBanner** | `DevBanner.tsx` (123 ln) | Announces the dev login shim, permanently, in the UI. Asks the *server* whether the shim is live. | Already global. Do not remove it. |
+| **DraftPicker** | `DraftPicker.tsx` (122 ln) | Which draft is on screen and how to reach the others. Multiple scripts per project is the normal case — a revision **is** a new script and the old draft stays. | Any page scoped to one draft of many. |
+| **Sidebar** | `Sidebar.tsx` (227 ln) | Global nav. Unbuilt items stay **visible but disabled**: reduced opacity, `cursor: not-allowed`, `aria-disabled`, a mono `SOON` tag, **no `href`**. | **You will edit this** — it is how your page becomes reachable. See *Shared surfaces*. |
+| **SceneStudio** | `SceneStudio.tsx` (1,658 ln) | The page shell: upload, drafts, strip, panel, metadata strip. Also the reference implementation of the upload sequence (browser sha256, idempotency key minted when the file is chosen, `data-hydrated` marker). | Read it before building an upload anywhere. |
 
 There is **no `MoodBadge` component**. Mood is rendered inline as coloured
 monospace text in `SceneCard` and `ScenePanel` (`.scene-card__mood`,
@@ -151,11 +161,18 @@ monospace text in `SceneCard` and `ScenePanel` (`.scene-card__mood`,
 ### WHAT IS ACTUALLY SHARED — measured, before the workspace split
 
 The table above reads as an inventory of reusable parts. **It is not one, and
-the numbers say so.** Every component, with its consumers:
+the numbers say so.** This graph is the 15 files that made up Scene Studio's own
+subtree when it was measured. `components/` holds **48 files today**
+(`ls apps/web/components/*.tsx | wc -l`, verified 2026-09-30) — the other 33
+belong to the fourteen pages built since, each following its own conventions
+under its own owner (`CLAUDE.md`), not this graph. Scene Studio's own subtree,
+with its consumers:
 
 ```
-Sidebar            <- app/history  app/scene  app/summary
-DevBanner          <- app/history  app/scene  app/summary
+Sidebar            <- 12 of 16 routes — every page except the three print
+                       routes and the root redirect (verified: grep -rl
+                       "Sidebar" apps/web/app --include="*.tsx")
+DevBanner          <- the same 12
 SummaryPage        <- app/summary
 HistoryPage/View   <- app/history
 BudgetPanel        <- components/SceneStudio.tsx
@@ -171,10 +188,14 @@ SceneCard          <- components/SceneStrip.tsx
 SceneQuickLook     <- components/SceneCard.tsx
 ```
 
-**Two components are shared across pages. Eleven have exactly one consumer and
-that consumer is `SceneStudio.tsx`.** `components/` is a flat directory that
-looks like a shared inventory and is, in fact, one page's internals sitting
-beside two genuinely shared shell pieces.
+**Two components are shared, and far more widely than "across pages" now reads —
+Sidebar and DevBanner are in 12 of the 16 routes, not the 3 this graph was
+measured against. Eleven more have exactly one consumer, all within Scene
+Studio's own subtree.** `components/` was a flat directory that looked like a
+shared inventory and was, in fact, one page's internals sitting beside two
+genuinely shared shell pieces; it is still flat now that fourteen more pages
+sit in it, each contributing its own single-consumer files beside everyone
+else's.
 
 #### SCENE IDENTITY MUST NEVER FORK — read this before you name a scene
 
@@ -223,19 +244,28 @@ scene you are holding.
 |---|---|
 | `components/` **as a directory** | see above. Moving files into a second page shares nothing that is not already single-consumer |
 | `SceneCard` / `SceneStrip` / `ScenePanel` | they read as scene primitives. They are breakdown-REVIEW UI: merge checkboxes, approve buttons, diagnostics, cue/dialogue/action typography. The costume side wants a scene *reference* — number, slug, who is in it — and reusing these would drag merge-mode props into a page that cannot merge |
-| `BudgetPanel`, `RateCardForm` | **these are already the costume workspace**, living inside Scene Studio. The split is not "build a new page", it is "these move out" |
+| `BudgetPanel`, `RateCardForm` | **moved.** They live in `CostumeWorkspace.tsx` behind `/costume` now — verified 2026-09-30, `grep -rl BudgetPanel apps/web/components apps/web/app` no longer finds `SceneStudio.tsx`. This row used to describe a pending split; see below, it is a finished one |
 | `TagBar` | looks costume-ish because `Costumes` is one of the categories. It is breakdown tagging — a person highlighting a span of script. Stays with the breakdown |
 | the operations log | both sides append to it (`merge`, `add` on one; `costume_split`, `costume_join` on the other), which makes the transport look shared. The MEANING is not: one changes which scenes exist, the other changes how they group |
 
-#### The real coupling, and it is not routing
+#### The real coupling, and it is not routing — RESOLVED 2026-09-30
 
-`SceneStudio.tsx` is **1,463 lines** holding both workspaces' state in one
-component: `merging` / `adding` / `scenes` sit in the same hook soup as
-`budget` / `lookQuote` / `ratesOpen`. The split is difficult exactly there and
-nowhere else.
+This section described `SceneStudio.tsx` at 1,463 lines holding both
+workspaces' state in one component — `merging` / `adding` / `scenes` in the same
+hook soup as `budget` / `lookQuote` / `ratesOpen` — as the reason the split was
+difficult. **The split has since happened.** `/costume/page.tsx` is real,
+`CostumeWorkspace.tsx` owns the budget and the rate card, and `SceneStudio.tsx`
+(1,658 lines today) keeps only its own breakdown-editing state (`merging`,
+`adding`). Its own source says so, right above the link that replaced the panel:
 
-**Both pages need `script` and `scenes`. They each load their own, and that is
-correct rather than wasteful.** A breakdown is `parse + operations` computed on
+> THE WARDROBE MOVED. It is /costume now — see CostumeWorkspace.tsx for the
+> line between the two pages and why it is also a provenance line. A link
+> rather than a duplicate panel: two renderings of one budget would eventually
+> disagree.
+
+**Both pages still need `script` and `scenes`. They each load their own, and
+that is still correct rather than wasteful** — this reasoning never depended on
+the split being unfinished. A breakdown is `parse + operations` computed on
 read — a shared client cache would be a second source of truth for a thing
 whose entire design is that there is only one, computed fresh. Two reads are
 cheap and always current; a cache is neither.
@@ -243,23 +273,33 @@ cheap and always current; a cache is neither.
 #### And the argument for splitting that has nothing to do with size
 
 design/README.md claims the parser finds the scenes and the AI does not cost the
-wardrobe. Today ONE page renders deterministic parser output and model-derived
-costume briefs side by side, so the provenance labelling has to be re-made per
-panel and re-checked every time a panel is added. Split, each page states its
-provenance once: Scene Studio is parser output and says so; the costume
-workspace is where a model and a rate card are involved and says that.
+wardrobe. Before the split, one page rendered deterministic parser output and
+model-derived costume briefs side by side, so the provenance labelling had to be
+re-made per panel and re-checked every time a panel was added. Split, each page
+states its provenance once: Scene Studio is parser output and says so; the
+costume workspace is where a model and a rate card are involved and says that.
 
-**This is why the split goes before images.** An image attaches to a costume or
-a look — never to a scene — so image work belongs on the costume side. Doing it
-in the other order means building it into `SceneStudio.tsx` and extracting it
-afterwards.
+**This is why the split went before images.** An image attaches to a costume or
+a look — never to a scene — so image work belonged on the costume side. Doing it
+in the other order would have meant building it into `SceneStudio.tsx` and
+extracting it afterwards. It landed there: `GarmentImages.tsx` is reachable
+through `CostumeDetail.tsx` and `GarmentGrid.tsx` (both part of the costume
+workspace), and neither `SceneStudio.tsx` nor any other file outside that tree
+references it — verified 2026-09-30.
 
 ### Do NOT extract a shared component library yet
 
-One page is built. A design system abstracted from a single example encodes that
-one example's accidents as rules. Copy a pattern into your page and let the real
-second and third use cases show where the seam is; the extraction is cheap later
-and wrong now. This is a standing instruction from Ritik, not a preference.
+Scene Studio was the only page built when this rule was written. A design
+system abstracted from a single example encodes that one example's accidents as
+rules; copy a pattern into your page and let the real second and third use cases
+show where the seam is — extraction is cheap later and wrong too early.
+
+**Sixteen routes exist today**, several with their own substantial component
+trees (Costume Workspace, the measurement/body-simulation surface, embroidery)
+— arguably the second-and-third-use-case signal this rule was waiting for.
+Whether that changes the calculus is Ritik's call, not a default for a docs
+pass to revisit. This is a standing instruction from Ritik, not a preference —
+treat "wrong now" as still in force until he says otherwise.
 
 ---
 
