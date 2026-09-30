@@ -8,9 +8,15 @@
  * Each test asserts the thing the surface exists to say, not that a page loads.
  * A page that renders and states nothing is the failure the audit found.
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
+import { BUILT_ITEM_KEYS, NAV_ITEM_COUNT } from '../components/Sidebar';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
+
+const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
 
 test.describe('what a person can now reach', () => {
   test('the nav reaches every built page, and unbuilt ones stay disabled', async ({ page, context }) => {
@@ -132,5 +138,82 @@ test.describe('what a person can now reach', () => {
     await expect(meter).toBeVisible({ timeout: 15_000 });
     // Nothing spent is NOT zero — it is a statement about an empty ledger.
     await expect(page.getByTestId('spend-total')).toContainText(/nothing spent yet|\$/);
+  });
+});
+
+/**
+ * THE NAV COUNT, ASSERTED RATHER THAN CARRIED AS A TALLY.
+ *
+ * `Sidebar.tsx`'s header comment used to open with a hand-written count —
+ * exactly the kind of shared number every contributor who enables an item has
+ * to hand-edit, which either collides on the same line or merges cleanly into
+ * a value nobody actually wrote. `NAV_ITEM_COUNT` and `BUILT_ITEM_KEYS` are the
+ * fix: computed from `GROUPS`, never written down. This test reads those
+ * exports and checks them against two things that cannot be talked out of
+ * disagreeing — the actual rendered DOM, and the actual filesystem.
+ *
+ * NOTHING HERE NAMES A SPECIFIC KEY. The test above this one hardcodes which
+ * items are built and which one is still "SOON", and moodboards enabling its
+ * own item already broke that once — the fix was moving the example to a
+ * different key. This test is written so that never has to happen again: it
+ * derives "which keys should be built" from `BUILT_ITEM_KEYS` itself, so a
+ * sibling branch enabling an item changes what the export contains, not
+ * whether this test is still correct.
+ */
+test.describe('the nav count is asserted, never carried as a tally', () => {
+  test('NAV_ITEM_COUNT and BUILT_ITEM_KEYS agree with the rendered nav and the filesystem', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('reach-nav-count');
+    await useSession(context, org);
+    await page.goto('/scene');
+
+    const items = page.locator('[data-testid^="nav-"]');
+    // An auto-retrying assertion FIRST. A one-shot `count()` here would race the
+    // sidebar's first render and could pass having looked at zero items.
+    await expect(items, 'the rendered nav should have NAV_ITEM_COUNT items').toHaveCount(NAV_ITEM_COUNT);
+
+    const builtKeys = new Set(BUILT_ITEM_KEYS);
+    const seenBuilt = new Set<string>();
+    const total = await items.count();
+    for (let i = 0; i < total; i += 1) {
+      // `nth(i)` only walks a set the count assertion above already fixed in
+      // place — every check below is keyed on the testid read off the element
+      // itself, never on `i`.
+      const item = items.nth(i);
+      const testId = await item.getAttribute('data-testid');
+      const key = testId?.replace(/^nav-/, '') ?? '';
+      const shouldBeBuilt = builtKeys.has(key);
+      if (shouldBeBuilt) seenBuilt.add(key);
+
+      await expect(item, `nav-${key} data-built should be ${shouldBeBuilt}`)
+        .toHaveAttribute('data-built', String(shouldBeBuilt));
+
+      if (shouldBeBuilt) {
+        const href = await item.getAttribute('href');
+        expect(href, `nav-${key} is built but rendered no href`).not.toBeNull();
+        // Strips a `?script=` query — see Sidebar's `withScript`. This suite
+        // never navigates with one, but a route check should not depend on that
+        // staying true.
+        const route = (href as string).split('?')[0] ?? '';
+        const onDisk = existsSync(path.join(APP_DIR, route, 'page.tsx'));
+        expect(
+          onDisk,
+          `nav-${key} points at "${route}", which has no page.tsx under apps/web/app — `
+            + 'a visible nav item must never be a dead link.',
+        ).toBe(true);
+      } else {
+        await expect(item, `nav-${key} is unbuilt and must carry no href`)
+          .not.toHaveAttribute('href', /./);
+      }
+    }
+
+    // THE OTHER DIRECTION: a key BUILT_ITEM_KEYS names but that never rendered
+    // — a stale entry, a typo against GROUPS — would otherwise pass silently,
+    // since the loop above only visits what the DOM actually produced.
+    expect(
+      [...builtKeys].filter((k) => !seenBuilt.has(k)),
+      'BUILT_ITEM_KEYS names a key that did not render in the nav',
+    ).toEqual([]);
   });
 });
