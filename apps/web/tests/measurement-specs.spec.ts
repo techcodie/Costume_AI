@@ -15,6 +15,8 @@
  * zoom level the canvas currently uses, which matters here specifically
  * because zoom changes that ratio on purpose (see the "zoom" describe block).
  */
+import { createHash } from 'node:crypto';
+
 import postgres from 'postgres';
 import { expect, test, type Page, type Response } from '@playwright/test';
 
@@ -29,6 +31,27 @@ const GRID_HEIGHT = 56;
  * characters.spec.ts's own `seedCast` uses; duplicated rather than
  * imported, matching this codebase's existing convention of each spec file
  * seeding its own fixtures independently. */
+/**
+ * A SCENE FINGERPRINT THE PARSER COULD ACTUALLY HAVE EMITTED.
+ *
+ * This fixture seeded `fp-<orgId>`, which is not a fingerprint — the parser's
+ * is `sha256(...).slice(0, 32)`, 32 lowercase hex characters
+ * (`packages/screenplay-parser/src/scenes.ts`). It did not matter until
+ * migration 0070 moved `measurement_specifications` off the scene ROW UUID
+ * onto the derived `p:<fingerprint>` key, with a CHECK pinning that shape and
+ * a read that joins `('p:' || scenes.fingerprint) = scene_key`. A synthetic
+ * value cannot satisfy either, so the spec's scene link resolved to no scene
+ * and the picker rendered its clear button with no slug beside it.
+ *
+ * The same fixture flaw was found and fixed in `apps/api/test/`
+ * (`dc40db3`); this is the web half of it. Fixed here rather than by
+ * loosening the constraint or the join: the column is right and the fixture
+ * was seeding something no parse could produce.
+ */
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
+}
+
 async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; sceneSlug: string; characterId: string }> {
   const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
   try {
@@ -44,7 +67,7 @@ async function seedSceneAndCharacter(org: Seeded): Promise<{ sceneId: string; sc
         slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
       ) values (
         ${org.orgId}::uuid, ${org.projectId}::uuid, ${script?.id ?? ''}::uuid, 0, 1000,
-        ${`fp-${org.orgId}`}, ${`sfp-${org.orgId}`}, 0, ${slug},
+        ${sceneFingerprint(org.orgId)}, ${`sfp-${org.orgId}`}, 0, ${slug},
         ${sql.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
       ) returning id`;
     const [character] = await sql<{ id: string }[]>`
