@@ -1190,6 +1190,62 @@ export interface SceneSummary {
   location: string | null;
 }
 
+/* ── moodboards: named collections of reference images ──
+ *
+ * NOT costume_images. There is no provider, no model, no cost field on a
+ * moodboard image anywhere in this shape — every image here is a human
+ * upload. See apps/api/src/routes/moodboards.ts and packages/db migration
+ * 0073 for the full reasoning.
+ */
+
+export interface MoodboardImage {
+  id: string;
+  contentHash: string;
+  byteSize: number;
+  mediaType: string;
+  createdAt: string;
+  /** A storage object confirmed present at read time — never assumed from
+   * the row existing. A missing object renders as a named state, never a
+   * broken <img>. */
+  available: boolean;
+  url: string | null;
+}
+
+interface MoodboardBase {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  images: MoodboardImage[];
+  imagesTotal: number;
+  imagesAvailable: number;
+}
+
+export type Moodboard =
+  | (MoodboardBase & {
+    subjectKind: 'character';
+    characterId: string;
+    characterName: string | null;
+    scriptId: null;
+    costumeKey: null;
+  })
+  | (MoodboardBase & {
+    subjectKind: 'costume';
+    characterId: null;
+    scriptId: string;
+    costumeKey: string;
+    /** The costume_key no longer names a real costume in this script's
+     * current breakdown — a split or merge can do this at any time. Reported,
+     * never dropped and never silently re-keyed. */
+    orphaned: boolean;
+  });
+
+export interface MoodboardListResponse {
+  projectId: string;
+  moodboards: Moodboard[];
+  orphanedCount: number;
+}
+
 /**
  * The one-page production summary. EVERY FIGURE IS A COUNT.
  *

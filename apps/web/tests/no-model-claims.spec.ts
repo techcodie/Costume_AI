@@ -93,7 +93,7 @@ const FORBIDDEN: { pattern: RegExp; why: string }[] = [
 const ROUTES = [
   '/scene', '/summary', '/costume', '/history', '/cast',
   '/characters', '/measurements', '/projects',
-  '/breakdown/print', '/breakdown/print/character',
+  '/breakdown/print', '/breakdown/print/character', '/moodboards',
 ] as const;
 
 async function bodyText(page: Page, route: string): Promise<string> {

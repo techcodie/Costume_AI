@@ -49,6 +49,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/i;
 const COSTUME_KEY = /^c:[^:]+:(p|m|a):[0-9a-z]+$/;
 const MAX_NAME = 120;
+/** Matches `moodboard_images_byte_size_sane` exactly — one number, not two
+ * that can drift. Checked here too so an oversized file gets a clean 400
+ * naming the reason, rather than surfacing as a raw constraint violation. */
+const MAX_BYTES = 25 * 1024 * 1024;
 
 /** The closed vocabulary `moodboard_images_media_type_valid` enforces too —
  * checked here first so a bad request gets a 400 with a reason rather than a
@@ -322,6 +326,12 @@ export function registerMoodboards(
         error: 'the uploaded object is not readable',
         detail: 'The upload may not have completed, the presigned URL may have expired, or the '
           + 'sha256 does not match what was actually uploaded. Request a new upload URL and try again.',
+      });
+    }
+    if (head.size > MAX_BYTES) {
+      return reply.code(400).send({
+        error: 'file too large',
+        detail: `The uploaded object is ${head.size} bytes; this route accepts up to ${MAX_BYTES}.`,
       });
     }
 
