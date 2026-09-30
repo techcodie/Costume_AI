@@ -6002,28 +6002,6 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .budgeting { margin-top: var(--space-xl); }
 
 .budgeting__provenance {
-   TAILOR NETWORK — the vendor directory (/vendors) and the assignment control
-   on the costume detail.
-
-   PROPOSAL. Migration 0072.
-
-   APPENDED AS A BLOCK rather than woven into the rules above: an unmerged
-   39-commit branch exists in this file and a parallel session is appending to
-   it too, and an appended block merges cleanly where an edited rule conflicts.
-
-   PREFIXED `vendir__` / `vasg__`, checked against the existing sheet before
-   choosing: a previous branch shipped a collision where one component's
-   `.spend` rules overrode another's on three pages and getByTestId was
-   ambiguous.
-
-   Every value is a token. Counts, kinds and dates are mono; prose is sans.
-   A standing is never distinguished by colour alone — it always carries the
-   name of whoever asserted it.
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-.vendir { margin-top: var(--space-xl); }
-
-.vendir__provenance {
   font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
   color: var(--ink-tertiary); margin: 0 0 var(--space-xl);
   padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
@@ -6096,6 +6074,54 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .budgeting__scroll { overflow-x: auto; }
 .budgeting__table { border-collapse: collapse; width: 100%; min-width: max-content; }
 .budgeting__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-xl) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.budgeting__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-md) var(--space-xl) var(--space-md) 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.budgeting__table tr:last-child td { border-bottom: 0; }
+.budgeting__cell-num { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+/* "not invoiced" and "not costed" are absences, not zeros. They read as gaps. */
+.budgeting__unset { font-family: var(--font-mono); color: var(--ink-tertiary); }
+
+.budgeting__basis {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: 0; line-height: 1.5;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TAILOR NETWORK — the vendor directory (/vendors) and the assignment control
+   on the costume detail.
+
+   PROPOSAL. Migration 0072.
+
+   APPENDED AS A BLOCK rather than woven into the rules above: an unmerged
+   39-commit branch exists in this file and a parallel session is appending to
+   it too, and an appended block merges cleanly where an edited rule conflicts.
+
+   PREFIXED `vendir__` / `vasg__`, checked against the existing sheet before
+   choosing: a previous branch shipped a collision where one component's
+   `.spend` rules overrode another's on three pages and getByTestId was
+   ambiguous.
+
+   Every value is a token. Counts, kinds and dates are mono; prose is sans.
+   A standing is never distinguished by colour alone — it always carries the
+   name of whoever asserted it.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.vendir { margin-top: var(--space-xl); }
+
+.vendir__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary); margin: 0 0 var(--space-xl);
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+  line-height: 1.5;
+}
 .vendir__note {
   font-family: var(--font-sans); font-size: var(--size-body);
   color: var(--ink-body); margin: 0 0 var(--space-lg);
@@ -6116,19 +6142,6 @@ th.spec-table__base-col { background: var(--rule-strong); }
   text-align: left; padding: var(--space-sm) var(--space-xl) var(--space-sm) 0;
   border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
 }
-.budgeting__table td {
-  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
-  padding: var(--space-md) var(--space-xl) var(--space-md) 0;
-  border-bottom: 1px solid var(--rule-soft);
-}
-.budgeting__table tr:last-child td { border-bottom: 0; }
-.budgeting__cell-num { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
-/* "not invoiced" and "not costed" are absences, not zeros. They read as gaps. */
-.budgeting__unset { font-family: var(--font-mono); color: var(--ink-tertiary); }
-
-.budgeting__basis {
-  font-family: var(--font-sans); font-size: var(--size-micro);
-  color: var(--ink-tertiary); margin: 0; line-height: 1.5;
 .vendir__table td {
   font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
   padding: var(--space-md) var(--space-xl) var(--space-md) 0;
@@ -6151,6 +6164,155 @@ th.spec-table__base-col { background: var(--rule-strong); }
   border-radius: var(--radius); padding: var(--space-xl); margin-top: var(--space-xl);
 }
 .vendir__form-title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+.vendir__fields {
+  display: grid; gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin-bottom: var(--space-lg);
+}
+.vendir__field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.vendir__field > span {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.vendir__input {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+.vendir__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ONE REMEDY AND ONE ACTION, the ParseErrorPanel shape. Marked on the edge as
+   well as in the words, so it does not depend on colour alone. */
+.vendir__error, .vasg__error {
+  border-left: 3px solid var(--accent); background: var(--warn-bg);
+  border-radius: var(--radius); padding: var(--space-lg); margin: 0 0 var(--space-lg);
+}
+.vendir__error-head, .vasg__error-head {
+  display: block; font-family: var(--font-mono); font-size: var(--size-meta);
+  font-weight: 600; color: var(--warn-ink);
+}
+.vendir__error-why, .vasg__error-why {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-body); margin: var(--space-sm) 0 var(--space-md); line-height: 1.55;
+}
+
+/* ── the assignment control, on the costume detail ── */
+
+.vasg {
+  margin-top: var(--space-3xl); padding-top: var(--space-xl);
+  border-top: 1px solid var(--rule-soft);
+}
+.vasg__title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-md);
+}
+.vasg__note {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg); line-height: 1.55;
+}
+.vasg__list { list-style: none; margin: 0 0 var(--space-lg); padding: 0; }
+.vasg__row {
+  display: grid; grid-template-columns: 1fr max-content max-content;
+  gap: var(--space-lg); align-items: baseline;
+  padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule-soft);
+}
+.vasg__row:last-child { border-bottom: 0; }
+.vasg__name { font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink); }
+.vasg__role {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .4px;
+}
+.vasg__fields { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: flex-end; }
+.vasg__select {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+
+/* ── Moodboards — named collections of human-uploaded reference images ──
+ *
+ * Every value below is a token. `.moodboards__board-name` is the one visual
+ * departure worth flagging: serif, because a board's name is editorial voice
+ * a person typed, the same reasoning that puts scene titles in serif and
+ * leaves every parser-derived count in mono elsewhere on this page.
+ */
+.moodboards { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+.moodboards__create {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+
+.moodboards__orphan-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
+}
+
+.moodboards__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+}
+
+.moodboards__board {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__board-head { display: flex; flex-direction: column; gap: var(--space-xs); }
+.moodboards__board-name {
+  font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink);
+  border: none; border-bottom: 1px solid transparent; background: transparent; padding: 0;
+  width: 100%;
+}
+.moodboards__board-name:hover, .moodboards__board-name:focus {
+  border-bottom-color: var(--rule-soft); outline: none;
+}
+.moodboards__subject {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.moodboards__subject.is-orphaned { color: var(--warn-ink); }
+
+.moodboards__images { display: flex; flex-direction: column; gap: var(--space-sm); }
+.moodboards__no-images {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.moodboards__image-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.moodboards__image-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-sm);
+}
+.moodboards__image {
+  position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--rule-soft); background: var(--inset);
+}
+.moodboards__image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.moodboards__image-missing {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: var(--space-xs);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+.moodboards__image-remove {
+  /* Sharp-cornered, matching this UI's own rule against a rounded look —
+     see lib/tokens.ts's SPACE section. */
+  position: absolute; top: var(--space-xs); right: var(--space-xs);
+  width: 20px; height: 20px; border-radius: var(--radius); border: none;
+  background: rgba(28, 24, 20, .55); color: var(--on-accent); cursor: pointer;
+  font-family: var(--font-sans); line-height: 1;
+}
+.moodboards__image-remove:hover { background: var(--accent); }
+
+.moodboards__upload-error {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    DASHBOARD  (/dashboard)
 
    APPENDED AS A BLOCK, not woven into the rules above. Another branch is 39
@@ -6238,146 +6400,6 @@ th.spec-table__base-col { background: var(--rule-strong); }
   letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
   margin: 0 0 var(--space-lg);
 }
-.vendir__fields {
-  display: grid; gap: var(--space-lg);
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  margin-bottom: var(--space-lg);
-}
-.vendir__field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
-.vendir__field > span {
-  font-family: var(--font-mono); font-size: var(--size-micro);
-  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
-}
-.vendir__input {
-  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
-  background: var(--surface); border: 1px solid var(--rule-soft);
-  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
-}
-.vendir__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-/* ONE REMEDY AND ONE ACTION, the ParseErrorPanel shape. Marked on the edge as
-   well as in the words, so it does not depend on colour alone. */
-.vendir__error, .vasg__error {
-  border-left: 3px solid var(--accent); background: var(--warn-bg);
-  border-radius: var(--radius); padding: var(--space-lg); margin: 0 0 var(--space-lg);
-}
-.vendir__error-head, .vasg__error-head {
-  display: block; font-family: var(--font-mono); font-size: var(--size-meta);
-  font-weight: 600; color: var(--warn-ink);
-}
-.vendir__error-why, .vasg__error-why {
-  font-family: var(--font-sans); font-size: var(--size-micro);
-  color: var(--ink-body); margin: var(--space-sm) 0 var(--space-md); line-height: 1.55;
-}
-
-/* ── the assignment control, on the costume detail ── */
-
-.vasg {
-  margin-top: var(--space-3xl); padding-top: var(--space-xl);
-  border-top: 1px solid var(--rule-soft);
-}
-.vasg__title {
-  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
-  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
-  margin: 0 0 var(--space-md);
-}
-.vasg__note {
-  font-family: var(--font-sans); font-size: var(--size-body);
-  color: var(--ink-body); margin: 0 0 var(--space-lg); line-height: 1.55;
-}
-.vasg__list { list-style: none; margin: 0 0 var(--space-lg); padding: 0; }
-.vasg__row {
-  display: grid; grid-template-columns: 1fr max-content max-content;
-  gap: var(--space-lg); align-items: baseline;
-  padding: var(--space-sm) 0; border-bottom: 1px solid var(--rule-soft);
-}
-.vasg__row:last-child { border-bottom: 0; }
-.vasg__name { font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink); }
-.vasg__role {
-  font-family: var(--font-mono); font-size: var(--size-micro);
-  color: var(--ink-tertiary); text-transform: uppercase; letter-spacing: .4px;
-}
-.vasg__fields { display: flex; flex-wrap: wrap; gap: var(--space-md); align-items: flex-end; }
-.vasg__select {
-  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
-  background: var(--surface); border: 1px solid var(--rule-soft);
-  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
-/* ── Moodboards — named collections of human-uploaded reference images ──
- *
- * Every value below is a token. `.moodboards__board-name` is the one visual
- * departure worth flagging: serif, because a board's name is editorial voice
- * a person typed, the same reasoning that puts scene titles in serif and
- * leaves every parser-derived count in mono elsewhere on this page.
- */
-.moodboards { display: flex; flex-direction: column; gap: var(--space-xl); }
-
-.moodboards__create {
-  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
-  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
-}
-.moodboards__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
-
-.moodboards__orphan-count {
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
-  background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
-}
-
-.moodboards__grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
-}
-
-.moodboards__board {
-  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
-  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
-}
-.moodboards__board-head { display: flex; flex-direction: column; gap: var(--space-xs); }
-.moodboards__board-name {
-  font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink);
-  border: none; border-bottom: 1px solid transparent; background: transparent; padding: 0;
-  width: 100%;
-}
-.moodboards__board-name:hover, .moodboards__board-name:focus {
-  border-bottom-color: var(--rule-soft); outline: none;
-}
-.moodboards__subject {
-  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
-  color: var(--ink-tertiary); text-transform: uppercase;
-}
-.moodboards__subject.is-orphaned { color: var(--warn-ink); }
-
-.moodboards__images { display: flex; flex-direction: column; gap: var(--space-sm); }
-.moodboards__no-images {
-  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-tertiary);
-}
-.moodboards__image-count {
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
-}
-.moodboards__image-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-sm);
-}
-.moodboards__image {
-  position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
-  border: 1px solid var(--rule-soft); background: var(--inset);
-}
-.moodboards__image img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.moodboards__image-missing {
-  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-  text-align: center; padding: var(--space-xs);
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
-  background: var(--warn-bg);
-}
-.moodboards__image-remove {
-  /* Sharp-cornered, matching this UI's own rule against a rounded look —
-     see lib/tokens.ts's SPACE section. */
-  position: absolute; top: var(--space-xs); right: var(--space-xs);
-  width: 20px; height: 20px; border-radius: var(--radius); border: none;
-  background: rgba(28, 24, 20, .55); color: var(--on-accent); cursor: pointer;
-  font-family: var(--font-sans); line-height: 1;
-}
-.moodboards__image-remove:hover { background: var(--accent); }
-
-.moodboards__upload-error {
-  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
 .dash-panel__note {
   font-family: var(--font-sans); font-size: var(--size-micro);
   color: var(--ink-tertiary); margin: var(--space-lg) 0 0; line-height: 1.5;
