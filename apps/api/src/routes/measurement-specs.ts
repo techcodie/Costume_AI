@@ -17,6 +17,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import type { OrgTx } from '../org-context.js';
+import { breakdownKeyOf } from '../breakdown/keys.js';
 import {
   calibrationCmPerUnit, distanceCm, nextMarkerLabels, recalculateAllPomsForSpecification,
   recalculatePomValues, relabelSketchPoms,
@@ -672,14 +673,18 @@ export function registerMeasurementSpecs(
       select s.id, s.name, s.size_labels, s.base_size_label, s.preferred_unit,
              s.category_id, c.name as category_name,
              s.character_id, ch.canonical_name as character_name,
-             s.scene_id, sc.slug as scene_slug,
+             -- Aliased back to scene_id: the wire shape and every mapper below
+             -- are unchanged, only the join key is (see resolveSceneKey).
+             s.scene_key as scene_id, sc.slug as scene_slug,
              s.location_note, s.section, s.simulation_body_kind, s.status,
              (select count(*)::int from specification_poms p where p.specification_id = s.id) as pom_count,
              s.updated_at
       from measurement_specifications s
       left join measurement_categories c on c.id = s.category_id
       left join characters ch on ch.id = s.character_id
-      left join scenes sc on sc.id = s.scene_id
+      -- Joined on the derived key, not the row id — s.scene_key survives a
+      -- re-parse, s.scene_id (dropped from this query) does not.
+      left join scenes sc on ('p:' || sc.fingerprint) = s.scene_key
       where s.project_id = ${projectId}::uuid
       order by s.updated_at desc, s.id desc`;
 
@@ -718,9 +723,9 @@ export function registerMeasurementSpecs(
       return reply.code(400).send({ error: 'characterId does not name a character in this project' });
     }
 
-    const sceneId = await resolveSceneId(tx, body['sceneId'], projectId);
-    if (sceneId === 'invalid') return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
-    if (sceneId === 'not-found') return reply.code(400).send({ error: 'sceneId does not name a scene in this project' });
+    const sceneKey = await resolveSceneKey(tx, body['sceneId'], projectId);
+    if (sceneKey === 'invalid') return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
+    if (sceneKey === 'not-found') return reply.code(400).send({ error: 'sceneId does not name a scene in this project' });
 
     const locationNote = readString(body['locationNote'], 200);
 
@@ -762,11 +767,11 @@ export function registerMeasurementSpecs(
 
     const [row] = await tx<{ id: string }[]>`
       insert into measurement_specifications (
-        org_id, project_id, category_id, character_id, scene_id, location_note, section,
+        org_id, project_id, category_id, character_id, scene_key, location_note, section,
         simulation_body_kind, name, size_labels, base_size_label, sketch_scale_cm_per_unit,
         garment_type, fit_profile
       ) values (
-        ${membership.orgId}::uuid, ${projectId}::uuid, ${categoryId}, ${characterId}, ${sceneId},
+        ${membership.orgId}::uuid, ${projectId}::uuid, ${categoryId}, ${characterId}, ${sceneKey},
         ${locationNote}, ${section}, ${simulationBodyKind},
         ${name}, ${tx.array(sizeLabels)}, ${baseSizeLabel}, ${sketchScaleCmPerUnit},
         ${garmentType}, ${fitProfile}
@@ -920,11 +925,11 @@ export function registerMeasurementSpecs(
       }
     }
 
-    let sceneId: string | null | 'unchanged' = 'unchanged';
+    let sceneKey: string | null | 'unchanged' = 'unchanged';
     if (body['sceneId'] !== undefined) {
-      sceneId = await resolveSceneId(tx, body['sceneId'], found.project_id);
-      if (sceneId === 'invalid') return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
-      if (sceneId === 'not-found') return reply.code(400).send({ error: 'sceneId does not name a scene in this project' });
+      sceneKey = await resolveSceneKey(tx, body['sceneId'], found.project_id);
+      if (sceneKey === 'invalid') return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
+      if (sceneKey === 'not-found') return reply.code(400).send({ error: 'sceneId does not name a scene in this project' });
     }
 
     let locationNote: string | null | 'unchanged' = 'unchanged';
@@ -980,7 +985,7 @@ export function registerMeasurementSpecs(
         name = ${body['name'] === undefined ? tx`name` : readString(body['name'])},
         category_id = ${categoryId === 'unchanged' ? tx`category_id` : categoryId},
         character_id = ${characterId === 'unchanged' ? tx`character_id` : characterId},
-        scene_id = ${sceneId === 'unchanged' ? tx`scene_id` : sceneId},
+        scene_key = ${sceneKey === 'unchanged' ? tx`scene_key` : sceneKey},
         location_note = ${locationNote === 'unchanged' ? tx`location_note` : locationNote},
         section = ${section === 'unchanged' ? tx`section` : section},
         simulation_body_kind = ${simulationBodyKind === 'unchanged' ? tx`simulation_body_kind` : simulationBodyKind},
@@ -2871,11 +2876,13 @@ async function loadIdentities(tx: OrgTx, ids: readonly string[]) {
     scene_index: number | null;
   }[]>`
     select g.identity_id, g.specification_id, s.name as specification_name,
-           s.scene_id, sc.slug as scene_slug, sc.display_number as scene_display_number,
+           -- Aliased back to scene_id: see the list endpoint above.
+           s.scene_key as scene_id, sc.slug as scene_slug, sc.display_number as scene_display_number,
            sc.scene_index
     from specification_garments g
     join measurement_specifications s on s.id = g.specification_id
-    left join scenes sc on sc.id = s.scene_id
+    -- Joined on the derived key — see the list endpoint above for why.
+    left join scenes sc on ('p:' || sc.fingerprint) = s.scene_key
     where g.identity_id = any(${ids as string[]}::uuid[])
     order by sc.scene_index asc nulls last, s.name asc, g.id asc`;
   for (const row of usageRows) {
@@ -2915,13 +2922,15 @@ async function loadSpecDetail(tx: OrgTx, id: string, storage: Storage) {
     select s.id, s.project_id, s.name, s.size_labels, s.base_size_label, s.preferred_unit,
            s.category_id, c.name as category_name, s.character_id, ch.canonical_name as character_name,
            s.sketch_scale_cm_per_unit, s.front_image_key, s.side_image_key, s.back_image_key,
-           s.scene_id, sc.slug as scene_slug, sc.location as scene_location,
+           -- Aliased back to scene_id: see the list endpoint above.
+           s.scene_key as scene_id, sc.slug as scene_slug, sc.location as scene_location,
            s.location_note, s.section, s.simulation_body_kind, s.status,
            s.garment_type, s.fit_profile
     from measurement_specifications s
     left join measurement_categories c on c.id = s.category_id
     left join characters ch on ch.id = s.character_id
-    left join scenes sc on sc.id = s.scene_id
+    -- Joined on the derived key — see the list endpoint above for why.
+    left join scenes sc on ('p:' || sc.fingerprint) = s.scene_key
     where s.id = ${id}::uuid`;
   const spec = rows[0];
   if (spec === undefined) return null;
@@ -3202,19 +3211,28 @@ async function resolveCharacterId(
   return rows[0] === undefined ? 'not-found' : raw;
 }
 
-/** A scene belongs to a script, which belongs to the project — one join to
+/**
+ * A scene belongs to a script, which belongs to the project — one join to
  * confirm a scene picked in the UI is actually reachable from THIS project,
- * the same trust boundary `resolveCharacterId` already checks for characters. */
-async function resolveSceneId(
+ * the same trust boundary `resolveCharacterId` already checks for characters.
+ *
+ * Returns the scene's DERIVED key (`p:<fingerprint>`), never the row uuid the
+ * caller passed in. `scenes` rows are deleted and re-inserted whole on every
+ * re-parse (reparse.ts), so `raw` is only ever a LOOKUP handle here — never
+ * the value that gets stored. See CLAUDE.md, "NEVER STORE A REFERENCE TO A
+ * ROW THAT CAN BE REGENERATED."
+ */
+async function resolveSceneKey(
   tx: OrgTx, raw: unknown, projectId: string,
 ): Promise<string | null | 'invalid' | 'not-found'> {
   if (raw === null || raw === '' || raw === undefined) return null;
   if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
-  const rows = await tx<{ id: string }[]>`
-    select sc.id from scenes sc
+  const rows = await tx<{ id: string; fingerprint: string }[]>`
+    select sc.id, sc.fingerprint from scenes sc
     join scripts sp on sp.id = sc.script_id
     where sc.id = ${raw}::uuid and sp.project_id = ${projectId}::uuid`;
-  return rows[0] === undefined ? 'not-found' : raw;
+  const found = rows[0];
+  return found === undefined ? 'not-found' : breakdownKeyOf(found);
 }
 
 /**

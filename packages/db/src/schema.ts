@@ -771,7 +771,30 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   categoryId: uuid('category_id').references(() => measurementCategories.id, { onDelete: 'set null' }),
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
+  /**
+   * NO LONGER READ OR WRITTEN (0070). A row uuid, `ON DELETE SET NULL` — and
+   * `scenes` rows are deleted and re-inserted whole on every re-parse
+   * (reparse.ts), so this went null on the next re-parse of any script it
+   * pointed into, silently and indistinguishably from a specification that
+   * never named a scene. Kept, unread, rather than dropped: dropping a column
+   * on a table this migration does not own is a bigger step than the bug
+   * requires. `sceneKey` below is what every join and every write actually
+   * uses now.
+   */
   sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
+  /**
+   * THE DERIVED IDENTITY THAT REPLACES `sceneId` (0070) — `p:<fingerprint>`,
+   * the same scheme `scene_analyses.breakdown_key` and `costume_looks` key
+   * on, computed by the one function that owns it (`breakdownKeyOf`,
+   * apps/api/src/breakdown/keys.ts). Survives a re-parse because it hashes
+   * the scene's own slug and body, not the row it happens to live in.
+   *
+   * `u:<old value>` marks a link a re-parse already broke before this column
+   * existed, rather than silently dropping it — "named a scene we can no
+   * longer name" and "named no scene" are different facts, and only the
+   * second is NULL. See the CHECK below for the full vocabulary.
+   */
+  sceneKey: text('scene_key'),
   locationNote: text('location_note'),
   section: text('section'),
   simulationBodyKind: text('simulation_body_kind'),
@@ -881,6 +904,20 @@ export const measurementSpecifications = pgTable('measurement_specifications', {
   check(
     'measurement_specifications_fit_profile_valid',
     sql`${t.fitProfile} in ('fitted','regular','relaxed','oversized')`,
+  ),
+  /**
+   * THE KEY VOCABULARY (0070) — so the next writer cannot reintroduce a raw
+   * scene uuid here without this refusing it. `p:<32 hex>` (sha256 of the
+   * scene, truncated), `m:<16 hex>` (a merge hash), `a:<digits>` (an added
+   * scene's log sequence number), or `u:<anything>` for an unresolvable mark.
+   *
+   * The NULL arm is first and total: a specification naming no scene at all
+   * must not be caught by the vocabulary check. See CLAUDE.md, "A CHECK IS
+   * SATISFIED BY TRUE AND BY UNKNOWN. PUT IS NOT NULL FIRST."
+   */
+  check(
+    'measurement_specifications_scene_key_shape',
+    sql`${t.sceneKey} is null or ${t.sceneKey} ~ '^(p:[0-9a-f]{32}|m:[0-9a-f]{16}|a:[0-9]+|u:.+)$'`,
   ),
 ]);
 
