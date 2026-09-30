@@ -283,6 +283,20 @@ export function MoodboardsWorkspace(
                   key={board.id}
                   className="moodboards__board"
                   data-testid="moodboards-board"
+                  /*
+                   * THE STORED NAME, AS AN ATTRIBUTE, BECAUSE THE VISIBLE ONE
+                   * IS AN INPUT VALUE.
+                   *
+                   * The name is rendered into an editable field, so it is not
+                   * text content and nothing that matches on text can find it —
+                   * a test filtering the board by its name got zero every time,
+                   * while the board sat on the page with the right name in it.
+                   *
+                   * This is the SERVER's name, re-rendered when a rename is
+                   * saved, so matching on it asserts what was stored rather
+                   * than what somebody typed into an uncontrolled input.
+                   */
+                  data-board-name={board.name}
                   data-subject-kind={board.subjectKind}
                   data-orphaned={board.subjectKind === 'costume' ? String(board.orphaned) : undefined}
                 >
@@ -350,6 +364,7 @@ export function MoodboardsWorkspace(
                               <button
                                 type="button"
                                 className="moodboards__image-remove"
+                                data-testid="moodboards-image-remove"
                                 aria-label={`Remove this reference image from ${board.name}`}
                                 onClick={() => void removeImage(board.id, image.id)}
                               >

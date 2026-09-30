@@ -100,6 +100,19 @@ async function openMoodboards(page: Page): Promise<void> {
   await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
 }
 
+/**
+ * FIND A BOARD BY THE NAME THE SERVER STORED, NOT BY TEXT ON THE PAGE.
+ *
+ * The board's name is rendered into an editable `<input>`, so it is an input
+ * VALUE and not text content — `filter({ hasText })` cannot see it, and every
+ * one of these locators returned zero while the board sat on screen with the
+ * right name in it. The component now carries `data-board-name`, re-rendered
+ * from the server's copy when a rename saves, so this matches on what was
+ * STORED rather than on what was typed into an uncontrolled field.
+ */
+const boardNamed = (page: Page, name: string) =>
+  page.locator(`[data-testid="moodboards-board"][data-board-name="${name}"]`);
+
 test.describe('moodboards', () => {
   test('empty state names what to do next, not a blank page', async ({ page, context }) => {
     const org = await seedOrg('moodboards-empty');
@@ -140,7 +153,7 @@ test.describe('moodboards', () => {
     // IDENTITY, NOT POSITION: find the board by its own rendered name, never
     // by nth(0) — a second board created by a retried click would otherwise
     // make position and identity disagree.
-    const board = page.getByTestId('moodboards-board').filter({ hasText: name });
+    const board = boardNamed(page, name);
     await expect(board).toHaveCount(1);
     await expect(board.getByTestId('moodboards-no-images')).toBeVisible();
 
@@ -171,7 +184,7 @@ test.describe('moodboards', () => {
     await page.getByTestId('moodboards-new-name').fill('Working title');
     await page.getByTestId('moodboards-new-character').selectOption({ label: 'Dragutin' });
     await page.getByTestId('moodboards-create-submit').click();
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Working title' });
+    const board = boardNamed(page, 'Working title');
     await expect(board).toHaveCount(1);
 
     const nameField = board.getByTestId('moodboards-board-name');
@@ -183,7 +196,7 @@ test.describe('moodboards', () => {
 
     // Renamed in place: same board, new name, not a second row.
     await expect(page.getByTestId('moodboards-board')).toHaveCount(1);
-    await expect(page.getByTestId('moodboards-board').filter({ hasText: 'Final title, Act Two' }))
+    await expect(boardNamed(page, 'Final title, Act Two'))
       .toHaveCount(1);
   });
 
@@ -197,7 +210,7 @@ test.describe('moodboards', () => {
     await page.getByTestId('moodboards-new-name').fill('Alexei — reference set');
     await page.getByTestId('moodboards-new-character').selectOption({ label: 'Alexei' });
     await page.getByTestId('moodboards-create-submit').click();
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Alexei — reference set' });
+    const board = boardNamed(page, 'Alexei — reference set');
     await expect(board).toHaveCount(1);
 
     await board.getByTestId('moodboards-file-input').setInputFiles({
@@ -225,7 +238,7 @@ test.describe('moodboards', () => {
     await page.getByTestId('moodboards-new-name').fill('Nadia — wrong type');
     await page.getByTestId('moodboards-new-character').selectOption({ label: 'Nadia' });
     await page.getByTestId('moodboards-create-submit').click();
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Nadia — wrong type' });
+    const board = boardNamed(page, 'Nadia — wrong type');
     await expect(board).toHaveCount(1);
 
     // Not an image at all. The client-side check refuses this before any
@@ -269,7 +282,7 @@ test.describe('moodboards', () => {
     }
 
     await openMoodboards(page);
-    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Orphaned by construction' });
+    const board = boardNamed(page, 'Orphaned by construction');
     await expect(board).toHaveCount(1);
     await expect(board).toHaveAttribute('data-orphaned', 'true');
     // NEVER DROPPED, NEVER RE-KEYED: still on the page, still naming the
