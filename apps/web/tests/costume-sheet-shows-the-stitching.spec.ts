@@ -52,7 +52,7 @@ interface Ink { total: number; left: number; right: number; width: number; heigh
 async function ink(page: Page): Promise<Ink> {
   return page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>(
-      '[data-testid="sheet-design-preview"]',
+      '[data-testid="sheet-composition"]',
     );
     if (canvas === null) return { total: 0, left: 0, right: 0, width: 0, height: 0 };
     const ctx = canvas.getContext('2d');
@@ -119,7 +119,7 @@ test.describe('the costume sheet shows the stitching', () => {
 
     await page.goto(`/characters/${characterId}/costumes/${costumeId}/sheet`);
 
-    const frame = page.getByTestId('sheet-design-preview');
+    const frame = page.getByTestId('sheet-composition');
     await expect(frame).toBeVisible({ timeout: 20_000 });
 
     const measured = await ink(page);
@@ -153,7 +153,7 @@ test.describe('the costume sheet shows the stitching', () => {
     const { characterId, costumeId } = await seedSheet(page, 'emb-garment-dress', 'emb-placement-back');
 
     await page.goto(`/characters/${characterId}/costumes/${costumeId}/sheet`);
-    const frame = page.getByTestId('sheet-design-preview');
+    const frame = page.getByTestId('sheet-composition');
     await expect(frame).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await ink(page)).total, { timeout: 20_000 })
       .toBeGreaterThan(200);
@@ -182,7 +182,7 @@ test.describe('the costume sheet shows the stitching', () => {
 
     await page.goto(`/characters/${characterId}/costumes/${bare}/sheet`);
     await expect(page.getByTestId('sheet-embroidery-none')).toBeVisible();
-    await expect(page.getByTestId('sheet-design-preview')).toHaveCount(0);
+    await expect(page.getByTestId('sheet-composition')).toHaveCount(0);
   });
 
   /**
@@ -220,7 +220,7 @@ test.describe('the costume sheet shows the stitching', () => {
     });
     await page.goto(`/characters/${characterId}/costumes/${costumeId}/sheet`);
 
-    const frame = page.getByTestId('sheet-design-preview');
+    const frame = page.getByTestId('sheet-composition');
     await expect(frame).toBeVisible({ timeout: 20_000 });
     /* Settle first, so the only thing still "loading" is the one put there. */
     await expect.poll(async () => page.evaluate(() =>
@@ -268,7 +268,7 @@ test.describe('the costume sheet shows the stitching', () => {
     for (const width of [1440, 1280, 1024, 900, 768]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(`/characters/${characterId}/costumes/${costumeId}/sheet`);
-      const frame = page.getByTestId('sheet-design-preview');
+      const frame = page.getByTestId('sheet-composition');
       await expect(frame).toBeVisible({ timeout: 20_000 });
       await expect.poll(async () => (await ink(page)).total, { timeout: 30_000 })
         .toBeGreaterThan(200);

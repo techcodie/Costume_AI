@@ -102,7 +102,15 @@ export function CostumeDesignPreview({
   const [state, setState] = useState<State>({ kind: 'loading' });
   const objectUrl = useRef<string | null>(null);
 
-  const garment = isGarmentAssetKey(design.garment) ? design.garment : DEFAULT_GARMENT;
+  const garmentKnown = isGarmentAssetKey(design.garment);
+  /* WHAT WAS SAVED, kept apart from what is DRAWN — the two differ exactly
+     when the caption below must say so. The declared type says this is always
+     a library key and the STORE says otherwise: a design saved before the
+     library has null here, which is the case the caption exists for. So it is
+     read as what it is, the same way the sheet page reads it. */
+  const rawGarment: unknown = design.garment;
+  const storedGarment = typeof rawGarment === 'string' && rawGarment !== '' ? rawGarment : null;
+  const garment = garmentKnown ? design.garment : DEFAULT_GARMENT;
   const side = sideForPlacement(design.placement.preset);
 
   useEffect(() => {
@@ -208,7 +216,17 @@ export function CostumeDesignPreview({
 
   if (state.kind === 'unavailable') {
     return (
-      <p className="design-frame__note" data-design-state="unavailable" data-testid="costume-design-unavailable">
+      <p
+        className="design-frame__note"
+        data-design-state="unavailable"
+        /*
+         * DERIVED FROM THE CALLER'S NAME, so a sheet that asks for
+         * `sheet-composition` finds `sheet-composition-note` here. The old
+         * fixed `costume-design-unavailable` was asserted by nothing — checked
+         * before changing it — so no caller loses a hook.
+         */
+        data-testid={`${testId}-note`}
+      >
         This costume has a design and its artwork could not be opened. Its settings are
         still here — open the Embroidery Studio to work on it.
       </p>
@@ -230,6 +248,29 @@ export function CostumeDesignPreview({
         data-testid={testId}
         data-garment={garment}
         data-side={side}
+        /*
+         * `data-status` ALONGSIDE the figure's `data-design-state`.
+         *
+         * Two branches gave this component two test surfaces. The figure
+         * carries `data-design-state`, which the print toolbar reads; the
+         * tests written against the other shape wait on `data-status` on the
+         * element they locate by testid, which is this canvas. Same value,
+         * both names, so neither set of callers is broken.
+         */
+        data-status={state.kind}
+        /*
+         * WHAT THE PICTURE WAS COMPOSED FROM, readable without decoding pixels.
+         *
+         * The frame already draws at the saved placement and rotation, and
+         * already falls back to the T-shirt for a garment the library has not
+         * got. None of that was observable from outside, so tests written
+         * against the other branch's shape — which did expose it — could only
+         * assert it by reading colours out of the canvas. These three say the
+         * same facts plainly, and a pixel test proves they are not decorative.
+         */
+        data-placement={design.placement.preset}
+        data-rotation={String(design.placement.rotation)}
+        data-garment-known={String(garmentKnown)}
         /* The accessible name carries the same three facts the picture does.
            A canvas is opaque to a screen reader, so this is the whole of it. */
         role="img"
@@ -241,8 +282,13 @@ export function CostumeDesignPreview({
       <figcaption className="design-frame__caption" data-testid="costume-design-caption">
         {state.kind === 'loading' ? 'Drawing the saved design…' : (
           <>
-            A preview of the stitching on the <strong>{garmentAsset(garment).label}</strong> it
-            was composed against — not a photograph, and not a claim about what this costume is.
+            A preview of the stitching on the <strong>{garmentAsset(garment).label}</strong>
+            {garmentKnown ? ' it was composed against' : storedGarment === null
+              ? ' — no garment was saved with this design, and the T-shirt is the surface'
+                + ' designs are drawn against'
+              : ` — the stored garment “${storedGarment}” is not in the library, and the`
+                + ' T-shirt is the surface designs are drawn against'}
+            {' '}— not a photograph, and not a claim about what this costume is.
           </>
         )}
       </figcaption>

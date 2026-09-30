@@ -334,13 +334,13 @@ const SURFACES: readonly Surface[] = [
        with the design on it is what must fit. */
     ready: async (page) => {
       await expect(page.getByTestId('sheet-composition'))
-        .toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+        .toHaveAttribute('data-status', 'drawn', { timeout: 30_000 });
     },
     critical: [
       { id: 'costume-sheet', label: 'the costume sheet' },
       { id: 'sheet-workflow', label: 'the production status' },
       { id: 'sheet-embroidery', label: 'the embroidery block' },
-      { id: 'sheet-composition-image', label: 'the design on the garment' },
+      { id: 'sheet-composition', label: 'the design on the garment' },
       { id: 'sheet-artwork', label: 'the artwork' },
       { id: 'print-now', label: 'the print action' },
     ],

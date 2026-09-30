@@ -99,10 +99,21 @@ const sheet = (characterId: string, costumeId: string): string =>
 async function openComposed(page: Page, characterId: string, costumeId: string): Promise<void> {
   await page.goto(sheet(characterId, costumeId));
   await expect(page.getByTestId('costume-sheet')).toBeVisible();
-  await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
-  const img = page.getByTestId('sheet-composition-image');
-  await expect(img).toBeVisible();
-  await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-status', 'drawn', { timeout: 30_000 });
+  /*
+   * THE COMPOSED PICTURE IS A CANVAS, NOT AN <img>.
+   *
+   * Two branches built this component; the surviving one draws into a canvas
+   * rather than publishing a data URL into an image. The claims below are
+   * unchanged — the picture has real pixels, the right colours land in the
+   * right places, and it changes when the garment or the side does — they are
+   * simply read off the canvas, which is a more direct reading than drawing an
+   * image into one first.
+   */
+  const pic = page.getByTestId('sheet-composition');
+  await expect(pic).toBeVisible();
+  await expect.poll(() => pic.evaluate((el) => (el as HTMLCanvasElement).width))
+    .toBeGreaterThan(0);
 }
 
 interface Window { x0: number; y0: number; x1: number; y1: number }
@@ -111,11 +122,11 @@ interface Window { x0: number; y0: number; x1: number; y1: number }
  * its size). Read by drawing the composed image into a canvas — it is a data
  * URL, so nothing is tainted. */
 async function colourPixels(page: Page, rgb: [number, number, number], win: Window): Promise<number> {
-  return page.getByTestId('sheet-composition-image').evaluate((el, args) => {
-    const img = el as HTMLImageElement;
+  return page.getByTestId('sheet-composition').evaluate((el, args) => {
+    const img = el as HTMLCanvasElement;
     const c = document.createElement('canvas');
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
+    c.width = img.width;
+    c.height = img.height;
     const g = c.getContext('2d');
     if (g === null) return -1;
     g.drawImage(img, 0, 0);
@@ -137,11 +148,11 @@ async function colourPixels(page: Page, rgb: [number, number, number], win: Wind
 /** The bounding box of a colour, as fractions — the bar's shape says which
  * way it was turned. */
 async function colourBox(page: Page, rgb: [number, number, number]): Promise<{ w: number; h: number; n: number }> {
-  return page.getByTestId('sheet-composition-image').evaluate((el, target) => {
-    const img = el as HTMLImageElement;
+  return page.getByTestId('sheet-composition').evaluate((el, target) => {
+    const img = el as HTMLCanvasElement;
     const c = document.createElement('canvas');
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
+    c.width = img.width;
+    c.height = img.height;
     const g = c.getContext('2d');
     if (g === null) return { w: 0, h: 0, n: -1 };
     g.drawImage(img, 0, 0);
@@ -196,13 +207,13 @@ test.describe('the costume sheet composes the design on the garment', () => {
     const a1 = await createCostume(page, a, 'Court jacket');
     await saveDesign(page, a, a1, { garment: 'jacket', placement: 'centre-chest' });
     await openComposed(page, a, a1);
-    const asJacket = await page.getByTestId('sheet-composition-image').getAttribute('src');
+    const asJacket = await page.getByTestId('sheet-composition').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
     await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-garment', 'jacket');
 
     await saveDesign(page, a, a1, { garment: 'dress', placement: 'centre-chest' });
     await openComposed(page, a, a1);
     await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-garment', 'dress');
-    const asDress = await page.getByTestId('sheet-composition-image').getAttribute('src');
+    const asDress = await page.getByTestId('sheet-composition').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
     expect(asDress, 'the picture did not change with the garment').not.toBe(asJacket);
     /* Still the crest, still on the chest. */
     expect(await colourPixels(page, BLUE, CHEST)).toBeGreaterThan(200);
@@ -215,13 +226,13 @@ test.describe('the costume sheet composes the design on the garment', () => {
     await saveDesign(page, a, a1, { garment: 'jacket', placement: 'left-chest' });
     await openComposed(page, a, a1);
     await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-side', 'front');
-    const front = await page.getByTestId('sheet-composition-image').getAttribute('src');
+    const front = await page.getByTestId('sheet-composition').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
 
     await saveDesign(page, a, a1, { garment: 'jacket', placement: 'back' });
     await openComposed(page, a, a1);
     await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-side', 'back');
     await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-placement', 'back');
-    const back = await page.getByTestId('sheet-composition-image').getAttribute('src');
+    const back = await page.getByTestId('sheet-composition').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
     expect(back, 'the back is the same picture as the front').not.toBe(front);
     expect(await colourPixels(page, BLUE, CHEST)).toBeGreaterThan(200);
   });
@@ -302,7 +313,10 @@ test.describe('the costume sheet composes the design on the garment', () => {
     const composed = page.getByTestId('sheet-composition');
     await expect(composed).toHaveAttribute('data-garment', 'tshirt');
     await expect(composed).toHaveAttribute('data-garment-known', 'false');
-    await expect(composed).toContainText('no garment was saved');
+    /* THE CLAIM IS ABOUT WHAT THE READER IS TOLD, and a canvas has no text —
+       the sentence is the frame's caption, beside it. Same assertion, aimed
+       at the element that renders it. */
+    await expect(page.getByTestId('costume-design-caption')).toContainText('no garment was saved');
     await expect(page.getByTestId('sheet-embroidery-garment')).toContainText('No garment saved');
     expect(await colourPixels(page, BLUE, CHEST)).toBeGreaterThan(200);
   });
@@ -315,9 +329,21 @@ test.describe('the costume sheet composes the design on the garment', () => {
     await page.route('**/costume-web-e2e/**', (route) => route.abort());
     await page.goto(sheet(a, a1));
     await expect(page.getByTestId('costume-sheet')).toBeVisible();
-    await expect(page.getByTestId('sheet-composition')).toHaveAttribute('data-status', 'artwork-failed', { timeout: 30_000 });
-    await expect(page.getByTestId('sheet-composition-note')).toContainText('could not');
-    await expect(page.getByTestId('sheet-composition-image')).toHaveCount(0);
+    /*
+     * NO PICTURE, AND A NOTE SAYING WHY.
+     *
+     * The surviving component has no separate `artwork-failed` state name — it
+     * renders the note INSTEAD of the canvas, so there is no element left to
+     * carry one. The claim is unchanged and is now made about what a reader
+     * actually sees: the note appears, the picture does not, and the design's
+     * own settings are still on the page.
+     *
+     * The note is waited for FIRST. A `toHaveCount(0)` before the page settles
+     * passes against a blank document.
+     */
+    await expect(page.getByTestId('sheet-composition-note'))
+      .toContainText('could not', { timeout: 30_000 });
+    await expect(page.getByTestId('sheet-composition')).toHaveCount(0);
     /* The facts are still the design's. */
     await expect(page.getByTestId('sheet-embroidery-garment')).toContainText('Jacket');
   });
@@ -329,7 +355,7 @@ test.describe('the costume sheet composes the design on the garment', () => {
     await saveDesign(page, a, a1, { garment: 'jacket', placement: 'centre-chest' });
     await openComposed(page, a, a1);
     await page.emulateMedia({ media: 'print' });
-    const img = page.getByTestId('sheet-composition-image');
+    const img = page.getByTestId('sheet-composition');
     await expect(img).toBeVisible();
     expect(await colourPixels(page, BLUE, CHEST)).toBeGreaterThan(200);
     for (const target of [page.getByTestId('costume-sheet'), page.locator('body')]) {
