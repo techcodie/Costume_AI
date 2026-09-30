@@ -1854,6 +1854,135 @@ export const rateCards = pgTable('rate_cards', {
     sql`${t.totalBudget} is null or ${t.totalBudget} >= 0`),
 ]);
 
+/**
+ * THE TAILOR NETWORK — who a production works with. Migration 0072.
+ *
+ * PROPOSAL; `packages/**` is Ritik's area.
+ *
+ * ORG-SCOPED, because a production house reuses its tailors across films. A
+ * directory somebody has to retype per production is a directory that stops
+ * being kept.
+ *
+ * ── NO "VERIFIED", AND NO RATING ──
+ *
+ * The prototype promised "Verified tailors" and a sidebar count of 24, all
+ * invented. There is no verification mechanism and nobody to do any verifying,
+ * so a badge would be a fabricated claim about a real business. `standing`
+ * records what A PERSON asserted and the CHECK refuses it unless it names who
+ * and when. `none` means nobody has said anything — not "unproven".
+ *
+ * ── NO VENDOR PRICING IN V1 ──
+ *
+ * A price a vendor quoted and a rate-card tier figure answer different
+ * questions and must never be summed or compared. The one column that ever
+ * held a tailoring cost (`rate_cards.tailoring_per_garment`, 0012) is read
+ * nowhere outside migrations today, so a quote would sit beside a dead figure
+ * with nothing saying which is which. If it is ever wanted it gets its own
+ * table with its own name.
+ */
+export const vendors = pgTable('vendors', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+
+  name: text('name').notNull(),
+  /** tailor | fabric | rental | embroidery | dyer | other. */
+  kind: text('kind').notNull().default('tailor'),
+
+  /** All optional: a workshop known by name and visited in person is a real
+   *  entry, and demanding an email would push somebody to invent one. */
+  contactName: text('contact_name'),
+  phone: text('phone'),
+  email: text('email'),
+  city: text('city'),
+  notes: text('notes'),
+
+  /** none | preferred | do_not_use. The production's own opinion, attributed. */
+  standing: text('standing').notNull().default('none'),
+  standingNote: text('standing_note'),
+  standingSetBy: uuid('standing_set_by').references(() => users.id, { onDelete: 'restrict' }),
+  standingSetAt: timestamp('standing_set_at', { withTimezone: true }),
+
+  /** RETIRED, NOT DELETED. "No longer used" and "never existed" are different
+   *  statements, and an assignment records that a real business did the work. */
+  retiredAt: timestamp('retired_at', { withTimezone: true }),
+  retiredReason: text('retired_reason'),
+
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('vendors_org_idx').on(t.orgId, t.name),
+  check('vendors_name_usable',
+    sql`btrim(${t.name}) <> '' and length(${t.name}) <= 200`),
+  check('vendors_kind_valid',
+    sql`${t.kind} in ('tailor','fabric','rental','embroidery','dyer','other')`),
+  check('vendors_standing_valid',
+    sql`${t.standing} in ('none','preferred','do_not_use')`),
+  // An iff. `standing` is NOT NULL so the discriminant is total, and each arm
+  // decides the nullable columns explicitly rather than comparing them.
+  check('vendors_standing_is_attributed', sql`
+    (${t.standing} = 'none'
+       and ${t.standingSetBy} is null and ${t.standingSetAt} is null)
+    or (${t.standing} <> 'none'
+       and ${t.standingSetBy} is not null and ${t.standingSetAt} is not null)`),
+  // Every nullable column decides NULL first: IS NULL is total, so an absent
+  // value is admitted and a present one genuinely evaluated.
+  check('vendors_contact_name_usable',
+    sql`${t.contactName} is null or btrim(${t.contactName}) <> ''`),
+  check('vendors_phone_usable', sql`${t.phone} is null or btrim(${t.phone}) <> ''`),
+  check('vendors_email_shape',
+    sql`${t.email} is null or ${t.email} ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'`),
+  check('vendors_city_usable', sql`${t.city} is null or btrim(${t.city}) <> ''`),
+  check('vendors_notes_short', sql`${t.notes} is null or length(${t.notes}) <= 2000`),
+  check('vendors_standing_note_usable',
+    sql`${t.standingNote} is null or btrim(${t.standingNote}) <> ''`),
+  check('vendors_retired_reason_needs_retirement', sql`
+    ${t.retiredReason} is null
+    or (${t.retiredAt} is not null and btrim(${t.retiredReason}) <> '')`),
+]);
+
+/**
+ * WHO IS MAKING A COSTUME. Migration 0072.
+ *
+ * SCRIPT-scoped, and keyed on the DERIVED change key — `c:CHARACTER:<p|m|a>:…`
+ * — never a `scenes` row uuid. Rows are deleted and reinserted on every
+ * re-parse, and that defect has been found four times in this schema; on one
+ * occasion 110 stored looks met 56 derived costumes with intersection zero,
+ * silently.
+ *
+ * Several vendors may work on one costume — a maker and a supplier are both
+ * real — so `role` is descriptive, and the unique index forbids only the same
+ * vendor twice in the same role.
+ */
+export const costumeVendorAssignments = pgTable('costume_vendor_assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  scriptId: uuid('script_id').notNull().references(() => scripts.id, { onDelete: 'cascade' }),
+
+  changeKey: text('change_key').notNull(),
+  /** RESTRICT: a vendor carrying assignments cannot be deleted out from under
+   *  them. CASCADE would silently erase who made a costume. */
+  vendorId: uuid('vendor_id').notNull().references(() => vendors.id, { onDelete: 'restrict' }),
+
+  /** making | supplying | altering | embroidery. */
+  role: text('role').notNull().default('making'),
+  note: text('note'),
+
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('cva_script_idx').on(t.scriptId, t.changeKey),
+  index('cva_vendor_idx').on(t.vendorId),
+  uniqueIndex('cva_one_row_per_vendor_role')
+    .on(t.scriptId, t.changeKey, t.vendorId, t.role),
+  check('cva_change_key_is_anchored',
+    sql`${t.changeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('cva_role_valid',
+    sql`${t.role} in ('making','supplying','altering','embroidery')`),
+  check('cva_note_short',
+    sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
+]);
+
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, characterMeasurements, costumes,
