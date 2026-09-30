@@ -45,7 +45,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import {
-  expectBreakdown, fixturePath, openACostume, seedOrg, setRates, useSession,
+  expectBreakdown, fixturePath, openACostume, RECORD_ITEMS, seedLooks, seedOrg,
+  setRates, useSession,
 } from './fixtures';
 
 /** Paise. Multi-digit on purpose — see rule 6 in the header. */
@@ -55,17 +56,49 @@ const REFERENCE = 'INV-20260930-A';
 const INVOICE_DATE = '2026-09-30';
 
 /**
- * Upload the fixture and land on a costume with a record.
+ * Upload the fixture and wait for the breakdown. Nothing more.
  *
  * `data-hydrated` is waited for because a server-rendered file input that
  * receives a `change` event before React attaches loses it — the event is not
  * queued, it is gone (`apps/web/README.md` rule 7).
+ *
+ * SEPARATE FROM OPENING A COSTUME, because three of the tests below only need
+ * a parsed script to look at `/budget` and were paying for a costume walk they
+ * never used — and one of them, the EXAMPLE RATES test, must NOT have a rate
+ * card set, which opening a costume requires.
  */
-async function uploadAndOpenCostume(page: Page): Promise<void> {
+async function uploadScript(page: Page): Promise<void> {
   await page.goto('/scene');
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);
+}
+
+/**
+ * Upload, then stand on a costume that has a record.
+ *
+ * TWO PRECONDITIONS, NEITHER OF THEM UNDER TEST, and this spec had neither —
+ * which is why every test using it timed out rather than failing on an
+ * assertion. Both are what the other specs using `openACostume` already do:
+ *
+ *   RATES, because `openACostume` waits for `budget-table` and `BudgetPanel`
+ *   renders that table ONLY when the budget resolves `ok`. With no rate card
+ *   it renders CANNOT ESTIMATE instead — correctly — and the helper waits
+ *   fifteen seconds for an element that is never coming. The caller sets them,
+ *   because what the rates ARE matters to some of these tests.
+ *
+ *   GARMENTS, because `openACostume` walks every costume looking for one that
+ *   renders a record and throws when none does. A look comes from the model
+ *   and these suites run against the fake provider, which is refused for look
+ *   extraction on purpose, so the rows are seeded.
+ */
+async function uploadAndOpenCostume(page: Page, orgId: string): Promise<void> {
+  await uploadScript(page);
+
+  const seeded = await seedLooks(page, orgId, RECORD_ITEMS);
+  expect(seeded.count, 'no looks were seeded — nothing after this is a test')
+    .toBeGreaterThan(0);
+
   await openACostume(page);
 }
 
@@ -96,7 +129,10 @@ test.describe('recording what a costume cost', () => {
   test('a costume with no invoices says so, and does not render a zero', async ({ page, context }) => {
     const org = await seedOrg('spend-empty');
     await useSession(context, org);
-    await uploadAndOpenCostume(page);
+    /* Rates first: `openACostume` waits for `budget-table`, which only
+       renders once the budget resolves `ok`. */
+    await setRates(org.orgId, org.projectId, org.userId);
+    await uploadAndOpenCostume(page, org.orgId);
 
     const ledger = page.getByTestId('wardrobe-ledger');
     await expect(ledger).toBeVisible({ timeout: 15_000 });
@@ -115,7 +151,10 @@ test.describe('recording what a costume cost', () => {
   test('an invoice typed on the costume detail is recorded and read back', async ({ page, context }) => {
     const org = await seedOrg('spend-write');
     await useSession(context, org);
-    await uploadAndOpenCostume(page);
+    /* Rates first: `openACostume` waits for `budget-table`, which only
+       renders once the budget resolves `ok`. */
+    await setRates(org.orgId, org.projectId, org.userId);
+    await uploadAndOpenCostume(page, org.orgId);
 
     await expect(page.getByTestId('wardrobe-ledger')).toHaveAttribute('data-state', 'ready', {
       timeout: 15_000,
@@ -145,7 +184,10 @@ test.describe('recording what a costume cost', () => {
   test('a typed reference keeps every character, not just the first', async ({ page, context }) => {
     const org = await seedOrg('spend-keystrokes');
     await useSession(context, org);
-    await uploadAndOpenCostume(page);
+    /* Rates first: `openACostume` waits for `budget-table`, which only
+       renders once the budget resolves `ok`. */
+    await setRates(org.orgId, org.projectId, org.userId);
+    await uploadAndOpenCostume(page, org.orgId);
 
     const field = page.getByTestId('wardrobe-reference');
     await expect(field).toBeVisible({ timeout: 15_000 });
@@ -167,7 +209,10 @@ test.describe('recording what a costume cost', () => {
   test('a refused entry names one remedy and records nothing', async ({ page, context }) => {
     const org = await seedOrg('spend-refusal');
     await useSession(context, org);
-    await uploadAndOpenCostume(page);
+    /* Rates first: `openACostume` waits for `budget-table`, which only
+       renders once the budget resolves `ok`. */
+    await setRates(org.orgId, org.projectId, org.userId);
+    await uploadAndOpenCostume(page, org.orgId);
 
     await expect(page.getByTestId('wardrobe-amount')).toBeVisible({ timeout: 15_000 });
     // A fractional paise is not a thing. More than one character, deliberately.
@@ -212,7 +257,7 @@ test.describe('the Budgeting page', () => {
     const org = await seedOrg('spend-coverage');
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
-    await uploadAndOpenCostume(page);
+    await uploadAndOpenCostume(page, org.orgId);
     await recordInvoice(page);
     await expect(page.getByTestId('wardrobe-row')).toHaveCount(1, { timeout: 15_000 });
 
@@ -237,7 +282,7 @@ test.describe('the Budgeting page', () => {
     const org = await seedOrg('spend-uninvoiced');
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
-    await uploadAndOpenCostume(page);
+    await uploadScript(page);
 
     await page.goto('/budget');
     await expect(page.getByTestId('budgeting')).toBeVisible({ timeout: 15_000 });
@@ -270,7 +315,7 @@ test.describe('the Budgeting page', () => {
   test('an example rate card is labelled as one', async ({ page, context }) => {
     const org = await seedOrg('spend-example-rates');
     await useSession(context, org);
-    await uploadAndOpenCostume(page);
+    await uploadScript(page);
 
     await page.goto('/budget');
     const view = page.getByTestId('budgeting');
@@ -309,7 +354,7 @@ test.describe('the Budgeting page', () => {
     const org = await seedOrg('spend-two-monies');
     await useSession(context, org);
     await setRates(org.orgId, org.projectId, org.userId);
-    await uploadAndOpenCostume(page);
+    await uploadScript(page);
 
     await page.goto('/budget');
     await expect(page.getByTestId('budgeting')).toBeVisible({ timeout: 15_000 });
