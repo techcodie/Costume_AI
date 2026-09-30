@@ -108,7 +108,7 @@ function signingKey(config: StorageConfig, date: string): Buffer {
  */
 export function presign(
   config: StorageConfig,
-  method: 'PUT' | 'GET',
+  method: 'PUT' | 'GET' | 'HEAD',
   storageKey: string,
   expiresInSeconds: number,
   now: Date = new Date(),
@@ -264,7 +264,17 @@ export function createS3Storage(config: StorageConfig): Storage {
     },
 
     async head(storageKey) {
-      const url = presign(config, 'GET', storageKey, DOWNLOAD_URL_TTL_SECONDS);
+      /*
+       * SIGNED FOR HEAD, NOT GET — SigV4 includes the HTTP method in the
+       * canonical request it signs, so a URL signed for GET and then sent as
+       * an actual HEAD request fails verification: MinIO answers 403
+       * SignatureDoesNotMatch, and this function reads that exactly like a
+       * missing object. Found the first time anything in this codebase
+       * called `head()` against a real server — no caller had before, and no
+       * test exercised it, so a GET/HEAD mismatch that looks identical to
+       * "object not found" had nowhere to be noticed.
+       */
+      const url = presign(config, 'HEAD', storageKey, DOWNLOAD_URL_TTL_SECONDS);
       const response = await fetch(url, { method: 'HEAD' });
       if (!response.ok) return null;
       const length = response.headers.get('content-length');

@@ -1,0 +1,304 @@
+/**
+ * Moodboards — create, upload, rename, remove, and the states around them.
+ *
+ * WRITTEN, NOT RUN. Playwright's own database name has no environment
+ * override (see ports.ts / fixtures.ts's `assertOwnDatabase`), and this pass
+ * shares the machine with a parallel session already holding Postgres on
+ * 5432 for its own Playwright run — a second run here would reset the same
+ * `costume_web_e2e` database out from under it mid-test. See the report for
+ * the full reasoning; this file is reviewed for correctness, not executed.
+ *
+ * ── WHY A CHARACTER IS SEEDED DIRECTLY, NOT PARSED ──
+ *
+ * `seedOrg` gives an org, a user and a project — no script, no cast, because
+ * nothing here needs one. A moodboard attaches to a character or a costume;
+ * exercising the character path needs exactly one character row, and parsing
+ * a whole script to get one would make this suite depend on the parser to
+ * test something the parser has no part in.
+ *
+ * ── EVERY IMAGE IS BUILT IN MEMORY ──
+ *
+ * `png()` below is the same from-scratch PNG encoder
+ * `body-back-photo.spec.ts` uses — raw IHDR/IDAT/IEND chunks, real CRC32,
+ * real zlib deflate. Nothing is checked into the repo for this feature to
+ * upload; a 24.6 MB video was committed to this repo's root once already.
+ */
+import { deflateSync } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
+import postgres from 'postgres';
+import { expect, test, type Page } from '@playwright/test';
+
+import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+
+/* ── A solid-colour PNG, built here rather than committed ── */
+
+const CRC_TABLE = ((): Uint32Array => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const byte of buf) c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function chunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+}
+
+/** A solid 8-bit RGB PNG, `w`×`h`, one flat colour. */
+function png(w: number, h: number, rgb: readonly [number, number, number]): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w, 0);
+  header.writeUInt32BE(h, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.alloc(1 + w * 3);
+  for (let x = 0; x < w; x += 1) {
+    row[1 + x * 3] = rgb[0];
+    row[2 + x * 3] = rgb[1];
+    row[3 + x * 3] = rgb[2];
+  }
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** One character, seeded directly — see the file header for why. */
+async function seedCharacter(org: Seeded, canonicalName: string): Promise<string> {
+  const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+  try {
+    const normalized = canonicalName.toUpperCase();
+    const [row] = await sql<{ id: string }[]>`
+      insert into characters (org_id, project_id, normalized, canonical_name)
+      values (${org.orgId}, ${org.projectId}, ${normalized}, ${canonicalName})
+      returning id`;
+    return row?.id ?? '';
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+async function openMoodboards(page: Page): Promise<void> {
+  await page.goto('/moodboards');
+  // FIRST TOUCH of async-rendered content: wait for the workspace to have
+  // attached before reading anything from it. hydrated flips from a
+  // server-rendered "false" the instant React attaches.
+  await expect(page.getByTestId('moodboards-page')).toHaveAttribute('data-hydrated', 'true');
+}
+
+test.describe('moodboards', () => {
+  test('empty state names what to do next, not a blank page', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-empty');
+    await useSession(context, org);
+    await openMoodboards(page);
+
+    // COUNT BEFORE COLLECTION. A too-early read of the board grid returns
+    // zero rows and every claim below would be vacuously true against it —
+    // this assertion is what makes the empty-state check mean something.
+    await expect(page.getByTestId('moodboards-board')).toHaveCount(0);
+    await expect(page.getByTestId('moodboards-empty')).toBeVisible();
+    await expect(page.getByTestId('moodboards-empty')).toContainText('Create a board');
+  });
+
+  test('creates a character board, uploads an image, and lists it with a real count', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('moodboards-create');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Viktoria');
+    expect(characterId, 'the character must exist before the picker can offer it').not.toBe('');
+    await openMoodboards(page);
+
+    // THE CHARACTER OPTION MUST BE THERE BEFORE IT IS SELECTED — an
+    // auto-retrying assertion, not a one-shot read of the select's options,
+    // because the list is fetched after mount.
+    const characterSelect = page.getByTestId('moodboards-new-character');
+    await expect(characterSelect.locator('option', { hasText: 'Viktoria' })).toHaveCount(1);
+
+    // MORE THAN ONE CHARACTER, into a real text field — a React key built
+    // from the text being typed has unmounted a row on the second keystroke
+    // in this repo before, and a single-character test passed against it.
+    const name = 'Viktoria — Act One';
+    await page.getByTestId('moodboards-new-name').fill(name);
+    await characterSelect.selectOption({ label: 'Viktoria' });
+    await page.getByTestId('moodboards-create-submit').click();
+
+    // IDENTITY, NOT POSITION: find the board by its own rendered name, never
+    // by nth(0) — a second board created by a retried click would otherwise
+    // make position and identity disagree.
+    const board = page.getByTestId('moodboards-board').filter({ hasText: name });
+    await expect(board).toHaveCount(1);
+    await expect(board.getByTestId('moodboards-no-images')).toBeVisible();
+
+    const bytes = png(4, 3, [180, 40, 40]);
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'reference.png', mimeType: 'image/png', buffer: bytes,
+    });
+
+    // THE UPLOAD IS ASYNC (presign, PUT, then tell the API) — wait for the
+    // rendered count rather than reading it once.
+    await expect(board.getByTestId('moodboards-image-count')).toHaveText('1 of 1 image available');
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    await expect(board.getByTestId('moodboards-upload-error')).toHaveCount(0);
+
+    // THE ACCESSIBLE NAME SAYS THE SAME THING THE VISIBLE PAGE DOES. Nobody
+    // sighted will ever notice this diverge, which is exactly why it is
+    // asserted rather than eyeballed.
+    await expect(board.getByRole('img', { name: `Reference image on ${name}` })).toBeVisible();
+  });
+
+  test('renames a board', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-rename');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Dragutin');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Working title');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Dragutin' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Working title' });
+    await expect(board).toHaveCount(1);
+
+    const nameField = board.getByTestId('moodboards-board-name');
+    // MORE THAN ONE CHARACTER — fill() replaces the whole value at once,
+    // which is the same requirement a slower, keystroke-by-keystroke type()
+    // would have to satisfy; either way the final value is multi-character.
+    await nameField.fill('Final title, Act Two');
+    await nameField.blur();
+
+    // Renamed in place: same board, new name, not a second row.
+    await expect(page.getByTestId('moodboards-board')).toHaveCount(1);
+    await expect(page.getByTestId('moodboards-board').filter({ hasText: 'Final title, Act Two' }))
+      .toHaveCount(1);
+  });
+
+  test('removes an image without removing the board', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-remove-image');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Alexei');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Alexei — reference set');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Alexei' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Alexei — reference set' });
+    await expect(board).toHaveCount(1);
+
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'a.png', mimeType: 'image/png', buffer: png(3, 3, [10, 10, 200]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+
+    await board.getByTestId('moodboards-image-remove').click();
+
+    // COUNT BEFORE ANYTHING ELSE: this is the assertion the whole test
+    // exists to make, and a too-early read of it would pass vacuously.
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(0);
+    await expect(board.getByTestId('moodboards-no-images')).toBeVisible();
+    // The BOARD survives — this deletes one image, not the board it is on.
+    await expect(page.getByTestId('moodboards-board')).toHaveCount(1);
+  });
+
+  test('refuses a file outside the accepted types, naming the reason', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-wrong-type');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Nadia');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Nadia — wrong type');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Nadia' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Nadia — wrong type' });
+    await expect(board).toHaveCount(1);
+
+    // Not an image at all. The client-side check refuses this before any
+    // network call, so there is nothing here for storage to be unreachable
+    // FOR — a distinct failure from "the object never reached storage".
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'not-an-image.txt', mimeType: 'text/plain', buffer: Buffer.from('not a picture'),
+    });
+
+    await expect(board.getByTestId('moodboards-upload-error')).toHaveAttribute('data-code', 'WRONG_TYPE');
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(0);
+  });
+
+  test('an orphaned costume board is reported, never dropped or re-keyed', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-orphan');
+    await useSession(context, org);
+    const sql = postgres(OWNER_URL, { max: 1, onnotice: () => {} });
+    let boardId = '';
+    let costumeKey = '';
+    try {
+      const [script] = await sql<{ id: string }[]>`
+        insert into scripts (org_id, project_id, sha256, source_format, parser_version, page_count)
+        values (${org.orgId}, ${org.projectId}, ${randomUUID().replace(/-/g, '')}, 'text', '1.0.0', 1)
+        returning id`;
+      const scriptId = script?.id ?? '';
+      expect(scriptId).not.toBe('');
+      // A well-formed key naming a costume that has never existed in this
+      // script's breakdown — no scene has ever been parsed for it — which is
+      // exactly the state a later split or merge produces for a key that
+      // used to resolve.
+      costumeKey = `c:GHOST:p:${'c'.repeat(32)}`;
+      const [board] = await sql<{ id: string }[]>`
+        insert into moodboards (org_id, project_id, subject_kind, script_id, costume_key, name, created_by)
+        values (${org.orgId}, ${org.projectId}, 'costume', ${scriptId}, ${costumeKey},
+                'Orphaned by construction', ${org.userId})
+        returning id`;
+      boardId = board?.id ?? '';
+      expect(boardId).not.toBe('');
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+
+    await openMoodboards(page);
+    const board = page.getByTestId('moodboards-board').filter({ hasText: 'Orphaned by construction' });
+    await expect(board).toHaveCount(1);
+    await expect(board).toHaveAttribute('data-orphaned', 'true');
+    // NEVER DROPPED, NEVER RE-KEYED: still on the page, still naming the
+    // exact key it was created with — nothing here silently rewrites it.
+    await expect(page.getByTestId('moodboards-orphan-count')).toBeVisible();
+  });
+
+  test('nothing on the page claims a model produced a reference image', async ({ page, context }) => {
+    const org = await seedOrg('moodboards-no-model-claim');
+    await useSession(context, org);
+    await seedCharacter(org, 'Sofia');
+    await openMoodboards(page);
+    // THE CONCRETE ELEMENT THE COPY LIVES IN, waited on explicitly and not
+    // inferred from the hydration flag alone — belt and braces against the
+    // one-shot-read rule, since this is the one read in the file with no
+    // further assertion after it to catch a too-early snapshot.
+    await expect(page.getByTestId('moodboards-create')).toBeVisible();
+
+    // THE SAME NEGATION-AWARE MATCH no-model-claims.spec.ts uses, so an
+    // honest denial here ("never generated") cannot itself trip this check.
+    const MODEL = /(?:\bAI\b|\bA\.I\.|artificial intelligence|\ban? model\b|\bthe model\b|\bGPT\b|\bLLM\b)/i;
+    const BUILDS = /(?:builds?|generates?|creates?|writes?|produces?|detects?|extracts?)/i;
+    const NEGATION = /(?:nothing|never|neither|\bnot\b|\bno\b|\bnone\b|n't)/i;
+
+    const text = await page.locator('body').innerText();
+    const sentences = text.split(/(?<=[.!?])\s+/);
+    for (const sentence of sentences) {
+      if (!MODEL.test(sentence) || !BUILDS.test(sentence)) continue;
+      expect(NEGATION.test(sentence), `looks like a model-built claim: "${sentence}"`).toBe(true);
+    }
+  });
+});

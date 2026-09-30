@@ -24,6 +24,7 @@ test.describe('what a person can now reach', () => {
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
       ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
       ['projects', '/projects'], ['breakdown', '/breakdown/print'],
+      ['moodboard', '/moodboards'],
     ] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
@@ -31,7 +32,7 @@ test.describe('what a person can now reach', () => {
     }
 
     // Still unbuilt, and still honest about it: visible, disabled, no href.
-    const soon = page.getByTestId('nav-moodboard');
+    const soon = page.getByTestId('nav-settings');
     await expect(soon).toHaveAttribute('data-built', 'false');
     await expect(soon).not.toHaveAttribute('href', /./);
   });

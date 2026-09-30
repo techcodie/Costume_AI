@@ -3780,6 +3780,188 @@ describe('costume_vendor_assignments: who is making what', () => {
   });
 });
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * moodboards / moodboard_images — 0073
+ *
+ * A board attaches to EXACTLY one of a character or a costume, never neither
+ * and never both — `moodboards_subject_matches_kind`, proved from all four
+ * wrong shapes below, not just one. `moodboards_costume_key_shape` is proved
+ * against the exact row the wrong design would have written: a raw uuid,
+ * which is what a scene row id looks like and exactly what this column must
+ * never hold.
+ * ──────────────────────────────────────────────────────────────────────────*/
+
+describe('moodboards: a board attaches to a character or a costume, never neither, never both', () => {
+  const VALID_COSTUME_KEY = `c:VIKTORIA:p:${'a'.repeat(32)}`;
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      subject_kind: 'character', character_id: characterId, script_id: null, costume_key: null,
+      name: 'Viktoria — Act One',
+      ...over,
+    };
+    return sql`
+      insert into moodboards
+        (org_id, project_id, subject_kind, character_id, script_id, costume_key, name, created_by)
+      values (${ORG}, ${projectId}, ${row.subject_kind as string},
+              ${row.character_id as string | null}, ${row.script_id as string | null},
+              ${row.costume_key as string | null}, ${row.name as string}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed character board', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a well-formed costume board', async () => {
+    await expect(insert({
+      subject_kind: 'costume', character_id: null, script_id: scriptId, costume_key: VALID_COSTUME_KEY,
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects a subject_kind outside character|costume', async () => {
+    await expectCheckViolation('moodboards_subject_kind_valid', insert({ subject_kind: 'garment' }));
+  });
+
+  it('rejects a character board with no character_id', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind',
+      insert({ character_id: null }));
+  });
+
+  it('rejects a character board that ALSO carries a costume_key', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind',
+      insert({ costume_key: VALID_COSTUME_KEY }));
+  });
+
+  it('rejects a costume board with no costume_key', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind',
+      insert({ subject_kind: 'costume', character_id: null, script_id: scriptId }));
+  });
+
+  it('rejects a costume board with no script_id', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind',
+      insert({ subject_kind: 'costume', character_id: null, costume_key: VALID_COSTUME_KEY }));
+  });
+
+  it('rejects a costume board that ALSO carries a character_id', async () => {
+    await expectCheckViolation('moodboards_subject_matches_kind', insert({
+      subject_kind: 'costume', script_id: scriptId, costume_key: VALID_COSTUME_KEY,
+      character_id: characterId,
+    }));
+  });
+
+  /**
+   * THE ROW THE WRONG DESIGN WOULD HAVE WRITTEN. A scene row uuid is exactly
+   * what this column must never hold — that defect has been found four times
+   * in this schema — so proving the shape check refuses one is proving the
+   * regression cannot reappear through this column.
+   */
+  it('rejects a raw uuid as a costume_key', async () => {
+    await expectCheckViolation('moodboards_costume_key_shape', insert({
+      subject_kind: 'costume', character_id: null, script_id: scriptId, costume_key: sceneId,
+    }));
+  });
+
+  it('rejects a costume_key missing the p|m|a segment', async () => {
+    await expectCheckViolation('moodboards_costume_key_shape', insert({
+      subject_kind: 'costume', character_id: null, script_id: scriptId,
+      costume_key: `c:VIKTORIA:${'a'.repeat(12)}`,
+    }));
+  });
+
+  it('accepts the merged and added forms too, on the general vocabulary', async () => {
+    await expect(insert({
+      subject_kind: 'costume', character_id: null, script_id: scriptId,
+      costume_key: `c:VIKTORIA:m:${'b'.repeat(16)}`,
+    })()).resolves.toBeDefined();
+    await expect(insert({
+      subject_kind: 'costume', character_id: null, script_id: scriptId,
+      costume_key: 'c:VIKTORIA:a:7',
+    })()).resolves.toBeDefined();
+  });
+
+  it('rejects a blank name', async () => {
+    await expectCheckViolation('moodboards_name_present', insert({ name: '   ' }));
+  });
+});
+
+describe('moodboard_images: derived key, observed size, closed media types', () => {
+  let boardId = '';
+  beforeAll(async () => {
+    const rows = await sql<{ id: string }[]>`
+      insert into moodboards (org_id, project_id, subject_kind, character_id, name, created_by)
+      values (${ORG}, ${projectId}, 'character', ${characterId}::uuid, 'Image rig', ${userId}::uuid)
+      returning id`;
+    boardId = rows[0]?.id ?? '';
+  });
+
+  const HASH = 'f'.repeat(64);
+  // A FUNCTION, NOT A CONSTANT: `projectId` is populated by the file's own
+  // `beforeAll`, which runs after `describe` bodies are collected. A `const`
+  // computed here would close over the empty string it started as — this
+  // table's own bug, in its own test, if it were not lazy.
+  const key = (): string => `orgs/${ORG}/projects/${projectId}/${HASH}`;
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const row = {
+      storage_key: key(), content_hash: HASH, byte_size: 40_000, media_type: 'image/jpeg',
+      ...over,
+    };
+    return sql`
+      insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+      values (${ORG}, ${boardId}::uuid, ${row.storage_key as string}, ${row.content_hash as string},
+              ${row.byte_size as number}, ${row.media_type as string}, ${userId}::uuid)`;
+  };
+
+  it('accepts a well-formed image row', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('rejects a content_hash that is not 64 hex characters', async () => {
+    await expectCheckViolation('moodboard_images_content_hash_shape',
+      insert({ content_hash: 'not-a-hash' }));
+  });
+
+  /**
+   * ENDS WITH `/` + HASH ON PURPOSE, so `..._key_ends_with_hash` is satisfied
+   * and this row trips ONLY the shape check. A malformed key that also fails
+   * to end in the claimed hash would be refused by the neighbouring
+   * constraint instead, reporting a pass for the wrong reason — the exact
+   * failure mode two earlier rounds here were lost to.
+   */
+  it('rejects a storage_key outside the orgs/.../projects/.../<hash> shape', async () => {
+    await expectCheckViolation('moodboard_images_storage_key_shape',
+      insert({ storage_key: `reference/whatever/${HASH}` }));
+  });
+
+  /**
+   * THE ROW A DERIVATION BUG WOULD WRITE: a key derived from one hash sitting
+   * beside a DIFFERENT claimed hash. Both are individually well-formed, which
+   * is exactly why they need their own constraint rather than relying on the
+   * two shape checks above to catch it by coincidence.
+   */
+  it('rejects a storage_key whose tail does not match content_hash', async () => {
+    await expectCheckViolation('moodboard_images_key_ends_with_hash', insert({
+      storage_key: `orgs/${ORG}/projects/${projectId}/${'0'.repeat(64)}`,
+      content_hash: HASH,
+    }));
+  });
+
+  it('rejects a zero or negative byte_size', async () => {
+    await expectCheckViolation('moodboard_images_byte_size_sane', insert({ byte_size: 0 }));
+  });
+
+  it('rejects a byte_size over 25 MiB', async () => {
+    await expectCheckViolation('moodboard_images_byte_size_sane', insert({ byte_size: 26_214_401 }));
+  });
+
+  it('rejects a media type outside the closed raster-image list', async () => {
+    await expectCheckViolation('moodboard_images_media_type_valid',
+      insert({ media_type: 'video/mp4' }));
+    await expectCheckViolation('moodboard_images_media_type_valid',
+      insert({ media_type: 'image/svg+xml' }));
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -3794,6 +3976,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
     // 0064: the CHECK is a bare regex, sound only while this cannot be NULL.
     ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
+    // 0073: bare comparisons, sound only while the column they read is NOT
+    // NULL. `moodboards_costume_key_shape` is deliberately absent — it is
+    // written `is null or ...` because costume_key IS nullable on a character
+    // board, so it tolerates that explicitly rather than depending on it.
+    ['moodboards', 'subject_kind', 'moodboards_subject_kind_valid'],
+    ['moodboards', 'subject_kind', 'moodboards_subject_matches_kind'],
+    ['moodboards', 'name', 'moodboards_name_present'],
+    ['moodboard_images', 'content_hash', 'moodboard_images_content_hash_shape'],
+    ['moodboard_images', 'storage_key', 'moodboard_images_storage_key_shape'],
+    ['moodboard_images', 'storage_key', 'moodboard_images_key_ends_with_hash'],
+    ['moodboard_images', 'content_hash', 'moodboard_images_key_ends_with_hash'],
+    ['moodboard_images', 'byte_size', 'moodboard_images_byte_size_sane'],
+    ['moodboard_images', 'media_type', 'moodboard_images_media_type_valid'],
     // 0072: bare predicates over NOT NULL columns. `standing` is the
     // load-bearing one — it is the CASE discriminant in _standing_is_attributed,
     // and a NULL there makes every arm UNKNOWN, admitting an unsigned assertion
@@ -3874,6 +4069,38 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0073, all nine audited.
+       *
+       * `moodboards_subject_kind_valid` — `subject_kind` is NOT NULL, so
+       *   `in (...)` is never UNKNOWN.
+       * `moodboards_subject_matches_kind` — every leaf is `subject_kind = ...`
+       *   (NOT NULL, total) or `is null`/`is not null` (always total by
+       *   definition regardless of the tested column's nullability). No leaf
+       *   can be UNKNOWN, so neither can the whole expression.
+       * `moodboards_costume_key_shape` — `costume_key` IS nullable (NULL on a
+       *   character board) and the `is null` arm is first and total.
+       * `moodboards_name_present` — `name` is NOT NULL, so `length(btrim(...))`
+       *   cannot return NULL.
+       * `moodboard_images_content_hash_shape`, `..._storage_key_shape`,
+       *   `..._byte_size_sane`, `..._media_type_valid` — all four columns are
+       *   NOT NULL, so each bare comparison is total.
+       * `moodboard_images_key_ends_with_hash` — both `storage_key` and
+       *   `content_hash` are NOT NULL, so `||` cannot produce NULL and `like`
+       *   cannot go UNKNOWN.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'moodboards_subject_kind_valid',
+      'moodboards_subject_matches_kind',
+      'moodboards_costume_key_shape',
+      'moodboards_name_present',
+      'moodboard_images_content_hash_shape',
+      'moodboard_images_storage_key_shape',
+      'moodboard_images_key_ends_with_hash',
+      'moodboard_images_byte_size_sane',
+      'moodboard_images_media_type_valid',
       /*
        * 0072 · the tailor network. Four are bare predicates over NOT NULL
        * columns (pinned in LOAD_BEARING above, so dropping one of those NOT

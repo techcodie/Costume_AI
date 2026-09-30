@@ -6219,4 +6219,80 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink);
   background: var(--surface); border: 1px solid var(--rule-soft);
   border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+/* ── Moodboards — named collections of human-uploaded reference images ──
+ *
+ * Every value below is a token. `.moodboards__board-name` is the one visual
+ * departure worth flagging: serif, because a board's name is editorial voice
+ * a person typed, the same reasoning that puts scene titles in serif and
+ * leaves every parser-derived count in mono elsewhere on this page.
+ */
+.moodboards { display: flex; flex-direction: column; gap: var(--space-xl); }
+
+.moodboards__create {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__create-row { display: flex; align-items: flex-end; gap: var(--space-lg); flex-wrap: wrap; }
+
+.moodboards__orphan-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius);
+}
+
+.moodboards__grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-lg);
+}
+
+.moodboards__board {
+  background: var(--surface); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__board-head { display: flex; flex-direction: column; gap: var(--space-xs); }
+.moodboards__board-name {
+  font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink);
+  border: none; border-bottom: 1px solid transparent; background: transparent; padding: 0;
+  width: 100%;
+}
+.moodboards__board-name:hover, .moodboards__board-name:focus {
+  border-bottom-color: var(--rule-soft); outline: none;
+}
+.moodboards__subject {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.moodboards__subject.is-orphaned { color: var(--warn-ink); }
+
+.moodboards__images { display: flex; flex-direction: column; gap: var(--space-sm); }
+.moodboards__no-images {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+.moodboards__image-count {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+.moodboards__image-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-sm);
+}
+.moodboards__image {
+  position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--rule-soft); background: var(--inset);
+}
+.moodboards__image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.moodboards__image-missing {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: var(--space-xs);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+.moodboards__image-remove {
+  /* Sharp-cornered, matching this UI's own rule against a rounded look —
+     see lib/tokens.ts's SPACE section. */
+  position: absolute; top: var(--space-xs); right: var(--space-xs);
+  width: 20px; height: 20px; border-radius: var(--radius); border: none;
+  background: rgba(28, 24, 20, .55); color: var(--on-accent); cursor: pointer;
+  font-family: var(--font-sans); line-height: 1;
+}
+.moodboards__image-remove:hover { background: var(--accent); }
+
+.moodboards__upload-error {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--warn-ink);
 }

@@ -2466,6 +2466,101 @@ export const costumeVendorAssignments = pgTable('costume_vendor_assignments', {
     sql`${t.note} is null or (btrim(${t.note}) <> '' and length(${t.note}) <= 500)`),
 ]);
 
+/**
+ * A named collection of reference images (0073) — a character's visual
+ * identity, or one costume's. NEVER Pinterest, never synced: every image here
+ * is a human upload, and `moodboardImages` carries no column a model output
+ * could fill, on purpose, so the two kinds of image cannot be confused by a
+ * query that forgets to filter.
+ *
+ * EXACTLY ONE of `characterId` or (`scriptId`, `costumeKey`) is set, matching
+ * `subjectKind` — the discriminated-pair shape `specificationGarments`
+ * already uses for `name`/`identityId` (0062). See the migration's own header
+ * for why each path is shaped the way it is, in particular why `costumeKey`
+ * is `changeKey()`'s `c:<character>:<p|m|a>:<hash>` and never a scenes row
+ * uuid — that defect has been found four times in this schema.
+ */
+export const moodboards = pgTable('moodboards', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  subjectKind: text('subject_kind').notNull(),
+  /** Set iff `subjectKind = 'character'`. Stable across a re-parse — verified
+   * against `persist.ts`'s upsert, not assumed. */
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  /** Set iff `subjectKind = 'costume'`. `costumeKey`'s hash is only meaningful
+   * against this one script's scenes. */
+  scriptId: uuid('script_id').references(() => scripts.id, { onDelete: 'restrict' }),
+  /**
+   * DERIVED, never a row id — `changeKey()` in apps/api/src/budget/costumes.ts.
+   * Whether it still resolves to a real costume is a READ-time question
+   * (apps/api/src/breakdown/orphans.ts's "collect, do not apply"), never
+   * re-derived or re-keyed here.
+   */
+  costumeKey: text('costume_key'),
+  name: text('name').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('moodboards_org_idx').on(t.orgId),
+  index('moodboards_project_idx').on(t.projectId),
+  index('moodboards_character_idx').on(t.characterId),
+  index('moodboards_script_idx').on(t.scriptId),
+  check('moodboards_subject_kind_valid', sql`${t.subjectKind} in ('character','costume')`),
+  /** TOTAL BY CONSTRUCTION: `subjectKind` is NOT NULL, and `is null`/
+   * `is not null` never themselves evaluate to UNKNOWN — every leaf is TRUE
+   * or FALSE, so no "is null or" arm is needed for this one to be sound. */
+  check('moodboards_subject_matches_kind', sql`
+    (${t.subjectKind} = 'character' and ${t.characterId} is not null
+      and ${t.scriptId} is null and ${t.costumeKey} is null)
+    or (${t.subjectKind} = 'costume' and ${t.characterId} is null
+      and ${t.scriptId} is not null and ${t.costumeKey} is not null)`),
+  /** NULL first: a character board has no costume key, and that is not the
+   * row this exists to refuse. */
+  check('moodboards_costume_key_shape',
+    sql`${t.costumeKey} is null or ${t.costumeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('moodboards_name_present',
+    sql`length(btrim(${t.name})) > 0 and length(${t.name}) <= 120`),
+]);
+
+/**
+ * One uploaded reference image on one board (0073).
+ *
+ * `storageKey` is DERIVED server-side from (org, project, contentHash) —
+ * never accepted from the client, the same discipline "A storage key is
+ * derived, never accepted" put on scripts.storageKey. `byteSize` is what
+ * `storage.head()` observed, never a client claim. `mediaType` is checked
+ * against a closed raster-image vocabulary: nothing else can be stored
+ * through this path.
+ */
+export const moodboardImages = pgTable('moodboard_images', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  moodboardId: uuid('moodboard_id').notNull().references(() => moodboards.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  contentHash: text('content_hash').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  mediaType: text('media_type').notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('moodboard_images_org_idx').on(t.orgId),
+  index('moodboard_images_board_idx').on(t.moodboardId),
+  uniqueIndex('moodboard_images_board_key_unique').on(t.moodboardId, t.storageKey),
+  check('moodboard_images_content_hash_shape', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  check('moodboard_images_storage_key_shape',
+    sql`${t.storageKey} ~ '^orgs/[0-9a-f-]{36}/projects/[0-9a-f-]{36}/[0-9a-f]{64}$'`),
+  /** Ties the two together on the same row so an application bug cannot
+   * derive a key from one hash and record a different one beside it. */
+  check('moodboard_images_key_ends_with_hash',
+    sql`${t.storageKey} like ('%/' || ${t.contentHash})`),
+  /** 25 MiB — never streamed through the API either way; see storage.ts. */
+  check('moodboard_images_byte_size_sane', sql`${t.byteSize} > 0 and ${t.byteSize} <= 26214400`),
+  check('moodboard_images_media_type_valid',
+    sql`${t.mediaType} in ('image/png','image/jpeg','image/webp','image/gif')`),
+]);
+
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, characterMeasurements, costumes,
