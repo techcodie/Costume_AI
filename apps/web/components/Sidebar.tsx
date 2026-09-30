@@ -121,8 +121,17 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
        * (rate cards, allocation, variance) is unbuilt. Unbuilt is a state this
        * sidebar already knows how to say, and saying it is more honest than a
        * link that silently redirects the reader's expectation.
+       *
+       * ── ENABLED 2026-09-30, AND WHAT CHANGED ──
+       *
+       * `/budget` is now its OWN route, not /costume under a second name. What
+       * made that legitimate is that invoiced actuals exist (migration 0071):
+       * variance — estimate against what a supplier billed — is not on
+       * /costume and cannot be, because that page is one costume at a time.
+       *
+       * Enabled in the SAME commit that makes the route real, never before.
        */
-      { key: 'budget', icon: '₹', name: 'Budgeting' },
+      { key: 'budget', icon: '₹', name: 'Budgeting', href: '/budget' },
       { key: 'costume', icon: '◫', name: 'Costume Workspace', href: '/costume' },
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'embroidery', icon: '❋', name: 'Embroidery Studio', href: '/embroidery' },

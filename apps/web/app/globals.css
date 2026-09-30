@@ -5891,3 +5891,205 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .print-sheet__table td { vertical-align: top; }
 .print-sheet [data-testid="print-body-model"] tr[data-state="unstored"] td,
 .print-sheet [data-testid="print-body-model"] tr[data-state="unmeasured"] td { color: var(--ink-tertiary); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   WARDROBE SPEND — the ledger on the costume detail, and the Budgeting page.
+
+   PROPOSAL. docs/wardrobe-spend.md, migration 0071.
+
+   APPENDED AS A BLOCK rather than woven into the rules above: an unmerged
+   39-commit branch exists in this file, and an appended block merges cleanly
+   where an edited rule conflicts.
+
+   Every value is a token. Machine-generated figures — amounts, dates, counts,
+   references — are mono; prose is sans; the editorial line is serif. A refusal
+   is never distinguished by colour alone: it carries its own words too.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.wspend {
+  margin-top: var(--space-3xl); padding-top: var(--space-xl);
+  border-top: 1px solid var(--rule-soft);
+}
+.wspend__title {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-md);
+}
+/* Said once, and in mono so it reads as a statement of record, not as chrome. */
+.wspend__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: 0 0 var(--space-lg); line-height: 1.5;
+}
+.wspend__note, .wspend__empty {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg); line-height: 1.55;
+}
+.wspend__total {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0 0 var(--space-lg);
+}
+.wspend__amount {
+  font-family: var(--font-mono); font-size: var(--size-ledger); font-weight: 600;
+  color: var(--ink);
+}
+.wspend__count { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+/* WIDE CONTENT SCROLLS INSIDE ITS OWN CONTAINER. The page body never scrolls
+   sideways — no-page-scrolls-sideways.spec.ts holds every page to this. */
+.wspend__scroll { overflow-x: auto; margin-bottom: var(--space-lg); }
+.wspend__table { border-collapse: collapse; width: 100%; min-width: max-content; }
+.wspend__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-lg) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.wspend__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-sm) var(--space-lg) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); vertical-align: top;
+}
+.wspend__table tr:last-child td { border-bottom: 0; }
+.wspend__cell-mono { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+.wspend__cell-who { font-family: var(--font-mono); color: var(--ink-tertiary); }
+/* A corrected or withdrawn entry stays visible and legible — it is still a fact
+   about what was believed and when. Marked, never hidden. */
+.wspend__table tr[data-current="false"] .wspend__cell-mono { color: var(--ink-tertiary); }
+.wspend__superseded, .wspend__voided {
+  display: inline-block; margin-left: var(--space-md);
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  text-transform: uppercase; letter-spacing: .4px; color: var(--warn-ink);
+}
+
+.wspend__form { margin-top: var(--space-lg); }
+.wspend__fields {
+  display: grid; gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin-bottom: var(--space-lg);
+}
+.wspend__field { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.wspend__field > span {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+}
+.wspend__input {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule-soft);
+  border-radius: var(--radius); padding: var(--space-md); min-width: 0;
+}
+.wspend__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ONE REMEDY AND ONE ACTION, the ParseErrorPanel shape. Marked on the edge as
+   well as in the words, so it does not depend on colour alone. */
+.wspend__error {
+  border-left: 3px solid var(--accent); background: var(--warn-bg);
+  border-radius: var(--radius); padding: var(--space-lg);
+  margin: 0 0 var(--space-lg);
+}
+.wspend__error-head {
+  display: block; font-family: var(--font-mono); font-size: var(--size-meta);
+  font-weight: 600; color: var(--warn-ink);
+}
+.wspend__error-why {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-body); margin: var(--space-sm) 0 var(--space-md); line-height: 1.55;
+}
+
+/* ── Budgeting (/budget) — estimate against invoiced ─────────────────────────
+   Part of the wardrobe-spend proposal. Appended for the same merge reason as
+   the block above. Every value is a token; figures are mono, prose is sans. */
+
+.budgeting { margin-top: var(--space-xl); }
+
+.budgeting__provenance {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .4px;
+  color: var(--ink-tertiary); margin: 0 0 var(--space-xl);
+  padding-bottom: var(--space-md); border-bottom: 1px solid var(--rule-soft);
+  line-height: 1.5;
+}
+/* Example rates are a caveat on every figure below, so it reads before them. */
+.budgeting__example {
+  font-family: var(--font-sans); font-size: var(--size-meta);
+  background: var(--warn-bg); color: var(--ink-body);
+  border-left: 3px solid var(--accent); border-radius: var(--radius);
+  padding: var(--space-lg); margin: 0 0 var(--space-xl); line-height: 1.55;
+}
+
+.budgeting__refusal {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent); border-radius: var(--radius);
+  padding: var(--space-xl); margin: 0 0 var(--space-xl);
+}
+.budgeting__refusal-head {
+  font-family: var(--font-mono); font-size: var(--size-body-lg); font-weight: 600;
+  letter-spacing: .4px; color: var(--accent); display: block;
+}
+.budgeting__refusal-why {
+  font-family: var(--font-sans); font-size: var(--size-body); color: var(--ink-body);
+  margin: var(--space-md) 0 0; line-height: 1.55;
+}
+
+.budgeting__figures {
+  display: grid; gap: var(--space-xl); margin: 0 0 var(--space-xl);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.budgeting__figure {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-lg); min-width: 0;
+}
+.budgeting__figure dt {
+  font-family: var(--font-sans); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .5px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin-bottom: var(--space-sm);
+}
+.budgeting__figure dd { margin: 0; }
+.budgeting__amount {
+  font-family: var(--font-mono); font-size: var(--size-h3); font-weight: 600;
+  color: var(--ink); line-height: 1.1;
+}
+.budgeting__of { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); }
+.budgeting__num { font-family: var(--font-mono); font-weight: 600; color: var(--ink); }
+
+.budgeting__orphans {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  background: var(--warn-bg); border-radius: var(--radius);
+  padding: var(--space-lg); margin: 0 0 var(--space-xl); line-height: 1.55;
+}
+
+.budgeting__panel {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: var(--space-xl); margin-bottom: var(--space-xl);
+}
+.budgeting__panel-label {
+  font-family: var(--font-sans); font-size: var(--size-meta); font-weight: 600;
+  letter-spacing: .6px; text-transform: uppercase; color: var(--ink-tertiary);
+  margin: 0 0 var(--space-lg);
+}
+.budgeting__note {
+  font-family: var(--font-sans); font-size: var(--size-body);
+  color: var(--ink-body); margin: 0; line-height: 1.55;
+}
+
+/* Wide content scrolls inside its own container; the body never scrolls. */
+.budgeting__scroll { overflow-x: auto; }
+.budgeting__table { border-collapse: collapse; width: 100%; min-width: max-content; }
+.budgeting__table th {
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 600;
+  letter-spacing: .4px; text-transform: uppercase; color: var(--ink-tertiary);
+  text-align: left; padding: var(--space-sm) var(--space-xl) var(--space-sm) 0;
+  border-bottom: 1px solid var(--rule-soft); white-space: nowrap;
+}
+.budgeting__table td {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-body);
+  padding: var(--space-md) var(--space-xl) var(--space-md) 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.budgeting__table tr:last-child td { border-bottom: 0; }
+.budgeting__cell-num { font-family: var(--font-mono); color: var(--ink); white-space: nowrap; }
+/* "not invoiced" and "not costed" are absences, not zeros. They read as gaps. */
+.budgeting__unset { font-family: var(--font-mono); color: var(--ink-tertiary); }
+
+.budgeting__basis {
+  font-family: var(--font-sans); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin: 0; line-height: 1.5;
+}
