@@ -3492,6 +3492,294 @@ describe('wardrobe_spend: what a production actually paid', () => {
   });
 });
 
+/**
+ * THE TAILOR NETWORK — the directory and the assignment. Migration 0072.
+ *
+ * PROPOSAL; `packages/**` is Ritik's area.
+ *
+ * Every CHECK is proved by an INSERT that comes back REJECTED, naming the
+ * constraint that rejected it. A `pg_constraint` lookup passes against every
+ * version of the NULL-hole bug — the constraint existed in all three sightings
+ * and simply did not fire.
+ *
+ * The nullable arms are tested as PAIRS — null accepted, blank refused —
+ * because a test that only checked the blank would pass against
+ * `btrim(col) <> ''` alone, which IS the hole.
+ */
+describe('vendors: the directory a production keeps', () => {
+  const ok = (): Record<string, unknown> => ({
+    name: 'Kalyani Tailoring Works',
+    kind: 'tailor',
+    contact_name: 'R. Kalyani',
+    phone: '+91 22 5550 1234',
+    email: 'orders@kalyani.example',
+    city: 'Mumbai',
+    notes: null,
+    standing: 'none',
+    standing_note: null,
+    standing_set_by: null,
+    standing_set_at: null,
+    retired_at: null,
+    retired_reason: null,
+  });
+
+  const insert = (over: Record<string, unknown> = {}) => () => {
+    const r = { ...ok(), ...over };
+    return sql`
+      insert into vendors
+        (org_id, name, kind, contact_name, phone, email, city, notes,
+         standing, standing_note, standing_set_by, standing_set_at,
+         retired_at, retired_reason, created_by)
+      values
+        (${ORG}, ${r['name'] as string}, ${r['kind'] as string},
+         ${r['contact_name'] as string | null}, ${r['phone'] as string | null},
+         ${r['email'] as string | null}, ${r['city'] as string | null},
+         ${r['notes'] as string | null}, ${r['standing'] as string},
+         ${r['standing_note'] as string | null},
+         ${r['standing_set_by'] as string | null},
+         ${r['standing_set_at'] as string | null},
+         ${r['retired_at'] as string | null},
+         ${r['retired_reason'] as string | null}, ${userId})`;
+  };
+
+  it('accepts a real vendor', async () => {
+    await expect(insert()()).resolves.toBeDefined();
+  });
+
+  it('accepts a vendor known only by name — contact details are optional', async () => {
+    await expect(insert({
+      name: 'The workshop behind the market',
+      contact_name: null, phone: null, email: null, city: null,
+    })()).resolves.toBeDefined();
+  });
+
+  it('refuses a blank name', async () => {
+    await expectCheckViolation('vendors_name_usable', insert({ name: '   ' }));
+  });
+
+  it('refuses a kind outside the vocabulary', async () => {
+    await expectCheckViolation('vendors_kind_valid', insert({ kind: 'sorcerer' }));
+  });
+
+  /**
+   * THERE IS NO `verified` STANDING, AND THAT IS THE POINT.
+   *
+   * This product has no verification mechanism, no credential and nobody to do
+   * any verifying, so the value a prototype badge would need is refused by the
+   * database rather than left available for somebody to start writing.
+   */
+  it("refuses a 'verified' standing — there is no such thing here", async () => {
+    await expectCheckViolation('vendors_standing_valid', insert({
+      standing: 'verified',
+      standing_set_by: userId,
+      standing_set_at: '2026-09-30T00:00:00Z',
+    }));
+  });
+
+  /**
+   * AN ASSERTION MUST NAME ITS AUTHOR AND ITS DATE.
+   *
+   * A `preferred` with no author is an opinion presented as a property of the
+   * business. Both directions are tested: an unattributed assertion is refused,
+   * and an attribution with nothing asserted is refused too — the second is
+   * what stops the columns drifting into meaning something on their own.
+   */
+  it('refuses a standing nobody signed', async () => {
+    await expectCheckViolation('vendors_standing_is_attributed', insert({
+      standing: 'preferred', standing_set_by: null, standing_set_at: null,
+    }));
+  });
+
+  it('refuses an attribution with no standing to attribute', async () => {
+    await expectCheckViolation('vendors_standing_is_attributed', insert({
+      standing: 'none',
+      standing_set_by: userId,
+      standing_set_at: '2026-09-30T00:00:00Z',
+    }));
+  });
+
+  it('accepts a standing that names who said so and when', async () => {
+    await expect(insert({
+      name: 'Preferred Workshop',
+      standing: 'preferred',
+      standing_note: 'Turned around the principal coat in four days.',
+      standing_set_by: userId,
+      standing_set_at: '2026-09-30T00:00:00Z',
+    })()).resolves.toBeDefined();
+  });
+
+  /* ── the nullable arms, each as a pair ── */
+
+  it('accepts a null contact name and refuses a blank one', async () => {
+    await expect(insert({ contact_name: null })()).resolves.toBeDefined();
+    await expectCheckViolation('vendors_contact_name_usable',
+      insert({ contact_name: '  ' }));
+  });
+
+  it('accepts a null phone and refuses a blank one', async () => {
+    await expect(insert({ phone: null })()).resolves.toBeDefined();
+    await expectCheckViolation('vendors_phone_usable', insert({ phone: '' }));
+  });
+
+  it('accepts a null email and refuses something that is not an address', async () => {
+    await expect(insert({ email: null })()).resolves.toBeDefined();
+    await expectCheckViolation('vendors_email_shape', insert({ email: 'call them' }));
+  });
+
+  it('accepts a null city and refuses a blank one', async () => {
+    await expect(insert({ city: null })()).resolves.toBeDefined();
+    await expectCheckViolation('vendors_city_usable', insert({ city: '   ' }));
+  });
+
+  it('accepts a null note and refuses one over 2000 characters', async () => {
+    await expect(insert({ notes: null })()).resolves.toBeDefined();
+    await expectCheckViolation('vendors_notes_short',
+      insert({ notes: 'x'.repeat(2001) }));
+  });
+
+  it('accepts a null standing note and refuses a blank one', async () => {
+    await expect(insert({ standing_note: null })()).resolves.toBeDefined();
+    await expectCheckViolation('vendors_standing_note_usable',
+      insert({ standing_note: '   ' }));
+  });
+
+  /**
+   * A REASON NEEDS SOMETHING TO EXPLAIN. Both arms open on IS NULL, so a vendor
+   * that was never retired cannot carry a retirement reason and neither column
+   * can go UNKNOWN.
+   */
+  it('refuses a retirement reason with no retirement', async () => {
+    await expectCheckViolation('vendors_retired_reason_needs_retirement',
+      insert({ retired_at: null, retired_reason: 'moved away' }));
+  });
+
+  it('accepts a retirement with its reason', async () => {
+    await expect(insert({
+      name: 'Closed Workshop',
+      retired_at: '2026-09-30T00:00:00Z',
+      retired_reason: 'The workshop closed.',
+    })()).resolves.toBeDefined();
+  });
+
+  /**
+   * NOT NULL, NOT A CHECK — so this asserts 23502 directly. Nothing enters a
+   * claim about a real business without a human behind it.
+   */
+  it('refuses a vendor with no human behind it', async () => {
+    let caught: unknown;
+    try {
+      await sql`
+        insert into vendors (org_id, name, created_by)
+        values (${ORG}, 'Anonymous Entry', null)`;
+    } catch (error) { caught = error; }
+    expect(caught, 'a vendor with a null author was ACCEPTED').toBeDefined();
+    expect((caught as { code?: string }).code, 'expected not_null_violation').toBe('23502');
+  });
+});
+
+describe('costume_vendor_assignments: who is making what', () => {
+  let vendorId = '';
+  const ANCHOR = `c:VESNA:p:${'a'.repeat(32)}`;
+
+  const assign = (over: Record<string, unknown> = {}) => () => {
+    const r = { change_key: ANCHOR, role: 'making', note: null, ...over };
+    return sql`
+      insert into costume_vendor_assignments
+        (org_id, script_id, change_key, vendor_id, role, note, created_by)
+      values (${ORG}, ${scriptId}, ${r['change_key'] as string}, ${vendorId},
+              ${r['role'] as string}, ${r['note'] as string | null}, ${userId})`;
+  };
+
+  beforeAll(async () => {
+    const [v] = await sql<{ id: string }[]>`
+      insert into vendors (org_id, name, created_by)
+      values (${ORG}, 'Assignment Test Workshop', ${userId}) returning id`;
+    vendorId = v?.id ?? '';
+    expect(vendorId, 'the fixture vendor was not created').not.toBe('');
+  });
+
+  it('accepts an assignment on a derived change key', async () => {
+    await expect(assign()()).resolves.toBeDefined();
+  });
+
+  /**
+   * THE ANCHOR. A `scenes` row uuid is the defect this schema has met FOUR
+   * times — rows are deleted and reinserted on every re-parse — and the column
+   * refuses it rather than trusting the next writer.
+   */
+  it('refuses a raw scenes row uuid as the change key', async () => {
+    await expectCheckViolation('cva_change_key_is_anchored',
+      assign({ change_key: sceneId }));
+  });
+
+  it('refuses a bare uuid of any kind', async () => {
+    await expectCheckViolation('cva_change_key_is_anchored',
+      assign({ change_key: '11111111-1111-4111-8111-111111111111' }));
+  });
+
+  it('refuses a change key outside the p/m/a vocabulary', async () => {
+    await expectCheckViolation('cva_change_key_is_anchored',
+      assign({ change_key: 'c:VESNA:x:abcdef' }));
+  });
+
+  /**
+   * WIDTH-AGNOSTIC ON PURPOSE. `p:` is 32 hex and `m:` is 16, so a pattern
+   * pinning {32} would refuse a legitimate merged-scene anchor. The CHECK's job
+   * is to refuse a uuid and pin the vocabulary, not to validate a digest.
+   */
+  it('accepts a 16-hex merged anchor and an added-scene anchor', async () => {
+    await expect(assign({
+      change_key: `c:DRAGUTIN:m:${'b'.repeat(16)}`,
+    })()).resolves.toBeDefined();
+    await expect(assign({
+      change_key: 'c:DRAGUTIN:a:42',
+    })()).resolves.toBeDefined();
+  });
+
+  it('refuses a role outside the vocabulary', async () => {
+    await expectCheckViolation('cva_role_valid', assign({ role: 'vibes' }));
+  });
+
+  it('accepts a null note and refuses a blank one', async () => {
+    await expect(assign({ change_key: 'c:NOTE:a:1', note: null })())
+      .resolves.toBeDefined();
+    await expectCheckViolation('cva_note_short',
+      assign({ change_key: 'c:NOTE:a:2', note: '   ' }));
+  });
+
+  /**
+   * SEVERAL VENDORS MAY WORK ON ONE COSTUME — a maker and a supplier are both
+   * real — so only the same vendor in the same role twice is a double entry.
+   */
+  it('allows one vendor in two roles, and refuses the same role twice', async () => {
+    const key = 'c:ROLES:a:7';
+    await expect(assign({ change_key: key, role: 'making' })()).resolves.toBeDefined();
+    await expect(assign({ change_key: key, role: 'altering' })()).resolves.toBeDefined();
+
+    let caught: unknown;
+    try { await assign({ change_key: key, role: 'making' })(); }
+    catch (error) { caught = error; }
+    expect(caught, 'a duplicate vendor+role assignment was ACCEPTED').toBeDefined();
+    expect((caught as { code?: string }).code, 'expected unique_violation').toBe('23505');
+  });
+
+  /**
+   * A VENDOR CARRYING ASSIGNMENTS CANNOT BE DELETED OUT FROM UNDER THEM.
+   *
+   * CASCADE here would silently erase who made a costume. The FK is RESTRICT,
+   * and the API offers retirement instead — "no longer used" and "never
+   * existed" are different statements.
+   */
+  it('refuses to delete a vendor that is making something', async () => {
+    let caught: unknown;
+    try { await sql`delete from vendors where id = ${vendorId}`; }
+    catch (error) { caught = error; }
+    expect(caught, 'a vendor with assignments was DELETED').toBeDefined();
+    expect((caught as { code?: string }).code, 'expected foreign_key_violation')
+      .toBe('23503');
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -3506,6 +3794,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
   const LOAD_BEARING: readonly (readonly [string, string, string])[] = [
     // 0064: the CHECK is a bare regex, sound only while this cannot be NULL.
     ['garment_choices', 'change_key', 'garment_choices_change_key_is_anchored'],
+    // 0072: bare predicates over NOT NULL columns. `standing` is the
+    // load-bearing one — it is the CASE discriminant in _standing_is_attributed,
+    // and a NULL there makes every arm UNKNOWN, admitting an unsigned assertion
+    // about a real business.
+    ['vendors', 'standing', 'vendors_standing_is_attributed'],
+    ['vendors', 'name', 'vendors_name_usable'],
+    ['vendors', 'kind', 'vendors_kind_valid'],
+    ['vendors', 'created_by', 'vendors_standing_is_attributed'],
+    ['costume_vendor_assignments', 'change_key', 'cva_change_key_is_anchored'],
+    ['costume_vendor_assignments', 'role', 'cva_role_valid'],
+    ['costume_vendor_assignments', 'created_by', 'cva_role_valid'],
     // 0071: all four are bare predicates over NOT NULL columns. `kind` is the
     // load-bearing one — `kind = 'invoice'` goes UNKNOWN on a NULL and admits
     // the row, which would reopen the double count the CHECK exists to close.
@@ -3575,6 +3874,40 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0072 · the tailor network. Four are bare predicates over NOT NULL
+       * columns (pinned in LOAD_BEARING above, so dropping one of those NOT
+       * NULLs fails there rather than silently here):
+       *   vendors_name_usable, vendors_kind_valid, vendors_standing_valid
+       *   cva_change_key_is_anchored   refuses a scenes row uuid
+       *   cva_role_valid
+       * vendors_standing_is_attributed is a two-armed iff whose discriminant
+       * (`standing`) is NOT NULL, and each arm decides its nullable columns
+       * with IS NULL / IS NOT NULL rather than comparing them — so no arm can
+       * evaluate to UNKNOWN.
+       * The rest open on IS NULL, which is total, so an absent value is
+       * admitted and a present one genuinely compared:
+       *   vendors_contact_name_usable, vendors_phone_usable,
+       *   vendors_email_shape, vendors_city_usable, vendors_notes_short,
+       *   vendors_standing_note_usable,
+       *   vendors_retired_reason_needs_retirement  (a reason needs a
+       *     retirement to explain; both arms open on IS NULL)
+       *   cva_note_short
+       */
+      'vendors_name_usable',
+      'vendors_kind_valid',
+      'vendors_standing_valid',
+      'vendors_standing_is_attributed',
+      'vendors_contact_name_usable',
+      'vendors_phone_usable',
+      'vendors_email_shape',
+      'vendors_city_usable',
+      'vendors_notes_short',
+      'vendors_standing_note_usable',
+      'vendors_retired_reason_needs_retirement',
+      'cva_change_key_is_anchored',
+      'cva_role_valid',
+      'cva_note_short',
       /*
        * 0071 · wardrobe_spend. Four are bare predicates over NOT NULL columns
        * (pinned in LOAD_BEARING above, so dropping one of those NOT NULLs fails

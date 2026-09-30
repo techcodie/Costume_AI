@@ -24,6 +24,8 @@ import {
 import { recordUsage, type UsageRecord } from './spend/usage.js';
 import { registerCharacters } from './routes/characters.js';
 import { registerCostumes } from './routes/costumes.js';
+// PROPOSAL — the tailor network. Migration 0072.
+import { registerVendors } from './routes/vendors.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
@@ -430,6 +432,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   registerCharacters(app, orgRoute);
   // PROPOSAL — wardrobe spend. docs/wardrobe-spend.md, migration 0071.
   registerSpend(app, orgRoute);
+  // PROPOSAL — the tailor network. Migration 0072.
+  registerVendors(app, orgRoute);
   registerCostumes(app, orgRoute, storage);
   registerMeasurementSpecs(app, orgRoute, storage);
 

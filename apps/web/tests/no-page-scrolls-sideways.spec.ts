@@ -25,7 +25,7 @@ import { expect, test } from '@playwright/test';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /** Every page a table can appear on. */
-const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene', '/budget'];
+const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene', '/budget', '/vendors'];
 
 interface TableReport {
   cls: string;

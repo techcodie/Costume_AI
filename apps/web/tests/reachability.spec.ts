@@ -20,6 +20,7 @@ test.describe('what a person can now reach', () => {
 
     for (const [key, href] of [
       ['budget', '/budget'],
+      ['vendors', '/vendors'],
       ['scene', '/scene'], ['reports', '/summary'], ['history', '/history'],
       ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
       ['projects', '/projects'], ['breakdown', '/breakdown/print'],
