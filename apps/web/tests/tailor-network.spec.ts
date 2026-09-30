@@ -51,7 +51,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import {
-  expectBreakdown, fixturePath, openACostume, seedOrg, useSession,
+  expectBreakdown, fixturePath, openACostume, RECORD_ITEMS, seedLooks, seedOrg,
+  setRates, useSession,
 } from './fixtures';
 
 /** Multi-character on purpose — see rule 6 in the header. */
@@ -74,11 +75,24 @@ async function addWorkshop(page: Page, name = WORKSHOP): Promise<void> {
  * receives a `change` event before React attaches loses it — the event is not
  * queued, it is gone (`apps/web/README.md` rule 7).
  */
-async function uploadAndOpenCostume(page: Page): Promise<void> {
+async function uploadAndOpenCostume(page: Page, orgId: string): Promise<void> {
   await page.goto('/scene');
   await expect(page.locator('[data-hydrated="true"]')).toBeAttached({ timeout: 15_000 });
   await page.setInputFiles('[data-testid="file-input"]', fixturePath('pdf-standard.pdf'));
   await expectBreakdown(page);
+
+  /*
+   * GARMENTS, BECAUSE `openACostume` WALKS UNTIL IT FINDS A COSTUME WITH A
+   * RECORD, and throws when none has one. A look comes from the model and these
+   * suites run against the fake provider, which is refused for look extraction
+   * on purpose — so the rows are seeded, exactly as the other specs using that
+   * helper do. Nothing here is under test; it is the precondition for standing
+   * on a costume at all.
+   */
+  const seeded = await seedLooks(page, orgId, RECORD_ITEMS);
+  expect(seeded.count, 'no looks were seeded — nothing after this is a test')
+    .toBeGreaterThan(0);
+
   await openACostume(page);
 }
 
@@ -256,7 +270,15 @@ test.describe('saying who is making a costume', () => {
   test('with no workshops it says where to add one', async ({ page, context }) => {
     const org = await seedOrg('tailors-none-yet');
     await useSession(context, org);
-    await uploadAndOpenCostume(page);
+    /*
+     * RATES FIRST, because `openACostume` waits for `budget-table` and
+     * `BudgetPanel` renders that table ONLY when the budget resolves to `ok`.
+     * With no rate card it renders CANNOT ESTIMATE instead — correctly — and
+     * the helper waits for an element that is never coming. Every other spec
+     * using that helper seeds rates for the same reason.
+     */
+    await setRates(org.orgId, org.projectId, org.userId);
+    await uploadAndOpenCostume(page, org.orgId);
 
     const panel = page.getByTestId('vendor-assignment');
     await expect(panel).toBeVisible({ timeout: 15_000 });
@@ -270,6 +292,14 @@ test.describe('saying who is making a costume', () => {
   test('a workshop assigned to a costume appears against it', async ({ page, context }) => {
     const org = await seedOrg('tailors-assign');
     await useSession(context, org);
+    /*
+     * RATES FIRST, because `openACostume` waits for `budget-table` and
+     * `BudgetPanel` renders that table ONLY when the budget resolves to `ok`.
+     * With no rate card it renders CANNOT ESTIMATE instead — correctly — and
+     * the helper waits for an element that is never coming. Every other spec
+     * using that helper seeds rates for the same reason.
+     */
+    await setRates(org.orgId, org.projectId, org.userId);
 
     await page.goto('/vendors');
     await expect(page.getByTestId('vendor-directory'))
@@ -277,7 +307,7 @@ test.describe('saying who is making a costume', () => {
     await addWorkshop(page);
     await expect(page.getByTestId('vendor-row')).toHaveCount(1, { timeout: 15_000 });
 
-    await uploadAndOpenCostume(page);
+    await uploadAndOpenCostume(page, org.orgId);
     const panel = page.getByTestId('vendor-assignment');
     await expect(panel).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
 
@@ -313,6 +343,14 @@ test.describe('saying who is making a costume', () => {
   test('an assignment can be removed, and the costume reads as unassigned', async ({ page, context }) => {
     const org = await seedOrg('tailors-unassign');
     await useSession(context, org);
+    /*
+     * RATES FIRST, because `openACostume` waits for `budget-table` and
+     * `BudgetPanel` renders that table ONLY when the budget resolves to `ok`.
+     * With no rate card it renders CANNOT ESTIMATE instead — correctly — and
+     * the helper waits for an element that is never coming. Every other spec
+     * using that helper seeds rates for the same reason.
+     */
+    await setRates(org.orgId, org.projectId, org.userId);
 
     await page.goto('/vendors');
     await expect(page.getByTestId('vendor-directory'))
@@ -320,7 +358,7 @@ test.describe('saying who is making a costume', () => {
     await addWorkshop(page);
     await expect(page.getByTestId('vendor-row')).toHaveCount(1, { timeout: 15_000 });
 
-    await uploadAndOpenCostume(page);
+    await uploadAndOpenCostume(page, org.orgId);
     await expect(page.getByTestId('vendor-assignment'))
       .toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
 
