@@ -1,5 +1,8 @@
 /**
- * Navigation. Sixteen items visible, nine of them real.
+ * Navigation. Eighteen items visible, eleven of them real (`grep -c` on the
+ * item list, not a count carried forward — this line said "sixteen, nine"
+ * before Embroidery and Moodboards each flipped their own item to enabled in
+ * their own commit, which is what this comment failing to keep up looks like).
  *
  * Keeping the unbuilt seven visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
