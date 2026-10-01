@@ -26,7 +26,7 @@ import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 /** Every page a table can appear on. */
 const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene',
-  '/dashboard', '/budget', '/vendors', '/moodboards'];
+  '/dashboard', '/budget', '/vendors', '/moodboards', '/houses'];
 
 interface TableReport {
   cls: string;

@@ -6452,3 +6452,198 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: var(--size-micro); color: var(--warn-ink);
   text-transform: uppercase; letter-spacing: .4px;
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * PRODUCTION HOUSES — `phx-`. PROPOSAL, migration 0074.
+ *
+ * APPENDED AT THE END ON PURPOSE. Several branches add to this file and an
+ * appended block merges cleanly where an edited rule does not; a splice that
+ * cut inside an existing rule rode through nine green typecheck runs on this
+ * tree before a build caught it, because CSS is not typechecked.
+ *
+ * Every value below is a token from `lib/tokens.ts` via var(). `--size-h4` and
+ * `--radius-pill` do NOT exist in this product and were checked for before
+ * anything here was written — this UI is sharp-cornered (`--radius`, 2px), not
+ * rounded SaaS.
+ * ─────────────────────────────────────────────────────────────────────────── */
+.phx {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.phx__count {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+
+.phx__note {
+  margin: 0;
+  font-size: var(--size-body);
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.phx__note--warn {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: var(--radius);
+}
+
+.phx__empty {
+  padding: var(--space-lg);
+  background: var(--panel);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.phx__empty-head,
+.phx__dupes-head,
+.phx__error-head {
+  font-family: var(--font-serif);
+  font-size: var(--size-h3);
+  color: var(--ink);
+}
+
+/* Wide content scrolls INSIDE its own container; the page never scrolls
+   sideways — `no-page-scrolls-sideways.spec.ts` asserts this at every width. */
+.phx__table-wrap {
+  overflow-x: auto;
+}
+
+.phx__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-body);
+}
+
+.phx__table th {
+  text-align: left;
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+  font-weight: 400;
+}
+
+.phx__table td {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--rule-faint);
+  color: var(--ink-body);
+  vertical-align: baseline;
+}
+
+/* A count is machine-generated, so it is set in mono — the same rule the
+   ledger and the summary figures follow. */
+.phx__table td[data-testid='phx-projects'] {
+  font-family: var(--font-mono);
+  font-size: var(--size-meta);
+  color: var(--ink-secondary);
+}
+
+.phx__actions-head,
+.phx__actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.phx__dupes,
+.phx__retired {
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.phx__dupe-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.phx__dupe {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--rule-faint);
+  color: var(--ink-body);
+}
+
+/* The REASON the rule suspects a pair, shown rather than asserted. */
+.phx__dupe-why {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  color: var(--ink-tertiary);
+}
+
+.phx__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--rule-faint);
+}
+
+.phx__label {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+  display: block;
+  margin-bottom: var(--space-xs);
+}
+
+.phx__input {
+  font-family: var(--font-sans);
+  font-size: var(--size-body);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.phx__input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.phx__error {
+  padding: var(--space-md);
+  background: var(--warn-bg);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.phx__error-why {
+  margin: 0;
+  font-size: var(--size-body);
+  line-height: 1.55;
+  color: var(--warn-ink);
+}

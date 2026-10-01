@@ -128,7 +128,27 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'PRODUCTION',
     items: [
-      { key: 'houses', icon: '▤', name: 'Production Houses' },
+      // Enabled in the SAME commit that makes the route real — never before.
+      { key: 'houses', icon: '▤', name: 'Production Houses', href: '/houses' },
+      /*
+       * CONTENT TYPES STAYS DARK, AND NOT BECAUSE IT IS UNFINISHED.
+       *
+       * A content type is a VOCABULARY — five fixed words — not an entity
+       * somebody keeps a list of. When 0074 was written, NOTHING in apps/api
+       * or apps/web read or wrote `projects.format` or `projects.genre`; the
+       * only write anywhere was the dev seed, hardcoded. So a `/content` route
+       * would render five constants with no production attached to any of
+       * them, which is README rule 3 — a placeholder that looks like data —
+       * and the same mistake `/budget` was disabled for in September.
+       *
+       * The vocabulary is real and is built: `content_types` in 0074, read by
+       * the picker on `/projects`, which is where a production says what it
+       * is. That is a SECTION, and a section does not get a nav item.
+       *
+       * This item becomes a route the day Content Types has something only it
+       * can say — a list of productions grouped by type, say, once more than
+       * one production can exist.
+       */
       { key: 'content', icon: '▥', name: 'Content Types' },
       /*
        * BUDGETING IS DISABLED, NOT POINTED AT /costume.

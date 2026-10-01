@@ -26,16 +26,35 @@ test.describe('what a person can now reach', () => {
       ['costume', '/costume'], ['cast', '/cast'], ['characters', '/characters'],
       ['projects', '/projects'], ['breakdown', '/breakdown/print'],
       ['moodboard', '/moodboards'],
+      ['houses', '/houses'],
     ] as const) {
       const item = page.getByTestId(`nav-${key}`);
       await expect(item, `nav-${key} should be built`).toHaveAttribute('data-built', 'true');
       await expect(item).toHaveAttribute('href', href);
     }
 
-    // Still unbuilt, and still honest about it: visible, disabled, no href.
-    const soon = page.getByTestId('nav-settings');
-    await expect(soon).toHaveAttribute('data-built', 'false');
-    await expect(soon).not.toHaveAttribute('href', /./);
+    /*
+     * STILL UNBUILT, AND STILL HONEST ABOUT IT: visible, disabled, no href.
+     *
+     * THIS USED TO POINT AT `nav-settings`, which is now built. Repointed to
+     * `content-studio`, and that choice is not arbitrary — it is the one item
+     * in this product that is staying dark PERMANENTLY rather than pending
+     * somebody's time. The prototype's "✨ Content Studio" generates marketing
+     * copy with a model, which is the single claim this product exists to
+     * refuse, so there will never be a commit that enables it and this
+     * assertion will never need repointing again.
+     *
+     * `content` is asserted too, for a different reason: Content Types is a
+     * VOCABULARY built as a section of /projects, not a route. If somebody
+     * later gives it an href without giving it something only it can say, this
+     * is what notices.
+     */
+    for (const key of ['content-studio', 'content'] as const) {
+      const soon = page.getByTestId(`nav-${key}`);
+      await expect(soon, `nav-${key} should still be dark`)
+        .toHaveAttribute('data-built', 'false');
+      await expect(soon).not.toHaveAttribute('href', /./);
+    }
   });
 
   /**
