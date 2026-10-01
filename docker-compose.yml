@@ -3,11 +3,35 @@
 # Both images are pinned to a major version rather than :latest. A dependency
 # that changes under you between two `docker compose up` runs turns "works on my
 # machine" into a real statement about the machine.
+#
+# ── CONTAINER NAMES ARE PER-CHECKOUT, AND THEY HAVE TO BE ──
+#
+# These used to be hardcoded `costume-postgres`, `costume-redis` and
+# `costume-minio`. Every worktree's compose file therefore wanted the same three
+# names, so the SECOND checkout to run `docker compose up -d` failed:
+#
+#   Error response from daemon: Conflict. The container name "/costume-minio"
+#   is already in use by container "22d236d8a0a8..."
+#
+# With twenty worktrees live that is not an edge case, and the failure names a
+# container the person did not create and must not remove — the standing rule is
+# that you do not touch a stack another session owns.
+#
+# `${COMPOSE_PROJECT_NAME:-costume}` suffixes the names instead. Compose sets
+# that variable from the directory name by default, so each worktree gets its
+# own three containers with no configuration at all, and `docker ps` says which
+# checkout a container belongs to. Setting it explicitly still works.
+#
+# PORTS ARE DELIBERATELY UNCHANGED. `POSTGRES_PORT` and the rest keep today's
+# defaults: Ritik runs `POSTGRES_PORT=5433` on his machine and that is his
+# machine, not a project requirement. Two checkouts that both want 5432 still
+# collide on the PORT, which is a different problem with a different answer —
+# set the variable — and is not this file's business to decide.
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: costume-postgres
+    container_name: costume-postgres-${COMPOSE_PROJECT_NAME:-costume}
     restart: unless-stopped
     environment:
       POSTGRES_USER: costume
@@ -31,7 +55,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: costume-redis
+    container_name: costume-redis-${COMPOSE_PROJECT_NAME:-costume}
     restart: unless-stopped
     ports:
       - '${REDIS_PORT:-6379}:6379'
@@ -90,7 +114,7 @@ services:
   # have meant picking a different one, which is a change of version rather
   # than a change of registry.
     image: quay.io/minio/minio:RELEASE.2024-10-13T13-34-11Z
-    container_name: costume-minio
+    container_name: costume-minio-${COMPOSE_PROJECT_NAME:-costume}
     restart: unless-stopped
     command: [ 'server', '/data', '--console-address', ':9001' ]
     environment:
