@@ -660,11 +660,31 @@ export const costumes = pgTable('costumes', {
   characterId: uuid('character_id').notNull()
     .references(() => characters.id, { onDelete: 'cascade' }),
   /**
-   * Optional. A costume can be a general character look with no single scene,
-   * or tied to one — set null (not cascaded) if the scene is later removed,
-   * because the costume itself is still real work product.
+   * LEGACY ROW REFERENCE, UNREAD as of 0075.
+   *
+   * `ON DELETE SET NULL` plus `reparse.ts` deleting every `scenes` row for a
+   * script meant this emptied itself on EVERY re-parse — silently, and
+   * indistinguishably from a costume nobody ever linked. The fourth sighting
+   * of CLAUDE.md's "NEVER STORE A REFERENCE TO A ROW THAT CAN BE REGENERATED".
+   *
+   * Kept rather than dropped, matching 0070's decision on the same question.
+   * Nothing reads it; `sceneKey` below is the live column.
    */
   sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'set null' }),
+
+  /**
+   * THE SCENE THIS COSTUME IS FOR, AS A DERIVED KEY — 0075.
+   *
+   * `p:<fingerprint>` parsed, `m:<hash>` merged, `a:<seq>` added, `u:<old>`
+   * unresolvable. Survives a re-parse because the fingerprint hashes the
+   * scene's own slug and body rather than the row it happens to live in.
+   *
+   * NULLABLE on purpose: a costume may be a general character look belonging
+   * to no single scene. That is why `costumes_scene_key_shape` decides the
+   * NULL case first — a bare regex would be UNKNOWN for every unlinked costume
+   * and UNKNOWN is not FALSE.
+   */
+  sceneKey: text('scene_key'),
 
   name: text('name').notNull(),
   variationLabel: text('variation_label'),

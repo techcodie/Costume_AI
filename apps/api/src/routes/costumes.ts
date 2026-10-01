@@ -26,6 +26,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { storageKeyFor, type Storage } from '../storage.js';
+import { breakdownKeyOf } from '../breakdown/keys.js';
 import { toCostumeSummary, type CostumeListRow } from './characters.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -275,7 +276,13 @@ export function normalizeEmbroidery(
   };
 }
 
-const SELECT_COLUMNS = 'id, name, variation_label, status, scene_id, config';
+/*
+ * `scene_key as scene_id` — 0075. The WIRE SHAPE IS UNTOUCHED: clients still
+ * receive `sceneId`, and it now carries a derived key rather than a row uuid
+ * that a re-parse empties. Same decision 0070 made for measurement
+ * specifications, aliased the same way so the two cannot drift.
+ */
+const SELECT_COLUMNS = 'id, name, variation_label, status, scene_key as scene_id, config';
 
 /**
  * A PRESIGNED URL FOR THE ARTWORK, COMPUTED AT READ TIME.
@@ -314,7 +321,7 @@ export function registerCostumes(
     if (character[0] === undefined) return reply.code(404).send({ error: 'character not found' });
 
     const rows = await tx<CostumeListRow[]>`
-      select id, name, variation_label, status, scene_id, config
+      select id, name, variation_label, status, scene_key as scene_id, config
       from costumes where character_id = ${characterId}::uuid
       order by created_at asc, id asc`;
     return { characterId, costumes: rows.map(toCostumeSummary) };
@@ -359,11 +366,11 @@ export function registerCostumes(
       });
     }
 
-    const sceneId = await resolveSceneId(tx, body['sceneId'], characterId);
-    if (sceneId === 'invalid') {
+    const sceneKey = await resolveSceneKey(tx, body['sceneId'], characterId);
+    if (sceneKey === 'invalid') {
       return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
     }
-    if (sceneId === 'not-found') {
+    if (sceneKey === 'not-found') {
       // The scene exists to somebody, but not to this character or this org.
       // Silently storing null would produce a costume attached to nothing and
       // no explanation for it.
@@ -374,10 +381,10 @@ export function registerCostumes(
 
     const [row] = await tx<CostumeListRow[]>`
       insert into costumes (
-        org_id, project_id, character_id, scene_id, name, variation_label, status, config
+        org_id, project_id, character_id, scene_key, name, variation_label, status, config
       ) values (
         ${membership.orgId}::uuid, ${found.project_id}::uuid, ${characterId}::uuid,
-        ${sceneId}, ${name}, ${readString(body['variationLabel'], 80)},
+        ${sceneKey}, ${name}, ${readString(body['variationLabel'], 80)},
         ${body['status'] === 'approved' ? 'approved' : 'draft'},
         ${tx.json(normalizeConfig(body['config'], {
           orgId: membership.orgId, projectId: found.project_id,
@@ -394,7 +401,7 @@ export function registerCostumes(
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
 
     const rows = await tx<(CostumeListRow & { character_id: string })[]>`
-      select id, name, variation_label, status, scene_id, config, character_id
+      select id, name, variation_label, status, scene_key as scene_id, config, character_id
       from costumes where id = ${costumeId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'costume not found' });
@@ -461,13 +468,13 @@ export function registerCostumes(
       });
     }
 
-    let sceneId: string | null | 'invalid' | 'not-found' | 'unchanged' = 'unchanged';
+    let sceneKey: string | null | 'invalid' | 'not-found' | 'unchanged' = 'unchanged';
     if (body['sceneId'] !== undefined) {
-      sceneId = await resolveSceneId(tx, body['sceneId'], found.character_id);
-      if (sceneId === 'invalid') {
+      sceneKey = await resolveSceneKey(tx, body['sceneId'], found.character_id);
+      if (sceneKey === 'invalid') {
         return reply.code(400).send({ error: 'sceneId must be a uuid or null' });
       }
-      if (sceneId === 'not-found') {
+      if (sceneKey === 'not-found') {
         return reply.code(400).send({
           error: 'sceneId does not name a scene this character appears in',
         });
@@ -481,7 +488,7 @@ export function registerCostumes(
           ? tx`variation_label`
           : readString(body['variationLabel'], 80)},
         status = ${body['status'] === undefined ? tx`status` : String(body['status'])},
-        scene_id = ${sceneId === 'unchanged' ? tx`scene_id` : sceneId},
+        scene_key = ${sceneKey === 'unchanged' ? tx`scene_key` : sceneKey},
         config = ${body['config'] === undefined
           ? tx`config`
           : tx.json(normalizeConfig(body['config'], {
@@ -519,7 +526,7 @@ export function registerCostumes(
  * film, or one this person is not in. RLS scopes the lookup to the org for
  * free, so a scene id from another tenant resolves to nothing.
  */
-async function resolveSceneId(
+async function resolveSceneKey(
   tx: import('../org-context.js').OrgTx,
   raw: unknown,
   characterId: string,
@@ -527,8 +534,28 @@ async function resolveSceneId(
   if (raw === null || raw === '' || raw === undefined) return null;
   if (typeof raw !== 'string' || !UUID.test(raw)) return 'invalid';
 
-  const rows = await tx<{ scene_id: string }[]>`
-    select scene_id from scene_characters
-    where scene_id = ${raw}::uuid and character_id = ${characterId}::uuid`;
-  return rows[0] === undefined ? 'not-found' : raw;
+  /*
+   * RETURNS THE DERIVED KEY, NEVER THE UUID IT WAS HANDED — 0075.
+   *
+   * `raw` is a LOOKUP HANDLE here and nothing else. `scenes` rows are deleted
+   * and re-inserted whole on every re-parse (reparse.ts), so a stored uuid is
+   * a reference with a shelf life and nothing marks its expiry.
+   *
+   * The shape matters as much as the value. 0070's predecessor converted on
+   * the way OUT and wrote the unconverted uuid back into the column beside it,
+   * which is how the second sighting survived the first's repair. Returning
+   * the key means no raw uuid is in scope at either write site to be used by
+   * mistake.
+   *
+   * The appearance check is unchanged: a costume's scene must be one this
+   * character is actually in, which is why the join starts at
+   * `scene_characters`.
+   */
+  const rows = await tx<{ id: string; fingerprint: string }[]>`
+    select s.id, s.fingerprint
+    from scene_characters sc
+    join scenes s on s.id = sc.scene_id
+    where sc.scene_id = ${raw}::uuid and sc.character_id = ${characterId}::uuid`;
+  const found = rows[0];
+  return found === undefined ? 'not-found' : breakdownKeyOf(found);
 }

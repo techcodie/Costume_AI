@@ -227,7 +227,9 @@ export function registerCharacters(app: FastifyInstance, orgRoute: OrgRouteWrapp
                arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes, updated_at
         from character_measurements where character_id = ${characterId}::uuid`,
       tx<CostumeListRow[]>`
-        select id, name, variation_label, status, scene_id, config
+        -- scene_key aliased to scene_id — 0075. The derived key, under the
+        -- wire name clients already use. scene_id the COLUMN is unread now.
+        select id, name, variation_label, status, scene_key as scene_id, config
         from costumes where character_id = ${characterId}::uuid
         order by created_at asc, id asc`,
       /**

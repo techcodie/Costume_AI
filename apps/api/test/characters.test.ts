@@ -14,6 +14,7 @@
  * character — the parser does, on upload. It is seeded as the owner, which is
  * what the parse would have written.
  */
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import postgres from 'postgres';
@@ -66,7 +67,7 @@ async function seed(): Promise<void> {
           boundary_rule_id
         ) values (
           ${orgId}, ${project?.id ?? ''}, ${script?.id ?? ''}, 0, 1000,
-          ${`fp-${orgId}`}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+          ${sceneFingerprint(orgId)}, ${`sfp-${orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
           ${owner.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
         ) returning id`;
       return {
@@ -142,6 +143,24 @@ const asAlice = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?
   call(ids.alice, ORG_A, m, url, p);
 const asBob = (m: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, p?: unknown) =>
   call(ids.bob, ORG_B, m, url, p);
+
+/**
+ * A FINGERPRINT A PARSER COULD ACTUALLY EMIT.
+ *
+ * This fixture seeded `fp-<orgId>`, which no parse produces: a fingerprint is
+ * `sha256(...).slice(0, 32)`. It went unnoticed while nothing constrained the
+ * value, and 0075 made it visible — `costumes.scene_key` is `p:<fingerprint>`
+ * with a CHECK pinning 32 hex, so a costume linked to this scene was refused
+ * with 23514 and the route answered 500.
+ *
+ * The CHECK is right and the fixture was wrong, which is the same conclusion
+ * `dc40db3` reached for the measurement-specification fixture and `59e765e`
+ * for the web ones. Fixed by making the fixture realistic, never by loosening
+ * the constraint.
+ */
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
+}
 
 describe('the roster', () => {
   it('lists a project cast, leads first', async () => {

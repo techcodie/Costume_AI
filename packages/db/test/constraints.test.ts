@@ -3962,6 +3962,60 @@ describe('moodboard_images: derived key, observed size, closed media types', () 
   });
 });
 
+describe('costumes.scene_key: the fourth sighting, refused at the table', () => {
+  const costume = (over: Record<string, unknown> = {}) => (): Promise<unknown> => {
+    const row = { scene_key: 'p:' + 'a'.repeat(32), ...over };
+    return sql`
+      insert into costumes (org_id, project_id, character_id, scene_key, name, config)
+      values (${ORG}, ${projectId}::uuid, ${characterId}::uuid,
+              ${row['scene_key'] as string | null}, 'Court jacket', ${sql.json({} as never)})
+      returning id`;
+  };
+
+  it('accepts a parsed scene key', async () => {
+    await expect(costume()()).resolves.toBeDefined();
+  });
+
+  it('accepts a merged key, an added key, and an unresolvable mark', async () => {
+    await expect(costume({ scene_key: 'm:' + 'b'.repeat(16) })()).resolves.toBeDefined();
+    await expect(costume({ scene_key: 'a:7' })()).resolves.toBeDefined();
+    await expect(costume({ scene_key: 'u:3f2504e0-4f89-41d3-9a0c-0305e82c3301' })())
+      .resolves.toBeDefined();
+  });
+
+  /**
+   * NULL IS A DIFFERENT FACT FROM UNRESOLVABLE. A costume may hang off no scene
+   * at all — a character's general look — and that is NULL. `u:` means "this
+   * costume named a scene we can no longer name", which is what a re-parse
+   * before 0075 produced. The CHECK decides the NULL case first and totally,
+   * so this row is accepted rather than slipping through as UNKNOWN.
+   */
+  it('accepts NULL — a costume may belong to no scene', async () => {
+    await expect(costume({ scene_key: null })()).resolves.toBeDefined();
+  });
+
+  /** THE DEFECT ITSELF, refused by the column rather than by a convention. */
+  it('REJECTS a raw scenes row uuid — the thing a re-parse empties', async () => {
+    await expectCheckViolation('costumes_scene_key_shape',
+      costume({ scene_key: sceneId }));
+  });
+
+  it('REJECTS a bare uuid of any kind', async () => {
+    await expectCheckViolation('costumes_scene_key_shape',
+      costume({ scene_key: '3f2504e0-4f89-41d3-9a0c-0305e82c3301' }));
+  });
+
+  it('REJECTS a fingerprint of the wrong width', async () => {
+    await expectCheckViolation('costumes_scene_key_shape',
+      costume({ scene_key: 'p:' + 'a'.repeat(31) }));
+  });
+
+  it('REJECTS a key outside the p/m/a/u vocabulary', async () => {
+    await expectCheckViolation('costumes_scene_key_shape',
+      costume({ scene_key: 'scene-12' }));
+  });
+});
+
 describe('production_houses: a house is an entity, and retiring is not deleting', () => {
   let houseId = '';
 
@@ -4262,6 +4316,19 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        * Each has a test above that watches it REJECT a row and names the
        * constraint that did the rejecting.
        */
+      /*
+       * 0075 · costumes.scene_key. ONE, and it has a real NULL case.
+       *
+       * `costumes_scene_key_shape` — `scene_key` IS nullable: a costume may
+       *   hang off no scene at all, which is a character's general look. A
+       *   bare regex would therefore be UNKNOWN for every unlinked costume,
+       *   and UNKNOWN is not FALSE, so the row the constraint exists to refuse
+       *   — a raw scenes uuid — would go in beside them. Written
+       *   `scene_key IS NULL OR ...`, the total arm first, identical in shape
+       *   to 0070's on measurement_specifications so the two cannot drift.
+       *   Tests above watch it ACCEPT a NULL and REJECT a uuid.
+       */
+      'costumes_scene_key_shape',
       'production_houses_name_usable',
       'production_houses_retired_after_created',
       'content_types_key_shape',
