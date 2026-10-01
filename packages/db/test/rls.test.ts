@@ -169,9 +169,16 @@ describe('the enforcement flags themselves', () => {
     //                       would mean thirteen identical rows per production,
     //                       and a new category arrives by migration, which is
     //                       the right friction for changing everyone's terms.
+    //   content_types       0074. The same argument, and it is the same KIND
+    //                       of thing: five content types, no org_id, and
+    //                       scoping them would mean five identical rows per
+    //                       production. A sixth type arrives by migration.
+    //                       The app role has SELECT and nothing else.
     //
-    // Neither is on an allow-list. An allow-list gets appended to by whoever is
-    // unblocking themselves; an assertion has to be argued with.
+    // None is on an allow-list. An allow-list gets appended to by whoever is
+    // unblocking themselves; an assertion has to be argued with — and these
+    // are ASSERTIONS: each exempt table must be SELECT-only, so adding a write
+    // policy to any of the three fails HERE rather than passing quietly.
     const rows = await app.db.execute<{
       tablename: string; cmd: string; withcheck: string | null;
     }>(sql`select tablename, cmd, with_check as withcheck
@@ -183,7 +190,8 @@ describe('the enforcement flags themselves', () => {
     // the app role; a table with two is a set nobody can audit at a glance.
     expect(rows.map((r) => r.tablename).sort()).toEqual(tables.map((t) => t.relname).sort());
     for (const row of rows) {
-      if (row.tablename === 'users' || row.tablename === 'element_categories') {
+      if (row.tablename === 'users' || row.tablename === 'element_categories'
+        || row.tablename === 'content_types') {
         expect(row.cmd, `${row.tablename} has a policy that is not SELECT-only`).toBe('SELECT');
         continue;
       }

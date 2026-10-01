@@ -3962,6 +3962,170 @@ describe('moodboard_images: derived key, observed size, closed media types', () 
   });
 });
 
+describe('production_houses: a house is an entity, and retiring is not deleting', () => {
+  let houseId = '';
+
+  const house = (over: Record<string, unknown> = {}) => (): Promise<unknown> => {
+    const row = {
+      org_id: ORG, name: 'Backlot Films', created_by: userId,
+      retired_at: null as string | null, ...over,
+    };
+    return sql`
+      insert into production_houses (org_id, name, created_by, retired_at)
+      values (${row['org_id'] as string}, ${row['name'] as string},
+              ${row['created_by'] as string}, ${row['retired_at'] as string | null})
+      returning id`;
+  };
+
+  it('accepts a named house asserted by a person', async () => {
+    const rows = await house({ name: 'Accepted House' })() as { id: string }[];
+    houseId = rows[0]?.id ?? '';
+    expect(houseId, 'the fixture house was not created').not.toBe('');
+  });
+
+  it('refuses a blank name', async () => {
+    await expectCheckViolation('production_houses_name_usable', house({ name: '   ' }));
+  });
+
+  it('refuses a name of nothing at all', async () => {
+    await expectCheckViolation('production_houses_name_usable', house({ name: '' }));
+  });
+
+  it('refuses a name past 200 characters', async () => {
+    await expectCheckViolation('production_houses_name_usable',
+      house({ name: 'H'.repeat(201) }));
+  });
+
+  /**
+   * THE NULL HOLE, ON THE ONE COLUMN HERE THAT HAS ONE.
+   *
+   * `retired_at` is nullable — most houses are not retired — so
+   * `retired_at >= created_at` alone would be UNKNOWN for every live house and
+   * UNKNOWN is not FALSE. The constraint is written `IS NULL OR ...` so the
+   * NULL case is decided first by a total predicate, and these two tests are
+   * what distinguish a constraint that fires from one that merely exists.
+   */
+  it('accepts a NULL retired_at — a live house is the common case', async () => {
+    await expect(house({ name: 'Still Working', retired_at: null })())
+      .resolves.toBeDefined();
+  });
+
+  it('refuses a retirement that predates the house', async () => {
+    await expectCheckViolation('production_houses_retired_after_created',
+      house({ name: 'Backwards House', retired_at: '1999-01-01T00:00:00Z' }));
+  });
+
+  /**
+   * CASE AND WHITESPACE ARE ONE HOUSE. ANYTHING ELSE IS TWO.
+   *
+   * This is the line 0074 draws and the reason it is a unique INDEX rather
+   * than a merge in the backfill: a total normalisation cannot be wrong about
+   * a pair it collapses, and everything beyond it needs a person. The second
+   * test here is the important one — it asserts the schema does NOT merge a
+   * plausible duplicate, because a wrong merge is indistinguishable from an
+   * intended one afterwards.
+   */
+  it('refuses the same house differing only by case and padding', async () => {
+    await expect(house({ name: 'Folded Pictures' })()).resolves.toBeDefined();
+    let caught: unknown;
+    try {
+      await house({ name: '  folded PICTURES ' })();
+    } catch (error) { caught = error; }
+    const e = caught as { code?: string } | undefined;
+    expect(e?.code, 'a case variant was accepted as a second house').toBe('23505');
+  });
+
+  it('keeps two plausibly-same houses as two rows, and merges nothing', async () => {
+    await expect(house({ name: 'Dharma Productions' })()).resolves.toBeDefined();
+    await expect(house({ name: 'Dharma Prod.' })()).resolves.toBeDefined();
+    const [n] = await sql<{ c: string }[]>`
+      select count(*)::text as c from production_houses
+      where org_id = ${ORG} and name like 'Dharma%'`;
+    expect(n?.c, 'the schema merged a suggestion it should only have reported').toBe('2');
+  });
+
+  /** created_by is NOT NULL: a house is somebody's assertion that it exists. */
+  it('refuses a house nobody asserted', async () => {
+    let caught: unknown;
+    try {
+      await sql`
+        insert into production_houses (org_id, name, created_by)
+        values (${ORG}, 'Unattributed House', null)`;
+    } catch (error) { caught = error; }
+    const e = caught as { code?: string } | undefined;
+    expect(e?.code, 'an unattributed house was accepted').toBe('23502');
+  });
+
+  it('is linkable from a project, and retiring does not unlink it', async () => {
+    await sql`update projects set production_house_id = ${houseId} where id = ${projectId}`;
+    await sql`update production_houses set retired_at = now() where id = ${houseId}`;
+    const [p] = await sql<{ production_house_id: string | null }[]>`
+      select production_house_id from projects where id = ${projectId}`;
+    expect(p?.production_house_id, 'retiring a house emptied the link').toBe(houseId);
+    await sql`update production_houses set retired_at = null where id = ${houseId}`;
+  });
+});
+
+describe('content_types: a vocabulary, with the same shape rules as element_categories', () => {
+  const type = (over: Record<string, unknown> = {}) => (): Promise<unknown> => {
+    const row = { key: 'music_video', label: 'Music Video', description: 'A song film.', sort: 60, ...over };
+    return sql`
+      insert into content_types (key, label, description, sort)
+      values (${row['key'] as string}, ${row['label'] as string},
+              ${row['description'] as string}, ${row['sort'] as number})`;
+  };
+
+  it('ships the five, all enabled, because the picker that reads them ships too', async () => {
+    const rows = await sql<{ key: string; enabled: boolean }[]>`
+      select key, enabled from content_types order by sort`;
+    expect(rows.map((r) => r.key))
+      .toEqual(['feature', 'series', 'ad_film', 'documentary', 'short']);
+    expect(rows.every((r) => r.enabled), 'a seeded type is not selectable').toBe(true);
+  });
+
+  it('accepts a sixth type as a row, which is the point of a table', async () => {
+    await expect(type()()).resolves.toBeDefined();
+  });
+
+  it('refuses a key that is not a lower_snake identifier', async () => {
+    await expectCheckViolation('content_types_key_shape', type({ key: 'Ad Film' }));
+  });
+
+  it('refuses a key starting with a digit', async () => {
+    await expectCheckViolation('content_types_key_shape', type({ key: '2d_animation' }));
+  });
+
+  it('refuses a non-positive sort, so order stays insertable-between', async () => {
+    await expectCheckViolation('content_types_sort_positive', type({ key: 'zero_sort', sort: 0 }));
+  });
+
+  it('refuses a blank label', async () => {
+    await expectCheckViolation('content_types_label_present',
+      type({ key: 'blank_label', label: '  ' }));
+  });
+
+  /**
+   * A project's content type is CONSTRAINED to the vocabulary. This is what
+   * `projects.format` never was: free text, written once by the dev seed, read
+   * by nothing.
+   */
+  it('refuses a project content_type outside the vocabulary', async () => {
+    let caught: unknown;
+    try {
+      await sql`update projects set content_type = 'feature_flim' where id = ${projectId}`;
+    } catch (error) { caught = error; }
+    const e = caught as { code?: string } | undefined;
+    expect(e?.code, 'a project took a content type that does not exist').toBe('23503');
+  });
+
+  it('accepts a project content_type that is in the vocabulary', async () => {
+    await sql`update projects set content_type = 'feature' where id = ${projectId}`;
+    const [p] = await sql<{ content_type: string | null }[]>`
+      select content_type from projects where id = ${projectId}`;
+    expect(p?.content_type).toBe('feature');
+  });
+});
+
 describe('the NOT NULLs these constraints silently depend on', () => {
   /**
    * Each of these constraints is written as plain boolean logic over a column.
@@ -4047,6 +4211,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // than depending on a NOT NULL that does not exist.
     ['costume_looks', 'draws', 'costume_looks_draw_violations_one_per_draw'],
     ['costume_looks', 'scene_keys', 'costume_looks_scene_keys_are_derived'],
+    // 0074: bare predicates over NOT NULL columns.
+    // `production_houses_retired_after_created` is deliberately ABSENT — it is
+    // written `is null or ...` because retired_at IS nullable, so it tolerates
+    // that explicitly rather than depending on a NOT NULL that does not exist.
+    ['production_houses', 'name', 'production_houses_name_usable'],
+    ['content_types', 'key', 'content_types_key_shape'],
+    ['content_types', 'sort', 'content_types_sort_positive'],
+    ['content_types', 'label', 'content_types_label_present'],
   ];
 
   it.each(LOAD_BEARING)(
@@ -4069,6 +4241,32 @@ describe('the NOT NULLs these constraints silently depend on', () => {
    */
   it('every CHECK in the schema has been audited for the NULL hole', async () => {
     const AUDITED = new Set([
+      /*
+       * 0074 · production houses and the content-type vocabulary. Five.
+       *
+       * `production_houses_name_usable` — `name` is NOT NULL, so
+       *   `length(btrim(name))` cannot return NULL and the BETWEEN is total.
+       *   Pinned in LOAD_BEARING above.
+       * `production_houses_retired_after_created` — THE ONE WITH A REAL NULL
+       *   CASE. `retired_at` IS nullable and most houses are live, so
+       *   `retired_at >= created_at` alone would be UNKNOWN for every one of
+       *   them and UNKNOWN is not FALSE. Written `retired_at IS NULL OR ...`,
+       *   with the total arm first. Two tests above: one watching a NULL be
+       *   ACCEPTED, one watching a backwards retirement be REJECTED — the pair
+       *   is what separates a constraint that fires from one that exists.
+       * `content_types_key_shape`, `content_types_sort_positive`,
+       *   `content_types_label_present` — `key`, `sort` and `label` are all NOT
+       *   NULL (key is the primary key), so each is a bare total predicate.
+       *   All three pinned in LOAD_BEARING above.
+       *
+       * Each has a test above that watches it REJECT a row and names the
+       * constraint that did the rejecting.
+       */
+      'production_houses_name_usable',
+      'production_houses_retired_after_created',
+      'content_types_key_shape',
+      'content_types_sort_positive',
+      'content_types_label_present',
       /*
        * 0073, all nine audited.
        *

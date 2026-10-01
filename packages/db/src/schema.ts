@@ -103,12 +103,81 @@ export const memberships = pgTable('memberships', {
 // Projects and scripts
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A PRODUCTION HOUSE AS AN ENTITY RATHER THAN A STRING — 0074.
+ *
+ * `projects.production_house` was bare text, so the same house entered two ways
+ * was two houses — and `productionHouseOf` feeds the header of both print
+ * surfaces, so that is one organisation under two names on a document a tailor
+ * reads.
+ *
+ * Case and whitespace variants are ONE row, enforced by a unique index on
+ * `(org_id, lower(btrim(name)))`. Anything beyond that normalisation is TWO
+ * rows and a suggestion a person confirms — the `/summary` locations rule,
+ * because a wrong merge is indistinguishable from an intended one afterwards.
+ */
+export const productionHouses = pgTable('production_houses', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** As somebody typed it. Folded for uniqueness only. */
+  name: text('name').notNull(),
+  /**
+   * RETIRED, NEVER DELETED. The name is printed on costume sheets already out
+   * in the world, and ON DELETE SET NULL would silently empty the link — the
+   * defect 0075 exists to fix on another table.
+   */
+  retiredAt: timestamp('retired_at', { withTimezone: true }),
+  /** NOT NULL: a house is somebody's assertion that it exists. */
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('production_houses_org_idx').on(t.orgId),
+]);
+
+/**
+ * THE CONTENT-TYPE VOCABULARY — 0074. Data, not code: a sixth type is a row.
+ *
+ * No `org_id` and none possible: scoping a vocabulary would mean five identical
+ * rows per production. RLS is on and forced with a read-for-all policy, the
+ * `element_categories` precedent, and the app role has SELECT only.
+ *
+ * Read by the picker on `/projects`. There is deliberately no `/content` route:
+ * a page listing five fixed words with no production attached to any of them is
+ * a placeholder that looks like data.
+ */
+export const contentTypes = pgTable('content_types', {
+  key: text('key').primaryKey(),
+  label: text('label').notNull(),
+  description: text('description').notNull(),
+  /** Sparse, so a type can be inserted between two others. */
+  sort: integer('sort').notNull(),
+  /** All five ship true: the picker that reads them ships in the same branch. */
+  enabled: boolean('enabled').notNull().default(false),
+  createdAt,
+});
+
 export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
+  /**
+   * LEGACY FREE TEXT, still read as a fallback where `productionHouseId` is
+   * null. 0074 made a house an entity; this column is not where a new one is
+   * recorded. Kept because it is the only record of a house for projects whose
+   * `createdBy` is null, which could not be backfilled into an attributed row.
+   */
   productionHouse: text('production_house'),
+  /** 0074. The canonical house. Null where only the legacy text exists. */
+  productionHouseId: uuid('production_house_id')
+    .references(() => productionHouses.id, { onDelete: 'set null' }),
+  /**
+   * LEGACY FREE TEXT, UNREAD. Superseded by `contentType`. At the time 0074
+   * ran, the only write anywhere was scripts/seed.mts and nothing read it.
+   */
   format: text('format'),
+  /** 0074. Constrained to the `content_types` vocabulary, which `format` never was. */
+  contentType: text('content_type').references(() => contentTypes.key, { onDelete: 'restrict' }),
   genre: text('genre').array(),
   /** Cast list the production typed in. Seeds alias resolution; never authoritative. */
   castInput: text('cast_input').array(),
