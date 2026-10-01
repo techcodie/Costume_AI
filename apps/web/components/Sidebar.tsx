@@ -196,7 +196,17 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       // Enabled in the SAME commit that makes the route real — never before.
       { key: 'breakdown', icon: '▩', name: 'Breakdown Export', href: '/breakdown/print' },
       { key: 'history', icon: '⟲', name: 'Revision History', href: '/history' },
-      { key: 'settings', icon: '⚙', name: 'Settings' },
+      /*
+       * ENABLED WITH THE ROUTE, NEVER BEFORE.
+       *
+       * The only item the prototype never designed — its link fires
+       * notify('Settings opened'). So the page was designed rather than
+       * implemented, by enumerating what configuration actually exists. Two
+       * candidates were refused and are absent rather than disabled: a global
+       * cm/in toggle, because preferred_unit is a per-character display
+       * preference, and a spend ceiling, because no such column exists.
+       */
+      { key: 'settings', icon: '⚙', name: 'Settings', href: '/settings' },
     ],
   },
 ];

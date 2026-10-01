@@ -93,7 +93,7 @@ const FORBIDDEN: { pattern: RegExp; why: string }[] = [
 const ROUTES = [
   '/scene', '/summary', '/costume', '/history', '/cast',
   '/characters', '/measurements', '/projects', '/dashboard', '/budget',
-  '/vendors', '/moodboards', '/houses',
+  '/vendors', '/moodboards', '/houses', '/settings',
   '/breakdown/print', '/breakdown/print/character',
 ] as const;
 

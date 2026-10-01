@@ -6696,3 +6696,83 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: var(--size-body);
   color: var(--ink-secondary);
 }
+
+/* SETTINGS — `cfg-`. PROPOSAL. Appended, like every block above it. */
+.cfg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-width: 44rem;
+}
+
+.cfg__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--rule-faint);
+}
+
+.cfg__block--action {
+  border-bottom: none;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--rule);
+}
+
+.cfg__label {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+
+.cfg__value {
+  font-family: var(--font-serif);
+  font-size: var(--size-h3);
+  color: var(--ink);
+}
+
+/* Machine-generated values are set in mono, as everywhere else here. */
+.cfg__value--mono,
+.cfg__mono {
+  font-family: var(--font-mono);
+  font-size: var(--size-meta);
+  color: var(--ink-secondary);
+}
+
+.cfg__why {
+  margin: 0;
+  font-size: var(--size-meta);
+  line-height: 1.5;
+  color: var(--ink-tertiary);
+}
+
+.cfg__warn {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: var(--radius);
+  font-size: var(--size-meta);
+  line-height: 1.5;
+}
+
+.cfg__row {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cfg__saved {
+  margin: 0;
+  font-size: var(--size-meta);
+  color: var(--good-ink);
+}
+
+.cfg__note {
+  margin: 0;
+  font-size: var(--size-body);
+  color: var(--ink-secondary);
+}

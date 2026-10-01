@@ -31,6 +31,7 @@ import { registerMoodboards } from './routes/moodboards.js';
 import { registerProductionHouses } from './routes/production-houses.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
+import { registerSettings } from './routes/settings.js';
 import { registerSpend } from './routes/spend.js';
 import {
   createS3Storage, StorageObjectMissingError, type Storage, type StorageConfig,
@@ -431,6 +432,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   registerProjects(app, orgRoute);
   registerProductionHouses(app, orgRoute);
+  registerSettings(app, orgRoute);
   registerScripts(app, orgRoute, storage);
   registerCharacters(app, orgRoute);
   // PROPOSAL — wardrobe spend. docs/wardrobe-spend.md, migration 0071.
