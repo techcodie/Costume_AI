@@ -159,3 +159,201 @@ org nobody has named prints the literal words **"Production House"** at the top
 of a document a tailor reads. That is a real defect reachable only from a
 settings surface, which is what makes the control worth building rather than
 decorative.
+
+---
+
+## What was built, phase by phase
+
+| phase | SHA | what it does |
+|---|---|---|
+| 0 | `4bccf48` | scope, and the two decisions with the evidence for each |
+| 1 | `a78ab66` | migration `0074` — `production_houses` entity table, `content_types` vocabulary, both linked from `projects`; 5 CHECKs audited, 22 constraint tests |
+| 2 | `918d59c` | `apps/api/src/routes/production-houses.ts` — list, create, rename, retire; suspected duplicates reported and never applied |
+| 3a | `5871b05` | `/houses` + the `houses` nav item, enabled in the same commit |
+| 3b | `29fb09c` | Content Types as a **section** of `/projects`; `content` stays dark |
+| 4 | `08fb8b9` | `/settings` + the `settings` nav item; two candidate controls refused |
+| 5 | `8689b19` | migration `0075` — `costumes.scene_key`, the fourth sighting |
+| 6a | `e1ae06d` | `no-skips` extended to the Playwright suite |
+| 6b | `9ee8f91` | `docker-compose.yml` container names per-checkout |
+
+---
+
+## Phase 7 · Verification
+
+Every line below is the runner's own, from a command run after `9ee8f91`,
+against this run's own Postgres (56432) and MinIO (19100), on `node v22.23.3`.
+
+```
+node: v22.23.3
+
+typecheck    Tasks:    9 successful, 9 total      Cached: 0 cached, 9 total
+build        Tasks:    5 successful, 5 total      Cached: 0 cached, 5 total
+
+@costume/db        Test Files   8 passed (8)      Tests  517 passed (517)
+@costume/api       Test Files  49 passed (49)     Tests  808 passed (808)
+@costume/parser    Test Files  21 passed (21)     Tests  236 passed (236)
+@costume/llm       Test Files   4 passed (4)      Tests  178 passed (178)
+```
+
+Playwright, targeted at every spec this branch touched:
+
+```
+31 passed (1.0m)
+  production-houses.spec.ts  reachability.spec.ts  settings.spec.ts
+
+3 passed (47.1s)
+  no-model-claims.spec.ts  no-page-scrolls-sideways.spec.ts
+```
+
+The two gates:
+
+```
+  packages/screenplay-parser: 21 files, 236 tests, 0 skipped
+  packages/llm: 4 files, 178 tests, 0 skipped
+  packages/db: 8 files, 517 tests, 0 skipped
+  apps/api: 49 files, 808 tests, 0 skipped
+  apps/web: 76 spec files, 791 tests collected, 0 skipped
+
+  every test file produced a result, and nothing skipped
+```
+
+```
+  every one of 5 turbo tasks has an implementer
+```
+
+Migrations are idempotent — `applied 76 migration(s)` then `applied 0
+migration(s)` — and 0074/0075 were verified against `information_schema` and
+`pg_constraint` rather than read off the migration files.
+
+**`build` matters more than its one line suggests.** `globals.css` is not
+typechecked and nothing compiles it until a build; this branch appended three
+blocks to it. A splice error once rode through nine green typecheck runs on this
+tree, so the forced build is the only evidence those blocks are valid.
+
+---
+
+## Did the phase-0 decisions survive?
+
+**Decision A survived unchanged, and the evidence got stronger.** Nothing
+during implementation argued for a `/content` route. The opposite: building the
+section made the point sharper, because the only honest consumer of the
+vocabulary turned out to be a picker on the page where a production is already
+edited. There is a test asserting `/content` returns 404.
+
+**Decision B survived, and one refusal nearly slipped.** The temptation while
+writing the page was to render the measurement unit as a `<select>` showing
+`cm` with nothing wired to it — it would have looked complete and recorded
+nothing. The test `nothing on the page is a disabled control` exists because of
+that temptation, and it is the general form of both refusals.
+
+---
+
+## Nav state after this branch
+
+| item | before | after |
+|---|---|---|
+| `houses` | dark | **built** — `/houses` |
+| `settings` | dark | **built** — `/settings` |
+| `content` | dark | **dark, by decision** — a vocabulary, built as a section of `/projects` |
+| `content-studio` | dark | **dark, permanently** |
+
+**Content Studio was left dark deliberately and no code for it was written.**
+The prototype's ✨ Content Studio generates marketing copy with a model, which
+is the single claim this product exists to refuse — *the parser is the product,
+the LLM is a garnish*. It is also now the anchor for
+`reachability.spec.ts`'s dark-item assertion, which used to point at
+`nav-settings`: because nothing will ever enable Content Studio, that assertion
+will never need repointing again.
+
+16 of 18 nav items are built.
+
+---
+
+## Defects noticed and NOT fixed
+
+1. **`apps/web/tests/fixtures.ts:244` seeds `fingerprint = 'wfp-${i}'`** — a
+   value no parse can produce, the same shape `0075` caught in
+   `characters.test.ts`. **Latent**: it writes `scenes.fingerprint`, which has
+   no CHECK, and `seedWarnedScript` is called only from `scene-studio.spec.ts`,
+   whose scenes are never linked to a costume or a specification. It becomes a
+   `23514` the moment anything links them. Scene Studio is Ritik's.
+
+2. **`characters.test.ts` still seeds `slug_fingerprint = 'sfp-<orgId>'`.**
+   Only `fingerprint` was corrected, because only that one is read into a
+   derived key. The slug fingerprint is equally unrealistic and equally
+   unconstrained; left alone rather than widening a change in a test file that
+   is not mine.
+
+3. **`suspectedAliases` cannot see an abbreviation.** It matches on a proper
+   token subset, so `Dharma` / `Dharma Productions` is suspected and
+   `Dharma Prod` / `Dharma Productions` is not. Asserted in
+   `production-houses.test.ts` so the gap is recorded rather than assumed
+   covered. Not widened: that function also feeds `/summary` and `/budget`, so
+   changing it changes what those surfaces suspect about locations.
+
+4. **`projects.format` and `projects.genre` are now superseded but not
+   dropped.** `format` is documented as unread; `genre[]` has no replacement
+   because nothing in this product asks the question yet. Dropping a column is
+   Ritik's call.
+
+5. **`costumes.scene_id` is kept and unread**, matching 0070's decision on the
+   same question. Whether to drop it once nothing depends on it is his call.
+
+6. **Two checkouts that both want port 5432 still collide.** `9ee8f91` fixed
+   the NAME collision only; the port is a separate problem whose answer is to
+   set `POSTGRES_PORT`, and changing a default would have moved Ritik's
+   `POSTGRES_PORT=5433` out from under him.
+
+---
+
+## What needs Ritik's review
+
+**14 files under `packages/**` or `apps/api/**`**, from
+`git diff --name-only 4cb5433..HEAD`:
+
+```
+packages/db/migrations/0074_production_houses_and_content_types.sql
+packages/db/migrations/0075_costume_scene_key.sql
+packages/db/src/schema.ts
+packages/db/test/constraints.test.ts
+packages/db/test/rls.test.ts
+apps/api/src/app.ts
+apps/api/src/routes/characters.ts
+apps/api/src/routes/costumes.ts
+apps/api/src/routes/production-houses.ts
+apps/api/src/routes/projects.ts
+apps/api/src/routes/settings.ts
+apps/api/test/characters.test.ts
+apps/api/test/costume-scene-survives-reparse.test.ts
+apps/api/test/production-houses.test.ts
+```
+
+Ranked by how much of it is a decision rather than a mechanism:
+
+1. **`0075` and the `costumes.ts` rewrite.** The highest-value item here and
+   the one closest to a real data-loss bug. It follows `0070` exactly; what
+   needs his eye is whether `scene_id` should now be dropped on both tables.
+2. **`0074`'s backfill.** It merges case and whitespace and refuses to merge
+   anything else. The rule for which spelling survives a case fold — the
+   earliest-created project's, by `(created_at, id)` — is a judgement, stated
+   in the migration header.
+3. **`projects.ts` PATCH became a partial update.** `title` alone behaves
+   exactly as before; the endpoint now also takes `contentType` and
+   `productionHouseId`. No test pinned the old "title required" contract, which
+   is itself worth knowing.
+4. **`rls.test.ts` gained a third read-only exemption.** `content_types`, in
+   the shape that file demands — asserted to be SELECT-only rather than
+   allow-listed, so adding a write policy to it fails there.
+5. **`settings.ts` exposes the LLM provider on the wire** for the first time.
+   It resolves through `defaultProviderName()`, the same function the analyse
+   path calls.
+6. **`characters.test.ts`'s fixture fingerprint** — a one-line fix in his test
+   file, made because `0075`'s CHECK turned it from invisible to a 500.
+
+**Shared web surfaces** (`apps/web/components/`), for information rather than
+approval, since they are additive: `ProductionHouses.tsx`,
+`ProductionIdentity.tsx` and `SettingsPanel.tsx` are new; `Sidebar.tsx` had two
+items enabled and one annotated. `globals.css` gained three appended blocks and
+no existing rule was edited.
+
+Nothing is pushed.
