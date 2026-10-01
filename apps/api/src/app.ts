@@ -28,6 +28,7 @@ import { registerCostumes } from './routes/costumes.js';
 import { registerVendors } from './routes/vendors.js';
 import { registerMeasurementSpecs } from './routes/measurement-specs.js';
 import { registerMoodboards } from './routes/moodboards.js';
+import { registerProductionHouses } from './routes/production-houses.js';
 import { registerProjects } from './routes/projects.js';
 import { ParseFailure, registerScripts, renderParseFailure } from './routes/scripts.js';
 import { registerSpend } from './routes/spend.js';
@@ -429,6 +430,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     };
 
   registerProjects(app, orgRoute);
+  registerProductionHouses(app, orgRoute);
   registerScripts(app, orgRoute, storage);
   registerCharacters(app, orgRoute);
   // PROPOSAL — wardrobe spend. docs/wardrobe-spend.md, migration 0071.
