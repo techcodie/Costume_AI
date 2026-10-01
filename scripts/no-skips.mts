@@ -74,6 +74,44 @@ const SUITES: string[] = [
 ];
 
 /**
+ * ── AND THE PLAYWRIGHT SUITE, WHICH THIS DID NOT COVER ──
+ *
+ * `apps/web` was outside this script entirely, and that was the biggest hole in
+ * it: of the 22 test files added across the branches merged into
+ * `integration/all`, SEVENTEEN are Playwright specs here. So the gate written
+ * to catch a silently orphaned test file did not look at the files most likely
+ * to be one.
+ *
+ * ── WHY `--list` RATHER THAN A SECOND FULL RUN ──
+ *
+ * The question this script asks is "did the runner SEE every file on disk",
+ * and `--list` answers exactly that: Playwright loads every spec file,
+ * collects its tests, and reports them without executing anything. It catches
+ * both failure modes the header names — a file outside `testMatch`, and a file
+ * that THROWS AT IMPORT, which surfaces in the `errors` array because
+ * collection could not load it.
+ *
+ * Re-running the suite would answer the same question in twenty minutes
+ * instead of two seconds, after `pnpm test` has already run it once.
+ *
+ * ── WHAT THIS DOES NOT COVER, SAID PLAINLY ──
+ *
+ * A RUNTIME skip — `test.skip()` called inside a test body on a condition — is
+ * invisible to `--list`, because the body never runs. Statically declared
+ * skips (`test.skip(...)` at declaration, `test.fixme`) ARE visible as
+ * annotations and are refused below.
+ *
+ * That gap is narrower than it sounds: `pnpm test` runs the real suite and
+ * Playwright's own headline reports skips, so a runtime skip is visible there.
+ * What was invisible everywhere until now is the ORPHANED FILE, and that is
+ * what this closes.
+ *
+ * NO COUNTS, for the reason in the header: the enumeration is the check, and a
+ * number every contributor has to edit is a merge conflict waiting to happen.
+ */
+const PLAYWRIGHT_SUITES: string[] = ['apps/web'];
+
+/**
  * THE BACKSTOP, AND THE ONLY LITERAL LEFT.
  *
  * Not a tally — it never grows with the suite and no contributor has to touch
@@ -275,6 +313,144 @@ for (const dir of SUITES) {
     // to update them.
     process.stdout.write(
       `  ${dir}: ${onDisk.length} files, ${total} tests, 0 skipped\n`,
+    );
+  }
+}
+
+/* ── THE PLAYWRIGHT PASS ──────────────────────────────────────────────── */
+
+interface PlaywrightSpec {
+  title?: string;
+  tests?: { annotations?: { type?: string }[] }[];
+}
+interface PlaywrightSuite {
+  file?: string;
+  specs?: PlaywrightSpec[];
+  suites?: PlaywrightSuite[];
+}
+interface PlaywrightReport {
+  /** `rootDir` is `testDir` resolved — reported paths are relative to IT. */
+  config?: { rootDir?: string };
+  suites?: PlaywrightSuite[];
+  errors?: { message?: string; location?: { file?: string } }[];
+}
+
+for (const dir of PLAYWRIGHT_SUITES) {
+  const cwd = path.join(ROOT, dir);
+  const onDisk = testFilesUnder(cwd);
+
+  const run = spawnSync('npx', ['playwright', 'test', '--list', '--reporter=json'], {
+    cwd,
+    encoding: 'utf8',
+    env: process.env,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+
+  /* Parse defensively and treat unparseable as FAILURE — "I could not tell" is
+     not "it passed", which is the whole subject of this file. */
+  let report: PlaywrightReport | null = null;
+  const start = run.stdout.indexOf('{');
+  try {
+    if (start >= 0) report = JSON.parse(run.stdout.slice(start)) as PlaywrightReport;
+  } catch {
+    report = null;
+  }
+
+  if (report === null) {
+    failed = true;
+    process.stdout.write(red(`  ${dir}: could not read a listing\n`));
+    process.stdout.write(dim(`${(run.stderr || run.stdout).slice(0, 800)}\n`));
+    continue;
+  }
+
+  /*
+   * PATHS ARE RESOLVED BEFORE THEY ARE COMPARED.
+   *
+   * `testFilesUnder` returns paths relative to the PACKAGE (`tests/x.spec.ts`)
+   * and Playwright reports them relative to `rootDir`, which is `testDir`
+   * resolved (`x.spec.ts`). Comparing the two directly makes every file look
+   * both missing and unexpected — which is exactly what the drift guard below
+   * reported the first time this ran, correctly, about this very bug.
+   */
+  const rootDir = report.config?.rootDir ?? cwd;
+  const relToPackage = (file: string): string =>
+    path.relative(cwd, path.resolve(rootDir, file));
+
+  /** Files the runner collected, and every statically declared skip in them. */
+  const collected = new Map<string, number>();
+  const skips: string[] = [];
+  const walk = (suite: PlaywrightSuite, inherited: string | undefined): void => {
+    const file = suite.file === undefined ? inherited : relToPackage(suite.file);
+    for (const spec of suite.specs ?? []) {
+      if (file !== undefined) collected.set(file, (collected.get(file) ?? 0) + 1);
+      for (const t of spec.tests ?? []) {
+        for (const a of t.annotations ?? []) {
+          if (a.type === 'skip' || a.type === 'fixme') {
+            skips.push(`${file ?? '?'} › ${spec.title ?? '?'} (${a.type})`);
+          }
+        }
+      }
+    }
+    for (const child of suite.suites ?? []) walk(child, file);
+  };
+  for (const suite of report.suites ?? []) walk(suite, undefined);
+
+  const problems: string[] = [];
+
+  if (onDisk.length < MIN_TEST_FILES) {
+    problems.push(
+      `found only ${onDisk.length} spec file(s) on disk. The enumeration below `
+      + 'is the whole check; if it finds nothing it must fail rather than pass.',
+    );
+  }
+
+  /*
+   * A FILE THAT THROWS AT IMPORT CANNOT BE COLLECTED, and Playwright reports
+   * that here rather than by omitting it silently. Checked first, because it
+   * explains the silent list below when both fire.
+   */
+  for (const error of report.errors ?? []) {
+    problems.push(
+      `collection error${error.location?.file === undefined ? '' : ` in ${error.location.file}`}`
+      + `: ${(error.message ?? 'unknown').split('\n')[0] ?? 'unknown'}. A spec file that `
+      + 'throws at import runs nothing and skips nothing.',
+    );
+  }
+
+  const silent = onDisk.filter((f) => (collected.get(f) ?? 0) === 0);
+  if (silent.length > 0) {
+    problems.push(
+      `${silent.length} spec file(s) produced NO test: ${silent.join(', ')}. `
+      + 'A file outside testMatch, or one that throws at import, runs nothing, '
+      + 'skips nothing, and still reports success.',
+    );
+  }
+
+  /* THE GUARD ON THE GUARD — the same drift check the vitest pass makes. */
+  const unseen = [...collected.keys()].filter((f) => !onDisk.includes(f));
+  if (unseen.length > 0) {
+    problems.push(
+      `the runner collected ${unseen.length} file(s) this script did not find: `
+      + `${unseen.join(', ')}. The enumeration has drifted from playwright's `
+      + 'testMatch, so the check above is weaker than it looks.',
+    );
+  }
+
+  if (skips.length > 0) {
+    problems.push(
+      `${skips.length} statically skipped: ${skips.join(', ')}. A skip is a missing `
+      + 'result, not a pass.',
+    );
+  }
+
+  if (problems.length > 0) {
+    failed = true;
+    process.stdout.write(red(`  ${dir}\n`));
+    for (const problem of problems) process.stdout.write(red(`      ${problem}\n`));
+  } else {
+    const total = [...collected.values()].reduce((a, b) => a + b, 0);
+    process.stdout.write(
+      `  ${dir}: ${onDisk.length} spec files, ${total} tests collected, 0 skipped\n`,
     );
   }
 }
