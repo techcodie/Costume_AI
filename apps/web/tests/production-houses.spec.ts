@@ -123,3 +123,52 @@ test.describe('the production-house directory', () => {
     await expect(page.getByTestId('nav-content')).toHaveAttribute('data-built', 'false');
   });
 });
+
+/**
+ * CONTENT TYPES — A SECTION, NOT A ROUTE.
+ *
+ * The decision these tests hold: the vocabulary is real and has a consumer, and
+ * `/content` does not exist. A test that only checked the picker worked would
+ * pass against a version that also shipped a pointless route.
+ */
+test.describe('what this production is', () => {
+  let org: Seeded;
+  test.beforeEach(async ({ context }) => {
+    org = await seedOrg('pid');
+    await useSession(context, org);
+  });
+
+  test('a production that has not said what it is reads as not said, never as a feature',
+    async ({ page }) => {
+      await page.goto('/projects');
+      await expect(page.getByTestId('pid-section')).toBeVisible();
+      await expect(page.getByTestId('pid-content-type')).toHaveValue('');
+      await expect(page.getByTestId('pid-type-unset')).toBeVisible();
+      await expect(page.getByTestId('project-content-type')).toContainText('not said');
+    });
+
+  test('picking a type records it, and the table reads it back', async ({ page }) => {
+    await page.goto('/projects');
+    await page.getByTestId('pid-content-type').selectOption('ad_film');
+    /* THE VOCABULARY'S CONSUMER: the value is written AND displayed. */
+    await expect(page.getByTestId('project-content-type')).toContainText('ad_film');
+    await expect(page.getByTestId('pid-type-description')).toContainText('commercial');
+  });
+
+  test('a house added on the directory is offered here, and linking it shows as linked',
+    async ({ page }) => {
+      await page.goto('/houses');
+      await addHouse(page, 'Linked Pictures');
+      await page.goto('/projects');
+      await page.getByTestId('pid-house').selectOption({ label: 'Linked Pictures' });
+      await expect(page.getByTestId('project-house')).toContainText('Linked Pictures');
+      await expect(page.getByTestId('project-house'))
+        .toHaveAttribute('data-source', 'linked');
+    });
+
+  /** There is no /content route, and the nav does not pretend there is. */
+  test('/content is not a route', async ({ page }) => {
+    const response = await page.goto('/content');
+    expect(response?.status(), '/content exists — it should not').toBe(404);
+  });
+});

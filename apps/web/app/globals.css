@@ -6647,3 +6647,52 @@ th.spec-table__base-col { background: var(--rule-strong); }
   line-height: 1.55;
   color: var(--warn-ink);
 }
+
+/* PRODUCTION IDENTITY — `pid-`, the Content Types section of /projects. 0074. */
+.pid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  padding-top: var(--space-sm);
+}
+
+.pid__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.pid__select {
+  font-family: var(--font-sans);
+  font-size: var(--size-body);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  max-width: 100%;
+}
+
+.pid__select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pid__why {
+  margin: 0;
+  font-size: var(--size-meta);
+  line-height: 1.5;
+  color: var(--ink-tertiary);
+}
+
+.pid__why--warn {
+  color: var(--warn-ink);
+}
+
+.pid__note {
+  margin: 0;
+  font-size: var(--size-body);
+  color: var(--ink-secondary);
+}

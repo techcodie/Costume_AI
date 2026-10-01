@@ -7,6 +7,7 @@
  * silently did nothing would be worse than a list that admits the limit.
  */
 import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { ProductionIdentity } from '../../components/ProductionIdentity';
 import { RenameProduction } from '../../components/RenameProduction';
 import { Sidebar } from '../../components/Sidebar';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -16,7 +17,14 @@ export const dynamic = 'force-dynamic';
 interface ProjectRow {
   id: string;
   title: string;
+  /** What to SHOW: the linked house's name, or the legacy free text. Resolved
+   *  by the API — two views deciding this independently is how one of them
+   *  ends up rendering the stale spelling. */
   productionHouse?: string | null;
+  productionHouseId?: string | null;
+  /** `linked` | `legacy-text` | `none`. Which of the two the name above is. */
+  productionHouseSource?: string;
+  contentType?: string | null;
   createdAt?: string;
 }
 
@@ -76,14 +84,22 @@ export default async function Projects(): Promise<React.ReactElement> {
               per-character plot, so it is worth setting before anything is printed.
             </p>
             <table className="summary__places" data-testid="projects-table">
-              <thead><tr><th>Title</th><th>Production house</th><th></th></tr></thead>
+              <thead>
+                <tr><th>Title</th><th>Production house</th><th>Type</th><th></th></tr>
+              </thead>
               <tbody>
                 {projects.map((project) => (
                   <tr key={project.id} data-testid="project-row">
                     <td>{project.title}</td>
-                    <td>
+                    <td data-testid="project-house" data-source={project.productionHouseSource}>
                       {project.productionHouse ?? (
                         <span className="summary__unset">not set</span>
+                      )}
+                    </td>
+                    {/* THE VOCABULARY'S CONSUMER. Nothing is written that nothing reads. */}
+                    <td data-testid="project-content-type">
+                      {project.contentType ?? (
+                        <span className="summary__unset">not said</span>
                       )}
                     </td>
                     <td>
@@ -99,6 +115,26 @@ export default async function Projects(): Promise<React.ReactElement> {
                 ))}
               </tbody>
             </table>
+
+            {/*
+              * WHAT THIS PRODUCTION IS, AND WHO IT IS FOR.
+              *
+              * This is Content Types, built as a SECTION rather than a route —
+              * see components/Sidebar.tsx for why the `content` nav item stays
+              * dark. It is scoped to the production the session pins, which is
+              * the only one the rest of the product shows.
+              */}
+            {projects.filter((p) => p.id === session.projectId).map((project) => (
+              <div key={project.id} data-testid="projects-identity">
+                <h3 className="panel__headline">What this production is</h3>
+                <ProductionIdentity
+                  projectId={project.id}
+                  contentType={project.contentType ?? null}
+                  productionHouseId={project.productionHouseId ?? null}
+                  houseSource={project.productionHouseSource ?? 'none'}
+                />
+              </div>
+            ))}
           </section>
         ) : null}
       </main>

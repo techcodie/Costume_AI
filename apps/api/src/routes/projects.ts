@@ -85,7 +85,46 @@ interface ProjectRow {
   id: string;
   title: string;
   production_house: string | null;
-  created_at: Date | string;
+  /** 0074. The canonical house's name, joined. Null where only legacy text exists. */
+  production_house_name?: string | null;
+  production_house_id?: string | null;
+  content_type?: string | null;
+  created_at?: Date | string;
+}
+
+/**
+ * ONE SHAPE FOR A PROJECT, used by the list and by the update.
+ *
+ * `productionHouse` is what a reader should SHOW: the linked house's name where
+ * there is one, and the legacy free text otherwise. Resolving it here rather
+ * than on each client is the `apps/web/README.md` rule that nothing on screen
+ * is inferred by the frontend — two views deciding this independently is how
+ * one of them ends up showing the stale spelling.
+ *
+ * `productionHouseSource` says WHICH it is, because "linked" and "typed" are
+ * different facts and a surface that wants to offer a fix needs to tell them
+ * apart.
+ */
+function toProject(row: ProjectRow): {
+  id: string;
+  title: string;
+  productionHouse: string | null;
+  productionHouseId: string | null;
+  productionHouseSource: 'linked' | 'legacy-text' | 'none';
+  contentType: string | null;
+  createdAt?: string;
+} {
+  const linked = row.production_house_name ?? null;
+  const legacy = row.production_house ?? null;
+  return {
+    id: row.id,
+    title: row.title,
+    productionHouse: linked ?? legacy,
+    productionHouseId: row.production_house_id ?? null,
+    productionHouseSource: linked !== null ? 'linked' : legacy !== null ? 'legacy-text' : 'none',
+    contentType: row.content_type ?? null,
+    ...(row.created_at === undefined ? {} : { createdAt: iso(row.created_at) }),
+  };
 }
 
 function iso(value: Date | string): string {
@@ -131,6 +170,108 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       return reply.code(400).send({ error: 'body must be an object' });
     }
 
+    /*
+     * ── PARTIAL UPDATE, ADDED BY 0074 ──
+     *
+     * This used to require `title` and change only that. It now also takes
+     * `contentType` and `productionHouseId`, because 0074 gave both a
+     * constrained home and the Productions page is where a production says
+     * what it is and who it is for. Title alone still behaves exactly as it
+     * did; sending none of the three is the new refusal.
+     *
+     * `production_house` the TEXT column is still not writable here. It is
+     * legacy, and a write path into it would re-create the defect 0074 exists
+     * to remove — the same house typed two ways being two houses.
+     */
+    const hasTitle = 'title' in body;
+    const hasContentType = 'contentType' in body;
+    const hasHouse = 'productionHouseId' in body;
+    if (!hasTitle && !hasContentType && !hasHouse) {
+      return reply.code(400).send({
+        error: 'nothing to change',
+        detail: 'Send a title, a contentType, a productionHouseId, or any combination.',
+      });
+    }
+
+    /*
+     * THE VOCABULARY IS THE DATABASE'S, AND ONLY WHAT IS ENABLED COUNTS.
+     *
+     * An `enabled = false` row is visible and unselectable — the rule the
+     * sidebar and element_categories both follow. Checking only the foreign key
+     * would accept a type the picker never offered.
+     */
+    let contentType: string | null = null;
+    if (hasContentType) {
+      const raw = body['contentType'];
+      if (raw !== null && typeof raw !== 'string') {
+        return reply.code(400).send({ error: 'contentType must be a string or null' });
+      }
+      if (raw !== null) {
+        const [known] = await tx<{ key: string }[]>`
+          select key from content_types where key = ${raw} and enabled = true`;
+        if (known === undefined) {
+          const offered = await tx<{ key: string }[]>`
+            select key from content_types where enabled = true order by sort asc`;
+          return reply.code(400).send({
+            error: 'that is not a content type this product offers',
+            detail: offered.map((o) => o.key).join(', '),
+          });
+        }
+        contentType = raw;
+      }
+    }
+
+    /*
+     * A RETIRED HOUSE IS NOT OFFERED FOR A NEW LINK. It keeps the productions
+     * it already has — see 0074 — so this refuses only the act of attaching it
+     * to another one.
+     */
+    let houseId: string | null = null;
+    if (hasHouse) {
+      const raw = body['productionHouseId'];
+      if (raw !== null && typeof raw !== 'string') {
+        return reply.code(400).send({ error: 'productionHouseId must be a uuid or null' });
+      }
+      if (raw !== null) {
+        if (!UUID.test(raw)) {
+          return reply.code(400).send({ error: 'productionHouseId must be a uuid' });
+        }
+        const [house] = await tx<{ id: string; retired_at: string | null }[]>`
+          select id, retired_at from production_houses where id = ${raw}::uuid`;
+        if (house === undefined) {
+          return reply.code(404).send({ error: 'production house not found' });
+        }
+        if (house.retired_at !== null) {
+          return reply.code(409).send({
+            error: 'that house is retired',
+            detail: 'A retired house keeps the productions it has and is not offered for '
+              + 'new ones. Un-retire it on the Production Houses page first.',
+          });
+        }
+        houseId = raw;
+      }
+    }
+
+    if (!hasTitle) {
+      const [onlyMeta] = await tx<{ id: string }[]>`
+        update projects set
+          content_type = ${hasContentType ? contentType : tx`content_type`},
+          production_house_id = ${hasHouse ? houseId : tx`production_house_id`}
+        where id = ${projectId}::uuid
+        returning id`;
+      if (onlyMeta === undefined) return reply.code(404).send({ error: 'project not found' });
+      const [row] = await tx<ProjectRow[]>`
+        select p.id, p.title, p.production_house, p.content_type,
+               p.production_house_id, h.name as production_house_name
+        from projects p
+        left join production_houses h on h.id = p.production_house_id
+        where p.id = ${projectId}::uuid`;
+      if (row === undefined) {
+        throw new Error('impossible: the project was updated and is not readable');
+      }
+      return reply.code(200).send({ project: toProject(row) });
+    }
+
     const raw = body['title'];
     if (typeof raw !== 'string') {
       return reply.code(400).send({ error: 'title must be a string' });
@@ -155,21 +296,27 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
       return reply.code(400).send({ error: 'title must be 200 characters or fewer' });
     }
 
-    const [updated] = await tx<{ id: string; title: string; production_house: string | null }[]>`
-      update projects set title = ${title}
+    const [updated] = await tx<{ id: string }[]>`
+      update projects set
+        title = ${title},
+        content_type = ${hasContentType ? contentType : tx`content_type`},
+        production_house_id = ${hasHouse ? houseId : tx`production_house_id`}
       where id = ${projectId}::uuid
-      returning id, title, production_house`;
+      returning id`;
     // Absent because RLS did not show it, or because it does not exist. The two
     // read identically on purpose — see the cross-tenant note in CLAUDE.md.
     if (updated === undefined) return reply.code(404).send({ error: 'project not found' });
 
-    return reply.code(200).send({
-      project: {
-        id: updated.id,
-        title: updated.title,
-        productionHouse: updated.production_house,
-      },
-    });
+    const [row] = await tx<ProjectRow[]>`
+      select p.id, p.title, p.production_house, p.content_type,
+             p.production_house_id, h.name as production_house_name
+      from projects p
+      left join production_houses h on h.id = p.production_house_id
+      where p.id = ${projectId}::uuid`;
+    if (row === undefined) {
+      throw new Error('impossible: the project was renamed and is not readable');
+    }
+    return reply.code(200).send({ project: toProject(row) });
   }));
 
   /**
@@ -351,29 +498,28 @@ export function registerProjects(app: FastifyInstance, orgRoute: OrgRouteWrapper
     // count query, which on a large table is the expensive part.
     const rows = cursor === null
       ? await tx<ProjectRow[]>`
-          select id, title, production_house, created_at
-          from projects
-          order by created_at asc, id asc
+          select p.id, p.title, p.production_house, p.content_type,
+                 p.production_house_id, h.name as production_house_name, p.created_at
+          from projects p
+          left join production_houses h on h.id = p.production_house_id
+          order by p.created_at asc, p.id asc
           limit ${limit + 1}`
       : await tx<ProjectRow[]>`
-          select id, title, production_house, created_at
-          from projects
-          where (created_at, id) > (
+          select p.id, p.title, p.production_house, p.content_type,
+                 p.production_house_id, h.name as production_house_name, p.created_at
+          from projects p
+          left join production_houses h on h.id = p.production_house_id
+          where (p.created_at, p.id) > (
             select created_at, id from projects where id = ${cursor.id}::uuid
           )
-          order by created_at asc, id asc
+          order by p.created_at asc, p.id asc
           limit ${limit + 1}`;
 
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
     return {
       role: membership.role,
-      projects: page.map((r) => ({
-        id: r.id,
-        title: r.title,
-        productionHouse: r.production_house,
-        createdAt: iso(r.created_at),
-      })),
+      projects: page.map(toProject),
       nextCursor: rows.length > limit && last !== undefined ? encodeCursor({ id: last.id }) : null,
     };
   }));
