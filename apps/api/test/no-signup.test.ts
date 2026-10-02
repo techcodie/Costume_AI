@@ -43,17 +43,51 @@ beforeAll(async () => {
   await app.ready();
 
   /*
-   * THE ROUTE TABLE AS FASTIFY HAS IT. `printRoutes` renders a tree for humans;
-   * this walks the router's own record so the shapes are exact.
+   * THE ROUTE TABLE AS FASTIFY HAS IT — AND THE TREE IS REASSEMBLED, NOT
+   * FLATTENED.
+   *
+   * ── THE HOLE THIS CLOSES ──
+   *
+   * `printRoutes` renders a TREE, and a nested route's line carries only its
+   * own segment:
+   *
+   *     ├── /v1/settings (GET, HEAD)
+   *     │   └── /org (PATCH)
+   *
+   * The first version of this stripped the tree characters and kept the rest,
+   * so that second line became the url `/org` and the parent prefix was lost.
+   * `/v1/orgs/invite` would have become `/invite`, which
+   * `CREATES_AN_IDENTITY` does not match — and `invites?` is IN that regex, so
+   * an invitation endpoint is precisely what it was written to catch. The
+   * guard read as absolute and had a hole exactly where a signup would most
+   * plausibly be added: under a prefix.
+   *
+   * So the depth of each line is taken from where its branch marker sits — the
+   * renderer indents four characters per level — and the segments are
+   * reassembled down a stack. `asserts the reassembly` below proves it
+   * produces full paths rather than leaves, because a parser that silently
+   * went back to flattening would make every assertion in this file weaker
+   * than it reads while all of them still passed.
    */
+  const MARKER = /[├└]── /;
+  const stack: string[] = [];
   routes = app.printRoutes({ commonPrefix: false })
     .split('\n')
-    .map((line) => line.replace(/^[│├└─\s]+/, '').trim())
-    .filter((line) => line.includes('('))
     .flatMap((line) => {
-      const m = /^(\S+)\s+\(([^)]+)\)/.exec(line);
-      if (m === null) return [];
-      const url = m[1] ?? '';
+      const at = line.search(MARKER);
+      if (at < 0) return [];
+      const depth = Math.floor(at / 4);
+      const rest = line.slice(at + 4);
+      const m = /^(\S*)\s*\(([^)]+)\)\s*$/.exec(rest);
+      /* A branch with no methods is a prefix node: record it and descend. */
+      if (m === null) {
+        stack[depth] = rest.trim();
+        stack.length = depth + 1;
+        return [];
+      }
+      stack[depth] = m[1] ?? '';
+      stack.length = depth + 1;
+      const url = stack.join('');
       return (m[2] ?? '').split(',').map((method) => ({ method: method.trim(), url }));
     });
 }, 120_000);
@@ -72,10 +106,76 @@ describe('no signup exists', () => {
     expect(routes.some((r) => r.method === 'GET' && r.url === '/health')).toBe(true);
   });
 
+  /**
+   * ── ONE PATH IS EXEMPT, AND THE EXEMPTION IS ASSERTED RATHER THAN LISTED ──
+   *
+   * `PATCH /v1/settings/org` renames the organisation the caller is already in.
+   * It matched the guard because the guard reads the PATH, and the path ends in
+   * a noun this file is suspicious of — the same shape-versus-meaning failure
+   * CLAUDE.md records for the claim scanner, which fired on an honest denial
+   * because it matched the words rather than the sentence.
+   *
+   * A rename cannot bring a tenant into existence. But "it cannot" is a fact
+   * about an afternoon somebody read the code, which is the thing this whole
+   * file exists to replace — so it is CHECKED, from the route table, right
+   * here: the exempt path must carry NO creating method. Add
+   * `POST /v1/settings/org` and this goes red naming it.
+   *
+   * The deviation is deliberately NOT an allow-list entry that merely skips.
+   * `rls.test.ts` draws the same distinction for its three read-only tables:
+   * an allow-list gets appended to by whoever is unblocking themselves, and an
+   * assertion has to be argued with.
+   *
+   * `settings-org-rename.test.ts` carries the other half — that the rename
+   * leaves the number of organisations unchanged, which is the claim this
+   * exemption rests on and the one a route table cannot make.
+   */
+  const RENAME_ONLY = '/v1/settings/org';
+  const CREATING_METHODS = new Set(['POST', 'PUT']);
+
+  it('the one exempt path carries no creating method', () => {
+    const onRename = routes.filter((r) => r.url.endsWith(RENAME_ONLY));
+    expect(
+      onRename.length,
+      'the exempt path is not registered at all — this exemption is now stale '
+      + 'and should be deleted rather than left standing',
+    ).toBeGreaterThan(0);
+    const creating = onRename
+      .filter((r) => CREATING_METHODS.has(r.method))
+      .map((r) => `${r.method} ${r.url}`);
+    expect(
+      creating,
+      'the rename path gained a creating method, so it is no longer only a '
+      + 'rename and the exemption below does not hold',
+    ).toEqual([]);
+  });
+
+  /**
+   * THE GUARD ON THE GUARD. Every assertion in this file is a claim about urls,
+   * so a parse that produced leaves instead of full paths would weaken all of
+   * them at once while leaving them green.
+   */
+  it('asserts the reassembly — nested routes come back as full paths', () => {
+    const urls = routes.map((r) => r.url);
+    expect(urls, 'a nested route was flattened to its last segment')
+      .toContain('/v1/settings/org');
+    expect(urls, 'a two-level path was flattened').toContain('/v1/orgs/current');
+    expect(
+      urls.filter((u) => u === '/org'),
+      'a bare leaf is in the table, so the tree was not reassembled',
+    ).toEqual([]);
+    expect(
+      urls.every((u) => u.startsWith('/')),
+      'every url should be absolute',
+    ).toBe(true);
+  });
+
   it('registers no endpoint that could create a user or an organisation', () => {
     const offenders = routes
       .filter((r) => WRITE_METHODS.has(r.method))
       .filter((r) => CREATES_AN_IDENTITY.test(r.url))
+      /* Exempt by the test above, which checks the reason rather than trusting it. */
+      .filter((r) => !(r.method === 'PATCH' && r.url.endsWith(RENAME_ONLY)))
       .map((r) => `${r.method} ${r.url}`);
 
     expect(
