@@ -12,6 +12,7 @@
  * apps/api/test/characters.test.ts, because there is no endpoint that creates
  * a character and a UI test cannot go through one that does not exist.
  */
+import { createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -21,6 +22,29 @@ interface SeededCast {
   characterId: string;
   secondCharacterId: string;
   sceneId: string;
+}
+
+/**
+ * A FINGERPRINT A PARSER COULD ACTUALLY EMIT — the fifth sighting of this
+ * fixture shape.
+ *
+ * This seeded `fp-<orgId>`, which no parse produces: a fingerprint is
+ * `sha256(...).slice(0, 32)`. It was harmless while nothing constrained the
+ * value, and migration 0075 made it fatal — `costumes.scene_key` is
+ * `p:<fingerprint>` with a CHECK pinning 32 hex, so saving a costume against
+ * this scene was refused with 23514 and the editor kept `costume-unsaved`.
+ *
+ * THE CHECK IS RIGHT AND THE FIXTURE WAS WRONG, which is the same conclusion
+ * `dc40db3` reached for the measurement-specification fixture, `59e765e` for
+ * two web ones, and `8689b19` for `apps/api/test/characters.test.ts`. Fixed by
+ * making the fixture realistic, never by loosening the constraint.
+ *
+ * `slug_fingerprint` beside it is equally synthetic and deliberately left: no
+ * derived key is built from it, so it constrains nothing and changing it would
+ * be churn. Recorded rather than silently tidied.
+ */
+function sceneFingerprint(seed: string): string {
+  return createHash('sha256').update(seed).digest('hex').slice(0, 32);
 }
 
 async function seedCast(org: Seeded): Promise<SeededCast> {
@@ -37,7 +61,7 @@ async function seedCast(org: Seeded): Promise<SeededCast> {
         slug_fingerprint, slug_occurrence, slug, location_parts, body, boundary_rule_id
       ) values (
         ${org.orgId}::uuid, ${org.projectId}::uuid, ${script?.id ?? ''}::uuid, 0, 1000,
-        ${`fp-${org.orgId}`}, ${`sfp-${org.orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
+        ${sceneFingerprint(org.orgId)}, ${`sfp-${org.orgId}`}, 0, 'INT. WAR ROOM - NIGHT',
         ${sql.array(['WAR ROOM'])}, 'The room is cold.', 'slug.intext.v1'
       ) returning id`;
 
