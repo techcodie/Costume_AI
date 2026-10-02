@@ -14,6 +14,7 @@ import {
   BODY_MEASUREMENTS, KIND_LABEL, bindMeasurements, type Binding,
 } from '../../../../../lib/body-measurements';
 import { PrintButtonClient } from './PrintButtonClient';
+import { NoSessionPrint } from '../../../../../components/StatePanels';
 
 export const dynamic = 'force-dynamic';
 
@@ -135,7 +136,7 @@ export default async function PrintableSpecPage(
   const { id } = await params;
   const { session, detailResult, orgResult, projectHouse } = await loadPrintData(id);
   if (session === null || detailResult === null || orgResult === null) {
-    return <main className="print-sheet"><p>Not signed in.</p></main>;
+    return <NoSessionPrint what="this measurement sheet" />;
   }
   if (detailResult.status === 404) notFound();
   if (!detailResult.ok) return <main className="print-sheet"><p>Could not load this specification.</p></main>;

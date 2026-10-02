@@ -29,7 +29,8 @@
  *                         does not have. Removed from the spec rather than
  *                         rendered as a placeholder.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { Sidebar } from '../../components/Sidebar';
 import { DraftNav } from '../../components/DraftNav';
 import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
@@ -133,7 +134,7 @@ export default async function Budgeting(
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : null}
+        {session === null ? <NoSession /> : null}
 
         {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 

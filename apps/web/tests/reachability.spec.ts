@@ -13,7 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
-import { BUILT_ITEM_KEYS, NAV_ITEM_COUNT } from '../components/Sidebar';
+/* From lib/, not components/ — see lib/nav.ts for why the inventory is split. */
+import { BUILT_ITEM_KEYS, NAV_ITEM_COUNT } from '../lib/nav';
 import { expectBreakdown, fixturePath, seedOrg, useSession } from './fixtures';
 
 const APP_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
@@ -266,5 +267,153 @@ test.describe('the nav count is asserted, never carried as a tally', () => {
       [...builtKeys].filter((k) => !seenBuilt.has(k)),
       'BUILT_ITEM_KEYS names a key that did not render in the nav',
     ).toEqual([]);
+  });
+});
+
+/**
+ * EVERY ROUTE, SIGNED OUT — a literal list, because a route nothing scans is a
+ * route that can say anything.
+ *
+ * ── THE DISTINCTION THIS EXISTS FOR ──
+ *
+ * An empty page and a refused page look identical, and only one of them is
+ * honest. It is the same distinction as "declined mood" against "not
+ * analysed", which `CLAUDE.md` records as having already been a bug here, and
+ * the same one `unreadable-is-not-empty.spec.ts` holds for a failed read.
+ *
+ * ── WHY IT WAS NEEDED ──
+ *
+ * Auth was written when ten routes existed; there are twenty-three now. Eleven
+ * of them rendered `<DevSignIn />` as their signed-out branch, and `DevSignIn`
+ * RETURNS NULL when the shim is off — so on a real deployment, with no
+ * `DEV_LOGIN=1`, a signed-out visitor to `/budget` or `/settings` got a page
+ * with a heading and nothing underneath it. Not a refusal. Not a form. An
+ * empty screen that looked like a production with no data in it.
+ *
+ * Four print surfaces each carried their own bare `<p>Not signed in.</p>` with
+ * no test id, which is a refusal nothing can scan.
+ *
+ * ── TWO LISTS, BECAUSE THE RIGHT ANSWER DIFFERS ──
+ *
+ * A data screen offers the sign-in form. A PRINT surface refuses and says
+ * where to go instead: a sheet whose purpose is to be printed must not render
+ * a password field, or it ends up on paper.
+ */
+const SIGNED_OUT_OFFERS_FORM = [
+  '/scene', '/costume', '/cast', '/characters', '/measurements',
+  '/measurements/specs', '/summary', '/history', '/dashboard', '/budget',
+  '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
+];
+
+/*
+ * The two parameterised print routes are included with a placeholder id: signed
+ * out, the page refuses BEFORE it loads anything, so no row needs to exist for
+ * the refusal to be the thing under test. These are the two the session path
+ * was most likely to differ on, and it did — both had an untestable bare
+ * paragraph.
+ */
+const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
+
+const SIGNED_OUT_REFUSES_IN_PRINT = [
+  '/breakdown/print',
+  '/breakdown/print/character',
+  `/measurements/specs/${NOWHERE_ID}/print`,
+  `/characters/${NOWHERE_ID}/costumes/${NOWHERE_ID}/sheet`,
+];
+
+test.describe('signed out, every route refuses rather than rendering empty', () => {
+  /*
+   * NO `useSession`. This describe block deliberately never seeds a cookie —
+   * the whole point is the state a real visitor arrives in.
+   */
+  for (const route of SIGNED_OUT_OFFERS_FORM) {
+    test(`${route} offers the real sign-in form`, async ({ page }) => {
+      await page.goto(route);
+      /* The shared panel, and the real form inside it — not the dev shim,
+         which renders nothing outside development and is what left eleven of
+         these blank. */
+      await expect(page.getByTestId('no-session'), `${route} has no signed-out panel`)
+        .toBeVisible();
+      await expect(page.getByTestId('sign-in'), `${route} offers no real form`)
+        .toBeVisible();
+    });
+  }
+
+  for (const route of SIGNED_OUT_REFUSES_IN_PRINT) {
+    test(`${route} refuses in print, and offers no password field`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('print-no-session'), `${route} does not refuse`)
+        .toBeVisible();
+      /* A print surface must not host a credential — it would print it. */
+      await expect(page.locator('input[type="password"]'), `${route} renders a password field`)
+        .toHaveCount(0);
+    });
+  }
+
+  /*
+   * The two parameterised DATA screens, same placeholder reasoning. They render
+   * the shared panel rather than refusing, because they are not print surfaces.
+   */
+  for (const route of [
+    `/characters/${NOWHERE_ID}`,
+    `/measurements/specs/${NOWHERE_ID}`,
+  ]) {
+    test(`${route} offers the real sign-in form`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByTestId('no-session'), `${route} has no signed-out panel`)
+        .toBeVisible();
+      await expect(page.getByTestId('sign-in'), `${route} offers no real form`)
+        .toBeVisible();
+    });
+  }
+
+  /**
+   * THE GUARD ON THE LIST. Twenty-three `page.tsx` files exist; this block
+   * enumerates eighteen of them plus `/` which redirects, and the four
+   * remaining are parameterised routes covered by name below. A route added
+   * without being added here would be unscanned, so the arithmetic is
+   * asserted rather than left to be noticed.
+   */
+  test('the two lists plus the known exceptions account for every route', async () => {
+    const { readdirSync } = await import('node:fs');
+    const path = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const appDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../app');
+
+    const found: string[] = [];
+    const walk = (dir: string, prefix: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'api') continue;
+        if (entry.isDirectory()) walk(path.join(dir, entry.name), `${prefix}/${entry.name}`);
+        else if (entry.name === 'page.tsx') found.push(prefix === '' ? '/' : prefix);
+      }
+    };
+    walk(appDir, '');
+
+    /*
+     * `/` redirects to /scene and has no session branch of its own. The four
+     * parameterised routes cannot be visited without seeding a row first, so
+     * they are asserted in their own specs — named here so they are accounted
+     * for rather than silently missing.
+     */
+    const EXCEPTIONS = [
+      /* `/` redirects to /scene and has no session branch of its own. */
+      '/',
+      /* Parameterised, and covered above with a placeholder id — the walk
+         yields the literal bracket form, which no `page.goto` ever uses. */
+      '/characters/[id]',
+      '/characters/[id]/costumes/[costumeId]/sheet',
+      '/measurements/specs/[id]',
+      '/measurements/specs/[id]/print',
+    ];
+    const covered = new Set([
+      ...SIGNED_OUT_OFFERS_FORM, ...SIGNED_OUT_REFUSES_IN_PRINT, ...EXCEPTIONS,
+    ]);
+    const unscanned = found.filter((r) => !covered.has(r)).sort();
+    expect(
+      unscanned,
+      'a route exists that nothing in this file scans signed out',
+    ).toEqual([]);
+    expect(found.length, 'no routes were found — the walk is vacuous').toBeGreaterThan(20);
   });
 });

@@ -11,7 +11,8 @@
  * it is read in the browser from the file the user drops, so the first
  * embroidered preview appears without a request being made at all.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { EmbroideryStudio } from '../../components/EmbroideryStudio';
 import { Sidebar } from '../../components/Sidebar';
 import { ApiUnreachable } from '../../components/StatePanels';
@@ -41,7 +42,7 @@ export default async function EmbroideryPage(
   const session = await readSession();
 
   if (session === null) {
-    return <Shell><DevSignIn /></Shell>;
+    return <Shell><NoSession /></Shell>;
   }
 
   try {

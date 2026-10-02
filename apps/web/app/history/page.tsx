@@ -6,7 +6,8 @@
  * a remedy; a script with no recorded parses says the record is incomplete
  * rather than showing an empty list that reads as "nothing has happened".
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { Sidebar } from '../../components/Sidebar';
 import { HistoryView } from '../../components/HistoryView';
 import type { DraftRow, ScriptHistory } from '../../components/HistoryPage';
@@ -81,7 +82,7 @@ export default async function History(
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : null}
+        {session === null ? <NoSession /> : null}
 
 
 

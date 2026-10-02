@@ -4,7 +4,8 @@
  *
  * Same shape as every other page here: server component, real API, no fixture.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { Sidebar } from '../../components/Sidebar';
 import { CastPage, MoodPage, type CastMember, type MoodSummary } from '../../components/CastPage';
 import { DraftNav } from '../../components/DraftNav';
@@ -85,7 +86,7 @@ export default async function Cast(
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : null}
+        {session === null ? <NoSession /> : null}
 
         {unreachable ? (
           <section className="panel panel--empty" data-testid="api-unreachable">

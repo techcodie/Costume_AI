@@ -7,7 +7,8 @@
  * and refusing the rest — see `components/SettingsPanel.tsx` for the two
  * candidates that did not survive that check.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { SettingsPanel } from '../../components/SettingsPanel';
 import { Sidebar } from '../../components/Sidebar';
 import { readSession } from '../../lib/proxy';
@@ -29,7 +30,7 @@ export default async function Settings(): Promise<React.ReactElement> {
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : <SettingsPanel />}
+        {session === null ? <NoSession /> : <SettingsPanel />}
       </main>
     </div>
   );

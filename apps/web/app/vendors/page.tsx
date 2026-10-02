@@ -19,7 +19,8 @@
  * component for the same reason. What the server does is what it does
  * everywhere — establish the session and render the chrome.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { Sidebar } from '../../components/Sidebar';
 import { VendorDirectory } from '../../components/VendorDirectory';
 import { readSession } from '../../lib/proxy';
@@ -43,7 +44,7 @@ export default async function Vendors(): Promise<React.ReactElement> {
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : <VendorDirectory />}
+        {session === null ? <NoSession /> : <VendorDirectory />}
       </main>
     </div>
   );

@@ -15,7 +15,8 @@
  * "which script am I looking at" is how the header once said 1 and the contact
  * sheet showed 85.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { Sidebar } from '../../components/Sidebar';
 import { SummaryPage } from '../../components/SummaryPage';
 import { DraftNav } from '../../components/DraftNav';
@@ -121,7 +122,7 @@ export default async function Summary(
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : null}
+        {session === null ? <NoSession /> : null}
 
         {/* THE PICKER FIRST — before any empty state, so switching away from an
             unanalysed draft is possible without leaving the page. */}

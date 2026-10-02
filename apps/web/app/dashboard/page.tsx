@@ -50,7 +50,8 @@
  * number this page would have had to invent. `apps/web/README.md` rule 2: a
  * count is a claim.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { Sidebar } from '../../components/Sidebar';
 import { DraftNav } from '../../components/DraftNav';
 import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
@@ -187,7 +188,7 @@ export default async function Dashboard(
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : null}
+        {session === null ? <NoSession /> : null}
 
         {/* THE PICKER FIRST, so switching away from an unanalysed draft is
             possible without leaving the page. */}

@@ -25,7 +25,8 @@
  * the screen it is read on, so a server-rendered list goes stale the moment
  * somebody adds a house. The three states live in the component.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { ProductionHouses } from '../../components/ProductionHouses';
 import { Sidebar } from '../../components/Sidebar';
 import { readSession } from '../../lib/proxy';
@@ -49,7 +50,7 @@ export default async function Houses(): Promise<React.ReactElement> {
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : <ProductionHouses />}
+        {session === null ? <NoSession /> : <ProductionHouses />}
       </main>
     </div>
   );

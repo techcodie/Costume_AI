@@ -36,6 +36,7 @@ import {
   type BreakdownExport, type ExportCostume, type ExportScene,
 } from '../../../../lib/breakdown-export';
 import { PrintButtonClient } from '../../../measurements/specs/[id]/print/PrintButtonClient';
+import { NoSessionPrint } from '../../../../components/StatePanels';
 
 export const dynamic = 'force-dynamic';
 
@@ -122,7 +123,7 @@ export default async function CharacterPlotPrint(
   const who = typeof params['character'] === 'string' ? params['character'] : undefined;
   const { data, unreachable, noSession, noScript } = await load(wanted);
 
-  if (noSession) return <main className="print-sheet"><p>Not signed in.</p></main>;
+  if (noSession) return <NoSessionPrint what="this character’s costume plot" />;
   if (unreachable) {
     return (
       <main className="print-sheet">

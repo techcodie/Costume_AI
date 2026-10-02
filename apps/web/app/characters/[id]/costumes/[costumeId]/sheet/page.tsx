@@ -13,6 +13,7 @@ import { describeDesign, placementLabel, styleLabel, threadByKey } from '../../.
 import { GARMENT_ASSETS } from '../../../../../../lib/garment-assets';
 import { CostumeDesignPreview } from '../../../../../../components/CostumeDesignPreview';
 import { PrintButtonClient } from '../../../../../measurements/specs/[id]/print/PrintButtonClient';
+import { NoSessionPrint } from '../../../../../../components/StatePanels';
 
 /**
  * ══ THE COSTUME SHEET — "THIS IS THE COSTUME", ON ONE PAGE ══
@@ -182,7 +183,7 @@ export default async function CostumeSheetPage(
   const { id, costumeId } = await params;
   const { session, character, costume, orgName, projectHouse, specs, facts } = await loadSheet(id, costumeId);
   if (session === null || character === null || costume === null) {
-    return <main className="print-sheet"><p>Not signed in.</p></main>;
+    return <NoSessionPrint what="this costume sheet" />;
   }
   /* "Not yours" and "does not exist" read the same, on purpose; so does an id
      that is not one. */

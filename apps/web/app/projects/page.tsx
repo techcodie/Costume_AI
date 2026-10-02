@@ -6,7 +6,8 @@
  * switching needs a session model that does not exist yet, and a switcher that
  * silently did nothing would be worse than a list that admits the limit.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
 import { RenameProduction } from '../../components/RenameProduction';
 import { Sidebar } from '../../components/Sidebar';
@@ -59,7 +60,7 @@ export default async function Projects(): Promise<React.ReactElement> {
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : null}
+        {session === null ? <NoSession /> : null}
 
         {unreachable ? (
           <section className="panel panel--empty" data-testid="api-unreachable">

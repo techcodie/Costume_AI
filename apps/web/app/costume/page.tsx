@@ -7,7 +7,8 @@
  * `parse + operations` computed on read; a shared cache would be a second
  * source of truth for a thing designed to have exactly one.
  */
-import { DevBanner, DevSignIn } from '../../components/DevBanner';
+import { DevBanner } from '../../components/DevBanner';
+import { NoSession } from '../../components/StatePanels';
 import { Sidebar } from '../../components/Sidebar';
 import { CostumeWorkspace } from '../../components/CostumeWorkspace';
 import { DraftNav } from '../../components/DraftNav';
@@ -71,7 +72,7 @@ export default async function Costume(
           </div>
         </header>
 
-        {session === null ? <DevSignIn /> : null}
+        {session === null ? <NoSession /> : null}
 
         {unreachable ? (
           <section className="panel panel--empty" data-testid="api-unreachable">

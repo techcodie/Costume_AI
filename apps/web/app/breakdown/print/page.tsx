@@ -43,6 +43,7 @@ import {
   type BreakdownExport, type ExportCostume,
 } from '../../../lib/breakdown-export';
 import { PrintButtonClient } from '../../measurements/specs/[id]/print/PrintButtonClient';
+import { NoSessionPrint } from '../../../components/StatePanels';
 
 export const dynamic = 'force-dynamic';
 
@@ -193,7 +194,7 @@ export default async function MasterBreakdownPrint(
   const { data, unreachable, noSession, noScript } = await load(wanted);
 
   if (noSession) {
-    return <main className="print-sheet"><p>Not signed in.</p></main>;
+    return <NoSessionPrint what="the master breakdown" />;
   }
   if (unreachable) {
     return (
