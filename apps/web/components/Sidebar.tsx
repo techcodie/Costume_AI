@@ -1,6 +1,7 @@
 /**
  * Navigation. The item list below is the inventory; this comment deliberately
- * does not count it.
+ * does not count it. Unbuilt items stay visible but disabled — never hidden,
+ * never a live link to nowhere.
  *
  * ── WHY THERE IS NO NUMBER HERE ──
  *
@@ -11,13 +12,20 @@
  * figure — to a value true only on their own branch. They disagreed at merge
  * time, and every one of them was already stale.
  *
+ * AND THE WORST CASE IS NOT THE CONFLICT. Two edits on the same line collide
+ * and somebody looks at them. Two edits on DIFFERENT lines — one nudging the
+ * total, one nudging how many are real — merge with no conflict at all, into a
+ * pair of numbers that is wrong regardless of which side "wins".
+ *
  * A shared number every contributor has to edit is a merge conflict waiting to
  * happen, and it is usually a proxy for a fact that can be asserted directly.
  * `NAV_ITEM_COUNT` and `BUILT_ITEM_KEYS` at the foot of this file are that
- * fact, derived from GROUPS on every render. A test reads those; prose cannot
- * go stale if it makes no claim.
+ * fact, derived from GROUPS on every render. Read those, never this comment,
+ * for how many items there are or which are built — and
+ * `reachability.spec.ts` checks them against the rendered DOM and the
+ * filesystem, so prose cannot go stale if it makes no claim.
  *
- * Keeping the unbuilt seven visible is deliberate: a costume director seeing
+ * Keeping the unbuilt ones visible is deliberate: a costume director seeing
  * the full shape understands what the product is, and hiding them makes it look
  * like a one-trick parser. But a visible item must never be a dead link — one
  * click into a broken page and the working part stops being trusted.
