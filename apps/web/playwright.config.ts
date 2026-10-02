@@ -190,6 +190,33 @@ export default defineConfig({
          * so this cannot leak into a real deployment by being set.
          */
         IMAGE_PROVIDER: 'fake',
+        /*
+         * ── A REAL CREDENTIAL, SO THE REAL SIGN-IN SCREEN CAN BE DRIVEN ──
+         *
+         * Before this, no test anywhere exercised signing in. `useSession` in
+         * fixtures.ts mints a token and sets the three cookies directly, which
+         * is right for the 400-odd specs that are about something else — and it
+         * meant the screen a human actually uses had never been loaded, let
+         * alone submitted. Same gap as a route that only exists in production.
+         *
+         * The hash below is argon2id of AUTH_TEST_PASSWORD at the shipped
+         * parameters, with a fixed salt so anyone can re-derive it. It is a
+         * TEST credential for a throwaway database and is deliberately in the
+         * open — there is nothing behind it.
+         */
+        AUTH_EMAIL: 'e2e@costume.test',
+        AUTH_PASSWORD_HASH:
+          '$argon2id$v=19$m=19456,t=2,p=1$AQIDBAUGBwgJCgsMDQ4PEA$2eOC/DNmQ2eGMS2Ba1bjXA6oCyaUWcH0yQfkrso8D+I',
+        // The same three `tests/prepare-db.mts` seeds, before this server boots.
+        AUTH_USER_ID: 'a11ce000-0000-4000-8000-000000000001',
+        AUTH_ORG_ID: 'a11ce000-0000-4000-8000-000000000002',
+        AUTH_PROJECT_ID: 'a11ce000-0000-4000-8000-000000000003',
+        /*
+         * ONE, NOT ZERO. The web app proxies /api/login to the API, so with 0
+         * the API keys every login on the Next.js server's socket address and
+         * the per-IP throttle silently becomes a second global cap. Measured.
+         */
+        TRUSTED_PROXY_HOPS: '1',
         PORT: String(API_PORT),
       },
     },

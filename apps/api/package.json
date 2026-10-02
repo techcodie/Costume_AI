@@ -14,10 +14,11 @@
   },
   "dependencies": {
     "@costume/db": "workspace:*",
+    "@costume/llm": "workspace:*",
+    "@costume/screenplay-parser": "workspace:*",
     "@fastify/jwt": "^9.1.0",
     "fastify": "^5.2.0",
-    "postgres": "^3.4.7",
-    "@costume/screenplay-parser": "workspace:*",
-    "@costume/llm": "workspace:*"
+    "hash-wasm": "4.12.0",
+    "postgres": "^3.4.7"
   }
 }

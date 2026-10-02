@@ -11,20 +11,26 @@
  * and only one of them is the user's problem to fix.
  */
 import { DevSignIn } from './DevBanner';
+import { SignInForm } from './SignInForm';
 
+/**
+ * THE SIGN-IN SCREEN, which is now a real one.
+ *
+ * This used to say "authentication is not built yet" and offer a button that
+ * signed anybody in as a seeded user. That sentence was true and the button
+ * was the authentication. There is a credential now, so the form is the
+ * primary path and the shim sits underneath it, visible only in development,
+ * labelled as what it is.
+ */
 export function NoSession(): React.ReactElement {
   return (
     <section className="panel panel--session" data-testid="no-session">
-      <div className="panel__eyebrow">NOT SIGNED IN</div>
-      <h2 className="panel__headline">Authentication is not built yet</h2>
-      <p className="panel__detail">
-        The API verifies a token it does not yet issue — there is no login page and no token
-        endpoint. Rather than fake one, this screen says so.
-      </p>
-      <p className="panel__detail panel__detail--soft">
-        In development, <code>pnpm dev</code> enables a login shim that signs you in as a
-        seeded user. It refuses to start under <code>NODE_ENV=production</code>.
-      </p>
+      <SignInForm />
+      {/*
+        Renders nothing unless DEV_LOGIN is on and NODE_ENV is not production —
+        the gate is inside DevSignIn. Kept BELOW the form rather than instead of
+        it so that even in development the real path is the obvious one.
+      */}
       <DevSignIn />
     </section>
   );

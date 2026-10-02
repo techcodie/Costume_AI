@@ -13,6 +13,7 @@
     "corpus": "pnpm --filter @costume/screenplay-parser run corpus",
     "corpus:lint": "pnpm --filter @costume/screenplay-parser run corpus:lint",
     "corpus:mutate": "pnpm --filter @costume/screenplay-parser run corpus:mutate",
+    "auth:hash": "tsx scripts/auth-hash.mts",
     "dev": "tsx scripts/dev.mts",
     "smoke": "tsx scripts/smoke.mts",
     "normalise-items": "tsx scripts/normalise-items.mts",
@@ -24,14 +25,17 @@
     "test:no-empty-tasks": "tsx scripts/no-empty-tasks.mts"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "turbo": "^2.1",
-    "tsx": "^4.19",
-    "typescript": "^5.6",
-    "vitest": "^2.1",
-    "@costume/db": "workspace:*",
     "@costume/api": "workspace:*",
+    "@costume/db": "workspace:*",
+    "@costume/llm": "workspace:*",
+    "@types/node": "^22",
     "postgres": "^3.4.7",
-    "@costume/llm": "workspace:*"
+    "tsx": "^4.19",
+    "turbo": "^2.1",
+    "typescript": "^5.6",
+    "vitest": "^2.1"
+  },
+  "dependencies": {
+    "hash-wasm": "4.12.0"
   }
 }

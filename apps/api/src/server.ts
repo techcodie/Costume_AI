@@ -1,5 +1,7 @@
 /** Entry point. Configuration is read HERE and nowhere else in the package. */
 import { buildServer } from './app.js';
+import { AuthMisconfigured, readAuthConfig, verifyIdentity } from './auth/boot.js';
+import { readTrustedProxyHops, THROTTLE_DEGRADED_MESSAGE } from './auth/throttle.js';
 
 const databaseUrl = process.env['DATABASE_URL_APP'] ?? process.env['DATABASE_URL'];
 const jwtSecret = process.env['JWT_SECRET'];
@@ -30,7 +32,99 @@ if (
   process.exit(2);
 }
 
+/*
+ * ── THE LOGIN, CHECKED BEFORE THE SERVER LISTENS ──
+ *
+ * Three separate failures, all of them refusals rather than warnings:
+ *
+ *   1. Variables missing under NODE_ENV=production, or half-set anywhere.
+ *   2. AUTH_PASSWORD_HASH that is not argon2id at the configured cost.
+ *   3. The configured ids not naming a real user, org, membership and project.
+ *
+ * (3) is a privileged read and it belongs here rather than in a request path.
+ * Without it a typo mints a perfectly valid JWT for an identity that resolves
+ * to nothing, and every request then 403s from `withOrgContext` with a message
+ * about membership — which reads as a broken authorisation layer instead of a
+ * mistyped variable.
+ */
+let auth;
+try {
+  auth = readAuthConfig(process.env) ?? undefined;
+} catch (error) {
+  if (!(error instanceof AuthMisconfigured)) throw error;
+  process.stderr.write(`${error.message}\n`);
+  process.exit(2);
+}
+
+if (auth !== undefined) {
+  try {
+    await verifyIdentity(auth, databaseUrl);
+  } catch (error) {
+    if (!(error instanceof AuthMisconfigured)) throw error;
+    process.stderr.write(`${error.message}\n`);
+    process.exit(2);
+  }
+} else {
+  /*
+   * NAMED HERE, IN THE BOOT LOG, AND NOWHERE A CALLER CAN SEE.
+   *
+   * The route is registered either way and refuses identically with or without
+   * a credential — "the login is not configured" in a response would tell an
+   * unauthenticated caller the difference between a server with no password and
+   * one whose password they have not guessed. A developer reads stderr; an
+   * attacker does not.
+   */
+  const missing = ['AUTH_EMAIL', 'AUTH_PASSWORD_HASH', 'AUTH_USER_ID', 'AUTH_ORG_ID', 'AUTH_PROJECT_ID']
+    .filter((name) => {
+      const v = process.env[name];
+      return v === undefined || v.trim() === '';
+    });
+  process.stderr.write(
+    'The login is not configured, so POST /v1/auth/login will refuse every attempt.\n'
+    + `  Unset: ${missing.join(', ')}\n`
+    + '  The route is still registered and answers exactly as a wrong password does —\n'
+    + '  saying "not configured" in a response would be a fact about this server that\n'
+    + '  an unauthenticated caller has no business learning.\n'
+    + '  Generate the hash with `pnpm auth:hash`. In development the dev shim still works.\n',
+  );
+}
+
+/*
+ * DEMO_MODE IS GONE. It existed because the dev shim was the only login there
+ * was; there is a real one now, so the flag is purely a bypass. Throwing
+ * rather than ignoring: a variable that used to do something must fail loudly
+ * when it stops, or a demo deploy comes up looking healthy with no login.
+ */
+if (process.env['DEMO_MODE'] !== undefined) {
+  process.stderr.write(
+    'DEMO_MODE is set and no longer exists.\n\n'
+    + '  It was the documented escape hatch that let the development login shim run\n'
+    + '  under NODE_ENV=production, and it existed only because there was no real\n'
+    + '  login. There is one now: POST /v1/auth/login, configured with AUTH_EMAIL and\n'
+    + '  AUTH_PASSWORD_HASH. A hosted demo signs in with that credential like anybody\n'
+    + '  else.\n\n'
+    + '  Refusing to start rather than ignoring the variable is deliberate. A flag\n'
+    + '  that silently stopped working would leave a deployment that looks configured\n'
+    + '  for a demo and has no way in.\n\n'
+    + '  Unset DEMO_MODE.\n',
+  );
+  process.exit(2);
+}
+
+const proxy = readTrustedProxyHops(process.env);
+if (proxy.invalid) {
+  process.stderr.write('TRUSTED_PROXY_HOPS must be an integer between 0 and 8.\n');
+  process.exit(2);
+}
+if (proxy.hops === undefined && auth !== undefined) {
+  // NOT FATAL — the global cap still holds. Loud, because the guarantee is
+  // materially weaker and the difference is invisible from outside.
+  process.stderr.write(`${THROTTLE_DEGRADED_MESSAGE}\n`);
+}
+
 const app = await buildServer({
+  auth,
+  throttle: { trustedProxyHops: proxy.hops },
   databaseUrl,
   jwtSecret,
   logger: true,
