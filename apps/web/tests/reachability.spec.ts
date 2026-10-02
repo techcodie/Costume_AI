@@ -159,14 +159,26 @@ test.describe('what a person can now reach', () => {
      * unchangeable meant every document the product prints was headed
      * "Untitled Development Project".
      *
-     * The limit that remains is the one the sentence was really about:
-     * the session pins ONE production, so there is no creating and no
-     * switching. That is asserted, rather than the word "read-only", because
-     * the word was a description of the implementation and this is the claim a
-     * reader relies on.
+     * THAT LIMIT IS GONE. The sentence used to say the session pinned one
+     * production and there was no creating and no switching; a session model
+     * exists now, so the page says where the selection LIVES instead, and the
+     * controls that act on it are asserted below rather than its absence.
+     *
+     * The old assertion is not merely deleted: what replaces it is the claim a
+     * reader now relies on, and the two controls that make it true.
      */
-    await expect(page.getByTestId('projects-read-only'))
-      .toContainText(/session pins a single production/i);
+    await expect(page.getByTestId('projects-selection-lives-in-the-session'))
+      .toContainText(/held in the session/i);
+    await expect(
+      page.getByTestId('psw-current'),
+      'the current production must be marked, and from the session',
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('psw-create'),
+      'a production must be creatable — reachability.md item 4',
+    ).toBeVisible();
+    /* And the page must no longer claim the thing it now does. */
+    await expect(page.getByText(/does not exist yet/i)).toHaveCount(0);
     await expect(
       page.getByTestId('project-rename-start'),
       'the title must be changeable — it is the heading on the printed breakdown',

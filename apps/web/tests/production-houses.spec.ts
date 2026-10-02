@@ -172,3 +172,113 @@ test.describe('what this production is', () => {
     expect(response?.status(), '/content exists — it should not').toBe(404);
   });
 });
+
+/**
+ * MORE THAN ONE PRODUCTION — reachability.md item 4, which ranked it fourth of
+ * eight unreachable capabilities.
+ *
+ * The assertion that matters is the SWITCH, and that it is honoured by a route
+ * other than the one it was made on. A switcher that changed a label on
+ * /projects and nothing else would pass any test confined to that page.
+ */
+test.describe('more than one production', () => {
+  let org: Seeded;
+  test.beforeEach(async ({ context }) => {
+    org = await seedOrg('psw');
+    await useSession(context, org);
+  });
+
+  test('the page no longer claims creating and switching are impossible', async ({ page }) => {
+    await page.goto('/projects');
+    await expect(page.getByTestId('psw')).toBeVisible();
+    await expect(page.getByText(/does not exist yet/i)).toHaveCount(0);
+    await expect(page.getByTestId('projects-selection-lives-in-the-session'))
+      .toContainText('held in the session');
+  });
+
+  test('a second production is created and listed, and the first survives', async ({ page }) => {
+    await page.goto('/projects');
+    const rows = page.getByTestId('psw-row');
+    await expect(rows).toHaveCount(1);
+    const firstId = await rows.first().getAttribute('data-project-id');
+    expect(firstId, 'the seeded production has no id attribute').not.toBeNull();
+
+    await page.getByTestId('psw-new-title').fill('SCRIPT-B');
+    await page.getByTestId('psw-create').click();
+
+    await expect(page.getByTestId('psw-row')).toHaveCount(2);
+    /* MATCHED BY ID, never by position. */
+    await expect(
+      page.locator(`[data-testid="psw-row"][data-project-id="${firstId ?? ''}"]`),
+      'the original production vanished',
+    ).toBeVisible();
+  });
+
+  /**
+   * THE SWITCH, AND THE PART THAT COULD BE FAKED. The selection is honoured by
+   * a DIFFERENT route — the costume workspace reads session.projectId
+   * server-side — so this asserts the switch changed what the product is about
+   * rather than changing a label where it was clicked.
+   */
+  test('switching is honoured on another route, not just on this page', async ({ page }) => {
+    await page.goto('/projects');
+    await page.getByTestId('psw-new-title').fill('SCRIPT-B');
+    await page.getByTestId('psw-create').click();
+    await expect(page.getByTestId('psw-row')).toHaveCount(2);
+
+    /* The one that is NOT current, found by its flag rather than its position. */
+    const other = page.locator('[data-testid="psw-row"][data-current="false"]');
+    await expect(other).toHaveCount(1);
+    const otherId = await other.getAttribute('data-project-id');
+    await other.getByTestId('psw-switch').click();
+
+    /* CURRENT moved to the one we chose. */
+    await expect(
+      page.locator(`[data-testid="psw-row"][data-project-id="${otherId ?? ''}"]`)
+        .getByTestId('psw-current'),
+      'the switch did not move CURRENT',
+    ).toBeVisible();
+
+    /*
+     * AND ANOTHER ROUTE AGREES. /characters derives its roster from
+     * session.projectId, so a new production shows an empty roster rather than
+     * the seeded one's characters. That is the switch being real.
+     */
+    await page.goto('/characters');
+    await expect(page.getByTestId('no-session')).toHaveCount(0);
+    /*
+     * A NEW PRODUCTION HAS NO CHARACTERS, so the roster is the EMPTY state —
+     * and that is the switch being real rather than cosmetic: the seeded
+     * production has characters, this one cannot.
+     *
+     * The testids are the page's own (`empty-roster`, `roster`), read out of
+     * app/characters/page.tsx. An earlier version of this assertion invented
+     * `characters-empty` and failed against a correct page, which is the
+     * matching-on-something-never-verified trap.
+     */
+    await expect(
+      page.getByTestId('empty-roster'),
+      'the switched-to production should have an empty roster of its own',
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('roster'),
+      'the previous production\u2019s roster is still being shown',
+    ).toHaveCount(0);
+  });
+
+  test('a production can be created without a house, and says so', async ({ page }) => {
+    await page.goto('/projects');
+    await expect(page.getByTestId('psw-no-houses')).toBeVisible();
+    await page.getByTestId('psw-new-title').fill('No House Production');
+    await page.getByTestId('psw-create').click();
+    await expect(page.getByTestId('psw-row')).toHaveCount(2);
+  });
+
+  test('a blank title is refused with one remedy', async ({ page }) => {
+    await page.goto('/projects');
+    await page.getByTestId('psw-new-title').fill('   ');
+    await page.getByTestId('psw-create').click();
+    await expect(page.getByTestId('psw-error')).toBeVisible();
+    await expect(page.getByTestId('psw-remedy')).toContainText('title');
+  });
+});

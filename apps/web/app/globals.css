@@ -6776,3 +6776,48 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-size: var(--size-body);
   color: var(--ink-secondary);
 }
+
+/* PRODUCTION SWITCHER — `psw-`. PROPOSAL, reachability.md item 4. Appended at
+   the end, where a block merges cleanly and an edited rule does not. */
+.psw { display: flex; flex-direction: column; gap: var(--space-md); }
+
+.psw__count {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
+}
+
+.psw__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+
+.psw__row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--rule-faint);
+}
+
+.psw__title { font-family: var(--font-serif); font-size: var(--size-body-lg); color: var(--ink); }
+.psw__house { font-size: var(--size-meta); color: var(--ink-tertiary); flex: 1 1 auto; }
+
+.psw__current {
+  font-family: var(--font-mono);
+  font-size: var(--size-micro);
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.psw__add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--rule);
+}
+
+.psw__field { display: flex; flex-direction: column; gap: var(--space-xs); flex: 1 1 14rem; min-width: 0; }

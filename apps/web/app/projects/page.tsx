@@ -2,13 +2,20 @@
  * PRODUCTIONS. `GET /v1/projects` has existed since the beginning and no UI
  * ever called it, so the product looked single-production while the API was not.
  *
- * READ-ONLY, and it says so. The session pins ONE project id — creating or
- * switching needs a session model that does not exist yet, and a switcher that
- * silently did nothing would be worse than a list that admits the limit.
+ * CREATE, LIST AND SWITCH. This page was read-only and said so, because the
+ * session pinned one project id and there was no model to hold a selection.
+ * There is one now — the `costume_project` cookie that `readSession()` already
+ * reads on every route — so this is where a production is made and chosen.
+ *
+ * The selection is NOT in the address bar. See `ProductionSwitcher.tsx` and
+ * `app/api/projects/switch/route.ts` for why a `?project=` parameter was the
+ * wrong shape: it would have to be appended to all twenty-three routes and
+ * would be half-honoured the moment one was missed.
  */
 import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
 import { ProductionIdentity } from '../../components/ProductionIdentity';
+import { ProductionSwitcher } from '../../components/ProductionSwitcher';
 import { RenameProduction } from '../../components/RenameProduction';
 import { Sidebar } from '../../components/Sidebar';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -32,6 +39,7 @@ interface ProjectRow {
 export default async function Projects(): Promise<React.ReactElement> {
   const session = await readSession();
   let projects: ProjectRow[] = [];
+  let houses: { id: string; name: string; retired: boolean }[] = [];
   let unreachable = false;
   if (session !== null) {
     try {
@@ -41,6 +49,15 @@ export default async function Projects(): Promise<React.ReactElement> {
       // See lib/proxy.ts `unreadable`.
       projects = result.ok ? result.body.projects ?? [] : [];
       unreachable = unreadable(result);
+      /*
+       * The houses are for the create picker. A FAILED READ HERE IS NOT "no
+       * houses" — it leaves the list empty and the switcher says a production
+       * can be created without one and linked later, which is true either way.
+       * It does not make the whole page unreachable, because listing
+       * productions does not depend on it.
+       */
+      const h = await apiFetch<{ houses?: typeof houses }>(session, '/v1/production-houses');
+      houses = h.ok ? h.body.houses ?? [] : [];
     } catch {
       unreachable = true;
     }
@@ -74,11 +91,19 @@ export default async function Projects(): Promise<React.ReactElement> {
           <section className="panel" data-testid="projects-page">
             <div className="panel__eyebrow">PRODUCTIONS</div>
             <h2 className="panel__headline">Every production in this organisation</h2>
-            <p className="panel__detail panel__detail--warn" data-testid="projects-read-only">
-              <b>One production, and you can rename it.</b> The session pins a single
-              production, so the rest of the product always shows the one marked CURRENT
-              below. Creating and switching need a session model that does not exist yet —
-              a switcher that silently did nothing would be worse than saying so.
+            {/*
+              * THIS PARAGRAPH USED TO SAY CREATING AND SWITCHING WERE
+              * IMPOSSIBLE, and it was true: there was no session model to hold
+              * a selection. There is one now, so the sentence is gone in the
+              * same commit that makes the buttons work. A screen that says a
+              * thing cannot be done while a button does it is worse than
+              * either alone.
+              */}
+            <p className="panel__detail" data-testid="projects-selection-lives-in-the-session">
+              <b>The production marked CURRENT is what the rest of the product shows.</b>{' '}
+              The selection is held in the session, not in the address bar, so every screen
+              honours it without carrying it — and it is per browser rather than per tab,
+              so two tabs cannot sit on two productions.
             </p>
             <p className="panel__detail" data-testid="projects-rename-why">
               The title is the heading on the printed master breakdown and on every
@@ -116,6 +141,20 @@ export default async function Projects(): Promise<React.ReactElement> {
                 ))}
               </tbody>
             </table>
+
+            {/* CREATE AND SWITCH — docs/reachability.md item 4. */}
+            <ProductionSwitcher
+              projects={projects.map((p) => ({
+                id: p.id,
+                title: p.title,
+                productionHouse: p.productionHouse ?? null,
+                productionHouseId: p.productionHouseId ?? null,
+                contentType: p.contentType ?? null,
+              }))}
+              /* From the SESSION, server-side — never "the first project". */
+              currentId={session.projectId}
+              houses={houses}
+            />
 
             {/*
               * WHAT THIS PRODUCTION IS, AND WHO IT IS FOR.
