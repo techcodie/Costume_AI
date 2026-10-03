@@ -7,6 +7,66 @@
  * design language is a thing you can change rather than a thing you repeat.
  */
 
+/**
+ * ══ THE CLASS PREFIX REGISTRY ══
+ *
+ * The families below grew over a dozen sessions, each appending to the end of
+ * this file, none of them able to see the others. (There is no tally in this
+ * sentence on purpose — see the note on counts further down.) This block is the list, and
+ * `tests/class-prefixes-are-registered.spec.ts` enforces it: a class whose
+ * family is not named below fails that test, in either direction — an
+ * unregistered family used anywhere, or a registered one nothing uses.
+ *
+ * A FAMILY IS THE FIRST HYPHEN-SEPARATED SEGMENT of a BEM block, so
+ * `page-head__title` is the `page` family and `print-sheet__table` is `print`.
+ * That is the unit a new component actually invents, which is what this guards.
+ *
+ * NO COUNTS LIVE HERE, deliberately. `scripts/no-skips.mts` used to hold an
+ * expected test count per package; two contributors edited it, and the
+ * arithmetically correct merged value was a number neither side wrote. A list
+ * cannot conflict that way — adding a family adds one token to both the file
+ * and the registry, and there is nothing for two people to compute
+ * differently. The same argument retires the rule-count column this block was
+ * first drafted with: a tally in prose beside the thing it counts is a second
+ * spelling of one fact, and it goes stale on the first edit.
+ *
+ * ── THREE OF THESE ARE UTILITIES, NOT SURFACES ──
+ *
+ * `no` is `.no-print`, `visually` is `.visually-hidden`, `popover` is a
+ * positioning helper. They look like component families and are not; they are
+ * registered because the guard enumerates what exists rather than what somebody
+ * thinks ought to exist.
+ *
+ * ── TWO PAIRS ARE ONE SUBJECT NAMED TWICE ──
+ *
+ * `budget` / `budgeting` — `budget` is the route and the older, wider-used
+ * half; `budgeting` belongs only to BudgetingPage. Merged in the commit after
+ * this one.
+ *
+ * `analyse` / `analyze` — the same word in two spellings, both inside
+ * SceneStudio.tsx: `analyze-bar` beside `analyse-progress` and
+ * `analyse-outcome`. REPORTED AND LEFT. Scene Studio is Ritik's surface, so
+ * the rename is his call, not a solo one — see docs/ui-completion-plan.md.
+ *
+ * @prefix accessory    actorws      add          analyse      analyze      appearances
+ * @prefix asource      asprinted    bd           bodyphoto    bodypt       bodyref
+ * @prefix bodysim      book         brief        budget       budgeting    button
+ * @prefix canvas       cast         cfg          character    chip         continuity
+ * @prefix control      costume      dash         design       dev          drafts
+ * @prefix editor       emb          factblock    factrow      field        flag
+ * @prefix garment      generator    grid         guide        history      link
+ * @prefix main         measure      measurement  meta         moodboards   nav
+ * @prefix no           page         palette      panel        phx          picker
+ * @prefix pid          place        places       pom          popover      preview
+ * @prefix print        profile      project      prompt       psw          ql
+ * @prefix rates        record       roster       save         scene        script
+ * @prefix section      sheet        shell        size         sizes        spec
+ * @prefix spend        stage        stages       stale        story        strip
+ * @prefix summary      swatch       table        tagbar       tags         toolbar
+ * @prefix unit         vasg         vendir       visually     warning      workspace
+ * @prefix wspend
+ */
+
 :root {
   /* colour */
   --ground: #efe9dd;
@@ -3336,6 +3396,23 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .budget__garment-support { font-family: var(--font-mono); color: var(--ink-tertiary); }
 /* A maybe must not read like a line item. */
 .budget__garments li[data-contingent="true"] { color: var(--ink-tertiary); font-style: italic; }
+
+/*
+ * THE CONTROLS ROW ON THE COSTUME DETAIL.
+ *
+ * `costume-detail__controls` was in CostumeDetail.tsx with NO RULE ANYWHERE —
+ * the whole `costume-detail` family was unstyled, so a div announcing itself
+ * as a controls row laid its button out in default block flow. Found by the
+ * prefix guard added in this commit, on its first run, which is the argument
+ * for the guard: a class that styles nothing is indistinguishable in the
+ * markup from one that does, and only one of them is true.
+ *
+ * Implemented rather than deleted, because the div's grouping is real — Join
+ * to previous is one of several span operations — and `panel__actions` would
+ * have been the alternative, which means extending a family 37 files render.
+ * Shaped after `.spec-form__actions`, the established form here.
+ */
+.costume-detail__controls { display: flex; gap: var(--space-md); margin-top: var(--space-lg); }
 .budget__garment-maybe { font-family: var(--font-mono); color: var(--warn-ink); }
 .budget__unstable {
   margin-left: var(--space-sm); padding: 1px 5px; border-radius: var(--radius-sharp);
