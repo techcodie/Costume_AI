@@ -38,10 +38,15 @@
  * knowledge of how Postgres is being run — only the connection this suite
  * already has.
  *
- * ── AND WHY THE FIVE ARE ENUMERATED ──
+ * ── AND WHY THE ROUTES ARE ENUMERATED ──
  *
- * A sixth page with this shape must fail here until somebody decides what it
+ * The next page with this shape must fail here until somebody decides what it
  * renders. A test that walked the routes it found would pass by never looking.
+ *
+ * (This header said "the five" while the list held eight, and now holds
+ * sixteen. A count in prose beside the list it counts is a second spelling of
+ * one fact and goes stale on the first edit — so the number is gone rather than
+ * corrected.)
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -56,7 +61,23 @@ import { WEB_TEST_DB, assertOwnDatabase, seedOrg, setConnections, useSession } f
  * and whose copy says "This is a failed request, not a statement about your
  * scripts". The other four have their own panel.
  */
-const PAGES = [
+interface Unreadable {
+  route: string;
+  /** What the page renders when the read FAILED. */
+  marker: string;
+  /**
+   * The page's own EMPTY marker, where it has one.
+   *
+   * Asserted ABSENT during the outage, which is a stronger claim than the text
+   * scan below and a better-behaved one: it matches on identity rather than on
+   * a sentence, so it cannot be defeated by a rewording and cannot fire on a
+   * careful denial. `/houses` already had exactly this test in
+   * production-houses.spec.ts; this generalises it.
+   */
+  empty?: string;
+}
+
+const PAGES: readonly Unreadable[] = [
   { route: '/scene', marker: 'api-unreachable' },
   { route: '/characters', marker: 'api-unreachable' },
   { route: '/costume', marker: 'api-unreachable' },
@@ -65,6 +86,38 @@ const PAGES = [
   { route: '/measurements', marker: 'api-unreachable' },
   { route: '/summary', marker: 'breakdown-failed' },
   { route: '/history', marker: 'breakdown-failed' },
+  /*
+   * ── THE EIGHT ADDED WHEN THE UI WAS CONSOLIDATED ──
+   *
+   * Every one of these already rendered the right thing. That is the reason to
+   * add them, not a reason not to: the behaviour was correct and NOTHING
+   * ASSERTED IT, which is the state `/summary` was in immediately before it
+   * broke. The crumb there survived the fix to the panel directly below it.
+   *
+   * The markers differ because the pages fail in different places, and each was
+   * read out of the component rather than guessed:
+   *
+   *   breakdown-failed   /dashboard and /budget set gap: 'failed' and hand it
+   *                      to the shared NoBreakdown.
+   *   api-unreachable    /moodboards, /measurements/specs and /embroidery read
+   *                      on the SERVER and swap the panel for ApiUnreachable.
+   *                      Two of the three test `!result.ok` directly rather
+   *                      than through lib/proxy's `unreadable()` helper, which
+   *                      is why a search for that helper does not find them.
+   *   vendor-failed      /vendors fetches on the CLIENT: setPhase('failed').
+   *   phx-failed         /houses, likewise.
+   *   cfg-failed         /settings, likewise.
+   */
+  { route: '/dashboard', marker: 'breakdown-failed' },
+  { route: '/budget', marker: 'breakdown-failed' },
+  { route: '/moodboards', marker: 'api-unreachable', empty: 'moodboards-empty' },
+  { route: '/measurements/specs', marker: 'api-unreachable', empty: 'empty-specs' },
+  /* The studio stays mounted with an empty cast on purpose — you can draw and
+     cannot save — so the refusal sits ABOVE it rather than replacing it. */
+  { route: '/embroidery', marker: 'api-unreachable' },
+  { route: '/vendors', marker: 'vendor-failed', empty: 'vendor-empty' },
+  { route: '/houses', marker: 'phx-failed', empty: 'phx-empty' },
+  { route: '/settings', marker: 'cfg-failed' },
 ] as const;
 
 /**
@@ -91,7 +144,9 @@ test.describe('an unreadable list is not an empty one', () => {
   test('every page says the read FAILED, and none claims the user has nothing', async ({
     page, context,
   }) => {
-    test.setTimeout(180_000);
+    /* Sixteen routes rather than eight, each in its own page, all while the
+       database is refusing connections. */
+    test.setTimeout(300_000);
 
     const org = await seedOrg('unreadable');
     await useSession(context, org);
@@ -131,10 +186,10 @@ test.describe('an unreadable list is not an empty one', () => {
 
     await setConnections(false);
     try {
-      await Promise.all(PAGES.map(async ({ route, marker }) => {
+      await Promise.all(PAGES.map(async ({ route, marker, empty }) => {
         const routePage = await context.newPage();
         try {
-          await expectUnreadablePage(routePage, route, marker);
+          await expectUnreadablePage(routePage, route, marker, empty);
         } finally {
           await routePage.close();
         }
@@ -169,7 +224,8 @@ test.describe('an unreadable list is not an empty one', () => {
 async function expectUnreadablePage(
   page: Page,
   route: string,
-  marker: (typeof PAGES)[number]['marker'],
+  marker: string,
+  empty: string | undefined,
 ): Promise<void> {
   await page.goto(route);
   await expect(
@@ -177,11 +233,58 @@ async function expectUnreadablePage(
     `${route} must say the read failed, not that there is nothing to show`,
   ).toBeVisible({ timeout: 30_000 });
 
-  const body = await page.locator('main').innerText();
+  /* AND THE EMPTY STATE MUST NOT ALSO BE ON SCREEN. Visible-failure alone
+     would pass on a page rendering BOTH, which reads as "nothing here, and
+     also something went wrong" — two claims, one of them false. */
+  if (empty !== undefined) {
+    await expect(
+      page.getByTestId(empty),
+      `${route} renders its EMPTY state as well as its failure`,
+    ).toHaveCount(0);
+  }
+
+  /*
+   * ── THE SCAN SKIPS THE REFUSAL'S OWN TEXT, AND THAT IS NOT A LOOPHOLE ──
+   *
+   * This read used to be `page.locator('main').innerText()`, the whole column.
+   * Adding /embroidery turned it red on `ApiUnreachable`'s own sentence:
+   *
+   *   "Nothing is shown rather than an empty list, because a production with
+   *    no cast yet looks the same as one that failed to load."
+   *
+   * `/no cast yet/i` matched straight through it. That sentence is the CAREFUL
+   * DENIAL — it exists to say an empty cast and a failed load are different —
+   * and it is the kind of sentence every rule in this repo produces.
+   *
+   * The cheap fix is to reword the panel until the scan goes quiet, which
+   * deletes a disclaimer to satisfy a test that exists to protect disclaimers.
+   * `no-model-claims.spec.ts` has the same scar written on it.
+   *
+   * So the guard was selecting on a PROXY: "does the page contain an
+   * empty-claim" for the premise "does the page assert, ANYWHERE OTHER THAN IN
+   * ITS REFUSAL, that the user has nothing". Those coincided for the first
+   * eight routes by luck of wording and came apart on the ninth.
+   *
+   * Subtracting the marker element keeps every bit of the guard's teeth. The
+   * recorded defect was the /summary CRUMB reading NO SCRIPT YET directly
+   * above a panel saying the read failed — and the crumb is in `page-head`,
+   * inside `main` and OUTSIDE the panel, so it is still scanned. So is every
+   * count, badge and other panel on the page.
+   */
+  const body = await page.evaluate((id) => {
+    const main = document.querySelector('main');
+    if (main === null) return '';
+    const clone = main.cloneNode(true) as HTMLElement;
+    for (const node of clone.querySelectorAll(`[data-testid="${id}"]`)) node.remove();
+    /* textContent, not innerText: a detached clone has no layout. */
+    return clone.textContent ?? '';
+  }, marker);
+
   for (const claim of CLAIMS_EMPTY) {
     expect(
       body,
-      `${route} claims the user has no work while the database is down`,
+      `${route} claims the user has no work, outside its own refusal, while the `
+      + 'database is down',
     ).not.toMatch(claim);
   }
 }

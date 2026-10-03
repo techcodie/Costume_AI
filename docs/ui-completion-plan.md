@@ -293,10 +293,25 @@ Ranked by what a costume supervisor would notice, not by effort.
    `Open {g.label} — prompt, record and provenance`. `unit` and `label` are not
    the same fact. This is the merge-checkbox defect again, on a different
    surface.
-4. **Four states are rendered but not assertable.** `BudgetingPage`,
-   `MeasurementSpecEditor` (3,224 lines), `MeasurementSpecList` and
-   `CostumeDetail` each render absence or failure and carry no `data-testid`
-   for it, so no test can tell their empty state from their error state.
+4. ~~**Four states are rendered but not assertable.**~~ **CORRECTED IN PHASE 2
+   — one, not four.** This finding was measured with a regex over testid
+   *names* containing `empty|none|nothing|failed|error`, which is a proxy for
+   "is this state assertable" and came apart on every component that names its
+   testids after its own subject. `BudgetingPage` carries
+   `budgeting-cannot-compare`, `budgeting-no-costumes`, `budgeting-uninvoiced`,
+   `budgeting-orphans` and `budgeting-wrong-currency`;
+   `MeasurementSpecEditor` carries `no-poms`, `untagged-note` and
+   `spec-status`; `CostumeDetail` carries `detail-scenes-failed` and renders
+   its empty beside a testid'd count. The single real gap was
+   `MeasurementSpecList`'s create-failure div, which had none. Fixed in
+   Phase 2 as `spec-create-error`.
+
+   A second proxy failure in the same audit, recorded for the same reason: the
+   routes handling a failed read were found by grepping for `lib/proxy`'s
+   `unreadable()` helper, and `/embroidery` and `/measurements/specs` both
+   test `!result.ok` directly. They were briefly written up as defects and are
+   in fact correct, each carrying an explicit comment ("A 500 IS NOT AN EMPTY
+   CAST").
 
 ### Not findings, having been checked
 
@@ -421,6 +436,43 @@ Refusals stay refusals: `/cast`'s "here to be READ", `CANNOT ESTIMATE` on
 `/costume` and `/budget`, `CANNOT COMPARE` in `BudgetingPage`,
 `vasg-unanchored`. A stub that looks capable is what quietly becomes the real
 thing.
+
+### What Phase 2 actually did, and the defect it found in the guard
+
+The scan went from 8 routes to 16 — every route that reads a list. Every one of
+the eight added **already rendered the right thing**, which is the reason to add
+them rather than a reason not to: the behaviour was correct and nothing asserted
+it, which is the state `/summary` was in immediately before it broke.
+
+Adding `/embroidery` turned the guard red **on its own disclaimer**:
+
+```
+Expected pattern: not /no cast yet/i
+Received: "… Nothing is shown rather than an empty list, because a production
+           with no cast yet looks the same as one that failed to load."
+```
+
+That sentence is the careful denial — it exists to say an empty cast and a
+failed load are different things. Rewording it to quiet the scan would delete a
+disclaimer to satisfy a test that exists to protect disclaimers, which is the
+scar already written on `no-model-claims.spec.ts`.
+
+The guard was selecting on a **proxy**: "does the page contain an empty-claim",
+for the premise "does the page assert, anywhere other than in its own refusal,
+that the user has nothing". Those coincided for eight routes by luck of wording.
+The scan now subtracts the marker element, and the subtraction was **proved in
+both directions** rather than asserted — a planted phrase outside the refusal
+fires, a planted phrase existing only inside it stays quiet. The `/summary`
+crumb defect is still caught, because the crumb is in `page-head`, inside
+`main` and outside the panel.
+
+**Found and NOT fixed, because fixing it is a behaviour change:**
+`MoodboardsWorkspace.refresh()` does `if (!response.ok) return;` — a failed
+refresh is swallowed, so a board created after the API goes down silently never
+appears. It is NOT the empty-versus-failed defect (the page's server-side first
+load is correct and renders `ApiUnreachable`); it leaves the list **stale**
+rather than falsely empty. Deciding what it should render instead is a design
+decision, so it is recorded here rather than taken.
 
 ### Phase 3 — the stylesheet, one sub-step per commit
 
