@@ -10,9 +10,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { CostumeEditor } from '../../../components/CostumeEditor';
-import { DevBanner } from '../../../components/DevBanner';
 import { MeasurementsForm } from '../../../components/MeasurementsForm';
-import { Sidebar } from '../../../components/Sidebar';
+import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../lib/proxy';
 import type { CharacterDetail } from '../../../lib/api';
@@ -143,18 +142,12 @@ export default async function CharacterPage(
 
 function Shell({ crumb, children }: { crumb: string; children: React.ReactNode }) {
   return (
-    <div className="shell">
-      <Sidebar active="characters" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Characters <em>Costume File</em>
-          </h1>
-          <div className="page-head__crumb">{crumb}</div>
-        </header>
-        {children}
-      </main>
-    </div>
+    <PageShell
+      active="characters"
+      title={<>Characters <em>Costume File</em></>}
+      crumb={crumb}
+    >
+      {children}
+    </PageShell>
   );
 }

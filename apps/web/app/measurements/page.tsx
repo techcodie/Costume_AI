@@ -11,8 +11,7 @@
  */
 import Link from 'next/link';
 
-import { DevBanner } from '../../components/DevBanner';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character, CharacterMeasurements } from '../../lib/api';
@@ -83,105 +82,96 @@ export default async function MeasurementsPage() {
   const measuredCount = roster?.characters.filter((c) => c.hasMeasurements).length ?? 0;
 
   return (
-    <div className="shell">
-      <Sidebar active="sizes" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Sizes <em>&amp; Measurements</em>
-          </h1>
-          <div className="page-head__crumb">
-            {roster?.projectTitle ?? 'no project loaded'}
+    <PageShell
+      active="sizes"
+      title={<>Sizes <em>&amp; Measurements</em></>}
+      crumb={<>{roster?.projectTitle ?? 'no project loaded'}
             {' · '}
-            <Link className="link" href="/measurements/specs">Garment specifications →</Link>
+            <Link className="link" href="/measurements/specs">Garment specifications →</Link></>}
+    >
+      {session === null ? (
+        <NoSession />
+      ) : unreachable ? (
+        <ApiUnreachable what="an unmeasured cast and a failed request look identical in a table of blanks." />
+      ) : roster === null || roster.characters.length === 0 ? (
+        <section className="panel panel--empty" data-testid="empty-measurements">
+          <div className="panel__eyebrow">NO CAST YET</div>
+          <h2 className="panel__headline">Upload a script first</h2>
+          <p className="panel__detail">
+            Measurements belong to characters, and the cast is read from the script by the
+            parser. <Link className="link" href="/scene">Go to Scene Studio</Link> to attach
+            one.
+          </p>
+        </section>
+      ) : (
+        <>
+          <div className="sheet-bar">
+            <span className="sheet-bar__label">MEASUREMENT STATUS</span>
+            <span className="sheet-bar__count" data-testid="measured-count">
+              {measuredCount} of {roster.characters.length} measured
+            </span>
+            <span className="sheet-bar__rule" />
           </div>
-        </header>
 
-        {session === null ? (
-          <NoSession />
-        ) : unreachable ? (
-          <ApiUnreachable what="an unmeasured cast and a failed request look identical in a table of blanks." />
-        ) : roster === null || roster.characters.length === 0 ? (
-          <section className="panel panel--empty" data-testid="empty-measurements">
-            <div className="panel__eyebrow">NO CAST YET</div>
-            <h2 className="panel__headline">Upload a script first</h2>
-            <p className="panel__detail">
-              Measurements belong to characters, and the cast is read from the script by the
-              parser. <Link className="link" href="/scene">Go to Scene Studio</Link> to attach
-              one.
-            </p>
-          </section>
-        ) : (
-          <>
-            <div className="sheet-bar">
-              <span className="sheet-bar__label">MEASUREMENT STATUS</span>
-              <span className="sheet-bar__count" data-testid="measured-count">
-                {measuredCount} of {roster.characters.length} measured
-              </span>
-              <span className="sheet-bar__rule" />
-            </div>
-
-            <div className="table-wrap">
-              <table className="sizes" data-testid="sizes-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Character</th>
-                    <th scope="col">Scenes</th>
-                    {SUMMARY_FIELDS.map((field) => (
-                      <th key={field.key} scope="col">{field.label}</th>
-                    ))}
-                    <th scope="col">Body type</th>
-                    <th scope="col">Shoe</th>
-                    <th scope="col"><span className="visually-hidden">Edit</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {roster.characters.map((character) => {
-                    const m = measurements.get(character.id) ?? null;
-                    return (
-                      <tr key={character.id} data-testid="sizes-row">
-                        <th scope="row" className="sizes__name">{character.canonicalName}</th>
-                        <td className="sizes__num">{character.sceneCount}</td>
-                        {SUMMARY_FIELDS.map((field) => {
-                          const value = m === null
-                            ? null
-                            : (m[field.key as keyof CharacterMeasurements] as number | null);
-                          return (
-                            <td key={field.key} className="sizes__num">
-                              {/* Every stored value is centimetres. This table
-                                  shows the character's OWN preferred unit, so a
-                                  designer who works in inches reads inches
-                                  without anything being stored twice. */}
-                              {value === null || value === undefined ? (
-                                <span className="sizes__unset">—</span>
-                              ) : (
-                                <>
-                                  {toDisplay(value, m?.preferredUnit ?? 'cm', field.kind)}
-                                  <span className="sizes__unit">
-                                    {field.kind === 'weight' ? 'kg' : (m?.preferredUnit ?? 'cm')}
-                                  </span>
-                                </>
-                              )}
-                            </td>
-                          );
-                        })}
-                        <td>{m?.bodyType ?? <span className="sizes__unset">—</span>}</td>
-                        <td>{m?.shoeSize ?? <span className="sizes__unset">—</span>}</td>
-                        <td className="sizes__action">
-                          <Link className="link" href={`/characters/${character.id}`}>
-                            {character.hasMeasurements ? 'Edit' : 'Measure'}
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </main>
-    </div>
+          <div className="table-wrap">
+            <table className="sizes" data-testid="sizes-table">
+              <thead>
+                <tr>
+                  <th scope="col">Character</th>
+                  <th scope="col">Scenes</th>
+                  {SUMMARY_FIELDS.map((field) => (
+                    <th key={field.key} scope="col">{field.label}</th>
+                  ))}
+                  <th scope="col">Body type</th>
+                  <th scope="col">Shoe</th>
+                  <th scope="col"><span className="visually-hidden">Edit</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {roster.characters.map((character) => {
+                  const m = measurements.get(character.id) ?? null;
+                  return (
+                    <tr key={character.id} data-testid="sizes-row">
+                      <th scope="row" className="sizes__name">{character.canonicalName}</th>
+                      <td className="sizes__num">{character.sceneCount}</td>
+                      {SUMMARY_FIELDS.map((field) => {
+                        const value = m === null
+                          ? null
+                          : (m[field.key as keyof CharacterMeasurements] as number | null);
+                        return (
+                          <td key={field.key} className="sizes__num">
+                            {/* Every stored value is centimetres. This table
+                                shows the character's OWN preferred unit, so a
+                                designer who works in inches reads inches
+                                without anything being stored twice. */}
+                            {value === null || value === undefined ? (
+                              <span className="sizes__unset">—</span>
+                            ) : (
+                              <>
+                                {toDisplay(value, m?.preferredUnit ?? 'cm', field.kind)}
+                                <span className="sizes__unit">
+                                  {field.kind === 'weight' ? 'kg' : (m?.preferredUnit ?? 'cm')}
+                                </span>
+                              </>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td>{m?.bodyType ?? <span className="sizes__unset">—</span>}</td>
+                      <td>{m?.shoeSize ?? <span className="sizes__unset">—</span>}</td>
+                      <td className="sizes__action">
+                        <Link className="link" href={`/characters/${character.id}`}>
+                          {character.hasMeasurements ? 'Edit' : 'Measure'}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </PageShell>
   );
 }

@@ -11,10 +11,9 @@
  * it is read in the browser from the file the user drops, so the first
  * embroidered preview appears without a request being made at all.
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
 import { EmbroideryStudio } from '../../components/EmbroideryStudio';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable } from '../../components/StatePanels';
 import { apiFetch, readSession } from '../../lib/proxy';
 import type { Character } from '../../lib/api';
@@ -73,20 +72,12 @@ export default async function EmbroideryPage(
 
 function Shell({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    <div className="shell">
-      <Sidebar active="embroidery" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Embroidery <em>Studio</em>
-          </h1>
-          <div className="page-head__crumb">
-            ARTWORK · THREAD · PLACEMENT
-          </div>
-        </header>
-        {children}
-      </main>
-    </div>
+    <PageShell
+      active="embroidery"
+      title={<>Embroidery <em>Studio</em></>}
+      crumb={<>ARTWORK · THREAD · PLACEMENT</>}
+    >
+      {children}
+    </PageShell>
   );
 }

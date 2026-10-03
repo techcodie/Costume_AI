@@ -19,9 +19,8 @@
  * component for the same reason. What the server does is what it does
  * everywhere — establish the session and render the chrome.
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { VendorDirectory } from '../../components/VendorDirectory';
 import { readSession } from '../../lib/proxy';
 
@@ -31,21 +30,12 @@ export default async function Vendors(): Promise<React.ReactElement> {
   const session = await readSession();
 
   return (
-    <div className="shell">
-      <Sidebar active="vendors" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Tailor <em>Network</em>
-          </h1>
-          <div className="page-head__crumb">
-            {session === null ? 'NOT SIGNED IN' : 'THIS PRODUCTION HOUSE\u2019S OWN LIST'}
-          </div>
-        </header>
-
-        {session === null ? <NoSession /> : <VendorDirectory />}
-      </main>
-    </div>
+    <PageShell
+      active="vendors"
+      title={<>Tailor <em>Network</em></>}
+      crumb={session === null ? 'NOT SIGNED IN' : 'THIS PRODUCTION HOUSE\u2019S OWN LIST'}
+    >
+      {session === null ? <NoSession /> : <VendorDirectory />}
+    </PageShell>
   );
 }

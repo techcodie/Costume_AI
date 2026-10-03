@@ -50,9 +50,8 @@
  * number this page would have had to invent. `apps/web/README.md` rule 2: a
  * count is a claim.
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { DraftNav } from '../../components/DraftNav';
 import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
 import {
@@ -169,37 +168,28 @@ export default async function Dashboard(
   const { data, drafts, currentId, filename, gap, detail } = await load(wanted);
 
   return (
-    <div className="shell">
-      <Sidebar active="dashboard" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Production <em>Dashboard</em>
-          </h1>
-          <div className="page-head__crumb">
-            {/* THE CRUMB MUST NOT CONTRADICT THE PANEL BELOW IT. `drafts` is
+    <PageShell
+      active="dashboard"
+      title={<>Production <em>Dashboard</em></>}
+      crumb={<>{/* THE CRUMB MUST NOT CONTRADICT THE PANEL BELOW IT. `drafts` is
                 empty both when there are none and when the read FAILED. */}
             {filename
               ?? (session === null ? 'NOT SIGNED IN'
                 : gap === 'failed' ? 'COULD NOT BE READ'
                   : drafts.length === 0 ? 'NO SCRIPT YET'
-                    : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}
-          </div>
-        </header>
+                    : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
+    >
+      {session === null ? <NoSession /> : null}
 
-        {session === null ? <NoSession /> : null}
+      {/* THE PICKER FIRST, so switching away from an unanalysed draft is
+          possible without leaving the page. */}
+      {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
-        {/* THE PICKER FIRST, so switching away from an unanalysed draft is
-            possible without leaving the page. */}
-        {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
+      {gap !== null && session !== null ? (
+        <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
+      ) : null}
 
-        {gap !== null && session !== null ? (
-          <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
-        ) : null}
-
-        {data !== null ? <DashboardPage data={data} /> : null}
-      </main>
-    </div>
+      {data !== null ? <DashboardPage data={data} /> : null}
+    </PageShell>
   );
 }
