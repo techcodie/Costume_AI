@@ -1,0 +1,460 @@
+# The UI as one thing — audit and plan
+
+**Branch** `web/ui-completion`, off `integration/all` at `222fe13`.
+**Measured** 2026-10-03, in the worktree `/Users/anshbaheti/costume-ai-ui`, on
+`node v22.23.3` (`.nvmrc` says 22).
+
+This document is Phase 0 of the consolidation task: the baseline, the audit, and
+the plan the later phases execute against. **No code changed in the commit that
+introduced it.**
+
+---
+
+## 0 · What this task is
+
+Twenty-three routes were built by a dozen sessions over three weeks, each
+appending to one stylesheet. The task is to make them one thing. It is a
+**consolidation**, so the risk is not "will it look good" but "will the passing
+web suite still pass" — and every phase runs the suite before and after.
+
+### Services and ports used
+
+Twenty sibling worktrees are live and most of the obvious ports are held, so
+this run took its own:
+
+| service | container | host port |
+|---|---|---|
+| Postgres | `costume-postgres-ui` | **57432** |
+| Redis | `costume-redis-ui` | **57379** |
+| MinIO | `costume-minio-ui` | **17900** / 17901 |
+| e2e web | — | **3140** (`E2E_WEB_PORT`) |
+| e2e api | — | **3141** (`E2E_API_PORT`) |
+
+`3100`/`3101` were free but are the suite's defaults, so a sibling starting a run
+mid-way would have collided; 3140/3141 isolates this run instead. No container
+this session did not create was touched. `costume_web_e2e` was dropped before the
+first run — on a fresh Postgres it did not exist, so no foreign migration ledger
+was inherited.
+
+---
+
+## 0a · The baseline
+
+Everything below is this turn's output, not a carried-forward figure.
+
+`pnpm typecheck --force`:
+
+```
+ Tasks:    9 successful, 9 total
+Cached:    0 cached, 9 total
+  Time:    17.148s
+```
+
+`Cached: 0 cached` is the point — a replayed log would not be a verification.
+
+`pnpm build`:
+
+```
+ Tasks:    5 successful, 5 total
+Cached:    4 cached, 5 total
+  Time:    21.269s
+```
+
+`pnpm --filter @costume/web test`:
+
+```
+  824 passed (23.8m)
+EXIT=0
+```
+
+`pnpm test:no-skips` — the enumeration guard, which is the one that would catch
+a spec file that throws at import and therefore runs nothing:
+
+```
+  packages/screenplay-parser: 21 files, 236 tests, 0 skipped
+  packages/llm: 4 files, 178 tests, 0 skipped
+  packages/db: 8 files, 517 tests, 0 skipped
+  apps/api: 54 files, 865 tests, 0 skipped
+  apps/web: 77 spec files, 824 tests collected, 0 skipped
+
+  every test file produced a result, and nothing skipped
+```
+
+**GATE 0 is met.** 824 passed, 77 spec files, 0 skipped — identical to the
+known-good figures in the brief. There is no deviation to resolve, so everything
+downstream starts from a verified green and any later red is this task's own.
+
+---
+
+## 0b · The twenty-three routes
+
+Counted from disk, not from a list:
+
+```
+find apps/web/app -name 'page.tsx' | wc -l   ->  23
+```
+
+`State` is measured in the **component**, not `page.tsx`, because the pages are
+server components that delegate. `L/E/F` = loading / empty / failed, by
+`data-testid`.
+
+| route | owns the content | L | E | F | prefix | chrome | in model-claims | in sideways | in unreadable |
+|---|---|:-:|:-:|:-:|---|:-:|:-:|:-:|:-:|
+| `/` | — (6-line redirect to `/scene`) | — | — | — | — | none | – | – | – |
+| `/scene` | `SceneStudio` (1658) | 1 | 1 | 7 | `scene` | shell | yes | yes | yes |
+| `/summary` | `SummaryPage` (535) + `NoBreakdown` | 0 | 0† | 0† | `summary` | shell | yes | yes | yes |
+| `/costume` | `CostumeWorkspace` (437) | 0 | 0 | 2 | `workspace` | shell | yes | yes | yes |
+| `/history` | `HistoryPage` (265) + `NoBreakdown` | 0 | 1 | 1 | `history` | shell | yes | yes | yes |
+| `/cast` | `CastPage` (189) | 0 | 2 | 0 | `cast` | shell | yes | yes | yes |
+| `/characters` | inline (server) | – | – | – | `roster` | shell | yes | **no** | yes |
+| `/characters/[id]` | `CostumeEditor` (718) | 0 | 0 | 1 | `editor` | shell | **no** | **no** | **no** |
+| `/measurements` | inline (server) | – | – | – | `sizes` | shell | yes | **no** | yes |
+| `/measurements/specs` | `MeasurementSpecList` (315) | 0 | 1 | 0 | `editor` | shell | **no** | **no** | **no** |
+| `/measurements/specs/[id]` | `MeasurementSpecEditor` (3224) | 0 | 0 | 0 | `editor` | shell | **no** | **no** | **no** |
+| `/projects` | `ProductionSwitcher` (199) | 0 | 0 | 1 | `psw`/`phx` | shell | yes | **no** | yes |
+| `/dashboard` | `DashboardPage` (523) + `NoBreakdown` | 0 | 1 | 0† | `dash` | shell | yes | yes | **no** |
+| `/budget` | `BudgetingPage` (299) + `NoBreakdown` | 0 | 0† | 0† | `budgeting` | shell | yes | yes | **no** |
+| `/vendors` | `VendorDirectory` (377) | 1 | 1 | 2 | `vendir` | shell | yes | yes | **no** |
+| `/moodboards` | `MoodboardsWorkspace` (418) | 0 | 1 | 2 | `moodboards` | shell | yes | yes | **no** |
+| `/houses` | `ProductionHouses` (362) | 1 | 1 | 2 | `phx` | shell | yes | yes | **no** |
+| `/settings` | `SettingsPanel` (265) | 1 | 2 | 2 | `cfg` | shell | yes | yes | **no** |
+| `/embroidery` | `EmbroideryStudio` (1347) | 0 | 0 | 2 | `emb` | shell | **no** | **no** | **no** |
+| `/breakdown/print` | inline (461) | – | – | – | `bd`/`print` | **print** | yes | – | – |
+| `/breakdown/print/character` | inline (367) | – | – | – | `bd`/`print` | **print** | yes | – | – |
+| `/measurements/specs/[id]/print` | inline (599) | – | – | – | `spec`/`print` | **print** | **no** | – | – |
+| `…/costumes/[costumeId]/sheet` | inline (615) | – | – | – | `sheet`/`print` | **print** | **no** | – | – |
+
+† Handled, but at a level the testid scan does not see — see §2.
+
+**Chrome is already uniform, and that is the headline correction.** All 18
+non-print routes mount the identical wrapper. Measured:
+
+```
+18  <div className="shell"
+18  <main className="main"
+18  <header className="page-head">
+```
+
+Zero variance. And the CSS behind it is a single rule each:
+
+```
+95:.shell { display: flex; min-height: 100vh; }
+96:.main  { flex: 1; min-width: 0; padding: var(--space-2xl) var(--space-3xl); }
+191:.page-head { margin-bottom: var(--space-2xl); }
+```
+
+one responsive override (`554`, `595`), and no per-page override anywhere.
+
+### Narrowest tested width, per route
+
+There is no per-route width. Two specs own the subject — `narrow-window.spec.ts`
+(390px, and `BREAKPOINT + 1`) and `responsive-surfaces.spec.ts` (sweeps
+`[1440, 1280, 1024, 900, 768]`) — and `no-page-scrolls-sideways.spec.ts` tests 11
+routes at **one** width, 900. The other 13 specs that call `setViewportSize` do
+it incidentally.
+
+---
+
+## 0c · The prefix registry
+
+```
+grep -oE '^\s*\.[a-z][a-z0-9]*' apps/web/app/globals.css | tr -d ' .' | sort -u | wc -l
+  ->  96
+```
+
+**Ninety-six**, not "30+". The brief's list is the largest thirty by a different
+measure; I could not reproduce its exact figures from either the CSS or the TSX,
+so every number here is rule-start counts in `globals.css` with the command above.
+
+The top of the distribution, with the component that owns it:
+
+| prefix | rules | owner | distinct surface? |
+|---|--:|---|---|
+| `bodysim` | 167 | `BodySimulationPanel` | yes |
+| `emb` | 128 | `EmbroideryStudio` + 2 | yes — **out of scope this task** |
+| `bodypt` | 102 | `BodyPointCanvas` + 2 | yes |
+| `actorws` | 79 | `ActorReferenceWorkspace` + 4 | yes |
+| `budget` | 72 | `BudgetPanel`, `app/budget` + 2 | **pair** with `budgeting` |
+| `print` | 62 | the four print surfaces | yes |
+| `scene` | 57 | `ScenePanel`, `app/scene` | yes |
+| `bodyphoto` | 57 | `ActorBodySimulator` | yes |
+| `spec` | 53 | spec print + 2 | yes |
+| `book` | 45 | `ScriptBook` | yes |
+| `panel` | 40 | **23 files** | **generic — the real finding** |
+| `bd` | 40 | the two breakdown prints | yes |
+| `bodyref` | 34 | `ReferencePersonCanvas` + 1 | overlaps `bodypt` |
+| `dash` | 33 | `DashboardPage` | yes |
+| `summary` | 32 | **9 files** | generic-ish |
+| `nav` | 32 | `Sidebar` | yes |
+| `record` | 31 | `CostumeRecord` | yes |
+| `canvas` | 31 | 3 canvases | shared, legitimately |
+| `phx` | 26 | `ProductionHouses` + 3 | yes |
+| `budgeting` | 25 | `BudgetingPage` | **pair** with `budget` |
+
+and a long tail: **57 of the 96 prefixes own fewer than 10 rules each**.
+
+Two findings the brief predicted, and one it did not:
+
+- **`budget` (72) / `budgeting` (25) is a real pair.** Two sessions named one
+  subject twice. `budget` is shared by `BudgetPanel`, `app/budget/page.tsx` and
+  `CostumeRecord`; `budgeting` belongs only to `BudgetingPage`. Merge direction:
+  `budgeting` → `budget`, because `budget` is the route name and the older,
+  wider-used half.
+- **`panel` (40 rules, 23 files) is the generic doing several jobs** — it is the
+  shared card shell (`panel--empty`, `panel--error`, `panel--session`,
+  `panel__eyebrow`, `panel__headline`, `panel__detail`). That is not a naming
+  accident, it is the state vocabulary of §2, and it should be **kept and
+  documented** rather than split.
+- **The long tail is the actual debt.** 57 prefixes under 10 rules is what a
+  registry is for; no single merge fixes it, and a guard that stops the 97th
+  arriving unregistered is worth more than renaming any of the 96.
+
+---
+
+## 0d · The breakpoint decision
+
+```
+grep -E '@media' apps/web/app/globals.css | grep -oE '[0-9]+px' | sort -n | uniq -c
+   1 600px   1 700px   1 720px   1 860px   3 900px
+   2 1100px  2 1180px  1 1250px  1 1280px  1 1700px
+```
+
+**Ten distinct widths** across 16 width-based queries (plus 2 `print` and 3
+`prefers-reduced-motion`, which are not breakpoints). The brief says twelve; its
+own enumeration lists ten, and ten is what is on disk.
+
+Almost every one of the sixteen does a single job: collapse a multi-column grid
+to one column, at whatever width *that* session's grid got cramped.
+
+### The four
+
+| chosen | device class | what it does | absorbs |
+|---|---|---|---|
+| **700px** | large phone landscape / small tablet | everything to one column | 600, 720 |
+| **900px** | tablet portrait (iPad 820) | content grids collapse; **the rail becomes a top bar** | 860, 900×3 |
+| **1180px** | tablet landscape (iPad 1180) / small laptop | wide two-pane editors and the garment grid step down | 1100×2, 1250, 1280 |
+| **1700px** | large desktop | the garment grid takes a fourth column | — (kept) |
+
+### The one reassignment that changes behaviour, and why it is right
+
+`860` is not an arbitrary number. `narrow-window.spec.ts` records its
+justification — "where the rail costs more than a third of the window" — and
+that computes: the rail is `--nav-width: 272px`, a third of the window is
+**816px**, and `272/860 = 31.6%`. So the constant was derived, not guessed, and
+CLAUDE.md's rule is to compute the quantity before changing it.
+
+It still holds at 900: `272/900 = 30.2%`, still about a third.
+
+**And moving it to 900 removes a genuine defect rather than tidying one away.**
+Between 861px and 900px today, the shell has *not* collapsed, so a full 272px
+rail sits beside a content column of 589–628px — and that band is exactly what
+the three separate `900px` content queries were written to work around. One
+breakpoint at 900 collapses the rail and the content grids together and the
+awkward 40px band stops existing.
+
+`narrow-window.spec.ts` is parameterised on `const BREAKPOINT = 860`, so it
+follows the change in one edit rather than needing its assertions rewritten.
+
+**And the direction is the safe one.** At exactly 900px today the rail has not
+collapsed, so the content column is 628px; after the change the rail is a strip
+and the content gets all 900px. More room, not less — so a reassignment that
+could only reduce sideways overflow, which is the hard rule
+`no-page-scrolls-sideways.spec.ts` asserts at precisely that width.
+
+The 860 block carries a long justification whose heading reads *"BELOW 860px THE
+SHELL STACKS"* and which measures the failure at 390px. **The prose is rewritten
+in the same commit as the value.** A comment stating 860 above a query saying 900
+is two spellings of one fact, disagreeing — which is the thing this repo bans
+everywhere else.
+
+**Retired:** 600, 720, 860, 1100, 1250, 1280 (six values, all mapped above).
+**Kept:** 700, 900, 1180, 1700.
+
+---
+
+## 0e · Ranked by user-visible consequence
+
+Ranked by what a costume supervisor would notice, not by effort.
+
+### A supervisor notices
+
+1. **`/embroidery` is in none of the three route-scanning specs** —
+   not `no-model-claims`, not `reachability`'s width sweep, not
+   `no-page-scrolls-sideways`. A 1,347-line route with no honesty scan over it
+   is the one place a model claim could appear unchallenged. **Fixing the
+   coverage is in scope even though redesigning the feature is not.**
+2. **`no-page-scrolls-sideways` covers 11 of 23 routes at one width.** The hard
+   rule is that no page body ever scrolls sideways; it is currently asserted for
+   under half the product, and never below 900px. `/characters`,
+   `/measurements`, `/projects`, `/embroidery`, `/characters/[id]` and the four
+   print surfaces are unasserted.
+3. **`GarmentGrid`'s image alt makes a different claim from its button.** The
+   `<img alt={g.unit}>` is the button's accessible name, while its `title` reads
+   `Open {g.label} — prompt, record and provenance`. `unit` and `label` are not
+   the same fact. This is the merge-checkbox defect again, on a different
+   surface.
+4. **Four states are rendered but not assertable.** `BudgetingPage`,
+   `MeasurementSpecEditor` (3,224 lines), `MeasurementSpecList` and
+   `CostumeDetail` each render absence or failure and carry no `data-testid`
+   for it, so no test can tell their empty state from their error state.
+
+### Not findings, having been checked
+
+Each of these is in the brief and does not survive measurement. They are recorded
+because "checked and sound" is a result, and because otherwise each gets
+re-raised by the next reader.
+
+- **`aria-disabled` appearing once is correct, not a gap.** A native
+  `<button disabled>` is already announced as unavailable; `aria-disabled` is
+  needed only where there is no native attribute to carry it. Measured: **143**
+  native disabled controls (102 `<button>`, 21 `<input>`, 17 `<select>`, 3
+  `<option>`), **zero** `disabled` on a non-form element, and **one** clickable
+  non-button in the whole application — `SceneCard.tsx:270`, a
+  `stopPropagation` wrapper that is not itself a control. The single
+  `aria-disabled` is on the Sidebar's hrefless SOON items, which is exactly the
+  case that requires it. Adding 142 more would be redundant markup that no
+  screen reader benefits from.
+- **Keyboard and focus are substantially handled.** 29 `:focus-visible` rules,
+  including a recorded argument at `globals.css:2241` for suppressing plain
+  `:focus` and styling only `:focus-visible`. Keyboard handlers exist on all
+  five canvas surfaces: `BodyPointCanvas`, `ActorReferenceWorkspace`,
+  `BodySimulationPanel`, `EmbroideryCanvas`, `ReferencePersonCanvas`.
+- **The palette row-key defect is already fixed.** `PalettePanel.tsx:567` keys
+  on `c.rid`, a minted row id. Six `${i}-${content}` keys remain elsewhere
+  (`ScenePanel:158`, `:305`, `ScriptBook:157`, `SceneQuickLook:119`,
+  `GarmentImages:727`, `PalettePanel:683`) and every one is over **read-only
+  script content**, never a field anybody types into — so none is the recorded
+  bug. Left alone deliberately: changing them is behaviour-neutral churn with
+  real regression risk in the book's pagination.
+- **All ten `<img>` tags carry `alt`.** `EmbroideryStudio:790`'s `alt=""` with
+  `aria-hidden="true"` is **correct** — the button already renders a visible
+  `{g.label}`, so exposing the image would announce it twice.
+
+### Only a developer notices
+
+5. **96 class prefixes, no registry, no guard.** 57 own fewer than ten rules.
+   Nothing stops the 97th.
+6. **18 copies of identical shell boilerplate.** ~10 lines each. One place to
+   change beats eighteen — but see §1: this is maintainability, not a
+   consistency fix, because the eighteen already agree exactly.
+7. **No parity test between `lib/tokens.ts` and the `:root` block.** CLAUDE.md
+   names them one shared surface and mirrored by hand. `COLOR`, `SIZE`, `SPACE`
+   and `RADIUS` are essentially unconsumed by components (6 files import the
+   file, for `MOOD`, `COPY` and `LAYOUT`), so the two can drift with nothing
+   noticing. **This is the highest-value guard available in this task.**
+8. **`budget`/`budgeting` duplicate prefix.**
+9. **Ten breakpoints where four would do.**
+10. **`app/page.tsx` comment reads "Only one screen is built."** Twenty-three
+    are. A stale comment, in the file whose whole job is the redirect.
+
+---
+
+## The premises in the brief, checked
+
+The brief asked for its figures to be verified rather than re-derived. Most
+verified; four did not, and two were understated.
+
+| brief | measured | verdict |
+|---|---|---|
+| `globals.css` 6,823 lines | 6,823 | **exact** |
+| 375 comment blocks | 417 `/*` | differs by measure |
+| 30+ class prefixes | **96** | **understated** |
+| 12 breakpoints | **10** | overstated (its own list has 10) |
+| `layout.tsx` does not render Sidebar; 23 pages mount their own | confirmed; **18** mount it, 4 print and `/` correctly do not | **refined** |
+| "no two pages agree on page padding / heading rhythm / content column" | all 18 use the identical `shell`/`main`/`page-head`, one CSS rule each, zero overrides | **false** |
+| 11 hardcoded hex across 6 files | **8**, one of which is inside a comment arguing against hex | overstated — see §3d |
+| empty states ABSENT in Dashboard/Summary/History/MeasurementsForm/CostumeDetail | `NoBreakdown` already supplies three distinguished states to 4 routes; `SummaryPage` has `Unknown`/`CANNOT ESTIMATE`; Dashboard and History each have an empty testid | **largely false** — see §2 |
+| 13 `<img>`, 10 `alt=`, up to three with no accessible name | **15 matches, 10 real `<img>` tags, 10 with `alt`** — none missing | **false** |
+| `aria-disabled` once | once, `Sidebar.tsx:52` | count **exact**, inference **wrong** — see §0e |
+| 16 specs `setViewportSize` at 390/400×4/640/900×2/1000/1280×2/1400/1440/1700 | identical | **exact** |
+| dark mode absent and that is correct | confirmed | **exact** |
+| 21 sibling worktrees | 20 | minor |
+| `integration/all` 127 ahead of `origin/main` | 127 | **exact** |
+
+---
+
+## The plan
+
+### Phase 1 — one page shell
+
+Extract `<PageShell active title crumb>` owning the `shell` div, `Sidebar`,
+`DevBanner`, `page-head` and the `main` column. Move the 18 routes onto it.
+
+**Honest framing, which the Phase 1 commit message must carry:** this is *not*
+fixing inconsistent padding, because there is none. The eighteen pages already
+render byte-identical chrome against one CSS rule. What it buys is one place to
+change instead of eighteen, and one place for the responsive collapse to live.
+That is worth doing and it is a smaller claim than the brief makes.
+
+**Explicitly not owned by the shell:** the four print routes (they must never
+acquire a sidebar), `/`'s redirect, the crumb's *content* (page-specific and
+carrying real state — `NOT SIGNED IN`, `COULD NOT BE READ`, a draft count — so
+it stays a prop), and `Sidebar`'s `?script=` carrying.
+
+`apps/web/README.md`'s standing instruction not to extract a shared component
+library rests on "one page is built" and asks for the second and third use case.
+There are 18 of this one. The condition is satisfied, not overridden, and the
+commit message says so.
+
+### Phase 2 — the state vocabulary
+
+**Reduced from the brief, deliberately.** The brief asks for one empty-state
+component to be built. It already exists: `components/NoBreakdown.tsx`
+distinguishes `no-scripts` / `draft-not-analysed` / `failed`, its failure copy
+reads *"This is a failed request, not a statement about your scripts"*, it
+renders a denominator rather than a bare zero, and it is mounted by `/summary`,
+`/history`, `/dashboard` and `/budget`. `tests/unreadable-is-not-empty.spec.ts`
+already asserts empty-is-not-failed across 8 routes **by actually making the
+database unreachable**, with a non-vacuity guard.
+
+Building a second one would duplicate it. So Phase 2 is:
+
+- add the missing `data-testid`s so the states that exist become assertable
+  (`BudgetingPage`, `MeasurementSpecList`, `MeasurementSpecEditor`,
+  `CostumeDetail`);
+- extend `unreadable-is-not-empty.spec.ts` to the routes it does not cover,
+  honouring its own rule that the list is enumerated so a new page of that shape
+  fails until somebody decides what it renders;
+- change no copy and no behaviour.
+
+Refusals stay refusals: `/cast`'s "here to be READ", `CANNOT ESTIMATE` on
+`/costume` and `/budget`, `CANNOT COMPARE` in `BudgetingPage`,
+`vasg-unanchored`. A stub that looks capable is what quietly becomes the real
+thing.
+
+### Phase 3 — the stylesheet, one sub-step per commit
+
+- **3a** registry comment block + an **enumeration-based** guard (never
+  count-based), plus the `tokens.ts`↔`:root` parity guard from finding 8.
+- **3b** `budgeting` → `budget`.
+- **3c** ten breakpoints → the four in §0d.
+- **3d** the 8 hex literals: justify in place. One is in a comment; five are
+  `var(--token, #fallback)` or `token('--x', '#fallback')`, which is the correct
+  defensive form for a canvas that needs a resolved colour; two are canvas and
+  SVG-filter fills. **None is an undisciplined colour**, so the work is comments,
+  not replacement.
+- `pnpm build` after every sub-step. `globals.css` is not typechecked and a
+  splice error once rode through nine green typecheck runs.
+
+### Phases 4–6
+
+Phase 4 walks the routes in §0e order. Phase 5 applies the four breakpoints and
+extends `no-page-scrolls-sideways` to all 23 routes at all four widths — the
+largest single coverage gain available here, and the one the hard rule demands.
+
+**Phase 6 is reduced**, for the reasons in §0e: the `aria-disabled` sweep the
+brief asks for would add 142 redundant attributes to controls that already
+announce correctly. What is left is real but small — the `GarmentGrid` alt
+mismatch, a re-check that the mood colours still clear 4.5:1 after any change,
+and `/embroidery` joining the scans. If the keyboard sweep over the canvas
+surfaces turns up a control that cannot be reached, that is a behaviour change
+and gets recorded rather than made.
+
+### Refused up front
+
+- **No new dependency.** Nothing here needs one.
+- **No redesign of embroidery.** It is audited, shelled, made responsive and
+  made accessible like everything else; the 3,234-line feature is its own task.
+- **No `design/` edits.** It is a reference.
+- **No behaviour or copy change** anywhere. If a route needs one to be
+  finishable, it is recorded and left.
