@@ -39,9 +39,32 @@
  *
  * ── TWO PAIRS ARE ONE SUBJECT NAMED TWICE ──
  *
- * `budget` / `budgeting` — `budget` is the route and the older, wider-used
- * half; `budgeting` belongs only to BudgetingPage. Merged in the commit after
- * this one.
+ * `budget` / `budgeting` — INVESTIGATED AND NOT MERGED. They look like one
+ * subject named twice and they are two surfaces whose names share a stem:
+ * `budget` is the money vocabulary shared by BudgetPanel, CostumeDetail and
+ * CostumeRecord across three pages; `budgeting` belongs to BudgetingPage
+ * alone. Four selectors collide and NOT ONE of the four pairs is equivalent,
+ * so a rename would be a restyle:
+ *
+ *   .budgeting            margin-top only        -> .budget wraps it in a
+ *                                                   card: padding, surface,
+ *                                                   border
+ *   .budgeting__figure    its own box            -> .budget__figure has only
+ *                                                   dt/dd rules, so the boxes
+ *                                                   would vanish
+ *   .budgeting__table     min-width: max-content -> .budget__table has none,
+ *                                                   and that declaration is
+ *                                                   what makes the table
+ *                                                   scroll inside its own
+ *                                                   container instead of
+ *                                                   squashing. Merging it
+ *                                                   risks the one hard rule:
+ *                                                   no page scrolls sideways
+ *   .budgeting__scroll    overflow-x only        -> .budget__scroll also sets
+ *                                                   max-width: 100%
+ *
+ * So both stay, and this note is here so the next reader does not spend the
+ * afternoon finding that out again.
  *
  * `analyse` / `analyze` — the same word in two spellings, both inside
  * SceneStudio.tsx: `analyze-bar` beside `analyse-progress` and
