@@ -118,6 +118,9 @@ const PAGES: readonly Unreadable[] = [
   { route: '/vendors', marker: 'vendor-failed', empty: 'vendor-empty' },
   { route: '/houses', marker: 'phx-failed', empty: 'phx-empty' },
   { route: '/settings', marker: 'cfg-failed' },
+  /* Reads the vocabulary AND the productions using it; a 500 on either is a
+     failed read rather than an empty vocabulary. */
+  { route: '/content', marker: 'api-unreachable' },
 ] as const;
 
 /**

@@ -51,12 +51,21 @@ test.describe('what a person can now reach', () => {
      * refuse, so there will never be a commit that enables it and this
      * assertion will never need repointing again.
      *
-     * `content` is asserted too, for a different reason: Content Types is a
-     * VOCABULARY built as a section of /projects, not a route. If somebody
-     * later gives it an href without giving it something only it can say, this
-     * is what notices.
+     * `content` USED TO BE ASSERTED HERE TOO, on the reasoning that Content
+     * Types is a vocabulary built as a section of /projects rather than a
+     * route — and with the caveat that this is what would notice "if somebody
+     * later gives it an href without giving it something only it can say".
+     *
+     * It has something only it can say now. `lib/nav.ts` recorded the
+     * condition as well as the verdict — a route once "more than one
+     * production can exist" — and creating and switching landed with the
+     * login, so /content shows the vocabulary beside the productions using
+     * each term. It moved to the built list above, and
+     * production-houses.spec.ts asserts the consumer column rather than merely
+     * that the page exists, which is the caveat being honoured rather than
+     * dropped.
      */
-    for (const key of ['content-studio', 'content'] as const) {
+    for (const key of ['content-studio'] as const) {
       const soon = page.getByTestId(`nav-${key}`);
       await expect(soon, `nav-${key} should still be dark`)
         .toHaveAttribute('data-built', 'false');
@@ -315,6 +324,7 @@ const SIGNED_OUT_OFFERS_FORM = [
   '/scene', '/costume', '/cast', '/characters', '/measurements',
   '/measurements/specs', '/summary', '/history', '/dashboard', '/budget',
   '/vendors', '/moodboards', '/houses', '/settings', '/projects', '/embroidery',
+  '/content',
 ];
 
 /*

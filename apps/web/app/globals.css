@@ -2273,6 +2273,19 @@ th.spec-table__base-col { background: var(--rule-strong); }
    * do. */
   .bd__table tr { break-inside: avoid; page-break-inside: avoid; }
   .bd__table thead { display: table-header-group; }
+  /*
+   * A SCROLLING CONTAINER CLIPS ON PAPER. `.table-scroll` is how every table
+   * in this product avoids taking the document sideways on a narrow screen —
+   * but `overflow-x: auto` has no meaning in print, and what it does instead
+   * is cut the table off at the container's width. A breakdown that silently
+   * loses its right-hand columns is worse than one that scrolls.
+   *
+   * Added when no-page-scrolls-sideways.spec.ts was extended to the print
+   * routes and found `.bd__table` had no scroller: the fix for the screen
+   * would have introduced a defect on paper, which is the only place this
+   * document matters.
+   */
+  .table-scroll, .budget__scroll { overflow: visible; max-width: none; }
   .bd__caveats, .bd__legend { break-inside: avoid; }
 }
 

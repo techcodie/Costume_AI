@@ -94,6 +94,13 @@ export default async function ContentTypes(): Promise<React.ReactElement> {
             carry, and for the same reason.
           </p>
 
+          {/* Every table in this product scrolls inside its own container, or
+              the document goes sideways at a narrow width. Caught by
+              no-page-scrolls-sideways.spec.ts the first time this route was
+              swept at 700px — on a page written an hour earlier, which is the
+              argument for the sweep covering every route rather than the
+              eleven somebody remembered. */}
+          <div className="table-scroll">
           <table className="cfg__table" data-testid="content-types-table">
             <thead>
               <tr>
@@ -134,6 +141,7 @@ export default async function ContentTypes(): Promise<React.ReactElement> {
               })}
             </tbody>
           </table>
+          </div>
 
           <p className="cfg__note" data-testid="content-types-provenance">
             <b>{types.length}</b> terms, read from the database at page load, beside{' '}

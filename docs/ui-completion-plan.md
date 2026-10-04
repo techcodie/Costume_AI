@@ -547,3 +547,132 @@ and gets recorded rather than made.
 - **No `design/` edits.** It is a reference.
 - **No behaviour or copy change** anywhere. If a route needs one to be
   finishable, it is recorded and left.
+
+---
+
+# What actually happened
+
+Written at the end of the run. Every figure below came from a command in the
+session that produced it; where a number is carried forward, it says so.
+
+## The before/after table
+
+| measured | before | after | command behind it |
+|---|---|---|---|
+| `globals.css` lines | 6,823 | **6,987** | `wc -l` |
+| routes on disk | 23 | **24** (Content Types) | `find … -name page.tsx \| wc -l` |
+| class families | 96, unregistered | **97, registered and guarded** | rule-start extraction + `class-prefixes-are-registered.spec.ts` |
+| width breakpoints | 10 distinct, 16 queries | **4 chosen** (700/900/1280/1700) **+ 1 computed constant** (1180) | `@media` extraction + `breakpoints-are-the-chosen-four.spec.ts` |
+| page shell | 18 pages mount their own | **1** `PageShell` | `grep -c '<PageShell'` |
+| hex literals in TSX | 8, three of them wrong | **2**, both justified and guarded | `no-hardcoded-colour.spec.ts` |
+| `tokens.ts` ↔ `:root` | nothing compared them | **guarded**, 4 vocabulary-only exemptions named | `tokens-mirror-the-stylesheet.spec.ts` |
+| empty-is-not-failed | 8 routes | **17 routes** | `unreadable-is-not-empty.spec.ts` |
+| sideways-scroll rule | 11 routes, **1 width** | **19 routes, 4 widths** | `no-page-scrolls-sideways.spec.ts` |
+| model-claim scan | 16 routes | **17 routes** | `no-model-claims.spec.ts` |
+| mood colour contrast | claimed to clear 4.5:1 | **2 of 7 do not** — measured | `mood-contrast.spec.ts` |
+| web suite | 824 passed | see §gate | the runner's own line, per phase |
+
+## Defects found
+
+Nine, of which six were fixed and three are left with the reason.
+
+| # | what | where | state |
+|---|---|---|---|
+| 1 | a class family nothing styles — a div announcing itself as a controls row, laying its button out in default block flow | `CostumeDetail.tsx:431` | **fixed** |
+| 2 | `var(--mood-melancholic, …)` read a custom property that does not exist; the hex was always the value | `BudgetPanel.tsx:119` | **fixed** |
+| 3 | three `token()` fallbacks drifted from their tokens — including `#ffffff` where `--surface` is warm paper | `ActorBodySimulator.tsx:349-351` | **fixed** |
+| 4 | the empty-claim scan matched its own disclaimer, pressuring the next person to delete a true sentence | `unreadable-is-not-empty.spec.ts` | **fixed** |
+| 5 | a create-failure panel with no test id, so nothing could assert it | `MeasurementSpecList.tsx:141` | **fixed** |
+| 6 | `pnpm dev` waited 90s on a container from 2026-08-26 and blamed the database | `scripts/dev.mts:280` | **fixed** |
+| 7 | `pnpm dev` set three of the five login variables, so the API refused to boot | `scripts/dev.mts` | **fixed** |
+| 8 | a failed refresh is swallowed, so a board created after the API goes down never appears | `MoodboardsWorkspace.tsx:72-78` | **left** — what it should render instead is a design decision |
+| 9 | a place badge renders its number bare while the tooltip beside it renders the same numbering as `#n`, and the numbering is fabricated from an index when the API omits it | `BudgetPanel.tsx:239,252` | **left** — a partially applied marker, and the fix is a claim change |
+| 10 | an image's `alt` was the button's accessible name and made a different claim from its visible label — they coincide for an ordinary garment and diverge on a collective, the case the grid exists for | `GarmentGrid.tsx:343` | **fixed** |
+| 11 | the only table in the product with no scrolling ancestor; at 700px it took the whole document sideways | `app/projects/page.tsx:105` | **fixed** |
+| 12 | `.table-scroll` had no print override, so a wide table would have been **clipped on paper** rather than scrolled — found because fixing 11's shape for the screen would have introduced it on the print routes | `globals.css`, print block | **fixed** |
+
+Numbers 11 and 12 are the argument for Phase 5 in one line. The sweep went from
+11 routes at one width to 19 at four, and it found an unguarded table on
+`/projects` immediately, a second on `/content` — a page written an hour
+earlier — and then a latent print defect in the fix itself.
+
+## Phase 4, which turned out to be verification
+
+The brief asks for a per-route walk checking four things. Two of them are
+satisfied **app-wide by construction**, and measuring that was faster and more
+conclusive than walking 24 routes:
+
+```
+inline fontFamily in any .tsx                 0
+inline style= with off-scale px spacing       0
+```
+
+Nothing is styled inline, so "the type families are correct" and "spacing is on
+the 4px scale" are properties of `globals.css` and `tokens.ts` rather than of
+any route — and both are now guarded (`tokens-mirror-the-stylesheet`,
+`class-prefixes-are-registered`).
+
+The third, "the prefix is registered", became a test in 3a rather than a walk.
+
+The fourth, **no invented number**, is the one with content. Provenance lines
+are present on all four derived surfaces — `budgeting-provenance`,
+`story-days-provenance`, `dashboard-provenance`, `summary-provenance` — and six
+specs assert provenance already. The `#` position marker is applied at all six
+sites that render a scene position, including the `aria-label` whose mismatch
+CLAUDE.md records as a past defect; that one is fixed.
+
+One finding, recorded above as defect 9: `BudgetPanel` renders a place badge
+bare while the tooltip beside it marks the same numbering `#n`, and fabricates
+that numbering from an index when the API omits `places`. Left, because the fix
+changes what the page claims.
+
+**So Phase 4 produced one defect and no edits**, and that is the honest result
+rather than a thin one: the per-route checks were already true, and three of the
+four are now enforced by tests instead of by a reader's attention.
+
+## Behaviour changes refused
+
+- **`budget` / `budgeting` not merged.** Four selectors collide and no pair is
+  equivalent; `.budgeting__table`'s `min-width: max-content` is the mechanism
+  behind the no-sideways-scroll rule and `.budget__table` has none.
+- **`analyse` / `analyze` not merged.** The same word twice, both inside
+  `SceneStudio.tsx` — Ritik's surface, so the rename is his call.
+- **The mood palette not repainted.** `tense` at 3.80:1 and `laughter` at
+  4.13:1 miss the 4.5:1 AA bar for 12.5px text. `MOOD` is in `lib/tokens.ts`,
+  which CLAUDE.md names a shared surface where changing a token's meaning "is
+  not a solo decision". Measured, guarded, and left to decide.
+- **`RADIUS.pill` not deleted.** 999px in the token module of a sharp-cornered
+  product. Reported; `tokens.ts` is shared.
+- **Embroidery not redesigned.** In scope for the audit, the shell, the scans
+  and the states; the 3,234-line feature is its own task.
+
+## For Ritik
+
+| what | why it is his |
+|---|---|
+| `analyse` / `analyze` in `SceneStudio.tsx` | Scene Studio |
+| `RADIUS.pill`, and the two mood colours below AA | `lib/tokens.ts` is a shared surface |
+| `scripts/dev.mts` — two fixes | shared tooling, not his named area, but he runs it |
+
+Nothing under `packages/**` or `apps/api/**` was touched.
+
+## What embroidery needs next
+
+`EmbroideryStudio.tsx` 1,347 lines · `lib/embroidery.ts` 1,077 ·
+`EmbroideryCanvas.tsx` 521 · `EmbroideryPlacement.tsx` 289 — 3,234 total. Three
+specs. No API module of its own (it rides on `routes/costumes.ts`) and no
+migration of its own (it rides on 0072).
+
+What this pass left undone there:
+
+1. **It is on the shell and in the scans, and nothing more.** `/embroidery`
+   joined `no-page-scrolls-sideways` at four widths and the outage scan; it is
+   still absent from `no-model-claims`, which wants a decision about what the
+   studio may claim about thread reduction.
+2. **`emb` owns 128 rules across three components** — the second-largest family
+   in the stylesheet, and the only large one with no single owning component.
+3. **Its only two state markers are write errors** (`emb-upload-error`,
+   `emb-restore-error`). There is no read-failure state inside the studio; the
+   route's refusal comes from the page above it.
+4. **`#e8e2d6`**, the fabric fill, is the one hex literal left in the feature.
+   Justified, not a token, and correct as it stands.

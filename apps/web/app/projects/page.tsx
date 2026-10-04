@@ -102,6 +102,12 @@ export default async function Projects(): Promise<React.ReactElement> {
             The title is the heading on the printed master breakdown and on every
             per-character plot, so it is worth setting before anything is printed.
           </p>
+          {/* `table-scroll`, like every other table in this app. Without it this
+              one was the single table in the product with no scrolling
+              ancestor, and at 700px it took the whole document sideways —
+              found by extending no-page-scrolls-sideways.spec.ts from eleven
+              routes at one width to eighteen at four. */}
+          <div className="table-scroll">
           <table className="summary__places" data-testid="projects-table">
             <thead>
               <tr><th>Title</th><th>Production house</th><th>Type</th><th></th></tr>
@@ -134,6 +140,7 @@ export default async function Projects(): Promise<React.ReactElement> {
               ))}
             </tbody>
           </table>
+          </div>
 
           {/* CREATE AND SWITCH — docs/reachability.md item 4. */}
           <ProductionSwitcher
