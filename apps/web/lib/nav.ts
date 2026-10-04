@@ -181,7 +181,7 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
        * can say — a list of productions grouped by type, say, once more than
        * one production can exist.
        */
-      { key: 'content', icon: '▥', name: 'Content Types' },
+      { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
       /*
        * BUDGETING IS DISABLED, NOT POINTED AT /costume.
        *

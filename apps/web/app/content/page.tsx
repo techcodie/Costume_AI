@@ -1,0 +1,147 @@
+/**
+ * CONTENT TYPES — the vocabulary, and which productions are using it.
+ *
+ * ── WHY THIS IS A ROUTE NOW, HAVING DELIBERATELY NOT BEEN ONE ──
+ *
+ * `lib/nav.ts` recorded the condition rather than just the verdict: Content
+ * Types stayed dark because a page listing five constants with nothing
+ * attached to any of them is `apps/web/README.md` rule 3 — a placeholder that
+ * looks like data — and it said what would change that, namely "a list of
+ * productions grouped by type, say, once more than one production can exist".
+ *
+ * More than one production can exist now. So the page is the thing the comment
+ * described: the vocabulary beside the productions actually using each term,
+ * counted from the API rather than assumed.
+ *
+ * ── READ ONLY, AND THAT IS THE POINT ──
+ *
+ * There is no POST upstream and none here. A sixth content type arrives by
+ * MIGRATION, which is the right amount of friction for changing a word that
+ * appears on every production in the organisation. `apps/api` makes the same
+ * argument for element categories.
+ *
+ * NO INVENTED NUMBERS. A type nothing uses renders "no productions yet" rather
+ * than a zero, and a type the database has disabled says so rather than being
+ * hidden — a term somebody may still see on an older production is not the
+ * same as a term that was never offered.
+ */
+import { PageShell } from '../../components/PageShell';
+import { ApiUnreachable, NoSession } from '../../components/StatePanels';
+import { apiFetch, readSession, unreadable } from '../../lib/proxy';
+
+export const dynamic = 'force-dynamic';
+
+interface ContentType {
+  key: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+}
+
+interface Project {
+  id: string;
+  title: string;
+  contentType?: string | null;
+}
+
+async function load(): Promise<{
+  types: ContentType[] | null;
+  projects: Project[];
+  unreachable: boolean;
+}> {
+  const session = await readSession();
+  if (session === null) return { types: null, projects: [], unreachable: false };
+  try {
+    const [t, p] = await Promise.all([
+      apiFetch<{ contentTypes: ContentType[] }>(session, '/v1/content-types'),
+      apiFetch<{ projects: Project[] }>(session, '/v1/projects?limit=200'),
+    ]);
+    /* A 500 IS NOT AN EMPTY VOCABULARY. */
+    if (!t.ok) return { types: null, projects: [], unreachable: unreadable(t) || true };
+    return {
+      types: t.body.contentTypes,
+      projects: p.ok ? p.body.projects : [],
+      unreachable: false,
+    };
+  } catch {
+    return { types: null, projects: [], unreachable: true };
+  }
+}
+
+export default async function ContentTypes(): Promise<React.ReactElement> {
+  const session = await readSession();
+  const { types, projects, unreachable } = await load();
+
+  return (
+    <PageShell
+      active="content"
+      title={<>Content <em>Types</em></>}
+      crumb={session === null ? 'NOT SIGNED IN'
+        : unreachable ? 'COULD NOT BE READ'
+          : 'THE VOCABULARY, AND WHO IS USING IT'}
+    >
+      {session === null ? <NoSession /> : null}
+      {session !== null && unreachable ? (
+        <ApiUnreachable what="an empty vocabulary looks exactly like one that failed to load." />
+      ) : null}
+
+      {session !== null && types !== null ? (
+        <section className="cfg" data-testid="content-types">
+          <p className="cfg__note">
+            A content type is a <b>fixed word</b>, not something typed in. It is chosen on a
+            production and printed on what leaves the building, so the list changes by
+            migration rather than on this screen — the same friction element categories
+            carry, and for the same reason.
+          </p>
+
+          <table className="cfg__table" data-testid="content-types-table">
+            <thead>
+              <tr>
+                <th scope="col">Type</th>
+                <th scope="col">What it means</th>
+                <th scope="col">Offered</th>
+                <th scope="col">Productions using it</th>
+              </tr>
+            </thead>
+            <tbody>
+              {types.map((t) => {
+                const using = projects.filter((p) => p.contentType === t.key);
+                return (
+                  <tr key={t.key} data-testid="content-type-row" data-content-type={t.key}>
+                    <th scope="row">
+                      <b>{t.label}</b>
+                      <div className="cfg__key">{t.key}</div>
+                    </th>
+                    <td>{t.description}</td>
+                    <td>
+                      <span className="cfg__flag" data-enabled={t.enabled ? 'true' : 'false'}>
+                        {t.enabled ? 'yes' : 'no longer'}
+                      </span>
+                    </td>
+                    <td data-testid="content-type-usage">
+                      {using.length === 0 ? (
+                        /* NOT A ZERO. "0" reads as a measurement of nothing;
+                           this says which of the two it is. */
+                        <span className="cfg__none">no productions yet</span>
+                      ) : (
+                        <ul className="cfg__using">
+                          {using.map((p) => <li key={p.id}>{p.title}</li>)}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          <p className="cfg__note" data-testid="content-types-provenance">
+            <b>{types.length}</b> terms, read from the database at page load, beside{' '}
+            <b>{projects.length}</b> production{projects.length === 1 ? '' : 's'} in this
+            organisation. Nothing on this page is computed in the browser.
+          </p>
+        </section>
+      ) : null}
+    </PageShell>
+  );
+}
