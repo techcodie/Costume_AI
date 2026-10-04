@@ -570,7 +570,7 @@ session that produced it; where a number is carried forward, it says so.
 | sideways-scroll rule | 11 routes, **1 width** | **19 routes, 4 widths** | `no-page-scrolls-sideways.spec.ts` |
 | model-claim scan | 16 routes | **17 routes** | `no-model-claims.spec.ts` |
 | mood colour contrast | claimed to clear 4.5:1 | **2 of 7 do not** — measured | `mood-contrast.spec.ts` |
-| web suite | 824 passed | see §gate | the runner's own line, per phase |
+| web suite | 824 passed, 77 spec files | **836 passed, 82 spec files**, 0 skipped | the runner's own line |
 
 ## Defects found
 
@@ -656,6 +656,38 @@ four are now enforced by tests instead of by a reader's attention.
 
 Nothing under `packages/**` or `apps/api/**` was touched.
 
+## A join that is not made, and is cheap to make
+
+Found while answering a question about reference images rather than by the
+audit, and recorded because it is the smallest real feature left on this
+surface.
+
+**Two things that both work do not meet.** `MoodboardsWorkspace` holds
+reference images a person uploaded, on a board bound to a character.
+`PalettePanel`, mounted on the Costume Workspace, takes an image, decodes it
+IN THE BROWSER, extracts its dominant colours by median-cut — deterministic,
+no model call, no cost, and its comment is explicit that the image "is decoded
+in the browser and never sent anywhere" — and maps each colour to the nearest
+term in the costume vocabulary.
+
+But `PalettePanel` has its own file input. So the same picture is uploaded
+twice, once to the board and once to the palette, and the board's copy feeds
+nothing.
+
+"Use this board image for the palette" connects two existing surfaces, needs no
+new dependency and no external service, and makes a demonstrable path:
+reference image to costume colours to the costume record. It is also the
+foundation any image-source feature would build on — a Pinterest import, were
+one ever built, would land in Moodboards and then travel this same join rather
+than needing a path of its own.
+
+**And the hard half is worth naming beside it.** Colour can be taken from a
+photograph today. SHAPE cannot: fitting a garment onto the measurement croquis
+needs a garment ASSET with geometry — the six the embroidery studio draws — not
+a photograph. Turning a picture into one of those is either a manual "which of
+these six is it" step, which is small, or segmentation, which is a different
+project.
+
 ## What embroidery needs next
 
 `EmbroideryStudio.tsx` 1,347 lines · `lib/embroidery.ts` 1,077 ·
@@ -676,3 +708,80 @@ What this pass left undone there:
    route's refusal comes from the page above it.
 4. **`#e8e2d6`**, the fabric fill, is the one hex literal left in the feature.
    Justified, not a token, and correct as it stands.
+
+---
+
+# The gate
+
+Phase 7, run in CI's order on this tree. Every line below is the runner's own
+output from that run.
+
+```
+install          pnpm install --frozen-lockfile        EXIT=0
+typecheck        pnpm typecheck --force                EXIT=0   Tasks: 9 successful, Cached: 0
+build            pnpm build                            EXIT=0
+test             pnpm test                             EXIT=0   Tasks: 9 successful
+no-skips         pnpm test:no-skips                    EXIT=0
+no-empty-tasks   pnpm test:no-empty-tasks              EXIT=0
+corpus           pnpm corpus                           EXIT=0
+corpus:lint      pnpm corpus:lint                      EXIT=0
+corpus:mutate    pnpm corpus:mutate                    EXIT=0
+```
+
+`Cached: 0 cached` on the forced typecheck is the point: a replayed log is not
+a verification.
+
+## Against the figures this task was told to compare with
+
+| package | expected | measured | |
+|---|---|---|---|
+| `screenplay-parser` | 236 | **236** | unchanged, and it had to be — `packages/` was never touched |
+| `llm` | 178 | **178** | unchanged |
+| `db` | 517 | **517** | unchanged |
+| `api` | 865 | **865** | unchanged |
+| `web` | 824 / 77 files / 0 skipped | **836 / 82 files / 0 skipped** | +12 tests, +5 spec files, all added here |
+
+```
+  packages/screenplay-parser: 21 files, 236 tests, 0 skipped
+  packages/llm: 4 files, 178 tests, 0 skipped
+  packages/db: 8 files, 517 tests, 0 skipped
+  apps/api: 54 files, 865 tests, 0 skipped
+  apps/web: 82 spec files, 836 tests collected, 0 skipped
+
+  every test file produced a result, and nothing skipped
+  every one of 5 turbo tasks has an implementer
+
+  boundary   P 1.000  R 1.000  F1 1.000   (tp 352  fp 0  fn 0)
+  character  P 1.000  R 1.000  F1 1.000   (tp 521  fp 0  fn 0)
+CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields
+CORPUS LINT CLEAN
+GUARDED: 19 of 23, 4 allowlisted gap(s), 0 unexpected
+```
+
+`19 of 23, 4 allowlisted, 0 unexpected` is **unchanged**. An unchanged
+allowlisted gap is not a finding; a new one would have been.
+
+## The slim job
+
+A detached throwaway worktree, installed without optional dependencies, so the
+parser is exercised with no native canvas available:
+
+```
+pnpm install --frozen-lockfile --no-optional   EXIT=0
+ok: canvas absent
+pnpm corpus                                     EXIT=0
+  boundary   F1 1.000      character  F1 1.000
+CORPUS GREEN
+```
+
+The worktree was removed afterwards.
+
+## What was NOT run, and is not claimed
+
+**GitHub CI.** It has been payment-blocked since 2026-09-17 and this task was
+told explicitly not to gate on it. Nothing here is a substitute for it: the
+remote pipeline differs in a cold install, absent services, absent gitignored
+fixtures and a slower machine. Local green is local green.
+
+**Nothing is pushed.** The branch `web/ui-completion` sits on top of
+`integration/all`, which is itself unpushed.
