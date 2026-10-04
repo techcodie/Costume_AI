@@ -232,8 +232,45 @@ to one column, at whatever width *that* session's grid got cramped.
 |---|---|---|---|
 | **700px** | large phone landscape / small tablet | everything to one column | 600, 720 |
 | **900px** | tablet portrait (iPad 820) | content grids collapse; **the rail becomes a top bar** | 860, 900×3 |
-| **1180px** | tablet landscape (iPad 1180) / small laptop | wide two-pane editors and the garment grid step down | 1100×2, 1250, 1280 |
+| **1280px** | small laptop (MacBook 13") | two-pane editors step down; the hover place-list becomes a static block | 1100×2, 1180 (`.editor__panes`), 1250 |
 | **1700px** | large desktop | the garment grid takes a fourth column | — (kept) |
+
+**Revised during 3c, from 1180 to 1280.** The plan first chose 1180, which
+would have meant mapping `1250` and `1280` DOWNWARD. A breakpoint moved down
+degrades *later*, so the band between the old and new value keeps a
+multi-column grid in a narrower space than the session that wrote it accepted —
+and for `.places` at 1181–1250 that band is a hover popover that was made
+static precisely because it overflows. Every reassignment now goes UP, which
+can only give content more room.
+
+### The one width that is not a breakpoint
+
+`.grid__cells` steps from three columns to two at **1180**, and that number
+turned out to be arithmetic rather than a choice. It is pinned from both sides:
+
+- **below** — three columns under ~1180 put the cell under the 240px floor
+  `composed-grid.spec.ts` asserts. The stylesheet records the measurement three
+  lines above the query: *"At 1100 the 3-column cell is ~234px"*.
+- **above** — a column-count boundary inside 1280–1440 makes widening the
+  window *shrink* the cell, because adding a column always shrinks every cell
+  at the point it is added. Mapping it to 1280 with the rest produced exactly
+  that, and the suite caught it:
+  `widening 1280 -> 1440 shrank the cell from 412px to 324px`.
+
+So it cannot be consolidated in either direction, and the honest conclusion is
+that it was never a breakpoint — it is a computed constant that happens to be
+spelled as a media query. The brief's framing of the twelve as "ad-hoc" is
+wrong about this one. It is allow-listed **by name** in
+`breakpoints-are-the-chosen-four.spec.ts`, with the arithmetic, so a *second*
+stray width still fails.
+
+Measured after the restore, from the test's own output:
+
+```
+[grid] cell size: 1280->271px (3 col), 1366->299px (3 col), 1440->324px (3 col)
+```
+
+fixed column count, monotonically increasing, every band clear of the floor.
 
 ### The one reassignment that changes behaviour, and why it is right
 
@@ -267,8 +304,8 @@ in the same commit as the value.** A comment stating 860 above a query saying 90
 is two spellings of one fact, disagreeing — which is the thing this repo bans
 everywhere else.
 
-**Retired:** 600, 720, 860, 1100, 1250, 1280 (six values, all mapped above).
-**Kept:** 700, 900, 1180, 1700.
+**Retired:** 600, 720, 860, 1100, 1250 (five values, all mapped above).
+**Kept:** 700, 900, 1280, 1700 — plus 1180, which is not a breakpoint.
 
 ---
 

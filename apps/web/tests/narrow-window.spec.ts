@@ -28,7 +28,7 @@ import { seedOrg, useSession } from './fixtures';
 
 /** Where the stacked layout takes over. Chosen from the product — it is where
  *  the rail costs more than a third of the window — not from any device. */
-const BREAKPOINT = 860;
+const BREAKPOINT = 900;
 
 test.describe('a narrow window', () => {
   test('stacks the navigation, keeps the accent seam attached, and never scrolls sideways', async ({ page, context }) => {

@@ -610,7 +610,27 @@ a.button {
 }
 
 /*
- * ── BELOW 860px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
+ * ── BELOW 900px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
+ *
+ * THE NUMBER WAS 860 AND MOVED, so here is why, because the old one was
+ * derived rather than guessed: the rail is `--nav-width: 272px`, a third of
+ * the window is 816px, and 272/860 is 31.6% — "where the rail costs more than
+ * a third of the window". At 900 it is 30.2%, which is the same rule.
+ *
+ * Moving it REMOVED A BAND rather than widening a tolerance. Between 861 and
+ * 900 the rail had not yet collapsed, so a full 272px column sat beside 589 to
+ * 628px of content — and that band is exactly what three separate `900px`
+ * content queries elsewhere in this file were written to work around. One
+ * breakpoint collapses the rail and those grids together and the awkward forty
+ * pixels stop existing.
+ *
+ * It is also the safe direction: at 900 the content column goes from 628px to
+ * the full 900. More room, never less, which is the only direction that cannot
+ * introduce the sideways scroll `no-page-scrolls-sideways.spec.ts` asserts at
+ * precisely that width.
+ *
+ * `narrow-window.spec.ts` holds this value as `const BREAKPOINT`, so it
+ * followed in one edit instead of needing its assertions rewritten.
  *
  * This is a desktop tool: a 272px fixed rail beside 40×56 measurement canvases,
  * a three-panel technical sketch and an ease table. Nobody fits a costume on a
@@ -633,7 +653,7 @@ a.button {
  * layout is byte-for-byte what it was, and there is no JavaScript, no drawer
  * and no second nav component to keep in step with the real one.
  */
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .shell { flex-direction: column; }
   .nav {
     /* `align-self: flex-start` is what makes the rail stick on desktop. In a
@@ -720,7 +740,7 @@ a.button {
   display: grid; grid-template-columns: minmax(0, 1fr) 320px;
   gap: var(--space-3xl); margin-top: var(--space-xl); align-items: start;
 }
-@media (max-width: 1100px) { .panel-scene__grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1280px) { .panel-scene__grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* The three type treatments from the prototype's hover overlay, reused. They
    are how a screenplay reads on paper, which is why the distinction is legible
@@ -1095,7 +1115,7 @@ a.button {
   grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) minmax(280px, 1.4fr);
   align-items: start;
 }
-@media (max-width: 1180px) { .editor__panes { grid-template-columns: 1fr; } }
+@media (max-width: 1280px) { .editor__panes { grid-template-columns: 1fr; } }
 
 .editor__list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .editor__empty {
@@ -2116,7 +2136,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
    the frame above it rather than competing with it. */
 .print-sheet__artwork-figure .print-sheet__artwork { max-width: 150px; }
 .print-sheet__links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-md) 0 0; padding: 0; list-style: none; font-size: var(--size-meta); }
-@media (max-width: 600px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
 .preview__sheet-link, .emb__sheet-link { display: inline-block; margin-top: var(--space-sm); font-size: var(--size-meta); font-weight: 600; }
 .print-sheet__lines { display: flex; flex-direction: column; }
 .print-sheet__lines span { display: block; height: 2.4em; border-bottom: 1px solid var(--rule); }
@@ -3594,7 +3614,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   1250px because that is where the measured 1150px table stops fitting beside
   the nav and the page padding — derived from the layout, not picked.
 */
-@media (max-width: 1250px) {
+@media (max-width: 1280px) {
   .places { display: block; }
   .places:focus { outline: none; }
   .places__grid {
@@ -3751,7 +3771,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--space-xl); align-items: start;
 }
-@media (max-width: 1100px) { .history__columns { grid-template-columns: 1fr; } }
+@media (max-width: 1280px) { .history__columns { grid-template-columns: 1fr; } }
 
 .history__list { list-style: none; margin: var(--space-lg) 0 0; padding: 0; }
 
@@ -4041,7 +4061,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-xl); align-items: start;
 }
-@media (max-width: 720px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
 .garment__asked { min-width: 0; }
 /* Machine-generated, so monospace, per the token file's own rule: if the
    parser or the extraction produced it, it is mono. */
@@ -4690,6 +4710,29 @@ th.spec-table__base-col { background: var(--rule-strong); }
 /* Narrow: two, then one. Both keep the cell well above the 240px floor. */
 /* At 1100 the 3-column cell is ~234px, under the 240px floor — so two columns
    take over above it rather than below, keeping every band clear of the floor. */
+/*
+ * ── 1180 IS NOT A BREAKPOINT, AND IT IS THE ONE EXCEPTION TO THE FOUR ──
+ *
+ * The breakpoint consolidation moved this to 1280 with everything else, and
+ * composed-grid.spec.ts refused it:
+ *
+ *     widening 1280 -> 1440 shrank the cell from 412px to 324px
+ *
+ * which is correct and is the invariant that test exists for. Its own comment
+ * says why: "Adding a column ALWAYS shrinks every cell at the point it is
+ * added ... only a fixed column count does, which is what the CSS now uses
+ * across 1280-1440." A column-count boundary AT 1280 puts the step inside the
+ * range that must not have one.
+ *
+ * And it cannot move down to 900 either, because the comment above is
+ * arithmetic rather than taste: three columns below ~1180 put the cell under
+ * the 240px floor, and a watch fills 95% of its frame.
+ *
+ * So this value is pinned from BOTH sides — by a floor below and by a
+ * monotonic range above — which makes it a computed constant that happens to
+ * be spelled as a media query, not a breakpoint anybody chose. It is
+ * allow-listed by name in breakpoints-are-the-chosen-four.spec.ts.
+ */
 @media (max-width: 1180px) { .grid__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .grid__cells { grid-template-columns: 1fr; } }
 /* Wide: a fourth column, at the width where four still beat the floor. */

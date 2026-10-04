@@ -297,7 +297,7 @@ test.describe('custom body points — the surface', () => {
     if (frameBefore === null) throw new Error('no frame');
     /* Narrow enough that the frame is limited by WIDTH rather than by the
        stage's height. 620 used to clear that threshold because the 272px nav
-       rail came out of the window before the content saw it; below 860px the
+       rail came out of the window before the content saw it; below 900px the
        shell stacks and the rail sits above the content, so 620 now leaves the
        frame 620px and it stops changing size at all. 400 puts width back in
        charge. Same reason, same new number, as the Phase 1 resize test. */
