@@ -397,6 +397,11 @@ export function EmbroideryCanvas({
       ctx.drawImage(image, 0, 0, image.width, image.height, 0, 0, w, h);
     };
     const stitched = (): void => {
+      /* NOT A DESIGN TOKEN, and checked rather than assumed: #e8e2d6 appears
+         in neither lib/tokens.ts nor globals.css. It is the woven ground the
+         stitch preview is drawn ON — a material being simulated, not a
+         surface of the interface — so inventing a token for it would put a
+         value in the design system that no screen should ever reuse. */
       drawFabric(ctx, w, h, '#e8e2d6');
       ctx.drawImage(renderStitchedLayer(plan, w / plan.width), 0, 0);
     };

@@ -47,6 +47,7 @@ import {
 } from '../lib/body-warp';
 import { type SketchView, REGION_LABELS, type SpecificationPom } from '../lib/api';
 import { toDisplay, type MeasurementUnit } from '../lib/units';
+import { COLOR } from '../lib/tokens';
 
 type ViewMode = 'original' | 'simulation' | 'split';
 
@@ -346,9 +347,26 @@ export function ActorBodySimulator({
     if (ctx === null) return;
     ctx.clearRect(0, 0, w, h);
 
-    const accent = token('--accent', '#b03a26');
-    const ink = token('--ink', '#241f1c');
-    const surface = token('--surface', '#ffffff');
+    /*
+     * ── THE FALLBACKS DISAGREED WITH THE TOKENS THEY STOOD IN FOR ──
+     *
+     * They were written as literals and drifted: #b03a26 against --accent's
+     * real #b93c26, #241f1c against --ink's #1c1814, and #ffffff against
+     * --surface's #faf7f0. The last one is the one that matters — white is
+     * specifically what this design refuses, and tokens.ts calls --ground
+     * "warm paper, not white".
+     *
+     * Not a dead path, either: `token()` returns its fallback whenever
+     * `window` is undefined, so a server render drew with all three.
+     *
+     * The comment above `token()` already says using the token "rather than
+     * repeating a hex is what keeps this drawing part of the same design
+     * system". Taking the fallback from COLOR is that sentence made true —
+     * one source, and no second spelling to drift.
+     */
+    const accent = token('--accent', COLOR.accent);
+    const ink = token('--ink', COLOR.ink);
+    const surface = token('--surface', COLOR.surface);
 
     ctx.save();
     /* In split, the guides belong to the PROJECTION side only. Annotating the

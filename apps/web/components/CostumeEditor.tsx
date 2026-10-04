@@ -35,6 +35,7 @@ import {
 import { describeDesign } from '../lib/embroidery';
 import { CostumeDesignPreview } from './CostumeDesignPreview';
 import { costumeErrorMessage } from '../lib/costume-errors';
+import { COLOR } from '../lib/tokens';
 
 interface Draft {
   name: string;
@@ -494,7 +495,11 @@ export function CostumeEditor({
                         type="color"
                         className="swatch swatch--custom"
                         aria-label={`${role.label}: custom colour`}
-                        value={draft.config.colors[role.key] ?? '#efe9dd'}
+                        /* `<input type="color">` takes a literal hex and
+                           cannot take var(), so this one genuinely has to be
+                           a value rather than a reference — but it does not
+                           have to be a SECOND copy of the paper ground. */
+                        value={draft.config.colors[role.key] ?? COLOR.ground}
                         onChange={(e) => editConfig({
                           colors: { ...draft.config.colors, [role.key]: e.target.value },
                         })}

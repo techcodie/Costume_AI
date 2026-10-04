@@ -32,6 +32,7 @@
 import { Fragment, useMemo, useState } from 'react';
 
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
+import { MOOD } from '../lib/tokens';
 
 /**
  * A FIGURE MAY NOT CLAIM MORE PRECISION THAN THE MEASUREMENT SUPPORTS.
@@ -116,7 +117,16 @@ function byCategory(budget: Extract<BudgetResponse['budget'], { status: 'ok' }>)
 
 const SLICE_COLOUR: Record<string, string> = {
   principal: 'var(--accent)',
-  supporting: 'var(--mood-melancholic, #2b5c86)',
+  /*
+   * `var(--mood-melancholic, #2b5c86)` READ A PROPERTY THAT DOES NOT EXIST.
+   * There are no `--mood-*` custom properties anywhere in globals.css — the
+   * mood colours live only in lib/tokens.ts, which is why ScenePanel,
+   * ScriptBook and SceneQuickLook all import MOOD rather than using var().
+   * So the var() always fell through and the hex WAS the value: a mechanism
+   * that looked token-driven and was a duplicate of a token with no link to
+   * it. The colour is unchanged; where it comes from is not.
+   */
+  supporting: MOOD.melancholic,
   incidental: 'var(--good-ink)',
   buffer: 'var(--rule-faint)',
 };
