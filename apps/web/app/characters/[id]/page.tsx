@@ -14,6 +14,8 @@ import { MeasurementsForm } from '../../../components/MeasurementsForm';
 import { PageShell } from '../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../lib/proxy';
+import { CoStars, type CoStarSource } from '../../../components/CoStars';
+import type { BreakdownExport } from '../../../lib/breakdown-export';
 import type { CharacterDetail } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -50,6 +52,36 @@ export default async function CharacterPage(
     character = result.ok ? result.body : null;
   } catch {
     unreachable = true;
+  }
+
+  /*
+   * THE BREAKDOWN, FOR CO-STARS ONLY, AND ITS FAILURE IS NOT THE PAGE'S.
+   *
+   * Who shares a scene is derived from the parse at read time rather than
+   * stored. If there is no script, or this read fails, the panel says that
+   * rather than the page refusing — a character's measurements and costumes
+   * do not depend on a breakdown existing.
+   */
+  let coStars: CoStarSource = { kind: 'no-script' };
+  try {
+    const listed = await apiFetch<{ scripts: { id: string }[] }>(
+      session, `/v1/projects/${session.projectId}/scripts?limit=1`,
+    );
+    /* A FAILED LIST IS NOT AN EMPTY ONE. */
+    if (!listed.ok) coStars = { kind: 'failed' };
+    else {
+      const chosen = listed.body.scripts?.[0];
+      if (chosen !== undefined) {
+        const exported = await apiFetch<BreakdownExport>(
+          session, `/v1/scripts/${chosen.id}/breakdown-export`,
+        );
+        coStars = exported.ok
+          ? { kind: 'ready', breakdown: exported.body }
+          : { kind: 'failed' };
+      }
+    }
+  } catch {
+    coStars = { kind: 'failed' };
   }
 
   if (unreachable) {
@@ -104,6 +136,8 @@ export default async function CharacterPage(
       </header>
 
       <MeasurementsForm characterId={character.id} initial={character.measurements} />
+
+      <CoStars character={character.canonicalName} source={coStars} />
 
       <CostumeEditor
         characterId={character.id}

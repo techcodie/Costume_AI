@@ -85,8 +85,13 @@ Verdicts: **BUILD AS DRAWN** · **BUILD SCOPED** · **BUILD AS REFUSAL** ·
 not build UI for data that does not exist — so each row names the table behind
 it, or says there is none.
 
-The database has **47 tables**. The ones that decide most of this list are
-absent: there is no `families`, no `actors`, no `products`, no `orders`, no
+The schema module declares **39 `pgTable`s** (`grep -c 'pgTable(' packages/db/src/schema.ts`).
+An earlier draft of this document said 47, counted from `CREATE TABLE` across
+the migration files — which is a different measure, because it includes tables a
+later migration dropped. The two numbers answer different questions and neither
+is wrong; stating which was counted is the part that was missing.
+
+The tables that decide most of this list are absent: there is no `families`, no `actors`, no `products`, no `orders`, no
 `listings`, no `reviews`, no `ratings`, no `inventory`, no `vouchers`, no
 `approvals`, no `annotations`, no `students` and no `assignments`.
 
@@ -108,9 +113,9 @@ absent: there is no `families`, no `actors`, no `products`, no `orders`, no
 |---|---|---|
 | `sec-vendors-page` | **BUILD SCOPED** | `vendors` and `costume_vendor_assignments` exist (0072). A **Measurement Glossary** is real and cheap: `pom_definitions` carries `name`, `code` **and `description`** — a read-back of a vocabulary somebody already seeded. Catalogue of past work, clientele database, ratings, reviews, turnaround, on-time %, order counts and the workshop walkthrough **video** have no tables and no mechanism |
 | `sec-budget-calc` | **BUILD SCOPED** | `costumes`, `costume_looks`, `rate_cards`, `wardrobe_spend` and `scene_characters` exist, so scene × character × costume with an estimate is real. **Master Inventory, vouchers, approval workflow, shoot dates and allocated-vs-spent** do not exist |
-| `sec-characters` | **BUILD SCOPED** | `characters` holds `canonical_name`, `normalized`, `is_from_cast_input`, `first_scene_id`, `scene_count`, `speaking_scene_count` — and **nothing else**. Co-stars is real and derivable from `scene_characters`; measurements, moodboards and palettes are real. **Identity & Contact (stage name, age, gender, role, bio, photo) and Hair & Makeup have no columns at all** |
+| `sec-characters` | **BUILD SCOPED — co-stars only** | `characters` holds `normalized`, `canonical_name`, `is_from_cast_input`, `scene_count`, `speaking_scene_count` and **nothing else**. An earlier draft of this row listed `first_scene_id`: it was created in `0000_initial.sql` and **dropped in `0033_drop_stale_scene_references.sql`**, so reading the creating migration without grepping later ones produced a column that has not existed for thirty-three migrations — the trap `CLAUDE.md` names, and the dropping migration's own title says why it went. **Identity & Contact (stage name, age, gender, role, bio, photo) and Hair & Makeup have no columns at all**, and adding them is a schema decision in Ritik's area with privacy consequences, not a UI gap. Co-stars is derivable from `scene_characters` today |
 | `sec-sizes` | **BUILD SCOPED** | `character_measurements`, `measurement_categories`, `pom_definitions` exist. **Family / ensemble grouping does not**: it needs a `families` table and an ACTOR identity distinct from a character, so the same person can return across projects. Neither exists |
-| `sec-report-page` | **BUILD SCOPED** | the Reports **library** is real — `/summary`, `/breakdown/print`, `/breakdown/print/character` and `/history` all exist and are largely unreachable from one another. But most of its 147 KB is **not a reports page**: it is an image customizer with draggable pins, tool modes (Colour, Fabric, Size, Modify, Embroidery, Note), undo/redo and "Save & Add to Character Spec". That needs an annotation model that does not exist, and its embroidery half duplicates a feature that is its own next task |
+| `sec-report-page` | **BUILD SCOPED — the library, not the customizer** | measured inside the section: `pin` 190, `drag` 61, `embroider` 54, `annot` 33, `canvas` 33, `tool` 28, `stitch` 17. Byte size was a PROXY for how much honest product a section holds and it came apart here. the Reports **library** is real — `/summary`, `/breakdown/print`, `/breakdown/print/character` and `/history` all exist and are largely unreachable from one another. But most of its 147 KB is **not a reports page**: it is an image customizer with draggable pins, tool modes (Colour, Fabric, Size, Modify, Embroidery, Note), undo/redo and "Save & Add to Character Spec". That needs an annotation model that does not exist, and its embroidery half duplicates a feature that is its own next task |
 
 ### To refuse — the screen exists and says it is not built
 
