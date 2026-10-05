@@ -15,6 +15,7 @@
     "corpus:mutate": "pnpm --filter @costume/screenplay-parser run corpus:mutate",
     "auth:hash": "tsx scripts/auth-hash.mts",
     "dev": "tsx scripts/dev.mts",
+    "stop": "tsx scripts/stop.mts",
     "smoke": "tsx scripts/smoke.mts",
     "normalise-items": "tsx scripts/normalise-items.mts",
     "rebuild-scene-keys": "tsx scripts/rebuild-scene-keys.mts",
