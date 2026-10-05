@@ -138,7 +138,7 @@ it: `pin` 190, `drag` 61, `embroider` 54, `annot` 33, `canvas` 33, `tool` 28,
 
 | capability | built? | data behind it |
 |---|---|---|
-| multiple pinned placements on one garment | **no** — `Placement` is singular | the design blob could hold an array; that is Phase 1's question |
+| multiple pinned placements on one garment | **yes, as of `fix/costume-config-concurrency`** | `placements` is an array of identified placements; 0076 converted the single `placement`. Was blocked on the concurrency hole, which is now closed |
 | drag to position | **no** — presets plus sliders | none needed; it is a number already in `Placement` |
 | undo / redo | **no** | none needed if in-session |
 | tool modes (colour / fabric / size / modify / note) | **no** | colour and size map to existing controls; "modify" and "note" map to nothing |
@@ -177,10 +177,10 @@ Ranked by what a costume designer or a workshop would notice.
 | # | work | verdict | what backs it |
 |---|---|---|---|
 | 1 | **Say what the stitch count is** | **BUILD** | nothing new; the engine already knows. See Phase 2 |
-| 2 | **Multiple placements on one garment** | **BUILD SCOPED** | the design blob can hold an array, and the API normalises it. But it widens a stored shape — Phase 1 |
+| 2 | **Multiple placements on one garment** | **BUILT** | `placements`, each with a minted id, capped at 12. Built only after the lost update was fixed, which is what it was waiting on |
 | 3 | **What a workshop can be handed** — thread list, colour sequence, placement in mm | **BUILD SCOPED** | `THREADS`, `threadKeys` and `Placement` all exist; the mm figure needs the scale assumption stated |
 | 4 | **Drag to position, beside the presets** | **BUILD** | `Placement.x/y` are already numbers; nothing new is stored |
-| 5 | **Undo / redo, in session** | **BUILD SCOPED** | in-memory only. A history that survives a reload is a different feature with a storage cost |
+| 5 | **Undo / redo, in session** | **BUILT** | over the placements, in memory, cleared when the document changes. A history that survives a reload is still a different feature with a storage cost |
 | 6 | **Tool modes** | **DO NOT BUILD** | "colour" and "size" duplicate controls that exist; "modify" and "note" map to no operation |
 | 7 | **Annotations** | **DO NOT BUILD** | no `annotations` table, verified absent. They would have to live in the design blob, which makes a drawing surface out of a settings record |
 | 8 | **A machine-format writer (DST/PES)** | **DO NOT BUILD** | a real digitising step, a new dependency, and the one thing this surface is careful to say it does not do |
@@ -206,38 +206,65 @@ question the brief offers as the argument for columns turns out to be served by
 the existing shape. The measurement case is genuinely different: a POM value is
 read, graded and compared one at a time, and five tables earned their place.
 
-### But the lost update is real, and it is not mine to fix
+### The lost update was real. It is now FIXED on `fix/costume-config-concurrency`
 
-`EmbroideryStudio.tsx:554` records it:
+**This section recorded an open defect and is superseded.** The original text is
+in the history; what follows is what was actually done, on a branch that is a
+PROPOSAL because the fix is in `apps/api`, which is Ritik's.
 
-> The config is READ BACK before it is written, because `PATCH /costumes/:id`
-> replaces `config` wholesale rather than merging.
-
-That read-back makes the Studio safe against *itself*. It does not make two
-surfaces safe against *each other*. `CostumeEditor` builds its payload the same
-way — spreading the costume it loaded — so:
+The defect, as this document first described it: the Studio's read-back makes it
+safe against *itself* and not against `CostumeEditor`, which builds its payload
+the same way.
 
 1. a designer opens the costume editor; its copy of `config` is read
 2. somebody saves an embroidery design on the same costume
 3. the designer saves a fabric change
 4. **the embroidery design is gone**, and nothing says so
 
-The symptom is an absence, which this repo has recorded four times over as the
-dangerous kind: nothing errors, and a missing design looks like one that was
-never made.
+**It was demonstrated before it was fixed.** A test interleaving two writers over
+one costume passed while asserting the erasure: both writes returned 200 and the
+design was gone from the row. CLAUDE.md is explicit that a guard nobody has
+watched fail is untested, and that applies to the defect as much as the guard.
 
-**The fix belongs to Ritik.** It is `apps/api`: either a merging PATCH, or an
-optimistic-concurrency check that REFUSES a stale write rather than winning it.
-Of the two, refusing is the better fit here — a merge would silently resolve a
-genuine conflict between two people's intentions, where a refusal tells the
-second writer their copy is stale. This is proposed, not built, and is in the
-Ritik-review list.
+**Optimistic concurrency, not a merging PATCH** — and the deciding evidence was
+in the code rather than in the argument. `costumeConfigForWrite` in
+`apps/web/lib/api.ts` re-sends the `embroidery` key along with everything else,
+and the Studio reads the costume back before writing. So BOTH clients already
+transmit the whole config from their own load-time snapshots, and a merge cannot
+repair a stale copy of every key — it would have looked like a fix and not been
+one. A merge would also have broken the existing test asserting that `config`
+replaces, which exists because clearing a colour has to be expressible.
 
-**What this task does instead:** nothing that widens the stored shape without
-that fix. Capability 2 — multiple placements — would turn a single `Placement`
-into an array, which both enlarges the blob and increases the odds of two
-people editing one costume. It is therefore scoped out of this task and named,
-rather than built on a storage path with a known hole.
+`updated_at` rides out as `version`. Required when `config` is sent rather than
+optional: a token honoured by writers that send it and ignored by writers that
+do not leaves exactly the hole it was added to close. Absent is 400, stale is
+409, and the 409 carries `currentVersion` and the list of keys that changed.
+
+**No migration was needed for the fix.** `costumes.updated_at` already existed
+with `DEFAULT now() NOT NULL`, confirmed by grepping forward from its migration
+for any `DROP`/`ALTER COLUMN` and finding none.
+
+**One limit, recorded rather than smoothed over:** the UPDATE sets `updated_at`
+with `now()`, which is transaction start time at microsecond resolution. Two
+writes whose transactions begin in the same microsecond would mint the same
+token. Separate transactions make that vanishingly unlikely and nothing makes it
+impossible.
+
+### And the capability this was blocking is built
+
+**Capability 2 — multiple placements — was scoped out of the embroidery task
+precisely because it would widen a stored shape with a known concurrency hole.**
+The hole is closed, so it is built: `config.embroidery.placements` is a
+non-empty array, each entry carrying a minted id, and migration 0076 converted
+the rows that held a single `placement`.
+
+The id is minted and never derived from a position, which is the whole reason
+the field exists — a placement is added, removed and reordered while somebody
+works, and CLAUDE.md records what addressing one by position costs in four
+separate shapes. `normalizeEmbroidery` still accepts the legacy `placement` on
+INPUT, because cleaning the data and fixing the write path are two jobs: 0038
+cleaned the vocabulary rows while the seed carried on re-creating them, and
+every development database looked right.
 
 ---
 
@@ -300,7 +327,7 @@ and the single hardcoded hex is allow-listed by name with its reason.
 |---|---|---|
 | Say what the stitch count is | **BUILT** | the engine already knew; nothing new was computed |
 | Name the canvas | **BUILT** | one element, the whole design, no accessible name |
-| Multiple placements on one garment | **SCOPED OUT** | it widens the stored blob, and the storage path has a known concurrency hole that is not mine to fix. Named rather than built on it |
+| Multiple placements on one garment | **BUILT LATER** | scoped out here because it widens the stored blob over a storage path with a known concurrency hole. Both were then done in order on `fix/costume-config-concurrency`: the hole first, the capability second |
 | Drag to position | **NOT BUILT** | `Placement.x/y` are already editable by sliders, which are also the keyboard-accessible path. Drag is a second input to the same numbers, not a capability |
 | Undo / redo, in session | **NOT BUILT** | real but minor beside the above |
 | Tool modes | **DO NOT BUILD** | "colour" and "size" duplicate existing controls; "modify" and "note" map to no operation |
@@ -313,11 +340,25 @@ and the single hardcoded hex is allow-listed by name with its reason.
 
 | what | why it is his |
 |---|---|
-| **The lost update on `costumes.config`** | `PATCH` replaces config wholesale. The Studio reads back first, which protects it against itself but not against `CostumeEditor`, which builds its payload the same way. Two people on one costume silently drop each other's work and the symptom is an absence. An optimistic-concurrency check that REFUSES a stale write fits better than a merge, because a merge silently resolves a conflict between two intentions |
+| **The lost update on `costumes.config`** | **FIXED on `fix/costume-config-concurrency`, as a PROPOSAL** — optimistic concurrency on a `version` token, 400 when absent, 409 when stale. The merge option was rejected on evidence: both clients already transmit the whole config from load-time snapshots, so a merge cannot repair a stale copy of every key |
+| **`placements` as the stored shape**, and migration **0076** | `packages/db` and `apps/api`. The single `placement` becomes a non-empty array of identified placements. The migration was run against planted rows rather than reasoned about: a legacy placement converts, an already-converted row is not double-wrapped, and a costume with `embroidery: null` is untouched |
+| **The 11 normaliser tests** | `apps/api/test/embroidery-placements.test.ts`. They exist because the placements change passed all 869 api tests on its first run without one of them touching it — which is not reassurance, it is absent coverage |
 | **A placement-aware plan**, if a real stitch count is ever wanted | `buildPlan` would need the placement scale and a garment's real width. That is a change to what the engine is for, not a bug in it |
 
-Nothing under `packages/**` was touched. Nothing under `apps/api/**` was
-changed — it was read.
+**That sentence is corrected rather than deleted, because it was true when it
+was written.** The embroidery task touched nothing under `packages/**` and only
+READ `apps/api/**`. The concurrency branch changes both deliberately, which is
+why every commit that touches them opens with `PROPOSAL` and why none of them is
+proposed for merge today.
+
+### Two questions carried forward, still unanswered
+
+Both predate this branch and neither is mine to settle:
+
+| question | why it is still open |
+|---|---|
+| Should the legacy `scene_id` columns from 0070 and 0075 be dropped? | Nothing reads either. 0075 kept `costumes.scene_id` deliberately, matching 0070, on the grounds that dropping a column is a bigger and less reversible step than the bug required. The argument has not changed; it is just still waiting |
+| Should a wire field called `sceneId` keep that name now it carries a `p:` key? | `scene_key as scene_id` keeps every client working, which is why it was done that way. But the name now says "a row id" about a value that is deliberately not one, and a new reader has no way to know. Renaming it is a breaking change to a shape clients already use |
 
 ---
 
@@ -395,9 +436,21 @@ services.
 **Nothing is pushed.** `web/embroidery` sits on `web/prototype-scope`, which
 sits on `web/ui-completion`, which sits on `integration/all` — none pushed.
 
+## One incident in the doing, recorded because the lesson generalises
+
+**`EmbroideryStudio.tsx` was corrupted to 859,990 lines by a scripted edit, and
+recovered byte-exactly.** `src[src.index(A):src.index(B)]` with B occurring
+BEFORE A yields `''` rather than erroring, and `str.replace('', text)` inserts
+`text` between every character — 85,813 copies through an 85,812-character file,
+which is what made the reconstruction exact. Nothing was deleted, so stripping
+the injected string restored the original.
+
+**The lesson: no index-slicing for edits.** Match on literal strings and assert
+the match count, which is what every other edit in this branch does.
+
 ## Defects found and not fixed
 
 | defect | where | why it is left |
 |---|---|---|
-| **Lost update on `costumes.config`** | `PATCH /costumes/:id` replaces config wholesale | `apps/api` is Ritik's. Two surfaces read-modify-write the same blob and silently drop each other's work; the symptom is an absence |
+| **Lost update on `costumes.config`** | **FIXED, awaiting Ritik's review** | still `apps/api`, so it is a PROPOSAL on a branch rather than a merge. Demonstrated before it was fixed: the interleaving test passed while asserting the erasure |
 | **The stitch count is not placement-aware** | `buildPlan` takes no placement | Making it so changes what the engine is for. It is now LABELLED rather than silently wrong, which is the honest interim state |
