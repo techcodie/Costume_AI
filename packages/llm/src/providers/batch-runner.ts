@@ -221,17 +221,57 @@ export async function runBatched(
   await Promise.allSettled(
     Array.from({ length: Math.ceil(scenes.length / batchSize) }, (_, n) => n * batchSize)
       .map(async (start) => {
-        // FINALLY, not a call at the end of the body. The body has five
-        // `continue` paths — provider error, single-scene, batch parse failure,
-        // degeneracy — and a hook placed after them would be skipped by exactly
-        // the batches most worth stopping on. A run that is failing AND
-        // spending is the case `--max-cost` exists for.
+        /*
+         * TWO CATCHES, NOT A `finally`, AND THE DIFFERENCE IS A LIVE GUARD.
+         *
+         * ── WHAT WAS WRONG ──
+         *
+         * This was `try { runOneBatch } catch { failures.push } finally {
+         * onBatchComplete() }`, and A THROW FROM A `finally` DOES NOT REACH THE
+         * SIBLING `catch`. It propagates out of this async arrow instead,
+         * `Promise.allSettled` records a rejection nobody reads, `failures`
+         * stays empty, and the `if (firstFailure !== undefined)` re-raise below
+         * never fires. The run then completes normally and reports success.
+         *
+         * `onBatchComplete` is THE ONLY WAY A COST CEILING STOPS A RUN, and both
+         * callers throw to do it — `assertUnderCeiling` for the eval's
+         * `--max-cost`, `assertScriptUnderCeiling` for the API's per-script 409.
+         * So the MID-RUN ceiling could not abort anything: it spent to the end
+         * of the script either way.
+         *
+         * WHY IT SURVIVED. The PRE-RUN check is a different code path and was
+         * never affected — `analyse.ts` refuses a script already over its
+         * allowance before calling any provider — and that is the path the
+         * existing tests drive: "a 409 carrying the spend, BEFORE any provider is
+         * called" (architecture.md §4.5). `budget.test.ts` likewise calls the
+         * guard function directly. Nothing drove a throwing hook THROUGH
+         * `runBatched`, which is the half that was broken.
+         *
+         * Exactly the shape §4.5 warns about, in its own words: "a guard that
+         * silently does not apply is worse than no guard — it is a guard
+         * somebody trusts."
+         *
+         * ── WHY NOT JUST A CALL AT THE END OF THE BODY ──
+         *
+         * The original reasoning holds and is kept: the body has several early
+         * returns — provider error, single-scene, batch parse failure,
+         * degeneracy — and a hook placed after them would be skipped by exactly
+         * the batches most worth stopping on. A run that is failing AND spending
+         * is the case `--max-cost` exists for.
+         *
+         * Two sequential try/catch blocks keep both properties at once: the hook
+         * runs whatever the body did, and its throw is recorded where the
+         * re-raise can find it.
+         */
         try {
           await runOneBatch(start);
         } catch (error) {
           failures.push(error);
-        } finally {
+        }
+        try {
           options.onBatchComplete?.();
+        } catch (error) {
+          failures.push(error);
         }
       }),
   );
