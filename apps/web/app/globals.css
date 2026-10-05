@@ -77,7 +77,8 @@
  * @prefix canvas       cast         cfg          character    chip         continuity
  * @prefix control      costume      dash         design       dev          drafts
  * @prefix editor       emb          factblock    factrow      field        flag
- * @prefix garment      generator    grid         guide        history      link
+ * @prefix garment      generator    glossary     grid         guide        history
+ * @prefix link
  * @prefix main         measure      measurement  meta         moodboards   nav
  * @prefix no           page         palette      panel        phx          picker
  * @prefix pid          place        places       pom          popover      preview
@@ -3532,6 +3533,32 @@ th.spec-table__base-col { background: var(--rule-strong); }
   color: var(--ink-tertiary); overflow-wrap: anywhere;
 }
 .editor__refs-note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-md) 0 0; }
+
+/* ── the measurement glossary: a vocabulary read back ── */
+.glossary { margin-top: var(--space-3xl); border-top: 1px solid var(--rule); padding-top: var(--space-2xl); }
+.glossary__head { margin-bottom: var(--space-xl); }
+.glossary__title { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
+.glossary__why { font-size: var(--size-body-lg); color: var(--ink-muted); margin: var(--space-sm) 0 0; max-width: 62ch; line-height: 1.6; }
+.glossary__group { margin-bottom: var(--space-2xl); }
+.glossary__group-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--rule); margin-bottom: var(--space-lg);
+}
+.glossary__list { margin: 0; display: grid; gap: var(--space-lg); }
+.glossary__entry { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2.4fr); gap: var(--space-lg); align-items: baseline; }
+.glossary__term { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); font-weight: 600; color: var(--ink); font-size: var(--size-body-lg); }
+.glossary__code { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); font-weight: 400; }
+.glossary__region { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); font-weight: 400; }
+.glossary__def { margin: 0; font-size: var(--size-body-lg); color: var(--ink-body); line-height: 1.6; }
+.glossary__undescribed { color: var(--ink-tertiary); font-style: italic; }
+.glossary__note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-lg) 0 0; }
+.glossary__failed {
+  font-size: var(--size-meta); color: var(--ink-body);
+  border-left: 2px solid var(--accent); padding-left: var(--space-md);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm);
+}
+@media (max-width: 700px) { .glossary__entry { grid-template-columns: 1fr; gap: var(--space-xs); } }
 .editor__refs-failed {
   font-size: var(--size-meta); color: var(--ink-body);
   border-left: 2px solid var(--accent); padding-left: var(--space-md);

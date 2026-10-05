@@ -12,6 +12,7 @@
 import Link from 'next/link';
 
 import { PageShell } from '../../components/PageShell';
+import { MeasurementGlossary } from '../../components/MeasurementGlossary';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
 import type { Character, CharacterMeasurements } from '../../lib/api';
@@ -172,6 +173,19 @@ export default async function MeasurementsPage() {
           </div>
         </>
       )}
+
+      {/*
+        THE GLOSSARY SITS HERE, NOT ON /vendors.
+        The prototype puts it inside the Tailor Network workspace, which is a
+        fair guess about who argues about it — but the data is measurement
+        data, it is created on a specification, and this is the page somebody
+        is already on when they need to know where a measurement is taken.
+        Departing from the prototype's placement rather than its content.
+
+        It renders for a signed-in session whether or not a script exists:
+        the vocabulary belongs to the production, not to a breakdown.
+      */}
+      {session === null ? null : <MeasurementGlossary />}
     </PageShell>
   );
 }
