@@ -346,6 +346,47 @@ export function renderScene(input: EvalSceneInput): string {
 }
 
 /**
+ * Render ONE scene again, naming what was wrong with the last answer.
+ *
+ * `architecture.md` §4.3 asks for "**one** repair attempt that includes the
+ * validation error". This is that attempt's body. A repair call is always at
+ * batch size 1, so there is no batched form.
+ *
+ * ── WHY THE ERRORS GO IN, AND WHAT THEY MUST NOT BECOME ──
+ *
+ * Telling a model `present_characters must be string[]` is the difference
+ * between a correction and a second guess. Without it the repair re-rolls the
+ * same dice — same prompt, same temperature 0 — so a deterministic provider
+ * would be expected to return the same malformed answer, and the retry would be
+ * a second charge for the first result.
+ *
+ * THE ERRORS ARE A CONSTRAINT RESTATED, NEVER A NEW QUESTION. Same schema, same
+ * fields, same closed mood enum. That matters because the standing rule is that
+ * every change moves work AWAY from the model, and a repair note that began
+ * asking for extra judgement would move it back. No new field appears here.
+ *
+ * NOT VERSIONED, DELIBERATELY. {@link PROMPT_VERSION} tags the system prompt
+ * that produces the measured numbers, and schema validity is measured on FIRST
+ * ATTEMPT — a call that never sees this text. Bumping the version for a
+ * repair-only addendum would invalidate every stored eval result in order to
+ * describe a path none of them exercised.
+ */
+export function renderRepair(input: EvalSceneInput, violations: readonly string[]): string {
+  // No violations to report means nothing to correct, so this is an ordinary
+  // retry and must read as one rather than as an empty accusation.
+  if (violations.length === 0) return renderScene(input);
+  return [
+    'Your previous answer for this scene was REJECTED. The problems were:',
+    ...violations.map((v) => `- ${v}`),
+    '',
+    'Return the same scene again, correcting those problems. Do not change',
+    'anything else, and do not add fields that were not asked for.',
+    '',
+    renderScene(input),
+  ].join('\n');
+}
+
+/**
  * Render one call's worth of scenes.
  *
  * The batched form is what SHIPS: a system prompt and schema paid for once and

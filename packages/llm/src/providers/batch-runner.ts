@@ -122,14 +122,79 @@ export interface RawCall {
   payload: unknown;
   inputTokens: number;
   outputTokens: number;
+  /**
+   * The model this call ACTUALLY went to.
+   *
+   * Reported by the adapter because the adapter is the only layer that knows —
+   * `provider.ts` forbids anything above it from naming a model. Required, so a
+   * new adapter cannot forget it and have its results attributed to whatever
+   * the caller happened to ask for.
+   */
+  model: string;
   /** Set when the CALL failed rather than the model — 429, 5xx, no JSON. */
   providerError?: string;
+}
+
+/**
+ * Which model tier a call is for.
+ *
+ * THE ENGINE CHOOSES WHEN, THE ADAPTER CHOOSES WHAT. `provider.ts`: "NEVER
+ * HARDCODE A PROVIDER ABOVE THE ADAPTER LAYER. Anything that names a model, a
+ * URL, an env var or a pricing table lives below this line." So this file
+ * decides that a failed scene's repair goes up a tier, and never learns that
+ * the tier is called Sonnet.
+ *
+ * An adapter with no higher tier maps both values to the same model. That is a
+ * provider which does not escalate, NOT one that failed to — see the
+ * falling-through note on {@link repairOne}.
+ */
+export type CallTier = 'primary' | 'escalated';
+
+/** Everything a call needs to know beyond the scenes themselves. */
+export interface CallContext {
+  tier: CallTier;
+  /**
+   * Validation errors from the attempt being repaired, for the prompt.
+   *
+   * Empty on a first attempt. §4.3 asks for "one repair attempt that includes
+   * the validation error"; without these the repair is the same prompt at
+   * temperature 0, which is a second charge for the first answer.
+   */
+  violations: readonly string[];
 }
 
 export type CallFn = (
   scenes: { ref: string; input: EvalSceneInput }[],
   batched: boolean,
+  context: CallContext,
 ) => Promise<RawCall>;
+
+/** A first attempt: primary tier, nothing to correct. */
+const FIRST_ATTEMPT: CallContext = { tier: 'primary', violations: [] };
+
+/**
+ * Price one model's tokens, or null when that model has no entry.
+ *
+ * A FUNCTION RATHER THAN A SINGLE PRICE, because a run can now span two models
+ * and summed tokens x one price is wrong the moment it does. See the costing
+ * note in {@link runBatched}.
+ */
+export type PriceLookup = (model: string) => TokenPrice | null;
+
+/**
+ * What the engine needs to know about an adapter's models, and no more.
+ *
+ * One parameter rather than two so the arity does not creep, and so the two
+ * facts that must agree — which model a first attempt uses, and how to price
+ * whatever comes back — are supplied together. Both stay BELOW the adapter
+ * line: the engine receives a string it never interprets and a function it
+ * never looks inside.
+ */
+export interface AdapterModels {
+  /** The model a first attempt uses, after defaults and env overrides. */
+  primary: string;
+  priceOf: PriceLookup;
+}
 
 export interface BatchRunResult extends ProviderResult {
   cleanup: CleanupCounts;
@@ -142,6 +207,32 @@ export interface BatchRunResult extends ProviderResult {
   /** Refs that came back missing or duplicated. A provider failure. */
   refFailures: string[];
   batchSize: number;
+  /**
+   * Scenes whose repair ran on the escalated tier.
+   *
+   * ON THE INTERFACE, NOT IN A LOG. Same reasoning as the `cleanup` counters
+   * above, which `architecture.md` §4.3 states: "a RISING count means the
+   * prompt is drifting". An escalation is a validation failure that cost extra
+   * money to recover from, so a rising rate is both a quality signal and a
+   * billing one — and the caller is what decides whether a run meant anything.
+   */
+  escalations: number;
+  /**
+   * `escalations` over scenes attempted.
+   *
+   * Carried beside the count rather than instead of it, because
+   * `test/eval/README.md` requires a denominator in the output: "`0.125 (7/56)`
+   * invites the question `7/56 of what?`; `0.125` does not." The denominator is
+   * `data.length`, which is on this interface already.
+   */
+  escalationRate: number;
+  /**
+   * Distinct models that actually ran, in first-seen order.
+   *
+   * One entry is the normal case. Two means the run escalated, and a report
+   * naming only the requested model would be describing half of it.
+   */
+  modelsUsed: string[];
 }
 
 /**
@@ -178,11 +269,13 @@ export async function runBatched(
   scenes: EvalSceneInput[],
   options: ExtractOptions,
   call: CallFn,
-  price: TokenPrice | null,
+  models: AdapterModels,
 ): Promise<BatchRunResult> {
+  const { primary: primaryModel, priceOf } = models;
   const batchSize = Math.max(1, options.batchSize ?? 8);
   const batched = batchSize > 1;
   const started = Date.now();
+  const escalate = options.escalateOnValidationFailure ?? true;
 
   const data: (ExtractionOutcome | null)[] = new Array(scenes.length).fill(null);
   const raw: unknown[] = new Array(scenes.length).fill(null);
@@ -193,6 +286,43 @@ export async function runBatched(
   let contentRepairs = 0;
   let inputTokens = 0;
   let outputTokens = 0;
+  let escalations = 0;
+
+  /*
+   * ── COSTING A RUN THAT SPANS TWO MODELS ──
+   *
+   * This used to sum every call's tokens and multiply the total by ONE price.
+   * That was correct while a run was single-model and silently wrong the moment
+   * escalation made it otherwise: a scene repaired on the dearer tier would have
+   * been billed at the cheaper one, UNDER-reporting spend. Under-reporting is
+   * the dangerous direction for a money figure — it is the direction nobody
+   * audits, because the number looks affordable.
+   *
+   * So cost accrues PER CALL, at the price of the model that made that call.
+   *
+   * AND AN UNKNOWN POISONS THE TOTAL rather than being skipped. `sumCost` in the
+   * eval runner already holds this line — "0.5 + unknown is not 0.5" — and the
+   * same has to be true here: one call on an unpriced model makes the whole
+   * run's cost unknown, not the sum of the priced rest. Treating the unpriced
+   * call as zero would understate, in the direction nobody audits.
+   */
+  let costUsd = 0;
+  let anyUnpriced = false;
+  const modelsUsed: string[] = [];
+
+  /** Record one call's real usage against the model that actually made it. */
+  function accrue(result: RawCall): void {
+    inputTokens += result.inputTokens;
+    outputTokens += result.outputTokens;
+    if (!modelsUsed.includes(result.model)) modelsUsed.push(result.model);
+    const price = priceOf(result.model);
+    if (price === null) {
+      anyUnpriced = true;
+      return;
+    }
+    costUsd +=
+      (result.inputTokens / 1e6) * price.input + (result.outputTokens / 1e6) * price.output;
+  }
 
   /*
    * ── THE LOOP WAS THE SERIALISER, NOT JUST THE PACING ──
@@ -285,15 +415,17 @@ export async function runBatched(
     const refs = slice.map((_, i) => `s${start + i}`);
     const tagged = slice.map((input, i) => ({ ref: refs[i] as string, input }));
 
-    const result = await call(tagged, batched);
-    inputTokens += result.inputTokens;
-    outputTokens += result.outputTokens;
+    const result = await call(tagged, batched, FIRST_ATTEMPT);
+    accrue(result);
     for (let i = 0; i < slice.length; i += 1) raw[start + i] = result.payload;
 
     if (result.providerError !== undefined) {
       for (let i = 0; i < slice.length; i += 1) {
         providerErrors.set(start + i, result.providerError);
-        data[start + i] = { ok: false, errors: [result.providerError], attempts: 1, text: '' };
+        data[start + i] = {
+          ok: false, errors: [result.providerError], attempts: 1, text: '',
+          model: result.model, escalated: false,
+        };
       }
       return;
     }
@@ -301,29 +433,50 @@ export async function runBatched(
     if (!batched) {
       const parsed = parseExtraction(result.json);
       const only = slice[0];
+      /*
+       * BATCH SIZE 1 STILL ESCALATES.
+       *
+       * This path used to record a failure outright, reasoning that "there is no
+       * smaller call to retry with" — true, and about BATCH SIZE, which is a
+       * different axis from MODEL TIER. A schema violation on a scene sent
+       * entirely on its own cannot be contamination from a neighbour, so it is
+       * the purest case of the model simply not managing the contract, which is
+       * exactly what the higher tier is for.
+       *
+       * Compatible with size 1's job as the isolation control: escalation
+       * introduces no neighbour influence. A run that must stay on one model
+       * sets `escalateOnValidationFailure: false`.
+       */
       if (!parsed.ok) {
-        data[start] = {
-          ok: false, errors: parsed.errors, attempts: 1,
-          text: JSON.stringify(result.json).slice(0, 400),
-        };
+        data[start] = only === undefined || !escalate
+          ? {
+            ok: false, errors: parsed.errors, attempts: 1,
+            text: JSON.stringify(result.json).slice(0, 400),
+            model: result.model, escalated: false,
+          }
+          : await repairOne({ ref: refs[0] as string, input: only }, start, parsed.errors);
         return;
       }
       const single = stripUnwantedDelta(parsed.value, only?.speakingCharacters ?? [], cleanup);
       const singleContent = checkContent(single);
       if (!singleContent.ok) {
-        // Already at batch size 1, so there is no smaller call to retry with.
-        // Recorded as a failure rather than written: a scene reporting
-        // UNGENERATED is honest; a stored brief we know is wrong is not.
+        // Recorded as a failure rather than written when the repair also fails:
+        // a scene reporting UNGENERATED is honest; a stored brief we know is
+        // wrong is not.
         contentRepairs += 1;
-        data[start] = {
-          ok: false,
-          errors: singleContent.violations.map((v) => `content: ${v.field} ${v.detail}`),
-          attempts: 1,
-          text: JSON.stringify(single).slice(0, 400),
-        };
+        const violations = singleContent.violations.map((v) => `content: ${v.field} ${v.detail}`);
+        data[start] = only === undefined || !escalate
+          ? {
+            ok: false, errors: violations, attempts: 1,
+            text: JSON.stringify(single).slice(0, 400),
+            model: result.model, escalated: false,
+          }
+          : await repairOne({ ref: refs[0] as string, input: only }, start, violations);
         return;
       }
-      data[start] = { ok: true, value: single, attempts: 1 };
+      data[start] = {
+        ok: true, value: single, attempts: 1, model: result.model, escalated: false,
+      };
       return;
     }
 
@@ -334,7 +487,7 @@ export async function runBatched(
       // scene must not fail the other seven.
       for (const [i, input] of slice.entries()) {
         data[start + i] = await repairOne(
-          { ref: refs[i] as string, input }, options, call, providerErrors, start + i,
+          { ref: refs[i] as string, input }, start + i, parsed.errors,
         );
       }
       return;
@@ -375,7 +528,8 @@ export async function runBatched(
       degenerateBatches += 1;
       for (const [i, input] of slice.entries()) {
         data[start + i] = await repairOne(
-          { ref: refs[i] as string, input }, options, call, providerErrors, start + i,
+          { ref: refs[i] as string, input }, start + i,
+          [`batch ${start} returned an empty costume_brief for every scene in it`],
         );
       }
       return;
@@ -388,7 +542,8 @@ export async function runBatched(
         // Dropped by the provider. Retry alone; still counted as a provider
         // failure if that also fails.
         data[start + i] = await repairOne(
-          { ref, input }, options, call, providerErrors, start + i,
+          { ref, input }, start + i,
+          [`the batch omitted scene_ref ${ref}`],
         );
         continue;
       }
@@ -417,24 +572,25 @@ export async function runBatched(
       if (!content.ok) {
         contentRepairs += 1;
         data[start + i] = await repairOne(
-          { ref, input }, options, call, providerErrors, start + i,
+          { ref, input }, start + i,
+          content.violations.map((v) => `content: ${v.field} ${v.detail}`),
         );
         continue;
       }
-      data[start + i] = { ok: true, value, attempts: 1 };
+      data[start + i] = {
+        ok: true, value, attempts: 1, model: result.model, escalated: false,
+      };
     }
   }
 
   return {
     data,
     usage: { inputTokens, outputTokens },
-    // NULL, not zero, when the model id is not in the adapter's pricing table.
-    // See ProviderResult.costUsd — a cost nobody can compute must not be
-    // reported as a cost of nothing.
-    costUsd:
-      price === null
-        ? null
-        : (inputTokens / 1e6) * price.input + (outputTokens / 1e6) * price.output,
+    // NULL, not zero, when ANY call ran on a model the adapter holds no price
+    // for. See ProviderResult.costUsd — a cost nobody can compute must not be
+    // reported as a cost of nothing — and the costing note above for why one
+    // unpriced call poisons the whole total rather than being skipped.
+    costUsd: anyUnpriced ? null : costUsd,
     latencyMs: Date.now() - started,
     raw,
     providerErrors,
@@ -443,47 +599,97 @@ export async function runBatched(
     degenerateBatches,
     contentRepairs,
     batchSize,
+    escalations,
+    // Denominator is data.length, which is on this interface. A zero-scene run
+    // is rate 0 rather than NaN: nothing was attempted, so nothing escalated.
+    escalationRate: scenes.length === 0 ? 0 : escalations / scenes.length,
+    modelsUsed,
   };
-}
 
-/**
- * Retry ONE scene on its own.
- *
- * A schema violation in a batch is usually about that scene, not the batch, and
- * failing the other seven with it would turn one bad extraction into eight.
- */
-async function repairOne(
-  one: { ref: string; input: EvalSceneInput },
-  options: ExtractOptions,
-  call: CallFn,
-  providerErrors: Map<number, string>,
-  index: number,
-): Promise<ExtractionOutcome> {
-  const retry = await call([one], false);
-  if (retry.providerError !== undefined) {
-    providerErrors.set(index, retry.providerError);
-    return { ok: false, errors: [retry.providerError], attempts: 2, text: '' };
+  /**
+   * Retry ONE scene on its own, ONE time, on the escalated tier.
+   *
+   * A schema violation in a batch is usually about that scene rather than the
+   * batch, and failing the other seven with it would turn one bad extraction
+   * into eight.
+   *
+   * ── WHAT ESCALATION IS AND IS NOT ──
+   *
+   * `architecture.md` §4.1: route Haiku-first, escalate on validation failure.
+   * §4.3: "On failure: **one** repair attempt that includes the validation
+   * error, escalated to Sonnet 5. On second failure, mark that scene
+   * `analysis_failed` and move on. **A failed scene must never fail the
+   * script.**"
+   *
+   * All three clauses are load-bearing and all three are implemented here:
+   *
+   *   ONE attempt. There is no loop. A second failure returns an `ok: false`
+   *   outcome and the caller writes it beside the scenes that succeeded.
+   *
+   *   THE ERRORS GO WITH IT. `violations` reaches the prompt via
+   *   `renderRepair`. Without them a temperature-0 retry of an identical prompt
+   *   is a second charge for the first answer.
+   *
+   *   THE SCENE FAILS, NOT THE SCRIPT. Nothing here throws. The only throw in
+   *   this file comes from `onBatchComplete` — the cost ceiling — which is a
+   *   deliberate abort rather than a scene-level failure.
+   *
+   * ── FALLING THROUGH IS PART OF THE DESIGN ──
+   *
+   * An adapter with no higher tier maps `'escalated'` to its primary model and
+   * reports that model back. The outcome then records `escalated: false`, which
+   * is TRUE: no escalation happened. It does not record a failure to escalate,
+   * because "this provider has one tier" and "escalation broke" are different
+   * facts and only one of them is worth waking somebody for. `CLAUDE.md`: a
+   * premise that does not hold must mean "this mechanism does not describe this
+   * input", not "there is no answer".
+   *
+   * The adapter is asked what ran rather than being trusted to have obeyed:
+   * `escalated` is computed by comparing the model that came back against the
+   * model the first attempt used, so an adapter that ignores the tier is
+   * reported accurately instead of being taken at its word.
+   */
+  async function repairOne(
+    one: { ref: string; input: EvalSceneInput },
+    index: number,
+    violations: readonly string[],
+  ): Promise<ExtractionOutcome> {
+    const tier: CallTier = escalate ? 'escalated' : 'primary';
+    const retry = await call([one], false, { tier, violations });
+    accrue(retry);
+    // MEASURED, NOT ASSUMED. An adapter that cannot escalate returns its
+    // primary model here, and this comparison is what notices.
+    const didEscalate = escalate && retry.model !== primaryModel;
+    if (didEscalate) escalations += 1;
+    const provenance = { model: retry.model, escalated: didEscalate };
+
+    if (retry.providerError !== undefined) {
+      providerErrors.set(index, retry.providerError);
+      return { ok: false, errors: [retry.providerError], attempts: 2, text: '', ...provenance };
+    }
+    const parsed = parseExtraction(retry.json);
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        errors: parsed.errors,
+        attempts: 2,
+        text: JSON.stringify(retry.json).slice(0, 400),
+        ...provenance,
+      };
+    }
+    // The gate applies to the repair too. A retry that comes back still naming
+    // another scene has not been repaired, and writing it because it was the
+    // second attempt would defeat the whole point.
+    const content = checkContent(parsed.value);
+    if (!content.ok) {
+      return {
+        ok: false,
+        errors: content.violations.map((v) => `content: ${v.field} ${v.detail}`),
+        attempts: 2,
+        text: JSON.stringify(parsed.value).slice(0, 400),
+        ...provenance,
+      };
+    }
+    return { ok: true, value: parsed.value, attempts: 2, ...provenance };
   }
-  const parsed = parseExtraction(retry.json);
-  if (!parsed.ok) {
-    return {
-      ok: false,
-      errors: parsed.errors,
-      attempts: 2,
-      text: JSON.stringify(retry.json).slice(0, 400),
-    };
-  }
-  // The gate applies to the repair too. A retry that comes back still naming
-  // another scene has not been repaired, and writing it because it was the
-  // second attempt would defeat the whole point.
-  const content = checkContent(parsed.value);
-  if (!content.ok) {
-    return {
-      ok: false,
-      errors: content.violations.map((v) => `content: ${v.field} ${v.detail}`),
-      attempts: 2,
-      text: JSON.stringify(parsed.value).slice(0, 400),
-    };
-  }
-  return { ok: true, value: parsed.value, attempts: 2 };
 }

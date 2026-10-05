@@ -16,13 +16,15 @@
  * input_schema is close to full JSON Schema, so this side is not the one that
  * constrains the design — see src/schema.ts.
  */
-import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
+import { systemPrompt, renderBatch, renderRepair, type PromptVersion } from '../prompt.js';
 import { anthropicInputSchema } from '../schema.js';
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
 import { backoffFor, pace, sleep } from '../pacing.js';
 import { recordUsage } from '../spend.js';
-import { runBatched, priceFor, type RawCall, type TokenPrice } from './batch-runner.js';
+import {
+  runBatched, priceFor, type CallTier, type RawCall, type TokenPrice,
+} from './batch-runner.js';
 import type { EvalSceneInput } from '../eval-types.js';
 import {
   ProviderUnavailableError,
@@ -62,14 +64,53 @@ const API_VERSION = '2023-06-01';
 const TOOL_NAME = 'record_costume_breakdown';
 
 /**
- * ESCALATION TO SONNET ON VALIDATION FAILURE IS NOT BUILT.
+ * THE ESCALATION TIER, per docs/architecture.md §4.1 and §4.3.
  *
- * architecture.md §4.1 and §4.3 describe routing Haiku-first and retrying a
- * schema failure on Sonnet 5. This adapter does neither — `maxRetries` retries
- * on the SAME model, and a second failure records the scene as failed. Said
- * here because a doc describing a path the code does not have is worse than a
- * doc that describes nothing: it gets implemented against.
+ * Haiku-first; a scene whose answer fails validation gets ONE repair attempt
+ * here, carrying the validation errors. A second failure records that scene as
+ * failed and the script continues. `runBatched` decides WHEN; this constant is
+ * the only place that says WHAT.
+ *
+ * ── WHAT THIS COSTS, AND WHY IT IS NOT THE RATE RATIO ──
+ *
+ * Sonnet 5 is 2/10 against Haiku 4.5's 1/5 — 2x on both rates. But the two are
+ * on different tokenisers and Sonnet 5 counts ~30% more tokens for the same
+ * text, so the real multiple on an escalated call is ~2.6x. See the tokeniser
+ * note on DEFAULT_MODEL.
+ *
+ * The run-level cost is bounded by something smaller than either figure:
+ * escalation ADDS NO CALLS. The repair call already happened unconditionally on
+ * every failed scene; escalation changes which model answers it. So the delta is
+ * (scenes repaired) x (~1.6x one Haiku repair), and §6.2 targets ≥0.99
+ * first-attempt validity — about one scene in a hundred.
+ *
+ * A run where that is visibly untrue is a run whose escalation rate is
+ * screaming, which is why `BatchRunResult.escalationRate` is on the interface
+ * rather than in a log.
+ *
+ * ⚠ THIS HAS NEVER RUN AGAINST THE REAL API. Nothing in this adapter has. The
+ * escalation path is proved against a stub that fails validation on command —
+ * see test/escalation.test.ts — which demonstrates the MECHANISM and says
+ * nothing about whether Sonnet 5 actually repairs what Haiku 4.5 got wrong.
+ * That second question needs a key and is open.
  */
+const ESCALATION_MODEL = 'claude-sonnet-5';
+
+/**
+ * Which model a call at this tier goes to.
+ *
+ * An explicit exhaustive switch rather than a ternary, so adding a third tier
+ * is a compile error here instead of a silent fall-through to the primary
+ * model — the same reasoning as the `default`-less switch in providers/index.ts.
+ */
+function modelForTier(primary: string, tier: CallTier): string {
+  switch (tier) {
+    case 'primary':
+      return primary;
+    case 'escalated':
+      return ESCALATION_MODEL;
+  }
+}
 
 /**
  * USD per million tokens. Verified 2026-10-05 against Anthropic's published
@@ -185,13 +226,27 @@ export const anthropicProvider: LlmProvider = {
     const key = apiKey();
     const model = this.modelFor(options);
 
-    const call = async (tagged: { ref: string; input: EvalSceneInput }[], batched: boolean): Promise<RawCall> => {
+    const call = async (
+      tagged: { ref: string; input: EvalSceneInput }[],
+      batched: boolean,
+      context: { tier: CallTier; violations: readonly string[] },
+    ): Promise<RawCall> => {
+      // RESOLVED HERE, REPORTED BACK. Everything below returns this string, so
+      // no outcome can be attributed to a model that did not answer it.
+      const sent = modelForTier(model, context.tier);
       const body = {
-        model,
+        model: sent,
         max_tokens: maxOutputTokens(tagged.length),
         temperature: 0,
         system: systemPrompt(options.promptVersion as PromptVersion),
-        messages: [{ role: 'user', content: renderBatch(tagged, batched) }],
+        messages: [{
+          role: 'user',
+          content: context.violations.length > 0 && tagged[0] !== undefined
+            // A repair, so §4.3's "includes the validation error" applies. Only
+            // ever reached at batch size 1, which renderRepair assumes.
+            ? renderRepair(tagged[0].input, context.violations)
+            : renderBatch(tagged, batched),
+        }],
         tools: [
           {
             name: TOOL_NAME,
@@ -217,7 +272,7 @@ export const anthropicProvider: LlmProvider = {
           });
         } catch (error) {
           return {
-            json: null, payload: null, inputTokens: 0, outputTokens: 0,
+            json: null, payload: null, inputTokens: 0, outputTokens: 0, model: sent,
             providerError: redactSecrets(
               `network: ${error instanceof Error ? error.message : String(error)}`, [key],
             ),
@@ -230,7 +285,7 @@ export const anthropicProvider: LlmProvider = {
         if (!response.ok) {
           const text = await response.text().catch(() => '');
           return {
-            json: null, payload: null, inputTokens: 0, outputTokens: 0,
+            json: null, payload: null, inputTokens: 0, outputTokens: 0, model: sent,
             providerError: redactSecrets(`http ${response.status}: ${text.slice(0, 200)}`, [key]),
           };
         }
@@ -257,7 +312,7 @@ export const anthropicProvider: LlmProvider = {
          * number; that is recorded here because it is a real limitation of this path, and
          * the run header already prints cost as UNKNOWN in that case.
          */
-        const price = priceFor(ANTHROPIC_PRICES, model);
+        const price = priceFor(ANTHROPIC_PRICES, sent);
         recordUsage({
           inputTokens,
           outputTokens,
@@ -272,26 +327,32 @@ export const anthropicProvider: LlmProvider = {
           used: outputTokens,
         });
         if (payload.stop_reason === 'max_tokens') {
-          return { json: null, payload, inputTokens, outputTokens, providerError: 'stop_reason max_tokens' };
+          return {
+            json: null, payload, inputTokens, outputTokens, model: sent,
+            providerError: 'stop_reason max_tokens',
+          };
         }
         const block = payload.content?.find((c) => c.type === 'tool_use' && c.name === TOOL_NAME);
         if (block === undefined) {
           return {
-            json: null, payload, inputTokens, outputTokens,
+            json: null, payload, inputTokens, outputTokens, model: sent,
             providerError: 'no tool_use block',
           };
         }
-        return { json: block.input, payload, inputTokens, outputTokens };
+        return { json: block.input, payload, inputTokens, outputTokens, model: sent };
       }
       return {
-        json: null, payload: null, inputTokens: 0, outputTokens: 0,
+        json: null, payload: null, inputTokens: 0, outputTokens: 0, model: sent,
         providerError: 'rate limited after 5 attempts',
       };
     };
 
     // priceFor returns null on an unknown id. Anthropic does not report cost
     // in its response, so unknown here is genuinely unknown and stays null all
-    // the way to the report.
-    return runBatched('anthropic', scenes, options, call, priceFor(ANTHROPIC_PRICES, model));
+    // the way to the report — for the escalation model as much as the primary.
+    return runBatched('anthropic', scenes, options, call, {
+      primary: model,
+      priceOf: (m) => priceFor(ANTHROPIC_PRICES, m),
+    });
   },
 };
