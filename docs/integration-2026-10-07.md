@@ -91,4 +91,64 @@ and 3001 were held by `/Users/anshbaheti/costume-ai-seed`: my own previous
 session's dev servers, still alive, and exactly the leak §5b is for. Stopped,
 by owning-worktree match.
 
-*(§1–§10 appended as each phase lands.)*
+---
+
+## 1–3 · The merges
+
+All three merged **without a single conflict**, which the content-based conflict
+map in §0 predicted and the brief's expectations did not. After each: forced
+typecheck and forced build, because `globals.css` is not typechecked.
+
+| phase | branch | merge SHA | conflicts | typecheck | build |
+|---|---|---|---|---|---|
+| 1 | `fix/costume-config-concurrency` (0076) | **`f9a5f05`** | none — carried the 21-commit `prototype-scope` chain in, incl. `docs/ui-completion-plan.md`, `docs/prototype-scope-2026-10-05.md`, `docs/embroidery-2026-10-05.md` | `9 successful, 0 cached` (40.9 s) | `5 successful, 0 cached` (43.6 s) |
+| 2 | `dev/demo-seed` (0077) | **`0255f75`** | none | `9 successful, 0 cached` (36.2 s) | `5 successful, 0 cached` (44.9 s) |
+| 3 | `llm/escalation-and-pricing` | **`e9f8017`** | none | `9 successful, 0 cached` (37.9 s) | `5 successful, 0 cached` (35.5 s) · llm `Tests  216 passed (216)` |
+
+**Keep-both, verified by content rather than by git's silence.** The two files
+both branches touched were checked after merge 2: `globals.css` holds
+`.emb__places` / `.emb__place-drop` (concurrency) *and* `.demo-banner` /
+`.print-sheet__sample` plus the `demo` registry entry (seed); the costume sheet
+page holds `design.placements.map(… key={place.id})` *and*
+`<SamplePrintNote demo={demoOrg} />`. The two branches' `globals.css`
+additions anchored on the same context line at two different positions (the
+rule is duplicated in the base at 5561 and 7083), so they never collided.
+
+Nothing in `reachability.spec.ts` needed repointing: no merged branch touched a
+route-scanning spec, and `content-studio` was already the disabled key it
+asserts.
+
+## 4 · Migrations on a fresh database
+
+Throwaway database `int2_fresh` on the int2 Postgres, created empty, migrated
+with the package's own `migrate()` (not psql), read back, migrated again,
+dropped. Every line below is from that one run.
+
+| check | result |
+|---|---|
+| run 1 from empty | `run1 applied=78 first=0000_initial.sql last=0077_orgs_source.sql ms=2331` |
+| run 2 on the same database | `run2 applied=0 []` |
+| `costume_meta.migrations` | `ledger_count=78` · `highest=0077_orgs_source.sql` · `contiguous_0000_to_max=true` · `applied_in_sorted_name_order=true` |
+| files on disk | `files_on_disk=78` — equals the ledger, so nothing shipped went unapplied and nothing applied was unshipped |
+| 0077 | `orgs.source: type=text nullable=NO default='user'::text` · `orgs_source_valid CHECK ((source = ANY (ARRAY['user','seed','demo'])))` |
+| 0076 | `costumes.config` carries the column comment naming the embroidery design (a data reshape; no column, so no `schema.ts` mirror owed) |
+| RLS | `tables=48` · `rls_enabled=48` · `rls_forced=48` · `tables_without_policy=0` · `orgs policies: orgs_org_isolation(ALL)` |
+| cleanup | `throwaway dropped: 0 remaining` |
+
+**One thing this run did not prove, said plainly.** My ad-hoc `INSERT … source =
+'bogus'` was rejected by `orgs.org_id` NOT NULL — a neighbouring constraint —
+so it says nothing about `orgs_source_valid` firing. The refusal proof for 0077
+lives where it should: `packages/db/test/constraints.test.ts:1353`
+`expectCheckViolation('orgs_source_valid', …)`, and `0077` is in that file's
+AUDITED set (line 4271). That test ran green in this run's db suite below.
+
+**Merged-tree suites, from the background run that finished during this phase**
+(wall-clock not captured for either — vitest's own `Duration` line was not in
+the captured output; labelled as such):
+
+| suite | runner line | vs. `integration/all` baseline |
+|---|---|---|
+| `@costume/db` | `Test Files  8 passed (8)` · `Tests  521 passed (521)` | 517 → 521 (0077's four constraint tests) |
+| `@costume/api` | `Test Files  55 passed (55)` · `Tests  880 passed (880)` | 865 → 880, 54 → 55 files (the concurrency branch's route tests) |
+
+*(§4–§10 appended as each phase lands.)*
