@@ -719,7 +719,9 @@ test.describe('the embroidery studio', () => {
 
     expect(stored, 'the costume has no embroidery on it').not.toBeNull();
     expect(stored?.['style']).toBe('puff');
-    expect((stored?.['placement'] as { preset?: string } | undefined)?.preset).toBe('back');
+    const storedPlaces = stored?.['placements'] as { preset?: string }[] | undefined;
+    expect(storedPlaces, 'the design stored no placements at all').toHaveLength(1);
+    expect(storedPlaces?.[0]?.preset).toBe('back');
     expect(stored?.['sourceKey'], 'the artwork itself was not stored').toBeTruthy();
     expect(Array.isArray(stored?.['threadKeys'])).toBe(true);
 
@@ -1319,7 +1321,7 @@ test.describe('the embroidery studio', () => {
       expect(storedB?.['stitchLength']).toBe('medium');
       expect(storedB?.['thickness']).toBe('standard');
       expect(
-        (storedB?.['placement'] as { preset?: string } | undefined)?.preset,
+        (storedB?.['placements'] as { preset?: string }[] | undefined)?.[0]?.preset,
         'Look B inherited Look A\'s back placement',
       ).toBe('left-chest');
 
@@ -1337,7 +1339,8 @@ test.describe('the embroidery studio', () => {
       }, lookA);
       expect(storedA?.['style'], 'Look A was changed by work on Look B').toBe('puff');
       expect(storedA?.['density']).toBe('high');
-      expect((storedA?.['placement'] as { preset?: string } | undefined)?.preset).toBe('back');
+      expect((storedA?.['placements'] as { preset?: string }[] | undefined)?.[0]?.preset)
+        .toBe('back');
     });
 
   /**
@@ -1717,12 +1720,26 @@ test.describe('garment assets', () => {
   test('a design stored without a garment opens on the default surface', async ({ page }) => {
     const characterId = await seedCharacter(seeded);
     const costumeId = await makeCostume(page, characterId, 'Field jacket');
-    /* Written the way the studio wrote before this field existed. */
-    await page.evaluate(async (id) => {
-      await fetch(`/api/costumes/${id}`, {
+    /*
+     * Written the way the studio wrote before either field existed: no
+     * `garment`, and a SINGLE `placement` rather than a list. Both are what
+     * this test is about — an old record has to open on something honest.
+     *
+     * THE RESPONSE IS CHECKED, which it was not before. A config write now
+     * carries a `version`, and when this sent none the refusal was invisible:
+     * nothing was stored, and the failure surfaced two assertions later as
+     * "the server invented a surface" when in fact the server had been handed
+     * nothing at all. A write whose status nobody reads cannot tell "stored"
+     * from "refused".
+     */
+    const wrote = await page.evaluate(async (id) => {
+      const read = await fetch(`/api/costumes/${id}`);
+      const { version } = await read.json() as { version: string };
+      const r = await fetch(`/api/costumes/${id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
+          version,
           config: {
             embroidery: {
               sourceName: 'legacy.png', style: 'satin', density: 'medium',
@@ -1733,7 +1750,10 @@ test.describe('garment assets', () => {
           },
         }),
       });
+      return { ok: r.ok, status: r.status };
     }, costumeId);
+    expect(wrote, 'the legacy design was never stored, so nothing below is about it')
+      .toEqual({ ok: true, status: 200 });
 
     await page.reload();
     await page.getByTestId('emb-character').selectOption(characterId);

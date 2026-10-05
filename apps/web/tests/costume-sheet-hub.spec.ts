@@ -94,11 +94,15 @@ async function describeCostume(page: Page, characterId: string, costumeId: strin
   await page.goto(`/characters/${characterId}`);
   const top = await page.evaluate(async (args) => {
     const read = await fetch(`/api/costumes/${args.co}`);
-    const costume = await read.json() as { config: Record<string, unknown> };
+    const costume = await read.json() as { config: Record<string, unknown>; version: string };
     const r = await fetch(`/api/costumes/${args.co}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        /* The token this read returned. `config` is replaced wholesale, so a
+           write without it is refused rather than allowed to erase whatever
+           changed in the meantime. */
+        version: costume.version,
         config: { ...costume.config, components: { top: 'Boned bodice', bottom: null, outerwear: null, footwear: null } },
       }),
     });
