@@ -27,7 +27,7 @@ import type { FastifyInstance } from 'fastify';
 import type { OrgRouteWrapper } from '../app.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
-import { toCostumeSummary, type CostumeListRow } from './characters.js';
+import { toCostumeSummary, SELECT_COLUMNS, type CostumeListRow } from './characters.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -277,12 +277,14 @@ export function normalizeEmbroidery(
 }
 
 /*
- * `scene_key as scene_id` — 0075. The WIRE SHAPE IS UNTOUCHED: clients still
- * receive `sceneId`, and it now carries a derived key rather than a row uuid
- * that a re-parse empties. Same decision 0070 made for measurement
- * specifications, aliased the same way so the two cannot drift.
+ * A VERSION IS COMPARED FOR EQUALITY AND NOTHING ELSE, so it is read without
+ * the trimming and 200-character truncation `readString` applies to names. A
+ * silently truncated token would compare unequal and be reported to the user
+ * as somebody else's concurrent write, which is a lie about what happened.
  */
-const SELECT_COLUMNS = 'id, name, variation_label, status, scene_key as scene_id, config';
+function readVersion(raw: unknown): string | null {
+  return typeof raw === 'string' && raw !== '' ? raw : null;
+}
 
 /**
  * A PRESIGNED URL FOR THE ARTWORK, COMPUTED AT READ TIME.
@@ -321,7 +323,7 @@ export function registerCostumes(
     if (character[0] === undefined) return reply.code(404).send({ error: 'character not found' });
 
     const rows = await tx<CostumeListRow[]>`
-      select id, name, variation_label, status, scene_key as scene_id, config
+      select ${tx.unsafe(SELECT_COLUMNS)}
       from costumes where character_id = ${characterId}::uuid
       order by created_at asc, id asc`;
     return { characterId, costumes: rows.map(toCostumeSummary) };
@@ -401,7 +403,7 @@ export function registerCostumes(
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
 
     const rows = await tx<(CostumeListRow & { character_id: string })[]>`
-      select id, name, variation_label, status, scene_key as scene_id, config, character_id
+      select ${tx.unsafe(SELECT_COLUMNS)}, character_id
       from costumes where id = ${costumeId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'costume not found' });
@@ -439,8 +441,12 @@ export function registerCostumes(
      * the whole point — a caller cannot nominate the project any more than it
      * can nominate the org.
      */
-    const existing = await tx<{ id: string; character_id: string; project_id: string }[]>`
-      select c.id, c.character_id, ch.project_id
+    const existing = await tx<{
+      id: string; character_id: string; project_id: string;
+      config: Record<string, unknown>; version: string;
+    }[]>`
+      select c.id, c.character_id, ch.project_id, c.config,
+             to_char(c.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.USZ') as version
         from costumes c
         join characters ch on ch.id = c.character_id
        where c.id = ${costumeId}::uuid`;
@@ -448,6 +454,59 @@ export function registerCostumes(
     if (found === undefined) return reply.code(404).send({ error: 'costume not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
+
+    /*
+     * ══ A STALE CONFIG WRITE IS REFUSED, NOT WON ══
+     *
+     * Only for `config`, and the asymmetry is the point. Every other field
+     * here is independently keep-or-replace — sending `status` alone cannot
+     * blank the name, and a test pins that. `config` is one jsonb value, so a
+     * write aimed at ONE key necessarily carries every other key with it, and
+     * a stale copy of those keys silently destroys whatever changed under it.
+     *
+     * The symptom is an ABSENCE: both writes return 200 and the screen shows a
+     * costume quietly missing work somebody did. CLAUDE.md's framing decides
+     * the shape — throw when continuing produces a confident falsehood, count
+     * when it produces a true but partial answer. A dropped config key is the
+     * first: the costume on screen asserts, with no hedge, that there is no
+     * embroidery design.
+     *
+     * So the version is REQUIRED when config is sent rather than optional. An
+     * optional one is honoured by writers that pass it and ignored by writers
+     * that do not, which leaves exactly the hole it was added to close.
+     */
+    if (body['config'] !== undefined) {
+      const sent = readVersion(body['version']);
+      if (sent === null) {
+        return reply.code(400).send({
+          error: 'version is required when config is sent',
+          detail: 'Read the costume first and send back the `version` it returned. '
+            + 'config is replaced wholesale, so a write made from a stale copy would '
+            + 'erase whatever changed in the meantime.',
+        });
+      }
+      if (sent !== found.version) {
+        /*
+         * THE 409 CARRIES WHAT THE CALLER NEEDS TO RECOVER, which is the house
+         * pattern — the cost-ceiling refusals put `spentUsd` and `ceilingUsd`
+         * in the body for the same reason. "It failed" without the facts sends
+         * somebody to the logs for something the response already had.
+         */
+        const mine = (body['config'] ?? {}) as Record<string, unknown>;
+        const theirs = found.config ?? {};
+        const changed = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
+          .filter((k) => JSON.stringify(theirs[k]) !== JSON.stringify(mine[k]))
+          .sort();
+        return reply.code(409).send({
+          error: 'the costume changed while you were working',
+          detail: 'Somebody else saved this costume after you opened it. Reload to see '
+            + 'their change, then make yours again.',
+          currentVersion: found.version,
+          sentVersion: sent,
+          changed,
+        });
+      }
+    }
 
     if (body['name'] !== undefined && readString(body['name']) === null) {
       // Present but empty. Distinct from absent, which means "not changing it".
