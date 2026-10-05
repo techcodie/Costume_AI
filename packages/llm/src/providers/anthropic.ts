@@ -37,10 +37,26 @@ import {
  *
  * Not an arbitrary default: §4.4's entire cost case — ~$0.15 per feature film,
  * ~$900/month at 3,000 users — is computed on Haiku rates. A default of Sonnet
- * bills 3× that for every scene of every script, and the discrepancy would show
- * up as a budget line long before anyone thought to check a constant.
+ * bills a multiple of that for every scene of every script, and the discrepancy
+ * would show up as a budget line long before anyone thought to check a constant.
+ *
+ * THE MULTIPLE IS NOT 3×, AND IT IS NOT 2× EITHER. This comment said 3×, from
+ * the same stale Sonnet row the pricing table below used to carry. Two separate
+ * corrections apply:
+ *
+ *   RATE. Sonnet 5 is 2/10 against Haiku 4.5's 1/5 — exactly 2× on both.
+ *   TOKENS. They are not on the same tokeniser. The published pricing page:
+ *     "Claude 4.7 and later models use a newer tokenizer … approximately 30%
+ *      more tokens for the same text. Claude Sonnet 4.6 and earlier models use
+ *      the previous tokenizer."
+ *   Haiku 4.5 is on the old one and Sonnet 5 on the new one, so the SAME script
+ *   text is ~1.3× the tokens before any rate applies.
+ *
+ * Net ≈ 2.6×, and the point generalises past the arithmetic: a cross-generation
+ * cost ratio cannot be read off the rate card alone. See
+ * docs/llm-layer-2026-10-05.md §3.
  */
-const DEFAULT_MODEL = 'claude-haiku-4-5';
+export const DEFAULT_MODEL = 'claude-haiku-4-5';
 const ENDPOINT = 'https://api.anthropic.com/v1/messages';
 const API_VERSION = '2023-06-01';
 const TOOL_NAME = 'record_costume_breakdown';
@@ -56,20 +72,50 @@ const TOOL_NAME = 'record_costume_breakdown';
  */
 
 /**
- * USD per million tokens. Verified 2026-08-14 against Anthropic's published
- * pricing.
+ * USD per million tokens. Verified 2026-10-05 against Anthropic's published
+ * pricing page, https://platform.claude.com/docs/en/about-claude/pricing,
+ * cross-checked against the models overview page for the model ids.
  *
  * Hardcoded and dated on purpose — a cost figure with no date on it is a number
  * nobody can audit. When these drift the eval's cost column drifts silently
  * with them, and the date is the only thing that makes the error findable.
  *
+ * ── WHAT THE 2026-10-05 RE-CHECK FOUND, AND WHY IT IS THE SAME BUG TWICE ──
+ *
  * The table previously carried Opus 5 at 15/75, which is OPUS 4-era pricing. It
  * would have over-reported production cost by 3×, and — being a plausible
  * number attached to no date — nothing about the report would have looked odd.
- * That is why the date, not the price, is the part that matters here.
+ *
+ * SONNET 5 WAS WRONG IN THE SAME WAY, one row down, and survived the fix to the
+ * row above it. It carried 3/15; the published rate is 2/10. The published
+ * page's own footnote says why:
+ *
+ *     "The $2/$10 per million input/output token pricing for Claude Sonnet 5,
+ *      announced at launch as introductory pricing through August 31, 2026, is
+ *      now the standard price. The previously scheduled increase to $3/$15 per
+ *      million input/output tokens on September 1, 2026 will not occur."
+ *
+ * So 3/15 was never a rate anybody was charged. It was a SCHEDULED FUTURE price
+ * recorded as if it were in force, and the increase was then cancelled. A 1.5×
+ * over-report on both input and output, on the one model this adapter escalates
+ * TO — which makes it the row whose error costs most.
+ *
+ * ── AND THIS IS WHY A DATE IS NOT ENOUGH ON ITS OWN ──
+ *
+ * {@link ANTHROPIC_PRICE_STALE_AFTER_DAYS} catches a table that has gone STALE.
+ * It cannot catch a table that was WRONG WHEN IT WAS WRITTEN, which is what the
+ * Sonnet row was: dated 2026-08-14 and incorrect on 2026-08-14. Freshness is a
+ * proxy for correctness and they come apart exactly here. The guard is still
+ * worth having — it bounds how long drift can hide — but re-verification means
+ * reading the published number, not reading the date.
+ *
+ * Opus 5 (5/25) and Haiku 4.5 (1/5, both ids) were re-checked against the same
+ * page on 2026-10-05 and are unchanged.
  *
  * Both the aliased and dated Haiku ids are listed, because DEFAULT_MODEL uses
- * the alias and a table miss is not a harmless miss.
+ * the alias and a table miss is not a harmless miss. The models overview page
+ * confirms `claude-haiku-4-5-20251001` is the pinned snapshot id and
+ * `claude-haiku-4-5` the alias, and both bill identically.
  *
  * A model id ABSENT from this table yields a null price and therefore a null
  * cost, which the report prints as "cost unknown". It used to fall back to
@@ -77,12 +123,41 @@ const TOOL_NAME = 'record_costume_breakdown';
  * number indistinguishable at a glance from a free-tier run. Known-zero and
  * unknown must stay distinguishable; see ProviderResult.costUsd.
  */
-const PRICING: Record<string, TokenPrice> = {
-  'claude-sonnet-5': { input: 3, output: 15 },
+export const ANTHROPIC_PRICES: Record<string, TokenPrice> = {
+  // 2/10, not 3/15. See the footnote quoted above before "correcting" this.
+  'claude-sonnet-5': { input: 2, output: 10 },
   'claude-opus-5': { input: 5, output: 25 },
   'claude-haiku-4-5': { input: 1, output: 5 },
   'claude-haiku-4-5-20251001': { input: 1, output: 5 },
 };
+
+/**
+ * ISO date {@link ANTHROPIC_PRICES} was last checked against the published
+ * page. The staleness test reads this.
+ *
+ * MOVE THIS ONLY AFTER READING THE PUBLISHED NUMBERS. Refreshing the date
+ * without re-reading the prices converts an auditable figure into an
+ * unauditable one, which is strictly worse than leaving it stale: a stale date
+ * announces itself, and a freshened date on an unchecked table announces the
+ * opposite of the truth.
+ */
+export const ANTHROPIC_PRICES_VERIFIED_AT = '2026-10-05';
+
+/**
+ * How long this table may go unverified before the build fails.
+ *
+ * NINETY DAYS, matching `PRICE_STALE_AFTER_DAYS` in the OpenAI adapter. The
+ * number is chosen to be the SAME number rather than a better one: two price
+ * tables on two different cadences is a convention nobody can hold in their
+ * head, and the existing one is already load-bearing and already proven.
+ *
+ * Why this table needs the guard at all, given the OpenAI one has had it since
+ * 2026-08-14: the guard existed on the adapter we TEST with and was absent from
+ * the adapter that actually BILLS. `anthropic.ts` carried its date in a comment,
+ * and a comment enforces nothing. That is backwards from where the money risk
+ * is, and it is how the Sonnet row sat wrong for seven weeks.
+ */
+export const ANTHROPIC_PRICE_STALE_AFTER_DAYS = 90;
 
 function apiKey(): string {
   const key = process.env['ANTHROPIC_API_KEY'];
@@ -178,11 +253,11 @@ export const anthropicProvider: LlmProvider = {
          *
          * Anthropic reports no cached-token split, so cachedInputTokens is 0
          * and everything bills at the full input rate. A model absent from
-         * PRICING contributes 0 to the ceiling rather than a wrong number; that
-         * is recorded here because it is a real limitation of this path, and
+         * ANTHROPIC_PRICES contributes 0 to the ceiling rather than a wrong
+         * number; that is recorded here because it is a real limitation of this path, and
          * the run header already prints cost as UNKNOWN in that case.
          */
-        const price = priceFor(PRICING, model);
+        const price = priceFor(ANTHROPIC_PRICES, model);
         recordUsage({
           inputTokens,
           outputTokens,
@@ -217,6 +292,6 @@ export const anthropicProvider: LlmProvider = {
     // priceFor returns null on an unknown id. Anthropic does not report cost
     // in its response, so unknown here is genuinely unknown and stays null all
     // the way to the report.
-    return runBatched('anthropic', scenes, options, call, priceFor(PRICING, model));
+    return runBatched('anthropic', scenes, options, call, priceFor(ANTHROPIC_PRICES, model));
   },
 };
