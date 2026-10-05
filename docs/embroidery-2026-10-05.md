@@ -238,3 +238,166 @@ that fix. Capability 2 — multiple placements — would turn a single `Placemen
 into an array, which both enlarges the blob and increases the odds of two
 people editing one costume. It is therefore scoped out of this task and named,
 rather than built on a storage path with a known hole.
+
+---
+
+## Phase 2 · What the stitch plan claims
+
+**It is a preview, and the screen now says so in both places it is read.**
+
+The export control already carried *"Preview PNG — not a DST/PES machine
+file."* That is the right sentence in the wrong place for the **count**, which
+is read off the summary and repeated down a phone. The count now says
+`preview stitches` where it is rendered, and the caption adds what that means:
+the fill is drawn more openly than it would be sewn, it does not change when
+the design is scaled, do not quote from it.
+
+### What a workshop can honestly be handed
+
+Classified rather than assumed. The engine already computes all of these.
+
+| candidate | honest? | why |
+|---|---|---|
+| **The thread list, by name** | **yes** | `THREADS` is a fixed vocabulary with real names, and every row already renders the spool name beside its swatch |
+| **The colour sequence and each thread's share** | **yes** | `workedShare(i)` is computed from the plan actually drawn |
+| **The placement, as a named preset** | **yes** | "Left chest" is a thing a tailor can be told over the phone, which a coordinate is not |
+| **A stitch count** | **no, not as a machine figure** | see above — low by ~2.4× and invariant under scale |
+| **A run time** | **no** | it would be derived from the stitch count and inherits both errors |
+| **The placement in millimetres** | **not yet** | the engine assumes a ~100mm motif, but `Placement.scale` is a fraction of a garment whose real width nobody has entered. A figure in mm would be arithmetic over an assumed garment size |
+| **A thread product code** | **no** | `THREADS` is a fixed vocabulary, not a supplier catalogue. A key that looks like a product code and is not one is the invented-number failure in a new costume |
+
+The last two are the useful refusals. A placement in millimetres looks like the
+most workshop-ready figure on this list and is the one that would be wrong
+first, because the garment's real width is not a thing this product knows.
+
+---
+
+## Phase 4 · The canvas
+
+**It scales, and when zoomed the frame scrolls.** `fit` is computed from a
+ResizeObserver on the stage, so the drawing never exceeds its container; the
+zoomed case is `overflow: auto` with `align-items: safe center`. The `safe` is
+load-bearing and was already there — with plain `center` an overflowing child
+clips on both sides and cannot be scrolled back to, which is the defect this
+surface's twin had when a zoom transform put the body simulator's controls out
+of reach.
+
+**One real gap, fixed:** the `<canvas>` had no role and no accessible name, so
+the element holding the entire design was a blank to a screen reader. It now
+carries `role="img"` and a name that follows the view.
+
+**Already right, checked rather than assumed:** thread colour is never the only
+distinction (every swatch is `aria-hidden` with the spool name beside it, and
+the picker buttons name the thread and its share); `/embroidery` is already in
+the four-width sweep; the layout collapses 3 → 2 → 1 column at 1280 and 900;
+and the single hardcoded hex is allow-listed by name with its reason.
+
+---
+
+## Capabilities, and what became of each
+
+| capability | verdict | reason |
+|---|---|---|
+| Say what the stitch count is | **BUILT** | the engine already knew; nothing new was computed |
+| Name the canvas | **BUILT** | one element, the whole design, no accessible name |
+| Multiple placements on one garment | **SCOPED OUT** | it widens the stored blob, and the storage path has a known concurrency hole that is not mine to fix. Named rather than built on it |
+| Drag to position | **NOT BUILT** | `Placement.x/y` are already editable by sliders, which are also the keyboard-accessible path. Drag is a second input to the same numbers, not a capability |
+| Undo / redo, in session | **NOT BUILT** | real but minor beside the above |
+| Tool modes | **DO NOT BUILD** | "colour" and "size" duplicate existing controls; "modify" and "note" map to no operation |
+| Annotations | **DO NOT BUILD** | no `annotations` table, verified absent. They would make a drawing surface out of a settings record |
+| A machine-format writer | **DO NOT BUILD** | a real digitising step and a new dependency, and the one thing this surface is careful to say it does not do |
+
+---
+
+## For Ritik
+
+| what | why it is his |
+|---|---|
+| **The lost update on `costumes.config`** | `PATCH` replaces config wholesale. The Studio reads back first, which protects it against itself but not against `CostumeEditor`, which builds its payload the same way. Two people on one costume silently drop each other's work and the symptom is an absence. An optimistic-concurrency check that REFUSES a stale write fits better than a merge, because a merge silently resolves a conflict between two intentions |
+| **A placement-aware plan**, if a real stitch count is ever wanted | `buildPlan` would need the placement scale and a garment's real width. That is a change to what the engine is for, not a bug in it |
+
+Nothing under `packages/**` was touched. Nothing under `apps/api/**` was
+changed — it was read.
+
+---
+
+## Adjacent docs
+
+`docs/palette.md` describes the dominant-colour extraction this engine reuses;
+`docs/composed-grid.md` describes the garment grid. Neither is wrong about
+embroidery — both predate it and neither mentions it — so there is nothing to
+correct, only this document to point at.
+
+---
+
+# The gate
+
+Phase 5, in CI's order. Every line is the runner's own output from that run.
+
+```
+install          pnpm install --frozen-lockfile    EXIT=0
+typecheck        pnpm typecheck --force            EXIT=0   Cached: 0 cached, 9 total
+build            pnpm build --force                EXIT=0   Cached: 0 cached, 5 total
+test             pnpm test                         EXIT=0
+no-skips         pnpm test:no-skips                EXIT=0
+no-empty-tasks   pnpm test:no-empty-tasks          EXIT=0
+corpus           pnpm corpus                       EXIT=0
+corpus:lint      pnpm corpus:lint                  EXIT=0
+corpus:mutate    pnpm corpus:mutate                EXIT=0
+```
+
+## Against the Phase 0 baseline
+
+| package | baseline | after | |
+|---|---|---|---|
+| `screenplay-parser` | 236 | **236** | unchanged, and it had to be — `packages/` was never touched |
+| `llm` | 178 | **178** | unchanged |
+| `db` | 517 | **517** | unchanged |
+| `api` | 865 | **865** | unchanged |
+| `web` | 845 / 84 files | **848 / 84 files** | +3 tests, all added here |
+
+```
+  packages/screenplay-parser: 21 files, 236 tests, 0 skipped
+  packages/llm: 4 files, 178 tests, 0 skipped
+  packages/db: 8 files, 517 tests, 0 skipped
+  apps/api: 54 files, 865 tests, 0 skipped
+  apps/web: 84 spec files, 848 tests collected, 0 skipped
+
+  every test file produced a result, and nothing skipped
+  every one of 5 turbo tasks has an implementer
+
+  boundary   P 1.000  R 1.000  F1 1.000   (tp 352  fp 0  fn 0)
+  character  P 1.000  R 1.000  F1 1.000   (tp 521  fp 0  fn 0)
+CORPUS GREEN · CORPUS LINT CLEAN
+GUARDED: 19 of 23, 4 allowlisted gap(s), 0 unexpected
+```
+
+`19 of 23, 4 allowlisted, 0 unexpected` is unchanged. The three new tests are
+in `embroidery-studio.spec.ts`, so the spec-file count did not move.
+
+## The slim job
+
+```
+pnpm install --frozen-lockfile --no-optional   EXIT=0
+ok: canvas absent
+pnpm corpus                                     EXIT=0
+  boundary F1 1.000      character F1 1.000     CORPUS GREEN
+```
+
+Detached throwaway worktree, removed afterwards.
+
+## What was NOT run, and is not claimed
+
+**GitHub CI.** Payment-blocked, and this task was told not to gate on it.
+Nothing local substitutes for a cold install on a slower machine with absent
+services.
+
+**Nothing is pushed.** `web/embroidery` sits on `web/prototype-scope`, which
+sits on `web/ui-completion`, which sits on `integration/all` — none pushed.
+
+## Defects found and not fixed
+
+| defect | where | why it is left |
+|---|---|---|
+| **Lost update on `costumes.config`** | `PATCH /costumes/:id` replaces config wholesale | `apps/api` is Ritik's. Two surfaces read-modify-write the same blob and silently drop each other's work; the symptom is an absence |
+| **The stitch count is not placement-aware** | `buildPlan` takes no placement | Making it so changes what the engine is for. It is now LABELLED rather than silently wrong, which is the honest interim state |
