@@ -59,6 +59,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -153,10 +154,43 @@ const ESC = String.fromCharCode(27);
 const red = (s: string) => `${ESC}[31m${s}${ESC}[0m`;
 const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
 
+interface AssertionResult {
+  status?: string;
+  fullName?: string;
+  failureMessages?: string[];
+}
+
 interface FileResult {
   name: string;
   status?: string;
-  assertionResults?: unknown[];
+  /** The reporter's file-level error — what a file that THROWS AT IMPORT leaves behind. */
+  message?: string;
+  assertionResults?: AssertionResult[];
+}
+
+/**
+ * ── LOAD BESIDE EVERY RESULT, AND THE FIRST FAILURE IN WORDS ──
+ *
+ * One red run of this script was never explained. A parser test went red under
+ * a load average of 12 with twenty-six containers up, passed in isolation,
+ * and the only evidence was `1 failed, in: test/title-page-mechanism.test.ts`
+ * — because this printed the file NAME and threw the reporter's message away.
+ * A name says where; it does not say what, and "what" is the only thing that
+ * separates a defect from a machine that was too busy to finish a beforeAll.
+ *
+ * So two things are recorded with the result rather than reconstructed later:
+ * the 1/5/15-minute load average when the suite started and when it finished,
+ * and for every file that failed, the first failure's own message. The load is
+ * CONTEXT, never a verdict — a red run at load 12 is still a red run, and this
+ * script still fails. What the number does is let the person reading the log
+ * tell the two investigations apart before starting either.
+ */
+const loadAverage = (): string => os.loadavg().map((n) => n.toFixed(1)).join('/');
+
+/** The first few lines of a failure message, long enough to name the assertion. */
+function firstLines(text: string, lines = 4, chars = 480): string {
+  const head = text.split('\n').filter((l) => l.trim() !== '').slice(0, lines).join('\n          ');
+  return head.length > chars ? `${head.slice(0, chars)}…` : head;
 }
 
 interface Summary {
@@ -173,12 +207,14 @@ for (const dir of SUITES) {
   const cwd = path.join(ROOT, dir);
   const onDisk = testFilesUnder(cwd);
 
+  const loadBefore = loadAverage();
   const run = spawnSync('npx', ['vitest', 'run', '--reporter=json'], {
     cwd,
     encoding: 'utf8',
     env: process.env,
     maxBuffer: 64 * 1024 * 1024,
   });
+  const load = `load ${loadBefore} → ${loadAverage()}`;
 
   /*
    * The JSON reporter writes the object to stdout, but a crashing suite writes
@@ -212,7 +248,7 @@ for (const dir of SUITES) {
 
   if (summary === null) {
     failed = true;
-    process.stdout.write(red(`  ${dir}: could not read a result\n`));
+    process.stdout.write(red(`  ${dir}: could not read a result  (${load})\n`));
     process.stdout.write(dim(`${(run.stderr || run.stdout).slice(0, 800)}\n`));
     continue;
   }
@@ -296,23 +332,30 @@ for (const dir of SUITES) {
    * which five. A count is a claim; the names are the evidence.
    */
   if (failures > 0) {
-    const failedFiles = (summary.testResults ?? [])
-      .filter((f) => f.status !== 'passed')
-      .map((f) => path.relative(cwd, f.name));
+    const failedResults = (summary.testResults ?? []).filter((f) => f.status !== 'passed');
+    const failedFiles = failedResults.map((f) => path.relative(cwd, f.name));
     problems.push(
       `${failures} failed` + (failedFiles.length > 0 ? `, in: ${failedFiles.join(', ')}` : ''),
     );
+    for (const file of failedResults) {
+      const first = (file.assertionResults ?? []).find((a) => a.status === 'failed');
+      const text = first?.failureMessages?.[0] ?? file.message;
+      problems.push(
+        `  ${path.relative(cwd, file.name)}` + (first?.fullName === undefined ? '' : ` › ${first.fullName}`),
+      );
+      problems.push(`      ${text === undefined || text === '' ? '(the reporter recorded no message)' : firstLines(text)}`);
+    }
   }
 
   if (problems.length > 0) {
     failed = true;
-    process.stdout.write(red(`  ${dir}\n`));
+    process.stdout.write(red(`  ${dir}  (${load})\n`));
     for (const problem of problems) process.stdout.write(red(`      ${problem}\n`));
   } else {
     // The totals are REPORTED, never asserted: useful in a log, and nobody has
     // to update them.
     process.stdout.write(
-      `  ${dir}: ${onDisk.length} files, ${total} tests, 0 skipped\n`,
+      `  ${dir}: ${onDisk.length} files, ${total} tests, 0 skipped  ${dim(`(${load})`)}\n`,
     );
   }
 }
