@@ -29,9 +29,8 @@
  *                         does not have. Removed from the spec rather than
  *                         rendered as a placeholder.
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { DraftNav } from '../../components/DraftNav';
 import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
 import { BudgetingPage, type Variance } from '../../components/BudgetingPage';
@@ -115,35 +114,26 @@ export default async function Budgeting(
   const { variance, drafts, currentId, filename, gap, detail } = await load(wanted);
 
   return (
-    <div className="shell">
-      <Sidebar active="budget" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Budget <em>vs Actual</em>
-          </h1>
-          <div className="page-head__crumb">
-            {/* The crumb must not contradict the panel below it: `drafts` is
+    <PageShell
+      active="budget"
+      title={<>Budget <em>vs Actual</em></>}
+      crumb={<>{/* The crumb must not contradict the panel below it: `drafts` is
                 empty both when there are none and when the read FAILED. */}
             {filename
               ?? (session === null ? 'NOT SIGNED IN'
                 : gap === 'failed' ? 'COULD NOT BE READ'
                   : drafts.length === 0 ? 'NO SCRIPT YET'
-                    : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}
-          </div>
-        </header>
+                    : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
+    >
+      {session === null ? <NoSession /> : null}
 
-        {session === null ? <NoSession /> : null}
+      {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
-        {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
+      {gap !== null && session !== null ? (
+        <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
+      ) : null}
 
-        {gap !== null && session !== null ? (
-          <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
-        ) : null}
-
-        {variance !== null ? <BudgetingPage variance={variance} /> : null}
-      </main>
-    </div>
+      {variance !== null ? <BudgetingPage variance={variance} /> : null}
+    </PageShell>
   );
 }

@@ -11,7 +11,7 @@
  * every test would stay green.
  *
  * It has happened. The comment on `.nav` in globals.css records it: in its
- * stacked form (the shell stacks at 860px), the rail sized itself to its
+ * stacked form (the shell stacks at 900px), the rail sized itself to its
  * one-row item list — 3,471px — and "took the document sideways with it".
  * Found by looking, fixed by hand, guarded by nothing. This is the guard.
  *

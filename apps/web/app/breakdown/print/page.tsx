@@ -325,6 +325,10 @@ export default async function MasterBreakdownPrint(
         </section>
       </header>
 
+      {/* Scrolls on a narrow screen, prints in full — the print block in
+          globals.css turns the overflow off, because a scroller clips on
+          paper and this document only matters on paper. */}
+      <div className="table-scroll">
       <table className="bd__table" data-testid="bd-table">
         <thead>
           <tr>
@@ -450,6 +454,7 @@ export default async function MasterBreakdownPrint(
           })}
         </tbody>
       </table>
+      </div>
 
       <footer className="print-sheet__footer">
         Costume AI · {data.filename ?? 'script'} · parser {data.parserVersion ?? 'unknown'} ·

@@ -181,7 +181,7 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
        * can say — a list of productions grouped by type, say, once more than
        * one production can exist.
        */
-      { key: 'content', icon: '▥', name: 'Content Types' },
+      { key: 'content', icon: '▥', name: 'Content Types', href: '/content' },
       /*
        * BUDGETING IS DISABLED, NOT POINTED AT /costume.
        *
@@ -239,6 +239,47 @@ export const GROUPS: { label: string; items: NavItem[] }[] = [
        * preference, and a spend ceiling, because no such column exists.
        */
       { key: 'settings', icon: '⚙', name: 'Settings', href: '/settings' },
+    ],
+  },
+  /*
+   * ── COMMERCE, AND WHY IT IS A FOURTH GROUP ──
+   *
+   * Everything in the three groups above is about MAKING one production's
+   * costumes: reading the script, deriving the wardrobe, measuring the cast,
+   * pricing it, finding who sews it. Merchandise and a marketplace are
+   * neither pre-production work nor inspiration — they are what happens
+   * BESIDE a production, selling outward. Filing them under PRODUCTION would
+   * put a storefront in the middle of the breakdown pipeline, and under
+   * INSPIRATION would call a shop a reference.
+   *
+   * Their own group also makes the honest thing legible: both items are
+   * disabled, so the group reads as a stated direction rather than two dead
+   * links scattered among working ones.
+   *
+   * ── AND THIS REVERSES A DECISION RECORDED ABOVE ──
+   *
+   * Departure 2 in this file's own header cut six workspace tabs, Marketplace
+   * and Movie Merch among them, on the reasoning that "seven disabled items
+   * read as a roadmap; thirteen read as vapourware". That was a judgement
+   * about how many unbuilt items a reader tolerates, not a finding about
+   * these two screens.
+   *
+   * techcodie owns the sidebar and has asked for these two specifically. So
+   * they come back and the other four do not: Students, Graphic Designers,
+   * Budget Calc and Designer Home were not asked for, and the vapourware
+   * concern still applies to them. Two disabled items is a direction; six
+   * again would be the thing that reasoning was written against.
+   *
+   * THEY ARE DISABLED ON PURPOSE, not pending. Neither has a table behind it
+   * — no products, no orders, no listings, no sellers, no payments — and the
+   * prototype's prices (₹349 to ₹24,500) are invented. An item becomes a link
+   * in the commit that makes its route real, never before.
+   */
+  {
+    label: 'COMMERCE',
+    items: [
+      { key: 'merch', icon: '◫', name: 'Movie Merch' },
+      { key: 'marketplace', icon: '◇', name: 'Marketplace' },
     ],
   },
 ];

@@ -15,9 +15,8 @@
  * "which script am I looking at" is how the header once said 1 and the contact
  * sheet showed 85.
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { SummaryPage } from '../../components/SummaryPage';
 import { DraftNav } from '../../components/DraftNav';
 import { NoBreakdown, type BreakdownGap } from '../../components/NoBreakdown';
@@ -97,16 +96,10 @@ export default async function Summary(
   const { summary, drafts, currentId, gap, detail } = await load(wanted);
 
   return (
-    <div className="shell">
-      <Sidebar active="reports" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Production <em>Summary</em>
-          </h1>
-          <div className="page-head__crumb">
-            {/*
+    <PageShell
+      active="reports"
+      title={<>Production <em>Summary</em></>}
+      crumb={<>{/*
               THE CRUMB MUST NOT CONTRADICT THE PANEL BELOW IT.
               `drafts` is empty both when there are none and when the read
               FAILED, so this said "NO SCRIPT YET" directly above a panel
@@ -118,22 +111,19 @@ export default async function Summary(
               ?? (session === null ? 'NOT SIGNED IN'
                 : gap === 'failed' ? 'COULD NOT BE READ'
                   : drafts.length === 0 ? 'NO SCRIPT YET'
-                    : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}
-          </div>
-        </header>
+                    : `${drafts.length} script${drafts.length === 1 ? '' : 's'} in this project`)}</>}
+    >
+      {session === null ? <NoSession /> : null}
 
-        {session === null ? <NoSession /> : null}
+      {/* THE PICKER FIRST — before any empty state, so switching away from an
+          unanalysed draft is possible without leaving the page. */}
+      {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
 
-        {/* THE PICKER FIRST — before any empty state, so switching away from an
-            unanalysed draft is possible without leaving the page. */}
-        {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={currentId} /> : null}
+      {gap !== null && session !== null ? (
+        <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
+      ) : null}
 
-        {gap !== null && session !== null ? (
-          <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
-        ) : null}
-
-        {summary !== null ? <SummaryPage summary={summary} /> : null}
-      </main>
-    </div>
+      {summary !== null ? <SummaryPage summary={summary} /> : null}
+    </PageShell>
   );
 }

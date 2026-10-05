@@ -678,3 +678,65 @@ test.describe('costumes', () => {
     await expect(page.getByTestId('costume-item')).toContainText('Field jacket, weathered');
   });
 });
+
+/**
+ * THE CHARACTER'S REFERENCES, ON THE LOOK BEING BUILT.
+ *
+ * A designer fills in a look from a picture, and the picture was two routes
+ * away on /moodboards. The panel reads the character's boards; it holds no
+ * images of its own, which is the distinction this product keeps between a
+ * human upload and a generated render.
+ */
+test.describe('reference images beside the costume editor', () => {
+  test('with no boards it says so, and does not imply the read failed',
+    async ({ page, context }) => {
+      const org = await seedOrg('refs-empty');
+      await useSession(context, org);
+      const { characterId } = await seedCast(org);
+
+      await page.goto(`/characters/${characterId}`);
+      await expect(page.getByTestId('costume-references')).toBeVisible();
+      await expect(page.getByTestId('refs-empty')).toBeVisible();
+      /* THE TWO MUST NOT LOOK ALIKE. An empty board list and a board list that
+         could not be read send a designer to different places, and only one of
+         them is their problem to fix. */
+      await expect(page.getByTestId('refs-failed')).toHaveCount(0);
+      await expect(page.getByTestId('refs-grid')).toHaveCount(0);
+    });
+
+  test('a failed read says the read failed, and never that there are no references',
+    async ({ page, context }) => {
+      const org = await seedOrg('refs-failed');
+      await useSession(context, org);
+      const { characterId } = await seedCast(org);
+
+      await page.route('**/api/moodboards', (route) => route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'the boards could not be read' }),
+      }));
+
+      await page.goto(`/characters/${characterId}`);
+      const failed = page.getByTestId('refs-failed');
+      await expect(failed).toBeVisible();
+      await expect(failed).toContainText('not a statement about');
+      /* The empty state is the thing that must NOT appear: "no references yet"
+         while the request is failing is the page stating, as fact, that the
+         designer has gathered nothing. */
+      await expect(page.getByTestId('refs-empty')).toHaveCount(0);
+    });
+
+  test('it does not claim the references belong to the look on screen',
+    async ({ page, context }) => {
+      const org = await seedOrg('refs-claim');
+      await useSession(context, org);
+      const { characterId } = await seedCast(org);
+
+      await page.goto(`/characters/${characterId}`);
+      /* Nothing here is attached to a costume, and the panel has to say so
+         rather than letting its position next to the editor imply it. */
+      await expect(page.getByTestId('costume-references')).toContainText('REFERENCE');
+      await expect(page.getByTestId('costume-references'))
+        .not.toContainText('attached to this look');
+    });
+});

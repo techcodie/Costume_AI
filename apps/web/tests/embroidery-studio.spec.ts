@@ -144,6 +144,113 @@ test.describe('the embroidery studio', () => {
    * thread. Both halves matter: finding three colours and drawing nothing is a
    * palette, and drawing something without reducing the colours is a filter.
    */
+  /**
+   * ── WHAT THE COUNT CLAIMS ──
+   *
+   * A stitch count is what a workshop QUOTES ON, and this one is not a machine
+   * count. It is low in two independent ways and both run the same direction:
+   * the preview lays rows about 2.4x more open than real fill, and the figure
+   * does not move when the design is scaled, because `buildPlan` takes no
+   * placement.
+   *
+   * That is departure 2's shape in a different unit — the model does not cost
+   * the wardrobe because a systematic error does not average out. So the
+   * number says whose it is, where it is read.
+   */
+  test('the stitch count says it is the preview\u2019s, not a machine\u2019s',
+    async ({ page }) => {
+      await upload(page);
+
+      const summary = page.getByTestId('emb-summary');
+      await expect(summary).toBeVisible();
+      /* Beside the number itself, not only in the caption below the export. */
+      await expect(summary.getByTestId('emb-stitch-qualifier')).toContainText('preview stitches');
+
+      const caveat = page.getByTestId('emb-count-caveat');
+      await expect(caveat).toBeVisible();
+      await expect(caveat).toContainText('not a machine');
+      await expect(caveat).toContainText('does not change when the design is scaled');
+      await expect(caveat).toContainText('Do not quote from it');
+    });
+
+  /**
+   * The second half of the claim above, asserted rather than described: the
+   * count is INVARIANT under placement scale. A real one would scale with
+   * area — sleeve to back is sixteen times — so this test pins the limitation
+   * the label states. If the engine ever learns the placement, this fails and
+   * the label is what needs revisiting.
+   */
+  test('the count does not move when the design is scaled, which is why it is labelled',
+    async ({ page }) => {
+      await upload(page);
+      const before = (await plan(page)).stitches;
+      expect(before, 'nothing was planned').toBeGreaterThan(200);
+
+      /*
+       * READ OFF THE SUMMARY, NOT THE CANVAS. `data-plan` lives on
+       * `emb-canvas`, and choosing a placement also switches the preview to
+       * "On the costume" — so a canvas-based read is testing the view switch,
+       * not the claim. The claim is about the number a DESIGNER READS, which
+       * is the one being labelled, so that is the one asserted.
+       */
+      /* THE NUMBER, not the whole block. Comparing the summary's full text
+         compares its whitespace too — `innerText` separates the list items and
+         `toHaveText` does not — and that is a fact about the DOM rather than
+         about the count. */
+      const shown = async (): Promise<string> => {
+        const text = await page.getByTestId('emb-summary').innerText();
+        return /([\d,]+)\s*preview stitches/.exec(text)?.[1] ?? '';
+      };
+      await expect(page.getByTestId('emb-summary')).toContainText('preview stitches');
+      const first = await shown();
+      expect(first, 'no stitch figure was rendered').not.toBe('');
+
+      /* A named preset rather than a dragged number: sleeve is 0.11 of the
+         garment and back is 0.44, sixteen times the area. */
+      await page.getByTestId('emb-placement-sleeve').click();
+      await expect.poll(shown, { timeout: 10_000 }).toBe(first);
+      await page.getByTestId('emb-placement-back').click();
+      await expect.poll(shown, { timeout: 10_000 }).toBe(first);
+
+      /*
+       * NOT ALSO READ OFF THE CANVAS. `data-plan` lives on `emb-canvas`, and
+       * choosing a placement switches the preview to "On the costume", where
+       * that element is not available — a read of it here hangs until the test
+       * times out, which is a fact about the view and not about the count.
+       *
+       * The reason the figure is invariant is structural and is checked where
+       * it can be checked: `buildPlan(region, palette, settings)` takes no
+       * placement, and `EmbroiderySettings` has no scale. The assertions above
+       * pin the consequence a designer actually sees.
+       */
+    });
+
+  /**
+   * ── THE CANVAS SAYS WHAT IT IS SHOWING ──
+   *
+   * It carried no accessible name, which makes the one element holding the
+   * whole design a blank to a screen reader. The name has to make the SAME
+   * claim as the picture and has to follow the view, because "the original
+   * artwork" and "worked in thread" are different pictures.
+   */
+  test('the canvas is named, and the name follows the view', async ({ page }) => {
+    await upload(page);
+    const canvas = page.getByTestId('emb-canvas');
+
+    /* Default view: the worked design. */
+    await expect(canvas).toHaveAttribute('role', 'img');
+    await expect(canvas).toHaveAttribute('aria-label', /worked in \d+ thread/);
+
+    await page.getByRole('button', { name: /^original$/i }).click();
+    await expect(canvas).toHaveAttribute('aria-label', /original artwork/i);
+    /* It must stop claiming to be stitching when it is not. */
+    await expect(canvas).not.toHaveAttribute('aria-label', /worked in \d+ thread/);
+
+    await page.getByRole('button', { name: /side by side/i }).click();
+    /* The one a reader cannot guess: both pictures at once. */
+    await expect(canvas).toHaveAttribute('aria-label', /beside/i);
+  });
+
   test('reduces the artwork to threads and redraws it as stitches', async ({ page }) => {
     await upload(page);
     const built = await plan(page);
@@ -612,7 +719,9 @@ test.describe('the embroidery studio', () => {
 
     expect(stored, 'the costume has no embroidery on it').not.toBeNull();
     expect(stored?.['style']).toBe('puff');
-    expect((stored?.['placement'] as { preset?: string } | undefined)?.preset).toBe('back');
+    const storedPlaces = stored?.['placements'] as { preset?: string }[] | undefined;
+    expect(storedPlaces, 'the design stored no placements at all').toHaveLength(1);
+    expect(storedPlaces?.[0]?.preset).toBe('back');
     expect(stored?.['sourceKey'], 'the artwork itself was not stored').toBeTruthy();
     expect(Array.isArray(stored?.['threadKeys'])).toBe(true);
 
@@ -1212,7 +1321,7 @@ test.describe('the embroidery studio', () => {
       expect(storedB?.['stitchLength']).toBe('medium');
       expect(storedB?.['thickness']).toBe('standard');
       expect(
-        (storedB?.['placement'] as { preset?: string } | undefined)?.preset,
+        (storedB?.['placements'] as { preset?: string }[] | undefined)?.[0]?.preset,
         'Look B inherited Look A\'s back placement',
       ).toBe('left-chest');
 
@@ -1230,7 +1339,8 @@ test.describe('the embroidery studio', () => {
       }, lookA);
       expect(storedA?.['style'], 'Look A was changed by work on Look B').toBe('puff');
       expect(storedA?.['density']).toBe('high');
-      expect((storedA?.['placement'] as { preset?: string } | undefined)?.preset).toBe('back');
+      expect((storedA?.['placements'] as { preset?: string }[] | undefined)?.[0]?.preset)
+        .toBe('back');
     });
 
   /**
@@ -1610,12 +1720,26 @@ test.describe('garment assets', () => {
   test('a design stored without a garment opens on the default surface', async ({ page }) => {
     const characterId = await seedCharacter(seeded);
     const costumeId = await makeCostume(page, characterId, 'Field jacket');
-    /* Written the way the studio wrote before this field existed. */
-    await page.evaluate(async (id) => {
-      await fetch(`/api/costumes/${id}`, {
+    /*
+     * Written the way the studio wrote before either field existed: no
+     * `garment`, and a SINGLE `placement` rather than a list. Both are what
+     * this test is about — an old record has to open on something honest.
+     *
+     * THE RESPONSE IS CHECKED, which it was not before. A config write now
+     * carries a `version`, and when this sent none the refusal was invisible:
+     * nothing was stored, and the failure surfaced two assertions later as
+     * "the server invented a surface" when in fact the server had been handed
+     * nothing at all. A write whose status nobody reads cannot tell "stored"
+     * from "refused".
+     */
+    const wrote = await page.evaluate(async (id) => {
+      const read = await fetch(`/api/costumes/${id}`);
+      const { version } = await read.json() as { version: string };
+      const r = await fetch(`/api/costumes/${id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
+          version,
           config: {
             embroidery: {
               sourceName: 'legacy.png', style: 'satin', density: 'medium',
@@ -1626,7 +1750,10 @@ test.describe('garment assets', () => {
           },
         }),
       });
+      return { ok: r.ok, status: r.status };
     }, costumeId);
+    expect(wrote, 'the legacy design was never stored, so nothing below is about it')
+      .toEqual({ ok: true, status: 200 });
 
     await page.reload();
     await page.getByTestId('emb-character').selectOption(characterId);

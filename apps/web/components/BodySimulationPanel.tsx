@@ -2146,6 +2146,11 @@ function Silhouette({
           <stop offset="100%" stopColor="var(--surface)" stopOpacity="0" />
         </radialGradient>
         <filter id={shadowId} x="-30%" y="-30%" width="160%" height="160%">
+          {/* NOT A DESIGN TOKEN, and checked: #20160c is in neither
+              lib/tokens.ts nor globals.css. A shadow is an optical effect at
+              28% opacity, not a colour anything is painted in, and the two
+              stops above it DO use var(--surface) — so the file is not
+              reaching for a literal where a token exists. */}
           <feDropShadow dx="0" dy="2.5" stdDeviation="2.2" floodColor="#20160c" floodOpacity=".28" />
         </filter>
       </defs>

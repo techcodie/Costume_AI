@@ -312,7 +312,7 @@ test.describe('actor anchors persist and project', () => {
     // the assertions below would pass without exercising anything.
     //
     // 400 RATHER THAN 620, because the width that clears the cap moved. Below
-    // 860px the shell stacks and the 272px nav rail becomes a strip above the
+    // 900px the shell stacks and the 272px nav rail becomes a strip above the
     // content, so the window no longer loses 272px before the frame sees it:
     // at 620 the frame is back above its cap and the image does not change at
     // all, which is exactly what the comment above is guarding against. 400

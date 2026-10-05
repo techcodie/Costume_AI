@@ -119,34 +119,55 @@ The prototype is a single file with 18 top-level sections, switched by
 them — Settings has no section at all — and a second "Workspaces" switcher lower
 down reaches the remaining 6.
 
+### Where this stands, in one paragraph
+
+**Every section of the prototype is built except Content Studio.** The tables
+below used to say the opposite and were simply stale — nine screens were marked
+unbuilt while all nine existed. They were corrected by checking each route file
+on disk rather than by memory, which is why each row now names its path.
+
+**Four screens exist that the prototype never had**: Breakdown Export (the
+printed master sheet and per-character plots), Costume Workspace, Embroidery
+Studio and Revision History. The prototype has no printable output at all,
+which is the single largest gap between it and the product — a breakdown that
+cannot leave the building on paper is not much use to a costume department.
+
+**Content Studio is the one deliberate refusal, and it is not pending anybody's
+time.** The prototype's "✨ Content Studio" generates marketing copy with a
+model. The one rule this product is built around is that the parser is the
+product and the LLM is a garnish — scene boundaries, numbers, page ranges and
+cast are deterministic, and a screen that presents generated prose as the
+product's output makes exactly the claim the parser exists to refuse. There
+will be no commit that enables it. See `CLAUDE.md`.
+
 ### Sidebar — WORKSPACE
 
 | Design section | Sidebar label | Built? |
 |---|---|---|
-| `sec-dashboard` | Dashboard | ✗ |
-| `sec-projects` | Projects | ✗ |
-| `sec-scene` | Scene Studio | **✓ BUILT** — `apps/web/app/scene/page.tsx` |
-| `sec-content-studio` | Content Studio | ✗ |
-| `sec-characters` | Characters | ✗ |
-| `sec-sizes` | Sizes & Measurements | ✗ |
+| `sec-dashboard` | Dashboard | **✓** `apps/web/app/dashboard/page.tsx` |
+| `sec-projects` | Projects | **✓** `apps/web/app/projects/page.tsx` |
+| `sec-scene` | Scene Studio | **✓** `apps/web/app/scene/page.tsx` |
+| `sec-content-studio` | Content Studio | **✗ AND IT STAYS THAT WAY** — see below |
+| `sec-characters` | Characters | **✓** `apps/web/app/characters/page.tsx` |
+| `sec-sizes` | Sizes & Measurements | **✓** `apps/web/app/measurements/page.tsx` |
 
 ### Sidebar — PRODUCTION
 
 | Design section | Sidebar label | Built? |
 |---|---|---|
-| `sec-houses` | Production Houses | ✗ |
-| `sec-content` | Content Types | ✗ |
-| `sec-budget-page` | Budgeting | ✗ |
-| `sec-vendors-page` | Tailor Network | ✗ |
+| `sec-houses` | Production Houses | **✓** `apps/web/app/houses/page.tsx` |
+| `sec-content` | Content Types | **✓** `apps/web/app/content/page.tsx` |
+| `sec-budget-page` | Budgeting | **✓** `apps/web/app/budget/page.tsx` |
+| `sec-vendors-page` | Tailor Network | **✓** `apps/web/app/vendors/page.tsx` |
 
 ### Sidebar — INSPIRATION
 
 | Design section | Sidebar label | Built? |
 |---|---|---|
-| `sec-moodboard` | Moodboards | ✗ |
-| `sec-report-page` | Reports | ✗ |
+| `sec-moodboard` | Moodboards | **✓** `apps/web/app/moodboards/page.tsx` |
+| `sec-report-page` | Reports | **✓** `apps/web/app/summary/page.tsx` |
 | — | Breakdown Export | **✓ BUILT** — `apps/web/app/breakdown/print/` (master sheet) and `.../print/character/` (costume plots). **NO DESIGN SECTION**: the prototype has no printable breakdown, so this was laid out from measured fill rates rather than from a mockup — `scripts/breakdown-fields.mts` |
-| — | Settings | ✗ — no section; the prototype's link just fires `notify('Settings opened')` |
+| — | Settings | **✓** `apps/web/app/settings/page.tsx`. **NO DESIGN SECTION**: the prototype's link only fires `notify('Settings opened')`, so this was built from what is actually configurable rather than from a mockup |
 
 ### The "Workspaces" switcher — six more sections, not in the sidebar
 
@@ -157,17 +178,25 @@ down reaches the remaining 6.
 
 ### Inside Scene Studio — eight tabs
 
-Only the first is built. `showScreen()` swaps `.screen` elements by id.
+`showScreen()` swaps `.screen` elements by id.
+
+**MOST OF THESE ARE BUILT, BUT NOT AS TABS**, and the distinction matters when
+reading this table. The prototype nests budget, vendors, sizes and moodboards
+*inside* Scene Studio, scoped to one scene. The build made each a top-level
+route scoped to the PRODUCTION, because none of them is a per-scene question: a
+tailor works on a costume across its whole span, a size chart belongs to a
+person, and a budget is a production's. So "✗ as a tab" and "exists" are both
+true, and the second is what a reader usually wants to know.
 
 | Tab id | What it shows | Built? |
 |---|---|---|
-| `cards` | The scene contact sheet | **✓ BUILT** (rebuilt — see below) |
-| `table` | Character × garment × vendor × cost grid | ✗ |
-| `budget` | Per-scene budget breakdown | ✗ |
-| `vendors` | Verified tailors for the scene | ✗ |
-| `sizes-tab` | Cast & sizes for the scene | ✗ |
-| `moodboard-tab` | Pinterest-synced references | ✗ |
-| `timeline` | Shot-by-shot costume flow | ✗ |
+| `cards` | The scene contact sheet | **✓** as the Scene Studio contact sheet (rebuilt — see below) |
+| `table` | Character × garment × vendor × cost grid | **✗ — genuinely unbuilt.** The nearest thing is the costume table on `/costume`, which is per costume rather than a character × garment grid |
+| `budget` | Per-scene budget breakdown | **✓ as a route**, `/budget`, per production |
+| `vendors` | Verified tailors for the scene | **✓ as a route**, `/vendors` — and NOT "verified": nothing in this product checks, rates or vouches for a workshop, which the page says on its face |
+| `sizes-tab` | Cast & sizes for the scene | **✓ as a route**, `/measurements`, per character |
+| `moodboard-tab` | Pinterest-synced references | **✓ as a route**, `/moodboards` — and NOT Pinterest-synced: there is no integration, no API key and no account. Images are human uploads |
+| `timeline` | Shot-by-shot costume flow | **✗ — genuinely unbuilt** |
 | `report` | Exportable scene costume report | ✗ |
 
 ### Other surfaces worth knowing exist
@@ -239,7 +268,17 @@ top of this file.)
    invented for the mockup. A count is a claim; an invented count is a false one.
    The built sidebar shows a mono `SOON` tag in that slot instead.
 
-2. **The six extra workspaces are gone**, for the same reason plus scope.
+2. **Four of the six extra workspaces are gone**, for the same reason plus
+   scope. **PARTIALLY REVERSED 2026-10-05**: techcodie asked for Movie Merch
+   and Marketplace as their own sidebar items, and both are back — visible,
+   disabled, SOON, in a fourth group called COMMERCE, because a storefront
+   belongs neither in the breakdown pipeline nor under inspiration. The
+   original reasoning was "seven disabled items read as a roadmap; thirteen
+   read as vapourware", which is a judgement about tolerance rather than a
+   finding about those two screens. Students, Graphic Designers, Budget Calc
+   and Designer Home stay cut: two disabled items is a direction, six again is
+   what that sentence was written against. Neither new item has a route — see
+   departure 9.
 
 3. **The "AI Pipeline" panel is gone.** It read: *"Scene → characters →
    emotions → garments → budget → tailors. Six steps, fully automated."* One of
@@ -261,6 +300,39 @@ top of this file.)
    one of seven tags, or explicitly declined — on real scripts the model declines
    about a quarter of scenes, and that is displayed as a visible hole, not as a
    grey pill that looks like an answer.
+
+7. **"Verified" appears nowhere in the built app.** The design says *"Tailor
+   Network 6 — 6 verified workshops"*, *"✓ Verified Workshop"*, *"Mandatory
+   verification"* and *"Hire verified graphic designers"*, alongside ratings
+   (★4.8), review counts (142), on-time percentages (96%) and turnaround days.
+   There is no verification mechanism, no credential, no rating and nobody to
+   do the verifying. `/vendors` records `standing` — none, preferred or
+   do_not_use — which carries WHO asserted it and WHEN, and a test asserts the
+   word "Verified" appears nowhere.
+
+8. **The moodboard is not Pinterest-synced.** The design labels that tab
+   *"Pinterest-synced references"*. There is no integration, no API key and no
+   account. `/moodboards` holds images a person uploaded, and there is no
+   disabled "Sync" control either — a control that cannot work is a promise
+   the page does not make.
+
+9. **Movie Merch and Marketplace are in the rail and have no routes**
+   (2026-10-05). Both are drawn with prices — ₹349 to ₹799 on merch, ₹24,500
+   and ₹18,000 on the marketplace — and neither has a product table, an order
+   path, listings, sellers or payments. The preview half of merch, artwork on
+   a garment, already exists as the Embroidery Studio. So both items are
+   visible, disabled and labelled SOON rather than opening a screen that looks
+   like it takes orders.
+
+10. **The Reports section was not built as drawn** (2026-10-05). It is the
+    largest in the design at 147 KB, but measured by content it is an image
+    customizer rather than a reports page: `pin` 190, `drag` 61, `embroider`
+    54, `annot` 33, `canvas` 33, `tool` 28, `stitch` 17, with undo/redo and
+    draggable annotation pins. That needs an `annotations` table that does not
+    exist, and its embroidery half duplicates a feature the app already has.
+    The reporting surfaces the design implies — a summary, a printed master
+    sheet, per-character sheets and a revision history — all exist as their own
+    routes and are reachable from the rail.
 
 Two more the design assumes and nothing produces: **timecodes** (`00:00–00:24`
 in the timeline tab) and **non-speaking character presence**. There is no video,

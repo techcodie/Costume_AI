@@ -15,8 +15,7 @@
  * Server component for the first load, same shape as CharactersPage: read the
  * session, fetch once, hand off to the client for everything after.
  */
-import { DevBanner } from '../../components/DevBanner';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../components/StatePanels';
 import { MoodboardsWorkspace } from '../../components/MoodboardsWorkspace';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -43,27 +42,18 @@ export default async function MoodboardsPage(): Promise<React.ReactElement> {
   const { data, unreachable } = await loadInitial();
 
   return (
-    <div className="shell">
-      <Sidebar active="moodboard" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Moodboards <em>Reference Images</em>
-          </h1>
-          <div className="page-head__crumb">
-            {session === null ? 'NOT SIGNED IN' : 'human-uploaded references only'}
-          </div>
-        </header>
-
-        {session === null ? (
-          <NoSession />
-        ) : unreachable ? (
-          <ApiUnreachable what="an empty board list looks exactly like a project with no boards yet." />
-        ) : (
-          <MoodboardsWorkspace initial={data} />
-        )}
-      </main>
-    </div>
+    <PageShell
+      active="moodboard"
+      title={<>Moodboards <em>Reference Images</em></>}
+      crumb={session === null ? 'NOT SIGNED IN' : 'human-uploaded references only'}
+    >
+      {session === null ? (
+        <NoSession />
+      ) : unreachable ? (
+        <ApiUnreachable what="an empty board list looks exactly like a project with no boards yet." />
+      ) : (
+        <MoodboardsWorkspace initial={data} />
+      )}
+    </PageShell>
   );
 }

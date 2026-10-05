@@ -33,7 +33,7 @@
  */
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import {
   EmbroideryCanvas, MAX_THREADS, renderStitchedLayer, type PreviewMode,
@@ -48,8 +48,9 @@ import {
   sideForPlacement,
 } from '../lib/garment-assets';
 import {
-  DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
-  describeDesign, nearestThreadKey, presetPlacement, styleLabel, threadByKey,
+  DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
+  describeDesign, nearestThreadKey, placementLabel, presetPlacement, styleLabel, threadByKey,
+  defaultPlacement, newPlacementId, MAX_PLACEMENTS,
   type Density, type EmbroiderySettings, type EmbroideryStyle, type PaletteEntry,
   type Placement, type PlacementPreset, type StitchLength, type StitchPlan, type Thickness,
 } from '../lib/embroidery';
@@ -94,6 +95,143 @@ export interface EmbroideryStudioProps {
   characters: Character[];
 }
 
+/**
+ * ══ THE PLACEMENTS, THEIR HISTORY, AND THE OPEN GESTURE: ONE STATE ══
+ *
+ * UNDO AND REDO ARE IN-SESSION DELIBERATELY. An undo that survives a reload is
+ * a HISTORY — a different feature with a stored shape, a retention question and
+ * a place in the record. Nothing here is written to the costume until Save, so
+ * the whole stack is about work that has not been committed yet.
+ *
+ * OVER THE PLACEMENTS AND NOT THE SETTINGS. Dragging is destructive and
+ * imprecise: a position nudged by accident is hard to put back by hand and
+ * impossible to name. A density is one of three buttons with the previous value
+ * still on screen, so a stack over it is a control nobody reaches for.
+ *
+ * ── WHY A REDUCER, WHICH IS THE PART THAT WAS LEARNED THE HARD WAY ──
+ *
+ * The first version held the list, the two stacks and the gesture as separate
+ * `useState`s, and pushed history from a callback that closed over `placements`.
+ * That is wrong in two directions at once and they pull against each other:
+ *
+ *   taking a VALUE   two clicks inside one React batch both compute from the
+ *                    same stale array, so the second add is LOST. A test that
+ *                    clicks once passes against it — the same shape as the
+ *                    palette-row defect CLAUDE.md records, where a test typing
+ *                    one character passed against a field that kept only the
+ *                    first.
+ *   taking an UPDATER the history push then has to happen inside a state
+ *                    updater, which React is free to invoke twice, and a
+ *                    doubled entry is an undo that appears to do nothing.
+ *
+ * A reducer has neither problem: every transition is computed from the state
+ * React hands it, so nothing is stale, and it is pure, so a double invocation
+ * produces the same answer. There is no third option that keeps them separate.
+ *
+ * THE GESTURE LABEL IS WHAT MAKES ONE DRAG ONE STEP. A pointer drag fires a
+ * change per frame and a range input one per keypress; an entry per change is a
+ * stack of two hundred nobody can use. A change carrying the label already open
+ * extends that entry instead of adding one.
+ *
+ * It is a LABEL AND NOT A TIMER. A time window would make "one drag is one
+ * step" true on a fast machine and false on a loaded one — CLAUDE.md is
+ * explicit that a fix verified by what became fast is not verified. A gesture
+ * ends when the pointer is released or another control is used, which is a fact
+ * about what the user did rather than a duration.
+ */
+interface PlacementState {
+  list: Placement[];
+  past: Placement[][];
+  future: Placement[][];
+  /** The gesture in progress, or null. Lives in the state rather than a ref so
+   * that it cannot disagree with the stacks it decides. */
+  gesture: string | null;
+}
+
+type PlacementAction =
+  | { kind: 'edit'; label: string | null; apply: (list: Placement[]) => Placement[] }
+  | { kind: 'undo' }
+  | { kind: 'redo' }
+  | { kind: 'endGesture' }
+  /** A NEW DOCUMENT, not an edit. Clears both stacks: undo must not walk back
+   * into another costume's design, or into one deliberately discarded. */
+  | { kind: 'open'; list: Placement[] };
+
+/**
+ * WHERE A NEW PLACEMENT GOES: the first named place nothing is using.
+ *
+ * Not a duplicate of the selected one. Two placements at identical coordinates
+ * draw exactly on top of each other, so the preview would be unchanged and the
+ * only evidence of the click would be a second row — which reads as the button
+ * having failed and invites a second click.
+ *
+ * `custom` once every named place is taken: it is the only preset that does not
+ * name a position, so it cannot collide with one.
+ */
+function firstFreePreset(list: Placement[]): PlacementPreset {
+  const taken = new Set(list.map((pl) => pl.preset));
+  return PLACEMENT_PRESETS.find((pr) => pr.key !== 'custom' && !taken.has(pr.key))?.key ?? 'custom';
+}
+
+/** Fifty steps. Deep enough that a working session does not hit it, bounded so
+ * a long session does not keep every intermediate list alive. */
+const PLACEMENT_HISTORY = 50;
+
+export function initialPlacements(): PlacementState {
+  return { list: [defaultPlacement()], past: [], future: [], gesture: null };
+}
+
+export function reducePlacements(
+  state: PlacementState, action: PlacementAction,
+): PlacementState {
+  switch (action.kind) {
+    case 'edit': {
+      const next = action.apply(state.list);
+      /*
+       * A CHANGE THAT CHANGES NOTHING IS NOT A STEP. `editPlacement` matches on
+       * id, so a selection pointing at a placement that has just been removed
+       * produces an identical list — and a history entry restoring the state
+       * you are already in is an undo that appears to do nothing, which reads
+       * as the button being broken.
+       */
+      if (JSON.stringify(next) === JSON.stringify(state.list)) return state;
+      const extending = action.label !== null && state.gesture === action.label;
+      return {
+        list: next,
+        past: extending ? state.past : [...state.past, state.list].slice(-PLACEMENT_HISTORY),
+        /* Any edit abandons the redo branch. Keeping it would let a redo
+           reinstate a placement the user has since edited past. */
+        future: [],
+        gesture: action.label,
+      };
+    }
+    case 'undo': {
+      const previous = state.past[state.past.length - 1];
+      if (previous === undefined) return state;
+      return {
+        list: previous,
+        past: state.past.slice(0, -1),
+        future: [state.list, ...state.future],
+        gesture: null,
+      };
+    }
+    case 'redo': {
+      const next = state.future[0];
+      if (next === undefined) return state;
+      return {
+        list: next,
+        past: [...state.past, state.list].slice(-PLACEMENT_HISTORY),
+        future: state.future.slice(1),
+        gesture: null,
+      };
+    }
+    case 'endGesture':
+      return state.gesture === null ? state : { ...state, gesture: null };
+    case 'open':
+      return { list: action.list, past: [], future: [], gesture: null };
+  }
+}
+
 export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps): React.ReactElement {
   const [file, setFile] = useState<File | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -104,7 +242,41 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
   const [mode, setMode] = useState<PreviewMode>('split');
   const [split, setSplit] = useState(0.5);
   const [view, setView] = useState<View>('design');
-  const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
+  /*
+   * ══ A DESIGN IS WORKED IN ONE OR MORE PLACES, AND ONE OF THEM IS SELECTED ══
+   *
+   * The list is the record. The SELECTION is a fact about this editing session
+   * and is held as an ID rather than an index, because every operation that
+   * makes a list worth having — add, remove, reorder — changes what an index
+   * refers to without changing the index. CLAUDE.md has that mistake twice on
+   * unrelated surfaces, and in both the code kept working and started being
+   * wrong.
+   *
+   * `null` means "whichever is first", which is the opening state and the
+   * state after a removal. Resolving it to a placement is `selected` below, so
+   * no caller has to decide what a dangling selection means.
+   */
+  const [{ list: placements, past, future }, placeDispatch] =
+    useReducer(reducePlacements, undefined, initialPlacements);
+  const [selectedPlacementId, setSelectedPlacementId] = useState<string | null>(null);
+
+  /*
+   * ══ UNDO AND REDO, OVER THE PLACEMENTS, FOR THIS SESSION ONLY ══
+   *
+   * IN-SESSION DELIBERATELY. An undo that survives a reload is a HISTORY — a
+   * different feature with a stored shape, a retention question and a place in
+   * the record — and the thing that needs undoing here is a gesture somebody
+   * just made with a mouse. Nothing is written to the costume until Save, so
+   * the whole stack is about work that has not been committed yet.
+   *
+   * OVER THE PLACEMENTS AND NOT THE SETTINGS. Dragging is destructive and
+   * imprecise: a position nudged by accident is hard to put back by hand and
+   * impossible to name. A density is one of three buttons and the previous
+   * value is still on screen, so an undo stack over it would be a control
+   * nobody reaches for.
+   */
+  /* The list, the two stacks and the open gesture are ONE reducer — see
+     `reducePlacements` below for why that is not an implementation detail. */
   const [garmentImage, setGarmentImage] = useState<HTMLImageElement | null>(null);
   /**
    * WHICH SIDE THE GUIDE SHOWS. Chosen by the preset, and deliberately NOT
@@ -436,7 +608,8 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               ...DEFAULT_SETTINGS,
               threadKeys: paletteRef.current.map((p) => nearestThreadKey(p.rgb)),
             });
-            setPlacement(DEFAULT_PLACEMENT);
+            placeDispatch({ kind: 'open', list: [defaultPlacement()] });
+            setSelectedPlacementId(null);
             setGarmentSide('front');
             /* The surface is part of the other costume's design, so it goes
                back to the default with the rest of it. Leaving a jacket on
@@ -461,8 +634,18 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
           simplify: saved.simplify,
           removeBackground: saved.removeBackground,
         }));
-        setPlacement(saved.placement);
-        setGarmentSide(sideForPlacement(saved.placement.preset));
+        /* A design stored before 0076 reads back with `placements` anyway —
+           the API normalises on write and the migration converted the rows —
+           so there is no legacy branch here. An empty list cannot be stored,
+           and the fallback is a placement rather than nothing because "worked
+           nowhere" is not a state this editor can represent. */
+        const restored = saved.placements.length > 0 ? saved.placements : [defaultPlacement()];
+        /* Another costume's design is a different document, which is what
+           `open` means: undo must not cross from this costume's placements
+           into the last one's. */
+        placeDispatch({ kind: 'open', list: restored });
+        setSelectedPlacementId(null);
+        setGarmentSide(sideForPlacement(restored[0]?.preset ?? 'left-chest'));
         /* A design saved before the surface existed has no garment on it; the
            default is the surface it was actually drawn against, so it is the
            honest fallback rather than a guess. */
@@ -471,6 +654,89 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
       .catch(() => { if (live) setOnCostume(null); });
     return () => { live = false; };
   }, [costumeId]);
+
+  /**
+   * THE PLACEMENT THE CONTROLS ACT ON.
+   *
+   * Falls back to the first rather than to a fresh one: a fresh placement here
+   * would be a fourth source of truth that the list does not contain, and the
+   * sliders would edit something invisible. The list is guaranteed non-empty
+   * by every writer below, and `defaultPlacement()` is the last resort only so
+   * this has a total answer.
+   */
+  const placement = useMemo(
+    () => placements.find((pl) => pl.id === selectedPlacementId)
+      ?? placements[0]
+      ?? defaultPlacement(),
+    [placements, selectedPlacementId],
+  );
+
+  /**
+   * THE PLACEMENTS ON THE FACE CURRENTLY SHOWING.
+   *
+   * One canvas is one side of a garment, so a back panel cannot be drawn on a
+   * front view. Filtering is honest; drawing them all onto the front would put
+   * a back panel on a chest. What must NOT happen is the count going unsaid —
+   * the panel reports how many are on the other side, because a placement
+   * silently missing from a preview is the absence failure this repo keeps
+   * being bitten by.
+   */
+  const shownPlacements = useMemo(
+    () => placements.filter((pl) => sideForPlacement(pl.preset) === garmentSide),
+    [placements, garmentSide],
+  );
+
+  /**
+   * THE ONE WRITE PATH FOR PLACEMENTS.
+   *
+   * Every change goes through here so that exactly one place decides what
+   * lands in the history. `label` names the gesture in progress — see the
+   * comment on `gesture` — and `null` means a discrete action that is its own
+   * step: a click on a preset, an add, a remove.
+   *
+   * Takes a VALUE rather than an updater. An updater would mean pushing to the
+   * history from inside a state updater, which React is free to run twice, and
+   * a doubled history entry is an undo that appears to do nothing.
+   */
+  /**
+   * THE ONE WRITE PATH FOR PLACEMENTS.
+   *
+   * Takes an UPDATER, which the reducer applies to the state React hands it.
+   * That is what makes two clicks inside one render batch both land: the first
+   * version of this took a value computed from a closed-over `placements`, and
+   * the second click recomputed from the stale array and lost the first add.
+   *
+   * `label` names the gesture in progress; `null` is a discrete action that is
+   * its own undo step — a preset click, an add, a remove.
+   */
+  const commit = useCallback((label: string | null, apply: (list: Placement[]) => Placement[]) => {
+    placeDispatch({ kind: 'edit', label, apply });
+  }, []);
+
+  /** A gesture is over: the pointer came up, or another control was used. */
+  const endGesture = useCallback(() => { placeDispatch({ kind: 'endGesture' }); }, []);
+
+  /**
+   * EDIT THE SELECTED PLACEMENT, MATCHED BY ID.
+   *
+   * Never `placements[i] = ...`. The id is the handle precisely because the
+   * array's shape is free to change between a control being rendered and
+   * being clicked.
+   */
+  const editPlacement = useCallback((patch: Partial<Placement>, label: string | null) => {
+    commit(label, (list) => list.map((pl) => (pl.id === placement.id ? { ...pl, ...patch } : pl)));
+  }, [commit, placement.id]);
+
+  /**
+   * STEP BACK, AND FORWARD.
+   *
+   * No selection fix-up. `placement` already falls back to the first entry, so
+   * a selection naming a placement absent from the restored list resolves to a
+   * real one rather than to nothing — one rule, in one place, rather than a
+   * second copy of it here.
+   */
+  const undo = useCallback(() => { placeDispatch({ kind: 'undo' }); }, []);
+  const redo = useCallback(() => { placeDispatch({ kind: 'redo' }); }, []);
 
   const set = useCallback(<K extends keyof EmbroiderySettings>(
     key: K, value: EmbroiderySettings[K],
@@ -486,33 +752,104 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
   }, []);
 
   const choosePreset = useCallback((preset: PlacementPreset) => {
-    setPlacement((p) => (preset === 'custom'
-      ? { ...p, preset }
-      : { ...presetPlacement(preset), rotation: p.rotation }));
+    /* The id is carried through: choosing "Back" MOVES this placement, it does
+       not create a second one. `presetPlacement` takes the id as an argument
+       for exactly that reason. */
+    editPlacement(preset === 'custom'
+      ? { preset }
+      : { ...presetPlacement(preset, placement.id), rotation: placement.rotation }, null);
     /* `custom` is reached by dragging rather than by choosing, so it keeps
        whichever side is already showing. */
     if (preset === 'back') setGarmentSide('back');
     else if (preset !== 'custom') setGarmentSide('front');
     setView('garment');
-  }, []);
+  }, [editPlacement, placement.id, placement.rotation]);
 
   /**
    * PULL A GARMENT IN. One click, and the preview is already on it — no
    * second "apply" step, and no manual switch to the costume view, because
    * choosing a surface IS asking to see the design on it.
    */
+  /**
+   * ADD A PLACEMENT, PROPOSING A PLACE THE DESIGN IS NOT ALREADY WORKED.
+   *
+   * Not a duplicate of the selected one. Two placements at identical
+   * coordinates draw exactly on top of each other, so the preview would be
+   * unchanged and the only evidence of the click would be a second row — which
+   * reads as the button having failed, and invites a second click.
+   *
+   * So it takes the first preset nothing is using, and falls back to `custom`
+   * once every named place is taken.
+   */
+  const addPlacement = useCallback(() => {
+    const id = newPlacementId();
+    /*
+     * CHOSEN TWICE, AND THAT IS DELIBERATE RATHER THAN SLOPPY.
+     *
+     * Once out here, because the side to switch the preview to has to be known
+     * now; and again inside the updater, against the list the reducer actually
+     * holds. Two clicks inside one render batch would otherwise both read this
+     * render's `placements` and pick the same place — the second click re-picks
+     * from a list that already contains the first addition, so both land and
+     * neither is lost.
+     *
+     * The cap is checked INSIDE for the same reason: an outside check reads a
+     * list that may already have grown.
+     */
+    const wanted = firstFreePreset(placements);
+    commit(null, (list) => {
+      if (list.length >= MAX_PLACEMENTS) return list;
+      const preset = list.some((pl) => pl.preset === wanted) ? firstFreePreset(list) : wanted;
+      return [...list, presetPlacement(preset, id)];
+    });
+    setSelectedPlacementId(id);
+    /* Follow it to the side it is on, or the new placement is added to a view
+       it cannot appear in and the click looks like it did nothing. */
+    setGarmentSide(sideForPlacement(wanted));
+    setView('garment');
+  }, [commit, placements]);
+
+  /**
+   * REMOVE ONE, BY ID.
+   *
+   * The last one cannot be removed: "worked nowhere" is not a state the record
+   * can hold — the API stores at least one placement — so a button that
+   * emptied the list would be offering something that silently comes back as
+   * one placement on the next read.
+   */
+  const removePlacement = useCallback((id: string) => {
+    /* The "last one stays" rule is inside the updater, against the list the
+       reducer holds, not against this render's copy of it. */
+    commit(null, (list) => (list.length <= 1 ? list : list.filter((pl) => pl.id !== id)));
+    /* The selection is cleared rather than moved to a neighbour. `null`
+       resolves to the first, and guessing which survivor somebody meant is
+       how a control ends up acting on a placement they were not looking at. */
+    setSelectedPlacementId((current) => (current === id ? null : current));
+  }, [commit]);
+
   const chooseGarment = useCallback((key: GarmentAssetKey) => {
     setGarment(key);
     setView('garment');
   }, []);
 
-  const nudge = useCallback((patch: Partial<Placement>) => {
-    setPlacement((p) => ({ ...p, ...patch, preset: 'custom' }));
-  }, []);
+  /**
+   * MOVE THE SELECTED PLACEMENT, AND TURN IT CUSTOM.
+   *
+   * `label` is the gesture: a canvas drag and a slider are each one undo step
+   * however many changes they fire, and two different sliders are two steps
+   * because their labels differ.
+   */
+  const nudge = useCallback((patch: Partial<Placement>, label: string | null = null) => {
+    editPlacement({ ...patch, preset: 'custom' }, label);
+  }, [editPlacement]);
 
   const resetAll = useCallback(() => {
     setSettings((s) => ({ ...DEFAULT_SETTINGS, threadKeys: palette.map((p) => nearestThreadKey(p.rgb)) }));
-    setPlacement(DEFAULT_PLACEMENT);
+    /* Reset is not an edit, it is a new start, so there is nothing behind it.
+       Leaving the stack would let undo walk back INTO the design that was just
+       deliberately discarded. */
+    placeDispatch({ kind: 'open', list: [defaultPlacement()] });
+    setSelectedPlacementId(null);
     setGarmentSide('front');
     setGarment(DEFAULT_GARMENT);
     setMode('split');
@@ -535,7 +872,12 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
     if (view === 'garment' && garmentImage !== null) {
       canvas.width = 1600;
       canvas.height = Math.round((garmentImage.height / garmentImage.width) * 1600);
-      composeOnGarment(ctx, garmentImage, plan, placement, canvas.width, canvas.height);
+      /* EVERY placement on the shown side, not just the selected one — the
+         export is what somebody sends to a workshop, and a file showing one
+         of three positions is a confidently wrong document. */
+      for (const pl of shownPlacements) {
+        composeOnGarment(ctx, garmentImage, plan, pl, canvas.width, canvas.height);
+      }
     } else {
       const scale = 1600 / plan.width;
       canvas.width = Math.round(plan.width * scale);
@@ -546,15 +888,30 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
       ctx.drawImage(renderStitchedLayer(plan, scale), 0, 0);
     }
     download(canvas, file?.name ?? 'design');
-  }, [plan, view, garmentImage, placement, file]);
+  }, [plan, view, garmentImage, shownPlacements, file]);
 
   /**
    * SAVE — the artwork to storage, the settings onto the costume.
    *
-   * The config is READ BACK before it is written, because `PATCH /costumes/:id`
-   * replaces `config` wholesale rather than merging: sending only the
-   * embroidery block would silently drop the colours, fabric and accessories
-   * somebody set in the costume editor.
+   * THE READ-BACK IS NOT A SAFETY MECHANISM, AND USED TO BE DESCRIBED AS ONE.
+   *
+   * `PATCH /costumes/:id` replaces `config` wholesale rather than merging, and
+   * this surface owns exactly one key of it. So it has to send the colours,
+   * fabric and accessories back untouched, and it has to read them from
+   * somewhere — that is what the read-back is for, and that reason has not
+   * gone away.
+   *
+   * What it never did was make the write SAFE. A read followed by a write is
+   * a read-modify-write whatever the gap between them; narrowing the gap to
+   * milliseconds narrows the odds and changes nothing about the outcome when
+   * it happens, which was a silent erasure with nothing on screen saying a
+   * value went missing.
+   *
+   * The `version` carried below is what closes it: the server refuses a write
+   * whose token no longer matches the stored row. So the read-back remains as
+   * a way of getting the sibling keys — and, usefully, the freshest possible
+   * token, which is why it is still done immediately before the write rather
+   * than when the costume was selected.
    */
   const saveDesign = useCallback(async () => {
     if (costumeId === '' || plan === null) return;
@@ -584,12 +941,16 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
 
       const current = await fetch(`/api/costumes/${costumeId}`);
       if (!current.ok) throw new Error('Could not read the costume.');
-      const costume = await current.json() as { config?: CostumeConfig };
+      const costume = await current.json() as { config?: CostumeConfig; version?: string };
 
       const patched = await fetch(`/api/costumes/${costumeId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
+          /* The token from the read above, not from when the costume was
+             picked — a stale one here would refuse a save that is in fact
+             perfectly current. */
+          version: costume.version,
           config: {
             ...costume.config,
             embroidery: {
@@ -603,7 +964,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               removeBackground: settings.removeBackground,
               threadKeys: settings.threadKeys,
               garment,
-              placement,
+              placements,
             },
           },
         }),
@@ -642,7 +1003,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
       /* The user is told what to do next, not what the stack said. */
       setSaveNote(cause instanceof Error ? cause.message : 'That did not save.');
     }
-  }, [costumeId, plan, file, settings, placement, garment]);
+  }, [costumeId, plan, file, settings, placements, garment]);
 
   const ready = image !== null && plan !== null;
 
@@ -838,6 +1199,126 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 the back, then drag it into place.
               </p>
             )}
+            {/*
+              ══ EVERY PLACE THE DESIGN IS WORKED, AND WHICH ONE IS SELECTED ══
+
+              Keyed on the placement's own id, never the index. CLAUDE.md's
+              third shape of the positional rule is precisely this list: a
+              palette editor keyed its rows on mutable content, React unmounted
+              the row on the first keystroke, and the field kept one character.
+
+              THE STITCH FIGURE IS ON EVERY ROW AND LABELLED ON EVERY ROW. A
+              partially applied marker is worse than none — the master
+              breakdown marked one scene reference "(position)" and left the
+              identical figure unmarked beside it on 94 rows, which taught the
+              reader that unmarked meant the production's own number.
+
+              And the figure is the SAME on every row, because the count does
+              not change with scale. That is a known defect in one direction,
+              not a measurement, so the note below says it rather than leaving
+              a reader to conclude that a sleeve badge and a back panel really
+              do take identical work.
+            */}
+            {ready ? (
+              <>
+                <ul className="emb__places" data-testid="emb-placements">
+                  {placements.map((pl) => (
+                    <li
+                      key={pl.id}
+                      className={`emb__place${pl.id === placement.id ? ' is-active' : ''}`}
+                      data-testid="emb-placement-row"
+                      data-placement-id={pl.id}
+                    >
+                      <button
+                        type="button"
+                        className="emb__place-pick"
+                        data-testid="emb-placement-select"
+                        aria-pressed={pl.id === placement.id}
+                        onClick={() => setSelectedPlacementId(pl.id)}
+                      >
+                        <span className="emb__place-where">{placementLabel(pl.preset)}</span>
+                        <span className="emb__place-side">
+                          {sideForPlacement(pl.preset) === 'back' ? 'back' : 'front'}
+                        </span>
+                        {summary === null ? null : (
+                          <span className="emb__place-count" data-testid="emb-placement-stitches">
+                            {summary.stitches.toLocaleString()}{' '}
+                            <span data-testid="emb-placement-stitch-qualifier">
+                              preview stitches
+                            </span>
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="emb__place-drop"
+                        data-testid="emb-placement-remove"
+                        disabled={placements.length <= 1}
+                        aria-label={`Remove the ${placementLabel(pl.preset).toLowerCase()} placement`}
+                        onClick={() => removePlacement(pl.id)}
+                      >&times;</button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="emb__place-tools">
+                  <button
+                    type="button"
+                    className="emb__ghost"
+                    data-testid="emb-placement-add"
+                    disabled={placements.length >= MAX_PLACEMENTS}
+                    onClick={addPlacement}
+                  >Add a placement</button>
+                  {/* IN-SESSION ONLY, and the title says so rather than
+                      letting somebody rely on it across a reload. Disabled
+                      rather than hidden: a control that appears when it
+                      becomes usable moves everything beside it. */}
+                  <button
+                    type="button"
+                    className="emb__ghost"
+                    data-testid="emb-placement-undo"
+                    disabled={past.length === 0}
+                    title="Undo the last placement change. This session only."
+                    onClick={undo}
+                  >Undo</button>
+                  <button
+                    type="button"
+                    className="emb__ghost"
+                    data-testid="emb-placement-redo"
+                    disabled={future.length === 0}
+                    title="Redo. This session only."
+                    onClick={redo}
+                  >Redo</button>
+                  {placements.length >= MAX_PLACEMENTS ? (
+                    <span className="emb__muted" data-testid="emb-placement-cap">
+                      {`${String(MAX_PLACEMENTS)} is as many as one design records.`}
+                    </span>
+                  ) : null}
+                </div>
+                {placements.length > 1 ? (
+                  <p className="emb__muted" data-testid="emb-placements-note">
+                    {`${String(placements.length)} placements, `}
+                    <b>{(summary?.stitches ?? 0) * placements.length > 0
+                      ? ((summary?.stitches ?? 0) * placements.length).toLocaleString()
+                      : '0'}</b>
+                    {' preview stitches in total. '}
+                    Every placement reports the same figure because the count does
+                    not change with size — a sleeve badge and a back panel are
+                    both this number. It is a preview figure, not a quote.
+                  </p>
+                ) : null}
+                {shownPlacements.length !== placements.length ? (
+                  <p className="emb__muted" data-testid="emb-placements-elsewhere">
+                    {`${String(placements.length - shownPlacements.length)} not shown here — `}
+                    one view is one side of the garment. Switch sides to see them.
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+            {/* THE PRESETS ARE ALSO THE KEYBOARD PATH. Dragging is a mouse
+                gesture and a dragged position is a number nobody can say out
+                loud; "Left chest" is something a tailor can be told over the
+                phone. Both are kept, and the preset's name survives in the
+                record when one is chosen. */}
             <div className="emb__presets" role="group" aria-label="Placement">
               {PLACEMENT_PRESETS.map((p) => (
                 <button
@@ -871,25 +1352,25 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               label="Size" testId="emb-scale" min={0.05} max={0.8} step={0.01}
               value={placement.scale} disabled={!ready}
               display={`${Math.round(placement.scale * 100)}%`}
-              onChange={(v) => nudge({ scale: v })}
+              onChange={(v) => nudge({ scale: v }, `scale:${placement.id}`)}
             />
             <Slider
               label="Rotation" testId="emb-rotation" min={-180} max={180} step={1}
               value={placement.rotation} disabled={!ready}
               display={`${Math.round(placement.rotation)}°`}
-              onChange={(v) => nudge({ rotation: v })}
+              onChange={(v) => nudge({ rotation: v }, `rotation:${placement.id}`)}
             />
             <Slider
               label="Across" testId="emb-x" min={0.04} max={0.96} step={0.005}
               value={placement.x} disabled={!ready}
               display={`${Math.round(placement.x * 100)}%`}
-              onChange={(v) => nudge({ x: v })}
+              onChange={(v) => nudge({ x: v }, `x:${placement.id}`)}
             />
             <Slider
               label="Down" testId="emb-y" min={0.04} max={0.96} step={0.005}
               value={placement.y} disabled={!ready}
               display={`${Math.round(placement.y * 100)}%`}
-              onChange={(v) => nudge({ y: v })}
+              onChange={(v) => nudge({ y: v }, `y:${placement.id}`)}
             />
           </section>
 
@@ -1084,7 +1565,9 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 garment={garment}
                 plan={plan}
                 placement={placement}
-                onMove={(x, y) => nudge({ x, y })}
+                placements={shownPlacements}
+                onMove={(x, y) => nudge({ x, y }, `drag:${placement.id}`)}
+                onMoveEnd={endGesture}
                 onGarmentReady={setGarmentImage}
               />
             )}
@@ -1109,7 +1592,39 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 <li><b>{summary.threads}</b> thread{summary.threads === 1 ? '' : 's'}</li>
                 <li>{summary.style} stitch</li>
                 <li>{summary.density} density</li>
-                <li><b>{summary.stitches.toLocaleString()}</b> stitches</li>
+                {/*
+                  THE COUNT SAYS WHOSE IT IS.
+
+                  It was a bare bolded number beside the threads and the style,
+                  and a stitch count is what a workshop QUOTES ON. This one is
+                  not a machine stitch count and is wrong as one in two
+                  independent ways, both in the same direction:
+
+                    · the preview is laid ~2.4x more open than real fill —
+                      PITCH medium is 5px at the engine's own 5.12px/mm, so
+                      0.98mm between rows where real fill runs about 0.4mm.
+                      WORKING_SIZE's comment says why that is right for a
+                      PICTURE: at true density the rows would be 2px apart and
+                      the preview would be mush.
+
+                    · it does not move when the design is scaled. `buildPlan`
+                      takes no placement and `EmbroiderySettings` has no scale,
+                      so the same artwork on a sleeve (0.11 of the garment) and
+                      across a back (0.44 — sixteen times the area) reports the
+                      SAME figure.
+
+                  This is departure 2's shape in a different unit: the model
+                  does not cost the wardrobe because its itemisation measured
+                  half an outfit and a systematic error does not average out. A
+                  tailor who quotes against this under-quotes, always.
+
+                  So it is labelled where it is read, not only on the export
+                  control below.
+                */}
+                <li>
+                  <b>{summary.stitches.toLocaleString()}</b>{' '}
+                  <span data-testid="emb-stitch-qualifier">preview stitches</span>
+                </li>
               </ul>
             )}
             <span className="emb__bottom-tools">
@@ -1126,7 +1641,13 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
           <p className="emb__caption">
             <b>Preview PNG — not a DST/PES machine file.</b> A machine file is a
             separate digitising step this does not do, so the export must not be
-            sent to a machine shop as though it were one.
+            sent to a machine shop as though it were one.{' '}
+            <span data-testid="emb-count-caveat">
+              The stitch count above is this preview&rsquo;s, not a
+              machine&rsquo;s: the fill is drawn more openly than it would be
+              sewn, and it does not change when the design is scaled. Do not
+              quote from it.
+            </span>
           </p>
         </section>
 

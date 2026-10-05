@@ -7,6 +7,91 @@
  * design language is a thing you can change rather than a thing you repeat.
  */
 
+/**
+ * ══ THE CLASS PREFIX REGISTRY ══
+ *
+ * The families below grew over a dozen sessions, each appending to the end of
+ * this file, none of them able to see the others. (There is no tally in this
+ * sentence on purpose — see the note on counts further down.) This block is the list, and
+ * `tests/class-prefixes-are-registered.spec.ts` enforces it: a class whose
+ * family is not named below fails that test, in either direction — an
+ * unregistered family used anywhere, or a registered one nothing uses.
+ *
+ * A FAMILY IS THE FIRST HYPHEN-SEPARATED SEGMENT of a BEM block, so
+ * `page-head__title` is the `page` family and `print-sheet__table` is `print`.
+ * That is the unit a new component actually invents, which is what this guards.
+ *
+ * NO COUNTS LIVE HERE, deliberately. `scripts/no-skips.mts` used to hold an
+ * expected test count per package; two contributors edited it, and the
+ * arithmetically correct merged value was a number neither side wrote. A list
+ * cannot conflict that way — adding a family adds one token to both the file
+ * and the registry, and there is nothing for two people to compute
+ * differently. The same argument retires the rule-count column this block was
+ * first drafted with: a tally in prose beside the thing it counts is a second
+ * spelling of one fact, and it goes stale on the first edit.
+ *
+ * ── THREE OF THESE ARE UTILITIES, NOT SURFACES ──
+ *
+ * `no` is `.no-print`, `visually` is `.visually-hidden`, `popover` is a
+ * positioning helper. They look like component families and are not; they are
+ * registered because the guard enumerates what exists rather than what somebody
+ * thinks ought to exist.
+ *
+ * ── TWO PAIRS ARE ONE SUBJECT NAMED TWICE ──
+ *
+ * `budget` / `budgeting` — INVESTIGATED AND NOT MERGED. They look like one
+ * subject named twice and they are two surfaces whose names share a stem:
+ * `budget` is the money vocabulary shared by BudgetPanel, CostumeDetail and
+ * CostumeRecord across three pages; `budgeting` belongs to BudgetingPage
+ * alone. Four selectors collide and NOT ONE of the four pairs is equivalent,
+ * so a rename would be a restyle:
+ *
+ *   .budgeting            margin-top only        -> .budget wraps it in a
+ *                                                   card: padding, surface,
+ *                                                   border
+ *   .budgeting__figure    its own box            -> .budget__figure has only
+ *                                                   dt/dd rules, so the boxes
+ *                                                   would vanish
+ *   .budgeting__table     min-width: max-content -> .budget__table has none,
+ *                                                   and that declaration is
+ *                                                   what makes the table
+ *                                                   scroll inside its own
+ *                                                   container instead of
+ *                                                   squashing. Merging it
+ *                                                   risks the one hard rule:
+ *                                                   no page scrolls sideways
+ *   .budgeting__scroll    overflow-x only        -> .budget__scroll also sets
+ *                                                   max-width: 100%
+ *
+ * So both stay, and this note is here so the next reader does not spend the
+ * afternoon finding that out again.
+ *
+ * `analyse` / `analyze` — the same word in two spellings, both inside
+ * SceneStudio.tsx: `analyze-bar` beside `analyse-progress` and
+ * `analyse-outcome`. REPORTED AND LEFT. Scene Studio is Ritik's surface, so
+ * the rename is his call, not a solo one — see docs/ui-completion-plan.md.
+ *
+ * @prefix accessory    actorws      add          analyse      analyze      appearances
+ * @prefix asource      asprinted    bd           bodyphoto    bodypt       bodyref
+ * @prefix bodysim      book         brief        budget       budgeting    button
+ * @prefix canvas       cast         cfg          character    chip         continuity
+ * @prefix control      costars      costume      dash         design       dev
+ * @prefix drafts
+ * @prefix editor       emb          factblock    factrow      field        flag
+ * @prefix garment      generator    glossary     grid         guide        history
+ * @prefix link
+ * @prefix main         measure      measurement  meta         moodboards   nav
+ * @prefix no           page         palette      panel        phx          picker
+ * @prefix pid          place        places       pom          popover      preview
+ * @prefix print        profile      project      prompt       psw          ql
+ * @prefix rates        record       roster       save         scene        script
+ * @prefix section      sheet        shell        size         sizes        spec
+ * @prefix spend        stage        stages       stale        story        strip
+ * @prefix summary      swatch       table        tagbar       tags         toolbar
+ * @prefix unit         vasg         vendir       visually     warning      workspace
+ * @prefix wspend
+ */
+
 :root {
   /* colour */
   --ground: #efe9dd;
@@ -527,7 +612,27 @@ a.button {
 }
 
 /*
- * ── BELOW 860px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
+ * ── BELOW 900px THE SHELL STACKS. THIS IS DEGRADATION, NOT A MOBILE BUILD. ──
+ *
+ * THE NUMBER WAS 860 AND MOVED, so here is why, because the old one was
+ * derived rather than guessed: the rail is `--nav-width: 272px`, a third of
+ * the window is 816px, and 272/860 is 31.6% — "where the rail costs more than
+ * a third of the window". At 900 it is 30.2%, which is the same rule.
+ *
+ * Moving it REMOVED A BAND rather than widening a tolerance. Between 861 and
+ * 900 the rail had not yet collapsed, so a full 272px column sat beside 589 to
+ * 628px of content — and that band is exactly what three separate `900px`
+ * content queries elsewhere in this file were written to work around. One
+ * breakpoint collapses the rail and those grids together and the awkward forty
+ * pixels stop existing.
+ *
+ * It is also the safe direction: at 900 the content column goes from 628px to
+ * the full 900. More room, never less, which is the only direction that cannot
+ * introduce the sideways scroll `no-page-scrolls-sideways.spec.ts` asserts at
+ * precisely that width.
+ *
+ * `narrow-window.spec.ts` holds this value as `const BREAKPOINT`, so it
+ * followed in one edit instead of needing its assertions rewritten.
  *
  * This is a desktop tool: a 272px fixed rail beside 40×56 measurement canvases,
  * a three-panel technical sketch and an ease table. Nobody fits a costume on a
@@ -550,7 +655,7 @@ a.button {
  * layout is byte-for-byte what it was, and there is no JavaScript, no drawer
  * and no second nav component to keep in step with the real one.
  */
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .shell { flex-direction: column; }
   .nav {
     /* `align-self: flex-start` is what makes the rail stick on desktop. In a
@@ -637,7 +742,7 @@ a.button {
   display: grid; grid-template-columns: minmax(0, 1fr) 320px;
   gap: var(--space-3xl); margin-top: var(--space-xl); align-items: start;
 }
-@media (max-width: 1100px) { .panel-scene__grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1280px) { .panel-scene__grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* The three type treatments from the prototype's hover overlay, reused. They
    are how a screenplay reads on paper, which is why the distinction is legible
@@ -1007,12 +1112,40 @@ a.button {
 }
 /* Three panes on a designer's screen, stacked on anything narrow. The centre
    pane is the specification; it is never an illustration. */
+/*
+ * THE LOOKS, ACROSS THE TOP.
+ *
+ * A horizontal strip rather than a column: a look is chosen once and then
+ * filled in for a long time, so the list is the part that can afford the
+ * narrow dimension, and the width it gives back goes to the specification and
+ * its fields.
+ *
+ * It scrolls ITSELF. A production with a dozen looks must not push the
+ * document sideways, which is the one hard rule here — see
+ * no-page-scrolls-sideways.spec.ts. `min-width: 0` is the half that makes it
+ * work: a flex item's automatic minimum is its content, so without it the
+ * strip widens to fit every card instead of overflowing inside its own box.
+ */
+.editor__looks {
+  display: flex; gap: var(--space-md); align-items: stretch;
+  min-width: 0; overflow-x: auto; padding-bottom: var(--space-sm);
+  margin-bottom: var(--space-xl);
+}
+.editor__looks .editor__item { flex: 0 0 auto; min-width: 150px; max-width: 230px; }
+/* Stacked, the strip becomes a column again — at this width there is no
+   horizontal room to spend and a side-scrolling row is harder to read than
+   a short list. */
+@media (max-width: 700px) {
+  .editor__looks { flex-direction: column; overflow-x: visible; }
+  .editor__looks .editor__item { max-width: none; }
+}
+
 .editor__panes {
   display: grid; gap: var(--space-xl);
   grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) minmax(280px, 1.4fr);
   align-items: start;
 }
-@media (max-width: 1180px) { .editor__panes { grid-template-columns: 1fr; } }
+@media (max-width: 1280px) { .editor__panes { grid-template-columns: 1fr; } }
 
 .editor__list { display: flex; flex-direction: column; gap: var(--space-sm); }
 .editor__empty {
@@ -2033,7 +2166,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
    the frame above it rather than competing with it. */
 .print-sheet__artwork-figure .print-sheet__artwork { max-width: 150px; }
 .print-sheet__links { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-md) 0 0; padding: 0; list-style: none; font-size: var(--size-meta); }
-@media (max-width: 600px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .print-sheet__embroidery { grid-template-columns: 1fr; } }
 .preview__sheet-link, .emb__sheet-link { display: inline-block; margin-top: var(--space-sm); font-size: var(--size-meta); font-weight: 600; }
 .print-sheet__lines { display: flex; flex-direction: column; }
 .print-sheet__lines span { display: block; height: 2.4em; border-bottom: 1px solid var(--rule); }
@@ -2170,6 +2303,19 @@ th.spec-table__base-col { background: var(--rule-strong); }
    * do. */
   .bd__table tr { break-inside: avoid; page-break-inside: avoid; }
   .bd__table thead { display: table-header-group; }
+  /*
+   * A SCROLLING CONTAINER CLIPS ON PAPER. `.table-scroll` is how every table
+   * in this product avoids taking the document sideways on a narrow screen —
+   * but `overflow-x: auto` has no meaning in print, and what it does instead
+   * is cut the table off at the container's width. A breakdown that silently
+   * loses its right-hand columns is worse than one that scrolls.
+   *
+   * Added when no-page-scrolls-sideways.spec.ts was extended to the print
+   * routes and found `.bd__table` had no scroller: the fix for the screen
+   * would have introduced a defect on paper, which is the only place this
+   * document matters.
+   */
+  .table-scroll, .budget__scroll { overflow: visible; max-width: none; }
   .bd__caveats, .bd__legend { break-inside: avoid; }
 }
 
@@ -3336,6 +3482,99 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .budget__garment-support { font-family: var(--font-mono); color: var(--ink-tertiary); }
 /* A maybe must not read like a line item. */
 .budget__garments li[data-contingent="true"] { color: var(--ink-tertiary); font-style: italic; }
+
+/*
+ * THE CONTROLS ROW ON THE COSTUME DETAIL.
+ *
+ * `costume-detail__controls` was in CostumeDetail.tsx with NO RULE ANYWHERE —
+ * the whole `costume-detail` family was unstyled, so a div announcing itself
+ * as a controls row laid its button out in default block flow. Found by the
+ * prefix guard added in this commit, on its first run, which is the argument
+ * for the guard: a class that styles nothing is indistinguishable in the
+ * markup from one that does, and only one of them is true.
+ *
+ * Implemented rather than deleted, because the div's grouping is real — Join
+ * to previous is one of several span operations — and `panel__actions` would
+ * have been the alternative, which means extending a family 37 files render.
+ * Shaped after `.spec-form__actions`, the established form here.
+ */
+.costume-detail__controls { display: flex; gap: var(--space-md); margin-top: var(--space-lg); }
+
+/* ── content types: the vocabulary beside who uses it ── */
+.cfg__key { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); }
+.cfg__flag { font-family: var(--font-mono); font-size: var(--size-meta); }
+.cfg__flag[data-enabled="false"] { color: var(--ink-tertiary); font-style: italic; }
+.cfg__none { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); font-style: italic; }
+.cfg__using { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.cfg__using li { font-size: var(--size-body); }
+
+/* ── the character's references, beside the look being built ── */
+.editor__refs { margin-top: var(--space-xl); border-top: 1px dashed var(--rule); padding-top: var(--space-lg); }
+.editor__refs-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); margin-bottom: var(--space-md);
+}
+.editor__refs-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md);
+}
+.editor__ref { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.editor__ref-img {
+  width: 100%; aspect-ratio: 3 / 4; object-fit: cover;
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--inset);
+}
+.editor__ref-missing {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  width: 100%; aspect-ratio: 3 / 4; border: 1px dashed var(--rule); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  padding: var(--space-sm);
+}
+.editor__ref-meta {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); overflow-wrap: anywhere;
+}
+.editor__refs-note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-md) 0 0; }
+
+/* ── the measurement glossary: a vocabulary read back ── */
+.glossary { margin-top: var(--space-3xl); border-top: 1px solid var(--rule); padding-top: var(--space-2xl); }
+.glossary__head { margin-bottom: var(--space-xl); }
+.glossary__title { font-family: var(--font-serif); font-size: var(--size-h3); margin: 0; color: var(--ink); }
+.glossary__why { font-size: var(--size-body-lg); color: var(--ink-muted); margin: var(--space-sm) 0 0; max-width: 62ch; line-height: 1.6; }
+.glossary__group { margin-bottom: var(--space-2xl); }
+.glossary__group-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--rule); margin-bottom: var(--space-lg);
+}
+.glossary__list { margin: 0; display: grid; gap: var(--space-lg); }
+.glossary__entry { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2.4fr); gap: var(--space-lg); align-items: baseline; }
+.glossary__term { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); font-weight: 600; color: var(--ink); font-size: var(--size-body-lg); }
+.glossary__code { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); font-weight: 400; }
+.glossary__region { font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary); font-weight: 400; }
+.glossary__def { margin: 0; font-size: var(--size-body-lg); color: var(--ink-body); line-height: 1.6; }
+.glossary__undescribed { color: var(--ink-tertiary); font-style: italic; }
+.glossary__note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-lg) 0 0; }
+.glossary__failed {
+  font-size: var(--size-meta); color: var(--ink-body);
+  border-left: 2px solid var(--accent); padding-left: var(--space-md);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm);
+}
+@media (max-width: 700px) { .glossary__entry { grid-template-columns: 1fr; gap: var(--space-xs); } }
+
+/* ── co-stars: who shares a scene, derived at read time ── */
+.costars { margin: var(--space-2xl) 0; padding: var(--space-xl); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+.costars__title { font-family: var(--font-serif); font-size: var(--size-h4); margin: 0 0 var(--space-lg); color: var(--ink); }
+.costars__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); max-width: 44ch; }
+.costars__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-lg); padding: var(--space-xs) 0; border-bottom: 1px dotted var(--rule); }
+.costars__name { font-size: var(--size-body-lg); color: var(--ink); }
+.costars__count { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); white-space: nowrap; }
+.costars__note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-lg) 0 0; max-width: 62ch; line-height: 1.6; }
+.editor__refs-failed {
+  font-size: var(--size-meta); color: var(--ink-body);
+  border-left: 2px solid var(--accent); padding-left: var(--space-md);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm);
+}
+@media (max-width: 900px) { .editor__refs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .budget__garment-maybe { font-family: var(--font-mono); color: var(--warn-ink); }
 .budget__unstable {
   margin-left: var(--space-sm); padding: 1px 5px; border-radius: var(--radius-sharp);
@@ -3494,7 +3733,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   1250px because that is where the measured 1150px table stops fitting beside
   the nav and the page padding — derived from the layout, not picked.
 */
-@media (max-width: 1250px) {
+@media (max-width: 1280px) {
   .places { display: block; }
   .places:focus { outline: none; }
   .places__grid {
@@ -3651,7 +3890,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--space-xl); align-items: start;
 }
-@media (max-width: 1100px) { .history__columns { grid-template-columns: 1fr; } }
+@media (max-width: 1280px) { .history__columns { grid-template-columns: 1fr; } }
 
 .history__list { list-style: none; margin: var(--space-lg) 0 0; padding: 0; }
 
@@ -3941,7 +4180,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
   display: grid; grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-xl); align-items: start;
 }
-@media (max-width: 720px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .garment__plate { grid-template-columns: minmax(0, 1fr); } }
 .garment__asked { min-width: 0; }
 /* Machine-generated, so monospace, per the token file's own rule: if the
    parser or the extraction produced it, it is mono. */
@@ -4590,6 +4829,29 @@ th.spec-table__base-col { background: var(--rule-strong); }
 /* Narrow: two, then one. Both keep the cell well above the 240px floor. */
 /* At 1100 the 3-column cell is ~234px, under the 240px floor — so two columns
    take over above it rather than below, keeping every band clear of the floor. */
+/*
+ * ── 1180 IS NOT A BREAKPOINT, AND IT IS THE ONE EXCEPTION TO THE FOUR ──
+ *
+ * The breakpoint consolidation moved this to 1280 with everything else, and
+ * composed-grid.spec.ts refused it:
+ *
+ *     widening 1280 -> 1440 shrank the cell from 412px to 324px
+ *
+ * which is correct and is the invariant that test exists for. Its own comment
+ * says why: "Adding a column ALWAYS shrinks every cell at the point it is
+ * added ... only a fixed column count does, which is what the CSS now uses
+ * across 1280-1440." A column-count boundary AT 1280 puts the step inside the
+ * range that must not have one.
+ *
+ * And it cannot move down to 900 either, because the comment above is
+ * arithmetic rather than taste: three columns below ~1180 put the cell under
+ * the 240px floor, and a watch fills 95% of its frame.
+ *
+ * So this value is pinned from BOTH sides — by a floor below and by a
+ * monotonic range above — which makes it a computed constant that happens to
+ * be spelled as a media query, not a breakpoint anybody chose. It is
+ * allow-listed by name in breakpoints-are-the-chosen-four.spec.ts.
+ */
 @media (max-width: 1180px) { .grid__cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .grid__cells { grid-template-columns: 1fr; } }
 /* Wide: a fourth column, at the width where four still beat the floor. */
@@ -5299,6 +5561,46 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .emb__field.is-idle { opacity: .45; }
 .emb__range:disabled { cursor: default; }
 .emb__preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── every place one design is worked ─────────────────────────────────────
+   A list, not a set of tabs: each row is a separate piece of work a workshop
+   hoops and prices on its own, and the row carries its own stitch figure. The
+   figure is labelled on EVERY row — a marker applied to some rows and not
+   others teaches the reader that unmarked means something else. */
+.emb__places { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 3px; }
+.emb__place {
+  display: flex; align-items: stretch; gap: 0;
+  border: 1px solid var(--rule); border-radius: 2px; background: var(--inset);
+}
+.emb__place.is-active { border-color: var(--accent); }
+.emb__place-pick {
+  flex: 1; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  padding: 5px 8px; cursor: pointer; text-align: left;
+  background: none; border: 0; color: var(--ink-secondary);
+}
+.emb__place-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.emb__place.is-active .emb__place-pick { color: var(--ink); }
+.emb__place-where {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.emb__place-side {
+  font-size: 9px; font-style: italic; color: var(--ink-tertiary);
+}
+/* The count and its qualifier are one phrase and must not be parted by a
+   wrap: a figure that wraps away from "preview stitches" reads as a stitch
+   count, which is the one thing it is not. */
+.emb__place-count {
+  margin-left: auto; font-size: 10px; color: var(--ink-tertiary); white-space: nowrap;
+}
+.emb__place-drop {
+  padding: 0 8px; cursor: pointer; font-size: 14px; line-height: 1;
+  background: none; border: 0; border-left: 1px solid var(--rule);
+  color: var(--ink-tertiary);
+}
+.emb__place-drop:disabled { cursor: default; opacity: .3; }
+.emb__place-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.emb__place-tools { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 /* A colour the design is made of that is NOT being worked — the ground, when
    background removal is on. Kept in the list and labelled, because a row that
    simply disappeared would read as the studio having lost it. */

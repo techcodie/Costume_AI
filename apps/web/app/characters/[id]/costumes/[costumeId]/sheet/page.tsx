@@ -468,15 +468,28 @@ export default async function CostumeSheetPage(
                 <dd data-testid="sheet-embroidery-garment">{faceWord}</dd>
               </div>
               <div>
-                <dt>Placement</dt>
-                <dd data-testid="sheet-embroidery-placement">
-                  {placementLabel(design.placement.preset)}
-                  {design.placement.preset === 'custom'
-                    ? ` — ${(design.placement.x * 100).toFixed(0)}% across, ${(design.placement.y * 100).toFixed(0)}% down`
-                    : ''}
-                  {` · ${(design.placement.scale * 100).toFixed(0)}% of the garment`}
-                  {design.placement.rotation !== 0 ? ` · rotated ${String(design.placement.rotation)}°` : ''}
-                </dd>
+                {/*
+                  * ONE ROW PER PLACEMENT, because each is a separate piece of
+                  * work a workshop hoops and prices on its own. A lone
+                  * placement renders exactly as it did when the record held
+                  * only one, so this is an addition to the sheet rather than a
+                  * change to it.
+                  *
+                  * Keyed on the placement's own id, never the index — this is
+                  * the printed record, and a reordered list must not silently
+                  * re-label which position carries which figures.
+                  */}
+                <dt>{design.placements.length === 1 ? 'Placement' : 'Placements'}</dt>
+                {design.placements.map((place) => (
+                  <dd data-testid="sheet-embroidery-placement" key={place.id}>
+                    {placementLabel(place.preset)}
+                    {place.preset === 'custom'
+                      ? ` — ${(place.x * 100).toFixed(0)}% across, ${(place.y * 100).toFixed(0)}% down`
+                      : ''}
+                    {` · ${(place.scale * 100).toFixed(0)}% of the garment`}
+                    {place.rotation !== 0 ? ` · rotated ${String(place.rotation)}°` : ''}
+                  </dd>
+                ))}
               </div>
               <div>
                 <dt>Stitch</dt>

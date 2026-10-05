@@ -25,10 +25,9 @@
  * the screen it is read on, so a server-rendered list goes stale the moment
  * somebody adds a house. The three states live in the component.
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
 import { ProductionHouses } from '../../components/ProductionHouses';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { readSession } from '../../lib/proxy';
 
 export const dynamic = 'force-dynamic';
@@ -37,21 +36,12 @@ export default async function Houses(): Promise<React.ReactElement> {
   const session = await readSession();
 
   return (
-    <div className="shell">
-      <Sidebar active="houses" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Production <em>Houses</em>
-          </h1>
-          <div className="page-head__crumb">
-            {session === null ? 'NOT SIGNED IN' : 'WHO THIS PRODUCTION WORKS FOR'}
-          </div>
-        </header>
-
-        {session === null ? <NoSession /> : <ProductionHouses />}
-      </main>
-    </div>
+    <PageShell
+      active="houses"
+      title={<>Production <em>Houses</em></>}
+      crumb={session === null ? 'NOT SIGNED IN' : 'WHO THIS PRODUCTION WORKS FOR'}
+    >
+      {session === null ? <NoSession /> : <ProductionHouses />}
+    </PageShell>
   );
 }

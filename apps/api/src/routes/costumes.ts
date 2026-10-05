@@ -22,12 +22,14 @@
  * the user can see and delete. Requiring a key here would be ceremony bought
  * with nothing.
  */
+import { randomUUID } from 'node:crypto';
+
 import type { FastifyInstance } from 'fastify';
 
 import type { OrgRouteWrapper } from '../app.js';
 import { storageKeyFor, type Storage } from '../storage.js';
 import { breakdownKeyOf } from '../breakdown/keys.js';
-import { toCostumeSummary, type CostumeListRow } from './characters.js';
+import { toCostumeSummary, SELECT_COLUMNS, type CostumeListRow } from './characters.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -85,7 +87,38 @@ const EMBROIDERY_PLACEMENTS = [
 ] as const;
 const MAX_THREAD_KEYS = 8;
 
+/**
+ * HOW MANY PLACEMENTS ONE DESIGN MAY HAVE.
+ *
+ * A chest motif, a back panel, two sleeves and a collar is five, and a costume
+ * carrying more embroidered positions than this is not one thing a workshop
+ * quotes as a unit. The cap exists because this is a jsonb blob read in full on
+ * every costume request, not because twelve is a meaningful limit on tailoring.
+ *
+ * NOT the prototype's 190 pins. Those are annotations on a reference image,
+ * which remain unbuilt and have no table.
+ */
+const MAX_PLACEMENTS = 12;
+
+/** A placement id as the client mints it: url-safe, short, and opaque here. */
+const PLACEMENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 export interface EmbroideryPlacement {
+  /**
+   * A STABLE IDENTITY THAT IS NOT THE ARRAY POSITION.
+   *
+   * Placements are reordered, inserted and removed while somebody works, and
+   * CLAUDE.md records what addressing one by position costs — a test that
+   * seeded one costume and clicked another, and a palette row whose React key
+   * was the word being typed, which unmounted on every keystroke and kept only
+   * the first character.
+   *
+   * Minted by the client because that is where a placement is created, and
+   * stored because a placement is a durable thing: a back panel is still the
+   * same back panel after a reload, and a per-placement figure has to be able
+   * to name which one it belongs to.
+   */
+  id: string;
   preset: (typeof EMBROIDERY_PLACEMENTS)[number];
   /** Fractions of the garment frame, so a placement survives being drawn at
    * any size. Clamped rather than dropped — a design nudged off the edge is a
@@ -126,7 +159,18 @@ export interface EmbroideryDesign {
    * components are free text and say nothing about cut.
    */
   garment: (typeof EMBROIDERY_GARMENTS)[number];
-  placement: EmbroideryPlacement;
+  /**
+   * EVERY PLACE THIS DESIGN IS WORKED, never empty.
+   *
+   * Replaces the single `placement`. A chest motif and a back panel are two
+   * pieces of work on one costume and a workshop prices them separately, so
+   * they cannot be one position with a preset name.
+   *
+   * Always at least one entry: "a design that is worked nowhere" is not a
+   * state the studio can produce, and an empty array would render as a design
+   * that silently appears on no part of the garment.
+   */
+  placements: EmbroideryPlacement[];
 }
 
 export interface CostumeConfig {
@@ -225,9 +269,6 @@ export function normalizeEmbroidery(
 ): EmbroideryDesign | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const input = raw as Record<string, unknown>;
-  const placeIn = (typeof input['placement'] === 'object' && input['placement'] !== null
-    ? input['placement'] : {}) as Record<string, unknown>;
-
   const threadsIn = Array.isArray(input['threadKeys']) ? input['threadKeys'] : [];
 
   return {
@@ -266,23 +307,78 @@ export function normalizeEmbroidery(
     /* Defaulting to the t-shirt is what makes every design saved before this
        field existed keep rendering on the surface it was drawn against. */
     garment: oneOf(input['garment'], EMBROIDERY_GARMENTS, 'tshirt'),
-    placement: {
-      preset: oneOf(placeIn['preset'], EMBROIDERY_PLACEMENTS, 'left-chest'),
-      x: clamped(placeIn['x'], 0, 1, 0.375),
-      y: clamped(placeIn['y'], 0, 1, 0.335),
-      scale: clamped(placeIn['scale'], 0.02, 1, 0.16),
-      rotation: clamped(placeIn['rotation'], -180, 180, 0),
-    },
+    placements: normalizePlacements(input),
   };
 }
 
-/*
- * `scene_key as scene_id` — 0075. The WIRE SHAPE IS UNTOUCHED: clients still
- * receive `sceneId`, and it now carries a derived key rather than a row uuid
- * that a re-parse empties. Same decision 0070 made for measurement
- * specifications, aliased the same way so the two cannot drift.
+/**
+ * ══ ONE PLACEMENT OR MANY, ALWAYS STORED AS MANY ══
+ *
+ * Three inputs arrive here and all three have to produce a non-empty list:
+ *
+ *   `placements`  the current shape
+ *   `placement`   every design saved before this existed, and the only reason
+ *                 this function reads it at all
+ *   neither       a design whose placement was dropped or malformed
+ *
+ * ── WHY THE LEGACY KEY IS READ HERE AND NOT ONLY MIGRATED ──
+ *
+ * 0076 converts the rows that exist. That is a different job from fixing what
+ * WRITES, and CLAUDE.md records the exact trap: migration 0038 cleaned the
+ * vocabulary rows while the seed kept re-creating them, so the database looked
+ * right on every machine anybody checked. Cleaning data and correcting the
+ * write path are two jobs, and doing only the first makes the second
+ * invisible. A page still holding the old shape — a tab open across a
+ * rebuild, which is the state a long demo session reaches — writes `placement`
+ * and is accepted here rather than silently losing where the design goes.
+ *
+ * The stored shape is `placements` ONLY. `placement` is never written back,
+ * because two spellings of one fact agree right up until somebody edits one.
  */
-const SELECT_COLUMNS = 'id, name, variation_label, status, scene_key as scene_id, config';
+function normalizePlacements(input: Record<string, unknown>): EmbroideryPlacement[] {
+  const listed = Array.isArray(input['placements']) ? input['placements'] : null;
+  const legacy = typeof input['placement'] === 'object' && input['placement'] !== null
+    ? [input['placement']]
+    : null;
+
+  /*
+   * A DEFAULT, NOT AN EMPTY LIST. An empty array would read as a design worked
+   * on no part of the garment, which is not a state the studio can produce and
+   * renders as a motif that is silently nowhere. CLAUDE.md's framing: a value
+   * we cannot keep is a recorded state, never a skip.
+   */
+  const source = (listed !== null && listed.length > 0 ? listed : legacy) ?? [{}];
+
+  return source.slice(0, MAX_PLACEMENTS).map((entry, index) => {
+    const at = (typeof entry === 'object' && entry !== null
+      ? entry : {}) as Record<string, unknown>;
+    const sent = readString(at['id'], 64);
+    return {
+      /*
+       * MINTED HERE WHEN ABSENT, which is every placement converted from the
+       * legacy single key. `index` is deliberately NOT the fallback: an id
+       * derived from a position stops being that placement's identity the
+       * moment somebody reorders the list, and would do it silently.
+       */
+      id: sent !== null && PLACEMENT_ID.test(sent) ? sent : `p${index}-${randomUUID()}`,
+      preset: oneOf(at['preset'], EMBROIDERY_PLACEMENTS, 'left-chest'),
+      x: clamped(at['x'], 0, 1, 0.375),
+      y: clamped(at['y'], 0, 1, 0.335),
+      scale: clamped(at['scale'], 0.02, 1, 0.16),
+      rotation: clamped(at['rotation'], -180, 180, 0),
+    };
+  });
+}
+
+/*
+ * A VERSION IS COMPARED FOR EQUALITY AND NOTHING ELSE, so it is read without
+ * the trimming and 200-character truncation `readString` applies to names. A
+ * silently truncated token would compare unequal and be reported to the user
+ * as somebody else's concurrent write, which is a lie about what happened.
+ */
+function readVersion(raw: unknown): string | null {
+  return typeof raw === 'string' && raw !== '' ? raw : null;
+}
 
 /**
  * A PRESIGNED URL FOR THE ARTWORK, COMPUTED AT READ TIME.
@@ -321,7 +417,7 @@ export function registerCostumes(
     if (character[0] === undefined) return reply.code(404).send({ error: 'character not found' });
 
     const rows = await tx<CostumeListRow[]>`
-      select id, name, variation_label, status, scene_key as scene_id, config
+      select ${tx.unsafe(SELECT_COLUMNS)}
       from costumes where character_id = ${characterId}::uuid
       order by created_at asc, id asc`;
     return { characterId, costumes: rows.map(toCostumeSummary) };
@@ -401,7 +497,7 @@ export function registerCostumes(
     if (!UUID.test(costumeId)) return reply.code(400).send({ error: 'costume id must be a uuid' });
 
     const rows = await tx<(CostumeListRow & { character_id: string })[]>`
-      select id, name, variation_label, status, scene_key as scene_id, config, character_id
+      select ${tx.unsafe(SELECT_COLUMNS)}, character_id
       from costumes where id = ${costumeId}::uuid`;
     const row = rows[0];
     if (row === undefined) return reply.code(404).send({ error: 'costume not found' });
@@ -439,8 +535,12 @@ export function registerCostumes(
      * the whole point — a caller cannot nominate the project any more than it
      * can nominate the org.
      */
-    const existing = await tx<{ id: string; character_id: string; project_id: string }[]>`
-      select c.id, c.character_id, ch.project_id
+    const existing = await tx<{
+      id: string; character_id: string; project_id: string;
+      config: Record<string, unknown>; version: string;
+    }[]>`
+      select c.id, c.character_id, ch.project_id, c.config,
+             to_char(c.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.USZ') as version
         from costumes c
         join characters ch on ch.id = c.character_id
        where c.id = ${costumeId}::uuid`;
@@ -448,6 +548,59 @@ export function registerCostumes(
     if (found === undefined) return reply.code(404).send({ error: 'costume not found' });
 
     const body = (request.body ?? {}) as Record<string, unknown>;
+
+    /*
+     * ══ A STALE CONFIG WRITE IS REFUSED, NOT WON ══
+     *
+     * Only for `config`, and the asymmetry is the point. Every other field
+     * here is independently keep-or-replace — sending `status` alone cannot
+     * blank the name, and a test pins that. `config` is one jsonb value, so a
+     * write aimed at ONE key necessarily carries every other key with it, and
+     * a stale copy of those keys silently destroys whatever changed under it.
+     *
+     * The symptom is an ABSENCE: both writes return 200 and the screen shows a
+     * costume quietly missing work somebody did. CLAUDE.md's framing decides
+     * the shape — throw when continuing produces a confident falsehood, count
+     * when it produces a true but partial answer. A dropped config key is the
+     * first: the costume on screen asserts, with no hedge, that there is no
+     * embroidery design.
+     *
+     * So the version is REQUIRED when config is sent rather than optional. An
+     * optional one is honoured by writers that pass it and ignored by writers
+     * that do not, which leaves exactly the hole it was added to close.
+     */
+    if (body['config'] !== undefined) {
+      const sent = readVersion(body['version']);
+      if (sent === null) {
+        return reply.code(400).send({
+          error: 'version is required when config is sent',
+          detail: 'Read the costume first and send back the `version` it returned. '
+            + 'config is replaced wholesale, so a write made from a stale copy would '
+            + 'erase whatever changed in the meantime.',
+        });
+      }
+      if (sent !== found.version) {
+        /*
+         * THE 409 CARRIES WHAT THE CALLER NEEDS TO RECOVER, which is the house
+         * pattern — the cost-ceiling refusals put `spentUsd` and `ceilingUsd`
+         * in the body for the same reason. "It failed" without the facts sends
+         * somebody to the logs for something the response already had.
+         */
+        const mine = (body['config'] ?? {}) as Record<string, unknown>;
+        const theirs = found.config ?? {};
+        const changed = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
+          .filter((k) => JSON.stringify(theirs[k]) !== JSON.stringify(mine[k]))
+          .sort();
+        return reply.code(409).send({
+          error: 'the costume changed while you were working',
+          detail: 'Somebody else saved this costume after you opened it. Reload to see '
+            + 'their change, then make yours again.',
+          currentVersion: found.version,
+          sentVersion: sent,
+          changed,
+        });
+      }
+    }
 
     if (body['name'] !== undefined && readString(body['name']) === null) {
       // Present but empty. Distinct from absent, which means "not changing it".

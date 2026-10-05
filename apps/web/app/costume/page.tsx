@@ -7,9 +7,8 @@
  * `parse + operations` computed on read; a shared cache would be a second
  * source of truth for a thing designed to have exactly one.
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { CostumeWorkspace } from '../../components/CostumeWorkspace';
 import { DraftNav } from '../../components/DraftNav';
 import { apiFetch, readSession, unreadable } from '../../lib/proxy';
@@ -59,33 +58,24 @@ export default async function Costume(
   const { id, filename, unreachable, drafts } = await currentDraft(wanted);
 
   return (
-    <div className="shell">
-      <Sidebar active="costume" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Costume <em>Workspace</em>
-          </h1>
-          <div className="page-head__crumb">
-            {filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
-          </div>
-        </header>
+    <PageShell
+      active="costume"
+      title={<>Costume <em>Workspace</em></>}
+      crumb={filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
+    >
+      {session === null ? <NoSession /> : null}
 
-        {session === null ? <NoSession /> : null}
+      {unreachable ? (
+        <section className="panel panel--empty" data-testid="api-unreachable">
+          <div className="panel__eyebrow">API UNREACHABLE</div>
+          <h2 className="panel__headline">The wardrobe could not be loaded</h2>
+          <p>Nothing here is cached or invented. Start the API and reload.</p>
+        </section>
+      ) : null}
 
-        {unreachable ? (
-          <section className="panel panel--empty" data-testid="api-unreachable">
-            <div className="panel__eyebrow">API UNREACHABLE</div>
-            <h2 className="panel__headline">The wardrobe could not be loaded</h2>
-            <p>Nothing here is cached or invented. Start the API and reload.</p>
-          </section>
-        ) : null}
+      {drafts.length > 0 ? <DraftNav drafts={drafts as never} currentId={id} /> : null}
 
-        {drafts.length > 0 ? <DraftNav drafts={drafts as never} currentId={id} /> : null}
-
-        {session !== null && !unreachable ? <CostumeWorkspace scriptId={id} /> : null}
-      </main>
-    </div>
+      {session !== null && !unreachable ? <CostumeWorkspace scriptId={id} /> : null}
+    </PageShell>
   );
 }

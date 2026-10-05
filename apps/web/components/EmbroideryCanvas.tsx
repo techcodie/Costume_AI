@@ -397,6 +397,11 @@ export function EmbroideryCanvas({
       ctx.drawImage(image, 0, 0, image.width, image.height, 0, 0, w, h);
     };
     const stitched = (): void => {
+      /* NOT A DESIGN TOKEN, and checked rather than assumed: #e8e2d6 appears
+         in neither lib/tokens.ts nor globals.css. It is the woven ground the
+         stitch preview is drawn ON — a material being simulated, not a
+         surface of the interface — so inventing a token for it would put a
+         value in the design system that no screen should ever reuse. */
       drawFabric(ctx, w, h, '#e8e2d6');
       ctx.drawImage(renderStitchedLayer(plan, w / plan.width), 0, 0);
     };
@@ -464,12 +469,42 @@ export function EmbroideryCanvas({
           className="emb__frame"
           style={fit === null ? undefined : { width: fit.w, height: fit.h }}
         >
+          {/*
+            THE CANVAS SAYS WHAT IT IS SHOWING, AND IT CHANGES WITH THE VIEW.
+
+            A canvas with no accessible name is a blank to a screen reader, and
+            this one carries the whole design. The name has to make the SAME
+            claim as the picture — the merge checkbox once announced "Select
+            scene 3" where the card rendered "#3", and the "#" was the
+            character carrying the provenance.
+
+            So it names the mode rather than saying "preview": "the original
+            artwork" and "worked in thread" are different pictures, and in
+            `split` the canvas holds both at once, which is the one a reader
+            cannot otherwise guess. The thread count comes from the plan that
+            was actually drawn, so it cannot describe a picture the canvas does
+            not have.
+
+            `img` rather than the default: this is a rendered picture, not a
+            control, and nothing inside it is operable. The wipe handle beside
+            it is separately a slider with its own name.
+          */}
           <canvas
             ref={ref}
             className="emb__canvas"
             data-testid="emb-canvas"
             data-mode={mode}
             data-plan={probe}
+            role="img"
+            aria-label={
+              mode === 'original'
+                ? 'The original artwork, before any stitching is drawn'
+                : mode === 'split'
+                  ? `The original artwork beside the same design worked in ${
+                    plan.threads.length} thread${plan.threads.length === 1 ? '' : 's'}`
+                  : `The design worked in ${plan.threads.length} thread${
+                    plan.threads.length === 1 ? '' : 's'}, drawn as a preview`
+            }
           />
           {mode === 'split' ? (
             <>

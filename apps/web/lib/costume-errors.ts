@@ -47,6 +47,25 @@ const EXPLAINED: Record<string, string> = {
      genuinely the fix, so the sentence says so without naming the field. */
   'config.embroidery.sourceKey no longer accepted':
     'This costume’s design information is out of date. Reload the page and try again.',
+  /*
+   * THE CONCURRENT-WRITE REFUSAL, and the one sentence here that reports
+   * somebody ELSE'S action rather than a mistake of the reader's.
+   *
+   * It says what happened, that their work is not lost, and the one action
+   * that resolves it. Saying only "could not save" would be true and useless:
+   * a person who retries gets refused again, because retrying sends the same
+   * stale copy. Reloading is genuinely the fix, so the sentence names it.
+   */
+  'the costume changed while you were working':
+    'Somebody else changed this costume while you were working. Reload to see their '
+    + 'change, then make yours again — nothing you typed has been sent.',
+  /*
+   * A write that carried no version at all. A person cannot have caused this
+   * and cannot fix it by editing anything, so the remedy is the same as the
+   * stale-field one above: the page is older than the API it is talking to.
+   */
+  'version is required when config is sent':
+    'This page is out of date and cannot save safely. Reload it and try again.',
 };
 
 /**

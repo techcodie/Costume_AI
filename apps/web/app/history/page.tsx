@@ -6,9 +6,8 @@
  * a remedy; a script with no recorded parses says the record is incomplete
  * rather than showing an empty list that reads as "nothing has happened".
  */
-import { DevBanner } from '../../components/DevBanner';
 import { NoSession } from '../../components/StatePanels';
-import { Sidebar } from '../../components/Sidebar';
+import { PageShell } from '../../components/PageShell';
 import { HistoryView } from '../../components/HistoryView';
 import type { DraftRow, ScriptHistory } from '../../components/HistoryPage';
 import { DraftNav } from '../../components/DraftNav';
@@ -69,33 +68,24 @@ export default async function History(
   const { history, drafts, filename, gap, detail } = await load(wanted);
 
   return (
-    <div className="shell">
-      <Sidebar active="history" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Revision <em>History</em>
-          </h1>
-          <div className="page-head__crumb">
-            {filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
-          </div>
-        </header>
-
-        {session === null ? <NoSession /> : null}
+    <PageShell
+      active="history"
+      title={<>Revision <em>History</em></>}
+      crumb={filename ?? (session === null ? 'NOT SIGNED IN' : 'NO SCRIPT LOADED')}
+    >
+      {session === null ? <NoSession /> : null}
 
 
 
-        {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={history?.scriptId ?? null} /> : null}
+      {drafts.length > 0 ? <DraftNav drafts={drafts} currentId={history?.scriptId ?? null} /> : null}
 
-        {gap !== null && session !== null ? (
-          <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
-        ) : null}
+      {gap !== null && session !== null ? (
+        <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
+      ) : null}
 
-        {history !== null ? (
-          <HistoryView initial={history} drafts={drafts} scriptId={history.scriptId} />
-        ) : null}
-      </main>
-    </div>
+      {history !== null ? (
+        <HistoryView initial={history} drafts={drafts} scriptId={history.scriptId} />
+      ) : null}
+    </PageShell>
   );
 }

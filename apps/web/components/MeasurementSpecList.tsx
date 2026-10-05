@@ -138,7 +138,13 @@ export function MeasurementSpecList({
               one size column, their own measurements. Choose “General size chart” below for a chart of sizes instead.
             </p>
           ) : null}
-          {error !== null ? <div className="editor__error">{error}</div> : null}
+          {/* A TESTID, so the create-failure path is assertable. It rendered
+              correctly and nothing could see it, which is the state every
+              other failure panel on this page's neighbours was in before
+              unreadable-is-not-empty.spec.ts existed. */}
+          {error !== null
+            ? <div className="editor__error" data-testid="spec-create-error">{error}</div>
+            : null}
           <div className="spec-form__grid">
             <label className="field field--wide" htmlFor="spec-name">
               <span className="field__label">Name</span>

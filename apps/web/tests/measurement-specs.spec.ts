@@ -212,6 +212,67 @@ test.describe('the specifications list', () => {
     const card = page.getByTestId('spec-card').filter({ hasText: 'Trench Coat' });
     await expect(card).toContainText('Jackets & Coats');
   });
+
+  /*
+   * A REFUSED CREATE AND AN EMPTY LIST ARE DIFFERENT THINGS.
+   *
+   * The refusal rendered correctly and carried no test id, so nothing could
+   * see it — the same state every failure panel on this page's neighbours was
+   * in before `unreadable-is-not-empty.spec.ts` was written. It is additive
+   * rather than a replacement: the list is still legitimately empty, so
+   * `empty-specs` stays, and the refusal appears beside it.
+   */
+  test('a refused create says it was refused, and the empty list still says it is empty',
+    async ({ page, context }) => {
+      const org = await seedOrg('specs-create-refused');
+      await useSession(context, org);
+
+      await page.route('**/api/measurement-specs', async (route) => {
+        if (route.request().method() !== 'POST') { await route.continue(); return; }
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'the specification could not be created' }),
+        });
+      });
+
+      await page.goto('/measurements/specs');
+
+      /* NON-VACUITY, and it is the whole reason this is two assertions rather
+         than one: the refusal marker must be ABSENT before the refused create,
+         or a page that always rendered it would pass below. */
+      await expect(page.getByTestId('empty-specs')).toBeVisible();
+      await expect(page.getByTestId('spec-create-error')).toHaveCount(0);
+
+      await page.getByTestId('new-spec').click();
+      await page.getByTestId('spec-name-input').fill('Trench Coat');
+      await page.getByTestId('create-spec').click();
+
+      /* THE SERVER'S OWN WORDS, never a phrasing invented here. */
+      await expect(page.getByTestId('spec-create-error'))
+        .toContainText('the specification could not be created');
+
+      /* AND IT DID NOT SUCCEED. A successful create pushes to the new
+         specification's route, so still being on the list is the assertion
+         that nothing was made. */
+      await expect(page).toHaveURL(/\/measurements\/specs$/);
+
+      /* THE FORM STAYS OPEN, which is why `empty-specs` is correctly absent
+         here: it renders on `specs.length === 0 && !showForm`. An earlier
+         version of this test asserted the empty panel was visible at this
+         point and failed against a correct page — the same
+         matching-on-behaviour-never-verified trap as inventing a test id.
+         Staying open is the right behaviour: you retry from the form you
+         are standing in. */
+      await expect(page.getByTestId('new-spec-form')).toBeVisible();
+
+      /* CLOSING IT BRINGS THE EMPTY STATE BACK, and that is the assertion
+         that the refusal created nothing — a list that had gained a row would
+         render `spec-cards` instead. */
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(page.getByTestId('empty-specs')).toBeVisible();
+      await expect(page.getByTestId('spec-card')).toHaveCount(0);
+    });
 });
 
 test.describe('one workspace: three views at once', () => {

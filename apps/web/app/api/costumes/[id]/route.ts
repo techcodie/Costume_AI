@@ -7,9 +7,13 @@ import { apiFetch, readSession } from '../../../../lib/proxy';
  *
  * Exists because `PATCH` below replaces `config` WHOLESALE rather than merging
  * it. Anything writing one field of it has to send the rest back untouched, so
- * it has to read the current value immediately before writing — reusing a copy
- * fetched when a picker was populated would quietly discard whatever somebody
- * changed in the costume editor in between.
+ * it has to read the current value immediately before writing.
+ *
+ * That reading used to be described as what PREVENTED a concurrent edit being
+ * discarded. It never was — a read followed by a write still has a gap, and
+ * the discard was silent when it happened. The `version` the read returns is
+ * what prevents it now, by being handed back on the write and compared. This
+ * endpoint is how a writer gets both the sibling keys and that token.
  */
 export async function GET(
   _request: Request,

@@ -35,6 +35,8 @@ import {
 import { describeDesign } from '../lib/embroidery';
 import { CostumeDesignPreview } from './CostumeDesignPreview';
 import { costumeErrorMessage } from '../lib/costume-errors';
+import { CostumeReferences } from './CostumeReferences';
+import { COLOR } from '../lib/tokens';
 
 interface Draft {
   name: string;
@@ -146,11 +148,11 @@ export function CostumeEditor({
   }, [characterId]);
 
   const save = useCallback(async () => {
-    if (selectedId === null || draft === null) return;
+    if (selected === null || draft === null) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/costumes/${selectedId}`, {
+      const response = await fetch(`/api/costumes/${selected.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -159,6 +161,19 @@ export function CostumeEditor({
           status: draft.status,
           sceneId: draft.sceneId,
           config: costumeConfigForWrite(draft.config),
+          /*
+           * THE VERSION OF THE ROW THIS DRAFT WAS MADE FROM, not of anything
+           * on screen. `selected` comes out of `costumes` keyed by id and is
+           * replaced by each save's own response, so this is always the token
+           * for the copy the draft diverged from — which is exactly what the
+           * server has to compare.
+           *
+           * The draft deliberately does NOT hold it. A draft is what the
+           * person typed; a version is a fact about the stored row, and
+           * putting it in the draft would make `dirty` fire when another
+           * surface saved something.
+           */
+          version: selected.version,
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -175,7 +190,7 @@ export function CostumeEditor({
     } finally {
       setBusy(false);
     }
-  }, [selectedId, draft]);
+  }, [selected, draft]);
 
   const remove = useCallback(async () => {
     if (selectedId === null) return;
@@ -225,37 +240,47 @@ export function CostumeEditor({
         <div className="editor__error" data-testid="editor-error">{error}</div>
       ) : null}
 
-      <div className="editor__panes">
-        <aside className="editor__list" aria-label="Costumes">
-          {linkRefused ? (
-            <p className="editor__empty" data-testid="costume-link-note">
-              The link named a costume that is not {characterName}’s. Choose one of theirs below.
-            </p>
-          ) : null}
-          {costumes.length === 0 ? (
-            <p className="editor__empty" data-testid="no-costumes">
-              No costumes yet. Start one from scratch, or from a preset below.
-            </p>
-          ) : (
-            costumes.map((costume) => (
-              <button
-                key={costume.id}
-                type="button"
-                className={`editor__item${costume.id === selectedId ? ' is-active' : ''}`}
-                onClick={() => pick(costume)}
-                data-testid="costume-item"
-              >
-                <span className="editor__item-name">{costume.name}</span>
-                {costume.variationLabel !== null ? (
-                  <span className="editor__item-variation">{costume.variationLabel}</span>
-                ) : null}
-                <span className={`editor__item-status is-${costume.status}`}>
-                  {costume.status}
-                </span>
-              </button>
-            ))
-          )}
+      {/*
+        THE LOOKS RUN ACROSS, NOT DOWN.
+        They were a column, which spent a third of the editor's width on a list
+        of names and left the specification and its fields sharing the rest. A
+        look is picked once and then filled in for a long time, so the list is
+        the part that can afford to be a strip. The column it vacated is now
+        the reference panel's.
+      */}
+      {linkRefused ? (
+        <p className="editor__empty" data-testid="costume-link-note">
+          The link named a costume that is not {characterName}’s. Choose one of theirs below.
+        </p>
+      ) : null}
+      {costumes.length === 0 ? (
+        <p className="editor__empty" data-testid="no-costumes">
+          No costumes yet. Start one from scratch, or from a preset below.
+        </p>
+      ) : (
+        <nav className="editor__looks" aria-label="Costumes" data-testid="costume-looks">
+          {costumes.map((costume) => (
+            <button
+              key={costume.id}
+              type="button"
+              className={`editor__item${costume.id === selectedId ? ' is-active' : ''}`}
+              onClick={() => pick(costume)}
+              data-testid="costume-item"
+            >
+              <span className="editor__item-name">{costume.name}</span>
+              {costume.variationLabel !== null ? (
+                <span className="editor__item-variation">{costume.variationLabel}</span>
+              ) : null}
+              <span className={`editor__item-status is-${costume.status}`}>
+                {costume.status}
+              </span>
+            </button>
+          ))}
+        </nav>
+      )}
 
+      <div className="editor__panes">
+        <aside className="editor__list" aria-label="Starting points and references">
           <div className="editor__presets">
             <div className="editor__presets-label">START FROM</div>
             {COSTUME_PRESETS.map((preset) => (
@@ -282,6 +307,11 @@ export function CostumeEditor({
               </button>
             ))}
           </div>
+
+          {/* THE PICTURE THE LOOK IS BEING BUILT FROM, in the space under the
+              presets. Reads the character's boards; holds nothing of its own.
+              See CostumeReferences for why there is no second uploader. */}
+          <CostumeReferences characterId={characterId} characterName={characterName} />
         </aside>
 
         {draft === null ? (
@@ -494,7 +524,11 @@ export function CostumeEditor({
                         type="color"
                         className="swatch swatch--custom"
                         aria-label={`${role.label}: custom colour`}
-                        value={draft.config.colors[role.key] ?? '#efe9dd'}
+                        /* `<input type="color">` takes a literal hex and
+                           cannot take var(), so this one genuinely has to be
+                           a value rather than a reference — but it does not
+                           have to be a SECOND copy of the paper ground. */
+                        value={draft.config.colors[role.key] ?? COLOR.ground}
                         onChange={(e) => editConfig({
                           colors: { ...draft.config.colors, [role.key]: e.target.value },
                         })}

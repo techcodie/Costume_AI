@@ -199,12 +199,55 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv = {}): void
   }
 }
 
+/**
+ * THE CONTAINER NAMES ARE DERIVED, EXACTLY AS docker-compose.yml DERIVES THEM.
+ *
+ * They used to be hardcoded as `costume-postgres` and `costume-minio`, and
+ * compose names them `costume-<service>-${COMPOSE_PROJECT_NAME:-costume}`. So
+ * the two agreed in NO configuration — not even the default, which is
+ * `costume-postgres-costume`.
+ *
+ * It did not fail as a missing container, which is why it survived. A
+ * `costume-postgres` from before the names were derived was still on this
+ * machine, exited months ago, and `docker inspect` answered for it with
+ * `unhealthy` and exit 0. So `pnpm dev` waited ninety seconds on a corpse and
+ * then reported "Postgres never became healthy" while the real container sat
+ * beside it reporting `healthy`.
+ *
+ * This is the recorded scar, third sighting: selecting on a container NAME as
+ * a proxy for "is the database answering". `docker stop costume-postgres` is
+ * the one CLAUDE.md names, which passed locally and failed in CI where the
+ * container has another name. Here the two came apart on the same machine, the
+ * moment a second project name existed.
+ */
+const PROJECT = process.env['COMPOSE_PROJECT_NAME'] ?? 'costume';
+const containerFor = (service: string): string => `costume-${service}-${PROJECT}`;
+
 async function waitForHealthy(container: string, label: string): Promise<void> {
   for (let i = 0; i < 90; i += 1) {
     const status = spawnSync('docker', [
       'inspect', '--format', '{{.State.Health.Status}}', container,
     ], { encoding: 'utf8' }).stdout?.trim();
     if (status === 'healthy') return;
+    /*
+     * A container that EXISTS but is not running answers here with its last
+     * known health, so the loop below would spend ninety seconds on it and
+     * then blame the database. Say what is actually wrong instead.
+     */
+    const state = spawnSync('docker', [
+      'inspect', '--format', '{{.State.Status}}', container,
+    ], { encoding: 'utf8' }).stdout?.trim();
+    if (state !== undefined && state !== '' && state !== 'running') {
+      fail(`${label} is not running`, [
+        `The container \`${container}\` exists but is ${state}.`,
+        '',
+        'If this is a leftover from an older checkout, it is not the one this',
+        'stack just started — compose names containers after',
+        '`COMPOSE_PROJECT_NAME`, so two projects have two containers.',
+        '',
+        `Look at why:  docker logs ${container}`,
+      ]);
+    }
     if (status === undefined || status === '') {
       fail(`${label} did not start`, [
         `The container \`${container}\` is not running.`,
@@ -277,8 +320,8 @@ async function main(): Promise<void> {
   run('docker', ['compose', 'up', '-d'], {
     POSTGRES_PORT: PG_PORT, MINIO_PORT, MINIO_CONSOLE_PORT, REDIS_PORT,
   });
-  await waitForHealthy('costume-postgres', 'Postgres');
-  await waitForHealthy('costume-minio', 'MinIO');
+  await waitForHealthy(containerFor('postgres'), 'Postgres');
+  await waitForHealthy(containerFor('minio'), 'MinIO');
 
   step('applying migrations');
   const { migrate, assertDatabaseReachable } = await import('@costume/db');
@@ -334,6 +377,34 @@ async function main(): Promise<void> {
     AUTH_ORG_ID: DEV.orgId,
     AUTH_USER_ID: DEV.userId,
     AUTH_PROJECT_ID: DEV.projectId,
+    /*
+     * ── ALL FIVE, OR THE API REFUSES TO BOOT ──
+     *
+     * This script set three of them. The login that landed on this branch
+     * checks all five together and throws at boot otherwise:
+     *
+     *   "The login is half-configured. AUTH_EMAIL, AUTH_PASSWORD_HASH,
+     *    AUTH_USER_ID, AUTH_ORG_ID and AUTH_PROJECT_ID must all be set or all
+     *    be absent."
+     *
+     * which is the right guard — half a credential is the configuration
+     * mistake worth failing on — and this file was simply never told. The
+     * effect was that `pnpm dev` could not start the app at all.
+     *
+     * THE PAIR IS THE DOCUMENTED THROWAWAY from apps/web/playwright.config.ts,
+     * not a new secret: OWASP-minimum argon2id with a fixed salt, for a local
+     * database, deliberately in the open because there is nothing behind it.
+     * Reused rather than reinvented so there is one test credential in this
+     * repo instead of two.
+     *
+     * AND IT IS NOT HOW YOU SIGN IN LOCALLY. `DEV_LOGIN=1` above puts the
+     * orange banner on every page with a one-click "sign in as the development
+     * user" button, which needs no password. These two exist so the API has a
+     * complete configuration, not so anybody types them.
+     */
+    AUTH_EMAIL: 'e2e@costume.test',
+    AUTH_PASSWORD_HASH:
+      '$argon2id$v=19$m=19456,t=2,p=1$AQIDBAUGBwgJCgsMDQ4PEA$2eOC/DNmQ2eGMS2Ba1bjXA6oCyaUWcH0yQfkrso8D+I',
     /*
      * ONE, NOT ZERO — and this was measured rather than reasoned about.
      *

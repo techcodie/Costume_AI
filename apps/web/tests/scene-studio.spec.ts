@@ -465,7 +465,21 @@ test.describe('navigation', () => {
     // recording that the tripwire fired a second time and worked: the route
     // and the nav item landed together, so the review this number exists to
     // force was "does /embroidery render", and it does.
-    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(18);
+    //
+    // NINETEEN since Content Types (/content), and TWENTY since Movie Merch
+    // and Marketplace. The tripwire fired a fourth time and the review it
+    // forced was the right one: those last two point NOWHERE on purpose.
+    // techcodie asked for both as their own sidebar items; neither has a
+    // route, a table or an order path, so both landed disabled with a SOON
+    // tag and are asserted that way below.
+    //
+    // AND THIS COUNT STAYS A LITERAL, deliberately, where the icon test's
+    // did not. That one used 18 as incidental non-vacuity and now reads
+    // NAV_ITEM_COUNT, because a number nobody needs to review is a number two
+    // contributors will edit differently. This one is a TRIPWIRE: its whole
+    // job is to go red when the rail changes so somebody looks. Deriving it
+    // would make it pass silently, which is the opposite of why it is here.
+    await expect(page.locator('[data-testid^="nav-"]')).toHaveCount(20);
 
     const scene = page.getByTestId('nav-scene');
     await expect(scene).toHaveAttribute('data-built', 'true');
@@ -497,6 +511,20 @@ test.describe('navigation', () => {
     await expect(unbuilt).toHaveAttribute('data-built', 'false');
     await expect(unbuilt).not.toHaveAttribute('href', /./);
     await expect(unbuilt).toContainText('SOON');
+
+    /*
+     * THE TWO THE COUNT ABOVE JUST CAUGHT. Asserted here so the review is a
+     * test rather than a memory: if either is ever given an href without a
+     * route behind it, this fails.
+     */
+    for (const key of ['merch', 'marketplace']) {
+      const item = page.getByTestId(`nav-${key}`);
+      await expect(item, `nav-${key} should be visible`).toBeVisible();
+      await expect(item).toHaveAttribute('aria-disabled', 'true');
+      await expect(item).toHaveAttribute('data-built', 'false');
+      await expect(item).not.toHaveAttribute('href', /./);
+      await expect(item).toContainText('SOON');
+    }
 
     // The invented counts are gone. A number beside a disabled item reads as
     // real data behind a locked door.

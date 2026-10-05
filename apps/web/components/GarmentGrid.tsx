@@ -294,6 +294,16 @@ export function GarmentGrid({
            * noise; the proportion is on the header instead.
            */
           const wordPath = g.render?.path === 'word';
+          /*
+           * The control's name, built ONCE for the title and the aria-label.
+           * `unit` and `label` are the same word for an ordinary garment and
+           * differ on a collective, so the unit is named only when it adds
+           * something — a reader hearing "Open boots, left boot" learns which
+           * of the two cells this is, and "Open boots, boots" would be noise.
+           */
+          const opens = g.unit === g.label
+            ? `Open ${g.label} — prompt, record and provenance`
+            : `Open ${g.label}, ${g.unit} — prompt, record and provenance`;
           return (
             <li
               key={g.unit}
@@ -338,13 +348,37 @@ export function GarmentGrid({
                   className="grid__open"
                   data-testid="grid-open"
                   onClick={() => onOpen(g.label)}
-                  title={`Open ${g.label} — prompt, record and provenance`}
+                  /*
+                   * ── ONE STRING, TWO RENDERINGS ──
+                   *
+                   * The image's alt was `g.unit` and the title was `g.label`,
+                   * and the alt IS the button's accessible name because the
+                   * button has no visible text. So a screen reader announced
+                   * the renderable unit where a sighted reader saw "the
+                   * designer's own phrasing" — two different claims about one
+                   * control, and nobody sighted would ever notice.
+                   *
+                   * They coincide for an ordinary garment, where `units` is
+                   * just `[item]`, and come apart on a COLLECTIVE, which is
+                   * the case that splits into several cells. So the divergence
+                   * was invisible on the common path and live on the one the
+                   * grid exists to handle.
+                   *
+                   * Built once and used for both, so a future edit cannot move
+                   * one without the other.
+                   */
+                  title={opens}
+                  aria-label={opens}
                 >
+                  {/* DECORATIVE, now the button carries its own name. Exposing
+                      it too would announce the control twice — the treatment
+                      EmbroideryStudio's garment buttons already use. */}
                   <img
                     className="grid__img"
                     data-testid="grid-img"
                     src={`/api/images/${image.id}`}
-                    alt={g.unit}
+                    alt=""
+                    aria-hidden="true"
                     loading="lazy"
                   />
                 </button>

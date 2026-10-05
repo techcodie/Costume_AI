@@ -1,9 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { DevBanner } from '../../../../components/DevBanner';
 import { MeasurementSpecEditor } from '../../../../components/MeasurementSpecEditor';
-import { Sidebar } from '../../../../components/Sidebar';
+import { PageShell } from '../../../../components/PageShell';
 import { ApiUnreachable, NoSession } from '../../../../components/StatePanels';
 import { apiFetch, readSession } from '../../../../lib/proxy';
 import type {
@@ -69,20 +68,12 @@ export default async function MeasurementSpecPage(
 
 function Shell({ crumb, children }: { crumb: string; children: React.ReactNode }) {
   return (
-    <div className="shell">
-      <Sidebar active="sizes" />
-      <main className="main">
-        <DevBanner />
-        <header className="page-head">
-          <h1 className="page-head__title">
-            Sizes <em>&amp; Measurements</em>
-          </h1>
-          <div className="page-head__crumb">
-            <Link className="link" href="/measurements/specs">← Specifications</Link> · {crumb}
-          </div>
-        </header>
-        {children}
-      </main>
-    </div>
+    <PageShell
+      active="sizes"
+      title={<>Sizes <em>&amp; Measurements</em></>}
+      crumb={<><Link className="link" href="/measurements/specs">← Specifications</Link> · {crumb}</>}
+    >
+      {children}
+    </PageShell>
   );
 }

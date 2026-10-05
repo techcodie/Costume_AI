@@ -119,17 +119,29 @@ test.describe('the production-house directory', () => {
     await expect(page).toHaveURL(/\/houses$/);
     await expect(page.getByTestId('phx-directory')).toBeVisible();
 
-    /* Content Types is a section of /projects, not a route. */
-    await expect(page.getByTestId('nav-content')).toHaveAttribute('data-built', 'false');
+    /* Content Types is BOTH now: the picker lives on /projects, and the
+       vocabulary has its own read-only page. The nav says so. */
+    await expect(page.getByTestId('nav-content')).toHaveAttribute('data-built', 'true');
   });
 });
 
 /**
- * CONTENT TYPES — A SECTION, NOT A ROUTE.
+ * CONTENT TYPES — A SECTION, AND NOW ALSO A ROUTE.
  *
- * The decision these tests hold: the vocabulary is real and has a consumer, and
- * `/content` does not exist. A test that only checked the picker worked would
- * pass against a version that also shipped a pointless route.
+ * The decision these tests held was that the vocabulary is real, has a consumer
+ * on /projects, and that `/content` does not exist — because a page listing
+ * five constants with nothing attached to any of them is a placeholder that
+ * looks like data.
+ *
+ * THE CONDITION ON THAT DECISION HAS BEEN MET. `lib/nav.ts` recorded it rather
+ * than only the verdict: the item would become a route given "a list of
+ * productions grouped by type, say, once more than one production can exist".
+ * Creating and switching productions landed with the login, so the page now
+ * shows the vocabulary BESIDE THE PRODUCTIONS USING EACH TERM, which is the
+ * thing that comment described.
+ *
+ * The picker tests below are unchanged and still matter: /projects is where a
+ * production says what it is, and /content is read-only.
  */
 test.describe('what this production is', () => {
   let org: Seeded;
@@ -166,10 +178,39 @@ test.describe('what this production is', () => {
         .toHaveAttribute('data-source', 'linked');
     });
 
-  /** There is no /content route, and the nav does not pretend there is. */
-  test('/content is not a route', async ({ page }) => {
-    const response = await page.goto('/content');
-    expect(response?.status(), '/content exists — it should not').toBe(404);
+  /**
+   * /content exists now, and the assertion is what makes it worth existing: the
+   * vocabulary with its CONSUMERS beside it, not five constants on their own.
+   */
+  test('/content lists the vocabulary, and says which productions use each term',
+    async ({ page }) => {
+      const response = await page.goto('/content');
+      expect(response?.status(), '/content should be a route now').toBe(200);
+      await expect(page.getByTestId('content-types-table')).toBeVisible();
+
+      const rows = page.getByTestId('content-type-row');
+      await expect(rows, 'the vocabulary came back empty').not.toHaveCount(0);
+
+      /* THE CONSUMER COLUMN IS THE POINT. Every row says either which
+         productions use the term or that none do — and "none" is a sentence
+         rather than a zero, because a zero reads as a measurement. */
+      const usage = page.getByTestId('content-type-usage');
+      await expect(usage).toHaveCount(await rows.count());
+      await expect(usage.first()).not.toBeEmpty();
+    });
+
+  test('a production that has said what it is appears against that term', async ({ page }) => {
+    await page.goto('/projects');
+    await page.getByTestId('pid-content-type').selectOption('ad_film');
+    await expect(page.getByTestId('project-content-type')).toContainText('ad_film');
+
+    await page.goto('/content');
+    const row = page.locator('[data-testid="content-type-row"][data-content-type="ad_film"]');
+    await expect(row, 'no row for the term just chosen').toHaveCount(1);
+    /* Matched on the term, never on a row position — the table is ordered by a
+       `sort` column the page does not control. */
+    await expect(row.getByTestId('content-type-usage'))
+      .not.toContainText('no productions yet');
   });
 });
 
