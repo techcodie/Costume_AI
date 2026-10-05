@@ -1341,6 +1341,36 @@ describe('org scoping is not a CHECK, and that is why it has no hole', () => {
               '55555555-5555-4555-8555-555555555555', 'Mismatched')`);
   });
 
+  /*
+   * 0077 · orgs.source — the per-org demo marker.
+   *
+   * A pg_constraint lookup would pass against a constraint that exists and
+   * never fires. This inserts the row the constraint exists to refuse and
+   * watches 23514 come back NAMING orgs_source_valid; the same shape found the
+   * swatch-hex hole the day it was written.
+   */
+  it('orgs.source is refused outside user|seed|demo', async () => {
+    await expectCheckViolation('orgs_source_valid', () => sql`
+      insert into orgs (id, org_id, name, source)
+      values ('66666666-6666-4666-8666-666666666666',
+              '66666666-6666-4666-8666-666666666666', 'Imported Co', 'imported')`);
+  });
+
+  it('orgs.source defaults to user — an org nobody marked is a real one', async () => {
+    const [row] = await sql<{ source: string }[]>`select source from orgs where id = ${ORG}::uuid`;
+    expect(row?.source).toBe('user');
+  });
+
+  it('orgs.source accepts demo — the value the seed writes', async () => {
+    await sql`
+      insert into orgs (id, org_id, name, source)
+      values ('77777777-7777-4777-8777-777777777777',
+              '77777777-7777-4777-8777-777777777777', 'Sample Co', 'demo')`;
+    const [row] = await sql<{ source: string }[]>`
+      select source from orgs where id = '77777777-7777-4777-8777-777777777777'::uuid`;
+    expect(row?.source).toBe('demo');
+  });
+
   /**
    * RLS AND CHECK DISAGREE ABOUT UNKNOWN, IN OPPOSITE DIRECTIONS.
    *
@@ -4236,6 +4266,9 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     ['rate_cards', 'buffer_bps', 'rate_cards_buffer_range'],
     ['rate_cards', 'version', 'rate_cards_version_positive'],
     ['rate_cards', 'source', 'rate_cards_source_valid'],
+    // 0077: a bare `in (...)` over a NOT NULL column. Total only because the
+    // column cannot be NULL; this pin is what keeps that true.
+    ['orgs', 'source', 'orgs_source_valid'],
     ['rate_cards', 'principal_count', 'rate_cards_principal_count_non_negative'],
     ['scenes', 'scene_kind', 'scenes_kind_valid'],
     ['scenes', 'status', 'scenes_status_valid'],
@@ -4702,6 +4735,17 @@ describe('the NOT NULLs these constraints silently depend on', () => {
       'character_aliases_source_valid',
       'memberships_role_valid',
       'orgs_org_id_is_self',
+      /*
+       * 0077 · orgs.source. ONE, no NULL case by construction.
+       * `orgs_source_valid` — `source` is NOT NULL DEFAULT 'user', so
+       *   `in ('user','seed','demo')` is a total predicate and can never be
+       *   UNKNOWN. Deliberately NO `is null or` arm: that would admit a NULL
+       *   the column cannot hold and read as if one were intended. Pinned in
+       *   LOAD_BEARING above. Three tests above: one watching 'imported' be
+       *   REJECTED by name, one watching the default land as 'user', one
+       *   watching 'demo' — the value the seed writes — be ACCEPTED.
+       */
+      'orgs_source_valid',
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',

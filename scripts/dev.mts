@@ -337,6 +337,32 @@ async function main(): Promise<void> {
   await ensureStorage();
 
   /*
+   * ── THE DEMO SEED, OPT-IN ──
+   *
+   * `pnpm dev --demo` fills the development org with sample data a person
+   * could plausibly have entered, parses a corpus fixture for real, and marks
+   * the whole org `source = 'demo'` so every screen says so. Without the flag
+   * nothing changes: the first thing you see is still the empty state, which
+   * is the first thing a real user sees.
+   *
+   * AFTER ensureStorage, not before — the seed puts generated PNGs and the
+   * fixture PDF to the bucket, which has to exist. Never reached by any test
+   * harness: prepare-db.mts and global-setup.ts seed their own identity and
+   * import neither seed file.
+   */
+  if (process.argv.includes('--demo')) {
+    step('seeding the DEMO org (--demo): sample data, marked as such on every screen');
+    const { seedDemo, formatCounts } = await import('./seed-demo.mts');
+    const counts = await seedDemo(OWNER_URL, {
+      endpoint: S3_ENDPOINT, region: 'us-east-1', bucket: BUCKET,
+      accessKeyId: 'costume', secretAccessKey: 'costume-secret',
+    }, { analyse: !process.argv.includes('--no-analyse'), log: (line) => process.stdout.write(dim(`${line}\n`)) });
+    const filled = Object.entries(counts).filter(([, n]) => n > 0).length;
+    process.stdout.write(dim(`  ${filled} tables hold rows for the demo org\n`));
+    void formatCounts;
+  }
+
+  /*
    * SAY WHICH PROVIDER IS WIRED, AND NEVER PRINT THE KEY.
    *
    * Redacted to the last four characters — enough to tell two keys apart, not

@@ -63,9 +63,20 @@ export const orgs = pgTable('orgs', {
   orgId: uuid('org_id').notNull(),
   name: text('name').notNull(),
   plan: text('plan').notNull().default('free'),
+  /**
+   * Who filled this org — 0077. `user` is the default and every real or test
+   * org; `demo` is written by scripts/seed-demo.mts and makes every screen
+   * label the whole production as sample data. Per-org rather than per-table so
+   * the marker cannot drift across forty-eight tables. Same vocabulary as
+   * rate_cards.source where the meanings coincide.
+   */
+  source: text('source').notNull().default('user'),
   createdAt,
 }, (t) => [
   check('orgs_org_id_is_self', sql`${t.orgId} = ${t.id}`),
+  // NOT NULL column, so a single `in` predicate is total — no `is null or` arm,
+  // because that would admit a NULL the column cannot hold.
+  check('orgs_source_valid', sql`${t.source} in ('user', 'seed', 'demo')`),
 ]);
 
 /**

@@ -43,7 +43,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 interface Settings {
-  org: { id: string; name: string } | null;
+  org: { id: string; name: string; source: string } | null;
   project: { id: string; title: string; contentType: string | null } | null;
   rateCard: { version: number; currency: string; source: string } | null;
   llm: { provider: string; fake: boolean; shipsAs: string };

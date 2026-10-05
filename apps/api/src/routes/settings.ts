@@ -61,8 +61,8 @@ export function registerSettings(app: FastifyInstance, orgRoute: OrgRouteWrapper
       return reply.code(400).send({ error: 'projectId must be a uuid' });
     }
 
-    const [org] = await tx<{ id: string; name: string }[]>`
-      select id, name from orgs where id = ${membership.orgId}::uuid`;
+    const [org] = await tx<{ id: string; name: string; source: string }[]>`
+      select id, name, source from orgs where id = ${membership.orgId}::uuid`;
     const [project] = projectId === null
       ? [undefined]
       : await tx<{ id: string; title: string; content_type: string | null }[]>`
@@ -86,7 +86,15 @@ export function registerSettings(app: FastifyInstance, orgRoute: OrgRouteWrapper
     const provider = defaultProviderName();
 
     return {
-      org: org === undefined ? null : { id: org.id, name: org.name },
+      /*
+       * `source` (0077) is how a screen learns the whole org is sample data.
+       * 'user' for every real and every test org; 'demo' only after
+       * scripts/seed-demo.mts has run. The web shell renders a persistent
+       * banner on it — the DevBanner shape — so no demo screen can be mistaken
+       * for a finished product. Additive: nothing asserts the org object's
+       * exact shape.
+       */
+      org: org === undefined ? null : { id: org.id, name: org.name, source: org.source },
       project: project === undefined ? null : {
         id: project.id,
         title: project.title,

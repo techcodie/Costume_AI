@@ -1,0 +1,885 @@
+/**
+ * The DEMO seed. OPT-IN, SEPARATE FROM `seed.mts`, AND IT MARKS WHAT IT WRITES.
+ *
+ * `scripts/seed.mts` fills five tables and leaves the development project
+ * deliberately empty: "the first thing you should see is the EMPTY state,
+ * because that is the first thing a real user sees". That is still right for
+ * everyone who does not opt in. This file is for the person who has to decide
+ * whether the product WORKS, and cannot judge a surface that has never been
+ * drawn with data on it.
+ *
+ * ── THE FOUR RULES THIS FILE IS BUILT AROUND ──
+ *
+ * 1. EVERY ROW IS MARKED, IN THE DATA. The first thing this seed does is set
+ *    `orgs.source = 'demo'` (migration 0077) on the development org. Every
+ *    product table carries `org_id`, so every row this file writes is one join
+ *    away from the fact that it is sample data, and the web shell renders a
+ *    persistent banner from it. A name that looks fake is not a marker; a
+ *    column is.
+ *
+ * 2. IT NEVER RUNS IN THE TEST SUITE. Nothing under apps/web/tests, apps/api/
+ *    test or packages/db/test imports this file, and `pnpm dev` runs it only
+ *    behind `--demo`. The e2e suite asserts honest empty states — `0 of 55
+ *    measured`, `COSTUMES 0 · not measured` — and a demo row leaking into it
+ *    would make 848 green tests mean less than they do.
+ *
+ * 3. NOTHING RUNS AT FIRST USE. Every tier is one transaction of batched
+ *    inserts, invoked by a person, never by a request. The one existing
+ *    first-use writer — `seedVocabulary` — is left alone and its table is not
+ *    touched here, because two writers for one table is the 0038 scar.
+ *
+ * 4. NO SCREENPLAY MATERIAL, NO BINARIES. The script is a corpus fixture parsed
+ *    for real. Images are solid-colour PNGs built in memory and written through
+ *    `storage.put` at a key `storageKeyFor` derives. Nothing is committed.
+ *
+ * ── WHAT IS DERIVED, NOT WRITTEN ──
+ *
+ * scenes, scene_characters, characters, character_aliases, script_parse_events
+ * come from `parseAndPersist` — the parser, in-process, on the same bytes the
+ * e2e suite uploads seventy-five times. Costume change keys come from
+ * `budgetFor`. Operation refs come from `loadBreakdown`. Scene analyses, if
+ * asked for, come from `analyseScript` on the fake provider. This file never
+ * mints a scene key, a costume key, or a sentence a model would be quoted on.
+ *
+ * ── IDEMPOTENT ──
+ *
+ * Tables with a natural unique key use `on conflict do nothing` on it. Tables
+ * without one (costumes, vendors, moodboards, specifications, identities,
+ * invoices) use FIXED uuids in the `dec0de01-…` namespace — the pattern
+ * `seed.mts` established, one digit along so the two seeds cannot collide.
+ * The parse is skipped when a script with the fixture's sha256 already exists
+ * in the project. Running twice must produce identical row counts, and §4 of
+ * the design doc proves it did.
+ */
+import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+
+import postgres from 'postgres';
+
+import { seed, DEV } from './seed.mts';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * The corpus fixture the demo parses. Chosen over `pdf-realistic-density`
+ * (15 scenes / 8 speaking characters against 10 / 4) and because it is the
+ * fixture the e2e suite uploads most — its parse is the best-characterised
+ * input in the repo. Read where it lives; never copied.
+ */
+export const DEMO_FIXTURE = path.join(
+  ROOT, 'packages/screenplay-parser/test/corpus/scripts/pdf-standard.pdf',
+);
+
+/**
+ * Fixed ids for rows with no natural key. Hex only — see the note on `DEV` in
+ * seed.mts for why `dev0dev0` was not a uuid. `dec0de01` is the demo
+ * namespace; `dec0de00` is the dev seed's.
+ */
+const id = (n: number): string => `dec0de01-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+export const DEMO = {
+  houses: [id(101), id(102), id(103)],
+  identities: [id(201), id(202), id(203)],
+  vendors: [id(301), id(302), id(303), id(304)],
+  costumes: [id(401), id(402), id(403)],
+  specs: [id(501), id(502)],
+  specGarments: [id(511), id(512), id(521)],
+  references: [id(531), id(532)],
+  boards: [id(601), id(602)],
+  invoices: [id(701), id(702), id(703)],
+} as const;
+
+export interface StorageConfig {
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+export interface DemoOptions {
+  /** Run the FAKE provider over every scene. Nothing is hand-written either way. */
+  analyse: boolean;
+  log?: (line: string) => void;
+}
+
+/** Row counts per table for the demo org, read from the database. */
+export type Counts = Record<string, number>;
+
+/*
+ * ── DEEP IMPORTS FROM THE BUILT API ──
+ *
+ * `@costume/api` has no `exports` map, so Node permits `@costume/api/dist/*`.
+ * Used because the honest way to get parse output, costume keys and operations
+ * is the API's own code paths, and those live below its index. Requires
+ * `pnpm build` to have run; the check below says so in words rather than
+ * failing on a module path.
+ */
+async function api() {
+  const dist = path.join(ROOT, 'apps/api/dist');
+  if (!existsSync(path.join(dist, 'persist.js'))) {
+    throw new Error(
+      'apps/api/dist is not built. The demo seed runs the real parser through the API\'s\n' +
+      '  own persist path and needs the compiled package:\n\n' +
+      '      pnpm build\n',
+    );
+  }
+  const [core, persist, orgContext, budget, sceneDto, store, analyse] = await Promise.all([
+    import('@costume/api'),
+    import('@costume/api/dist/persist.js'),
+    import('@costume/api/dist/org-context.js'),
+    import('@costume/api/dist/budget/service.js'),
+    import('@costume/api/dist/scene-dto.js'),
+    import('@costume/api/dist/breakdown/store.js'),
+    import('@costume/api/dist/analyse.js'),
+  ]);
+  return { core, persist, orgContext, budget, sceneDto, store, analyse };
+}
+
+export async function seedDemo(
+  ownerUrl: string,
+  storageConfig: StorageConfig,
+  options: DemoOptions,
+): Promise<Counts> {
+  const log = options.log ?? ((line: string) => process.stdout.write(`${line}\n`));
+
+  // The dev org, user, membership, project and example rate card must exist
+  // first. Idempotent, and NOT re-implemented here — one writer for those rows.
+  await seed(ownerUrl);
+
+  const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
+  const { core, persist, orgContext, budget, sceneDto, store, analyse } = await api();
+  const storage = core.createS3Storage(storageConfig);
+
+  try {
+    await tierA(sql, log);
+    const scriptId = await tierB(sql, storage, core, persist, orgContext, log);
+    const leads = await tierD(sql, log);
+    await tierC(sql, storage, core, leads, log);
+    await tierE(sql, storage, core, budget, orgContext, scriptId, leads, log);
+    await tierF(sql, orgContext, sceneDto, store, scriptId, log);
+    if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
+    else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
+    return await counts(sql);
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/* ── TIER A · the marker, the directory rows, the vocabulary ───────────────── */
+
+async function tierA(sql: postgres.Sql, log: (s: string) => void): Promise<void> {
+  await sql.begin(async (tx) => {
+    /*
+     * THE MARKER FIRST. If anything below fails the transaction rolls back and
+     * the org stays 'user'; if it succeeds the org reads 'demo' before any
+     * screen can have fetched a demo row. There is no window in which demo
+     * rows exist on an unmarked org.
+     */
+    await tx`update orgs set source = 'demo' where id = ${DEV.orgId}::uuid and source <> 'demo'`;
+
+    // production_houses. 0074 backfilled from projects.production_house only
+    // where created_by was set, and the dev project's is NULL, so the dev org
+    // has none. The unique index is (org_id, lower(btrim(name))).
+    await tx`
+      insert into production_houses (id, org_id, name, created_by) values
+        (${DEMO.houses[0]}::uuid, ${DEV.orgId}::uuid, 'Dev Atelier',              ${DEV.userId}::uuid),
+        (${DEMO.houses[1]}::uuid, ${DEV.orgId}::uuid, 'Vesna Pictures',           ${DEV.userId}::uuid),
+        (${DEMO.houses[2]}::uuid, ${DEV.orgId}::uuid, 'Milosavljevic & Daughters', ${DEV.userId}::uuid)
+      on conflict do nothing`;
+
+    // The dev project gets a house and a content type, once.
+    await tx`
+      update projects
+      set production_house_id = ${DEMO.houses[0]}::uuid, content_type = 'feature'
+      where id = ${DEV.projectId}::uuid and production_house_id is null`;
+
+    // measurement_categories, unique on (org_id, name).
+    await tx`
+      insert into measurement_categories (org_id, name) values
+        (${DEV.orgId}::uuid, 'Principal cast'),
+        (${DEV.orgId}::uuid, 'Supporting cast'),
+        (${DEV.orgId}::uuid, 'Uniforms'),
+        (${DEV.orgId}::uuid, 'Period formal')
+      on conflict (org_id, name) do nothing`;
+
+    // pom_definitions, unique on (org_id, code). body_region values are the
+    // API's BODY_REGIONS vocabulary. The category is the principal one.
+    await tx`
+      insert into pom_definitions (org_id, name, code, description, category_id, body_region)
+      select ${DEV.orgId}::uuid, v.name, v.code, v.description, c.id, v.body_region
+      from (values
+        ('Chest',           'CH', 'Around the fullest part of the chest, tape level.',        'chest'),
+        ('Waist',           'WA', 'Around the natural waist.',                                 'waist'),
+        ('Hip',             'HP', 'Around the fullest part of the hip.',                       'hip'),
+        ('Shoulder width',  'SW', 'Shoulder point to shoulder point, across the back.',        'shoulder'),
+        ('Sleeve length',   'SL', 'Shoulder point to wrist, arm slightly bent.',               'sleeve'),
+        ('Inseam',          'IN', 'Crotch to floor, inside leg.',                              'inseam'),
+        ('Neck',            'NK', 'Around the base of the neck.',                              'neck'),
+        ('Thigh',           'TH', 'Around the fullest part of the thigh.',                     'thigh'),
+        ('Back length',     'BL', 'Nape to natural waist.',                                    'length')
+      ) as v(name, code, description, body_region)
+      cross join (
+        select id from measurement_categories
+        where org_id = ${DEV.orgId}::uuid and name = 'Principal cast'
+      ) as c
+      on conflict (org_id, code) do nothing`;
+  });
+  log('  tier A  marker set · 3 houses · 4 categories · 9 POM definitions');
+}
+
+/* ── TIER B · the script, parsed for real ──────────────────────────────────── */
+
+async function tierB(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  persist: Awaited<ReturnType<typeof api>>['persist'],
+  orgContext: Awaited<ReturnType<typeof api>>['orgContext'],
+  log: (s: string) => void,
+): Promise<string> {
+  const bytes = new Uint8Array(await readFile(DEMO_FIXTURE));
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+
+  // IDEMPOTENT ON THE FILE DIGEST, which is what (project_id, sha256) is unique
+  // on. A second run finds the script and does not parse it again.
+  const existing = await sql<{ id: string }[]>`
+    select id from scripts where project_id = ${DEV.projectId}::uuid and sha256 = ${sha256}`;
+  if (existing[0] !== undefined) {
+    log(`  tier B  script already present (${sha256.slice(0, 12)}…) — not re-parsed`);
+    return existing[0].id;
+  }
+
+  // DERIVED KEY, SERVER-SIDE PUT. The same path provider-generated images take:
+  // the bytes are here, so they go straight to storage at the key the API
+  // would have computed from a browser upload.
+  const storageKey = core.storageKeyFor(DEV.orgId, DEV.projectId, sha256);
+  await storage.put(storageKey, bytes, 'application/pdf');
+
+  // THE REAL PARSER, THROUGH THE API'S OWN PERSIST PATH, INSIDE THE ORG CONTEXT.
+  // scenes, scene_characters, characters, character_aliases and the parse event
+  // all land from this one call, with every fingerprint and order key derived.
+  const { persisted } = await orgContext.withOrgContext(
+    sql, DEV.userId, DEV.orgId,
+    (tx) => persist.parseAndPersist(tx, {
+      orgId: DEV.orgId,
+      projectId: DEV.projectId,
+      storageKey,
+      filename: path.basename(DEMO_FIXTURE),
+      mime: 'application/pdf',
+      bytes,
+      sha256,
+      createdBy: DEV.userId,
+    }),
+  );
+  log(
+    `  tier B  parsed ${path.basename(DEMO_FIXTURE)} → ${persisted.sceneCount} scenes, ` +
+    `${persisted.characterCount} characters, ${persisted.warningCount} warnings`,
+  );
+  return persisted.scriptId;
+}
+
+/* ── TIER D · measurements, identities, costumes ───────────────────────────── */
+
+/**
+ * The three leads, BY NAME, resolved against the parsed roster.
+ *
+ * Matching on identity rather than "the top three by speaking count" — a
+ * position is a list somebody else sorts. The names are the fixture's own
+ * (the anonymised corpus vocabulary), and if the fixture ever changes so that
+ * one is missing, this THROWS rather than seeding measurements for whoever
+ * happens to be third: a demo attributed to the wrong character is a confident
+ * falsehood, not a partial answer.
+ */
+const LEADS = ['ALEXEI', 'MARIA', 'DUBROV'] as const;
+
+interface Lead { name: string; id: string; firstSceneKey: string }
+
+async function tierD(sql: postgres.Sql, log: (s: string) => void): Promise<Lead[]> {
+  const rows = await sql<{ id: string; canonical_name: string; fp: string }[]>`
+    select c.id, c.canonical_name,
+           (select s.fingerprint from scene_characters sc join scenes s on s.id = sc.scene_id
+            where sc.character_id = c.id order by s.order_key asc limit 1) as fp
+    from characters c
+    where c.project_id = ${DEV.projectId}::uuid and c.canonical_name = any(${[...LEADS]})`;
+  const leads: Lead[] = LEADS.map((name) => {
+    const r = rows.find((x) => x.canonical_name === name);
+    if (r === undefined || r.fp === null) {
+      throw new Error(`fixture roster changed: ${name} is not a parsed character with a scene`);
+    }
+    // DERIVED. `p:<fingerprint>` is the scene key scheme; the fingerprint is
+    // read from the parsed row, never typed here.
+    return { name, id: r.id, firstSceneKey: `p:${r.fp}` };
+  });
+  const [alexei, maria, dubrov] = leads as [Lead, Lead, Lead];
+
+  await sql.begin(async (tx) => {
+    // character_measurements, unique on character_id. Plausible for the
+    // ORDER OF MAGNITUDE only — these are not anybody's measurements, and the
+    // notes column says so in words on every row.
+    const note = 'Sample measurements — seeded demo data, not a real fitting.';
+    await tx`
+      insert into character_measurements (
+        org_id, project_id, character_id, height_cm, weight_kg, body_type,
+        chest_cm, waist_cm, hips_cm, shoulder_width_cm, sleeve_length_cm, inseam_cm,
+        neck_cm, arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes
+      ) values
+        (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${alexei.id}::uuid, 183.0, 82.0, 'athletic',
+         102.0, 86.0, 98.0, 47.0, 64.0, 82.0, 40.0, 62.0, 58.0, '44 EU', 'cm', ${note}),
+        (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${maria.id}::uuid, 168.0, 58.0, 'slim',
+         88.0, 68.0, 94.0, 39.0, 58.0, 78.0, 34.0, 56.0, 52.0, '38 EU', 'cm', ${note}),
+        (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${dubrov.id}::uuid, 176.0, 90.0, 'broad',
+         110.0, 98.0, 104.0, 50.0, 63.0, 80.0, 43.0, 61.0, 62.0, '43 EU', 'cm', ${note})
+      on conflict (character_id) do nothing`;
+
+    // garment_identities: fixed ids, no natural key.
+    await tx`
+      insert into garment_identities (id, org_id, project_id, name, garment_type, default_fit_profile, notes) values
+        (${DEMO.identities[0]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Naval greatcoat', 'jacket',   'regular', 'Seeded demo identity.'),
+        (${DEMO.identities[1]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Service tunic',   'top',      'fitted',  'Seeded demo identity.'),
+        (${DEMO.identities[2]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Wool trousers',   'trousers', 'regular', 'Seeded demo identity.')
+      on conflict (id) do nothing`;
+    await tx`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm) values
+        (${DEV.orgId}::uuid, ${DEMO.identities[0]}::uuid, 'chest',    12.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[0]}::uuid, 'shoulder',  2.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[1]}::uuid, 'chest',     6.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[1]}::uuid, 'waist',     4.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[2]}::uuid, 'waist',     2.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[2]}::uuid, 'hip',       4.00)
+      on conflict (identity_id, body_region) do nothing`;
+
+    /*
+     * costumes: fixed ids; scene_key is the lead's first-appearance scene,
+     * DERIVED above. `embroidery: null` on every one — "no embroidery designed"
+     * is true, and that surface belongs to a parallel session.
+     */
+    const config = (over: Record<string, unknown>) => tx.json({
+      colors: { primary: '#1c2a3a', secondary: '#8a7a5a', accent: null },
+      fabric: { material: 'wool', custom: null },
+      components: { top: 'service tunic', bottom: 'wool trousers', outerwear: null, footwear: 'black leather boots' },
+      accessories: ['peaked cap'],
+      embroidery: null,
+      ...over,
+    } as never);
+    await tx`
+      insert into costumes (id, org_id, project_id, character_id, scene_key, name, variation_label, status, config) values
+        (${DEMO.costumes[0]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${alexei.id}::uuid, ${alexei.firstSceneKey},
+         'War Room dress',        'night',   'approved', ${config({ components: { top: 'service tunic', bottom: 'wool trousers', outerwear: 'naval greatcoat', footwear: 'black leather boots' } })}),
+        (${DEMO.costumes[1]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${maria.id}::uuid,  ${maria.firstSceneKey},
+         'Analysis Bay day wear', null,      'draft',    ${config({ colors: { primary: '#5a6b7a', secondary: '#d8ccb4', accent: '#b93c26' }, accessories: [] })}),
+        (${DEMO.costumes[2]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${dubrov.id}::uuid, ${dubrov.firstSceneKey},
+         'Office suit',           null,      'draft',    ${config({ fabric: { material: 'worsted wool', custom: null }, components: { top: 'single-breasted jacket', bottom: 'matching trousers', outerwear: null, footwear: 'oxfords' }, accessories: ['tie pin'] })})
+      on conflict (id) do nothing`;
+  });
+  log('  tier D  3 leads measured · 3 garment identities (6 ease rows) · 3 costumes');
+  return leads;
+}
+
+/* ── TIER C · the specification surface ────────────────────────────────────── */
+
+/**
+ * The largest built surface in the product and, until now, entirely empty.
+ * Two specifications: a principal's uniform and a supporting day-wear spec.
+ * Every CHECK on these eleven tables was read from pg_constraint on a migrated
+ * database before a row was written, because the obvious shape fails several
+ * of them: crown/floor marks must have NO x, a body curve may not be neutral,
+ * a POM's four anchors are all-or-nothing, a custom point's attach_* columns
+ * are one-shape-at-a-time with an ELSE false.
+ *
+ * `scene_key` on the principal's spec is the lead's first-appearance scene,
+ * derived in tier D. Size values are CALCULATED from base + grade — the same
+ * arithmetic the editor does, and `source = 'calculated'` says so honestly.
+ */
+async function tierC(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  const [alexei, maria] = leads as [Lead, Lead, Lead];
+  const [specA, specB] = DEMO.specs;
+  const [garmentTunic, garmentTrousers, garmentDress] = DEMO.specGarments;
+  const [refFront, refBack] = DEMO.references;
+
+  // Reference images: two generated PNGs, put before the transaction for the
+  // same reason tier E's are. image_key must match the orgs/…/<sha> shape and
+  // the key is derived, so it does.
+  const refs = [
+    { id: refFront, view: 'front', bytes: png(120, 320, [0xe8, 0xdc, 0xc4]) },
+    { id: refBack, view: 'back', bytes: png(120, 320, [0xd8, 0xcc, 0xb4]) },
+  ].map((r) => {
+    const sha = createHash('sha256').update(r.bytes).digest('hex');
+    return { ...r, key: core.storageKeyFor(DEV.orgId, DEV.projectId, sha) };
+  });
+  for (const r of refs) await storage.put(r.key, new Uint8Array(r.bytes), 'image/png');
+
+  await sql.begin(async (tx) => {
+    // The two specifications. Categories resolved by name (unique per org).
+    await tx`
+      insert into measurement_specifications (
+        id, org_id, project_id, category_id, character_id, name,
+        size_labels, base_size_label, preferred_unit, status,
+        garment_type, fit_profile, section, simulation_body_kind, scene_key, location_note
+      )
+      select v.id::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, c.id, v.character_id::uuid, v.name,
+             v.size_labels::text[], v.base, 'cm', v.status,
+             v.garment_type, v.fit, v.section, v.body_kind, v.scene_key, 'Seeded demo specification.'
+      from (values
+        (${specA}, 'Principal cast', ${alexei.id}, 'Principal — service uniform',
+         array['S','M','L','XL'], 'M', 'final', 'jacket', 'fitted', 'upper', 'man', ${alexei.firstSceneKey}),
+        (${specB}, 'Supporting cast', ${maria.id}, 'Supporting — day wear',
+         array['XS','S','M'], 'S', 'draft', 'dress', 'regular', 'upper', 'woman', ${maria.firstSceneKey})
+      ) as v(id, category, character_id, name, size_labels, base, status, garment_type, fit, section, body_kind, scene_key)
+      join measurement_categories c on c.org_id = ${DEV.orgId}::uuid and c.name = v.category
+      on conflict (id) do nothing`;
+
+    // POMs on the principal's spec, one per definition, resolved by code.
+    // measurement_type follows what the measurement IS: a girth is a
+    // circumference, a length is point-to-point. Anchors and coords left NULL
+    // — both CHECKs are all-or-nothing and all-NULL is the honest "not placed".
+    await tx`
+      insert into specification_poms (
+        org_id, specification_id, pom_definition_id, base_value_cm, grade_increment_cm,
+        tolerance_cm, sort_order, view, measurement_type, body_region
+      )
+      select ${DEV.orgId}::uuid, ${specA}::uuid, d.id, v.base, v.grade, 1.00, v.sort, 'front', v.mtype, d.body_region
+      from (values
+        ('CH', 102.00, 4.00, 10, 'circumference'),
+        ('WA',  86.00, 4.00, 20, 'circumference'),
+        ('HP',  98.00, 4.00, 30, 'circumference'),
+        ('SW',  47.00, 1.50, 40, 'point_to_point'),
+        ('SL',  64.00, 1.50, 50, 'point_to_point'),
+        ('BL',  44.00, 1.00, 60, 'point_to_point')
+      ) as v(code, base, grade, sort, mtype)
+      join pom_definitions d on d.org_id = ${DEV.orgId}::uuid and d.code = v.code
+      on conflict (specification_id, pom_definition_id) do nothing`;
+
+    /*
+     * Size values, CALCULATED: base + (position − base position) × grade, for
+     * every size label of the spec. One statement, driven by unnest WITH
+     * ORDINALITY so the grade steps follow the spec's own label order rather
+     * than any list here.
+     */
+    await tx`
+      insert into specification_pom_values (org_id, specification_pom_id, size_label, value_cm, source)
+      select ${DEV.orgId}::uuid, p.id, l.label,
+             round(p.base_value_cm + (l.pos - b.pos) * coalesce(p.grade_increment_cm, 0), 2),
+             'calculated'
+      from specification_poms p
+      join measurement_specifications s on s.id = p.specification_id
+      cross join lateral unnest(s.size_labels) with ordinality as l(label, pos)
+      join lateral (
+        select pos from unnest(s.size_labels) with ordinality as x(label, pos) where x.label = s.base_size_label
+      ) as b on true
+      where p.specification_id = ${specA}::uuid
+      on conflict (specification_pom_id, size_label) do nothing`;
+
+    // Garments: two on the principal's spec linked to tier D identities, one
+    // on the supporting spec named directly. `fit_resolvable` and `named` are
+    // both satisfied either way.
+    await tx`
+      insert into specification_garments (id, org_id, specification_id, name, garment_type, fit_profile, sort_order, identity_id, notes) values
+        (${garmentTunic}::uuid,    ${DEV.orgId}::uuid, ${specA}::uuid, 'Service tunic', 'top',      'fitted',  10, ${DEMO.identities[1]}::uuid, 'Seeded demo garment.'),
+        (${garmentTrousers}::uuid, ${DEV.orgId}::uuid, ${specA}::uuid, 'Wool trousers', 'trousers', 'regular', 20, ${DEMO.identities[2]}::uuid, 'Seeded demo garment.'),
+        (${garmentDress}::uuid,    ${DEV.orgId}::uuid, ${specB}::uuid, 'Day dress',     'dress',    'regular', 10, null,                         'Seeded demo garment.')
+      on conflict (id) do nothing`;
+
+    // References: front and back on the principal's spec. source 'other' — not
+    // a photograph of a person and not an AI image; a generated placeholder.
+    for (const r of refs) {
+      await tx`
+        insert into specification_references (id, org_id, specification_id, view, image_key, source)
+        values (${r.id}::uuid, ${DEV.orgId}::uuid, ${specA}::uuid, ${r.view}, ${r.key}, 'other')
+        on conflict (specification_id, view) do nothing`;
+    }
+
+    // Marks on the front reference. crown/floor are LEVELS and must have NO x;
+    // every other mark must have one — `level_has_no_x` is an equality.
+    await tx`
+      insert into specification_reference_marks (org_id, reference_id, mark_key, x, y, placed) values
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'crown',          null,     0.040000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'floor',          null,     0.970000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'neck',           0.500000, 0.170000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'left-shoulder',  0.420000, 0.210000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'right-shoulder', 0.580000, 0.210000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'waist',          0.500000, 0.520000, true)
+      on conflict (reference_id, mark_key) do nothing`;
+
+    // Landmarks on the croquis itself.
+    await tx`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y) values
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'neck',           0.500000, 0.170000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'left-shoulder',  0.420000, 0.210000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'right-shoulder', 0.580000, 0.210000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'waist',          0.500000, 0.520000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'left-hip',       0.440000, 0.600000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'right-hip',      0.560000, 0.600000)
+      on conflict (specification_id, landmark_key) do nothing`;
+
+    // Body curves: bend in [-1, 1] and never exactly 0.
+    await tx`
+      insert into specification_body_curves (org_id, specification_id, curve_key, bend) values
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'shoulder-slope',  0.1200),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'waist-side',     -0.0800),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'hip-side',        0.1000)
+      on conflict (specification_id, curve_key) do nothing`;
+
+    /*
+     * ONE custom point, written to satisfy eight CHECKs at once: attached to the
+     * body at the waist, centred (attach_v = 0, which `symmetry_agrees` requires
+     * for 'centre' and `below_hip_is_centre` permits at the waist), every
+     * head/limb column NULL, a readable circumference.
+     */
+    await tx`
+      insert into specification_custom_points (
+        org_id, specification_id, point_key, label, view, symmetry, attach_on,
+        attach_from, attach_t, attach_v, measurement_kind, measurement_value_cm
+      ) values (
+        ${DEV.orgId}::uuid, ${specA}::uuid, 'custom-belt-line', 'Belt line', 'front', 'centre', 'body',
+        'waist', 0.500000000, 0.000000000, 'circumference', 88.0
+      )
+      on conflict (specification_id, point_key) do nothing`;
+
+    // Calibration on the front view: crown to floor, a known stature.
+    await tx`
+      insert into specification_calibrations (org_id, specification_id, view, ax, ay, bx, by, known_cm)
+      values (${DEV.orgId}::uuid, ${specA}::uuid, 'front', 0.500000, 0.040000, 0.500000, 0.970000, 183.00)
+      on conflict (specification_id, view) do nothing`;
+
+    // Ease overrides, per garment. The unique index is PARTIAL on
+    // (garment_id, body_region) where garment_id is not null, so the conflict
+    // target has to say so too.
+    await tx`
+      insert into specification_ease_overrides (org_id, specification_id, garment_id, body_region, ease_cm) values
+        (${DEV.orgId}::uuid, ${specA}::uuid, ${garmentTunic}::uuid,    'chest', 6.00),
+        (${DEV.orgId}::uuid, ${specA}::uuid, ${garmentTrousers}::uuid, 'waist', 2.00)
+      on conflict (garment_id, body_region) where garment_id is not null do nothing`;
+  });
+  log('  tier C  2 specifications · 6 POMs (24 sizes) · 3 garments · 2 references (6 marks) · 6 landmarks · 3 curves · 1 custom point · 1 calibration · 2 ease overrides');
+}
+
+/* ── TIER E · vendors, assignments, invoices, moodboards ───────────────────── */
+
+/**
+ * CRC-32 and a solid-colour PNG, built in memory. The same shape
+ * moodboards.spec.ts uses so the e2e suite and the seed agree on what a
+ * minimal valid PNG is. Nothing binary is committed anywhere.
+ */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const b of buf) c = (CRC_TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+}
+export function png(w: number, h: number, rgb: readonly [number, number, number]): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w, 0); header.writeUInt32BE(h, 4);
+  header[8] = 8; header[9] = 2;
+  const row = Buffer.alloc(1 + w * 3);
+  for (let x = 0; x < w; x += 1) { row[1 + x * 3] = rgb[0]; row[2 + x * 3] = rgb[1]; row[3 + x * 3] = rgb[2]; }
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+async function tierE(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  budget: Awaited<ReturnType<typeof api>>['budget'],
+  orgContext: Awaited<ReturnType<typeof api>>['orgContext'],
+  scriptId: string,
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  /*
+   * COSTUME CHANGE KEYS COME FROM budgetFor, NEVER FROM A TEMPLATE LITERAL.
+   * The same derivation /api/scripts/:id/budget and the e2e seedLooks fixture
+   * use. One costume per lead: the one anchored on the lead's first scene,
+   * matched BY KEY against the derived list rather than by position in it.
+   */
+  const { costumes } = await orgContext.withOrgContext(
+    sql, DEV.userId, DEV.orgId,
+    (tx) => budget.budgetFor(tx, { scriptId, projectId: DEV.projectId }),
+  );
+  const keyFor = (lead: Lead): string => {
+    const hit = costumes.find((c) => c.character === lead.name && c.changeKey.endsWith(`:${lead.firstSceneKey}`));
+    if (hit === undefined) throw new Error(`no derived costume for ${lead.name} at ${lead.firstSceneKey}`);
+    return hit.changeKey;
+  };
+  const [alexei, maria, dubrov] = leads as [Lead, Lead, Lead];
+  const keys = { alexei: keyFor(alexei), maria: keyFor(maria), dubrov: keyFor(dubrov) };
+
+  // Images first, outside the transaction: a PUT to storage is not something a
+  // rollback undoes, and a row pointing at bytes that exist is the safe order.
+  const images = [
+    { board: DEMO.boards[0], bytes: png(96, 64, [0x1c, 0x2a, 0x3a]) },
+    { board: DEMO.boards[0], bytes: png(96, 64, [0x8a, 0x7a, 0x5a]) },
+    { board: DEMO.boards[1], bytes: png(96, 64, [0x5a, 0x6b, 0x7a]) },
+    { board: DEMO.boards[1], bytes: png(96, 64, [0xb9, 0x3c, 0x26]) },
+  ].map((i) => {
+    const sha = createHash('sha256').update(i.bytes).digest('hex');
+    return { ...i, sha, key: core.storageKeyFor(DEV.orgId, DEV.projectId, sha) };
+  });
+  for (const i of images) await storage.put(i.key, new Uint8Array(i.bytes), 'image/png');
+
+  await sql.begin(async (tx) => {
+    // vendors: fixed ids. One is `preferred`, which the CHECK requires be
+    // attributed to a person and a time.
+    await tx`
+      insert into vendors (id, org_id, name, kind, contact_name, phone, city, notes,
+                           standing, standing_note, standing_set_by, standing_set_at, created_by) values
+        (${DEMO.vendors[0]}::uuid, ${DEV.orgId}::uuid, 'Vesna Tailoring',          'tailor',     'V. Petrović', '+91 98200 00001', 'Mumbai', 'Seeded demo vendor.',
+         'preferred', 'Reliable on period uniforms.', ${DEV.userId}::uuid, now(), ${DEV.userId}::uuid),
+        (${DEMO.vendors[1]}::uuid, ${DEV.orgId}::uuid, 'Dragutin Fabrics',         'fabric',     null,          '+91 98200 00002', 'Mumbai', 'Seeded demo vendor.',
+         'none', null, null, null, ${DEV.userId}::uuid),
+        (${DEMO.vendors[2]}::uuid, ${DEV.orgId}::uuid, 'Milosavljević Embroidery', 'embroidery', null,          null,              'Pune',   'Seeded demo vendor.',
+         'none', null, null, null, ${DEV.userId}::uuid),
+        (${DEMO.vendors[3]}::uuid, ${DEV.orgId}::uuid, 'Harbour Costume Rentals',  'rental',     null,          null,              'Mumbai', 'Seeded demo vendor.',
+         'none', null, null, null, ${DEV.userId}::uuid)
+      on conflict (id) do nothing`;
+
+    await tx`
+      insert into costume_vendor_assignments (org_id, script_id, change_key, vendor_id, role, note, created_by) values
+        (${DEV.orgId}::uuid, ${scriptId}::uuid, ${keys.alexei}, ${DEMO.vendors[0]}::uuid, 'making',     'Seeded demo assignment.', ${DEV.userId}::uuid),
+        (${DEV.orgId}::uuid, ${scriptId}::uuid, ${keys.alexei}, ${DEMO.vendors[1]}::uuid, 'supplying',  'Seeded demo assignment.', ${DEV.userId}::uuid),
+        (${DEV.orgId}::uuid, ${scriptId}::uuid, ${keys.dubrov}, ${DEMO.vendors[2]}::uuid, 'embroidery', 'Seeded demo assignment.', ${DEV.userId}::uuid)
+      on conflict (script_id, change_key, vendor_id, role) do nothing`;
+
+    /*
+     * wardrobe_spend: three invoices a designer could have entered. Amounts are
+     * integer MINOR units (paise) and the right ORDER OF MAGNITUDE for one
+     * costume's making, nothing more precise. Marked by org, which is what lets
+     * /budget label the variance as sample data rather than this production's.
+     */
+    await tx`
+      insert into wardrobe_spend (id, org_id, script_id, kind, change_key, amount_minor, currency,
+                                  payee, reference, incurred_on, note, created_by) values
+        (${DEMO.invoices[0]}::uuid, ${DEV.orgId}::uuid, ${scriptId}::uuid, 'invoice', ${keys.alexei}, 1250000, 'INR',
+         'Vesna Tailoring',   'DEMO-INV-0001', '2026-09-12', 'Seeded demo invoice.', ${DEV.userId}::uuid),
+        (${DEMO.invoices[1]}::uuid, ${DEV.orgId}::uuid, ${scriptId}::uuid, 'invoice', ${keys.alexei},  480000, 'INR',
+         'Dragutin Fabrics',  'DEMO-INV-0002', '2026-09-15', 'Seeded demo invoice.', ${DEV.userId}::uuid),
+        (${DEMO.invoices[2]}::uuid, ${DEV.orgId}::uuid, ${scriptId}::uuid, 'invoice', ${keys.maria},   720000, 'INR',
+         'Vesna Tailoring',   'DEMO-INV-0003', '2026-09-20', 'Seeded demo invoice.', ${DEV.userId}::uuid)
+      on conflict (id) do nothing`;
+
+    // moodboards: one character board, one costume board keyed on a derived key.
+    await tx`
+      insert into moodboards (id, org_id, project_id, subject_kind, character_id, script_id, costume_key, name, created_by) values
+        (${DEMO.boards[0]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'character', ${alexei.id}::uuid, null, null,
+         'Lead — palette and texture (demo)', ${DEV.userId}::uuid),
+        (${DEMO.boards[1]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'costume', null, ${scriptId}::uuid, ${keys.maria},
+         'Day wear references (demo)', ${DEV.userId}::uuid)
+      on conflict (id) do nothing`;
+
+    // moodboard_images: the CHECKs demand storage_key end in content_hash and
+    // match the orgs/…/projects/…/<sha> shape — both hold by derivation.
+    for (const i of images) {
+      await tx`
+        insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+        values (${DEV.orgId}::uuid, ${i.board}::uuid, ${i.key}, ${i.sha}, ${i.bytes.length}, 'image/png', ${DEV.userId}::uuid)
+        on conflict (moodboard_id, storage_key) do nothing`;
+    }
+  });
+  log(`  tier E  4 vendors · 3 assignments · 3 invoices · 2 moodboards (${images.length} generated PNGs)`);
+}
+
+/* ── TIER F · the operation log ────────────────────────────────────────────── */
+
+/**
+ * Four operations a person could have made: two approvals, one merge of two
+ * consecutive scenes, one tag. APPEND-ONLY, through `appendOperation`, which
+ * computes `seq`; every SceneRef is built from a row `loadBreakdown` returned,
+ * so nothing here could reference a scene that is not there.
+ *
+ * ── DO NOT FABRICATE A LOG THAT COULD NOT HAVE BEEN PRODUCED ──
+ *
+ * After appending, the breakdown is re-read and ASSERTED: four operations
+ * applied, zero conflicts. A merge the engine would have refused, or a ref it
+ * cannot resolve, THROWS rather than being left in the log for /history to
+ * render as a thing that happened. The tag's text is read from the scene body
+ * at seed time, not typed here.
+ *
+ * Idempotent by presence: the log is append-only, so a second run finds the
+ * dev user's operations on this script and appends nothing.
+ */
+async function tierF(
+  sql: postgres.Sql,
+  orgContext: Awaited<ReturnType<typeof api>>['orgContext'],
+  sceneDto: Awaited<ReturnType<typeof api>>['sceneDto'],
+  store: Awaited<ReturnType<typeof api>>['store'],
+  scriptId: string,
+  log: (s: string) => void,
+): Promise<void> {
+  const [existing] = await sql<{ n: string }[]>`
+    select count(*)::text as n from breakdown_operations
+    where script_id = ${scriptId}::uuid and created_by = ${DEV.userId}::uuid`;
+  if (Number(existing?.n ?? 0) > 0) {
+    log(`  tier F  ${existing?.n} operations already present — append-only log, not re-appended`);
+    return;
+  }
+
+  await orgContext.withOrgContext(sql, DEV.userId, DEV.orgId, async (tx) => {
+    const { scenes } = await sceneDto.loadBreakdown(tx, scriptId);
+    // Fifteen parsed scenes are expected; the indices below are chosen from the
+    // live list, and anything shorter is a changed fixture rather than a seed
+    // that quietly does less.
+    if (scenes.length < 11) throw new Error(`fixture changed: expected ≥11 scenes, found ${scenes.length}`);
+    const ref = (i: number) => {
+      const sc = scenes[i];
+      if (sc === undefined) throw new Error(`no scene at index ${i}`);
+      return {
+        fingerprint: sc.fingerprint, slugFingerprint: sc.slugFingerprint,
+        slugOccurrence: sc.slugOccurrence, index: sc.index,
+        displayNumber: sc.displayNumber, slug: sc.slug,
+      };
+    };
+    const who = { orgId: DEV.orgId, projectId: DEV.projectId, scriptId, userId: DEV.userId };
+
+    await store.appendOperation(tx, who, { kind: 'approve', targets: [ref(0)] });
+    await store.appendOperation(tx, who, { kind: 'approve', targets: [ref(1)] });
+    await store.appendOperation(tx, who, { kind: 'merge', targets: [ref(9), ref(10)] });
+    // 'music' is the one enabled element category (0020). The text is a span
+    // read from the scene body — the thing a tag records — never a literal here.
+    const tagged = scenes[3];
+    if (tagged === undefined) throw new Error('no scene at index 3');
+    const span = tagged.body.replace(/\s+/g, ' ').trim().slice(0, 48);
+    await store.appendOperation(tx, who, {
+      kind: 'tag', category: 'music', at: ref(3), text: span, propagated: false,
+    });
+
+    // THE ASSERTION. A log /history will render must be one the engine accepts.
+    const after = await sceneDto.loadBreakdown(tx, scriptId);
+    if (after.conflicts.length !== 0 || after.applied !== 4) {
+      throw new Error(
+        `seeded operations do not replay cleanly: applied=${after.applied} conflicts=${after.conflicts.length} ` +
+        `— refusing to leave a log the engine would not have produced`,
+      );
+    }
+  });
+  log('  tier F  4 operations appended (2 approve · 1 merge · 1 tag) — replay: 4 applied, 0 conflicts');
+}
+
+/* ── ANALYSES · only through the fake provider's own path ──────────────────── */
+
+/**
+ * scene_analyses is MODEL OUTPUT. Nothing is hand-written into it under any
+ * flag. This runs `analyseScript` with the FAKE provider — the same path the
+ * API's analyse route takes — which writes provider = 'fake', mood_declined,
+ * and the brief "No brief.", and four screens already label exactly that.
+ * Default on for `seed:demo`; `--no-analyse` leaves the table empty, which is
+ * also honest and tests less.
+ *
+ * Idempotent: current analyses present for the script means nothing to do.
+ */
+async function analyses(
+  sql: postgres.Sql,
+  orgContext: Awaited<ReturnType<typeof api>>['orgContext'],
+  analyse: Awaited<ReturnType<typeof api>>['analyse'],
+  scriptId: string,
+  log: (s: string) => void,
+): Promise<void> {
+  const [existing] = await sql<{ n: string }[]>`
+    select count(*)::text as n from scene_analyses where script_id = ${scriptId}::uuid and is_current`;
+  if (Number(existing?.n ?? 0) > 0) {
+    log(`  analyses  ${existing?.n} current analyses already present — not re-run`);
+    return;
+  }
+  const job = await orgContext.withOrgContext(sql, DEV.userId, DEV.orgId, (tx) =>
+    analyse.analyseScript(tx, { orgId: DEV.orgId, scriptId, providerName: 'fake', scope: 'all' }),
+  );
+  log(
+    `  analyses  fake provider · ${job.scenesDone}/${job.scenesTotal} scenes · ` +
+    `${job.providerFailures} provider failures · model ${job.model}`,
+  );
+}
+
+/* ── COUNTS · read from the database, never tallied by hand ───────────────── */
+
+/**
+ * One count per table, scoped to the demo org where the table has `org_id`
+ * and total otherwise. Enumerated from information_schema rather than a list
+ * here, so a forty-ninth table shows up without anyone editing this file.
+ */
+export async function counts(sql: postgres.Sql): Promise<Counts> {
+  const tables = await sql<{ table_name: string; scoped: boolean }[]>`
+    select t.table_name,
+           exists (select 1 from information_schema.columns c
+                   where c.table_schema = 'public' and c.table_name = t.table_name
+                     and c.column_name = 'org_id') as scoped
+    from information_schema.tables t
+    where t.table_schema = 'public' and t.table_type = 'BASE TABLE'
+    order by t.table_name`;
+  const out: Counts = {};
+  for (const t of tables) {
+    const [row] = t.scoped
+      ? await sql<{ n: string }[]>`
+          select count(*)::text as n from ${sql(t.table_name)} where org_id = ${DEV.orgId}::uuid`
+      : await sql<{ n: string }[]>`select count(*)::text as n from ${sql(t.table_name)}`;
+    out[t.table_name] = Number(row?.n ?? 0);
+  }
+  return out;
+}
+
+export function formatCounts(c: Counts): string {
+  const width = Math.max(...Object.keys(c).map((k) => k.length));
+  return Object.entries(c)
+    .map(([k, n]) => `  ${k.padEnd(width)}  ${String(n).padStart(5)}`)
+    .join('\n');
+}
+
+/* ── CLI · `pnpm seed:demo [--no-analyse]` ─────────────────────────────────── */
+
+const invokedDirectly = process.argv[1] !== undefined
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (invokedDirectly) {
+  const pgPort = process.env['POSTGRES_PORT'] ?? '5432';
+  const ownerUrl = process.env['DATABASE_URL']
+    ?? `postgres://costume:costume@localhost:${pgPort}/costume`;
+  const minioPort = process.env['MINIO_PORT'] ?? '9000';
+  const storageConfig: StorageConfig = {
+    endpoint: process.env['S3_ENDPOINT'] ?? `http://localhost:${minioPort}`,
+    region: process.env['S3_REGION'] ?? 'us-east-1',
+    bucket: process.env['S3_BUCKET'] ?? 'costume-dev',
+    accessKeyId: process.env['S3_ACCESS_KEY_ID'] ?? 'costume',
+    secretAccessKey: process.env['S3_SECRET_ACCESS_KEY'] ?? 'costume-secret',
+  };
+  const analyse = !process.argv.includes('--no-analyse');
+
+  const { migrate, assertDatabaseReachable } = await import('@costume/db');
+  const { ensureBucket } = await import('@costume/api');
+
+  process.stdout.write(`demo seed → ${ownerUrl.replace(/\/\/[^@]*@/, '//…@')}\n`);
+  await assertDatabaseReachable(ownerUrl);
+  const applied = await migrate(ownerUrl);
+  if (applied.length > 0) process.stdout.write(`  applied ${applied.length} migration(s)\n`);
+  await ensureBucket(storageConfig);
+
+  const result = await seedDemo(ownerUrl, storageConfig, { analyse });
+  process.stdout.write('\nrows for the demo org, read from the database:\n');
+  process.stdout.write(`${formatCounts(result)}\n`);
+}

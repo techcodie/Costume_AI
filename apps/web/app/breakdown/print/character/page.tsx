@@ -31,6 +31,7 @@ import Link from 'next/link';
 
 import { sceneOriginLabel, utcDateTime } from '../../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../../lib/proxy';
+import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../components/SamplePrintNote';
 import {
   HeadingFraction, eighthsLabel, garmentParts, storyDayLabel,
   type BreakdownExport, type ExportCostume, type ExportScene,
@@ -46,6 +47,8 @@ interface DraftRow { id: string; filename: string | null }
 
 async function load(wanted: string | undefined): Promise<{
   data: BreakdownExport | null; unreachable: boolean; noSession: boolean; noScript: boolean;
+  /** orgs.source === 'demo' — the printed plots label themselves. Absent on every early return. */
+  demoOrg?: boolean;
 }> {
   const session = await readSession();
   if (session === null) {
@@ -64,13 +67,15 @@ async function load(wanted: string | undefined): Promise<{
     if (chosen === undefined) {
       return { data: null, unreachable: false, noSession: false, noScript: true };
     }
-    const result = await apiFetch<BreakdownExport>(
-      session, `/v1/scripts/${chosen.id}/breakdown-export`,
-    );
+    const [result, org] = await Promise.all([
+      apiFetch<BreakdownExport>(session, `/v1/scripts/${chosen.id}/breakdown-export`),
+      // orgs.source (0077): the printed breakdown says when the whole org is sample data.
+      apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
+    ]);
     if (!result.ok) {
       return { data: null, unreachable: unreadable(result), noSession: false, noScript: false };
     }
-    return { data: result.body, unreachable: false, noSession: false, noScript: false };
+    return { data: result.body, demoOrg: isDemoOrg(org), unreachable: false, noSession: false, noScript: false };
   } catch {
     return { data: null, unreachable: true, noSession: false, noScript: false };
   }
@@ -121,7 +126,7 @@ export default async function CharacterPlotPrint(
   const params = await searchParams;
   const wanted = typeof params['script'] === 'string' ? params['script'] : undefined;
   const who = typeof params['character'] === 'string' ? params['character'] : undefined;
-  const { data, unreachable, noSession, noScript } = await load(wanted);
+  const { data, demoOrg = false, unreachable, noSession, noScript } = await load(wanted);
 
   if (noSession) return <NoSessionPrint what="this character’s costume plot" />;
   if (unreachable) {
@@ -161,6 +166,7 @@ export default async function CharacterPlotPrint(
         </nav>
         <header className="print-sheet__header">
           <div className="print-sheet__org">{data.projectTitle}</div>
+          <SamplePrintNote demo={demoOrg} />
           <h1 className="print-sheet__title">Character Costume Plots</h1>
           <p className="bd__brief">
             One sheet per character. {cast.length} character
@@ -199,6 +205,7 @@ export default async function CharacterPlotPrint(
 
       <header className="print-sheet__header">
         <div className="print-sheet__org">{data.projectTitle}</div>
+        <SamplePrintNote demo={demoOrg} />
         <h1 className="print-sheet__title" data-testid="bd-character-name">{who}</h1>
         <dl className="print-sheet__meta">
           <dt>Costume changes</dt>

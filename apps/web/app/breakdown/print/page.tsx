@@ -38,6 +38,7 @@ import Link from 'next/link';
 
 import { sceneOriginLabel, utcDateTime } from '../../../lib/format';
 import { apiFetch, readSession, unreadable } from '../../../lib/proxy';
+import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../components/SamplePrintNote';
 import {
   HeadingFraction, eighthsLabel, garmentParts, storyDayLabel,
   type BreakdownExport, type ExportCostume,
@@ -53,6 +54,8 @@ interface DraftRow { id: string; filename: string | null }
 
 async function load(wanted: string | undefined): Promise<{
   data: BreakdownExport | null;
+  /** orgs.source === 'demo' — the printed sheet labels itself. Absent on every early return. */
+  demoOrg?: boolean;
   unreachable: boolean;
   noSession: boolean;
   noScript: boolean;
@@ -77,13 +80,15 @@ async function load(wanted: string | undefined): Promise<{
     if (chosen === undefined) {
       return { data: null, unreachable: false, noSession: false, noScript: true };
     }
-    const result = await apiFetch<BreakdownExport>(
-      session, `/v1/scripts/${chosen.id}/breakdown-export`,
-    );
+    const [result, org] = await Promise.all([
+      apiFetch<BreakdownExport>(session, `/v1/scripts/${chosen.id}/breakdown-export`),
+      // orgs.source (0077): the printed breakdown says when the whole org is sample data.
+      apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
+    ]);
     if (!result.ok) {
       return { data: null, unreachable: unreadable(result), noSession: false, noScript: false };
     }
-    return { data: result.body, unreachable: false, noSession: false, noScript: false };
+    return { data: result.body, demoOrg: isDemoOrg(org), unreachable: false, noSession: false, noScript: false };
   } catch {
     return { data: null, unreachable: true, noSession: false, noScript: false };
   }
@@ -191,7 +196,7 @@ export default async function MasterBreakdownPrint(
 ): Promise<React.ReactElement> {
   const params = await searchParams;
   const wanted = typeof params['script'] === 'string' ? params['script'] : undefined;
-  const { data, unreachable, noSession, noScript } = await load(wanted);
+  const { data, demoOrg = false, unreachable, noSession, noScript } = await load(wanted);
 
   if (noSession) {
     return <NoSessionPrint what="the master breakdown" />;
@@ -236,6 +241,7 @@ export default async function MasterBreakdownPrint(
 
       <header className="print-sheet__header">
         <div className="print-sheet__org">{data.projectTitle}</div>
+        <SamplePrintNote demo={demoOrg} />
         <h1 className="print-sheet__title">Master Costume Breakdown</h1>
 
         <dl className="print-sheet__meta">
