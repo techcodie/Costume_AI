@@ -3477,6 +3477,39 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .cfg__none { font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary); font-style: italic; }
 .cfg__using { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .cfg__using li { font-size: var(--size-body); }
+
+/* ── the character's references, beside the look being built ── */
+.editor__refs { margin-top: var(--space-xl); border-top: 1px dashed var(--rule); padding-top: var(--space-lg); }
+.editor__refs-label {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .7px;
+  color: var(--ink-tertiary); margin-bottom: var(--space-md);
+}
+.editor__refs-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md);
+}
+.editor__ref { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
+.editor__ref-img {
+  width: 100%; aspect-ratio: 3 / 4; object-fit: cover;
+  border: 1px solid var(--rule); border-radius: var(--radius); background: var(--inset);
+}
+.editor__ref-missing {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  width: 100%; aspect-ratio: 3 / 4; border: 1px dashed var(--rule); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  padding: var(--space-sm);
+}
+.editor__ref-meta {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); overflow-wrap: anywhere;
+}
+.editor__refs-note { font-size: var(--size-meta); color: var(--ink-muted); margin: var(--space-md) 0 0; }
+.editor__refs-failed {
+  font-size: var(--size-meta); color: var(--ink-body);
+  border-left: 2px solid var(--accent); padding-left: var(--space-md);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-sm);
+}
+@media (max-width: 900px) { .editor__refs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .budget__garment-maybe { font-family: var(--font-mono); color: var(--warn-ink); }
 .budget__unstable {
   margin-left: var(--space-sm); padding: 1px 5px; border-radius: var(--radius-sharp);

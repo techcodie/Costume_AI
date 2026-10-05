@@ -35,6 +35,7 @@ import {
 import { describeDesign } from '../lib/embroidery';
 import { CostumeDesignPreview } from './CostumeDesignPreview';
 import { costumeErrorMessage } from '../lib/costume-errors';
+import { CostumeReferences } from './CostumeReferences';
 import { COLOR } from '../lib/tokens';
 
 interface Draft {
@@ -283,6 +284,11 @@ export function CostumeEditor({
               </button>
             ))}
           </div>
+
+          {/* THE PICTURE THE LOOK IS BEING BUILT FROM, in the space under the
+              presets. Reads the character's boards; holds nothing of its own.
+              See CostumeReferences for why there is no second uploader. */}
+          <CostumeReferences characterId={characterId} characterName={characterName} />
         </aside>
 
         {draft === null ? (
