@@ -52,6 +52,7 @@
  * the design doc proves it did.
  */
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -150,13 +151,14 @@ export async function seedDemo(
   await seed(ownerUrl);
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  const { core, persist, orgContext } = await api();
+  const { core, persist, orgContext, budget } = await api();
   const storage = core.createS3Storage(storageConfig);
 
   try {
     await tierA(sql, log);
     const scriptId = await tierB(sql, storage, core, persist, orgContext, log);
-    void scriptId;
+    const leads = await tierD(sql, log);
+    await tierE(sql, storage, core, budget, orgContext, scriptId, leads, log);
     return await counts(sql);
   } finally {
     await sql.end({ timeout: 5 });
@@ -274,6 +276,245 @@ async function tierB(
     `${persisted.characterCount} characters, ${persisted.warningCount} warnings`,
   );
   return persisted.scriptId;
+}
+
+/* ── TIER D · measurements, identities, costumes ───────────────────────────── */
+
+/**
+ * The three leads, BY NAME, resolved against the parsed roster.
+ *
+ * Matching on identity rather than "the top three by speaking count" — a
+ * position is a list somebody else sorts. The names are the fixture's own
+ * (the anonymised corpus vocabulary), and if the fixture ever changes so that
+ * one is missing, this THROWS rather than seeding measurements for whoever
+ * happens to be third: a demo attributed to the wrong character is a confident
+ * falsehood, not a partial answer.
+ */
+const LEADS = ['ALEXEI', 'MARIA', 'DUBROV'] as const;
+
+interface Lead { name: string; id: string; firstSceneKey: string }
+
+async function tierD(sql: postgres.Sql, log: (s: string) => void): Promise<Lead[]> {
+  const rows = await sql<{ id: string; canonical_name: string; fp: string }[]>`
+    select c.id, c.canonical_name,
+           (select s.fingerprint from scene_characters sc join scenes s on s.id = sc.scene_id
+            where sc.character_id = c.id order by s.order_key asc limit 1) as fp
+    from characters c
+    where c.project_id = ${DEV.projectId}::uuid and c.canonical_name = any(${[...LEADS]})`;
+  const leads: Lead[] = LEADS.map((name) => {
+    const r = rows.find((x) => x.canonical_name === name);
+    if (r === undefined || r.fp === null) {
+      throw new Error(`fixture roster changed: ${name} is not a parsed character with a scene`);
+    }
+    // DERIVED. `p:<fingerprint>` is the scene key scheme; the fingerprint is
+    // read from the parsed row, never typed here.
+    return { name, id: r.id, firstSceneKey: `p:${r.fp}` };
+  });
+  const [alexei, maria, dubrov] = leads as [Lead, Lead, Lead];
+
+  await sql.begin(async (tx) => {
+    // character_measurements, unique on character_id. Plausible for the
+    // ORDER OF MAGNITUDE only — these are not anybody's measurements, and the
+    // notes column says so in words on every row.
+    const note = 'Sample measurements — seeded demo data, not a real fitting.';
+    await tx`
+      insert into character_measurements (
+        org_id, project_id, character_id, height_cm, weight_kg, body_type,
+        chest_cm, waist_cm, hips_cm, shoulder_width_cm, sleeve_length_cm, inseam_cm,
+        neck_cm, arm_length_cm, thigh_cm, shoe_size, preferred_unit, notes
+      ) values
+        (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${alexei.id}::uuid, 183.0, 82.0, 'athletic',
+         102.0, 86.0, 98.0, 47.0, 64.0, 82.0, 40.0, 62.0, 58.0, '44 EU', 'cm', ${note}),
+        (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${maria.id}::uuid, 168.0, 58.0, 'slim',
+         88.0, 68.0, 94.0, 39.0, 58.0, 78.0, 34.0, 56.0, 52.0, '38 EU', 'cm', ${note}),
+        (${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${dubrov.id}::uuid, 176.0, 90.0, 'broad',
+         110.0, 98.0, 104.0, 50.0, 63.0, 80.0, 43.0, 61.0, 62.0, '43 EU', 'cm', ${note})
+      on conflict (character_id) do nothing`;
+
+    // garment_identities: fixed ids, no natural key.
+    await tx`
+      insert into garment_identities (id, org_id, project_id, name, garment_type, default_fit_profile, notes) values
+        (${DEMO.identities[0]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Naval greatcoat', 'jacket',   'regular', 'Seeded demo identity.'),
+        (${DEMO.identities[1]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Service tunic',   'top',      'fitted',  'Seeded demo identity.'),
+        (${DEMO.identities[2]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'Wool trousers',   'trousers', 'regular', 'Seeded demo identity.')
+      on conflict (id) do nothing`;
+    await tx`
+      insert into garment_identity_ease (org_id, identity_id, body_region, ease_cm) values
+        (${DEV.orgId}::uuid, ${DEMO.identities[0]}::uuid, 'chest',    12.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[0]}::uuid, 'shoulder',  2.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[1]}::uuid, 'chest',     6.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[1]}::uuid, 'waist',     4.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[2]}::uuid, 'waist',     2.00),
+        (${DEV.orgId}::uuid, ${DEMO.identities[2]}::uuid, 'hip',       4.00)
+      on conflict (identity_id, body_region) do nothing`;
+
+    /*
+     * costumes: fixed ids; scene_key is the lead's first-appearance scene,
+     * DERIVED above. `embroidery: null` on every one — "no embroidery designed"
+     * is true, and that surface belongs to a parallel session.
+     */
+    const config = (over: Record<string, unknown>) => tx.json({
+      colors: { primary: '#1c2a3a', secondary: '#8a7a5a', accent: null },
+      fabric: { material: 'wool', custom: null },
+      components: { top: 'service tunic', bottom: 'wool trousers', outerwear: null, footwear: 'black leather boots' },
+      accessories: ['peaked cap'],
+      embroidery: null,
+      ...over,
+    } as never);
+    await tx`
+      insert into costumes (id, org_id, project_id, character_id, scene_key, name, variation_label, status, config) values
+        (${DEMO.costumes[0]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${alexei.id}::uuid, ${alexei.firstSceneKey},
+         'War Room dress',        'night',   'approved', ${config({ components: { top: 'service tunic', bottom: 'wool trousers', outerwear: 'naval greatcoat', footwear: 'black leather boots' } })}),
+        (${DEMO.costumes[1]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${maria.id}::uuid,  ${maria.firstSceneKey},
+         'Analysis Bay day wear', null,      'draft',    ${config({ colors: { primary: '#5a6b7a', secondary: '#d8ccb4', accent: '#b93c26' }, accessories: [] })}),
+        (${DEMO.costumes[2]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, ${dubrov.id}::uuid, ${dubrov.firstSceneKey},
+         'Office suit',           null,      'draft',    ${config({ fabric: { material: 'worsted wool', custom: null }, components: { top: 'single-breasted jacket', bottom: 'matching trousers', outerwear: null, footwear: 'oxfords' }, accessories: ['tie pin'] })})
+      on conflict (id) do nothing`;
+  });
+  log('  tier D  3 leads measured · 3 garment identities (6 ease rows) · 3 costumes');
+  return leads;
+}
+
+/* ── TIER E · vendors, assignments, invoices, moodboards ───────────────────── */
+
+/**
+ * CRC-32 and a solid-colour PNG, built in memory. The same shape
+ * moodboards.spec.ts uses so the e2e suite and the seed agree on what a
+ * minimal valid PNG is. Nothing binary is committed anywhere.
+ */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const b of buf) c = (CRC_TABLE[(c ^ b) & 0xff] as number) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+}
+export function png(w: number, h: number, rgb: readonly [number, number, number]): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(w, 0); header.writeUInt32BE(h, 4);
+  header[8] = 8; header[9] = 2;
+  const row = Buffer.alloc(1 + w * 3);
+  for (let x = 0; x < w; x += 1) { row[1 + x * 3] = rgb[0]; row[2 + x * 3] = rgb[1]; row[3 + x * 3] = rgb[2]; }
+  const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+async function tierE(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  budget: Awaited<ReturnType<typeof api>>['budget'],
+  orgContext: Awaited<ReturnType<typeof api>>['orgContext'],
+  scriptId: string,
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  /*
+   * COSTUME CHANGE KEYS COME FROM budgetFor, NEVER FROM A TEMPLATE LITERAL.
+   * The same derivation /api/scripts/:id/budget and the e2e seedLooks fixture
+   * use. One costume per lead: the one anchored on the lead's first scene,
+   * matched BY KEY against the derived list rather than by position in it.
+   */
+  const { costumes } = await orgContext.withOrgContext(
+    sql, DEV.userId, DEV.orgId,
+    (tx) => budget.budgetFor(tx, { scriptId, projectId: DEV.projectId }),
+  );
+  const keyFor = (lead: Lead): string => {
+    const hit = costumes.find((c) => c.character === lead.name && c.changeKey.endsWith(`:${lead.firstSceneKey}`));
+    if (hit === undefined) throw new Error(`no derived costume for ${lead.name} at ${lead.firstSceneKey}`);
+    return hit.changeKey;
+  };
+  const [alexei, maria, dubrov] = leads as [Lead, Lead, Lead];
+  const keys = { alexei: keyFor(alexei), maria: keyFor(maria), dubrov: keyFor(dubrov) };
+
+  // Images first, outside the transaction: a PUT to storage is not something a
+  // rollback undoes, and a row pointing at bytes that exist is the safe order.
+  const images = [
+    { board: DEMO.boards[0], bytes: png(96, 64, [0x1c, 0x2a, 0x3a]) },
+    { board: DEMO.boards[0], bytes: png(96, 64, [0x8a, 0x7a, 0x5a]) },
+    { board: DEMO.boards[1], bytes: png(96, 64, [0x5a, 0x6b, 0x7a]) },
+    { board: DEMO.boards[1], bytes: png(96, 64, [0xb9, 0x3c, 0x26]) },
+  ].map((i) => {
+    const sha = createHash('sha256').update(i.bytes).digest('hex');
+    return { ...i, sha, key: core.storageKeyFor(DEV.orgId, DEV.projectId, sha) };
+  });
+  for (const i of images) await storage.put(i.key, new Uint8Array(i.bytes), 'image/png');
+
+  await sql.begin(async (tx) => {
+    // vendors: fixed ids. One is `preferred`, which the CHECK requires be
+    // attributed to a person and a time.
+    await tx`
+      insert into vendors (id, org_id, name, kind, contact_name, phone, city, notes,
+                           standing, standing_note, standing_set_by, standing_set_at, created_by) values
+        (${DEMO.vendors[0]}::uuid, ${DEV.orgId}::uuid, 'Vesna Tailoring',          'tailor',     'V. Petrović', '+91 98200 00001', 'Mumbai', 'Seeded demo vendor.',
+         'preferred', 'Reliable on period uniforms.', ${DEV.userId}::uuid, now(), ${DEV.userId}::uuid),
+        (${DEMO.vendors[1]}::uuid, ${DEV.orgId}::uuid, 'Dragutin Fabrics',         'fabric',     null,          '+91 98200 00002', 'Mumbai', 'Seeded demo vendor.',
+         'none', null, null, null, ${DEV.userId}::uuid),
+        (${DEMO.vendors[2]}::uuid, ${DEV.orgId}::uuid, 'Milosavljević Embroidery', 'embroidery', null,          null,              'Pune',   'Seeded demo vendor.',
+         'none', null, null, null, ${DEV.userId}::uuid),
+        (${DEMO.vendors[3]}::uuid, ${DEV.orgId}::uuid, 'Harbour Costume Rentals',  'rental',     null,          null,              'Mumbai', 'Seeded demo vendor.',
+         'none', null, null, null, ${DEV.userId}::uuid)
+      on conflict (id) do nothing`;
+
+    await tx`
+      insert into costume_vendor_assignments (org_id, script_id, change_key, vendor_id, role, note, created_by) values
+        (${DEV.orgId}::uuid, ${scriptId}::uuid, ${keys.alexei}, ${DEMO.vendors[0]}::uuid, 'making',     'Seeded demo assignment.', ${DEV.userId}::uuid),
+        (${DEV.orgId}::uuid, ${scriptId}::uuid, ${keys.alexei}, ${DEMO.vendors[1]}::uuid, 'supplying',  'Seeded demo assignment.', ${DEV.userId}::uuid),
+        (${DEV.orgId}::uuid, ${scriptId}::uuid, ${keys.dubrov}, ${DEMO.vendors[2]}::uuid, 'embroidery', 'Seeded demo assignment.', ${DEV.userId}::uuid)
+      on conflict (script_id, change_key, vendor_id, role) do nothing`;
+
+    /*
+     * wardrobe_spend: three invoices a designer could have entered. Amounts are
+     * integer MINOR units (paise) and the right ORDER OF MAGNITUDE for one
+     * costume's making, nothing more precise. Marked by org, which is what lets
+     * /budget label the variance as sample data rather than this production's.
+     */
+    await tx`
+      insert into wardrobe_spend (id, org_id, script_id, kind, change_key, amount_minor, currency,
+                                  payee, reference, incurred_on, note, created_by) values
+        (${DEMO.invoices[0]}::uuid, ${DEV.orgId}::uuid, ${scriptId}::uuid, 'invoice', ${keys.alexei}, 1250000, 'INR',
+         'Vesna Tailoring',   'DEMO-INV-0001', '2026-09-12', 'Seeded demo invoice.', ${DEV.userId}::uuid),
+        (${DEMO.invoices[1]}::uuid, ${DEV.orgId}::uuid, ${scriptId}::uuid, 'invoice', ${keys.alexei},  480000, 'INR',
+         'Dragutin Fabrics',  'DEMO-INV-0002', '2026-09-15', 'Seeded demo invoice.', ${DEV.userId}::uuid),
+        (${DEMO.invoices[2]}::uuid, ${DEV.orgId}::uuid, ${scriptId}::uuid, 'invoice', ${keys.maria},   720000, 'INR',
+         'Vesna Tailoring',   'DEMO-INV-0003', '2026-09-20', 'Seeded demo invoice.', ${DEV.userId}::uuid)
+      on conflict (id) do nothing`;
+
+    // moodboards: one character board, one costume board keyed on a derived key.
+    await tx`
+      insert into moodboards (id, org_id, project_id, subject_kind, character_id, script_id, costume_key, name, created_by) values
+        (${DEMO.boards[0]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'character', ${alexei.id}::uuid, null, null,
+         'Lead — palette and texture (demo)', ${DEV.userId}::uuid),
+        (${DEMO.boards[1]}::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, 'costume', null, ${scriptId}::uuid, ${keys.maria},
+         'Day wear references (demo)', ${DEV.userId}::uuid)
+      on conflict (id) do nothing`;
+
+    // moodboard_images: the CHECKs demand storage_key end in content_hash and
+    // match the orgs/…/projects/…/<sha> shape — both hold by derivation.
+    for (const i of images) {
+      await tx`
+        insert into moodboard_images (org_id, moodboard_id, storage_key, content_hash, byte_size, media_type, created_by)
+        values (${DEV.orgId}::uuid, ${i.board}::uuid, ${i.key}, ${i.sha}, ${i.bytes.length}, 'image/png', ${DEV.userId}::uuid)
+        on conflict (moodboard_id, storage_key) do nothing`;
+    }
+  });
+  log(`  tier E  4 vendors · 3 assignments · 3 invoices · 2 moodboards (${images.length} generated PNGs)`);
 }
 
 /* ── COUNTS · read from the database, never tallied by hand ───────────────── */
