@@ -385,3 +385,95 @@ Three things from this task land on its desk:
    that its export is a preview PNG and *"not a DST/PES machine file — a
    machine file is a separate digitising step this does not do"*. Stitch path
    quality is the visible improvement; the machine format is the larger one.
+
+---
+
+# The gate
+
+Phase 7, in CI's order. Every line is the runner's own output from that run.
+
+```
+install          pnpm install --frozen-lockfile     EXIT=0
+typecheck        pnpm typecheck --force             EXIT=0   Tasks: 9 successful · Cached: 0 cached
+build            pnpm build --force                 EXIT=0   Tasks: 5 successful · Cached: 0 cached
+test             pnpm test                          EXIT=0
+no-skips         pnpm test:no-skips                 EXIT=0
+no-empty-tasks   pnpm test:no-empty-tasks           EXIT=0
+corpus           pnpm corpus                        EXIT=0
+corpus:lint      pnpm corpus:lint                   EXIT=0
+corpus:mutate    pnpm corpus:mutate                 EXIT=0
+```
+
+`Cached: 0 cached` on both forced steps is the point: a replayed turbo log is
+not a verification, and nothing typechecks `globals.css` — only a build
+compiles it.
+
+## Against the Phase 0 baseline
+
+| package | baseline | after | |
+|---|---|---|---|
+| `screenplay-parser` | 236 | **236** | unchanged, and it had to be — `packages/` was never touched |
+| `llm` | 178 | **178** | unchanged |
+| `db` | 517 | **517** | unchanged |
+| `api` | 865 | **865** | unchanged |
+| `web` | 839 / 82 files | **845 / 84 files** | +6 tests, +2 spec files, all added here |
+
+```
+  packages/screenplay-parser: 21 files, 236 tests, 0 skipped
+  packages/llm: 4 files, 178 tests, 0 skipped
+  packages/db: 8 files, 517 tests, 0 skipped
+  apps/api: 54 files, 865 tests, 0 skipped
+  apps/web: 84 spec files, 845 tests collected, 0 skipped
+
+  every test file produced a result, and nothing skipped
+  every one of 5 turbo tasks has an implementer
+
+  boundary   P 1.000  R 1.000  F1 1.000   (tp 352  fp 0  fn 0)
+  character  P 1.000  R 1.000  F1 1.000   (tp 521  fp 0  fn 0)
+CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields
+CORPUS LINT CLEAN
+GUARDED: 19 of 23, 4 allowlisted gap(s), 0 unexpected
+```
+
+`19 of 23, 4 allowlisted, 0 unexpected` is **unchanged**. An unchanged
+allowlisted gap is not a finding; a new one would have been.
+
+## The slim job
+
+A detached throwaway worktree installed without optional dependencies, so the
+parser runs with no native canvas:
+
+```
+pnpm install --frozen-lockfile --no-optional   EXIT=0
+ok: canvas absent
+pnpm corpus                                     EXIT=0
+  boundary   F1 1.000      character  F1 1.000
+CORPUS GREEN
+```
+
+Removed afterwards.
+
+## One red along the way, and it was a tripwire working
+
+The full suite reported `844 passed, 1 failed` before the gate. The failure was
+`scene-studio.spec.ts`'s hardcoded nav count, which exists to go red when the
+rail changes so that "a link appearing in the sidebar unremarked" cannot
+happen. It fired on Movie Merch and Marketplace, correctly, and the review it
+forced was the right one: those two point nowhere on purpose. Eighteen became
+twenty, and both keys are now asserted disabled so the review is a test rather
+than a memory.
+
+That count stays a literal, deliberately. The *other* 18 — in
+`reachability.spec.ts`'s icon test — was incidental non-vacuity and now reads
+`NAV_ITEM_COUNT`, because a number nobody needs to review is the shared-number
+defect `scripts/no-skips.mts` was rewritten to remove. Deriving the tripwire
+would make it pass silently on exactly the change it exists to catch.
+
+## What was NOT run, and is not claimed
+
+**GitHub CI.** Payment-blocked, and this task was told not to gate on it.
+Nothing here substitutes for it: the remote pipeline differs in a cold install,
+absent services, absent gitignored fixtures and a slower machine.
+
+**Nothing is pushed.** `web/prototype-scope` sits on `web/ui-completion`, which
+sits on `integration/all`, none of which is pushed.
