@@ -111,7 +111,25 @@ export function CostumeDesignPreview({
   const rawGarment: unknown = design.garment;
   const storedGarment = typeof rawGarment === 'string' && rawGarment !== '' ? rawGarment : null;
   const garment = garmentKnown ? design.garment : DEFAULT_GARMENT;
-  const side = sideForPlacement(design.placement.preset);
+  /*
+   * ══ ONE CANVAS SHOWS ONE SIDE OF A GARMENT, AND A DESIGN MAY SPAN BOTH ══
+   *
+   * The side comes from the FIRST placement — not as a positional shortcut but
+   * as a decision: the list is in the order the designer built it, so the
+   * opening placement is the one they started from, and that is the view they
+   * expect the costume to open on.
+   *
+   * Everything on that side is drawn. Everything on the other side CANNOT be,
+   * and that is the dangerous half: a back panel quietly missing from a front
+   * view is an absence, and this repo records absence as the failure mode that
+   * nothing reports and nobody notices. So the count that is not shown is
+   * published on the element and said in the accessible name, rather than
+   * being left for somebody to infer from a picture.
+   */
+  const primary = design.placements[0];
+  const side = primary === undefined ? 'front' : sideForPlacement(primary.preset);
+  const onThisSide = design.placements.filter((pl) => sideForPlacement(pl.preset) === side);
+  const elsewhere = design.placements.length - onThisSide.length;
 
   useEffect(() => {
     let live = true;
@@ -192,7 +210,10 @@ export function CostumeDesignPreview({
         canvas.height = H;
         const ctx = canvas.getContext('2d');
         if (ctx === null) throw new Error('no 2d context');
-        composeOnGarment(ctx, surface, plan, design.placement, W, H);
+        /* Each placement composed in turn onto the one surface. `composeOnGarment`
+           draws a single placement and is left alone — looping here keeps the
+           "where" out of a function whose job is "how". */
+        for (const place of onThisSide) composeOnGarment(ctx, surface, plan, place, W, H);
         setState({ kind: 'drawn' });
       } catch {
         if (live) setState({ kind: 'unavailable' });
@@ -206,8 +227,11 @@ export function CostumeDesignPreview({
   }, [
     costumeId, artworkUrl, testId, garment, side, design.style, design.density, design.stitchLength,
     design.thickness, design.simplify, design.removeBackground,
-    design.threadKeys.join(','), design.placement.x, design.placement.y,
-    design.placement.scale, design.placement.rotation, design.placement.preset,
+    design.threadKeys.join(','),
+    /* Every field of every placement that changes the picture, flattened to
+       one string — the array is a fresh object each render, so depending on it
+       would redraw forever, the same reason the comment above gives. */
+    design.placements.map((pl) => `${pl.id}:${pl.preset}:${pl.x}:${pl.y}:${pl.scale}:${pl.rotation}`).join('|'),
   ]);
 
   useEffect(() => () => {
@@ -268,15 +292,30 @@ export function CostumeDesignPreview({
          * assert it by reading colours out of the canvas. These three say the
          * same facts plainly, and a pixel test proves they are not decorative.
          */
-        data-placement={design.placement.preset}
-        data-rotation={String(design.placement.rotation)}
+        data-placement={primary?.preset ?? 'left-chest'}
+        data-rotation={String(primary?.rotation ?? 0)}
+        /* How many are drawn here, and how many are on the face this canvas
+           cannot show. Both published so the omission is assertable. */
+        data-placements={String(onThisSide.length)}
+        data-placements-elsewhere={String(elsewhere)}
         data-garment-known={String(garmentKnown)}
         /* The accessible name carries the same three facts the picture does.
            A canvas is opaque to a screen reader, so this is the whole of it. */
         role="img"
+        /*
+         * The accessible name says the same facts, INCLUDING the ones not
+         * visible. CLAUDE.md: an accessible name is a second rendering of the
+         * same fact and can carry a different claim with nobody sighted ever
+         * noticing — so the hidden placements are named here too, not only in
+         * the data attributes a test reads.
+         */
         aria-label={
           `${design.sourceName ?? 'The saved design'}, worked on the `
           + `${garmentAsset(garment).label.toLowerCase()}, ${side}`
+          + (onThisSide.length > 1 ? `, in ${String(onThisSide.length)} places` : '')
+          + (elsewhere > 0
+            ? `, and ${String(elsewhere)} more on the other side, not shown here`
+            : '')
         }
       />
       <figcaption className="design-frame__caption" data-testid="costume-design-caption">

@@ -1000,11 +1000,43 @@ export function coverageOf(region: RegionMap, grow: number): Uint8Array<ArrayBuf
 /** Where the design sits on the garment. Fractions of the garment frame, so a
  * saved placement survives the preview being drawn at any size. */
 export interface Placement {
+  /**
+   * A STABLE IDENTITY, MINTED ONCE AND NEVER DERIVED FROM A POSITION.
+   *
+   * Placements are added, removed and reordered while somebody works, so an
+   * index is not an identity: it names a different placement the moment the
+   * list changes, and it does so silently. CLAUDE.md records both halves of
+   * what that costs — a test that seeded one costume and clicked another, and
+   * a palette row whose React key was the word being typed, which unmounted
+   * the input on every keystroke and kept only the first character.
+   *
+   * It is also the React key for the placement list, which is the reason it
+   * must not be rebuilt from anything the user can change.
+   */
+  id: string;
   preset: PlacementPreset;
   x: number;
   y: number;
   scale: number;
   rotation: number;
+}
+
+/** See MAX_PLACEMENTS in apps/api/src/routes/costumes.ts — the cap is the
+ * API's, and this is the copy the studio stops adding at. */
+export const MAX_PLACEMENTS = 12;
+
+/**
+ * A fresh placement identity.
+ *
+ * `crypto.randomUUID` needs a secure context and the studio is behind a login,
+ * but a preview rendered over plain http during development would throw. The
+ * fallback is not security-sensitive: this id is compared for equality inside
+ * one costume's list and is never a secret, a key or a database reference.
+ */
+export function newPlacementId(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === 'function') return c.randomUUID();
+  return `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export type PlacementPreset =
@@ -1019,9 +1051,17 @@ export const PLACEMENT_PRESETS: { key: PlacementPreset; label: string; x: number
   { key: 'custom', label: 'Custom', x: 0.5, y: 0.45, scale: 0.28 },
 ];
 
-export const DEFAULT_PLACEMENT: Placement = {
-  preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0,
-};
+/**
+ * THE OPENING PLACEMENT, AS A FUNCTION RATHER THAN A CONSTANT.
+ *
+ * It was a shared constant, and it cannot stay one: every placement minted
+ * from it would carry the SAME id, and two list entries with one identity are
+ * one entry to React, to the per-placement figures and to anything that
+ * removes one of them. The call site mints its own.
+ */
+export function defaultPlacement(): Placement {
+  return { id: newPlacementId(), preset: 'left-chest', x: 0.375, y: 0.335, scale: 0.16, rotation: 0 };
+}
 
 /**
  * The stitch styles, with the names a costume department uses for them.
@@ -1060,18 +1100,46 @@ export function describeDesign(design: {
   sourceName: string | null;
   style: EmbroideryStyle;
   threadKeys: string[];
-  placement: { preset: PlacementPreset };
+  placements: { preset: PlacementPreset }[];
 }): string {
   const threads = design.threadKeys.length;
   return [
     design.sourceName ?? 'A design',
     styleLabel(design.style),
     `${threads}\u00a0thread${threads === 1 ? '' : 's'}`,
-    placementLabel(design.placement.preset),
+    describePlacements(design.placements),
   ].join(' · ');
 }
 
-export function presetPlacement(preset: PlacementPreset): Placement {
+/**
+ * WHERE THE DESIGN IS WORKED, IN THE ORDER THE LIST HOLDS.
+ *
+ * A single placement reads exactly as it did before this became a list, and
+ * that is load-bearing rather than tidy: the sheet hub pins the entire summary
+ * sentence with an anchored regex, so a lone placement rendering as "Left
+ * chest, and 0 more" would be a behaviour change dressed as a format change.
+ *
+ * Joined with "+" because two placements are two pieces of work, not a list of
+ * attributes — a comma reads as alternatives, and these are both being made.
+ */
+export function describePlacements(placements: { preset: PlacementPreset }[]): string {
+  /* An empty list cannot come from the API, which always stores at least one.
+     It can come from a half-built object in a test or a page mid-render, and
+     "nowhere" is the honest word for it rather than an empty string that would
+     leave a dangling separator. */
+  if (placements.length === 0) return 'no placement';
+  return placements.map((p) => placementLabel(p.preset)).join(' + ');
+}
+
+/**
+ * Move a placement onto a preset, KEEPING ITS IDENTITY.
+ *
+ * The id is a required argument rather than minted here, because choosing
+ * "Back" for an existing placement re-sites that placement — it does not
+ * create a second one. Minting here would have made every preset click look
+ * like a new placement to the list.
+ */
+export function presetPlacement(preset: PlacementPreset, id: string): Placement {
   const found = PLACEMENT_PRESETS.find((p) => p.key === preset) ?? PLACEMENT_PRESETS[0]!;
-  return { preset, x: found.x, y: found.y, scale: found.scale, rotation: 0 };
+  return { id, preset, x: found.x, y: found.y, scale: found.scale, rotation: 0 };
 }

@@ -678,13 +678,23 @@ export interface CostumeEmbroidery {
   /** Which garment surface the design was composed against. The preview
    * surface, not a claim about what the costume is. */
   garment: 'tshirt' | 'top' | 'blouse' | 'jacket' | 'dress' | 'costume_top';
-  placement: {
+  /**
+   * EVERY PLACE THE DESIGN IS WORKED. Never empty — the API stores at least
+   * one, and 0076 converted every design that held a single `placement`.
+   *
+   * A chest motif and a back panel are two pieces of work on one costume. They
+   * are priced separately by a workshop and stitched in separate hoopings, so
+   * they cannot be one position carrying a preset name.
+   */
+  placements: {
+    /** Minted client-side, stored, and never the array position. */
+    id: string;
     preset: 'left-chest' | 'right-chest' | 'centre-chest' | 'sleeve' | 'back' | 'custom';
     x: number;
     y: number;
     scale: number;
     rotation: number;
-  };
+  }[];
 }
 
 export interface CostumeConfig {

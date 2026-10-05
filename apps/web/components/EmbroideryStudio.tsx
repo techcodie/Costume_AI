@@ -48,8 +48,9 @@ import {
   sideForPlacement,
 } from '../lib/garment-assets';
 import {
-  DEFAULT_PLACEMENT, DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
+  DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
   describeDesign, nearestThreadKey, presetPlacement, styleLabel, threadByKey,
+  defaultPlacement, newPlacementId, MAX_PLACEMENTS,
   type Density, type EmbroiderySettings, type EmbroideryStyle, type PaletteEntry,
   type Placement, type PlacementPreset, type StitchLength, type StitchPlan, type Thickness,
 } from '../lib/embroidery';
@@ -104,7 +105,22 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
   const [mode, setMode] = useState<PreviewMode>('split');
   const [split, setSplit] = useState(0.5);
   const [view, setView] = useState<View>('design');
-  const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
+  /*
+   * ══ A DESIGN IS WORKED IN ONE OR MORE PLACES, AND ONE OF THEM IS SELECTED ══
+   *
+   * The list is the record. The SELECTION is a fact about this editing session
+   * and is held as an ID rather than an index, because every operation that
+   * makes a list worth having — add, remove, reorder — changes what an index
+   * refers to without changing the index. CLAUDE.md has that mistake twice on
+   * unrelated surfaces, and in both the code kept working and started being
+   * wrong.
+   *
+   * `null` means "whichever is first", which is the opening state and the
+   * state after a removal. Resolving it to a placement is `selected` below, so
+   * no caller has to decide what a dangling selection means.
+   */
+  const [placements, setPlacements] = useState<Placement[]>(() => [defaultPlacement()]);
+  const [selectedPlacementId, setSelectedPlacementId] = useState<string | null>(null);
   const [garmentImage, setGarmentImage] = useState<HTMLImageElement | null>(null);
   /**
    * WHICH SIDE THE GUIDE SHOWS. Chosen by the preset, and deliberately NOT
@@ -436,7 +452,8 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               ...DEFAULT_SETTINGS,
               threadKeys: paletteRef.current.map((p) => nearestThreadKey(p.rgb)),
             });
-            setPlacement(DEFAULT_PLACEMENT);
+            setPlacements([defaultPlacement()]);
+            setSelectedPlacementId(null);
             setGarmentSide('front');
             /* The surface is part of the other costume's design, so it goes
                back to the default with the rest of it. Leaving a jacket on
@@ -461,8 +478,15 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
           simplify: saved.simplify,
           removeBackground: saved.removeBackground,
         }));
-        setPlacement(saved.placement);
-        setGarmentSide(sideForPlacement(saved.placement.preset));
+        /* A design stored before 0076 reads back with `placements` anyway —
+           the API normalises on write and the migration converted the rows —
+           so there is no legacy branch here. An empty list cannot be stored,
+           and the fallback is a placement rather than nothing because "worked
+           nowhere" is not a state this editor can represent. */
+        const restored = saved.placements.length > 0 ? saved.placements : [defaultPlacement()];
+        setPlacements(restored);
+        setSelectedPlacementId(null);
+        setGarmentSide(sideForPlacement(restored[0]?.preset ?? 'left-chest'));
         /* A design saved before the surface existed has no garment on it; the
            default is the surface it was actually drawn against, so it is the
            honest fallback rather than a guess. */
@@ -471,6 +495,48 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
       .catch(() => { if (live) setOnCostume(null); });
     return () => { live = false; };
   }, [costumeId]);
+
+  /**
+   * THE PLACEMENT THE CONTROLS ACT ON.
+   *
+   * Falls back to the first rather than to a fresh one: a fresh placement here
+   * would be a fourth source of truth that the list does not contain, and the
+   * sliders would edit something invisible. The list is guaranteed non-empty
+   * by every writer below, and `defaultPlacement()` is the last resort only so
+   * this has a total answer.
+   */
+  const placement = useMemo(
+    () => placements.find((pl) => pl.id === selectedPlacementId)
+      ?? placements[0]
+      ?? defaultPlacement(),
+    [placements, selectedPlacementId],
+  );
+
+  /**
+   * THE PLACEMENTS ON THE FACE CURRENTLY SHOWING.
+   *
+   * One canvas is one side of a garment, so a back panel cannot be drawn on a
+   * front view. Filtering is honest; drawing them all onto the front would put
+   * a back panel on a chest. What must NOT happen is the count going unsaid —
+   * the panel reports how many are on the other side, because a placement
+   * silently missing from a preview is the absence failure this repo keeps
+   * being bitten by.
+   */
+  const shownPlacements = useMemo(
+    () => placements.filter((pl) => sideForPlacement(pl.preset) === garmentSide),
+    [placements, garmentSide],
+  );
+
+  /**
+   * EDIT THE SELECTED PLACEMENT, MATCHED BY ID.
+   *
+   * Never `placements[i] = ...`. The id is the handle precisely because the
+   * array's shape is free to change between a control being rendered and
+   * being clicked.
+   */
+  const editPlacement = useCallback((patch: Partial<Placement>) => {
+    setPlacements((list) => list.map((pl) => (pl.id === placement.id ? { ...pl, ...patch } : pl)));
+  }, [placement.id]);
 
   const set = useCallback(<K extends keyof EmbroiderySettings>(
     key: K, value: EmbroiderySettings[K],
@@ -486,15 +552,18 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
   }, []);
 
   const choosePreset = useCallback((preset: PlacementPreset) => {
-    setPlacement((p) => (preset === 'custom'
-      ? { ...p, preset }
-      : { ...presetPlacement(preset), rotation: p.rotation }));
+    /* The id is carried through: choosing "Back" MOVES this placement, it does
+       not create a second one. `presetPlacement` takes the id as an argument
+       for exactly that reason. */
+    editPlacement(preset === 'custom'
+      ? { preset }
+      : { ...presetPlacement(preset, placement.id), rotation: placement.rotation });
     /* `custom` is reached by dragging rather than by choosing, so it keeps
        whichever side is already showing. */
     if (preset === 'back') setGarmentSide('back');
     else if (preset !== 'custom') setGarmentSide('front');
     setView('garment');
-  }, []);
+  }, [editPlacement, placement.id, placement.rotation]);
 
   /**
    * PULL A GARMENT IN. One click, and the preview is already on it — no
@@ -507,12 +576,13 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
   }, []);
 
   const nudge = useCallback((patch: Partial<Placement>) => {
-    setPlacement((p) => ({ ...p, ...patch, preset: 'custom' }));
-  }, []);
+    editPlacement({ ...patch, preset: 'custom' });
+  }, [editPlacement]);
 
   const resetAll = useCallback(() => {
     setSettings((s) => ({ ...DEFAULT_SETTINGS, threadKeys: palette.map((p) => nearestThreadKey(p.rgb)) }));
-    setPlacement(DEFAULT_PLACEMENT);
+    setPlacements([defaultPlacement()]);
+    setSelectedPlacementId(null);
     setGarmentSide('front');
     setGarment(DEFAULT_GARMENT);
     setMode('split');
@@ -535,7 +605,12 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
     if (view === 'garment' && garmentImage !== null) {
       canvas.width = 1600;
       canvas.height = Math.round((garmentImage.height / garmentImage.width) * 1600);
-      composeOnGarment(ctx, garmentImage, plan, placement, canvas.width, canvas.height);
+      /* EVERY placement on the shown side, not just the selected one — the
+         export is what somebody sends to a workshop, and a file showing one
+         of three positions is a confidently wrong document. */
+      for (const pl of shownPlacements) {
+        composeOnGarment(ctx, garmentImage, plan, pl, canvas.width, canvas.height);
+      }
     } else {
       const scale = 1600 / plan.width;
       canvas.width = Math.round(plan.width * scale);
@@ -546,7 +621,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
       ctx.drawImage(renderStitchedLayer(plan, scale), 0, 0);
     }
     download(canvas, file?.name ?? 'design');
-  }, [plan, view, garmentImage, placement, file]);
+  }, [plan, view, garmentImage, shownPlacements, file]);
 
   /**
    * SAVE — the artwork to storage, the settings onto the costume.
@@ -622,7 +697,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               removeBackground: settings.removeBackground,
               threadKeys: settings.threadKeys,
               garment,
-              placement,
+              placements,
             },
           },
         }),
@@ -661,7 +736,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
       /* The user is told what to do next, not what the stack said. */
       setSaveNote(cause instanceof Error ? cause.message : 'That did not save.');
     }
-  }, [costumeId, plan, file, settings, placement, garment]);
+  }, [costumeId, plan, file, settings, placements, garment]);
 
   const ready = image !== null && plan !== null;
 
@@ -1103,6 +1178,7 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 garment={garment}
                 plan={plan}
                 placement={placement}
+                placements={shownPlacements}
                 onMove={(x, y) => nudge({ x, y })}
                 onGarmentReady={setGarmentImage}
               />
