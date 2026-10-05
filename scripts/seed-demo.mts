@@ -88,6 +88,8 @@ export const DEMO = {
   vendors: [id(301), id(302), id(303), id(304)],
   costumes: [id(401), id(402), id(403)],
   specs: [id(501), id(502)],
+  specGarments: [id(511), id(512), id(521)],
+  references: [id(531), id(532)],
   boards: [id(601), id(602)],
   invoices: [id(701), id(702), id(703)],
 } as const;
@@ -158,6 +160,7 @@ export async function seedDemo(
     await tierA(sql, log);
     const scriptId = await tierB(sql, storage, core, persist, orgContext, log);
     const leads = await tierD(sql, log);
+    await tierC(sql, storage, core, leads, log);
     await tierE(sql, storage, core, budget, orgContext, scriptId, leads, log);
     return await counts(sql);
   } finally {
@@ -373,6 +376,190 @@ async function tierD(sql: postgres.Sql, log: (s: string) => void): Promise<Lead[
   });
   log('  tier D  3 leads measured · 3 garment identities (6 ease rows) · 3 costumes');
   return leads;
+}
+
+/* ── TIER C · the specification surface ────────────────────────────────────── */
+
+/**
+ * The largest built surface in the product and, until now, entirely empty.
+ * Two specifications: a principal's uniform and a supporting day-wear spec.
+ * Every CHECK on these eleven tables was read from pg_constraint on a migrated
+ * database before a row was written, because the obvious shape fails several
+ * of them: crown/floor marks must have NO x, a body curve may not be neutral,
+ * a POM's four anchors are all-or-nothing, a custom point's attach_* columns
+ * are one-shape-at-a-time with an ELSE false.
+ *
+ * `scene_key` on the principal's spec is the lead's first-appearance scene,
+ * derived in tier D. Size values are CALCULATED from base + grade — the same
+ * arithmetic the editor does, and `source = 'calculated'` says so honestly.
+ */
+async function tierC(
+  sql: postgres.Sql,
+  storage: { put(key: string, bytes: Uint8Array, type: string): Promise<void> },
+  core: Awaited<ReturnType<typeof api>>['core'],
+  leads: Lead[],
+  log: (s: string) => void,
+): Promise<void> {
+  const [alexei, maria] = leads as [Lead, Lead, Lead];
+  const [specA, specB] = DEMO.specs;
+  const [garmentTunic, garmentTrousers, garmentDress] = DEMO.specGarments;
+  const [refFront, refBack] = DEMO.references;
+
+  // Reference images: two generated PNGs, put before the transaction for the
+  // same reason tier E's are. image_key must match the orgs/…/<sha> shape and
+  // the key is derived, so it does.
+  const refs = [
+    { id: refFront, view: 'front', bytes: png(120, 320, [0xe8, 0xdc, 0xc4]) },
+    { id: refBack, view: 'back', bytes: png(120, 320, [0xd8, 0xcc, 0xb4]) },
+  ].map((r) => {
+    const sha = createHash('sha256').update(r.bytes).digest('hex');
+    return { ...r, key: core.storageKeyFor(DEV.orgId, DEV.projectId, sha) };
+  });
+  for (const r of refs) await storage.put(r.key, new Uint8Array(r.bytes), 'image/png');
+
+  await sql.begin(async (tx) => {
+    // The two specifications. Categories resolved by name (unique per org).
+    await tx`
+      insert into measurement_specifications (
+        id, org_id, project_id, category_id, character_id, name,
+        size_labels, base_size_label, preferred_unit, status,
+        garment_type, fit_profile, section, simulation_body_kind, scene_key, location_note
+      )
+      select v.id::uuid, ${DEV.orgId}::uuid, ${DEV.projectId}::uuid, c.id, v.character_id::uuid, v.name,
+             v.size_labels::text[], v.base, 'cm', v.status,
+             v.garment_type, v.fit, v.section, v.body_kind, v.scene_key, 'Seeded demo specification.'
+      from (values
+        (${specA}, 'Principal cast', ${alexei.id}, 'Principal — service uniform',
+         array['S','M','L','XL'], 'M', 'final', 'jacket', 'fitted', 'upper', 'man', ${alexei.firstSceneKey}),
+        (${specB}, 'Supporting cast', ${maria.id}, 'Supporting — day wear',
+         array['XS','S','M'], 'S', 'draft', 'dress', 'regular', 'upper', 'woman', ${maria.firstSceneKey})
+      ) as v(id, category, character_id, name, size_labels, base, status, garment_type, fit, section, body_kind, scene_key)
+      join measurement_categories c on c.org_id = ${DEV.orgId}::uuid and c.name = v.category
+      on conflict (id) do nothing`;
+
+    // POMs on the principal's spec, one per definition, resolved by code.
+    // measurement_type follows what the measurement IS: a girth is a
+    // circumference, a length is point-to-point. Anchors and coords left NULL
+    // — both CHECKs are all-or-nothing and all-NULL is the honest "not placed".
+    await tx`
+      insert into specification_poms (
+        org_id, specification_id, pom_definition_id, base_value_cm, grade_increment_cm,
+        tolerance_cm, sort_order, view, measurement_type, body_region
+      )
+      select ${DEV.orgId}::uuid, ${specA}::uuid, d.id, v.base, v.grade, 1.00, v.sort, 'front', v.mtype, d.body_region
+      from (values
+        ('CH', 102.00, 4.00, 10, 'circumference'),
+        ('WA',  86.00, 4.00, 20, 'circumference'),
+        ('HP',  98.00, 4.00, 30, 'circumference'),
+        ('SW',  47.00, 1.50, 40, 'point_to_point'),
+        ('SL',  64.00, 1.50, 50, 'point_to_point'),
+        ('BL',  44.00, 1.00, 60, 'point_to_point')
+      ) as v(code, base, grade, sort, mtype)
+      join pom_definitions d on d.org_id = ${DEV.orgId}::uuid and d.code = v.code
+      on conflict (specification_id, pom_definition_id) do nothing`;
+
+    /*
+     * Size values, CALCULATED: base + (position − base position) × grade, for
+     * every size label of the spec. One statement, driven by unnest WITH
+     * ORDINALITY so the grade steps follow the spec's own label order rather
+     * than any list here.
+     */
+    await tx`
+      insert into specification_pom_values (org_id, specification_pom_id, size_label, value_cm, source)
+      select ${DEV.orgId}::uuid, p.id, l.label,
+             round(p.base_value_cm + (l.pos - b.pos) * coalesce(p.grade_increment_cm, 0), 2),
+             'calculated'
+      from specification_poms p
+      join measurement_specifications s on s.id = p.specification_id
+      cross join lateral unnest(s.size_labels) with ordinality as l(label, pos)
+      join lateral (
+        select pos from unnest(s.size_labels) with ordinality as x(label, pos) where x.label = s.base_size_label
+      ) as b on true
+      where p.specification_id = ${specA}::uuid
+      on conflict (specification_pom_id, size_label) do nothing`;
+
+    // Garments: two on the principal's spec linked to tier D identities, one
+    // on the supporting spec named directly. `fit_resolvable` and `named` are
+    // both satisfied either way.
+    await tx`
+      insert into specification_garments (id, org_id, specification_id, name, garment_type, fit_profile, sort_order, identity_id, notes) values
+        (${garmentTunic}::uuid,    ${DEV.orgId}::uuid, ${specA}::uuid, 'Service tunic', 'top',      'fitted',  10, ${DEMO.identities[1]}::uuid, 'Seeded demo garment.'),
+        (${garmentTrousers}::uuid, ${DEV.orgId}::uuid, ${specA}::uuid, 'Wool trousers', 'trousers', 'regular', 20, ${DEMO.identities[2]}::uuid, 'Seeded demo garment.'),
+        (${garmentDress}::uuid,    ${DEV.orgId}::uuid, ${specB}::uuid, 'Day dress',     'dress',    'regular', 10, null,                         'Seeded demo garment.')
+      on conflict (id) do nothing`;
+
+    // References: front and back on the principal's spec. source 'other' — not
+    // a photograph of a person and not an AI image; a generated placeholder.
+    for (const r of refs) {
+      await tx`
+        insert into specification_references (id, org_id, specification_id, view, image_key, source)
+        values (${r.id}::uuid, ${DEV.orgId}::uuid, ${specA}::uuid, ${r.view}, ${r.key}, 'other')
+        on conflict (specification_id, view) do nothing`;
+    }
+
+    // Marks on the front reference. crown/floor are LEVELS and must have NO x;
+    // every other mark must have one — `level_has_no_x` is an equality.
+    await tx`
+      insert into specification_reference_marks (org_id, reference_id, mark_key, x, y, placed) values
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'crown',          null,     0.040000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'floor',          null,     0.970000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'neck',           0.500000, 0.170000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'left-shoulder',  0.420000, 0.210000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'right-shoulder', 0.580000, 0.210000, true),
+        (${DEV.orgId}::uuid, ${refFront}::uuid, 'waist',          0.500000, 0.520000, true)
+      on conflict (reference_id, mark_key) do nothing`;
+
+    // Landmarks on the croquis itself.
+    await tx`
+      insert into specification_landmarks (org_id, specification_id, landmark_key, x, y) values
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'neck',           0.500000, 0.170000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'left-shoulder',  0.420000, 0.210000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'right-shoulder', 0.580000, 0.210000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'waist',          0.500000, 0.520000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'left-hip',       0.440000, 0.600000),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'right-hip',      0.560000, 0.600000)
+      on conflict (specification_id, landmark_key) do nothing`;
+
+    // Body curves: bend in [-1, 1] and never exactly 0.
+    await tx`
+      insert into specification_body_curves (org_id, specification_id, curve_key, bend) values
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'shoulder-slope',  0.1200),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'waist-side',     -0.0800),
+        (${DEV.orgId}::uuid, ${specA}::uuid, 'hip-side',        0.1000)
+      on conflict (specification_id, curve_key) do nothing`;
+
+    /*
+     * ONE custom point, written to satisfy eight CHECKs at once: attached to the
+     * body at the waist, centred (attach_v = 0, which `symmetry_agrees` requires
+     * for 'centre' and `below_hip_is_centre` permits at the waist), every
+     * head/limb column NULL, a readable circumference.
+     */
+    await tx`
+      insert into specification_custom_points (
+        org_id, specification_id, point_key, label, view, symmetry, attach_on,
+        attach_from, attach_t, attach_v, measurement_kind, measurement_value_cm
+      ) values (
+        ${DEV.orgId}::uuid, ${specA}::uuid, 'custom-belt-line', 'Belt line', 'front', 'centre', 'body',
+        'waist', 0.500000000, 0.000000000, 'circumference', 88.0
+      )
+      on conflict (specification_id, point_key) do nothing`;
+
+    // Calibration on the front view: crown to floor, a known stature.
+    await tx`
+      insert into specification_calibrations (org_id, specification_id, view, ax, ay, bx, by, known_cm)
+      values (${DEV.orgId}::uuid, ${specA}::uuid, 'front', 0.500000, 0.040000, 0.500000, 0.970000, 183.00)
+      on conflict (specification_id, view) do nothing`;
+
+    // Ease overrides, per garment. The unique index is PARTIAL on
+    // (garment_id, body_region) where garment_id is not null, so the conflict
+    // target has to say so too.
+    await tx`
+      insert into specification_ease_overrides (org_id, specification_id, garment_id, body_region, ease_cm) values
+        (${DEV.orgId}::uuid, ${specA}::uuid, ${garmentTunic}::uuid,    'chest', 6.00),
+        (${DEV.orgId}::uuid, ${specA}::uuid, ${garmentTrousers}::uuid, 'waist', 2.00)
+      on conflict (garment_id, body_region) where garment_id is not null do nothing`;
+  });
+  log('  tier C  2 specifications · 6 POMs (24 sizes) · 3 garments · 2 references (6 marks) · 6 landmarks · 3 curves · 1 custom point · 1 calibration · 2 ease overrides');
 }
 
 /* ── TIER E · vendors, assignments, invoices, moodboards ───────────────────── */
