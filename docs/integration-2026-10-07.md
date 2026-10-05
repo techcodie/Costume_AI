@@ -151,4 +151,120 @@ the captured output; labelled as such):
 | `@costume/db` | `Test Files  8 passed (8)` · `Tests  521 passed (521)` | 517 → 521 (0077's four constraint tests) |
 | `@costume/api` | `Test Files  55 passed (55)` · `Tests  880 passed (880)` | 865 → 880, 54 → 55 files (the concurrency branch's route tests) |
 
+## 5 · `pnpm dev`, `pnpm stop`, and what `no-skips` records
+
+Three commits: **`c4771e1`** (5a), **`486cf19`** (5b), **`4d27d8e`** (5c).
+Every line below is from this run's logs (`/tmp/int2-5a-*.log`,
+`/tmp/int2-5b-dev.log`, the 5b transcript); nothing is from memory.
+
+### 5a · the gate is the connection, not the container
+
+`dev.mts` derived the container name as `costume-<svc>-${COMPOSE_PROJECT_NAME
+?? 'costume'}`. Compose's default is the **directory name**, not `costume`. The
+brief predicted a hang; the machine did something worse.
+
+**Red, with the pre-change `dev.mts`, `COMPOSE_PROJECT_NAME` unset, fresh ports
+5470/6397/9040/9041, API 3301, web 3300.** Compose started
+`costume-postgres-costume-ai-integrate2`; the script inspected
+`costume-postgres-costume` — and that container EXISTS on this machine:
+
+```
+costume-postgres-costume
+status=running health=healthy working_dir=/Users/anshbaheti/costume-ai-seed project=costume
+```
+
+Another checkout's database. The old gate read its health, passed, and went on
+to migrate 5470 — the right port, by coincidence, because the migration never
+consulted the name. The log shows `▸ applying migrations · 0 migration(s)` and
+on to `building workspace packages` with no error anywhere. A green for the
+wrong reason, which is the fourth sighting of the container-name proxy and the
+one the brief could not have predicted: it depends on what else is on the
+machine.
+
+**Green, with the new `dev.mts`, same environment.** The probe is `select 1` on
+`localhost:5470` and `GET /minio/health/live` on `localhost:9040` — the
+questions the next two steps ask anyway. `▸ applying migrations · 78
+migration(s)` (a fresh volume), `READY — both servers answered`, then from
+outside the script: `api /health 200` · `web /scene 200`. READY in **17 s**
+(03:44:53 → 03:45:10).
+
+On timeout the failure now prints the last probe error and `docker compose ps
+--all`, so compose names the containers by its own project resolution. No name
+is spelled in `dev.mts` any more. `portHolder()` still filters `docker ps` by
+`name=costume-` to decide "ours" — a different proxy for a different question
+(is this port a costume stack's, not is the database answering); left alone and
+listed for Ritik-review in §10.
+
+### 5b · `pnpm stop`
+
+`scripts/stop.mts`, guarded by the **owning worktree**: servers are every
+listening process whose `lsof -d cwd` is inside the checkout plus the
+node/pnpm chain above it; containers are every container compose labelled
+`com.docker.compose.project.working_dir` = the checkout, taken down by the
+project name compose recorded. Volumes kept unless `--volumes`. Re-enumerates
+afterwards and fails naming any survivor.
+
+**Proof.** The red 5a run above was killed at 100 s by `alarm` after its servers
+had been spawned — exactly the dead-parent leak — and the next `pnpm dev`
+refused to start: `✖ A port this needs is already in use · port 3301 — wanted
+for the API, held by node (pid 99615) · port 3300 — held by node (pid 99636)`.
+`pnpm stop` then:
+
+```
+  servers     pid 99615 on 3301  …/node
+  servers     pid 99636 on 3300  next-server (v15.5.23)
+              and the chain above: 99585, 99576, 99401, 99395, 99604, 99583
+  containers  costume-postgres-costume-ai-integrate2  Up 6 minutes (healthy) · project costume-ai-integrate2
+  containers  costume-redis-costume-ai-integrate2 …   costume-minio-costume-ai-integrate2 …
+  containers  costume-postgres-int2 … costume-redis-int2 … costume-minio-int2 …
+              volumes kept — data survives; `pnpm stop --volumes` drops them
+  STOPPED  — re-checked: nothing from this checkout is listening or running
+pnpm stop exit=0   (03:51:02 → 03:51:06)
+```
+
+Note it found **both** stacks started from this checkout — `int2` and the
+directory-named one — and nothing from any other checkout (the
+`costume-ai-seed` stack on the same machine, including that
+`costume-postgres-costume`, was untouched). A second run printed `servers none
+listening from this checkout · containers none started from this checkout` and
+exited 0. The proof stack's volumes were then dropped by hand (`down
+--volumes`, my own stack) and `int2` brought back up with its volumes intact.
+
+### 5c · `no-skips` carries the load average and the first failure text
+
+Every suite line now ends `(load 1m/5m/15m → 1m/5m/15m)` — at start and at
+finish — and each failed file is followed by its first failed test's name and
+the first four lines of vitest's own `failureMessages[0]` (or the file-level
+`message` when the file threw at import). The parser test the brief names was
+**not** touched: `title-page-mechanism.test.ts` is Ritik's and passed on every
+run here; what changed is that the next time it goes red the message survives.
+Output from the merged-tree run is in §9.
+
+## 6 · The e2e harness and a ledger from another branch
+
+Commit **`874ad09`**. `prepare-db.mts` now
+asks the API's own `migrationDrift()` whether the e2e database records any
+migration this tree does not ship, and if so calls `resetSchema` **before** the
+API boots. A tree merely ahead of the database (names missing) is not reset;
+a brand-new database (ledger table absent, `42P01`) is the empty case
+`migrate()` already handles. What it cannot see is two branches minting the
+same number with different content — that is the merge's job, said in the
+file.
+
+**Proof, on the int2 e2e database, in this order** (transcript
+`/tmp/…/bebpni66d.output`; `POSTGRES_PORT=5460`):
+
+| step | what was done | what happened |
+|---|---|---|
+| before | — | ledger `76 rows, max 0075_costume_scene_key.sql` (left by the §0 baseline run on `integration/all`) |
+| inject | `insert … '0078_from_another_branch.sql'` + `create table alien_marker` | `alien rows=1` · `alien_marker exists=true` |
+| run 1 | `npx tsx tests/prepare-db.mts` | `e2e database records 1 migration this tree does not ship (0078_from_another_branch.sql) — resetting the schema before the API boots` · `e2e database migrated: 78 files` · after: `rows=78 max=0077_orgs_source.sql alien=0` · `alien_marker exists=false` |
+| run 2 | marker table `survivor` created, run again | `e2e database already current` · `survivor still exists (no reset happened)=true` |
+| run 3 | `drop database costume_web_e2e`, run again | `e2e database migrated: 78 files` · `fresh: rows=78 max=0077_orgs_source.sql` — the `42P01` arm, not a crash |
+| run 4 | `npx playwright test tests/reachability.spec.ts` on 3200/3201 — `webServer` runs `prepare-db`, the API boots on it, `globalSetup` resets | `31 passed (56.1s)` · exit 0 · load `7.46 6.90 8.75` at start |
+
+Run 1 is the brief's scenario — the database "migrated to another branch's set"
+— reproduced by the only thing the ledger can observe, a name this tree does
+not have, and recovered without a human.
+
 *(§4–§10 appended as each phase lands.)*
