@@ -268,7 +268,17 @@ top of this file.)
    invented for the mockup. A count is a claim; an invented count is a false one.
    The built sidebar shows a mono `SOON` tag in that slot instead.
 
-2. **The six extra workspaces are gone**, for the same reason plus scope.
+2. **Four of the six extra workspaces are gone**, for the same reason plus
+   scope. **PARTIALLY REVERSED 2026-10-05**: techcodie asked for Movie Merch
+   and Marketplace as their own sidebar items, and both are back — visible,
+   disabled, SOON, in a fourth group called COMMERCE, because a storefront
+   belongs neither in the breakdown pipeline nor under inspiration. The
+   original reasoning was "seven disabled items read as a roadmap; thirteen
+   read as vapourware", which is a judgement about tolerance rather than a
+   finding about those two screens. Students, Graphic Designers, Budget Calc
+   and Designer Home stay cut: two disabled items is a direction, six again is
+   what that sentence was written against. Neither new item has a route — see
+   departure 9.
 
 3. **The "AI Pipeline" panel is gone.** It read: *"Scene → characters →
    emotions → garments → budget → tailors. Six steps, fully automated."* One of
@@ -290,6 +300,39 @@ top of this file.)
    one of seven tags, or explicitly declined — on real scripts the model declines
    about a quarter of scenes, and that is displayed as a visible hole, not as a
    grey pill that looks like an answer.
+
+7. **"Verified" appears nowhere in the built app.** The design says *"Tailor
+   Network 6 — 6 verified workshops"*, *"✓ Verified Workshop"*, *"Mandatory
+   verification"* and *"Hire verified graphic designers"*, alongside ratings
+   (★4.8), review counts (142), on-time percentages (96%) and turnaround days.
+   There is no verification mechanism, no credential, no rating and nobody to
+   do the verifying. `/vendors` records `standing` — none, preferred or
+   do_not_use — which carries WHO asserted it and WHEN, and a test asserts the
+   word "Verified" appears nowhere.
+
+8. **The moodboard is not Pinterest-synced.** The design labels that tab
+   *"Pinterest-synced references"*. There is no integration, no API key and no
+   account. `/moodboards` holds images a person uploaded, and there is no
+   disabled "Sync" control either — a control that cannot work is a promise
+   the page does not make.
+
+9. **Movie Merch and Marketplace are in the rail and have no routes**
+   (2026-10-05). Both are drawn with prices — ₹349 to ₹799 on merch, ₹24,500
+   and ₹18,000 on the marketplace — and neither has a product table, an order
+   path, listings, sellers or payments. The preview half of merch, artwork on
+   a garment, already exists as the Embroidery Studio. So both items are
+   visible, disabled and labelled SOON rather than opening a screen that looks
+   like it takes orders.
+
+10. **The Reports section was not built as drawn** (2026-10-05). It is the
+    largest in the design at 147 KB, but measured by content it is an image
+    customizer rather than a reports page: `pin` 190, `drag` 61, `embroider`
+    54, `annot` 33, `canvas` 33, `tool` 28, `stitch` 17, with undo/redo and
+    draggable annotation pins. That needs an `annotations` table that does not
+    exist, and its embroidery half duplicates a feature the app already has.
+    The reporting surfaces the design implies — a summary, a printed master
+    sheet, per-character sheets and a revision history — all exist as their own
+    routes and are reachable from the rail.
 
 Two more the design assumes and nothing produces: **timecodes** (`00:00–00:24`
 in the timeline tab) and **non-speaking character presence**. There is no video,

@@ -218,3 +218,170 @@ as **disabled items with a SOON tag**, which is what "separate in the left
 side" asks for and is honest on the day it lands. `CLAUDE.md` is explicit that
 an item flips from disabled to enabled **in the same commit that makes the
 route real**, never before.
+
+---
+
+# What was built, and what was refused
+
+## Built
+
+| what | where | why it was honest to build |
+|---|---|---|
+| **Movie Merch and Marketplace in the rail**, disabled | `lib/nav.ts`, a new **COMMERCE** group | techcodie asked for both as their own items. Disabled is the only honest state: neither has a route, a table or an order path |
+| **The Measurement Glossary** | `/measurements` | `pom_definitions` already carried name, code **and description**; `GET /v1/pom-definitions` already returned it sorted; nothing read it back |
+| **Co-stars** | `/characters/[id]` | `scene_characters` is written on every parse and which characters appear together was on no screen. Derived at read time from the breakdown's derived scene keys, never stored |
+
+## Refused, with the evidence
+
+**The Reports hub — refused, and this reverses the brief's own Phase 2.**
+
+The brief ranked `sec-report-page` the biggest honest gap off its 147 KB, and
+re-scoped it mid-task to "a hub that makes four existing surfaces reachable
+from one another". Measured, that premise does not hold either:
+
+```
+Summary             /summary              top-level nav item
+Breakdown Export    /breakdown/print      top-level nav item
+Revision History    /history              top-level nav item
+Per-character       /breakdown/print/character
+                    linked from /breakdown/print:233
+```
+
+All four are reachable — three in one click, the fourth in two. A hub would be
+a fifth page listing four pages already to hand, which is the duplicate this
+project has refused twice before: `/budget` as a duplicate of the costume
+workspace, and Content Types as a route before it had anything only it could
+say. `docs/reachability.md`'s "better at recording than at showing" is a real
+bias and it was the right instinct, but it had already been acted on here.
+
+The 147 KB itself was a **proxy** for how much honest product a section holds,
+and it came apart exactly where the proxy rule says it does. Inside that
+section: `pin` 190, `drag` 61, `embroider` 54, `annot` 33, `canvas` 33, `tool`
+28, `stitch` 17. It is an image customizer, not a reports page, and it needs an
+`annotations` table that does not exist while duplicating a feature the next
+task already owns.
+
+**Movie Merch and Marketplace as routes — refused.**
+
+Both stay SOON rather than becoming refusal pages, which the brief names as the
+correct outcome. A refusal page behind a nav item that cannot be clicked is a
+page nobody reaches; a nav item that can be clicked says the feature exists.
+The honest state is the one already shipped: visible, disabled, labelled.
+
+What would have to become true: a product catalogue with print areas and
+prices, an order path, and for the marketplace, listings, sellers, payments and
+shipping. The preview half of merch — artwork on a garment — already exists as
+the Embroidery Studio, which is why building a second one would be the
+duplication `/budget` was refused for.
+
+**Characters: Identity & Contact — refused.**
+
+`characters` has no columns for stage name, age, gender, role, bio or photo.
+Adding them is a schema decision in Ritik's area with privacy consequences, not
+a UI gap.
+
+**The Costume Budget Calculator — not attempted, and named rather than half-done.**
+
+Ranked second of the four worth building and the largest remaining. It is not
+hard because of the data — `costumes`, `costume_looks`, `rate_cards` and
+`scene_characters` are all there — it is hard because getting it wrong is
+expensive in one direction. `BudgetPanel`'s own comment calls per-scene
+multiplication "the per-scene multiplication this whole model exists to
+avoid", and the API's `perScene` field is deliberately rendered nowhere: a
+costume worn in nine scenes is one costume, not nine. The prototype's layout
+is scene rows with per-character money on each, which is precisely the shape
+that implies the wrong total. That deserves its own task rather than the end of
+this one.
+
+## A coverage gap, named rather than papered over
+
+`CoStars` distinguishes three sources — a breakdown, no script, and a failed
+read — and only the first is asserted. The other two are **not reachable from
+this suite**: the breakdown is read server-side, so `page.route` never sees the
+request and cannot fail it, and taking the database offline does not isolate it
+because the character read fails first and the page renders `ApiUnreachable`
+instead. `no-script` cannot be seeded at all, because a character exists only
+because a parse created it.
+
+A `test.skip` would have reported a pass for an unchecked branch, which is what
+this repo bans. The gap is written here and in `co-stars.spec.ts` instead.
+
+---
+
+# The sidebar decision
+
+**Movie Merch and Marketplace are in the rail, disabled, in a fourth group
+called COMMERCE.**
+
+The three existing groups — WORKSPACE, PRODUCTION, INSPIRATION — are all about
+making one production's costumes: reading the script, deriving the wardrobe,
+measuring the cast, pricing it, finding who sews it. A storefront is neither
+pre-production work nor inspiration. Under PRODUCTION it would sit in the
+middle of the breakdown pipeline; under INSPIRATION it would call a shop a
+reference. Their own group also makes the honest thing legible — two disabled
+items together read as a stated direction, where the same two scattered among
+working links read as broken ones.
+
+**The reversal this enacts.** `lib/nav.ts` departure 2 cut six workspace tabs,
+these two among them, reasoning: *"Seven disabled items read as a roadmap;
+thirteen read as vapourware."* That is a judgement about how many unbuilt items
+a reader tolerates — not a finding about these two screens. techcodie owns the
+sidebar and decided differently for these two specifically, so these two come
+back and the reasoning is cited rather than overridden.
+
+**Recommendation on the other four: leave them cut.** Two disabled items is a
+direction; six again is exactly what that sentence was written against. And
+three of the four would have to be refused on their content regardless of the
+count:
+
+- **Designer Home** carries *"Private AI Research"* and *"✨ Ask Claude —
+  Research"*, plus Clients 14, Vendors 42, Closet 28, Brands 12 and "$12,400 in
+  pending vendor invoices" — none of which exists.
+- **Students** is a different product for a different user — NIFT Mumbai,
+  Semester 5, 7 assignments, a 4.6 GPA, a 2.4K community — and carries *"AI
+  builds the structure"* from a pasted brief.
+- **Graphic Designers** hires *"verified"* designers by star rating, with
+  reviews and per-design pricing, needing designers, jobs, reviews and
+  payments.
+
+**Budget Calc** is the only one of the four with real data behind it, and it is
+the one worth reconsidering — but as the scene × character × costume view
+described above, not as the prototype's layout, and in its own task.
+
+---
+
+# For Ritik
+
+Nothing under `packages/**` or `apps/api/**` was changed. The list below is
+what this task found that belongs to him.
+
+| what | why it is his |
+|---|---|
+| **Pinning a reference image to a specific look** | needs a table and an endpoint. Carried over from `web/ui-completion` |
+| **Identity & Contact on a character** — stage name, age, gender, role, bio, photo | a schema decision with privacy consequences, not a UI gap |
+| **A co-stars endpoint**, if this should not be derived client-side | today it is derived from the breakdown export at read time, which needs nothing new. A dedicated endpoint would be his |
+| `analyse` / `analyze` in `SceneStudio.tsx` | Scene Studio |
+| `RADIUS.pill`, and two mood colours below the AA contrast bar | `lib/tokens.ts` is a shared surface |
+
+---
+
+# What the embroidery task inherits
+
+`EmbroideryStudio.tsx` 1,347 lines · `lib/embroidery.ts` 1,077 ·
+`EmbroideryCanvas.tsx` 521 · `EmbroideryPlacement.tsx` 289. Three specs. No API
+module of its own — it rides on `routes/costumes.ts` — and no migration of its
+own.
+
+Three things from this task land on its desk:
+
+1. **The prototype's Reports section contains an embroidery surface**
+   (`embroider` 54, `stitch` 17, an "Embroidery Library" with a Zardosi
+   picker). It was refused here specifically so it is designed once, by the
+   task that owns the feature, rather than twice.
+2. **`sec-merchandise` is a second artwork-on-a-garment preview.** The studio
+   already puts artwork on six garment shapes. If merch is ever built, it
+   should reuse that rather than grow a parallel renderer.
+3. **The honest limit is already on screen and should stay.** The studio states
+   that its export is a preview PNG and *"not a DST/PES machine file — a
+   machine file is a separate digitising step this does not do"*. Stitch path
+   quality is the visible improvement; the machine format is the larger one.
