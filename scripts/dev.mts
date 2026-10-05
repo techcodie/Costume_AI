@@ -18,6 +18,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
+import postgres from 'postgres';
+
 import { publishedPorts } from './dev-ports.mts';
 import { seed, DEV } from './seed.mts';
 
@@ -200,67 +202,89 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv = {}): void
 }
 
 /**
- * THE CONTAINER NAMES ARE DERIVED, EXACTLY AS docker-compose.yml DERIVES THEM.
+ * THE GATE IS THE CONNECTION, NOT THE CONTAINER.
  *
- * They used to be hardcoded as `costume-postgres` and `costume-minio`, and
- * compose names them `costume-<service>-${COMPOSE_PROJECT_NAME:-costume}`. So
- * the two agreed in NO configuration — not even the default, which is
- * `costume-postgres-costume`.
+ * This used to wait on `docker inspect <name>` reporting `healthy`, and the
+ * name was derived here as `costume-<service>-${COMPOSE_PROJECT_NAME ?? 'costume'}`
+ * to match docker-compose.yml. It matched in exactly one configuration: the
+ * variable set explicitly. Compose's own default is NOT `costume` — it is the
+ * DIRECTORY NAME — so a plain `pnpm dev` in a checkout called
+ * `costume-ai-integrate2` started `costume-postgres-costume-ai-integrate2` and
+ * then waited ninety seconds for `costume-postgres-costume`, which did not
+ * exist, and reported "Postgres did not start" beside a healthy database.
  *
- * It did not fail as a missing container, which is why it survived. A
- * `costume-postgres` from before the names were derived was still on this
- * machine, exited months ago, and `docker inspect` answered for it with
- * `unhealthy` and exit 0. So `pnpm dev` waited ninety seconds on a corpse and
- * then reported "Postgres never became healthy" while the real container sat
- * beside it reporting `healthy`.
+ * Before that, the names were hardcoded and a container from before the names
+ * were derived — exited months ago — answered `inspect` with `unhealthy` and
+ * exit 0, so this waited on a corpse while the real one sat beside it.
  *
- * This is the recorded scar, third sighting: selecting on a container NAME as
- * a proxy for "is the database answering". `docker stop costume-postgres` is
- * the one CLAUDE.md names, which passed locally and failed in CI where the
- * container has another name. Here the two came apart on the same machine, the
- * moment a second project name existed.
+ * Fourth sighting of the same scar, then: a container NAME as a proxy for "is
+ * the database answering". CLAUDE.md records `docker stop costume-postgres`
+ * passing locally and failing in CI, where the name differs; here the proxy
+ * came apart on one machine, twice, two different ways. So the name is gone.
+ * What this asks is the question the next line of `main` asks anyway — can
+ * `select 1` run on the configured port, and does MinIO answer its liveness
+ * URL on its configured port — and no spelling of a container name can make
+ * either answer wrong.
+ *
+ * `select 1` rather than a socket: Postgres accepts connections during its
+ * first-boot initialisation and rejects queries, and a probe that passes in
+ * that window hands the confusing failure to the migration instead.
  */
-const PROJECT = process.env['COMPOSE_PROJECT_NAME'] ?? 'costume';
-const containerFor = (service: string): string => `costume-${service}-${PROJECT}`;
+const READY_DEADLINE_MS = 90_000;
 
-async function waitForHealthy(container: string, label: string): Promise<void> {
-  for (let i = 0; i < 90; i += 1) {
-    const status = spawnSync('docker', [
-      'inspect', '--format', '{{.State.Health.Status}}', container,
-    ], { encoding: 'utf8' }).stdout?.trim();
-    if (status === 'healthy') return;
-    /*
-     * A container that EXISTS but is not running answers here with its last
-     * known health, so the loop below would spend ninety seconds on it and
-     * then blame the database. Say what is actually wrong instead.
-     */
-    const state = spawnSync('docker', [
-      'inspect', '--format', '{{.State.Status}}', container,
-    ], { encoding: 'utf8' }).stdout?.trim();
-    if (state !== undefined && state !== '' && state !== 'running') {
-      fail(`${label} is not running`, [
-        `The container \`${container}\` exists but is ${state}.`,
-        '',
-        'If this is a leftover from an older checkout, it is not the one this',
-        'stack just started — compose names containers after',
-        '`COMPOSE_PROJECT_NAME`, so two projects have two containers.',
-        '',
-        `Look at why:  docker logs ${container}`,
-      ]);
-    }
-    if (status === undefined || status === '') {
-      fail(`${label} did not start`, [
-        `The container \`${container}\` is not running.`,
-        '',
-        `Look at why:  docker logs ${container}`,
-      ]);
-    }
+async function postgresAnswers(url: string): Promise<string | null> {
+  const sql = postgres(url, { max: 1, connect_timeout: 3, onnotice: () => {} });
+  try {
+    await sql`select 1`;
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  } finally {
+    await sql.end({ timeout: 2 }).catch(() => {});
+  }
+}
+
+async function minioAnswers(endpoint: string): Promise<string | null> {
+  try {
+    // MinIO's documented liveness probe: 200 once the server is serving.
+    const response = await fetch(`${endpoint}/minio/health/live`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    return response.ok ? null : `HTTP ${response.status}`;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/**
+ * Poll until the probe answers, or say why it never did. The failure names
+ * the port asked and the last reason, then lets compose — not this file —
+ * say which containers exist and in what state, by its own resolution of
+ * the project name.
+ */
+async function waitUntilAnswering(
+  label: string, where: string, probe: () => Promise<string | null>,
+): Promise<void> {
+  const deadline = Date.now() + READY_DEADLINE_MS;
+  let lastReason = 'not yet tried';
+  while (Date.now() < deadline) {
+    const reason = await probe();
+    if (reason === null) return;
+    lastReason = reason;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  fail(`${label} never became healthy`, [
-    `It started but is not answering. 90 seconds is well past a normal cold start.`,
+  const ps = spawnSync('docker', ['compose', 'ps', '--all'], {
+    cwd: ROOT, encoding: 'utf8', env: process.env,
+  });
+  fail(`${label} never answered on ${where}`, [
+    `Waited ${READY_DEADLINE_MS / 1000} seconds, well past a cold start. Last reason:`,
+    `    ${lastReason}`,
     '',
-    `Look at why:  docker logs ${container}`,
+    'What compose has for this checkout:',
+    ...((ps.stdout ?? '').trimEnd().split('\n').map((l) => `    ${l}`)),
+    '',
+    'If a container above is not `running (healthy)`, its log says why:',
+    '    docker compose logs <service>',
   ]);
 }
 
@@ -320,8 +344,8 @@ async function main(): Promise<void> {
   run('docker', ['compose', 'up', '-d'], {
     POSTGRES_PORT: PG_PORT, MINIO_PORT, MINIO_CONSOLE_PORT, REDIS_PORT,
   });
-  await waitForHealthy(containerFor('postgres'), 'Postgres');
-  await waitForHealthy(containerFor('minio'), 'MinIO');
+  await waitUntilAnswering('Postgres', `localhost:${PG_PORT}`, () => postgresAnswers(OWNER_URL));
+  await waitUntilAnswering('MinIO', S3_ENDPOINT, () => minioAnswers(S3_ENDPOINT));
 
   step('applying migrations');
   const { migrate, assertDatabaseReachable } = await import('@costume/db');
