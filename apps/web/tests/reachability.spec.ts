@@ -51,6 +51,14 @@ test.describe('what a person can now reach', () => {
      * refuse, so there will never be a commit that enables it and this
      * assertion will never need repointing again.
      *
+     * `merch` and `marketplace` join it, and for a different reason again.
+     * They were ADDED to the rail disabled rather than cut from it: techcodie
+     * asked for both as their own items, and `CLAUDE.md` says an item flips to
+     * enabled in the same commit that makes its route real. Neither has a
+     * table behind it — no products, no orders, no listings, no sellers — so
+     * until one does, this is what keeps them honest. If somebody gives either
+     * an href without building the route, this is what notices.
+     *
      * `content` USED TO BE ASSERTED HERE TOO, on the reasoning that Content
      * Types is a vocabulary built as a section of /projects rather than a
      * route — and with the caveat that this is what would notice "if somebody
@@ -65,7 +73,7 @@ test.describe('what a person can now reach', () => {
      * that the page exists, which is the caveat being honoured rather than
      * dropped.
      */
-    for (const key of ['content-studio'] as const) {
+    for (const key of ['content-studio', 'merch', 'marketplace'] as const) {
       const soon = page.getByTestId(`nav-${key}`);
       await expect(soon, `nav-${key} should still be dark`)
         .toHaveAttribute('data-built', 'false');
@@ -92,8 +100,18 @@ test.describe('what a person can now reach', () => {
     await page.goto('/scene');
 
     const icons = page.locator('.nav__icon');
-    // Non-vacuity: an empty rail would satisfy every assertion below.
-    await expect(icons).toHaveCount(18);
+    /*
+     * Non-vacuity: an empty rail would satisfy every assertion below.
+     *
+     * AGAINST THE CONSTANT, NOT A LITERAL. This read `toHaveCount(18)` and
+     * went red the moment two items were added to the rail — on a change that
+     * had nothing to do with icons. A hand-maintained number in a test is the
+     * shape `scripts/no-skips.mts` was rewritten to remove: two contributors
+     * edit it, the arithmetically correct merge is a value neither of them
+     * wrote, and git merges it without a conflict. `NAV_ITEM_COUNT` is derived
+     * from GROUPS and is already imported here for exactly this.
+     */
+    await expect(icons).toHaveCount(NAV_ITEM_COUNT);
 
     const emoji = await icons.evaluateAll((nodes) => nodes
       .map((n) => n.textContent ?? '')
