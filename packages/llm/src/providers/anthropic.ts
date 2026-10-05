@@ -16,13 +16,15 @@
  * input_schema is close to full JSON Schema, so this side is not the one that
  * constrains the design — see src/schema.ts.
  */
-import { systemPrompt, renderBatch, type PromptVersion } from '../prompt.js';
+import { systemPrompt, renderBatch, renderRepair, type PromptVersion } from '../prompt.js';
 import { anthropicInputSchema } from '../schema.js';
 import { redactSecrets } from '../redact-secrets.js';
 import { maxOutputTokens, observeBudget } from '../budget.js';
 import { backoffFor, pace, sleep } from '../pacing.js';
 import { recordUsage } from '../spend.js';
-import { runBatched, priceFor, type RawCall, type TokenPrice } from './batch-runner.js';
+import {
+  runBatched, priceFor, type CallTier, type RawCall, type TokenPrice,
+} from './batch-runner.js';
 import type { EvalSceneInput } from '../eval-types.js';
 import {
   ProviderUnavailableError,
@@ -37,39 +39,124 @@ import {
  *
  * Not an arbitrary default: §4.4's entire cost case — ~$0.15 per feature film,
  * ~$900/month at 3,000 users — is computed on Haiku rates. A default of Sonnet
- * bills 3× that for every scene of every script, and the discrepancy would show
- * up as a budget line long before anyone thought to check a constant.
+ * bills a multiple of that for every scene of every script, and the discrepancy
+ * would show up as a budget line long before anyone thought to check a constant.
+ *
+ * THE MULTIPLE IS NOT 3×, AND IT IS NOT 2× EITHER. This comment said 3×, from
+ * the same stale Sonnet row the pricing table below used to carry. Two separate
+ * corrections apply:
+ *
+ *   RATE. Sonnet 5 is 2/10 against Haiku 4.5's 1/5 — exactly 2× on both.
+ *   TOKENS. They are not on the same tokeniser. The published pricing page:
+ *     "Claude 4.7 and later models use a newer tokenizer … approximately 30%
+ *      more tokens for the same text. Claude Sonnet 4.6 and earlier models use
+ *      the previous tokenizer."
+ *   Haiku 4.5 is on the old one and Sonnet 5 on the new one, so the SAME script
+ *   text is ~1.3× the tokens before any rate applies.
+ *
+ * Net ≈ 2.6×, and the point generalises past the arithmetic: a cross-generation
+ * cost ratio cannot be read off the rate card alone. See
+ * docs/llm-layer-2026-10-05.md §3.
  */
-const DEFAULT_MODEL = 'claude-haiku-4-5';
+export const DEFAULT_MODEL = 'claude-haiku-4-5';
 const ENDPOINT = 'https://api.anthropic.com/v1/messages';
 const API_VERSION = '2023-06-01';
 const TOOL_NAME = 'record_costume_breakdown';
 
 /**
- * ESCALATION TO SONNET ON VALIDATION FAILURE IS NOT BUILT.
+ * THE ESCALATION TIER, per docs/architecture.md §4.1 and §4.3.
  *
- * architecture.md §4.1 and §4.3 describe routing Haiku-first and retrying a
- * schema failure on Sonnet 5. This adapter does neither — `maxRetries` retries
- * on the SAME model, and a second failure records the scene as failed. Said
- * here because a doc describing a path the code does not have is worse than a
- * doc that describes nothing: it gets implemented against.
+ * Haiku-first; a scene whose answer fails validation gets ONE repair attempt
+ * here, carrying the validation errors. A second failure records that scene as
+ * failed and the script continues. `runBatched` decides WHEN; this constant is
+ * the only place that says WHAT.
+ *
+ * ── WHAT THIS COSTS, AND WHY IT IS NOT THE RATE RATIO ──
+ *
+ * Sonnet 5 is 2/10 against Haiku 4.5's 1/5 — 2x on both rates. But the two are
+ * on different tokenisers and Sonnet 5 counts ~30% more tokens for the same
+ * text, so the real multiple on an escalated call is ~2.6x. See the tokeniser
+ * note on DEFAULT_MODEL.
+ *
+ * The run-level cost is bounded by something smaller than either figure:
+ * escalation ADDS NO CALLS. The repair call already happened unconditionally on
+ * every failed scene; escalation changes which model answers it. So the delta is
+ * (scenes repaired) x (~1.6x one Haiku repair), and §6.2 targets ≥0.99
+ * first-attempt validity — about one scene in a hundred.
+ *
+ * A run where that is visibly untrue is a run whose escalation rate is
+ * screaming, which is why `BatchRunResult.escalationRate` is on the interface
+ * rather than in a log.
+ *
+ * ⚠ THIS HAS NEVER RUN AGAINST THE REAL API. Nothing in this adapter has. The
+ * escalation path is proved against a stub that fails validation on command —
+ * see test/escalation.test.ts — which demonstrates the MECHANISM and says
+ * nothing about whether Sonnet 5 actually repairs what Haiku 4.5 got wrong.
+ * That second question needs a key and is open.
  */
+const ESCALATION_MODEL = 'claude-sonnet-5';
 
 /**
- * USD per million tokens. Verified 2026-08-14 against Anthropic's published
- * pricing.
+ * Which model a call at this tier goes to.
+ *
+ * An explicit exhaustive switch rather than a ternary, so adding a third tier
+ * is a compile error here instead of a silent fall-through to the primary
+ * model — the same reasoning as the `default`-less switch in providers/index.ts.
+ */
+function modelForTier(primary: string, tier: CallTier): string {
+  switch (tier) {
+    case 'primary':
+      return primary;
+    case 'escalated':
+      return ESCALATION_MODEL;
+  }
+}
+
+/**
+ * USD per million tokens. Verified 2026-10-05 against Anthropic's published
+ * pricing page, https://platform.claude.com/docs/en/about-claude/pricing,
+ * cross-checked against the models overview page for the model ids.
  *
  * Hardcoded and dated on purpose — a cost figure with no date on it is a number
  * nobody can audit. When these drift the eval's cost column drifts silently
  * with them, and the date is the only thing that makes the error findable.
  *
+ * ── WHAT THE 2026-10-05 RE-CHECK FOUND, AND WHY IT IS THE SAME BUG TWICE ──
+ *
  * The table previously carried Opus 5 at 15/75, which is OPUS 4-era pricing. It
  * would have over-reported production cost by 3×, and — being a plausible
  * number attached to no date — nothing about the report would have looked odd.
- * That is why the date, not the price, is the part that matters here.
+ *
+ * SONNET 5 WAS WRONG IN THE SAME WAY, one row down, and survived the fix to the
+ * row above it. It carried 3/15; the published rate is 2/10. The published
+ * page's own footnote says why:
+ *
+ *     "The $2/$10 per million input/output token pricing for Claude Sonnet 5,
+ *      announced at launch as introductory pricing through August 31, 2026, is
+ *      now the standard price. The previously scheduled increase to $3/$15 per
+ *      million input/output tokens on September 1, 2026 will not occur."
+ *
+ * So 3/15 was never a rate anybody was charged. It was a SCHEDULED FUTURE price
+ * recorded as if it were in force, and the increase was then cancelled. A 1.5×
+ * over-report on both input and output, on the one model this adapter escalates
+ * TO — which makes it the row whose error costs most.
+ *
+ * ── AND THIS IS WHY A DATE IS NOT ENOUGH ON ITS OWN ──
+ *
+ * {@link ANTHROPIC_PRICE_STALE_AFTER_DAYS} catches a table that has gone STALE.
+ * It cannot catch a table that was WRONG WHEN IT WAS WRITTEN, which is what the
+ * Sonnet row was: dated 2026-08-14 and incorrect on 2026-08-14. Freshness is a
+ * proxy for correctness and they come apart exactly here. The guard is still
+ * worth having — it bounds how long drift can hide — but re-verification means
+ * reading the published number, not reading the date.
+ *
+ * Opus 5 (5/25) and Haiku 4.5 (1/5, both ids) were re-checked against the same
+ * page on 2026-10-05 and are unchanged.
  *
  * Both the aliased and dated Haiku ids are listed, because DEFAULT_MODEL uses
- * the alias and a table miss is not a harmless miss.
+ * the alias and a table miss is not a harmless miss. The models overview page
+ * confirms `claude-haiku-4-5-20251001` is the pinned snapshot id and
+ * `claude-haiku-4-5` the alias, and both bill identically.
  *
  * A model id ABSENT from this table yields a null price and therefore a null
  * cost, which the report prints as "cost unknown". It used to fall back to
@@ -77,12 +164,41 @@ const TOOL_NAME = 'record_costume_breakdown';
  * number indistinguishable at a glance from a free-tier run. Known-zero and
  * unknown must stay distinguishable; see ProviderResult.costUsd.
  */
-const PRICING: Record<string, TokenPrice> = {
-  'claude-sonnet-5': { input: 3, output: 15 },
+export const ANTHROPIC_PRICES: Record<string, TokenPrice> = {
+  // 2/10, not 3/15. See the footnote quoted above before "correcting" this.
+  'claude-sonnet-5': { input: 2, output: 10 },
   'claude-opus-5': { input: 5, output: 25 },
   'claude-haiku-4-5': { input: 1, output: 5 },
   'claude-haiku-4-5-20251001': { input: 1, output: 5 },
 };
+
+/**
+ * ISO date {@link ANTHROPIC_PRICES} was last checked against the published
+ * page. The staleness test reads this.
+ *
+ * MOVE THIS ONLY AFTER READING THE PUBLISHED NUMBERS. Refreshing the date
+ * without re-reading the prices converts an auditable figure into an
+ * unauditable one, which is strictly worse than leaving it stale: a stale date
+ * announces itself, and a freshened date on an unchecked table announces the
+ * opposite of the truth.
+ */
+export const ANTHROPIC_PRICES_VERIFIED_AT = '2026-10-05';
+
+/**
+ * How long this table may go unverified before the build fails.
+ *
+ * NINETY DAYS, matching `PRICE_STALE_AFTER_DAYS` in the OpenAI adapter. The
+ * number is chosen to be the SAME number rather than a better one: two price
+ * tables on two different cadences is a convention nobody can hold in their
+ * head, and the existing one is already load-bearing and already proven.
+ *
+ * Why this table needs the guard at all, given the OpenAI one has had it since
+ * 2026-08-14: the guard existed on the adapter we TEST with and was absent from
+ * the adapter that actually BILLS. `anthropic.ts` carried its date in a comment,
+ * and a comment enforces nothing. That is backwards from where the money risk
+ * is, and it is how the Sonnet row sat wrong for seven weeks.
+ */
+export const ANTHROPIC_PRICE_STALE_AFTER_DAYS = 90;
 
 function apiKey(): string {
   const key = process.env['ANTHROPIC_API_KEY'];
@@ -110,13 +226,27 @@ export const anthropicProvider: LlmProvider = {
     const key = apiKey();
     const model = this.modelFor(options);
 
-    const call = async (tagged: { ref: string; input: EvalSceneInput }[], batched: boolean): Promise<RawCall> => {
+    const call = async (
+      tagged: { ref: string; input: EvalSceneInput }[],
+      batched: boolean,
+      context: { tier: CallTier; violations: readonly string[] },
+    ): Promise<RawCall> => {
+      // RESOLVED HERE, REPORTED BACK. Everything below returns this string, so
+      // no outcome can be attributed to a model that did not answer it.
+      const sent = modelForTier(model, context.tier);
       const body = {
-        model,
+        model: sent,
         max_tokens: maxOutputTokens(tagged.length),
         temperature: 0,
         system: systemPrompt(options.promptVersion as PromptVersion),
-        messages: [{ role: 'user', content: renderBatch(tagged, batched) }],
+        messages: [{
+          role: 'user',
+          content: context.violations.length > 0 && tagged[0] !== undefined
+            // A repair, so §4.3's "includes the validation error" applies. Only
+            // ever reached at batch size 1, which renderRepair assumes.
+            ? renderRepair(tagged[0].input, context.violations)
+            : renderBatch(tagged, batched),
+        }],
         tools: [
           {
             name: TOOL_NAME,
@@ -142,7 +272,7 @@ export const anthropicProvider: LlmProvider = {
           });
         } catch (error) {
           return {
-            json: null, payload: null, inputTokens: 0, outputTokens: 0,
+            json: null, payload: null, inputTokens: 0, outputTokens: 0, model: sent,
             providerError: redactSecrets(
               `network: ${error instanceof Error ? error.message : String(error)}`, [key],
             ),
@@ -155,7 +285,7 @@ export const anthropicProvider: LlmProvider = {
         if (!response.ok) {
           const text = await response.text().catch(() => '');
           return {
-            json: null, payload: null, inputTokens: 0, outputTokens: 0,
+            json: null, payload: null, inputTokens: 0, outputTokens: 0, model: sent,
             providerError: redactSecrets(`http ${response.status}: ${text.slice(0, 200)}`, [key]),
           };
         }
@@ -178,11 +308,11 @@ export const anthropicProvider: LlmProvider = {
          *
          * Anthropic reports no cached-token split, so cachedInputTokens is 0
          * and everything bills at the full input rate. A model absent from
-         * PRICING contributes 0 to the ceiling rather than a wrong number; that
-         * is recorded here because it is a real limitation of this path, and
+         * ANTHROPIC_PRICES contributes 0 to the ceiling rather than a wrong
+         * number; that is recorded here because it is a real limitation of this path, and
          * the run header already prints cost as UNKNOWN in that case.
          */
-        const price = priceFor(PRICING, model);
+        const price = priceFor(ANTHROPIC_PRICES, sent);
         recordUsage({
           inputTokens,
           outputTokens,
@@ -197,26 +327,32 @@ export const anthropicProvider: LlmProvider = {
           used: outputTokens,
         });
         if (payload.stop_reason === 'max_tokens') {
-          return { json: null, payload, inputTokens, outputTokens, providerError: 'stop_reason max_tokens' };
+          return {
+            json: null, payload, inputTokens, outputTokens, model: sent,
+            providerError: 'stop_reason max_tokens',
+          };
         }
         const block = payload.content?.find((c) => c.type === 'tool_use' && c.name === TOOL_NAME);
         if (block === undefined) {
           return {
-            json: null, payload, inputTokens, outputTokens,
+            json: null, payload, inputTokens, outputTokens, model: sent,
             providerError: 'no tool_use block',
           };
         }
-        return { json: block.input, payload, inputTokens, outputTokens };
+        return { json: block.input, payload, inputTokens, outputTokens, model: sent };
       }
       return {
-        json: null, payload: null, inputTokens: 0, outputTokens: 0,
+        json: null, payload: null, inputTokens: 0, outputTokens: 0, model: sent,
         providerError: 'rate limited after 5 attempts',
       };
     };
 
     // priceFor returns null on an unknown id. Anthropic does not report cost
     // in its response, so unknown here is genuinely unknown and stays null all
-    // the way to the report.
-    return runBatched('anthropic', scenes, options, call, priceFor(PRICING, model));
+    // the way to the report — for the escalation model as much as the primary.
+    return runBatched('anthropic', scenes, options, call, {
+      primary: model,
+      priceOf: (m) => priceFor(ANTHROPIC_PRICES, m),
+    });
   },
 };

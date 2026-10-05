@@ -58,10 +58,51 @@ export interface ProviderResult {
   raw: unknown[];
 }
 
+/**
+ * What actually ran, per scene.
+ *
+ * ── RESOLVED, NOT REQUESTED, AND THAT IS THE WHOLE POINT ──
+ *
+ * `architecture.md`'s "Config is part of the surface" exists because a removed
+ * provider stayed reachable through a model id in a local `.env`, the
+ * replacement was a router, and the result was attributed to the wrong model.
+ * The conclusion it draws: "Log what actually ran, not what was asked for. The
+ * gap between the two is where this class of error lives."
+ *
+ * ESCALATION OPENS THAT GAP INSIDE A SINGLE RUN. Before it, one model per run
+ * was true, so `provider.modelFor(options)` — the REQUESTED model — was also
+ * the resolved one, and recording either was the same act. With escalation a
+ * run can span two models, and a scene repaired on Sonnet but attributed to
+ * Haiku is precisely the error above, in our own code, on a number somebody
+ * would quote.
+ *
+ * So the model travels with the OUTCOME rather than with the run. Required
+ * rather than optional: an optional field gets left unset at the one call site
+ * nobody thought about, and that site is then silently attributed to the
+ * default — which is the failure this is here to prevent.
+ */
+export interface OutcomeProvenance {
+  /**
+   * The model that produced this outcome — what the adapter actually sent,
+   * after defaults, env overrides and escalation.
+   */
+  model: string;
+  /**
+   * True when this scene was retried on the escalation tier rather than on the
+   * primary model.
+   *
+   * A SEPARATE FACT FROM `attempts`. `attempts: 2` says a repair happened; this
+   * says the repair changed model. A provider with no escalation tier repairs
+   * on its primary model and reports `attempts: 2, escalated: false`, which is
+   * the honest reading rather than a degraded one.
+   */
+  escalated: boolean;
+}
+
 /** A single scene's result: parsed, or the schema errors that stopped it. */
 export type ExtractionOutcome =
-  | { ok: true; value: CostumeExtraction; attempts: number }
-  | { ok: false; errors: string[]; attempts: number; text: string };
+  | ({ ok: true; value: CostumeExtraction; attempts: number } & OutcomeProvenance)
+  | ({ ok: false; errors: string[]; attempts: number; text: string } & OutcomeProvenance);
 
 export interface ExtractOptions {
   /** Model id. Recorded in the results so a number is attributable. */
@@ -85,8 +126,43 @@ export interface ExtractOptions {
    * The eval reports schema validity ON FIRST ATTEMPT, because a provider that
    * needs two goes to produce valid JSON costs twice as much and fails twice as
    * often in production, and a retried success hides both.
+   *
+   * ⚠ READ BY NOTHING, AS OF 2026-10-05. Found while building escalation and
+   * reported rather than changed: `runBatched` repairs a failed scene
+   * unconditionally and never consults this value, so setting it to 0 or to 5
+   * has identical behaviour. The first-attempt accounting the comment above
+   * describes is real, but it is enforced by `ExtractionOutcome.attempts`, not
+   * by this option.
+   *
+   * NOT WIRED UP HERE ON PURPOSE. Making the repair conditional would change
+   * existing behaviour for every caller — fewer repairs means more recorded
+   * failures — and that is a quality decision for the package owner rather than
+   * a side effect of adding escalation. Left as a finding; see
+   * docs/llm-layer-2026-10-05.md §4.
    */
   maxRetries?: number;
+  /**
+   * Escalate a failed scene's ONE repair attempt to the adapter's higher tier.
+   * Default TRUE, which is what `architecture.md` §4.1 and §4.3 describe.
+   *
+   * ── WHY ON BY DEFAULT IS SAFE HERE, WHICH IS NOT OBVIOUS ──
+   *
+   * The money rule in this repo is FAIL CLOSED, and a flag that silently routes
+   * to a dearer model looks exactly like the kind of default that rule forbids.
+   * It is admissible for one structural reason: ESCALATION ADDS NO CALLS. The
+   * repair call already happens today, unconditionally, on every failed scene.
+   * Escalation changes the MODEL of a call that was already going to be made.
+   *
+   * So the cost delta is bounded by (scenes repaired) x (tier difference), not
+   * by the size of the run — and at the ≥0.99 first-attempt validity §6.2
+   * targets, scenes repaired is ~1% of the script. A run where it is much more
+   * than that is a run whose escalation rate is screaming, which is the signal
+   * `BatchRunResult.escalationRate` exists to carry.
+   *
+   * Set FALSE to hold a run on one model: the isolation control for comparing
+   * tiers, and the setting to reach for if a bill ever surprises anybody.
+   */
+  escalateOnValidationFailure?: boolean;
   signal?: AbortSignal;
   /**
    * Called after each batch completes. THROWING ABORTS THE RUN.
