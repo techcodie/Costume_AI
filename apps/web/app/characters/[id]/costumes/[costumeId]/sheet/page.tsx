@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { apiFetch, readSession } from '../../../../../../lib/proxy';
+import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../../components/SamplePrintNote';
 import { productionHouseOf } from '../../../../../../lib/production-house';
 import {
   MEASUREMENT_FIELDS, MEASUREMENT_SECTIONS, toDisplay, unitLabel,
@@ -63,6 +64,8 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   character: Awaited<ReturnType<typeof apiFetch<CharacterDetail>>> | null;
   costume: Awaited<ReturnType<typeof apiFetch<CostumeRead>>> | null;
   orgName: string | null;
+  /** orgs.source === 'demo' (0077): the printed sheet labels itself as sample data. */
+  demoOrg: boolean;
   projectHouse: string | null;
   specs: SpecRow[] | null;
   facts: SpecFacts[];
@@ -71,17 +74,18 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
   if (session === null) {
     return {
       session: null, character: null, costume: null,
-      orgName: null, projectHouse: null, specs: null, facts: [],
+      orgName: null, demoOrg: false, projectHouse: null, specs: null, facts: [],
     };
   }
   const [character, costume, org] = await Promise.all([
     apiFetch<CharacterDetail>(session, `/v1/characters/${characterId}`),
     apiFetch<CostumeRead>(session, `/v1/costumes/${costumeId}`),
-    apiFetch<{ name: string }>(session, '/v1/orgs/current'),
+    apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
   ]);
   const orgName = org.ok && org.body.name.trim() !== '' ? org.body.name : null;
+  const demoOrg = isDemoOrg(org);
   if (!character.ok) {
-    return { session, character, costume, orgName, projectHouse: null, specs: null, facts: [] };
+    return { session, character, costume, orgName, demoOrg, projectHouse: null, specs: null, facts: [] };
   }
   const [projectHouse, specList] = await Promise.all([
     productionHouseOf(session, character.body.projectId),
@@ -107,7 +111,7 @@ const loadSheet = cache(async (characterId: string, costumeId: string): Promise<
     return { id: s.id, referenceSides: sides };
   });
   return {
-    session, character, costume, orgName, projectHouse,
+    session, character, costume, orgName, demoOrg, projectHouse,
     /* A failed list is not "no specifications" — it is shown as unreadable. */
     specs,
     facts,
@@ -181,7 +185,7 @@ export default async function CostumeSheetPage(
   { params }: { params: Promise<{ id: string; costumeId: string }> },
 ) {
   const { id, costumeId } = await params;
-  const { session, character, costume, orgName, projectHouse, specs, facts } = await loadSheet(id, costumeId);
+  const { session, character, costume, orgName, demoOrg, projectHouse, specs, facts } = await loadSheet(id, costumeId);
   if (session === null || character === null || costume === null) {
     return <NoSessionPrint what="this costume sheet" />;
   }
@@ -306,6 +310,7 @@ export default async function CostumeSheetPage(
       />
       <header className="print-sheet__header">
         <div className="print-sheet__org" data-testid="sheet-production-house">{house ?? '—'}</div>
+        <SamplePrintNote demo={demoOrg} />
         <h1 className="print-sheet__title" data-testid="sheet-costume-name">{look.name}</h1>
         {look.variationLabel !== null && look.variationLabel.trim() !== '' ? (
           <p className="print-sheet__sub" data-testid="sheet-variation">{look.variationLabel}</p>

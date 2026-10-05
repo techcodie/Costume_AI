@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 
 import { utcDate } from '../../../../../lib/format';
 import { apiFetch, readSession } from '../../../../../lib/proxy';
+import { SamplePrintNote, isDemoOrg, type CurrentOrg } from '../../../../../components/SamplePrintNote';
 import { productionHouseOf } from '../../../../../lib/production-house';
 import { toDisplay, unitLabel } from '../../../../../lib/units';
 import { BODY_REGIONS_HEAD_TO_TOE, MEASUREMENT_TYPE_LABELS, REGION_LABELS } from '../../../../../lib/api';
@@ -78,14 +79,14 @@ function buildDocumentTitle(
 const loadPrintData = cache(async (id: string): Promise<{
   session: Awaited<ReturnType<typeof readSession>>;
   detailResult: Awaited<ReturnType<typeof apiFetch<MeasurementSpecificationDetail>>> | null;
-  orgResult: Awaited<ReturnType<typeof apiFetch<{ name: string }>>> | null;
+  orgResult: Awaited<ReturnType<typeof apiFetch<CurrentOrg>>> | null;
   projectHouse: string | null;
 }> => {
   const session = await readSession();
   if (session === null) return { session: null, detailResult: null, orgResult: null, projectHouse: null };
   const [detailResult, orgResult] = await Promise.all([
     apiFetch<MeasurementSpecificationDetail>(session, `/v1/measurement-specifications/${id}`),
-    apiFetch<{ name: string }>(session, '/v1/orgs/current'),
+    apiFetch<CurrentOrg>(session, '/v1/orgs/current'),
   ]);
   const projectHouse = detailResult.ok ? await productionHouseOf(session, detailResult.body.projectId) : null;
   return { session, detailResult, orgResult, projectHouse };
@@ -150,6 +151,9 @@ export default async function PrintableSpecPage(
   const orgName = orgResult.ok && orgResult.body.name.trim() !== '' ? orgResult.body.name : null;
   const house = projectHouse ?? orgName;
   const houseSource = projectHouse !== null ? 'project' : orgName !== null ? 'org' : 'none';
+  // orgs.source (0077): the printed sheet says when the whole org is sample data.
+  // A missing session or a failed fetch is not a demo.
+  const demoOrg = orgResult !== null && isDemoOrg(orgResult);
   const unit = spec.preferredUnit;
   const characterTable = spec.characterId !== null && spec.sizeLabels.length === 1;
   const who = spec.characterName ?? 'this character';
@@ -242,6 +246,7 @@ export default async function PrintableSpecPage(
         <div className="print-sheet__org" data-testid="print-production-house" data-source={houseSource}>
           {house ?? '—'}
         </div>
+        <SamplePrintNote demo={demoOrg} />
         <h1 className="print-sheet__title">{spec.name}</h1>
         {/*
           ── WHOSE NUMBERS THESE ARE, SAID FIRST ──

@@ -7111,3 +7111,17 @@ th.spec-table__base-col { background: var(--rule-strong); }
   font-family: var(--font-mono); font-size: var(--size-meta); color: #4a6680;
 }
 .demo-banner__org code { font-family: inherit; font-weight: 600; overflow-wrap: anywhere; }
+
+/* ── .print-sheet__sample · SAMPLE DATA on the printed surfaces ─────────────
+   Rendered by components/SamplePrintNote.tsx on the four print/sheet routes,
+   which mount no PageShell and therefore no .demo-banner. Server-rendered so
+   it is in the printed bytes. Quiet — a sheet is read, not alarmed — but
+   bordered so it survives a monochrome print. Prefix grepped: no
+   `.print-sheet__sample` existed. */
+.print-sheet__sample {
+  font-family: var(--font-mono); font-size: var(--size-meta); line-height: 1.5;
+  color: #1f4668; border: 1px solid #8ea4b8; border-left: 4px solid #2b5c86;
+  border-radius: var(--radius); padding: var(--space-xs) var(--space-sm);
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+.print-sheet__sample b { letter-spacing: .8px; }
