@@ -34,7 +34,7 @@
  */
 import postgres from 'postgres';
 
-import { assertDatabaseReachable, ensureDatabase, migrate } from '@costume/db';
+import { assertDatabaseReachable, ensureDatabase, migrate, migrationDrift, resetSchema } from '@costume/db';
 
 import { OWNER_URL, SERVER_URL, setConnections } from './fixtures.js';
 
@@ -67,6 +67,58 @@ await assertDatabaseReachable(SERVER_URL);
 await setConnections(true);
 
 await ensureDatabase(OWNER_URL);
+
+/*
+ * ── A LEDGER FROM ANOTHER BRANCH IS RESET HERE, BEFORE THE API BOOTS ──
+ *
+ * `migrate()` applies what is missing. It cannot un-apply what is present, and
+ * one database serves every worktree that points at this port: run the suite
+ * on a branch carrying `0078`, switch to a branch that ships up to `0077`, and
+ * the ledger now records a migration this code has never heard of. The API's
+ * boot-time drift guard refuses exactly that — correctly — so Playwright
+ * reports
+ *
+ *     Error: Process from config.webServer was not able to start. Exit code: 1
+ *
+ * and the suite is red before a single test runs, for a reason that is in
+ * the server's output and not in the harness's. `globalSetup` would have reset
+ * the schema — one step too late, the same ordering this file's header is
+ * about.
+ *
+ * So the harness asks the API's OWN question first, with the API's own
+ * `migrationDrift`: are there applied names this tree does not ship? If so the
+ * schema is reset and rebuilt from this tree's files, and the API boots on a
+ * database that matches its code. A tree merely AHEAD of the database (names
+ * missing) needs no reset — `migrate` below handles that as it always has.
+ *
+ * What this cannot see, said plainly: a migration with the SAME NAME and
+ * different content on two branches. Names are the ledger's identity, and two
+ * branches minting one number is a conflict for the merge to catch, not this.
+ *
+ * On a brand-new database the ledger table does not exist yet (42P01). That
+ * is not drift — it is the empty case `migrate` was written for.
+ */
+async function alienMigrations(url: string): Promise<string[]> {
+  const probe = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    return (await migrationDrift(probe)).unknown;
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === '42P01') return [];
+    throw error;
+  } finally {
+    await probe.end({ timeout: 5 });
+  }
+}
+
+const alien = await alienMigrations(OWNER_URL);
+if (alien.length > 0) {
+  process.stdout.write(
+    `e2e database records ${alien.length} migration${alien.length === 1 ? '' : 's'} this tree does not ship ` +
+    `(${alien.join(', ')}) — resetting the schema before the API boots\n`,
+  );
+  await resetSchema(OWNER_URL);
+}
+
 const applied = await migrate(OWNER_URL);
 process.stdout.write(
   applied.length === 0
