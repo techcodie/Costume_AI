@@ -227,37 +227,47 @@ export function CostumeEditor({
         <div className="editor__error" data-testid="editor-error">{error}</div>
       ) : null}
 
-      <div className="editor__panes">
-        <aside className="editor__list" aria-label="Costumes">
-          {linkRefused ? (
-            <p className="editor__empty" data-testid="costume-link-note">
-              The link named a costume that is not {characterName}’s. Choose one of theirs below.
-            </p>
-          ) : null}
-          {costumes.length === 0 ? (
-            <p className="editor__empty" data-testid="no-costumes">
-              No costumes yet. Start one from scratch, or from a preset below.
-            </p>
-          ) : (
-            costumes.map((costume) => (
-              <button
-                key={costume.id}
-                type="button"
-                className={`editor__item${costume.id === selectedId ? ' is-active' : ''}`}
-                onClick={() => pick(costume)}
-                data-testid="costume-item"
-              >
-                <span className="editor__item-name">{costume.name}</span>
-                {costume.variationLabel !== null ? (
-                  <span className="editor__item-variation">{costume.variationLabel}</span>
-                ) : null}
-                <span className={`editor__item-status is-${costume.status}`}>
-                  {costume.status}
-                </span>
-              </button>
-            ))
-          )}
+      {/*
+        THE LOOKS RUN ACROSS, NOT DOWN.
+        They were a column, which spent a third of the editor's width on a list
+        of names and left the specification and its fields sharing the rest. A
+        look is picked once and then filled in for a long time, so the list is
+        the part that can afford to be a strip. The column it vacated is now
+        the reference panel's.
+      */}
+      {linkRefused ? (
+        <p className="editor__empty" data-testid="costume-link-note">
+          The link named a costume that is not {characterName}’s. Choose one of theirs below.
+        </p>
+      ) : null}
+      {costumes.length === 0 ? (
+        <p className="editor__empty" data-testid="no-costumes">
+          No costumes yet. Start one from scratch, or from a preset below.
+        </p>
+      ) : (
+        <nav className="editor__looks" aria-label="Costumes" data-testid="costume-looks">
+          {costumes.map((costume) => (
+            <button
+              key={costume.id}
+              type="button"
+              className={`editor__item${costume.id === selectedId ? ' is-active' : ''}`}
+              onClick={() => pick(costume)}
+              data-testid="costume-item"
+            >
+              <span className="editor__item-name">{costume.name}</span>
+              {costume.variationLabel !== null ? (
+                <span className="editor__item-variation">{costume.variationLabel}</span>
+              ) : null}
+              <span className={`editor__item-status is-${costume.status}`}>
+                {costume.status}
+              </span>
+            </button>
+          ))}
+        </nav>
+      )}
 
+      <div className="editor__panes">
+        <aside className="editor__list" aria-label="Starting points and references">
           <div className="editor__presets">
             <div className="editor__presets-label">START FROM</div>
             {COSTUME_PRESETS.map((preset) => (

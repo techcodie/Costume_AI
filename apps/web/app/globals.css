@@ -1110,6 +1110,34 @@ a.button {
 }
 /* Three panes on a designer's screen, stacked on anything narrow. The centre
    pane is the specification; it is never an illustration. */
+/*
+ * THE LOOKS, ACROSS THE TOP.
+ *
+ * A horizontal strip rather than a column: a look is chosen once and then
+ * filled in for a long time, so the list is the part that can afford the
+ * narrow dimension, and the width it gives back goes to the specification and
+ * its fields.
+ *
+ * It scrolls ITSELF. A production with a dozen looks must not push the
+ * document sideways, which is the one hard rule here — see
+ * no-page-scrolls-sideways.spec.ts. `min-width: 0` is the half that makes it
+ * work: a flex item's automatic minimum is its content, so without it the
+ * strip widens to fit every card instead of overflowing inside its own box.
+ */
+.editor__looks {
+  display: flex; gap: var(--space-md); align-items: stretch;
+  min-width: 0; overflow-x: auto; padding-bottom: var(--space-sm);
+  margin-bottom: var(--space-xl);
+}
+.editor__looks .editor__item { flex: 0 0 auto; min-width: 150px; max-width: 230px; }
+/* Stacked, the strip becomes a column again — at this width there is no
+   horizontal room to spend and a side-scrolling row is harder to read than
+   a short list. */
+@media (max-width: 700px) {
+  .editor__looks { flex-direction: column; overflow-x: visible; }
+  .editor__looks .editor__item { max-width: none; }
+}
+
 .editor__panes {
   display: grid; gap: var(--space-xl);
   grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) minmax(280px, 1.4fr);
