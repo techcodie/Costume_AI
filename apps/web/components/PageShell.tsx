@@ -64,6 +64,7 @@
  * This is a SHARED SURFACE under CLAUDE.md. Changing what it renders moves
  * eighteen screens at once.
  */
+import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { Sidebar } from './Sidebar';
 
@@ -87,6 +88,10 @@ export function PageShell({ active, title, crumb, children }: {
             server says the shim is live, so it costs a production build
             nothing. */}
         <DevBanner />
+        {/* GLOBAL FOR THE SAME REASON. An org filled by scripts/seed-demo.mts
+            says so on every page or it is a lie on the ones it does not. Reads
+            orgs.source from the server and renders null for every real org. */}
+        <DemoBanner />
         <header className="page-head">
           <h1 className="page-head__title">{title}</h1>
           <div className="page-head__crumb">{crumb}</div>

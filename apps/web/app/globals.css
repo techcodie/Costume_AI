@@ -7083,3 +7083,31 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 
 .psw__field { display: flex; flex-direction: column; gap: var(--space-xs); flex: 1 1 14rem; min-width: 0; }
+
+/* ── .demo-banner · the SAMPLE DATA bar, sibling of .dev-banner ─────────────
+   Rendered by components/DemoBanner.tsx on every page of an org whose
+   orgs.source is 'demo' (migration 0077), i.e. one scripts/seed-demo.mts has
+   filled. Same shape and weight as .dev-banner so the two read as one family
+   of "this is not the finished product" notices; a cooler stripe so they are
+   told apart at a glance when both show at once, which on a dev machine they
+   will. Every colour not a literal here is a token; the stripe and ink are
+   literals for the same reason .dev-banner's are — a warning that borrows the
+   body palette stops reading as a warning. Prefix grepped before use: no
+   `.demo-` rule existed. */
+.demo-banner {
+  display: flex; gap: var(--space-lg); align-items: baseline;
+  background: repeating-linear-gradient(
+    -45deg, #e3e9f0, #e3e9f0 10px, #d8e1ea 10px, #d8e1ea 20px);
+  border: 1px solid #8ea4b8; border-left: 4px solid #2b5c86;
+  border-radius: var(--radius); padding: var(--space-lg) var(--space-xl);
+  margin-bottom: var(--space-xl);
+}
+.demo-banner b {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .8px;
+  color: #1f4668; white-space: nowrap;
+}
+.demo-banner span { font-size: var(--size-meta); line-height: 1.6; color: #2e4a63; max-width: 80ch; }
+.demo-banner__org {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: #4a6680;
+}
+.demo-banner__org code { font-family: inherit; font-weight: 600; overflow-wrap: anywhere; }
