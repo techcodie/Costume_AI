@@ -5561,6 +5561,46 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .emb__field.is-idle { opacity: .45; }
 .emb__range:disabled { cursor: default; }
 .emb__preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── every place one design is worked ─────────────────────────────────────
+   A list, not a set of tabs: each row is a separate piece of work a workshop
+   hoops and prices on its own, and the row carries its own stitch figure. The
+   figure is labelled on EVERY row — a marker applied to some rows and not
+   others teaches the reader that unmarked means something else. */
+.emb__places { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 3px; }
+.emb__place {
+  display: flex; align-items: stretch; gap: 0;
+  border: 1px solid var(--rule); border-radius: 2px; background: var(--inset);
+}
+.emb__place.is-active { border-color: var(--accent); }
+.emb__place-pick {
+  flex: 1; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  padding: 5px 8px; cursor: pointer; text-align: left;
+  background: none; border: 0; color: var(--ink-secondary);
+}
+.emb__place-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.emb__place.is-active .emb__place-pick { color: var(--ink); }
+.emb__place-where {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .03em;
+  text-transform: uppercase;
+}
+.emb__place-side {
+  font-size: 9px; font-style: italic; color: var(--ink-tertiary);
+}
+/* The count and its qualifier are one phrase and must not be parted by a
+   wrap: a figure that wraps away from "preview stitches" reads as a stitch
+   count, which is the one thing it is not. */
+.emb__place-count {
+  margin-left: auto; font-size: 10px; color: var(--ink-tertiary); white-space: nowrap;
+}
+.emb__place-drop {
+  padding: 0 8px; cursor: pointer; font-size: 14px; line-height: 1;
+  background: none; border: 0; border-left: 1px solid var(--rule);
+  color: var(--ink-tertiary);
+}
+.emb__place-drop:disabled { cursor: default; opacity: .3; }
+.emb__place-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.emb__place-tools { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 /* A colour the design is made of that is NOT being worked — the ground, when
    background removal is on. Kept in the list and labelled, because a row that
    simply disappeared would read as the studio having lost it. */

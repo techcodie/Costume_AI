@@ -128,6 +128,14 @@ export interface EmbroideryPlacementProps {
    * placement to work — the numeric controls stay in step because they read
    * the same state. */
   onMove?: (x: number, y: number) => void;
+  /**
+   * THE DRAG IS OVER.
+   *
+   * Exists so the studio's undo stack can treat one drag as one step. A time
+   * window would have made that true on a fast machine and false on a loaded
+   * one; a pointer release is a fact about what the user did.
+   */
+  onMoveEnd?: () => void;
   onGarmentReady?: (img: HTMLImageElement | null) => void;
   /** Which side of the garment to draw. Defaults to the front, which is what
    * every placement except `back` sits on. */
@@ -177,7 +185,7 @@ function Marquee({ plan, placement, fit }: {
 }
 
 export function EmbroideryPlacementView({
-  plan, placement, placements, onMove, onGarmentReady,
+  plan, placement, placements, onMove, onMoveEnd, onGarmentReady,
   side = 'front', garment: garmentKey = DEFAULT_GARMENT,
 }: EmbroideryPlacementProps): React.ReactElement {
   const drawn = placements ?? [placement];
@@ -301,6 +309,9 @@ export function EmbroideryPlacementView({
             onPointerUp={(e) => {
               setDragging(false);
               e.currentTarget.releasePointerCapture(e.pointerId);
+              /* Only when a drag was actually in progress. A bare click that
+                 moved nothing must not close a gesture it never opened. */
+              if (dragging) onMoveEnd?.();
             }}
             onPointerCancel={() => setDragging(false)}
           />
