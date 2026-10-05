@@ -153,7 +153,7 @@ export async function seedDemo(
   await seed(ownerUrl);
 
   const sql = postgres(ownerUrl, { max: 1, onnotice: () => {} });
-  const { core, persist, orgContext, budget } = await api();
+  const { core, persist, orgContext, budget, sceneDto, store, analyse } = await api();
   const storage = core.createS3Storage(storageConfig);
 
   try {
@@ -162,6 +162,9 @@ export async function seedDemo(
     const leads = await tierD(sql, log);
     await tierC(sql, storage, core, leads, log);
     await tierE(sql, storage, core, budget, orgContext, scriptId, leads, log);
+    await tierF(sql, orgContext, sceneDto, store, scriptId, log);
+    if (options.analyse) await analyses(sql, orgContext, analyse, scriptId, log);
+    else log('  analyses  skipped (--no-analyse) — scene_analyses left empty, which is honest');
     return await counts(sql);
   } finally {
     await sql.end({ timeout: 5 });
@@ -702,6 +705,116 @@ async function tierE(
     }
   });
   log(`  tier E  4 vendors · 3 assignments · 3 invoices · 2 moodboards (${images.length} generated PNGs)`);
+}
+
+/* ── TIER F · the operation log ────────────────────────────────────────────── */
+
+/**
+ * Four operations a person could have made: two approvals, one merge of two
+ * consecutive scenes, one tag. APPEND-ONLY, through `appendOperation`, which
+ * computes `seq`; every SceneRef is built from a row `loadBreakdown` returned,
+ * so nothing here could reference a scene that is not there.
+ *
+ * ── DO NOT FABRICATE A LOG THAT COULD NOT HAVE BEEN PRODUCED ──
+ *
+ * After appending, the breakdown is re-read and ASSERTED: four operations
+ * applied, zero conflicts. A merge the engine would have refused, or a ref it
+ * cannot resolve, THROWS rather than being left in the log for /history to
+ * render as a thing that happened. The tag's text is read from the scene body
+ * at seed time, not typed here.
+ *
+ * Idempotent by presence: the log is append-only, so a second run finds the
+ * dev user's operations on this script and appends nothing.
+ */
+async function tierF(
+  sql: postgres.Sql,
+  orgContext: Awaited<ReturnType<typeof api>>['orgContext'],
+  sceneDto: Awaited<ReturnType<typeof api>>['sceneDto'],
+  store: Awaited<ReturnType<typeof api>>['store'],
+  scriptId: string,
+  log: (s: string) => void,
+): Promise<void> {
+  const [existing] = await sql<{ n: string }[]>`
+    select count(*)::text as n from breakdown_operations
+    where script_id = ${scriptId}::uuid and created_by = ${DEV.userId}::uuid`;
+  if (Number(existing?.n ?? 0) > 0) {
+    log(`  tier F  ${existing?.n} operations already present — append-only log, not re-appended`);
+    return;
+  }
+
+  await orgContext.withOrgContext(sql, DEV.userId, DEV.orgId, async (tx) => {
+    const { scenes } = await sceneDto.loadBreakdown(tx, scriptId);
+    // Fifteen parsed scenes are expected; the indices below are chosen from the
+    // live list, and anything shorter is a changed fixture rather than a seed
+    // that quietly does less.
+    if (scenes.length < 11) throw new Error(`fixture changed: expected ≥11 scenes, found ${scenes.length}`);
+    const ref = (i: number) => {
+      const sc = scenes[i];
+      if (sc === undefined) throw new Error(`no scene at index ${i}`);
+      return {
+        fingerprint: sc.fingerprint, slugFingerprint: sc.slugFingerprint,
+        slugOccurrence: sc.slugOccurrence, index: sc.index,
+        displayNumber: sc.displayNumber, slug: sc.slug,
+      };
+    };
+    const who = { orgId: DEV.orgId, projectId: DEV.projectId, scriptId, userId: DEV.userId };
+
+    await store.appendOperation(tx, who, { kind: 'approve', targets: [ref(0)] });
+    await store.appendOperation(tx, who, { kind: 'approve', targets: [ref(1)] });
+    await store.appendOperation(tx, who, { kind: 'merge', targets: [ref(9), ref(10)] });
+    // 'music' is the one enabled element category (0020). The text is a span
+    // read from the scene body — the thing a tag records — never a literal here.
+    const tagged = scenes[3];
+    if (tagged === undefined) throw new Error('no scene at index 3');
+    const span = tagged.body.replace(/\s+/g, ' ').trim().slice(0, 48);
+    await store.appendOperation(tx, who, {
+      kind: 'tag', category: 'music', at: ref(3), text: span, propagated: false,
+    });
+
+    // THE ASSERTION. A log /history will render must be one the engine accepts.
+    const after = await sceneDto.loadBreakdown(tx, scriptId);
+    if (after.conflicts.length !== 0 || after.applied !== 4) {
+      throw new Error(
+        `seeded operations do not replay cleanly: applied=${after.applied} conflicts=${after.conflicts.length} ` +
+        `— refusing to leave a log the engine would not have produced`,
+      );
+    }
+  });
+  log('  tier F  4 operations appended (2 approve · 1 merge · 1 tag) — replay: 4 applied, 0 conflicts');
+}
+
+/* ── ANALYSES · only through the fake provider's own path ──────────────────── */
+
+/**
+ * scene_analyses is MODEL OUTPUT. Nothing is hand-written into it under any
+ * flag. This runs `analyseScript` with the FAKE provider — the same path the
+ * API's analyse route takes — which writes provider = 'fake', mood_declined,
+ * and the brief "No brief.", and four screens already label exactly that.
+ * Default on for `seed:demo`; `--no-analyse` leaves the table empty, which is
+ * also honest and tests less.
+ *
+ * Idempotent: current analyses present for the script means nothing to do.
+ */
+async function analyses(
+  sql: postgres.Sql,
+  orgContext: Awaited<ReturnType<typeof api>>['orgContext'],
+  analyse: Awaited<ReturnType<typeof api>>['analyse'],
+  scriptId: string,
+  log: (s: string) => void,
+): Promise<void> {
+  const [existing] = await sql<{ n: string }[]>`
+    select count(*)::text as n from scene_analyses where script_id = ${scriptId}::uuid and is_current`;
+  if (Number(existing?.n ?? 0) > 0) {
+    log(`  analyses  ${existing?.n} current analyses already present — not re-run`);
+    return;
+  }
+  const job = await orgContext.withOrgContext(sql, DEV.userId, DEV.orgId, (tx) =>
+    analyse.analyseScript(tx, { orgId: DEV.orgId, scriptId, providerName: 'fake', scope: 'all' }),
+  );
+  log(
+    `  analyses  fake provider · ${job.scenesDone}/${job.scenesTotal} scenes · ` +
+    `${job.providerFailures} provider failures · model ${job.model}`,
+  );
 }
 
 /* ── COUNTS · read from the database, never tallied by hand ───────────────── */
