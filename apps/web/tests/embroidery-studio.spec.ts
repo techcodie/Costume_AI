@@ -225,6 +225,32 @@ test.describe('the embroidery studio', () => {
        */
     });
 
+  /**
+   * ── THE CANVAS SAYS WHAT IT IS SHOWING ──
+   *
+   * It carried no accessible name, which makes the one element holding the
+   * whole design a blank to a screen reader. The name has to make the SAME
+   * claim as the picture and has to follow the view, because "the original
+   * artwork" and "worked in thread" are different pictures.
+   */
+  test('the canvas is named, and the name follows the view', async ({ page }) => {
+    await upload(page);
+    const canvas = page.getByTestId('emb-canvas');
+
+    /* Default view: the worked design. */
+    await expect(canvas).toHaveAttribute('role', 'img');
+    await expect(canvas).toHaveAttribute('aria-label', /worked in \d+ thread/);
+
+    await page.getByRole('button', { name: /^original$/i }).click();
+    await expect(canvas).toHaveAttribute('aria-label', /original artwork/i);
+    /* It must stop claiming to be stitching when it is not. */
+    await expect(canvas).not.toHaveAttribute('aria-label', /worked in \d+ thread/);
+
+    await page.getByRole('button', { name: /side by side/i }).click();
+    /* The one a reader cannot guess: both pictures at once. */
+    await expect(canvas).toHaveAttribute('aria-label', /beside/i);
+  });
+
   test('reduces the artwork to threads and redraws it as stitches', async ({ page }) => {
     await upload(page);
     const built = await plan(page);
