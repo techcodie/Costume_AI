@@ -581,9 +581,12 @@ export function registerMeasurementSpecs(
    * own row — there is exactly one to read.
    */
   app.get('/v1/orgs/current', orgRoute(async ({ tx, membership }) => {
-    const rows = await tx<{ id: string; name: string }[]>`
-      select id, name from orgs where id = ${membership.orgId}::uuid`;
-    return rows[0] ?? { id: membership.orgId, name: 'Production House' };
+    // `source` (0077): 'demo' marks the whole org as sample data, so the printed
+    // sheets this route serves can say so. The fallback keeps 'user' — an org
+    // with no row is not thereby a demo.
+    const rows = await tx<{ id: string; name: string; source: string }[]>`
+      select id, name, source from orgs where id = ${membership.orgId}::uuid`;
+    return rows[0] ?? { id: membership.orgId, name: 'Production House', source: 'user' };
   }));
 
   app.get('/v1/measurement-categories', orgRoute(async ({ tx }) => {
