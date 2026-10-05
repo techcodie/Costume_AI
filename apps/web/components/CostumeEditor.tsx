@@ -148,11 +148,11 @@ export function CostumeEditor({
   }, [characterId]);
 
   const save = useCallback(async () => {
-    if (selectedId === null || draft === null) return;
+    if (selected === null || draft === null) return;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/costumes/${selectedId}`, {
+      const response = await fetch(`/api/costumes/${selected.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -161,6 +161,19 @@ export function CostumeEditor({
           status: draft.status,
           sceneId: draft.sceneId,
           config: costumeConfigForWrite(draft.config),
+          /*
+           * THE VERSION OF THE ROW THIS DRAFT WAS MADE FROM, not of anything
+           * on screen. `selected` comes out of `costumes` keyed by id and is
+           * replaced by each save's own response, so this is always the token
+           * for the copy the draft diverged from — which is exactly what the
+           * server has to compare.
+           *
+           * The draft deliberately does NOT hold it. A draft is what the
+           * person typed; a version is a fact about the stored row, and
+           * putting it in the draft would make `dirty` fire when another
+           * surface saved something.
+           */
+          version: selected.version,
         }),
       });
       const body = await response.json().catch(() => ({}));
@@ -177,7 +190,7 @@ export function CostumeEditor({
     } finally {
       setBusy(false);
     }
-  }, [selectedId, draft]);
+  }, [selected, draft]);
 
   const remove = useCallback(async () => {
     if (selectedId === null) return;

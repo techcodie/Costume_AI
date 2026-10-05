@@ -551,10 +551,25 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
   /**
    * SAVE — the artwork to storage, the settings onto the costume.
    *
-   * The config is READ BACK before it is written, because `PATCH /costumes/:id`
-   * replaces `config` wholesale rather than merging: sending only the
-   * embroidery block would silently drop the colours, fabric and accessories
-   * somebody set in the costume editor.
+   * THE READ-BACK IS NOT A SAFETY MECHANISM, AND USED TO BE DESCRIBED AS ONE.
+   *
+   * `PATCH /costumes/:id` replaces `config` wholesale rather than merging, and
+   * this surface owns exactly one key of it. So it has to send the colours,
+   * fabric and accessories back untouched, and it has to read them from
+   * somewhere — that is what the read-back is for, and that reason has not
+   * gone away.
+   *
+   * What it never did was make the write SAFE. A read followed by a write is
+   * a read-modify-write whatever the gap between them; narrowing the gap to
+   * milliseconds narrows the odds and changes nothing about the outcome when
+   * it happens, which was a silent erasure with nothing on screen saying a
+   * value went missing.
+   *
+   * The `version` carried below is what closes it: the server refuses a write
+   * whose token no longer matches the stored row. So the read-back remains as
+   * a way of getting the sibling keys — and, usefully, the freshest possible
+   * token, which is why it is still done immediately before the write rather
+   * than when the costume was selected.
    */
   const saveDesign = useCallback(async () => {
     if (costumeId === '' || plan === null) return;
@@ -584,12 +599,16 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
 
       const current = await fetch(`/api/costumes/${costumeId}`);
       if (!current.ok) throw new Error('Could not read the costume.');
-      const costume = await current.json() as { config?: CostumeConfig };
+      const costume = await current.json() as { config?: CostumeConfig; version?: string };
 
       const patched = await fetch(`/api/costumes/${costumeId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
+          /* The token from the read above, not from when the costume was
+             picked — a stale one here would refuse a save that is in fact
+             perfectly current. */
+          version: costume.version,
           config: {
             ...costume.config,
             embroidery: {

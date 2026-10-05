@@ -716,6 +716,17 @@ export interface Costume {
   /** Optional: a costume can be a general look with no single scene. */
   sceneId: string | null;
   config: CostumeConfig;
+  /**
+   * WHAT THIS COPY OF THE CONFIG WAS READ AT, to be handed back when writing
+   * it. `config` is replaced wholesale, so a write necessarily carries every
+   * key — including keys another surface may have changed since this was
+   * read. The server compares this token and REFUSES a stale write with 409
+   * rather than letting it erase the newer work.
+   *
+   * Opaque on purpose: it is compared for equality and never parsed. Do not
+   * do arithmetic on it, and do not render it.
+   */
+  version: string;
 }
 
 /** The character detail response — everything the editor needs in one trip. */
