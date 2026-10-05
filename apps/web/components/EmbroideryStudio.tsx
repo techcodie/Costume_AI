@@ -1109,7 +1109,39 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 <li><b>{summary.threads}</b> thread{summary.threads === 1 ? '' : 's'}</li>
                 <li>{summary.style} stitch</li>
                 <li>{summary.density} density</li>
-                <li><b>{summary.stitches.toLocaleString()}</b> stitches</li>
+                {/*
+                  THE COUNT SAYS WHOSE IT IS.
+
+                  It was a bare bolded number beside the threads and the style,
+                  and a stitch count is what a workshop QUOTES ON. This one is
+                  not a machine stitch count and is wrong as one in two
+                  independent ways, both in the same direction:
+
+                    · the preview is laid ~2.4x more open than real fill —
+                      PITCH medium is 5px at the engine's own 5.12px/mm, so
+                      0.98mm between rows where real fill runs about 0.4mm.
+                      WORKING_SIZE's comment says why that is right for a
+                      PICTURE: at true density the rows would be 2px apart and
+                      the preview would be mush.
+
+                    · it does not move when the design is scaled. `buildPlan`
+                      takes no placement and `EmbroiderySettings` has no scale,
+                      so the same artwork on a sleeve (0.11 of the garment) and
+                      across a back (0.44 — sixteen times the area) reports the
+                      SAME figure.
+
+                  This is departure 2's shape in a different unit: the model
+                  does not cost the wardrobe because its itemisation measured
+                  half an outfit and a systematic error does not average out. A
+                  tailor who quotes against this under-quotes, always.
+
+                  So it is labelled where it is read, not only on the export
+                  control below.
+                */}
+                <li>
+                  <b>{summary.stitches.toLocaleString()}</b>{' '}
+                  <span data-testid="emb-stitch-qualifier">preview stitches</span>
+                </li>
               </ul>
             )}
             <span className="emb__bottom-tools">
@@ -1126,7 +1158,13 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
           <p className="emb__caption">
             <b>Preview PNG — not a DST/PES machine file.</b> A machine file is a
             separate digitising step this does not do, so the export must not be
-            sent to a machine shop as though it were one.
+            sent to a machine shop as though it were one.{' '}
+            <span data-testid="emb-count-caveat">
+              The stitch count above is this preview&rsquo;s, not a
+              machine&rsquo;s: the fill is drawn more openly than it would be
+              sewn, and it does not change when the design is scaled. Do not
+              quote from it.
+            </span>
           </p>
         </section>
 

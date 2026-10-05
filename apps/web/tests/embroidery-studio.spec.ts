@@ -144,6 +144,87 @@ test.describe('the embroidery studio', () => {
    * thread. Both halves matter: finding three colours and drawing nothing is a
    * palette, and drawing something without reducing the colours is a filter.
    */
+  /**
+   * ── WHAT THE COUNT CLAIMS ──
+   *
+   * A stitch count is what a workshop QUOTES ON, and this one is not a machine
+   * count. It is low in two independent ways and both run the same direction:
+   * the preview lays rows about 2.4x more open than real fill, and the figure
+   * does not move when the design is scaled, because `buildPlan` takes no
+   * placement.
+   *
+   * That is departure 2's shape in a different unit — the model does not cost
+   * the wardrobe because a systematic error does not average out. So the
+   * number says whose it is, where it is read.
+   */
+  test('the stitch count says it is the preview\u2019s, not a machine\u2019s',
+    async ({ page }) => {
+      await upload(page);
+
+      const summary = page.getByTestId('emb-summary');
+      await expect(summary).toBeVisible();
+      /* Beside the number itself, not only in the caption below the export. */
+      await expect(summary.getByTestId('emb-stitch-qualifier')).toContainText('preview stitches');
+
+      const caveat = page.getByTestId('emb-count-caveat');
+      await expect(caveat).toBeVisible();
+      await expect(caveat).toContainText('not a machine');
+      await expect(caveat).toContainText('does not change when the design is scaled');
+      await expect(caveat).toContainText('Do not quote from it');
+    });
+
+  /**
+   * The second half of the claim above, asserted rather than described: the
+   * count is INVARIANT under placement scale. A real one would scale with
+   * area — sleeve to back is sixteen times — so this test pins the limitation
+   * the label states. If the engine ever learns the placement, this fails and
+   * the label is what needs revisiting.
+   */
+  test('the count does not move when the design is scaled, which is why it is labelled',
+    async ({ page }) => {
+      await upload(page);
+      const before = (await plan(page)).stitches;
+      expect(before, 'nothing was planned').toBeGreaterThan(200);
+
+      /*
+       * READ OFF THE SUMMARY, NOT THE CANVAS. `data-plan` lives on
+       * `emb-canvas`, and choosing a placement also switches the preview to
+       * "On the costume" — so a canvas-based read is testing the view switch,
+       * not the claim. The claim is about the number a DESIGNER READS, which
+       * is the one being labelled, so that is the one asserted.
+       */
+      /* THE NUMBER, not the whole block. Comparing the summary's full text
+         compares its whitespace too — `innerText` separates the list items and
+         `toHaveText` does not — and that is a fact about the DOM rather than
+         about the count. */
+      const shown = async (): Promise<string> => {
+        const text = await page.getByTestId('emb-summary').innerText();
+        return /([\d,]+)\s*preview stitches/.exec(text)?.[1] ?? '';
+      };
+      await expect(page.getByTestId('emb-summary')).toContainText('preview stitches');
+      const first = await shown();
+      expect(first, 'no stitch figure was rendered').not.toBe('');
+
+      /* A named preset rather than a dragged number: sleeve is 0.11 of the
+         garment and back is 0.44, sixteen times the area. */
+      await page.getByTestId('emb-placement-sleeve').click();
+      await expect.poll(shown, { timeout: 10_000 }).toBe(first);
+      await page.getByTestId('emb-placement-back').click();
+      await expect.poll(shown, { timeout: 10_000 }).toBe(first);
+
+      /*
+       * NOT ALSO READ OFF THE CANVAS. `data-plan` lives on `emb-canvas`, and
+       * choosing a placement switches the preview to "On the costume", where
+       * that element is not available — a read of it here hangs until the test
+       * times out, which is a fact about the view and not about the count.
+       *
+       * The reason the figure is invariant is structural and is checked where
+       * it can be checked: `buildPlan(region, palette, settings)` takes no
+       * placement, and `EmbroiderySettings` has no scale. The assertions above
+       * pin the consequence a designer actually sees.
+       */
+    });
+
   test('reduces the artwork to threads and redraws it as stitches', async ({ page }) => {
     await upload(page);
     const built = await plan(page);
