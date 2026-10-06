@@ -119,6 +119,42 @@ export const GAUGE: Record<Thickness, number> = { fine: 0.85, standard: 1.1, hea
  * whole plan rebuilds between two drags of a slider. */
 export const WORKING_SIZE = 512;
 
+/**
+ * ══ THE FIELD THE WORKING IMAGE SPANS, AND THE SCALE THAT FOLLOWS ══
+ *
+ * THIS WAS PROSE AND NOTHING ELSE. The scale of this entire engine — every
+ * millimetre anybody could derive from it — rested on one sentence inside
+ * `SATIN_HALF_WIDTH`'s comment saying 512 spans "roughly 100mm". There was no
+ * px-per-mm constant anywhere in the codebase: a repo-wide search for `5.12`,
+ * `PER_MM` and `pxPerMm` returned nothing.
+ *
+ * So `WORKING_SIZE` could be changed for a performance reason by somebody who
+ * had not read that comment, every physical claim downstream would silently
+ * become wrong, and NOTHING WOULD FAIL. That is the shape of defect this
+ * repository keeps finding: a fact held in one place and depended on in
+ * another, with no link between them.
+ *
+ * ── WHY 100mm, AND HOW FIRM IT IS ──
+ *
+ * It is the design assumption the engine was tuned against: a chest motif of
+ * about 100mm across. It is NOT a measurement of anybody's artwork, and it is
+ * the reason `SATIN_HALF_WIDTH` = 26px lands exactly on the ~10mm column where
+ * commercial practice stops satin and starts tatami — which is the one
+ * independent check that the scale is the one that was intended.
+ *
+ * Every physical figure this module reports reads PX_PER_MM. A test pins the
+ * relationship between all three constants so the derivation cannot be broken
+ * by changing one of them.
+ */
+export const FIELD_MM = 100;
+
+/** Working pixels per millimetre. 512 / 100 = 5.12. Derived, never typed. */
+export const PX_PER_MM = WORKING_SIZE / FIELD_MM;
+
+/** Millimetres per working pixel. The same fact, in the direction most of the
+ * derivations below want it. */
+export const MM_PER_PX = FIELD_MM / WORKING_SIZE;
+
 export interface EmbroiderySettings {
   style: EmbroideryStyle;
   density: Density;
@@ -435,7 +471,12 @@ export interface ShapeField {
  * Not a number picked to make the picture look right. A satin stitch is one
  * unbroken span across a column, and thread that long snags and sags — so
  * commercial practice caps a satin column at about 10mm and TATAMI-FILLS
- * anything wider. At `WORKING_SIZE` = 512 across a chest motif of roughly
+ * anything wider.
+ *
+ * DERIVED from PX_PER_MM now rather than typed as 26. The arithmetic the
+ * comment above describes — 10mm x 5.12 = 51.2px, half 25.6, rounded to 26 —
+ * is the code, so the value cannot drift away from the sentence that explains
+ * it. At `WORKING_SIZE` = 512 across a chest motif of roughly
  * 100mm, one millimetre is about 5 working pixels, so 10mm is a 51px column
  * and its half-width is 26.
  *
@@ -443,7 +484,10 @@ export interface ShapeField {
  * far under it and gets satin across the stroke, while a filled disc is far
  * over it and gets a fill in one direction.
  */
-export const SATIN_HALF_WIDTH = 26;
+/** Where commercial practice stops satin and starts tatami. */
+export const SATIN_CAP_MM = 10;
+
+export const SATIN_HALF_WIDTH = Math.round((SATIN_CAP_MM / 2) * PX_PER_MM);
 
 /** Satin work is CHOSEN for its gloss, so it is used out to a wider column
  * than a fill-first job would — but not without limit. */
@@ -793,8 +837,35 @@ export function buildPlan(
      even ground rather than as gloss. Satin and puff run the full span. */
   const reach = settings.style === 'flat' ? span * 0.78 : span;
 
+  /*
+   * ══ THE LATTICE IS pitch ACROSS AND span ALONG, NOT pitch BOTH WAYS ══
+   *
+   * This stepped by `pitch` on both axes, so the number of spans placed was
+   * area / pitch^2 and STITCH LENGTH DID NOT ENTER IT AT ALL. Driving the
+   * surface showed it directly: short, medium and long all reported 3,361.
+   *
+   * That is wrong independently of what any figure is called. A span is `span`
+   * long; the next one along a row starts where the last one ended. At medium
+   * density and medium length, span is 3.4x pitch — so every span was being
+   * laid over 3.4 others, and a fixed area was taking 3.4x the spans it should.
+   * Longer spans over a fixed area means FEWER of them, which is to say length
+   * belongs in the denominator:
+   *
+   *     spans ≈ area / (pitch × span)        not  area / pitch²
+   *
+   * ── WHAT THIS LATTICE IS AND IS NOT ──
+   *
+   * `along` thins the samples down a row so their spacing is one span. The
+   * lattice stays axis-aligned while the stitch ANGLE varies per point, so the
+   * span spacing is exact for work running along x and approximate elsewhere.
+   * That approximation was already here — the grid never followed the angle
+   * field — and it does not affect the DENSITY, which is what every figure
+   * below depends on. It affects where a given span sits, which is a picture
+   * decision and was already an approximation.
+   */
   const cols = Math.max(1, Math.ceil(region.width / pitch));
   const rows = Math.max(1, Math.ceil(region.height / pitch));
+  const along = Math.max(1, Math.round(span / pitch));
 
   const stitches: Stitch[] = [];
   /** How many grid stitches each piece got. A piece that got none is one the
@@ -814,7 +885,7 @@ export function buildPlan(
      * there is nothing for the eye to lock onto.
      */
     const stagger = (STAGGER[cy % 4] ?? 0) * pitch;
-    for (let cx = 0; cx < cols; cx += 1) {
+    for (let cx = 0; cx < cols; cx += along) {
       const x = cx * pitch + pitch / 2 + stagger;
       const y = cy * pitch + pitch / 2;
       const px = Math.min(region.width - 1, Math.max(0, Math.round(x)));
@@ -1142,4 +1213,167 @@ export function describePlacements(placements: { preset: PlacementPreset }[]): s
 export function presetPlacement(preset: PlacementPreset, id: string): Placement {
   const found = PLACEMENT_PRESETS.find((p) => p.key === preset) ?? PLACEMENT_PRESETS[0]!;
   return { id, preset, x: found.x, y: found.y, scale: found.scale, rotation: 0 };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   WHAT A WORKSHOP CAN BE TOLD, AND WHAT IT CANNOT
+   ═══════════════════════════════════════════════════════════════════════════
+
+   ── THE DIVIDING LINE, AND WHY IT IS WHERE IT IS ──
+
+   `plan.stitches` is a BAG OF MARKS. Each element is a span — a centre, an
+   angle and a length — and the bag is unordered and unconnected. There is no
+   sequence, no travel between spans, no jump stitches, no tie-offs, no colour
+   changes. A machine stitch count counts a PATH.
+
+   NO SCALAR CONVERTS ONE INTO THE OTHER. They are different kinds of quantity,
+   not the same quantity measured well and badly. So this module reports a
+   machine-comparable stitch count NOWHERE, and reports no run time, because
+   run time is a count divided by a machine's stitches-per-minute and the count
+   does not exist.
+
+   Quoting a tolerance on such a figure would be worse than quoting the figure:
+   a tolerance says "this is the right kind of number, measured imprecisely",
+   and it is not the right kind of number.
+
+   ── WHAT SURVIVES THE ABSENCE OF A PATH ──
+
+   Area, coverage and thread length are properties of the SET of spans. They do
+   not care in what order the spans are worked, so they are exactly as true for
+   a bag as for a path. Thread length is the strongest of the three: it is what
+   a workshop actually buys against.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * The garment measurement every placement is sized against.
+ *
+ * A placement's `scale` is a fraction of the GARMENT FRAME, which is a preview
+ * image and has no real size. So a real millimetre figure needs one real
+ * garment measurement, and this is it: the chest width the frame represents.
+ *
+ * 480mm is a mid-size adult chest width laid flat (a 96cm chest circumference,
+ * halved). It is AN ASSUMPTION, it is the designer's to change, and every
+ * figure derived from it moves when it does — which is why the screen states
+ * it next to the figures rather than burying it here.
+ */
+export const GARMENT_CHEST_MM = 480;
+
+/**
+ * How much thread one needle penetration consumes beyond the surface path.
+ *
+ * The needle carries thread down through the fabric and back; the thread that
+ * goes through is not on the face and is not in the span length. Two
+ * penetrations per span, each pulling roughly one fabric thickness down and
+ * one back.
+ *
+ * FABRIC_MM IS AN ASSUMPTION AND IS NAMED AS ONE. 0.5mm is a mid-weight woven
+ * — a drill or a canvas is thicker, a shirting thinner. It is stated beside
+ * the figure it moves, and a workshop that knows its cloth can discount it:
+ * the surface path is reported separately for exactly that reason.
+ */
+export const FABRIC_MM = 0.5;
+export const PENETRATION_MM = 4 * FABRIC_MM;
+
+/** One colour's share of the work, in units a workshop buys and plans against. */
+export interface ThreadConsumption {
+  threadKey: string;
+  threadName: string;
+  /** Spans, NEVER called stitches. See the header. */
+  spans: number;
+  /** The path the needle traces on the FACE of the cloth. Exact, given scale. */
+  surfaceMm: number;
+  /** Surface path plus the penetration allowance. The buying figure. */
+  totalMm: number;
+  /** Area the thread actually covers, span length x drawn width. */
+  areaMm2: number;
+}
+
+export interface DesignMeasurements {
+  /** The placed size of the design on the garment. */
+  widthMm: number;
+  heightMm: number;
+  /** The garment measurement everything was sized against, carried so the
+   * screen can state the assumption beside the figures it produced. */
+  garmentChestMm: number;
+  perThread: ThreadConsumption[];
+  totalSpans: number;
+  totalSurfaceMm: number;
+  totalThreadMm: number;
+  totalAreaMm2: number;
+  /** Covered area over the design's bounding box. A ratio, not a percentage of
+   * anything a machine would recognise. */
+  coverage: number;
+}
+
+/**
+ * Measure a plan as placed.
+ *
+ * EVERY FIGURE SCALES WITH THE PLACEMENT, which is the second modelling error
+ * this fixes. A sleeve badge at scale 0.11 and a back panel at 0.44 differ by
+ * sixteen times in area, and before this they reported identical numbers.
+ *
+ * The arithmetic, in full:
+ *
+ *     widthMm   = placement.scale x garmentChestMm
+ *     mmPerPx   = widthMm / plan.width
+ *     surfaceMm = Σ span.len x mmPerPx
+ *     totalMm   = surfaceMm + spans x PENETRATION_MM
+ *     areaMm2   = Σ (span.len x gauge) x mmPerPx²
+ *
+ * `gauge` is the drawn width of a span. It is NOT a thread diameter — at
+ * medium density it implies 1.07mm where 40wt thread is 0.30-0.40mm — so
+ * `areaMm2` is the area the DRAWING covers, which is the honest reading of a
+ * coverage figure taken off a picture.
+ */
+export function measureDesign(
+  plan: StitchPlan,
+  placement: { scale: number },
+  settings: EmbroiderySettings,
+  garmentChestMm: number = GARMENT_CHEST_MM,
+): DesignMeasurements {
+  const widthMm = Math.max(1, placement.scale * garmentChestMm);
+  const mmPerPx = widthMm / Math.max(1, plan.width);
+  const heightMm = plan.height * mmPerPx;
+  const gaugePx = PITCH[settings.density] * GAUGE[settings.thickness];
+
+  const acc = new Map<number, { spans: number; lenPx: number }>();
+  for (const st of plan.stitches) {
+    const a = acc.get(st.thread) ?? { spans: 0, lenPx: 0 };
+    a.spans += 1;
+    a.lenPx += st.len;
+    acc.set(st.thread, a);
+  }
+
+  const perThread: ThreadConsumption[] = [];
+  for (const [index, a] of [...acc.entries()].sort((x, y) => y[1].lenPx - x[1].lenPx)) {
+    const thread = plan.threads[index];
+    if (thread === undefined) continue;
+    const surfaceMm = a.lenPx * mmPerPx;
+    perThread.push({
+      threadKey: thread.key,
+      threadName: thread.name,
+      spans: a.spans,
+      surfaceMm,
+      totalMm: surfaceMm + a.spans * PENETRATION_MM,
+      areaMm2: a.lenPx * gaugePx * mmPerPx * mmPerPx,
+    });
+  }
+
+  const totalSpans = perThread.reduce((s, t) => s + t.spans, 0);
+  const totalAreaMm2 = perThread.reduce((s, t) => s + t.areaMm2, 0);
+  return {
+    widthMm,
+    heightMm,
+    garmentChestMm,
+    perThread,
+    totalSpans,
+    totalSurfaceMm: perThread.reduce((s, t) => s + t.surfaceMm, 0),
+    totalThreadMm: perThread.reduce((s, t) => s + t.totalMm, 0),
+    totalAreaMm2,
+    /* Against the design's own bounding box. Coverage over 1 is real and means
+       the drawn spans overlap — which they do wherever a shape is worked in
+       more than one direction. It is not clamped, because clamping would hide
+       exactly the case worth seeing. */
+    coverage: totalAreaMm2 / Math.max(1, widthMm * heightMm),
+  };
 }
