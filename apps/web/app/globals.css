@@ -7363,7 +7363,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
    rather than stacking under the title, so the head reads as a masthead
    instead of a stacked heading. Falls back to the stacked order below the
    breakpoint, where there is no room for two columns. */
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   [data-theme="funky"] .page-head {
     display: flex; align-items: flex-end; justify-content: space-between;
     gap: var(--space-2xl);
@@ -7508,7 +7508,7 @@ th.spec-table__base-col { background: var(--rule-strong); }
    The switch is chrome about the PAGE, not about the content, so it leaves the
    flow and sits above the rule. The crumb gets the right-hand column to
    itself, which is what the asymmetric masthead wanted in the first place. */
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   [data-theme="funky"] .page-head { padding-top: var(--space-2xl); }
   [data-theme="funky"] .page-head .themeswitch {
     position: absolute; top: 0; right: 0;
