@@ -267,4 +267,133 @@ Run 1 is the brief's scenario — the database "migrated to another branch's set
 — reproduced by the only thing the ledger can observe, a name this tree does
 not have, and recovered without a human.
 
+## 7 · The delete path and its audit — PROPOSAL (`packages/db`, `apps/api`)
+
+Two commits, both Ritik's to accept, split or revert: **`b056c6c`** (0078 +
+`schema.ts` + `constraints.test.ts`) and **`ccbd75c`** (`DELETE /v1/scripts/:id`,
+`Storage.delete`, tests). Nothing in `apps/web` calls the route; there is no UI.
+
+### What the 48-table walk found, from a live 0077 database
+
+| fact | measured |
+|---|---|
+| FK edges | **117**: 89 CASCADE · 11 SET NULL · 14 RESTRICT · 3 NO ACTION |
+| into `orgs` | 44, **all CASCADE** — an org delete reaches everything org-scoped |
+| into `projects` | 13, all CASCADE |
+| into `scripts` | 12: 11 CASCADE + **`moodboards.script_id` RESTRICT** (deliberate — 0073: "this migration does not delete work over a script record disappearing") |
+| grandchildren of `scripts` | `scene_characters → scenes` CASCADE · `moodboard_images → moodboards` CASCADE · `costumes.scene_id` and `measurement_specifications.scene_id` **SET NULL** · `wardrobe_spend` self-references (`supersedes`, `superseded_by`) RESTRICT |
+| tables without `org_id` | `content_types`, `element_categories`, `users` (plus `orgs` itself) |
+| storage keys | `scripts.storage_key` and `moodboard_images.storage_key` share **one scheme** `orgs/<org>/projects/<project>/<sha256>` (so the same bytes are one object); `costume_images.storage_key` is per script, `orgs/<org>/scripts/<script>/garments/<digest>.png` |
+| `Storage` interface | presign/get/head/put — **no list, no delete** before this |
+| DELETE routes before this | 16, all leaf rows (a costume, a vendor, a board image, spec parts); none at script, project or org scope |
+| triggers in `public` | none |
+
+**Scope decision: one script.** It is the unit a person uploads, parses, and
+regrets; eleven tables cascade from it and two SET NULL; its objects are
+enumerable from rows (one upload key, N garment-image keys) without a storage
+`list`, which the interface does not have. A project or org delete needs the
+same two things this builds — object removal and an audit row — plus a prefix
+listing for objects no row names any more; proposed as a follow-up, not built.
+
+### The finding that changed the migration: append-only was never enforced
+
+0009 (`breakdown_operations`) and 0023 (`script_parse_events`) say *"APPEND-ONLY.
+Nothing here is ever UPDATE-d or DELETE-d; that is enforced by the grant
+below"* and grant `SELECT, INSERT`. But 0001 had already run `ALTER DEFAULT
+PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO
+costume_app`, and a GRANT never removes anything. On the int2 e2e database at
+0077, as `costume_app` with an org context:
+
+```
+has_table_privilege('costume_app','breakdown_operations','DELETE') = true   (all seven tables asked: true)
+pg_default_acl for public: {costume_app=arwd/costume}
+UPDATE script_parse_events SET scene_count_after = 99 … → UPDATED script_parse_events, scene_count_after now 99
+DELETE FROM breakdown_operations …                  → DELETED breakdown_operations seq 1
+```
+
+Only `users` had been taken back, by 0004's `REVOKE` — which is the shape that
+works. 0078 therefore **revokes** UPDATE and DELETE from `costume_app` on the
+new `deletion_audit` *and* on the two history tables. No code path writes
+either (grepped `apps/api/src`, `scripts`, `packages/db`); the full api suite
+below is the proof nothing relied on the hole. The constraints test now
+connects as `costume_app` and watches `42501` come back for all three — the
+test that would have caught this in 0009.
+
+### RI cascade vs. grants — proved, not assumed
+
+Same database, same role. Seeded a script with a `breakdown_operations` row, a
+`script_parse_events` row and a costume moodboard, then as `costume_app`:
+
+```
+DELETE FROM scripts WHERE id = …
+ERROR:  update or delete on table "scripts" violates foreign key constraint "moodboards_script_id_scripts_id_fk" on table "moodboards"
+-- delete the board, then:
+DELETE 1   DELETE 1
+after: scripts=0 events=0 ops=0 boards=0 project still there=1
+-- as owner: DELETE FROM orgs …
+after org delete: projects=0 memberships=0 users row (not org-scoped) still there=1
+```
+
+The cascade removed the child rows as the table owner. With 0078's REVOKE in
+place the api test repeats this through the route: a script carrying rows in
+both revoked tables is deleted and every count reads zero.
+
+### 0078 · `deletion_audit`
+
+`id, org_id (FK orgs CASCADE), kind CHECK in ('script'), target_id (no FK — the
+row is gone), project_id (no FK — a later project delete must not erase the
+record), target_label, rows_removed jsonb CHECK object, objects_deleted /
+objects_kept CHECK ≥ 0, reason (nullable; CHECK decides `IS NULL` first),
+created_by NOT NULL FK users RESTRICT, request_ip inet, created_at`. RLS with
+the textually identical policy; `REVOKE UPDATE, DELETE`. Five CHECKs: four
+over NOT NULL columns pinned in `LOAD_BEARING`, one NULL-first; all five in
+`AUDITED`; each proved by an INSERT refused with **23514 naming it**, plus a
+23502 for a row with no author. `schema.ts` mirrored (`inet` import added);
+`schema-matches-database` green.
+
+### `DELETE /v1/scripts/:id`
+
+Order: 400 non-uuid → 404 not this org's (RLS; before the role check, so a
+viewer learns nothing an owner would not) → 403 unless `owner`/`admin` → **409
+naming the moodboards** that still point at the script → count rows per table
+→ delete objects **before** rows (a storage error rolls everything back;
+stranded bytes with no pointer are the leak nobody finds) → keep the upload
+object if a `moodboard_images` row names the same key (`(project, sha256)` is
+unique on `scripts`, so no other script can) → `delete from scripts` → one
+`deletion_audit` row in the same transaction. Response carries `rowsRemoved`,
+`unlinked` (the SET NULL survivors), `objectsDeleted`, `objectsKept`.
+`Storage.delete()` is a signed `DELETE`, 404 treated as done.
+
+### Proof, every line from this run
+
+| suite | runner line |
+|---|---|
+| `@costume/db` after 0078 | `Test Files  8 passed (8)` · `Tests  537 passed (537)` (521 + 16) |
+| `apps/api/test/script-delete.test.ts` | `Tests  7 passed (7)` — the three refusals, the full cascade with before/after counts over 12 tables incl. a `wardrobe_spend` supersession chain, both objects gone by `head()`, the audit row, the kept-object case |
+| `@costume/api`, whole suite | `Test Files  56 passed (56)` · `Tests  887 passed (887)` · `Duration  247.04s` |
+
+First attempt at the dedupe test failed on `scripts_project_sha256_key` — two
+scripts in one project cannot share a sha — which is how the reference check
+narrowed to `moodboard_images` and the test moved to a board image. Recorded
+because it is the kind of thing that reads as design when it was a correction.
+
+## 8 · Reachability sweep on the merged tree
+
+Inventories regenerated from the merged tree (`scratchpad/int2/*.merged.txt`):
+**115** API endpoints (110 one-line registrations + 5 multi-line), **79** Next
+proxies under `apps/web/app/api`, **24** page routes.
+
+| check | result |
+|---|---|
+| API endpoints with no caller under `apps/web` (per-segment matcher, specs excluded) | matcher reported 2: `GET`/`POST /v1/scripts/:id/looks` — **false negatives**: `app/api/scripts/[id]/looks/route.ts:23,39` forwards to exactly that path, followed by a template `${…}` the matcher does not treat as a delimiter. Verified by reading the file. **Real count: 0**, with one method-blind exception — `DELETE /v1/scripts/:id` shares its path with the GET and has no UI by design (§7) |
+| proxies forwarding to a path no API route has | 13 flagged, **all false positives** of the same kind (`${encodeURIComponent(` truncating the literal); each resolved to an existing `measurement-specifications` or `scripts` route on reading. `/api/dev-login` has no `/v1` literal and is the dev shim, not a proxy |
+| nav entries without a page | 0 — every `href` in `lib/nav.ts` has a `page.tsx` |
+| pages without a nav entry | 7, **all linked**: `/measurements` (crumb from `/measurements/specs/page.tsx:79`), `/breakdown/print/character` (`breakdown/print/page.tsx:238`), the three print/sheet routes (3, 2 files each), `/characters/[id]` (5 files), `/measurements/specs/[id]` (4 files) |
+| disabled nav keys | `content-studio`, `merch`, `marketplace` — asserted dark by `reachability.spec.ts:76`; unchanged by any merge |
+
+**Ranked list: nothing to build.** No dead end survived verification, so no
+trivial link was added. The two sweeps' false positives are a limit of
+text-matching template literals and are recorded so the next sweep does not
+re-discover them.
+
 *(§4–§10 appended as each phase lands.)*
