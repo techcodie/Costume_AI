@@ -7307,3 +7307,211 @@ th.spec-table__base-col { background: var(--rule-strong); }
    ring rather than the background, so it is visible on the active option too,
    where a background change would be invisible against the accent. */
 .themeswitch__opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THEME 2 — "funky": the component layer
+   ═══════════════════════════════════════════════════════════════════════════
+
+   EVERY RULE HERE IS SCOPED UNDER [data-theme="funky"], and that is the whole
+   design of this phase rather than a detail of it.
+
+   A theme expressed only as scoped CSS cannot change behaviour, cannot change
+   what a screen SAYS, and cannot change a component's props — because it does
+   not touch a component at all. It also means Scene Studio, which is Ritik's,
+   is restyled without a single file of his being edited, and the print routes
+   and canvases are reached the same way.
+
+   The tokens above re-coloured the product. They could not make it feel
+   different, and the honest reason is worth writing down: the loudest lever in
+   the token table — display type at 64px — was landing NOWHERE, because
+   nothing in the product renders display type. `SIZE.display` sits on the
+   mirror spec's vocabulary-only allow-list for exactly that reason. A token
+   with no surface is not a design decision, it is a declaration. This is where
+   the levers get surfaces.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1 · THE PAGE HEAD, AT MAGAZINE SCALE ──────────────────────────────────
+   The single biggest change in the theme. 22px to a fluid 40-64px, which is
+   the display-to-meta ratio going from 2.4x to 5.1x at full size.
+
+   clamp() rather than a flat 64px: `no-page-scrolls-sideways.spec.ts` holds
+   every route at every supported width, and a fixed 64px headline on a long
+   title at 768px is exactly how a page starts scrolling sideways. The floor is
+   40px — still nearly double the default — so the contrast survives narrow
+   viewports instead of being switched off by them. */
+[data-theme="funky"] .page-head {
+  margin-bottom: var(--space-3xl);
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: var(--space-md);
+  position: relative;
+}
+[data-theme="funky"] .page-head__title {
+  font-size: clamp(40px, 5.2vw, 64px);
+  line-height: .94;
+  letter-spacing: -.025em;
+  /* Optical alignment: Bodoni's left sidebearing makes a large cap look
+     indented against a rule it is supposed to sit flush with. */
+  margin-left: -.02em;
+}
+/* The accent half of a title stops being a colour change and becomes the
+   loud half. `em` is how every page already marks it — no markup changes. */
+[data-theme="funky"] .page-head__title em {
+  font-style: italic;
+  color: var(--accent);
+}
+/* ASYMMETRY, the cheap honest kind: the crumb hangs off the right of the rule
+   rather than stacking under the title, so the head reads as a masthead
+   instead of a stacked heading. Falls back to the stacked order below the
+   breakpoint, where there is no room for two columns. */
+@media (min-width: 1024px) {
+  [data-theme="funky"] .page-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: var(--space-2xl);
+  }
+  [data-theme="funky"] .page-head__crumb { margin-top: 0; text-align: right; }
+}
+
+/* ── 2 · COLOUR AS AN AREA, NOT AS A 1px ACCENT ────────────────────────────
+   The eyebrow above every panel headline becomes a solid bar. This is the
+   "large flat fields" lever, and it lands on the most-repeated element in the
+   product rather than on one hero surface. */
+[data-theme="funky"] .panel__eyebrow {
+  background: var(--panel);
+  color: var(--nav-text);
+  padding: var(--space-sm) var(--space-md);
+  margin: calc(var(--space-3xl) * -1) calc(var(--space-3xl) * -1) var(--space-xl);
+  /* The panel's own padding is --space-3xl, so pulling the bar out by exactly
+     that much makes it bleed to the panel's edges. A hand-tuned pixel value
+     here would drift the moment the spacing scale moved. */
+}
+[data-theme="funky"] .panel__eyebrow-mark { color: var(--accent); }
+[data-theme="funky"] .panel {
+  border: 2px solid var(--ink);
+  padding-top: 0;
+}
+[data-theme="funky"] .panel__headline {
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.06;
+  letter-spacing: -.015em;
+}
+/* The generator panel carried a hardcoded #d8c9a8 border, which is invisible
+   to `no-hardcoded-colour.spec.ts` because that guard reads COMPONENTS and
+   this is a stylesheet literal. Not corrected in the default — that is the
+   design as approved and changing it is not this task — but this theme does
+   not inherit it. */
+[data-theme="funky"] .generator {
+  border: 2px solid var(--ink);
+  border-top: 6px solid var(--accent);
+  color: var(--nav-text);
+}
+[data-theme="funky"] .generator .panel__eyebrow { background: transparent; }
+
+/* ── 3 · THE RAIL AS A FIELD ───────────────────────────────────────────────
+   The active item was already an accent block; on indigo it becomes the
+   strongest thing on the screen, which is correct — it is the answer to
+   "where am I". The group labels gain the rule weight to match. */
+[data-theme="funky"] .nav__item.is-active {
+  border-left: 4px solid var(--nav-text);
+}
+[data-theme="funky"] .nav__group-label { letter-spacing: 1.2px; }
+[data-theme="funky"] .nav__group-rule { background: var(--nav-text); opacity: .25; }
+
+/* ── 4 · DENSE DATA: HARDER RULES, NOT BIGGER TYPE ─────────────────────────
+   The expressive scale stops at the page head. A table of measurements is
+   read, not admired, and every size below --size-title is deliberately
+   unchanged by this theme. What changes is the RULE WEIGHT: a heavier header
+   border and a hairline between rows reads as a printed table rather than a
+   web grid, which is the register this theme is reaching for anyway. */
+[data-theme="funky"] thead th {
+  border-bottom: 2px solid var(--ink);
+  color: var(--ink);
+}
+[data-theme="funky"] tbody td { border-bottom: 1px solid var(--rule); }
+
+/* ── 5 · MOTION: QUICK AND PURPOSEFUL ──────────────────────────────────────
+   120ms on the things that respond to a pointer, and nothing else. No
+   entrance animation, no spring, nothing that moves while being read.
+
+   GUARDED BY ITS OWN prefers-reduced-motion BLOCK, below.
+
+   This comment first said the opposite — that three such blocks already exist
+   above and the last disables transitions globally, so a fourth would be a
+   second spelling of one fact. That was FALSE, and reading the three rather
+   than trusting the sentence is what caught it: every one of them is scoped to
+   specific elements (`.bodysim__*`, `.book__turning`,
+   `.bodypt__curve::before`) and none is global. The transitions below would
+   have honoured nothing, and the only evidence would have been a comment
+   claiming they did. */
+[data-theme="funky"] .nav__item,
+[data-theme="funky"] .button,
+[data-theme="funky"] .themeswitch__opt {
+  transition: background-color var(--motion-fast) var(--motion-ease),
+              color var(--motion-fast) var(--motion-ease),
+              border-color var(--motion-fast) var(--motion-ease);
+}
+
+/* The fourth block, in the same style as the three above it: narrow, naming
+   exactly what it stops. Somebody who has asked their system for less motion
+   has asked for it here too. */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="funky"] .nav__item,
+  [data-theme="funky"] .button,
+  [data-theme="funky"] .themeswitch__opt { transition: none; }
+}
+
+/* ── 6 · THE PRINT ROUTES KEEP THE PAPER LOOK, IN BOTH THEMES ──────────────
+   ══════════════════════════════════════════════════════════════════════════
+
+   THE PHASE 0 DECISION, IMPLEMENTED: the four print surfaces are unchanged by
+   this theme, deliberately and completely.
+
+   /breakdown/print, /breakdown/print/character, /measurements/specs/[id]/print
+   and the costume sheet go into a tailor's hands ON PAPER. A theme is a
+   preference about a screen; a printed sheet is a document somebody works
+   from, and an indigo field bleeding across a measurement table is a toner
+   bill and a worse document. The existing print block already fights the
+   screen's warm ground for exactly this reason — "the screen's warm ground
+   printed as a beige band under the last line of the sheet".
+
+   The theme attribute lives on <html>, so WITHOUT this the funky rules would
+   reach the print routes even though they have no theme switch on them: those
+   routes do not use PageShell, so a reader can arrive on one with the
+   attribute already set from another page and never see a control that
+   explains why their sheet is blue.
+
+   So the colour FIELDS are returned to paper and the display scale is returned
+   to a readable heading. Nothing is hidden and nothing is added — a sheet
+   prints with exactly the information it prints with today. */
+@media print {
+  :root[data-theme="funky"] .panel__eyebrow {
+    background: transparent;
+    color: var(--ink);
+    margin: 0 0 var(--space-lg);
+    padding: 0;
+  }
+  :root[data-theme="funky"] .generator,
+  :root[data-theme="funky"] .panel { border: 1px solid var(--rule); color: var(--ink); }
+  /* A 64px headline on A4 costs a quarter of the first page and buys nothing
+     a reader of a working document wants. */
+  :root[data-theme="funky"] .page-head__title { font-size: var(--size-h2); }
+  :root[data-theme="funky"] .page-head {
+    display: block; border-bottom: 1px solid var(--rule);
+  }
+  :root[data-theme="funky"] thead th { border-bottom: 1px solid var(--ink); }
+}
+
+/* ── 7 · THE CRUMB AND THE SWITCH STOP COMPETING ───────────────────────────
+   Found by walking the routes rather than by reasoning: on /measurements the
+   crumb is "UNTITLED DEVELOPMENT PROJECT · GARMENT SPECIFICATIONS →", and
+   right-aligned beside the theme switch it wrapped into it.
+
+   The switch is chrome about the PAGE, not about the content, so it leaves the
+   flow and sits above the rule. The crumb gets the right-hand column to
+   itself, which is what the asymmetric masthead wanted in the first place. */
+@media (min-width: 1024px) {
+  [data-theme="funky"] .page-head { padding-top: var(--space-2xl); }
+  [data-theme="funky"] .page-head .themeswitch {
+    position: absolute; top: 0; right: 0;
+  }
+  [data-theme="funky"] .page-head__crumb { max-width: 46ch; }
+}
