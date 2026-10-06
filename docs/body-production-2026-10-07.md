@@ -540,3 +540,124 @@ lines in the console (the line no longer exists), 47 PATCHes, and the stored
 row moved every time it was meant to. Phase 0's two discards were Fast
 Refresh rebuilds mid-gesture; this drive ran under the same dev server with
 the same rebuilds and lost nothing.
+
+---
+
+## 7 · The gate (Phase 7)
+
+On `7badaf1`, own stack and ports, every line from this run
+(`/tmp/body-g-*.log`; durations from the logs' own timestamps, the suite's
+`Duration` line where it prints one). 35 containers up; load **10.8 at start,
+25.8 at the worst of the web suite, 12.3 at the end**.
+
+| step | runner line | duration · load |
+|---|---|---|
+| `pnpm typecheck --force` | `Tasks:    9 successful, 9 total` · `Cached:    0 cached, 9 total` | 65 s |
+| `pnpm build --force` | `Tasks:    5 successful, 5 total` · `Cached:    0 cached, 5 total` | 43 s |
+| `@costume/screenplay-parser` | `Test Files  21 passed (21)` · `Tests  236 passed (236)` — **unchanged** from the baseline | 7 s (`Duration  11.66s` in-suite) |
+| `@costume/llm` | `Test Files  8 passed (8)` · `Tests  216 passed (216)` — **unchanged** | 2 s |
+| `@costume/db` | `Test Files  8 passed (8)` · `Tests  537 passed (537)` | 13 s |
+| `@costume/api` | `Test Files  56 passed (56)` · `Tests  887 passed (887)` | 92 s |
+| `@costume/web` (3300/3301) | **`3 failed` · `887 passed (43.8m)`** — 890 tests on the branch (868 on the baseline: +22 across `body-girth`, `measurement-drag-commits`, `body-surface-polish`, `production-sheet`) | 23:06 → 23:50, load 10 → 25 |
+| `pnpm test:no-skips` | parser `21 files, 236 tests, 0 skipped (6s)` · llm `8 files, 216 tests, 0 skipped (1s)` · db `8 files, 537 tests, 0 skipped (8s)` · api `56 files, 887 tests, 0 skipped (77s)` · web `89 spec files, 890 tests collected, 0 skipped` · `every test file produced a result, and nothing skipped` | 94 s |
+| `pnpm test:no-empty-tasks` | `every one of 5 turbo tasks has an implementer` | 1 s |
+| `pnpm corpus` | `CORPUS GREEN — boundaries, characters, hard assertions and per-scene fields` | 2 s |
+| `pnpm corpus:lint` | `CORPUS LINT CLEAN` | 0 s |
+| `pnpm corpus:mutate` | `GUARDED: 19 of 23, 4 allowlisted gap(s), 0 unexpected` | 5 s |
+| slim worktree (`--no-optional`, detached at `7badaf1`, removed after) | `install exit=0 in 22s` · `canvas dirs in .pnpm: 0` · `ls: node_modules/canvas: No such file or directory` · `corpus exit=0 in 2s` · `CORPUS GREEN` | 27 s |
+
+**The three web reds, captured before anything was re-run
+(`/tmp/body-red-gate/`, 11 entries) and read:** all three are
+`costume-layers.spec.ts` (`:521`, `:643`, `:834`), all three
+`page.waitForResponse: Test timeout of 90000ms exceeded.` on a PATCH the
+page had issued — the server not answering inside 90 s during the
+23:20–23:25 window when the load average read **25.8**. No assertion about
+geometry fired; the layer tests that did reach their assertions passed.
+Re-run alone at load 9.2, straight after: **`16 passed (2.6m)`**
+(`/tmp/body-g-rerun-layers.log`). Both results are reported; the first is
+the host, and this document has said so about every red it hit.
+
+**Parser and llm did not move**: 236 and 216, the same lines as §0.5.
+
+---
+
+## 8 · Handover — judgeable in five minutes
+
+### 8.1 · The three targets
+
+| target | what it was | what it is now | the test that holds it |
+|---|---|---|---|
+| **1 · two surfaces, one body** | the engine held a girth section's shape fixed (a +5.6% loop = +5.6% width), the photo projection inherited that, and the croquis sent 70% of a waist change into depth with a linearised perimeter — 0.90 cm apart at the front of a 36 → 38in waist, 9 points apart at 74 → 88 cm | one model, `lib/body-girth.ts`: an exact-perimeter ellipse with a stated anatomical depth share per region (waist 0.70, chest 0.55, hip 0.42, round sections 0.50); the engine's drivers and projection, the croquis's axis scales and BOTH photo projections read `girthFactors()`; three reference bodies remain and are the same function at different circumferences — the transform, named (§2) | `body-girth.spec.ts`: the model's impossibilities (exact perimeter at every bound, depth share = φ, composition exact, every preset a body, the floor) and the agreement — engine landmark, `photoWarp` band and the croquis's `data-metrics` for one waist change all equal `girthFactors().width`; twelve other specs re-pinned to the model by name |
+| **2 · the discarded drop** | a drag's state lived on the view panel and ended in the panel's own `onPointerUp`; any remount between press and release discarded the drop (`dragging=null`), and a permanent `console.warn` watched for it | the gesture belongs to the pointer: module-level state, window listeners from pointerdown to release, the commit routed through whichever panel instance is mounted at release; `pointercancel`/blur end it without a commit; the warn is gone (§3) | `measurement-drag-commits.spec.ts`: a drag spanning a remount of the whole canvas, press/move/release in one task, a release over the other view, a release outside every canvas, a cancelled pointer — each as the PATCH received and the row stored |
+| **3 · can a tailor cut from the sheet** | the fields were right; tolerance and grade printed with no provenance, "Date" read as the fitting date, figures in the body face | per-column provenance on the paper (entered / configured default stated as a default / derived; what a dash means), `Tolerance (±, as set)` with `data-source=person\|unset`, `Printed`, every figure in mono (§4) | `production-sheet.spec.ts`: the five-entry list counted before read, the unset tolerance's dash and source, the computed font of every figure, the label |
+
+### 8.2 · The physical model
+
+§1 in full. The headline: the engine's girth arithmetic is exact
+(Ramanujan II to 1e-6 against the elliptic integral, every k in 0.72–0.9, F(k)
+in (4, 2π)); every physically loose constant is a DRAWING constant (the
+stand-in's torso bands and limb radii at ~0.67× of its own ellipse, a knee 4 cm
+low, a neck 36% narrow) and none reaches a figure a garment is cut from.
+
+### 8.3 · Where the screenshots are
+
+`/tmp/body-before/` (Phase 0, 43 PNGs + logs) and `/tmp/body-after/`
+(Phase 6, 43 PNGs + logs); captured test evidence in `/tmp/body-red-0` …
+`/tmp/body-red-8` and `/tmp/body-red-gate`. Nothing under `/tmp` is in the
+repository, by rule.
+
+### 8.4 · For Ritik — nothing of his was touched
+
+No file under `packages/**` or `apps/api/**` changed on this branch (verify:
+`git diff --stat 2905895..HEAD -- packages apps/api` is empty). Two things
+are his call, raised rather than built:
+
+1. **`tolerance_source`** (and a grade source) on `specification_poms` —
+   migration 0080 — so a tolerance can say *house standard / block / fabric /
+   fitting* rather than only "a person typed it". The sheet prints Notes
+   today, which is where that goes until a column exists.
+2. **Height, leg length, upper and under bust** are session-only on the
+   Measure panel because the engine still records `region: null` for leg
+   length and the two bust bands bind only through 0068's widened
+   vocabulary; whether leg length gets a stored home is a schema decision.
+
+### 8.5 · What is still not good enough
+
+- **The middle handle collapses a long line on a small nudge** (§0.1, §5):
+  grabbing the midpoint of a 160 cm measurement and moving 40 px commits
+  52 cm, because the handle sets the half-length to the cursor's distance
+  from the centre. It is designed, documented and tested behaviour
+  (`measurement-specs.spec.ts:796`), the keyboard path now translates
+  instead, and the drag semantics are left for techcodie to decide — but a
+  cutter who did this would not see it until the table. A stretch grip that
+  keeps the original length and grows by the DELTA from the grab point is
+  the obvious alternative; it changes a tested contract.
+- **The Live Body slider writes the actor's stored measurement** (§0.1).
+  By design, and the sheet then prints a chest nobody measured with no mark
+  saying it came from a slider. A `source` on the measurement would fix it;
+  that is the same 0080 conversation.
+- **The croquis's three reference bodies are still three bodies**: a man's
+  100/86/100 "regular" is not the engine's 91.5/74/97 standard. One function
+  now, but a reader of the two screens still sees two baselines, and nothing
+  on the croquis says which body its "Default" rows are.
+- **The hydration mismatch on the spec page** is observed (twice, once per
+  drive) and unattributed: the console's object arguments do not stringify
+  through the driver. It is most likely the dev banner's relative "started
+  Nm ago"; it needs a reproduction with the React dev overlay open.
+- **The spec page's non-404 failure** renders a bare
+  `Could not load this specification.` string — the one state on the surface
+  that is not a panel.
+- **`actor-anchors.spec.ts:788` depends on a 20 cm chest** produced by a
+  side photo calibrated at 60 cm over 0.6 of the image. The model now floors
+  rather than throws, which is correct for the surface; the fixture is still
+  asking for a chest no body has, and the spec does not say so.
+- **The drawn width is the model's and the figure is schematic.** Nothing on
+  the croquis or the photo projection is a pattern piece. The number a tailor
+  cuts from is `body + ease` from the table, and the sheet now says so; the
+  picture is a check on the number, not the number.
+- **Tolerances in the demo seed are a uniform ±1 cm** on six rows — sample
+  data under a SAMPLE DATA header, but a reader of the demo will still see
+  six identical tolerances that no fitting produced.
+- **Host load.** Every suite in this document ran beside two other sessions'
+  suites and 32–35 containers at load 8–35. The counts are real; the
+  durations are this machine's on this evening, not the suite's.
