@@ -40,7 +40,7 @@ import postgres from 'postgres';
 
 import { migrate, resetSchema } from '../src/migrate.js';
 import { initialOrderKeys } from '../src/order-key.js';
-import { OWNER_URL } from './db-url.js';
+import { APP_URL, OWNER_URL } from './db-url.js';
 
 const ORG = '33333333-3333-4333-8333-333333333333';
 
@@ -1330,6 +1330,135 @@ describe('element_categories: a vocabulary, not an enum', () => {
     const [row] = await sql<{ key: string }[]>`
       select key from element_categories where enabled and key !~ '^test_'`;
     expect(row?.key).toBe('music');
+  });
+});
+
+/*
+ * 0078 · deletion_audit — PROPOSAL. The record of a delete, append-only.
+ *
+ * Every refusal below is an INSERT of the offending row watched for 23514
+ * NAMING the constraint. The privilege tests connect AS costume_app: the
+ * append-only promise in 0009 and 0023 was made by GRANT and never held
+ * (0001's default privileges had already given the role everything), so this
+ * is the test that would have caught that, applied to all three tables.
+ */
+describe('0078 · deletion_audit refuses what it exists to refuse', () => {
+  const base = () => ({
+    org: ORG, kind: 'script', target: '99999999-9999-4999-8999-999999999999',
+    label: 'proof.pdf', removed: { scenes: 3 }, deleted: 1, kept: 0,
+  });
+
+  it('accepts a complete row, so the refusals below are not vacuous', async () => {
+    const b = base();
+    const [row] = await sql<{ id: string }[]>`
+      insert into deletion_audit
+        (org_id, kind, target_id, project_id, target_label, rows_removed,
+         objects_deleted, objects_kept, reason, created_by)
+      values (${b.org}, ${b.kind}, ${b.target}, ${projectId}, ${b.label}, ${sql.json(b.removed)},
+              ${b.deleted}, ${b.kept}, null, ${userId})
+      returning id`;
+    expect(row?.id).toBeDefined();
+  });
+
+  it('kind outside the vocabulary is refused by name', async () => {
+    const b = base();
+    await expectCheckViolation('deletion_audit_kind_valid', () => sql`
+      insert into deletion_audit
+        (org_id, kind, target_id, target_label, rows_removed, objects_deleted, objects_kept, created_by)
+      values (${b.org}, 'project', ${b.target}, ${b.label}, ${sql.json(b.removed)}, 0, 0, ${userId})`);
+  });
+
+  it('a blank label is refused by name', async () => {
+    const b = base();
+    await expectCheckViolation('deletion_audit_label_usable', () => sql`
+      insert into deletion_audit
+        (org_id, kind, target_id, target_label, rows_removed, objects_deleted, objects_kept, created_by)
+      values (${b.org}, ${b.kind}, ${b.target}, '   ', ${sql.json(b.removed)}, 0, 0, ${userId})`);
+  });
+
+  it('rows_removed that is not an object is refused by name', async () => {
+    const b = base();
+    await expectCheckViolation('deletion_audit_rows_removed_is_object', () => sql`
+      insert into deletion_audit
+        (org_id, kind, target_id, target_label, rows_removed, objects_deleted, objects_kept, created_by)
+      values (${b.org}, ${b.kind}, ${b.target}, ${b.label}, '[3]'::jsonb, 0, 0, ${userId})`);
+  });
+
+  it('a negative object count is refused by name', async () => {
+    const b = base();
+    await expectCheckViolation('deletion_audit_objects_non_negative', () => sql`
+      insert into deletion_audit
+        (org_id, kind, target_id, target_label, rows_removed, objects_deleted, objects_kept, created_by)
+      values (${b.org}, ${b.kind}, ${b.target}, ${b.label}, ${sql.json(b.removed)}, -1, 0, ${userId})`);
+  });
+
+  it('an empty reason is refused by name — NULL is the way to say none', async () => {
+    const b = base();
+    await expectCheckViolation('deletion_audit_reason_usable', () => sql`
+      insert into deletion_audit
+        (org_id, kind, target_id, target_label, rows_removed, objects_deleted, objects_kept,
+         reason, created_by)
+      values (${b.org}, ${b.kind}, ${b.target}, ${b.label}, ${sql.json(b.removed)}, 0, 0, '  ', ${userId})`);
+  });
+
+  it('a row with no author is refused — created_by is NOT NULL', async () => {
+    const b = base();
+    let caught: { code?: string; column_name?: string } | undefined;
+    try {
+      await sql`
+        insert into deletion_audit
+          (org_id, kind, target_id, target_label, rows_removed, objects_deleted, objects_kept)
+        values (${b.org}, ${b.kind}, ${b.target}, ${b.label}, ${sql.json(b.removed)}, 0, 0)`;
+    } catch (error) {
+      caught = error as { code?: string; column_name?: string };
+    }
+    expect(caught?.code).toBe('23502');
+    expect(caught?.column_name).toBe('created_by');
+  });
+
+  describe('append-only is a REVOKE, and it holds for the app role', () => {
+    let app: postgres.Sql;
+    beforeAll(async () => {
+      app = postgres(APP_URL, { max: 1, onnotice: () => {} });
+      await app`select set_config('app.current_org', ${ORG}, false)`;
+    });
+    afterAll(async () => { await app?.end({ timeout: 5 }); });
+
+    const expectDenied = async (run: () => Promise<unknown>, what: string): Promise<void> => {
+      let caught: { code?: string; message?: string } | undefined;
+      try { await run(); } catch (error) { caught = error as { code?: string; message?: string }; }
+      expect(caught, `${what} was ALLOWED for costume_app`).toBeDefined();
+      expect(caught?.code, `${what}: expected 42501, got ${caught?.code}: ${caught?.message}`).toBe('42501');
+    };
+
+    it('costume_app can INSERT an audit row (the one write the table is for)', async () => {
+      const [row] = await app<{ id: string }[]>`
+        insert into deletion_audit
+          (org_id, kind, target_id, target_label, rows_removed, objects_deleted, objects_kept, created_by)
+        values (${ORG}, 'script', '99999999-9999-4999-8999-999999999998', 'as-app.pdf',
+                '{}'::jsonb, 0, 0, ${userId})
+        returning id`;
+      expect(row?.id).toBeDefined();
+    });
+
+    it('costume_app cannot UPDATE or DELETE deletion_audit', async () => {
+      await expectDenied(() => app`update deletion_audit set reason = 'edited'`, 'UPDATE deletion_audit');
+      await expectDenied(() => app`delete from deletion_audit`, 'DELETE deletion_audit');
+    });
+
+    /*
+     * The two tables whose 0009 / 0023 headers promise append-only. Before
+     * 0078 both statements below returned a row count, not an error.
+     */
+    it('costume_app cannot UPDATE or DELETE breakdown_operations', async () => {
+      await expectDenied(() => app`update breakdown_operations set seq = seq`, 'UPDATE breakdown_operations');
+      await expectDenied(() => app`delete from breakdown_operations`, 'DELETE breakdown_operations');
+    });
+
+    it('costume_app cannot UPDATE or DELETE script_parse_events', async () => {
+      await expectDenied(() => app`update script_parse_events set kind = kind`, 'UPDATE script_parse_events');
+      await expectDenied(() => app`delete from script_parse_events`, 'DELETE script_parse_events');
+    });
   });
 });
 
@@ -4298,6 +4427,14 @@ describe('the NOT NULLs these constraints silently depend on', () => {
     // than depending on a NOT NULL that does not exist.
     ['costume_looks', 'draws', 'costume_looks_draw_violations_one_per_draw'],
     ['costume_looks', 'scene_keys', 'costume_looks_scene_keys_are_derived'],
+    // 0078: bare predicates over NOT NULL columns. `deletion_audit_reason_usable`
+    // is deliberately absent — it is written `is null or ...` because reason IS
+    // nullable, so it tolerates that explicitly rather than depending on it.
+    ['deletion_audit', 'kind', 'deletion_audit_kind_valid'],
+    ['deletion_audit', 'target_label', 'deletion_audit_label_usable'],
+    ['deletion_audit', 'rows_removed', 'deletion_audit_rows_removed_is_object'],
+    ['deletion_audit', 'objects_deleted', 'deletion_audit_objects_non_negative'],
+    ['deletion_audit', 'objects_kept', 'deletion_audit_objects_non_negative'],
     // 0074: bare predicates over NOT NULL columns.
     // `production_houses_retired_after_created` is deliberately ABSENT — it is
     // written `is null or ...` because retired_at IS nullable, so it tolerates
@@ -4746,6 +4883,20 @@ describe('the NOT NULLs these constraints silently depend on', () => {
        *   watching 'demo' — the value the seed writes — be ACCEPTED.
        */
       'orgs_source_valid',
+      /*
+       * 0078 · deletion_audit. FIVE.
+       * `deletion_audit_kind_valid`, `_label_usable`, `_rows_removed_is_object`,
+       *   `_objects_non_negative` — bare predicates over NOT NULL columns, total
+       *   by construction, pinned in LOAD_BEARING above. One refusal test each.
+       * `deletion_audit_reason_usable` — `reason` IS nullable; written
+       *   `is null or ...` so the NULL case is decided first and admitted on
+       *   purpose. Tested: '  ' refused by name, NULL accepted.
+       */
+      'deletion_audit_kind_valid',
+      'deletion_audit_label_usable',
+      'deletion_audit_rows_removed_is_object',
+      'deletion_audit_objects_non_negative',
+      'deletion_audit_reason_usable',
       'rate_cards_buffer_range',
       'rate_cards_currency_shape',
       'rate_cards_rates_non_negative',

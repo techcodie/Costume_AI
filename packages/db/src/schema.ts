@@ -30,6 +30,7 @@ import {
   check,
   date,
   index,
+  inet,
   integer,
   jsonb,
   numeric,
@@ -2668,3 +2669,48 @@ export const ALL_TABLES = [
   specificationPoms, specificationPomValues,
   sceneAnalyses, jobsAudit, usageEvents, breakdownOperations, rateCards, scriptParseEvents,
 ] as const;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 0078 · deletion_audit — PROPOSAL. One row per deletion the API performed.
+//
+// `targetId` and `projectId` carry NO FK on purpose: the record must outlive
+// what it records, and a project deleted later must not cascade away the
+// audit of its scripts. Append-only for the app role by REVOKE (0078), which
+// a Drizzle table cannot express — the test for it is in constraints.test.ts.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const deletionAudit = pgTable('deletion_audit', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  /** What was deleted. 'script' is the only value; a wider delete has to come here and say so. */
+  kind: text('kind').notNull(),
+  /** The deleted row's id. No FK — the row is gone. */
+  targetId: uuid('target_id').notNull(),
+  /** The project it was in. No FK — see the header. */
+  projectId: uuid('project_id'),
+  /** The filename as the person saw it, so the row reads as a sentence. */
+  targetLabel: text('target_label').notNull(),
+  /** `{table: count}` for every table the cascade reached, counted before the delete. */
+  rowsRemoved: jsonb('rows_removed').notNull(),
+  objectsDeleted: integer('objects_deleted').notNull(),
+  /** Objects left in place because another row still referenced the same key. */
+  objectsKept: integer('objects_kept').notNull(),
+  /** Optional, from the caller. NULL is "none given", admitted as its own arm. */
+  reason: text('reason'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  /** What Fastify saw behind the configured trusted-proxy hops. Provenance, not identity. */
+  requestIp: inet('request_ip'),
+  createdAt,
+}, (t) => [
+  index('deletion_audit_org_created_idx').on(t.orgId, t.createdAt),
+  index('deletion_audit_target_idx').on(t.targetId),
+  // TOTAL BY CONSTRUCTION: every column below is NOT NULL (pinned in LOAD_BEARING).
+  check('deletion_audit_kind_valid', sql`${t.kind} in ('script')`),
+  check('deletion_audit_label_usable', sql`length(btrim(${t.targetLabel})) between 1 and 300`),
+  check('deletion_audit_rows_removed_is_object', sql`jsonb_typeof(${t.rowsRemoved}) = 'object'`),
+  check('deletion_audit_objects_non_negative',
+    sql`${t.objectsDeleted} >= 0 and ${t.objectsKept} >= 0`),
+  /** NULL first: "no reason given" is admitted on purpose, and said so. */
+  check('deletion_audit_reason_usable',
+    sql`${t.reason} is null or length(btrim(${t.reason})) between 1 and 500`),
+]);
