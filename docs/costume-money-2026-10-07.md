@@ -432,3 +432,74 @@ have meant rewriting history the gate had already been run on.
 | tokens | every token in the appended CSS grepped in the first `:root` (`§2.4`); build after the CSS change in the gate |
 | mood colour as mono text, never a filled chip | `.budget__estimate-tag` (was white on grey) and `.budget__seeded` (was on a warn background) are overridden at the end of `globals.css` to outlined / transparent mono text; the sign-off kind line is coloured mono text |
 | declined ≠ not analysed, money edition | `not invoiced` ≠ `₹0.00`; `NOTHING TO COST` ≠ `₹0.00`; `CANNOT ESTIMATE` ≠ `₹0`; `nothing spent yet` (API) is fenced from the wardrobe and says USD |
+
+---
+
+## 6 · Driving it again
+
+The same driver, extended with the new surfaces (the sign-off sheet, the
+rates control, the no-cast and no-rate-card refusals on every page), against
+the same demo seed. Two after-runs, both recorded:
+
+```
+first:  exit 0 [693s load={ 10.06 15.07 14.00 }]  15 ok / 2 failed · 15 screenshots · 106 figures · console errors: 0
+second: exit 0 [308s load={ 7.44 10.34 13.12 }]   17 ok / 0 failed · 16 screenshots · 117 figures · console errors: 0
+```
+
+The first run's two FAILs were the host, not the page: `/dashboard`
+`page.goto` at 60 s and the fixture upload's `scene-count` at 90 s, both
+while the e2e suite was running on the same machine (its `next dev` was
+recompiling under it). The upload that step left behind was removed through
+`DELETE /v1/scripts/:id` → 200 and the database checked back to the seed
+(1 rate card · 3 invoices · 1 script) before the second run, which is the
+one `/tmp/money-after/` holds (16 PNGs, `figures.tsv`, `results.json`,
+`drive.log`).
+
+### 6.1 · Before / after, figure by figure
+
+| figure | before | after |
+|---|---|---|
+| /costume headline | `₹6.7L` | `≈₹6.7L` + `₹6,72,750 exactly` |
+| /costume subtotal · buffer · remaining · ceiling | `₹5.9L · ₹88,000 · ₹33L · ₹40L` — did not add up | `₹5,85,000 · ₹87,750 · ₹33,27,250 · ₹40,00,000`; buffer labelled `(15% per costume)`; "Remaining" is now "Ceiling − estimate" |
+| /costume version line | `rate card v1 · INR` | `ESTIMATE · 15 costumes from the parse × rate card v1 (EXAMPLE RATES) + 15% buffer · INR` |
+| /costume rows (supporting) | `₹29,000` | `₹28,750 supporting` |
+| /costume rows (principal) | `₹69,000` | `₹69,000 principal` |
+| /costume "why" buffer line | `buffer ₹9,000` | `buffer (15%, floored) ₹9,000` |
+| /costume allocation (MARIA, 4 scenes) | `₹17,000` | `₹17,250` |
+| /costume read-only claim | `read-only — corrections are not built yet` | `corrected by split, join and the rate card — every change is logged` |
+| /costume rates control, ok state | none (`buttons matching /rates/: 0`) | `Replace the example rates` → `rate-card-form` opened |
+| /costume CANNOT ESTIMATE | `15 costumes and 0 garments are waiting on rates` | `15 costumes from the parse are waiting on rates` |
+| /costume USD meter | bare, 40 px above the rupees | inside `API SPEND · USD · WHOLE ORGANISATION — … Not wardrobe money` |
+| /budget provenance | `priced by this production's own rate card` (false under the seed) | `priced by example rates — not this production's … Every amount is in INR; API spend in dollars is not on this page` |
+| /budget ESTIMATED | `₹6,72,750.00` | `₹6,72,750.00 15 costumes · rate card v1 · EXAMPLE RATES` |
+| /budget DIFFERENCE | `-₹6,48,250.00` | `-₹6,48,250.00 under estimate — 13 of 15 costumes have no invoice yet` |
+| /budget rows with an invoice | `-₹51,700.00` | `-₹51,700.00 under estimate` |
+| /budget, no cast | `ESTIMATED ₹0.00 · INVOICED ₹0.00 · DIFFERENCE ₹0.00 · 0 of 0` | `NOTHING TO COST.` — `[data-money]` count 0 |
+| /budget → sheet | none | `Open the sign-off sheet` |
+| /budget/sign-off | did not exist | 3 tier rows summing to `₹6,72,750` · 8 character rows summing to `₹6,72,750` · `2 of 15 costumes carry an invoice` · `Invoices recorded on this draft: 3 · attached 3 · orphaned 0 · other currency 0` · `Costumes not costed: 0 of 15` · nav elements 0 · toolbar hidden under print · `$` on sheet 0 |
+| /budget/sign-off, no rate card | — | `NO RATE CARD — nothing on this sheet is costed.` · `CANNOT ESTIMATE.` · counts still printed |
+| refusals (no rates / orphan / USD invoice) | correct | unchanged, and the orphan and wrong-currency lines now print their amounts through `MoneyFigure` |
+
+Fonts: the driver's `evaluate` still returns `undefined` for computed styles
+(a Playwright-string quirk the body driver shares); the stylesheet rule
+`.money { font-family: var(--font-mono) }` and the `/budget` amounts
+(`.budgeting__amount`, mono before and after) are what holds it, and
+`money-provenance.spec.ts` asserts `data-basis`/`data-exact` rather than a
+font.
+
+### 6.2 · Tests for everything new
+
+`money-provenance.spec.ts` (4 tests) and `money-sign-off.spec.ts` (4 tests),
+written to the disciplines the brief lists; what each holds is in §2.1,
+§3 and §4. Three runs on 3600/3601 after the full baseline had freed the
+ports, every red captured before the next run:
+
+| run | command | runner line | duration · load | reds, attributed |
+|---|---|---|---|---|
+| 1 | the two money specs + `class-prefixes`, `reachability`, `wardrobe-spend`, `workspaces`, `failure-visibility`, `summary-figures`, `no-page-scrolls-sideways`, `tokens-mirror` | `10 failed` · `58 passed (21.6m)` | 1297s · 21.61 | 3 × mine: the audit walker read Next's inline `<script>` payload (`self.__next_f.push(…$…)`) as a currency symbol — fixed by skipping `script/style/noscript/template` text; 7 × `scene-count never appeared … data-phase parsing` with no error panel, every one 1.2–1.6 min, while the after-drive was parsing on the dev API at load 21 — load, re-run below. Captured `/tmp/money-red-1` |
+| 2 | the two money specs + `summary-figures`, `wardrobe-spend`, `workspaces` | `3 failed` · `23 passed (9.8m)` | 587s · 13.79 | all three in `money-provenance`: `net::ERR_NETWORK_IO_SUSPENDED`, `write CONNECT_TIMEOUT localhost:5490`, `scene-count never appeared`. `pmset -g log`: `03:08:14 Entering Sleep state due to 'Clamshell Sleep'`, wake `03:08:26`, inside the run. The sign-off spec, `summary-figures`, `wardrobe-spend` and `workspaces` passed. Captured `/tmp/money-red-2` |
+| 3 | `money-provenance.spec.ts` alone | `4 passed (1.3m)` | 83s · 12.61 | — |
+
+So every suite the change touches has been green in this turn, two of them
+only after a loaded or sleeping host let them run; the gate (§7) runs the
+whole web suite once more on the committed tree.
