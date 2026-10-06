@@ -167,3 +167,116 @@ where the first action after any red is to copy, not to re-run.
 
 **`body-custom-points-ui.spec.ts:581` passed in this baseline** (it is in the
 861), consistent with §0.3's reading that the earlier red was a stall.
+
+---
+
+## 1 · The physical model, written down (Phase 1 — no code changed)
+
+Method: `docs/parser-design.md` §9 — for every constant that carries physical
+meaning, compute the quantity it implies in centimetres and check a real body
+or garment has it. The reference figure is **168 cm** tall (`standardCm` for
+`height`); `cmPerUnit` = 168 / (floorY − crownY) with crownY = neck − 0.11667
+and floorY = ankle + 0.04667 (`body-engine.ts`), so **1 vertical frame unit = 187.0 cm** (`crownY 0.0483, floorY 0.9467`,
+measured by `/tmp/body-vertical-numbers.mts` this session), i.e. the figure
+stands 0.898 of its frame. Width constants are fractions of the frame WIDTH,
+and the frame is 40in × 78in by default (`DEFAULT_FRAME`, `body-grid.ts`), so
+1 width unit = 101.6 cm on the default grid — note the grid's own vertical
+scale (198.1 cm per unit) differs from the engine's 187.0: the grid is a
+photograph's frame, the engine's is the stand-in's, and the Body tab says so
+(`"this reference is proportioned differently from a frame 102cm across and
+198cm tall"`).
+
+### 1.1 · The standard body (`body-measurements.ts`)
+
+| id | standard | min–max refused outside | plausible? |
+|---|---|---|---|
+| height | 168 cm | 60–230 | adult median between the sexes; 60 admits an infant, 230 the tallest living people |
+| shoulder-width | 39.5 cm | 20–70 | ordinary adult biacromial-ish breadth; 70 admits no human (biacromial max ≈ 50) — refused nothing it should, admits what it need not |
+| upper-bust | 86 cm | 50–180 | ✓ |
+| bust | 91.5 cm (36in) | 50–200 | ✓ — the 36in the whole product reasons in |
+| under-bust | 76 cm | 45–180 | ✓ (a 36in/76 pairing is a C-cup band gap of 15.5 cm) |
+| waist | 74 cm | 45–200 | ✓ |
+| hip | 97 cm | 50–200 | ✓ |
+| arm (shoulder→wrist) | 58 cm | 25–100 | ✓ |
+| thigh | 56 cm | 25–110 | ✓ |
+| leg-length (hip→floor) | 84.5 cm | 40–130 | derived from the figure: 0.452/0.898 × 168 = 84.47 ✓ |
+
+### 1.2 · Girth sections (`SECTION_DEPTH` engine · `SECTION_ASPECT` croquis — same numbers where both have one)
+
+k = half-depth / half-width. Perimeter factor F(k) is Ramanujan II on the unit ellipse, between 4 (ribbon) and 2π (circle): measured `F(1e-6)=3.9984`, `F(1)=6.2832`.
+
+| region | k | F(k) | front width at standard C | implied depth | real body? |
+|---|---|---|---|---|---|
+| upper-bust | 0.78 | 5.580 | 30.6 cm | 23.9 cm | ✓ ribcage |
+| bust | 0.78 | 5.580 | 32.6 cm | 25.4 cm | ✓ (chest depth of an adult 22–27 cm) |
+| under-bust | 0.75 | 5.515 | 27.5 cm | 20.6 cm | ✓ |
+| waist | 0.72 | 5.439 | 27.2 cm | 19.6 cm | ✓ (waist breadth/depth of a 74 cm waist ≈ 27/20) |
+| hip | 0.78 | 5.580 | 34.6 cm | 27.0 cm | ✓ |
+| thigh | 0.90 | 5.979 | 18.7 cm | 16.9 cm | ✓ near-round |
+| neck (croquis only) | 0.86 | — | — | — | ✓ |
+| shoulder (croquis only) | 0.46 | — | — | — | a shoulder is not a girth; used only to draw profile depth |
+| knee / ankle (croquis only) | 1.0 / 1.05 | — | — | — | ✓ |
+
+### 1.3 · The croquis's girth split φ (`GIRTH_SPLIT`) against the engine's implicit split
+
+The engine holds k fixed, which is a split of φ = k/(1+k): bust 0.438, waist
+**0.419**, hip 0.438, thigh 0.474. The croquis says waist **0.70**, chest 0.55,
+hip 0.42, thigh 0.50, neck 0.50. At +2in on the standard body (`/tmp/body-girth-numbers.mts`, run this session):
+
+| region | engine front width | croquis front width | difference |
+|---|---|---|---|
+| bust 91.5→96.6 | 34.41 cm | 34.05 cm | 0.36 cm |
+| under-bust 76→81.1 | 29.35 | 28.95 | 0.39 |
+| **waist 74→79.1** | **29.08** | **28.17** | **0.90 cm** |
+| hip 97→102.1 | 36.37 | 36.43 | −0.06 |
+| thigh 56→61.1 | 20.45 | 20.37 | 0.09 |
+
+For waist 74→88 the engine widens the waist landmark by ×1.1892 (= C ratio), the croquis by ×1.0976. Two bodies.
+
+The croquis's own perimeter approximation (perimeter ∝ a+b) is off by −0.26% at the waist and −0.07% at the bust against Ramanujan — small, but it is a second spelling of the perimeter the engine computes exactly.
+
+### 1.4 · Vertical and landmark constants
+
+| constant | value | implies | possible? |
+|---|---|---|---|
+| CROWN_ABOVE_NECK | 0.11667 | 21.8 cm neck-to-crown | ✓ (head height 22–24 cm) |
+| FLOOR_BELOW_ANKLE | 0.04667 | 8.7 cm ankle-to-floor | ✓ |
+| KNEE_Y / ANKLE_Y | 0.725 / 0.900 | knee 41.5 cm above floor, ankle 8.7 | knee height of a 168 cm adult ≈ 45–48 cm — **low by ~4 cm**; drawing-grade, and nothing a garment is cut from |
+| HIP_Y 0.495, WAIST_Y 0.395, BUST_Y 0.285, SHOULDER_Y 0.205 | — | hip→floor **84.5 cm** (= the leg-length standard, by construction: `legCm 84.4675`), shoulder→hip 54.2 cm (`torsoCm 54.23`) | torso of a 168 cm adult ≈ 52–58 ✓ |
+| NAPE_RISE | 0.2 × 0.11667 = 0.0233 | 4.4 cm | ✓ "about 5 cm" as the comment says |
+| HEAD_ASPECT | 0.8 | head 0.8 as wide as high | ✓ |
+| NECK_HALF_WIDTH | 0.042 | 4.3 cm half-width on the 101.6 cm frame | the ellipse the engine uses elsewhere gives a 39 cm neck a **6.7 cm** half-width (k 0.86) — the drawn neck is 36% narrower than its own section model says; drawing-grade, and the neck drives no garment figure |
+| DEFAULT_BANDS halfWidth: shoulder .120, chest .108, waist .090, hip .110, thigh .105 | fraction of image width | `referenceHalfWidths` on the 101.6 cm frame: shoulder 12.2, bust 11.0, waist 9.1, hip 11.2, thigh 5.3 cm | the ellipse gives the standard girths half-widths of bust **16.3**, waist **13.6**, hip **17.3**, thigh 9.4 cm — the stand-in is drawn at **~0.67×** the width its own section model implies for its own standard girths. Not a defect in anything cut from (the bands only size the warp zone; RATIOS do the moving) but it is a third spelling of the body's width, after the engine's ellipse and the croquis's art constants |
+| LIMB_RADIUS wrist .024 / elbow .030 / upper-arm .038 / thigh .052 / knee .040 / ankle .030 | fraction of frame width | `limbRadius` → Ø wrist 4.9 cm, elbow 6.1, upper arm 7.7, thigh 10.6, knee 8.1, ankle 6.1 (girth if round: 15.3 / 19.2 / 24.3 / **33.2** / 25.5 / 19.2) | wrist 15 cm girth ✓; **thigh 33 cm against a standard thigh girth of 56 cm**, knee 25.5 against the croquis's 36–38 — the stand-in's limbs are drawn at ~60% of their measured girth, the same 0.67× the torso bands show. Consistent with itself, and consistently not a body a tape would read |
+| ARM_CLEARANCE | .014/.026/.036 | hand hangs 3.7 cm clear of the hip line | ✓ |
+| REGION_REACH | shoulder .34, chest .18, waist .20, hip .24, thigh .20 (along the skeleton) | 66 / 35 / 39 / 47 / 39 cm of influence along the body | ✓ each ends where the comment's ladder says |
+| MIN_TORSO_SCALE | 0.4 | torso may not be asked to be < 40% of 56.8 = 22.7 cm | ✓ a typo guard |
+| MIN_SCALE / MAX_SCALE (croquis) | 0.65 / 1.6 | a drawn girth between 65% and 160% of baseline — a man's chest 65–160 cm | ✓ drawing limit, number never clamped |
+| MIN/MAX_DEPTH_SCALE | 0.55 / 1.85 | — | ✓ |
+| LEG_FALLOFF | knee .55, ankle .15 of the thigh's deviation | a thigh +20% → knee +11%, ankle +3% | ✓ |
+| WARP CORE / OUTER | 1.35 / 1.15 half-widths | measured from demo photographs per the comment | ✓ measured, not estimated |
+| MATCH_TOLERANCE_CM | 0.05 | half a millimetre | ✓ one decimal of a cm |
+| CUSTOM_MEASUREMENT_BOUNDS | 0.5–300 cm | — | ✓ |
+| FRAME_MIN/MAX_CM | 20–400 | — | ✓ |
+| ASPECT_TOLERANCE | 0.05 | cells visibly not square above 5% | ✓ |
+| BASELINES (croquis) man chest/waist/hip 100/86/100, woman 90/72/98, kid 64/58/66 | cm | ✓ ordinary sizing-chart figures; **the croquis's "regular" is not the engine's standard body (91.5/74/97)** — a third body |
+| NATURAL_BEND | ±0.04–0.05 of a span | 4–5% bow on each outline edge | ✓ figure-drawing shape |
+| SHOULDER_ROUND | 0.55 of arm thickness | — | ✓ |
+| BODY_TYPES presets | slim 84/64/89 … plus 112/100/120 | all inside the refusal bounds; waist < hip on every preset; bust > under-bust on every preset | ✓ (asserted in Phase 2's impossibility test) |
+
+
+### 1.5 · What the walk found, in one paragraph
+
+The engine's girth model is sound and exact (Ramanujan II checked to 1e-6
+against the elliptic integral in `body-engine.spec.ts`; every k between 0.72
+and 0.9, every F(k) between 4 and 2π). The constants that are physically
+loose are all DRAWING constants — the stand-in's torso and limb widths at
+~0.67× of what its own ellipse says, a knee 4 cm low, a neck 36% narrow — and
+none of them reaches a number a garment is cut from: every centimetre on the
+sheet comes from `pomBodyCm`, `fitForPom` and `FIT_EASE_CM`, not from the
+figure. **There are three reference bodies** (the engine's 168/91.5/74/97, the
+croquis's three `BASELINES`, the photo's `DEFAULT_BANDS`) and **two girth
+rules** (fixed-k scaling; a φ-split with a linearised perimeter). The second
+is Target 1; the first is a transform that has to be named rather than
+removed, because a man's, a woman's and a child's croquis are three different
+drawings on purpose.
