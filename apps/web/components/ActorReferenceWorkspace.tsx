@@ -1656,7 +1656,20 @@ export function ActorReferenceWorkspace({
                 setInvalid({ id: def.id, why: read.validity });
               }
             }}
-            onBlur={() => { setTyping(null); setInvalid(null); }}
+            /*
+             * A REFUSED VALUE STAYS ON SCREEN UNTIL THE NEXT EDIT. This used
+             * to clear both the typed text and the refusal on blur, so a
+             * person who typed 920, read nothing, and tabbed away saw the
+             * field snap back to the stored value with no trace that
+             * anything had been refused — a typo silently reverted is better
+             * than one silently stored, and worse than one explained. A valid
+             * or empty field still clears its draft on blur, as before.
+             */
+            onBlur={() => {
+              if (invalid !== null && invalid.id === def.id) return;
+              setTyping(null);
+              setInvalid(null);
+            }}
           />
           <span className="bodypt__unit" data-testid={`body-measure-unit-${def.id}`}>
             {gridUnit}

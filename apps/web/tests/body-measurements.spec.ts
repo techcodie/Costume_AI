@@ -306,9 +306,21 @@ test.describe('numeric body measurements', () => {
     await field(page, 'bust').fill('xyz');
     await expect(page.getByTestId('body-measure-error-bust')).toContainText('Enter a number');
 
-    /* THE REFUSED VALUES NEVER REACHED THE MODEL. Leaving the field restores
-       what is actually stored, which is still 36in. */
+    /* THE REFUSED VALUES NEVER REACHED THE MODEL — and leaving the field no
+       longer hides that they were refused. The typed text and the reason stay
+       until the next edit (a refusal that vanished on blur was indistinguishable
+       from a value that was never typed); what is STORED is still 36in. */
     await field(page, 'bust').blur();
+    await expect(field(page, 'bust')).toHaveValue('xyz');
+    await expect(page.getByTestId('body-measure-error-bust')).toContainText('Enter a number');
+    await expect(field(page, 'bust')).toHaveAttribute('aria-invalid', 'true');
+    const raw = await page.getByTestId('body-point-canvas').getAttribute('data-body');
+    const measured = (JSON.parse(raw ?? '{"measured":{}}') as { measured: Record<string, number> }).measured;
+    expect(measured['bust']).toBeCloseTo(36 * 2.54, 1);
+    /* The next edit clears it, and a valid one is what the field keeps. */
+    await field(page, 'bust').fill('36');
+    await field(page, 'bust').blur();
+    await expect(page.getByTestId('body-measure-error-bust')).toHaveCount(0);
     await expect.poll(async () => Number(await field(page, 'bust').inputValue()))
       .toBeCloseTo(36, 1);
   });
