@@ -855,17 +855,35 @@ export function buildPlan(
    *
    * ── WHAT THIS LATTICE IS AND IS NOT ──
    *
-   * `along` thins the samples down a row so their spacing is one span. The
-   * lattice stays axis-aligned while the stitch ANGLE varies per point, so the
-   * span spacing is exact for work running along x and approximate elsewhere.
-   * That approximation was already here — the grid never followed the angle
-   * field — and it does not affect the DENSITY, which is what every figure
-   * below depends on. It affects where a given span sits, which is a picture
-   * decision and was already an approximation.
+   * ── AND THE STEP IS `span` ITSELF, NOT AN INTEGER MULTIPLE OF pitch ──
+   *
+   * The first version of this fix stepped an integer lattice by
+   * `round(span / pitch)`, which is round(SPAN[stitchLength]) — 2, 3 and 5.
+   * That quantisation is not a rounding detail, it is a FILL DEFECT:
+   *
+   *     setting   spacing     span length    result
+   *     short     2 x pitch   2.4 x pitch    20% overlap
+   *     medium    3 x pitch   3.4 x pitch    13% overlap
+   *     long      5 x pitch   4.8 x pitch     4% GAP
+   *
+   * At `long` the spacing EXCEEDS the span, so the spans stop tiling their row
+   * and the fill is silently sparser. Total thread laid fell about 20% from
+   * short to long — the same cloth covered with less thread — which is a
+   * defect a workshop finds on fabric, not on a screen.
+   *
+   * Stepping the position by `span` directly makes spans tile exactly
+   * end-to-end at every setting. Total thread laid then depends on area and
+   * pitch alone, and NOT on stitch length, which is the physical invariant:
+   * the thread covers the same ground either way, and only the number of
+   * penetrations changes.
+   *
+   * WHAT THIS LATTICE IS NOT: it stays axis-aligned while the stitch ANGLE
+   * varies per point, so span spacing is exact for work running along x and
+   * approximate elsewhere. That approximation was already here — the grid
+   * never followed the angle field — and it does not affect DENSITY, which is
+   * what every figure below depends on.
    */
-  const cols = Math.max(1, Math.ceil(region.width / pitch));
   const rows = Math.max(1, Math.ceil(region.height / pitch));
-  const along = Math.max(1, Math.round(span / pitch));
 
   const stitches: Stitch[] = [];
   /** How many grid stitches each piece got. A piece that got none is one the
@@ -885,8 +903,7 @@ export function buildPlan(
      * there is nothing for the eye to lock onto.
      */
     const stagger = (STAGGER[cy % 4] ?? 0) * pitch;
-    for (let cx = 0; cx < cols; cx += along) {
-      const x = cx * pitch + pitch / 2 + stagger;
+    for (let x = pitch / 2 + stagger; x < region.width; x += span) {
       const y = cy * pitch + pitch / 2;
       const px = Math.min(region.width - 1, Math.max(0, Math.round(x)));
       const py = Math.min(region.height - 1, Math.max(0, Math.round(y)));
