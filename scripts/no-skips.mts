@@ -208,13 +208,14 @@ for (const dir of SUITES) {
   const onDisk = testFilesUnder(cwd);
 
   const loadBefore = loadAverage();
+  const startedAt = Date.now();
   const run = spawnSync('npx', ['vitest', 'run', '--reporter=json'], {
     cwd,
     encoding: 'utf8',
     env: process.env,
     maxBuffer: 64 * 1024 * 1024,
   });
-  const load = `load ${loadBefore} → ${loadAverage()}`;
+  const load = `${Math.round((Date.now() - startedAt) / 1000)}s · load ${loadBefore} → ${loadAverage()}`;
 
   /*
    * The JSON reporter writes the object to stdout, but a crashing suite writes
