@@ -7185,3 +7185,13 @@ th.spec-table__base-col { background: var(--rule-strong); }
 }
 .print-sheet__provenance dt { color: var(--ink-tertiary); font-weight: 600; }
 .print-sheet__provenance dd { margin: 0; }
+
+/* ── the sketch's handles are keyboard-operable, and say so when focused ──
+   Appended (web/body-production-october). The A/B markers and the middle
+   handle take focus (tabIndex) and move on the arrow keys; a focused handle
+   is drawn with the accent stroke, the same cue `.actorws__marker:focus-visible`
+   gives the body workspace's markers. Only `:focus-visible`, so a mouse press
+   does not paint the ring. Prefix `measurement`, already registered. */
+.measurement-marker:focus-visible { outline: none; }
+.measurement-marker:focus-visible circle { stroke: var(--accent); stroke-width: .3; }
+.measurement-middle-handle:focus-visible { outline: none; stroke: var(--accent); stroke-width: .3; opacity: 1; }

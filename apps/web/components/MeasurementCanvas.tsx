@@ -70,6 +70,17 @@ const MAX_FIT_ZOOM = 1.7;
  * by a pixel or two and must not be recorded as an edit to a measurement.
  */
 const DRAG_THRESHOLD_PX = 3;
+/**
+ * One arrow-key press moves a handle a TENTH OF A SQUARE in grid units — the
+ * precision the coordinates are stored at (`round1`) — and Shift moves a whole
+ * square. A drag-only handle is unusable without a mouse, and on a surface a
+ * garment is cut from that is a professional failure, not a nicety.
+ */
+const KEY_STEP = 0.1;
+const KEY_STEP_SHIFT = 1;
+const ARROW: Readonly<Record<string, PendingPoint>> = {
+  ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+};
 
 /*
  * ══ THE GESTURE BELONGS TO THE POINTER, NOT TO THE PANEL ══
@@ -533,6 +544,36 @@ function ViewPanel({
     setDragPreview({ start: origStart, end: origEnd });
   }, [onMovePoints, onDragValue, armed, view, scaleCmPerUnit, gridWidth, gridHeight, setDragging, setDragPreview]);
 
+  /**
+   * ARROW KEYS MOVE A HANDLE AND COMMIT, one step per press — the same write
+   * a drag's release makes, so a keyboard edit is not a second path through
+   * the save. A marker moves its own point; the middle handle moves BOTH
+   * points together (a translation), which is what "move the measurement"
+   * means from the keyboard — the drag's stretch-from-the-centre needs a
+   * direction a key press does not have.
+   */
+  const nudge = useCallback((pom: SpecificationPom, which: DragTarget) => (e: React.KeyboardEvent) => {
+    if (onMovePoints === undefined || armed) return;
+    const dir = ARROW[e.key];
+    if (dir === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.shiftKey ? KEY_STEP_SHIFT : KEY_STEP;
+    const dx = dir.x * step;
+    const dy = dir.y * step;
+    const start = { x: pom.startX ?? 0, y: pom.startY ?? 0 };
+    const end = { x: pom.endX ?? 0, y: pom.endY ?? 0 };
+    const moved = (p: PendingPoint): PendingPoint => ({
+      x: round1(clamp(p.x + dx, 0, gridWidth)), y: round1(clamp(p.y + dy, 0, gridHeight)),
+    });
+    const next = which === 'start' ? { start: moved(start), end }
+      : which === 'end' ? { start, end: moved(end) }
+        : { start: moved(start), end: moved(end) };
+    if (next.start.x === start.x && next.start.y === start.y && next.end.x === end.x && next.end.y === end.y) return;
+    onDragValue?.(pom.id, dragLengthCm(next, scaleCmPerUnit));
+    onMovePoints(pom.id, { startX: next.start.x, startY: next.start.y, endX: next.end.x, endY: next.end.y });
+  }, [onMovePoints, onDragValue, armed, gridWidth, gridHeight, scaleCmPerUnit]);
+
   const visible = poms.filter((p) => p.view === view && p.startX !== null && p.startY !== null
     && p.endX !== null && p.endY !== null);
   const pending = pendingStart !== null && pendingStart.view === view ? pendingStart : null;
@@ -547,6 +588,15 @@ function ViewPanel({
         width={gridWidth * pxPerUnit}
         height={gridHeight * pxPerUnit}
         onClick={handleBackgroundClick}
+        /*
+         * The accessible name is a second rendering of the same facts the
+         * eye gets from the pill above (the view) and the caption below (the
+         * scale): which view, what one square is, and whether a photo is
+         * underneath. `group`, not `img`: the markers inside are operable.
+         */
+        role="group"
+        aria-label={`${view} view: technical sketch grid, 1 square = ${scaleCmPerUnit}${unit}`
+          + `${imageUrl !== null ? ', drawn over the uploaded reference photo' : ''}`}
         data-testid={`measurement-canvas-${view}`}
         data-view={view}
       >
@@ -607,16 +657,22 @@ function ViewPanel({
               <MarkerPoint
                 x={start.x} y={start.y} letter={pom.startLabel ?? '?'}
                 onPointerDown={startDrag(pom, 'start')} draggable={onMovePoints !== undefined}
+                onKeyDown={nudge(pom, 'start')}
+                name={`${label}, point ${pom.startLabel ?? '?'} at ${start.x}, ${start.y}. Arrow keys move it a tenth of a square; Shift, a whole square.`}
               />
               <MarkerPoint
                 x={end.x} y={end.y} letter={pom.endLabel ?? '?'}
                 onPointerDown={startDrag(pom, 'end')} draggable={onMovePoints !== undefined}
+                onKeyDown={nudge(pom, 'end')}
+                name={`${label}, point ${pom.endLabel ?? '?'} at ${end.x}, ${end.y}. Arrow keys move it a tenth of a square; Shift, a whole square.`}
               />
               {onMovePoints !== undefined ? (
                 <MiddleHandle
                   x={midX} y={midY}
                   testId={`measurement-middle-${pom.startLabel}-${pom.endLabel}`}
                   onPointerDown={startDrag(pom, 'middle')}
+                  onKeyDown={nudge(pom, 'middle')}
+                  name={`${label}, the whole measurement. Drag to stretch it from the middle; arrow keys move both points together.`}
                 />
               ) : null}
             </g>
@@ -694,15 +750,20 @@ export function captionPlacement(
 }
 
 function MarkerPoint({
-  x, y, letter, pending, draggable, onPointerDown,
+  x, y, letter, pending, draggable, onPointerDown, onKeyDown, name,
 }: {
   x: number; y: number; letter: string; pending?: boolean; draggable?: boolean;
   onPointerDown?: (e: React.PointerEvent) => void;
+  onKeyDown?: (e: React.KeyboardEvent) => void;
+  /** The accessible name — the same facts the letter and position show. */
+  name?: string;
 }): React.ReactElement {
+  const operable = draggable === true && onKeyDown !== undefined;
   return (
     <g
       className={`measurement-marker${pending === true ? ' is-pending' : ''}${draggable === true ? ' is-draggable' : ''}`}
       onPointerDown={onPointerDown}
+      {...(operable ? { tabIndex: 0, role: 'button', 'aria-label': name, onKeyDown } : {})}
     >
       <circle cx={x} cy={y} r={0.9} />
       <text x={x} y={y - 1.3} textAnchor="middle">{letter}</text>
@@ -714,10 +775,12 @@ function MarkerPoint({
  * deliberately distinct from the round A/B markers so the two behaviours
  * (move one end vs. stretch both symmetrically) never look interchangeable. */
 function MiddleHandle({
-  x, y, testId, onPointerDown,
+  x, y, testId, onPointerDown, onKeyDown, name,
 }: {
   x: number; y: number; testId: string;
   onPointerDown: (e: React.PointerEvent) => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  name: string;
 }): React.ReactElement {
   return (
     <rect
@@ -725,6 +788,10 @@ function MiddleHandle({
       data-testid={testId}
       x={x - 0.6} y={y - 0.6} width={1.2} height={1.2}
       onPointerDown={onPointerDown}
+      tabIndex={0}
+      role="button"
+      aria-label={name}
+      onKeyDown={onKeyDown}
     />
   );
 }
