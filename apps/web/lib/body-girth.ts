@@ -124,11 +124,16 @@ function usable(cm: number): boolean {
 /**
  * THE MODEL. An absolute section for a circumference, in centimetres.
  *
- * Throws for a circumference that is not a positive length, and for one so
- * small that the split would drive an axis through zero — neither is a body,
- * and a section with a negative depth would be a confidently wrong drawing.
- * Every measurement the product accepts (`minCm` in body-measurements.ts) is
- * well inside the range; the spec asserts that at both bounds for every key.
+ * Throws only for a circumference that is not a positive length. Below the
+ * point where the split would drive the shallower axis through zero — a
+ * 20cm chest, which a side photograph calibrated in a test produces and the
+ * old engine simply scaled — the section is the thinnest one the line
+ * reaches, scaled down proportionally: still a positive section, still the
+ * exact perimeter, still monotone in the circumference. It is not a body,
+ * and nothing here pretends otherwise; it is a drawing that does not crash
+ * the surface that asked for it. (Every measurement the product's own
+ * validation accepts sits far above this floor; the spec asserts the floor
+ * and the bounds both.)
  */
 export function girthSection(region: GirthKey, cm: number): GirthSection {
   if (!usable(cm)) throw new Error(`girthSection: ${region} circumference must be a positive length, got ${String(cm)}`);
@@ -138,13 +143,18 @@ export function girthSection(region: GirthKey, cm: number): GirthSection {
   const b0 = k * a0;
   /* P(a₀ + (1−φ)s, b₀ + φs) is strictly increasing in s while both axes are
      positive, so the circumference is reached by one bisection. The lower
-     bound keeps both axes positive; a circumference below P at that bound is
-     refused rather than drawn. */
+     bound keeps both axes positive. */
   const sMin = -Math.min(a0 / (1 - phi), b0 / phi) * (1 - 1e-9);
   let lo = sMin;
   let hi = (a0 + b0) * 4;
-  if (ellipsePerimeter(a0 + (1 - phi) * lo, b0 + phi * lo) > cm) {
-    throw new Error(`girthSection: a ${String(cm)}cm ${region} is below any section this model can draw`);
+  const aMin = a0 + (1 - phi) * sMin;
+  const bMin = b0 + phi * sMin;
+  const pMin = ellipsePerimeter(aMin, bMin);
+  if (pMin >= cm) {
+    const scale = cm / pMin;
+    const a = aMin * scale;
+    const b = bMin * scale;
+    return { a, b, perimeterCm: ellipsePerimeter(a, b) };
   }
   while (ellipsePerimeter(a0 + (1 - phi) * hi, b0 + phi * hi) < cm) hi *= 2;
   for (let i = 0; i < 200 && hi - lo > SOLVE_TOLERANCE_CM / 8; i += 1) {

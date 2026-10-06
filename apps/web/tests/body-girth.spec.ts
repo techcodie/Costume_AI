@@ -64,6 +64,27 @@ test.describe('the girth model — its own impossibilities', () => {
     expect(checked).toBe(ENGINE_GIRTHS.length * 6 + 9);
   });
 
+  test('no positive circumference crashes the surface: below the floor the section shrinks, monotone, with its perimeter exact', () => {
+    /* A side photograph calibrated in a test once produced a 20cm chest, the
+       surface asked the model for it on every render, and the first version
+       of this file threw — which stalled the photo workspace with its busy
+       flag up. The old engine scaled any positive value, and so does this. */
+    for (const key of GIRTH_KEYS) {
+      let previous = 0;
+      const ladder = [...new Set([1, 5, 10, 20, 30, 45, ANCHOR_CM[key] * 0.5, ANCHOR_CM[key]])].sort((x, y) => x - y);
+      for (const cm of ladder) {
+        const s = girthSection(key, cm);
+        expect(s.a, `${key} ${String(cm)}cm a`).toBeGreaterThan(0);
+        expect(s.b, `${key} ${String(cm)}cm b`).toBeGreaterThan(0);
+        expect(Math.abs(s.perimeterCm - cm), `${key} ${String(cm)}cm perimeter`).toBeLessThan(1e-6);
+        expect(s.a, `${key} ${String(cm)}cm is not wider than the larger girth`).toBeGreaterThan(previous);
+        previous = s.a;
+      }
+    }
+    expect(() => girthSection('chest', 0)).toThrow();
+    expect(() => girthSection('chest', Number.NaN)).toThrow();
+  });
+
   test('the anchor section has exactly its stated shape, and the engine standard IS the anchor', () => {
     for (const [id, key] of ENGINE_GIRTHS) {
       expect(ANCHOR_CM[key], `${key} anchors on the standard body`).toBe(measurementDef(id).standardCm);
