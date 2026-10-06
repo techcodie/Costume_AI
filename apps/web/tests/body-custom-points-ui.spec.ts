@@ -24,6 +24,8 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { seedOrg, useSession } from './fixtures';
 
 test.use({ viewport: { width: 1400, height: 1400 } });
@@ -166,10 +168,25 @@ async function addPoint(page: Page, opts: {
   await page.getByTestId('custom-point-add').click();
   await expect(page.getByTestId('custom-point-placing')).toBeVisible();
   const where = await onScreen(page, opts.at);
-  await page.mouse.click(where.x, where.y);
+  /*
+   * The placement is a WRITE, and the test waits for the write's round trip
+   * rather than for the words that follow it. A fifteen-second wait on the
+   * hint once took eighty-four seconds to fail on a stalled host, with the
+   * PUT still in flight — the words were true ("not yet stored"), and the
+   * assertion could not say whether the save path or the machine was the
+   * problem. Waiting on the response says which.
+   */
+  await Promise.all([storedRoundTrip(page), page.mouse.click(where.x, where.y)]);
   await expect(page.getByTestId('custom-point-placing')).toHaveCount(0);
   await expect.poll(async () => (await pointsModel(page)).custom.some((c) => c.label === opts.label)).toBe(true);
   return entry(await pointsModel(page), opts.label);
+}
+
+/** The next PUT of a custom point coming back — the server's answer, whatever
+ * it is. The test that provokes a refusal reads the status itself. */
+function storedRoundTrip(page: Page): Promise<void> {
+  return page.waitForResponse((r) => r.url().includes('/custom-points/')
+    && r.request().method() === 'PUT', { timeout: 30_000 }).then(() => undefined);
 }
 
 function markerOf(page: Page, id: string, side: string): Locator {
@@ -373,7 +390,7 @@ test.describe('custom body points — the surface', () => {
       expect(Math.abs(d.y - want.y)).toBeLessThan(1e-9);
     }
     /* At the waist, that is the waist's own growth. */
-    expect(hw(b34, 'waist') / hw(b32, 'waist')).toBeCloseTo(86.4 / 81.3, 6);
+    expect(hw(b34, 'waist') / hw(b32, 'waist')).toBeCloseTo(girthFactors('waist', 81.3, 86.4).width, 6);
     expect((c - d34.x) / (c - d32.x)).toBeCloseTo(hw(b34, 'waist') / hw(b32, 'waist'), 2);
     expect(b34.customSymmetric).toBe(true);
 
@@ -578,7 +595,7 @@ test.describe('custom body points — still there after the tab is closed', () =
     const e = await addPoint(page, {
       label: 'Pocket opening', symmetry: 'left', at: { x: c - 0.05, y: pos(b0, 'waist').y },
     });
-    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED);
 
     await dragMarker(page, e.id, 'left', { x: c - 0.14, y: pos(b0, 'bust').y });
     const label = page.getByTestId(`custom-point-label-${e.id}`);
@@ -587,8 +604,9 @@ test.describe('custom body points — still there after the tab is closed', () =
     await page.getByTestId(`custom-point-kind-${e.id}`).selectOption('circumference');
     const value = page.getByTestId(`custom-point-value-${e.id}`);
     await value.fill('9');
-    await value.blur();
-    await expect(page.getByTestId('custom-point-save')).toContainText(STORED, { timeout: 15_000 });
+    /* The last edit's own round trip, then the words. */
+    await Promise.all([storedRoundTrip(page), value.blur()]);
+    await expect(page.getByTestId('custom-point-save')).toContainText(STORED);
     const before = entry(await pointsModel(page), 'Welt opening');
     expect(before.measurement?.kind).toBe('circumference');
 

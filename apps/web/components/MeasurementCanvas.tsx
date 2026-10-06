@@ -71,6 +71,92 @@ const MAX_FIT_ZOOM = 1.7;
  */
 const DRAG_THRESHOLD_PX = 3;
 
+/*
+ * ══ THE GESTURE BELONGS TO THE POINTER, NOT TO THE PANEL ══
+ *
+ * A drag used to live in React state on the canvas, and its end was the
+ * panel's own `onPointerUp`. That had a hole with two shapes: if the panel
+ * re-rendered from scratch between the press and the release — a remount of
+ * the section, a hot reload, anything that threw the subtree away — the
+ * release arrived at a canvas whose state said no drag was in progress, and
+ * the drop was discarded. A permanent console.warn sat on that line for
+ * months because the condition could not be reproduced on demand; it was
+ * reproduced on this surface by a rebuild landing mid-gesture, and the
+ * warning said exactly what the design said it would: `dragging=null`.
+ *
+ * So the gesture is held HERE, at module level, outside any component's
+ * lifetime, and its end is a listener on the WINDOW registered at pointerdown
+ * and removed at pointerup. A panel can remount a hundred times during a drag;
+ * the drop still commits, through whichever panel instance is mounted at the
+ * moment of release (`panelHandles`). React state is written only so the
+ * preview renders; nothing reads it to decide whether a drag exists.
+ *
+ * One gesture at a time, by construction: a second press while one is held
+ * is ignored rather than starting a second drag the first would fight.
+ */
+interface GestureHandles {
+  onMovePoints?: ((pomId: string, coords: { startX: number; startY: number; endX: number; endY: number }) => void) | undefined;
+  onDragValue?: ((pomId: string, valueCm: number) => void) | undefined;
+  setDragging: (d: DragState | null) => void;
+  setDragPreview: (p: { start: PendingPoint; end: PendingPoint } | null) => void;
+  scaleCmPerUnit: number;
+  gridWidth: number;
+  gridHeight: number;
+}
+
+/** The handles of whatever instance of each panel is mounted RIGHT NOW. */
+const panelHandles = new Map<SketchView, GestureHandles>();
+
+interface ActiveGesture {
+  drag: DragState;
+  pointerId: number;
+  grab: { x: number; y: number; moved: boolean };
+  /** The panel's box at pointerdown — the fallback when the panel is not in
+   * the DOM at the moment a move or the release arrives. */
+  rect: { left: number; top: number; width: number; height: number };
+  stop: () => void;
+}
+
+let gesture: ActiveGesture | null = null;
+
+/** The panel an SVG belongs to, found by its view rather than by a ref, so a
+ * remounted panel is found as readily as the one the press landed on. */
+function panelRect(view: SketchView, fallback: ActiveGesture['rect']): ActiveGesture['rect'] {
+  const svg = document.querySelector(`svg.measurement-canvas[data-view="${view}"]`);
+  const rect = svg?.getBoundingClientRect();
+  return rect !== undefined && rect.width > 0 && rect.height > 0 ? rect : fallback;
+}
+
+function gridPoint(g: ActiveGesture, h: GestureHandles, clientX: number, clientY: number): PendingPoint {
+  const rect = panelRect(g.drag.view, g.rect);
+  const x = clamp(((clientX - rect.left) / rect.width) * h.gridWidth, 0, h.gridWidth);
+  const y = clamp(((clientY - rect.top) / rect.height) * h.gridHeight, 0, h.gridHeight);
+  return { x: round1(x), y: round1(y) };
+}
+
+/**
+ * A drag's current length in centimetres — MIRRORS `distanceCm` in
+ * apps/api/src/measurement-grading.ts, which the server applies to these same
+ * coordinates the moment the drag ends.
+ *
+ * Pythagoras in grid units times the spec's scale, rounded to the column's
+ * own 2dp precision. The rounding matters: it is what makes the previewed
+ * number identical to the stored one, so the live value the editor holds
+ * retires cleanly when the real row comes back instead of lingering.
+ */
+function dragLengthCm(
+  points: { start: PendingPoint; end: PendingPoint }, scaleCmPerUnit: number,
+): number {
+  const gridUnits = Math.hypot(points.end.x - points.start.x, points.end.y - points.start.y);
+  return Math.round(gridUnits * scaleCmPerUnit * 100) / 100;
+}
+
+/** Is this the pointer the gesture began with? A second finger or mouse
+ * button is not a continuation of the first. */
+function ownsEvent(g: ActiveGesture, e: PointerEvent): boolean {
+  return e.pointerId === g.pointerId;
+}
+
 export interface PendingPoint {
   x: number;
   y: number;
@@ -316,14 +402,19 @@ function ViewPanel({
   setDragPreview: (p: { start: PendingPoint; end: PendingPoint } | null) => void;
 }): React.ReactElement {
   const svgRef = useRef<SVGSVGElement>(null);
-  /**
-   * WHERE THE POINTER WENT DOWN, AND WHETHER IT HAS MOVED SINCE.
-   *
-   * A ref rather than state: it changes on every pointermove and nothing
-   * renders from it, so putting it in state would re-render the panel for a
-   * value only the handlers read.
+
+  /*
+   * Register this instance's handles on every render, so a release that
+   * arrives after a remount commits through the instance that exists then.
+   * No cleanup on unmount on purpose: a remount's new instance overwrites,
+   * and a gesture that outlives an unmounted panel still has somewhere to
+   * commit to — the parent's callbacks are alive even when this panel is not.
    */
-  const grab = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  useEffect(() => {
+    panelHandles.set(view, {
+      onMovePoints, onDragValue, setDragging, setDragPreview, scaleCmPerUnit, gridWidth, gridHeight,
+    });
+  });
 
   const toGrid = useCallback((clientX: number, clientY: number): PendingPoint => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -333,139 +424,114 @@ function ViewPanel({
     return { x: round1(x), y: round1(y) };
   }, [gridWidth, gridHeight]);
 
-/**
- * A drag's current length in centimetres — MIRRORS `distanceCm` in
- * apps/api/src/measurement-grading.ts, which the server applies to these same
- * coordinates the moment the drag ends.
- *
- * Pythagoras in grid units times the spec's scale, rounded to the column's
- * own 2dp precision. The rounding matters: it is what makes the previewed
- * number identical to the stored one, so the live value the editor holds
- * retires cleanly when the real row comes back instead of lingering.
- */
-function dragLengthCm(
-  points: { start: PendingPoint; end: PendingPoint }, scaleCmPerUnit: number,
-): number {
-  const gridUnits = Math.hypot(points.end.x - points.start.x, points.end.y - points.start.y);
-  return Math.round(gridUnits * scaleCmPerUnit * 100) / 100;
-}
-
   const handleBackgroundClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
-    if (!armed || dragging !== null) return;
+    if (!armed || gesture !== null) return;
     const point = toGrid(e.clientX, e.clientY);
     onCanvasClick(view, point.x, point.y);
-  }, [armed, dragging, toGrid, onCanvasClick, view]);
+  }, [armed, toGrid, onCanvasClick, view]);
 
   const startDrag = useCallback((pom: SpecificationPom, which: DragTarget) => (e: React.PointerEvent) => {
-    if (onMovePoints === undefined || armed) return;
+    if (onMovePoints === undefined || armed || gesture !== null) return;
     e.stopPropagation();
-    (e.target as Element).setPointerCapture(e.pointerId);
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (rect === undefined || rect.width === 0 || rect.height === 0) return;
+    try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* capture is a courtesy; the window listeners are the mechanism */ }
     const origStart = { x: pom.startX ?? 0, y: pom.startY ?? 0 };
     const origEnd = { x: pom.endX ?? 0, y: pom.endY ?? 0 };
-    const state: DragState = { pomId: pom.id, view, which, origStart, origEnd };
-    setDragging(state);
-    grab.current = { x: e.clientX, y: e.clientY, moved: false };
+    const drag: DragState = { pomId: pom.id, view, which, origStart, origEnd };
+
+    const handlesNow = (): GestureHandles => panelHandles.get(view) ?? {
+      onMovePoints, onDragValue, setDragging, setDragPreview, scaleCmPerUnit, gridWidth, gridHeight,
+    };
+    const clear = (): void => {
+      const h = handlesNow();
+      h.setDragging(null);
+      h.setDragPreview(null);
+    };
+    const onMove = (ev: PointerEvent): void => {
+      const g = gesture;
+      if (g === null || !ownsEvent(g, ev)) return;
+      /*
+       * The threshold is what separates a click from a drag. Below it the
+       * pointer has not travelled far enough to be an intent to move anything —
+       * a press and release on one spot jitters by a pixel or two, and treating
+       * that as a measurement edit is how a click on the middle handle once
+       * turned a 100cm measurement into 0cm and PATCHed it.
+       */
+      if (!g.grab.moved) {
+        if (Math.hypot(ev.clientX - g.grab.x, ev.clientY - g.grab.y) < DRAG_THRESHOLD_PX) return;
+        g.grab.moved = true;
+      }
+      const h = handlesNow();
+      const next = computeStretch(g.drag, gridPoint(g, h, ev.clientX, ev.clientY));
+      h.setDragPreview(next);
+      h.onDragValue?.(g.drag.pomId, dragLengthCm(next, h.scaleCmPerUnit));
+    };
+    const onUp = (ev: PointerEvent): void => {
+      const g = gesture;
+      if (g === null || !ownsEvent(g, ev)) return;
+      g.stop();
+      /* A CLICK COMMITS NOTHING: the pointer never travelled, so there is no
+         move to record. Selection still happens — that is the <g>'s own
+         onClick, which this does not touch. */
+      if (!g.grab.moved) { clear(); return; }
+      const h = handlesNow();
+      const next = computeStretch(g.drag, gridPoint(g, h, ev.clientX, ev.clientY));
+      // Reported one last time, and deliberately NOT cleared from the live
+      // value: the PATCH this fires takes a round trip, and dropping the live
+      // value here would send the figure back to where the drag started for
+      // its duration. The value is the same arithmetic the server is about
+      // to apply to the same coordinates, so the two agree and the overlay
+      // retires itself.
+      h.onDragValue?.(g.drag.pomId, dragLengthCm(next, h.scaleCmPerUnit));
+      h.onMovePoints?.(g.drag.pomId, {
+        startX: next.start.x, startY: next.start.y, endX: next.end.x, endY: next.end.y,
+      });
+      clear();
+    };
+    /* A cancelled pointer (the browser took it for a scroll, a touch was
+       interrupted, the window lost focus) ends the gesture WITHOUT a commit:
+       the segment goes back to where it was, and nothing is written. */
+    const onCancel = (ev: PointerEvent): void => {
+      const g = gesture;
+      if (g === null || !ownsEvent(g, ev)) return;
+      g.stop();
+      clear();
+    };
+    const onBlur = (): void => {
+      const g = gesture;
+      if (g === null) return;
+      g.stop();
+      clear();
+    };
+    const stop = (): void => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      window.removeEventListener('blur', onBlur);
+      gesture = null;
+    };
+    gesture = {
+      drag, pointerId: e.pointerId, grab: { x: e.clientX, y: e.clientY, moved: false },
+      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height }, stop,
+    };
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    window.addEventListener('blur', onBlur);
+
+    setDragging(drag);
     /*
      * ── A PRESS CHANGES NOTHING. ONLY A MOVE DOES. ──
      *
-     * This used to seed the preview with `computeStretch` at the POINTERDOWN
-     * position, and that made a plain click destructive. For the middle
-     * handle it was total: the grab point IS the midpoint, so the projection
-     * `t` is zero, both endpoints collapse onto the centre, and `endDrag`
-     * committed it. One click on the handle of a 100cm measurement turned it
-     * into 0cm and PATCHed that to the server — measured, not inferred:
-     * (2,2)–(12,2) value 100 became (7,2)–(7,2) value 0.
-     *
-     * The endpoint markers had the same bug in a quieter form: the grab point
-     * is roughly where the marker already is, so a click nudged the endpoint
-     * by up to a rounding step instead of annihilating the measurement.
-     *
-     * Seeding with the ORIGINAL points is what makes the press inert. The
-     * segment renders exactly where it was until the pointer actually travels.
+     * Seeding the preview with the ORIGINAL points is what makes the press
+     * inert: the segment renders exactly where it was until the pointer
+     * actually travels. Seeding it with `computeStretch` at the pointerdown
+     * position once made a plain click destructive — for the middle handle
+     * the grab point IS the midpoint, so both endpoints collapsed onto it.
      */
     setDragPreview({ start: origStart, end: origEnd });
-  }, [onMovePoints, armed, view, setDragging, setDragPreview]);
-
-  const moveDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (dragging === null || dragging.view !== view) return;
-    /*
-     * The threshold is what separates a click from a drag. Below it the
-     * pointer has not travelled far enough to be an intent to move anything —
-     * a press and release on one spot jitters by a pixel or two, and treating
-     * that as a measurement edit is how the defect above reached production.
-     */
-    const g = grab.current;
-    if (g !== null && !g.moved) {
-      if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < DRAG_THRESHOLD_PX) return;
-      g.moved = true;
-    }
-    const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
-    setDragPreview(next);
-    onDragValue?.(dragging.pomId, dragLengthCm(next, scaleCmPerUnit));
-  }, [dragging, toGrid, view, scaleCmPerUnit, onDragValue, setDragPreview]);
-
-  const endDrag = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    /*
-     * ── LOGGED ON ENTRY, BEFORE THE GUARD, AND PERMANENTLY ──
-     *
-     * A CI run showed a drag that moved the figure and then committed NOTHING:
-     * zero `PATCH /poms/` after the release, the row back at its old value, and
-     * ninety seconds of silence. Three explanations fitted and the artifact
-     * could not separate them — `onMovePoints` unwired, `handleMovePoints`
-     * returning early, or this handler never reaching its body.
-     *
-     * Two were eliminated by reading: `onMovePoints` is wired to `recordAndMove`
-     * and cannot be undefined here, because `startDrag` refuses to begin without
-     * it and the drag demonstrably began; `handleMovePoints` has no early
-     * return. Two more were eliminated by measurement: the handle cannot remount
-     * mid-drag (keyed on a stable `pom.id`, and the preview only changes
-     * coordinates), and releasing the pointer far OUTSIDE the SVG still commits
-     * — so pointer capture is not it.
-     *
-     * What remains is this line, and it has two failure modes that look
-     * identical in a trace: the handler never ran, or it ran and returned here.
-     * This makes them read differently. It stays because the failure is
-     * intermittent and has not reproduced locally in more than a dozen runs —
-     * a temporary probe would be gone before it recurs.
-     *
-     * Cheap by construction: one call per pointerup, never in a loop.
-     */
-    if (dragging === null || dragging.view !== view) {
-      // eslint-disable-next-line no-console
-      console.warn(
-        '[measurement-canvas] endDrag reached with nothing to commit —',
-        `dragging=${dragging === null ? 'null' : `${dragging.pomId} on ${dragging.view}`},`,
-        `this canvas=${view}. The drop is being discarded.`,
-      );
-      return;
-    }
-    /*
-     * A CLICK COMMITS NOTHING. See `startDrag` for what this prevents: the
-     * pointer never travelled, so there is no move to record, and writing one
-     * anyway is what turned a click on the middle handle into a 0cm
-     * measurement. Selection still happens — that is the <g>'s own onClick,
-     * which this does not touch.
-     */
-    if (grab.current?.moved !== true) {
-      grab.current = null;
-      setDragging(null);
-      setDragPreview(null);
-      return;
-    }
-    grab.current = null;
-    const next = computeStretch(dragging, toGrid(e.clientX, e.clientY));
-    // Reported one last time, and deliberately NOT cleared: the PATCH this
-    // fires takes a round trip to come back, and dropping the live value here
-    // would send the figure back to where the drag started for its duration.
-    // The value is the same arithmetic the server is about to apply to the
-    // same coordinates, so the two agree and the overlay retires itself.
-    onDragValue?.(dragging.pomId, dragLengthCm(next, scaleCmPerUnit));
-    onMovePoints?.(dragging.pomId, {
-      startX: next.start.x, startY: next.start.y, endX: next.end.x, endY: next.end.y,
-    });
-    setDragging(null);
-    setDragPreview(null);
-  }, [dragging, toGrid, onMovePoints, onDragValue, view, scaleCmPerUnit, setDragging, setDragPreview]);
+  }, [onMovePoints, onDragValue, armed, view, scaleCmPerUnit, gridWidth, gridHeight, setDragging, setDragPreview]);
 
   const visible = poms.filter((p) => p.view === view && p.startX !== null && p.startY !== null
     && p.endX !== null && p.endY !== null);
@@ -481,8 +547,6 @@ function dragLengthCm(
         width={gridWidth * pxPerUnit}
         height={gridHeight * pxPerUnit}
         onClick={handleBackgroundClick}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
         data-testid={`measurement-canvas-${view}`}
         data-view={view}
       >
