@@ -83,6 +83,7 @@ beforeAll(async () => {
     presignDownload: real.presignDownload.bind(real),
     head: real.head.bind(real),
     put: real.put.bind(real),
+    delete: real.delete.bind(real),
     get: async (key: string) => {
       getCalls += 1;
       await new Promise((resolve) => { setTimeout(resolve, STORAGE_DELAY_MS); });
