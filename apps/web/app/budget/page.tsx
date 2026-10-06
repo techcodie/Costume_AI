@@ -133,7 +133,12 @@ export default async function Budgeting(
         <NoBreakdown gap={gap} draftCount={drafts.length} detail={detail} />
       ) : null}
 
-      {variance !== null ? <BudgetingPage variance={variance} /> : null}
+      {variance !== null ? (
+        <BudgetingPage
+          variance={variance}
+          signOffHref={currentId === null ? undefined : `/budget/sign-off?script=${currentId}`}
+        />
+      ) : null}
     </PageShell>
   );
 }

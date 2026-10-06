@@ -357,6 +357,7 @@ const NOWHERE_ID = '11111111-1111-4111-8111-111111111111';
 const SIGNED_OUT_REFUSES_IN_PRINT = [
   '/breakdown/print',
   '/breakdown/print/character',
+  '/budget/sign-off',
   `/measurements/specs/${NOWHERE_ID}/print`,
   `/characters/${NOWHERE_ID}/costumes/${NOWHERE_ID}/sheet`,
 ];

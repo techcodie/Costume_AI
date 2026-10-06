@@ -55,7 +55,9 @@ const PAGES = ['/costume', '/cast', '/summary', '/history', '/scene',
   '/embroidery', '/content',
   /* The two print surfaces. They are designed for paper and must ALSO not
      scroll sideways on the screen somebody proofreads them on. */
-  '/breakdown/print', '/breakdown/print/character'];
+  '/breakdown/print', '/breakdown/print/character',
+  /* The producer sign-off sheet — paper first, proofread on a screen. */
+  '/budget/sign-off'];
 
 /**
  * The four breakpoints, from `breakpoints-are-the-chosen-four.spec.ts`.
