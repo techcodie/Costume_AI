@@ -7165,3 +7165,23 @@ th.spec-table__base-col { background: var(--rule-strong); }
   margin: var(--space-xs) 0 var(--space-sm);
 }
 .print-sheet__sample b { letter-spacing: .8px; }
+
+/* ── the measurement sheet: every figure in the mono face, and where it came from ──
+   Appended (web/body-production-october). Every figure on the printed sheet is a
+   machine-generated value — a stored measurement, a graded size, a derived garment
+   figure, a tolerance as set — and the mono face is what says so on this surface
+   (`--font-mono`, lib/tokens.ts `FONT.mono`). The size-chart cells already carried
+   `.print-sheet__value`; `.print-sheet__figure` marks the rest (grade, tolerance,
+   body-model values, the fit tables, the printed date). The provenance list sits
+   under the size chart and reads like the meta list above it. Prefix `print`,
+   already registered. Grepped first: no `.print-sheet__figure` or
+   `.print-sheet__provenance` existed. */
+.print-sheet__value, .print-sheet__garment, .print-sheet__figure {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.print-sheet__provenance {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xs) var(--space-lg);
+  margin: var(--space-md) 0 0; font-size: var(--size-meta); line-height: 1.45; color: var(--ink-body);
+}
+.print-sheet__provenance dt { color: var(--ink-tertiary); font-weight: 600; }
+.print-sheet__provenance dd { margin: 0; }

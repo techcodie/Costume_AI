@@ -211,9 +211,11 @@ test.describe('the production measurement sheet', () => {
 
     const table = page.getByTestId('print-table');
     await expect(table.locator('thead th'))
-      .toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance', 'Notes']);
+      .toHaveText(['Point of Measure', 'Points', 'Type', 'Body (cm)', 'Tolerance (±, as set)', 'Notes']);
     const row = page.getByTestId('print-pom-AB');
     await expect(row.locator('td')).toHaveText(['Chest', 'A–B', 'Point-to-point', '100', '±0.5cm', 'Ease over the ribs']);
+    /* The tolerance a cutter works to says it was a person's: set, not defaulted. */
+    await expect(page.getByTestId('print-tolerance-AB')).toHaveAttribute('data-source', 'person');
     /* One person, one column: no size is printed, no grade, no base. */
     await expect(table.locator('thead')).not.toContainText('XS');
     await expect(page.getByTestId('print-base-size')).toHaveCount(0);
@@ -385,6 +387,46 @@ test.describe('the production measurement sheet', () => {
     await expect(page.getByTestId('spec-status')).toHaveText('Finalized');
     await openSheet(page, id);
     await expect(page.getByTestId('print-status')).toHaveText('FINALIZED');
+  });
+
+  test('every figure is set in the mono face, the sheet says where each column comes from, and an unset tolerance is a dash that says so', async ({ page, context }) => {
+    const org = await seedOrg('production-provenance');
+    await useSession(context, org);
+    const id = await createSpecification(page, 'Provenance');
+    await measureOnCanvas(page);
+    await nameMeasurement(page, 'AB', 'Chest');
+    await openSheet(page, id);
+
+    /* Where each column comes from, on the paper. A size chart has five
+       entries (body, grade, tolerance, ease, garment); the count comes first
+       so an empty list cannot pass the text checks below vacuously. */
+    const provenance = page.getByTestId('print-provenance');
+    await expect(provenance.locator('dt')).toHaveCount(5);
+    await expect(provenance).toContainText('no default tolerance');
+    await expect(provenance).toContainText('A dash is ungraded');
+    await expect(provenance).toContainText('not as a standard');
+    await expect(provenance).toContainText('Derived: body + ease');
+
+    /* Nobody set a tolerance or a grade: dashes, and the tolerance cell says
+       it is unset rather than reading as a product default. */
+    await expect(page.getByTestId('print-tolerance-AB')).toHaveText('—');
+    await expect(page.getByTestId('print-tolerance-AB')).toHaveAttribute('data-source', 'unset');
+    await expect(page.getByTestId('print-grade-AB')).toHaveText('—');
+
+    /* EVERY FIGURE IN MONO: the value cells, the grade and tolerance cells,
+       the body-model values and the printed date all render in the mono
+       face. Checked as the computed font, not the class. */
+    const figures = page.locator('.print-sheet__value, .print-sheet__figure');
+    const count = await figures.count();
+    expect(count).toBeGreaterThan(8);
+    for (let i = 0; i < count; i += 1) {
+      await expect(figures.nth(i)).toHaveCSS('font-family', /JetBrains Mono/);
+    }
+    /* The header date is the moment of printing, labelled as such — never a
+       fitting date, which is the pencil line at the bottom. */
+    await expect(page.getByTestId('print-printed')).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(page.locator('.print-sheet__meta')).toContainText('Printed');
+    await expect(page.locator('.print-sheet__meta dt')).not.toHaveText([/^Date$/]);
   });
 
   test('it prints: the controls hide, rows stay whole, the header repeats, and there is room to write', async ({ page, context }) => {

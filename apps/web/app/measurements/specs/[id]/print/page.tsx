@@ -309,8 +309,12 @@ export default async function PrintableSpecPage(
             other record so the printed page cannot be read as 7 September in
             one office and 9 July in another.
           */}
-          <dt>Date</dt>
-          <dd>{utcDate(new Date().toISOString())}</dd>
+          {/* The moment this SHEET WAS RENDERED — not a fitting date, which is
+              the pencil line at the bottom. Two dates with one label is how
+              a sheet printed on Tuesday reads as a fitting that happened on
+              Tuesday. */}
+          <dt>Printed</dt>
+          <dd className="print-sheet__figure" data-testid="print-printed">{utcDate(new Date().toISOString())}</dd>
         </dl>
       </header>
 
@@ -357,7 +361,7 @@ export default async function PrintableSpecPage(
               ))
             )}
             {characterTable ? null : <th>Grade</th>}
-            <th>Tolerance</th>
+            <th>Tolerance (±, as set)</th>
             <th>Notes</th>
           </tr>
         </thead>
@@ -393,7 +397,7 @@ export default async function PrintableSpecPage(
                 ))
               )}
               {characterTable ? null : (
-                <td data-testid={`print-grade-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}>
+                <td className="print-sheet__figure" data-testid={`print-grade-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`}>
                   {pom.gradeIncrementCm === null
                     ? '—'
                     : `${toDisplay(pom.gradeIncrementCm, unit, 'length')}${unit} per size`}
@@ -405,12 +409,55 @@ export default async function PrintableSpecPage(
                 added to anything — `fitForPom` does not read this field at all,
                 which is why the promise costs nothing to keep.
               */}
-              <td>{pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}</td>
+              <td className="print-sheet__figure" data-testid={`print-tolerance-${pom.startLabel ?? ''}${pom.endLabel ?? ''}`} data-source={pom.toleranceCm === null ? 'unset' : 'person'}>
+                {pom.toleranceCm === null ? '—' : `±${toDisplay(pom.toleranceCm, unit, 'length')}${unit}`}
+              </td>
               <td>{pom.notes ?? '—'}</td>
             </tr>
           ))}
         </tbody>
       </table>
+
+      {/*
+        ── WHERE EVERY FIGURE COMES FROM, ON THE PAPER ──
+
+        A cutter works to the tolerance and cuts to the garment figure. A
+        number with no stated origin is the EXAMPLE RATES situation in
+        centimetres: plausible, printed, and nobody's. So the sheet says, per
+        column, whether a figure was entered by a person, is a configured
+        default, or was derived — and what a dash means in each. Nothing on
+        this sheet is a product default presented as a measurement: tolerance
+        and grade have NO default (an unset one prints as a dash, never ±0),
+        and an ease is a configured default for a garment type and fit that
+        the garment block names as such.
+      */}
+      <dl className="print-sheet__provenance" data-testid="print-provenance">
+        <dt>Body values</dt>
+        <dd>
+          Entered per measurement by whoever built this specification.
+          {characterTable
+            ? ' One value per measurement: this person’s own.'
+            : ` A size other than the base is the base plus the grade per step; a value set by hand in one size is printed as it was set.`}
+        </dd>
+        {characterTable ? null : (
+          <>
+            <dt>Grade</dt>
+            <dd>Set per measurement by a person. A dash is ungraded: every size reads the base value. No default is applied.</dd>
+          </>
+        )}
+        <dt>Tolerance</dt>
+        <dd>
+          Set per measurement by a person, in the unit of this sheet. A dash means none was set — never ±0, and never
+          a product default: this product has no default tolerance to apply.
+        </dd>
+        <dt>Ease</dt>
+        <dd>
+          A configured default for the garment’s type and fit — stated as a default, not as a standard — unless marked
+          <strong> †</strong> (set on the garment itself) or <strong>*</strong> (set for this costume only).
+        </dd>
+        <dt>Garment</dt>
+        <dd>Derived: body + ease, exact, rounded only where it is printed. Never typed.</dd>
+      </dl>
 
       {/*
         ── THE BODY MODEL THE NUMBERS DRIVE ──
@@ -449,7 +496,7 @@ export default async function PrintableSpecPage(
                 >
                   <td>{def.displayName}</td>
                   <td>{KIND_LABEL[def.kind]}</td>
-                  <td className="print-sheet__value">
+                  <td className="print-sheet__value print-sheet__figure">
                     {onPaper ? orDash(toDisplay(b.valueCm, unit, 'length')) : '—'}
                   </td>
                   <td>{bindingText(b)}</td>
@@ -563,9 +610,9 @@ export default async function PrintableSpecPage(
                       data-fit-status={fit.status}
                     >
                       <td>{pom.pomName ?? '—'}</td>
-                      <td>{toDisplay(fit.bodyCm, unit, 'length')}</td>
-                      <td>{easeText(fit)}</td>
-                      <td className="print-sheet__garment">
+                      <td className="print-sheet__figure">{toDisplay(fit.bodyCm, unit, 'length')}</td>
+                      <td className="print-sheet__figure">{easeText(fit)}</td>
+                      <td className="print-sheet__garment print-sheet__figure">
                         {derived(fit.garmentCm, fit.status === 'applied')}
                       </td>
                     </tr>
