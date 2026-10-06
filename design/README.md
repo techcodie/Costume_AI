@@ -256,8 +256,10 @@ run the stack without Ritik's API key.
 
 ## Where the built app already departs from this
 
-The prototype was approved as a *direction*, not as a spec. Six further
-departures are already in `apps/web`, each for a stated reason. Read these before
+The prototype was approved as a *direction*, not as a spec. ELEVEN further
+departures are already in `apps/web`, each for a stated reason. (This sentence
+said "Six" while the list below it ran to ten — the count had been stale for
+two entries before this one was added.) Read these before
 assuming the design is the contract — the reasons generalise to the pages you
 build. (The seventh, and the only one that is a trap rather than drift, is at the
 top of this file.)
@@ -333,6 +335,27 @@ top of this file.)
     The reporting surfaces the design implies — a summary, a printed master
     sheet, per-character sheets and a revision history — all exist as their own
     routes and are reachable from the rail.
+
+11. **A second theme exists, switchable, and the default is unchanged**
+    (2026-10-07). techcodie found the built UI "old fashioned" and asked for
+    "more fun and funky", then said *"if we got it good we can continue with
+    that only"* — so what was built is a SWITCH rather than a restyle: a second
+    token set under `:root[data-theme="funky"]`, reached by a control in the
+    page header. The prototype's direction remains the default and nothing
+    changes for anybody who does not opt in.
+
+    The theme is louder in the same lineage rather than a different one: the
+    prototype's serif/mono split, flat colour, tinted ground and square corners
+    all survive, and the corners went *harder* (2px to 0px). What changed is
+    volume — a masthead at up to 64px against an unmoved 12.5px functional
+    layer, the rail and panel eyebrows as flat indigo fields, and a hotter
+    accent. See `docs/theme-2026-10-07.md` for the measurements and the
+    better/worse lists.
+
+    Two things it could NOT change, both recorded there: the seven mood colours
+    (applied as inline styles from TypeScript in three components, one of them
+    Ritik's, with the mood's identity absent from the DOM), and the four print
+    routes, which keep paper deliberately.
 
 Two more the design assumes and nothing produces: **timecodes** (`00:00–00:24`
 in the timeline tab) and **non-speaking character presence**. There is no video,
