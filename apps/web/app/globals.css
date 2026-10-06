@@ -7578,3 +7578,129 @@ th.spec-table__base-col { background: var(--rule-strong); }
   [data-theme="funky"] .main a,
   [data-theme="funky"] .button { transition: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THEME 2 — THE FEEL OF USING IT
+   ═══════════════════════════════════════════════════════════════════════════
+   Everything here is about the hand rather than the screenshot. None of it
+   shows up in a still; all of it is what the difference between "looks nice"
+   and "feels good" is actually made of.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1 · FIGURES LINE UP IN COLUMNS ────────────────────────────────────────
+   THE SINGLE BIGGEST USABILITY WIN IN THIS FILE, and it is one declaration.
+
+   Proportional digits make 183 and 110 different widths, so a column of
+   measurements is a ragged edge the eye has to re-find on every row.
+   `tabular-nums` locks every digit to one advance width and the column becomes
+   a column. `slashed-zero` separates 0 from O, which matters on a screen where
+   scene ids, SHA fragments and sizes all appear in the same face.
+
+   This is exactly the machine-generated layer the mono face already marks —
+   scene numbers, eighths, page ranges, counts, amounts, measurements. The
+   product's own rule is that if the parser produced it, it is monospace; this
+   makes that layer behave like a table of figures instead of a run of text. */
+[data-theme="funky"] {
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+/* ── 2 · A TABLE KEEPS ITS HEADER ──────────────────────────────────────────
+   A measurement table is read ACROSS, and 40 rows down the page nobody can
+   say which column is CHEST and which is WAIST. The header band is already
+   black and solid, so it sticks without needing a background invented for it.
+
+   `top: -1px` closes the hairline gap that sub-pixel rounding opens between a
+   sticky header and the row scrolling under it. */
+[data-theme="funky"] thead th {
+  position: sticky; top: -1px; z-index: 2;
+}
+
+/* ── 3 · FOCUS YOU CAN ACTUALLY SEE ────────────────────────────────────────
+   A keyboard user has to know where they are, and the browser default is a
+   thin ring that disappears against both the dark frame and the white paper.
+
+   Two rings: the accent, and a white or black halo outside it depending on
+   which surface it lands on. That way one rule is visible on the paper AND on
+   the rail, instead of one that works on one of them and vanishes on the
+   other. `:focus-visible`, not `:focus`, so a mouse click does not light it. */
+[data-theme="funky"] :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 1px;
+}
+[data-theme="funky"] .nav :focus-visible {
+  outline-color: #fff;
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, .9);
+}
+
+/* ── 4 · FIELDS RESPOND ────────────────────────────────────────────────────
+   A text field that does nothing when you click into it feels broken even when
+   it is working. The ring is the accent, the caret is the accent, and the
+   native controls take the accent too — three lines that make every checkbox,
+   radio, range and progress bar in the product belong to this theme. */
+[data-theme="funky"] { accent-color: var(--accent); caret-color: var(--accent); }
+[data-theme="funky"] input, [data-theme="funky"] textarea, [data-theme="funky"] select {
+  transition: border-color 120ms linear, background-color 120ms linear;
+}
+[data-theme="funky"] input:focus, [data-theme="funky"] textarea:focus {
+  background: #fff; border-color: var(--accent);
+}
+
+/* ── 5 · SELECTION IS THE ACCENT ───────────────────────────────────────────
+   People select text in this product constantly — a scene number to paste into
+   a message, a measurement to read aloud. The default blue belongs to the
+   browser; this belongs to the theme. */
+[data-theme="funky"] ::selection { background: var(--accent); color: #fff; }
+
+/* ── 6 · THE SCROLLBARS BELONG TO THE FRAME ────────────────────────────────
+   A bright system scrollbar down the side of a near-black rail is the one
+   element that says "this is a web page" on a screen trying to say "this is a
+   studio". */
+[data-theme="funky"] * { scrollbar-width: thin; scrollbar-color: #3a3640 transparent; }
+[data-theme="funky"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+[data-theme="funky"] ::-webkit-scrollbar-track { background: transparent; }
+[data-theme="funky"] ::-webkit-scrollbar-thumb {
+  background: #3a3640; border: 3px solid transparent; background-clip: content-box;
+}
+[data-theme="funky"] ::-webkit-scrollbar-thumb:hover { background-clip: content-box; background-color: #55505e; }
+/* On the paper the thumb has to be dark against white, not light against dark. */
+[data-theme="funky"] .main ::-webkit-scrollbar-thumb { background-color: #cfcbc4; background-clip: content-box; }
+
+/* ── 7 · PROSE HAS A MEASURE ───────────────────────────────────────────────
+   The paper is 1128px wide at this viewport. A paragraph set across all of it
+   is 160 characters a line, and the eye loses its place returning to the left
+   edge. 72ch is the upper end of what typography has agreed on for a century.
+
+   Only the prose. Tables, grids and panels keep the full width, because those
+   are scanned rather than read. */
+[data-theme="funky"] .panel__detail,
+[data-theme="funky"] .glossary__body,
+[data-theme="funky"] .main > p { max-width: 72ch; }
+
+/* ── 8 · A BUTTON FILLS FROM THE LEFT ──────────────────────────────────────
+   Not a colour swap — a sweep, so the control acknowledges the pointer with a
+   direction. 160ms, which is under the threshold where a person notices
+   waiting and over the one where they notice nothing happened. */
+[data-theme="funky"] .button--primary {
+  background-image: linear-gradient(90deg, var(--accent-hover) 0 50%, transparent 50% 100%);
+  background-size: 200% 100%;
+  background-position: 100% 0;
+  transition: background-position 160ms cubic-bezier(.2, .8, .2, 1), transform 80ms linear;
+}
+[data-theme="funky"] .button--primary:hover { background-position: 0 0; }
+
+/* ── 9 · ANCHORS DO NOT LAND UNDER THE STICKY HEADER ───────────────────────
+   A consequence of rule 2 rather than a flourish: without this, jumping to a
+   row scrolls it exactly beneath the header that now floats above it. */
+[data-theme="funky"] :target { scroll-margin-top: var(--space-4xl, 40px); }
+
+/* ── 10 · AND ALL OF THE MOVEMENT OFF, WHEN ASKED ──────────────────────────
+   The sticky header, the focus rings, the selection colour and the measure all
+   STAY: none of them is motion, and all of them are the reason the theme is
+   easier to use rather than only different to look at. */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="funky"] input,
+  [data-theme="funky"] textarea,
+  [data-theme="funky"] select,
+  [data-theme="funky"] .button--primary { transition: none; }
+}
