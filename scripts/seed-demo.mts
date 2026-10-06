@@ -502,14 +502,28 @@ async function tierC(
 
     // Marks on the front reference. crown/floor are LEVELS and must have NO x;
     // every other mark must have one — `level_has_no_x` is an equality.
+    //
+    // THE REFERENCE IS LOOKED UP BY (specification, view), NOT BY THE SEEDED
+    // ID. The insert above is `on conflict (specification_id, view) do
+    // nothing`, so once a person has replaced the front reference in the app
+    // the row that survives carries THEIR id — and marks written against the
+    // seeded id failed the foreign key (23503) on every re-run of `pnpm dev
+    // --demo` after the first upload. Found by driving the surface and
+    // restarting; a seed that cannot be re-run after one upload is a fixture
+    // that breaks the command every developer starts with.
     await tx`
-      insert into specification_reference_marks (org_id, reference_id, mark_key, x, y, placed) values
-        (${DEV.orgId}::uuid, ${refFront}::uuid, 'crown',          null,     0.040000, true),
-        (${DEV.orgId}::uuid, ${refFront}::uuid, 'floor',          null,     0.970000, true),
-        (${DEV.orgId}::uuid, ${refFront}::uuid, 'neck',           0.500000, 0.170000, true),
-        (${DEV.orgId}::uuid, ${refFront}::uuid, 'left-shoulder',  0.420000, 0.210000, true),
-        (${DEV.orgId}::uuid, ${refFront}::uuid, 'right-shoulder', 0.580000, 0.210000, true),
-        (${DEV.orgId}::uuid, ${refFront}::uuid, 'waist',          0.500000, 0.520000, true)
+      insert into specification_reference_marks (org_id, reference_id, mark_key, x, y, placed)
+      select ${DEV.orgId}::uuid, r.id, m.mark_key, m.x, m.y, true
+      from specification_references r
+      cross join (values
+        ('crown',          null::numeric, 0.040000::numeric),
+        ('floor',          null,          0.970000),
+        ('neck',           0.500000,      0.170000),
+        ('left-shoulder',  0.420000,      0.210000),
+        ('right-shoulder', 0.580000,      0.210000),
+        ('waist',          0.500000,      0.520000)
+      ) as m(mark_key, x, y)
+      where r.specification_id = ${specA}::uuid and r.view = 'front'
       on conflict (reference_id, mark_key) do nothing`;
 
     // Landmarks on the croquis itself.
