@@ -283,8 +283,26 @@ export function CostumeWorkspace({ scriptId }: {
         </div>
       ) : null}
 
-      {/* Looks are the other place money leaves. Same meter, same figure. */}
-      <SpendMeter />
+      {/*
+        THE OTHER KIND OF MONEY, FENCED. This meter is API spend — US dollars,
+        org-wide, what the tool cost to run — and it sat 40 px above a rupee
+        estimate under the one word a producer is looking for: "spent". The
+        region says what it is and what it is not before the figure, and the
+        figure itself carries `data-currency="USD"` so a test can prove no
+        element on this page mixes the two.
+      */}
+      <section
+        className="spend-region"
+        data-testid="api-spend-region"
+        data-currency="USD"
+        aria-label="API spend in US dollars — not wardrobe money"
+      >
+        <span className="spend-region__eyebrow">
+          API SPEND · USD · WHOLE ORGANISATION — what the tool cost to run. Not wardrobe
+          money; the wardrobe estimate below is in the rate card&apos;s currency.
+        </span>
+        <SpendMeter />
+      </section>
 
       {budgetState === 'failed' ? (
         <section className="panel panel--error" data-testid="budget-unavailable">

@@ -51,6 +51,9 @@
 
 import type React from 'react';
 
+import { apiUsd } from '../lib/money';
+import { MoneyFigure } from './MoneyFigure';
+
 /* ─────────────────────────── what the API returns ─────────────────────────
  * Shapes mirror the handlers in apps/api/src/routes/scripts.ts. Types live
  * here rather than in lib/api.ts for the same reason HistoryPage's do: that
@@ -405,7 +408,9 @@ export function DashboardPage({ data }: { data: DashboardData }): React.ReactEle
           ) : (
             <div className="dash-figure" data-testid="spend-figure">
               <div className="dash-figure__value" data-testid="spend-total">
-                {spend.totalUsd === null ? 'nothing spent yet' : `$${spend.totalUsd.toFixed(4)}`}
+                {spend.totalUsd === null
+                  ? 'nothing spent yet'
+                  : <MoneyFigure usd={apiUsd(spend.totalUsd)} kind="api-spend" />}
               </div>
               {/*
                 SCOPE, NOT DECORATION. `GET /v1/spend` is org-scoped and has no

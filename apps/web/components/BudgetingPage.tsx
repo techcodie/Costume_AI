@@ -32,22 +32,37 @@
  *
  * ── THE TWO KINDS OF MONEY ──
  *
- * Everything here is INR paise, script-scoped. `SpendMeter` — API spend, USD,
- * org-wide, out of a table with no `script_id` — does NOT appear on this page.
- * It is the one screen where a reader is most primed to add two numbers
- * together, so the second number is not put in front of them.
+ * Everything here is wardrobe money in the rate card's currency, script-scoped,
+ * and renders through `MoneyFigure` so each figure carries that on itself.
+ * `SpendMeter` — API spend, USD, org-wide, out of a table with no `script_id`
+ * — does NOT appear on this page. It is the one screen where a reader is most
+ * primed to add two numbers together, so the second number is not put in front
+ * of them.
  *
  * ── NOTHING IS INFERRED HERE ──
  *
  * Every figure is a field of the `/variance` response. Two views computing "the
  * same" number independently is how the header once said 1 scene while the
  * contact sheet showed 85.
+ *
+ * ── A DRAFT WITH NO COSTUMES IS REFUSED, NOT COSTED AT ZERO ──
+ *
+ * Driven on 2026-10-07 with a fixture that parses to no speaking cast, this
+ * page printed `ESTIMATED ₹0.00 · INVOICED ₹0.00 · DIFFERENCE ₹0.00 · 0 of 0`
+ * while `/costume` said NOTHING COSTED YET for the same draft. Three money
+ * figures for a wardrobe that does not exist, and a coverage with no
+ * denominator. UNKNOWN IS NEVER ZERO, including when the zero is
+ * arithmetically correct: with `costumesTotal === 0` the page now says there is
+ * nothing to cost and renders no amount at all.
  */
 'use client';
 
 import type React from 'react';
 
-/** One costume change, estimate against invoiced. All amounts are PAISE. */
+import { differenceWords, wardrobeMinor } from '../lib/money';
+import { MoneyFigure } from './MoneyFigure';
+
+/** One costume change, estimate against invoiced. All amounts are MINOR UNITS. */
 export interface ChangeVariance {
   costumeId: string;
   character: string;
@@ -89,17 +104,6 @@ export interface VarianceCannotCompare {
 
 export type Variance = VarianceOk | VarianceCannotCompare;
 
-/** Paise to a readable figure. Not rounded: this page is the audit trail. */
-function money(minor: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency', currency, maximumFractionDigits: 2,
-    }).format(minor / 100);
-  } catch {
-    return `${currency} ${(minor / 100).toFixed(2)}`;
-  }
-}
-
 function Figure({ label, children, testid }: {
   label: string; children: React.ReactNode; testid: string;
 }): React.ReactElement {
@@ -111,20 +115,37 @@ function Figure({ label, children, testid }: {
   );
 }
 
-export function BudgetingPage({ variance }: { variance: Variance }): React.ReactElement {
+export function BudgetingPage(
+  { variance, signOffHref }: { variance: Variance; signOffHref?: string },
+): React.ReactElement {
   const v = variance;
+  const W = wardrobeMinor;
+  const noCostumes = v.costumesTotal === 0;
+  const source = v.status === 'ok' ? v.rateCardSource : null;
 
   return (
-    <div className="budgeting" data-testid="budgeting" data-state={v.status}>
+    <div
+      className="budgeting"
+      data-testid="budgeting"
+      data-state={noCostumes ? 'no-costumes' : v.status}
+      data-currency={v.currency}
+    >
       {/*
-        WHAT PRODUCED EACH FIGURE, said once. The estimate is arithmetic over
-        the parse and the production's own rates; the actuals were typed off
-        supplier invoices by a person. Neither was written by a model.
+        WHAT PRODUCED EACH FIGURE, said once — and WHOSE rates, said truthfully.
+        This read "this production's own rate card" over a seeded card, and the
+        EXAMPLE RATES panel directly beneath contradicted it.
       */}
-      <p className="budgeting__provenance" data-testid="budgeting-provenance">
-        The estimate is counted by the parser and priced by this production&rsquo;s own rate
-        card. Invoiced figures are entered by hand from supplier documents. No model
-        produced any number on this page.
+      <p className="budgeting__provenance" data-testid="budgeting-provenance" data-rate-source={source ?? 'none'}>
+        The estimate is counted by the parser and priced by{' '}
+        {source === 'seed'
+          ? <b>example rates — not this production&rsquo;s</b>
+          : source === 'user'
+            ? 'this production’s own rate card'
+            : 'a rate card this production has not entered yet'}
+        . Invoiced figures are entered by hand from supplier documents. No model
+        produced any number on this page. Every amount is in{' '}
+        <span className="budgeting__num">{v.currency}</span>; API spend in dollars is
+        not on this page.
       </p>
 
       {/*
@@ -135,10 +156,35 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
         <p className="budgeting__example" data-testid="budgeting-example-rates">
           <b>EXAMPLE RATES — not this production&rsquo;s.</b> Every estimate below is priced
           from the seeded rate card (version{' '}
-          <span className="budgeting__num">{v.rateCardVersion}</span>). Enter this
-          production&rsquo;s own rates in the Costume Workspace before reading any
-          difference as a finding.
+          <span className="budgeting__num">{v.rateCardVersion}</span>). Replace them from
+          the Costume Workspace&rsquo;s rates button before reading any difference as a
+          finding.
         </p>
+      ) : null}
+
+      {/*
+        NO COSTUMES MEANS NOTHING TO COST — not an estimate of zero, not an
+        invoiced total of zero, not "0 of 0". The derivation found no span to
+        price because the parse found no speaking cast; say that and stop.
+      */}
+      {noCostumes ? (
+        <section className="budgeting__refusal" data-testid="budgeting-no-costumes">
+          <b className="budgeting__refusal-head">NOTHING TO COST.</b>
+          <p className="budgeting__refusal-why">
+            The parser derived no costumes from this draft — a costume is a character&rsquo;s
+            span of scenes, and this draft has no speaking character to span them. There is
+            no estimate, so no amount is shown; a figure here would be a zero standing for
+            an absence.
+          </p>
+          {v.orphanedRows + v.wrongCurrencyRows > 0 ? (
+            <p className="budgeting__refusal-why" data-testid="budgeting-no-costumes-invoices">
+              <span className="budgeting__num">{v.orphanedRows + v.wrongCurrencyRows}</span>
+              {' '}invoice{v.orphanedRows + v.wrongCurrencyRows === 1 ? ' is' : 's are'} recorded
+              against this draft and none of them names a costume that exists. They are not
+              summed.
+            </p>
+          ) : null}
+        </section>
       ) : null}
 
       {/*
@@ -146,7 +192,7 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
         already prints CANNOT ESTIMATE rather than a number when no rates are
         set, because a guessed figure is the one a crew gets planned around.
       */}
-      {v.status === 'cannot_compare' ? (
+      {!noCostumes && v.status === 'cannot_compare' ? (
         <section className="budgeting__refusal" data-testid="budgeting-cannot-compare">
           <b className="budgeting__refusal-head">CANNOT COMPARE.</b>
           <p className="budgeting__refusal-why">
@@ -155,7 +201,7 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
           </p>
           <p className="budgeting__refusal-why">
             What <em>is</em> recorded:{' '}
-            <span className="budgeting__num">{money(v.invoicedMinor, v.currency)}</span>
+            <MoneyFigure minor={W(v.invoicedMinor)} currency={v.currency} kind="invoiced" fractionDigits={2} />
             {' '}invoiced across{' '}
             <span className="budgeting__num">{v.costumesInvoiced}</span> of{' '}
             <span className="budgeting__num">{v.costumesTotal}</span> costumes.
@@ -164,33 +210,56 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
       ) : null}
 
       {/* ── THE TOTALS ── */}
-      <dl className="budgeting__figures">
-        {v.status === 'ok' ? (
-          <Figure label="Estimated" testid="budgeting-estimate">
-            <span className="budgeting__amount">{money(v.estimateMinor, v.currency)}</span>
+      {noCostumes ? null : (
+        <dl className="budgeting__figures">
+          {v.status === 'ok' ? (
+            <Figure label="Estimated" testid="budgeting-estimate">
+              <MoneyFigure
+                minor={W(v.estimateMinor)} currency={v.currency} kind="estimate"
+                fractionDigits={2} className="budgeting__amount"
+              />
+              <span className="budgeting__of" data-testid="budgeting-estimate-basis">
+                {' '}{v.costumesTotal} costume{v.costumesTotal === 1 ? '' : 's'} · rate card
+                v{v.rateCardVersion}{v.rateCardSource === 'seed' ? ' · EXAMPLE RATES' : ''}
+              </span>
+            </Figure>
+          ) : null}
+          <Figure label="Invoiced" testid="budgeting-invoiced">
+            <MoneyFigure
+              minor={W(v.invoicedMinor)} currency={v.currency} kind="invoiced"
+              fractionDigits={2} className="budgeting__amount"
+            />
           </Figure>
-        ) : null}
-        <Figure label="Invoiced" testid="budgeting-invoiced">
-          <span className="budgeting__amount">{money(v.invoicedMinor, v.currency)}</span>
-        </Figure>
-        {v.status === 'ok' ? (
-          <Figure label="Difference" testid="budgeting-difference">
-            <span className="budgeting__amount">
-              {money(v.invoicedMinor - v.estimateMinor, v.currency)}
-            </span>
+          {v.status === 'ok' ? (
+            <Figure label="Difference" testid="budgeting-difference">
+              <MoneyFigure
+                minor={W(v.invoicedMinor - v.estimateMinor)} currency={v.currency}
+                kind="difference" fractionDigits={2} className="budgeting__amount"
+              />
+              <span
+                className="budgeting__of"
+                data-testid="budgeting-difference-sign"
+                data-sign={differenceWords(v.invoicedMinor - v.estimateMinor).sign}
+              >
+                {' '}{differenceWords(v.invoicedMinor - v.estimateMinor).word}
+                {v.costumesInvoiced < v.costumesTotal
+                  ? ` — ${v.costumesTotal - v.costumesInvoiced} of ${v.costumesTotal} costumes have no invoice yet`
+                  : ''}
+              </span>
+            </Figure>
+          ) : null}
+          {/*
+            THE DENOMINATOR. deriveCostumes, never a count of stored rows — a
+            stored look is a DESCRIPTION and can outlive its subject, which is why
+            /stages reads "34 of 36 costumes described · 1 described a span that
+            no longer exists".
+          */}
+          <Figure label="Costumes invoiced" testid="budgeting-coverage">
+            <span className="budgeting__amount">{v.costumesInvoiced}</span>
+            <span className="budgeting__of"> of {v.costumesTotal}</span>
           </Figure>
-        ) : null}
-        {/*
-          THE DENOMINATOR. deriveCostumes, never a count of stored rows — a
-          stored look is a DESCRIPTION and can outlive its subject, which is why
-          /stages reads "34 of 36 costumes described · 1 described a span that
-          no longer exists".
-        */}
-        <Figure label="Costumes invoiced" testid="budgeting-coverage">
-          <span className="budgeting__amount">{v.costumesInvoiced}</span>
-          <span className="budgeting__of"> of {v.costumesTotal}</span>
-        </Figure>
-      </dl>
+        </dl>
+      )}
 
       {/*
         COUNTED, NAMED, AND IN NO TOTAL ABOVE. A costume_split can leave an
@@ -199,19 +268,20 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
         count is on the page rather than in a log, because the reader is what
         decides whether the total meant anything.
       */}
-      {v.orphanedRows > 0 ? (
+      {!noCostumes && v.orphanedRows > 0 ? (
         <p className="budgeting__orphans" data-testid="budgeting-orphans">
           <span className="budgeting__num">{v.orphanedRows}</span> invoice
           {v.orphanedRows === 1 ? '' : 's'} named a costume that no longer exists — most
           likely a span that was re-cut after the invoice was entered.
           {v.status === 'ok' ? (
-            <> Worth <span className="budgeting__num">{money(v.orphanedMinor, v.currency)}</span>,
-              and <b>not included in any figure above</b>.</>
+            <> Worth{' '}
+              <MoneyFigure minor={W(v.orphanedMinor)} currency={v.currency} kind="invoiced" fractionDigits={2} />
+              , and <b>not included in any figure above</b>.</>
           ) : <> <b>Not included in any figure above.</b></>}
         </p>
       ) : null}
 
-      {v.wrongCurrencyRows > 0 ? (
+      {!noCostumes && v.wrongCurrencyRows > 0 ? (
         <p className="budgeting__orphans" data-testid="budgeting-wrong-currency">
           <span className="budgeting__num">{v.wrongCurrencyRows}</span> invoice
           {v.wrongCurrencyRows === 1 ? ' is' : 's are'} in a currency this rate card does
@@ -221,62 +291,61 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
       ) : null}
 
       {/* ── THE WORKLIST: per change, and which are not invoiced ── */}
-      {v.status === 'ok' ? (
+      {!noCostumes && v.status === 'ok' ? (
         <section className="budgeting__panel">
           <h2 className="budgeting__panel-label">Every costume, estimate against invoiced</h2>
-          {v.perChange.length === 0 ? (
-            <p className="budgeting__note" data-testid="budgeting-no-costumes">
-              This draft has no derived costumes yet, so there is nothing to compare.
-              Costumes appear once the breakdown has been analysed.
-            </p>
-          ) : (
-            <div className="budgeting__scroll">
-              <table className="budgeting__table" data-testid="budgeting-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Character</th>
-                    <th scope="col">Estimated</th>
-                    <th scope="col">Invoiced</th>
-                    <th scope="col">Difference</th>
+          <div className="budgeting__scroll">
+            <table className="budgeting__table" data-testid="budgeting-table">
+              <thead>
+                <tr>
+                  <th scope="col">Character</th>
+                  <th scope="col">Estimated</th>
+                  <th scope="col">Invoiced</th>
+                  <th scope="col">Difference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {/* Keyed on the derived change key — an identity, never an index. */}
+                {v.perChange.map((c) => (
+                  <tr
+                    key={c.changeKey}
+                    data-testid="budgeting-row"
+                    data-change-key={c.changeKey}
+                    data-invoiced={c.invoicedMinor === null ? 'false' : 'true'}
+                  >
+                    <td>{c.character}</td>
+                    <td className="budgeting__cell-num">
+                      {c.estimateMinor === null
+                        ? <span className="budgeting__unset">not costed</span>
+                        : <MoneyFigure minor={W(c.estimateMinor)} currency={v.currency} kind="estimate" fractionDigits={2} />}
+                    </td>
+                    <td className="budgeting__cell-num">
+                      {/*
+                        NOT INVOICED IS NOT ZERO. A bare 0 would say a supplier
+                        billed nothing for this costume; the truth is that
+                        nobody has entered an invoice yet.
+                      */}
+                      {c.invoicedMinor === null
+                        ? <span className="budgeting__unset" data-testid="budgeting-uninvoiced">
+                            not invoiced
+                          </span>
+                        : <MoneyFigure minor={W(c.invoicedMinor)} currency={v.currency} kind="invoiced" fractionDigits={2} />}
+                    </td>
+                    <td className="budgeting__cell-num">
+                      {c.differenceMinor === null
+                        ? <span className="budgeting__unset">—</span>
+                        : (
+                          <span data-sign={differenceWords(c.differenceMinor).sign}>
+                            <MoneyFigure minor={W(c.differenceMinor)} currency={v.currency} kind="difference" fractionDigits={2} />
+                            <span className="budgeting__of"> {differenceWords(c.differenceMinor).word}</span>
+                          </span>
+                        )}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {/* Keyed on the derived change key — an identity, never an index. */}
-                  {v.perChange.map((c) => (
-                    <tr
-                      key={c.changeKey}
-                      data-testid="budgeting-row"
-                      data-invoiced={c.invoicedMinor === null ? 'false' : 'true'}
-                    >
-                      <td>{c.character}</td>
-                      <td className="budgeting__cell-num">
-                        {c.estimateMinor === null
-                          ? <span className="budgeting__unset">not costed</span>
-                          : money(c.estimateMinor, v.currency)}
-                      </td>
-                      <td className="budgeting__cell-num">
-                        {/*
-                          NOT INVOICED IS NOT ZERO. A bare 0 would say a supplier
-                          billed nothing for this costume; the truth is that
-                          nobody has entered an invoice yet.
-                        */}
-                        {c.invoicedMinor === null
-                          ? <span className="budgeting__unset" data-testid="budgeting-uninvoiced">
-                              not invoiced
-                            </span>
-                          : money(c.invoicedMinor, v.currency)}
-                      </td>
-                      <td className="budgeting__cell-num">
-                        {c.differenceMinor === null
-                          ? <span className="budgeting__unset">—</span>
-                          : money(c.differenceMinor, v.currency)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
 
@@ -285,13 +354,27 @@ export function BudgetingPage({ variance }: { variance: Variance }): React.React
         through a button; here it is what every difference above is measured
         against, so it is visible rather than one click away.
       */}
-      {v.status === 'ok' ? (
+      {!noCostumes && v.status === 'ok' ? (
         <p className="budgeting__basis" data-testid="budgeting-basis">
           Priced against rate card version{' '}
           <span className="budgeting__num">{v.rateCardVersion}</span>
           {v.rateCardSource === 'seed' ? ' (seeded example rates)' : ' (this production’s)'}
           . Recorded actuals are <span className="budgeting__num">{v.records}</span> only —
           purchase orders and payments are not yet recordable.
+        </p>
+      ) : null}
+
+      {/*
+        THE SIGN-OFF SHEET. A producer signs paper, not a scrolling page; the
+        sheet prints by tier and by character with the rate card's version and
+        source at the top, and says it is an estimate and not a quotation.
+      */}
+      {signOffHref !== undefined && !noCostumes ? (
+        <p className="budgeting__sign">
+          <a className="button button--sm" href={signOffHref} data-testid="budgeting-sign-off">
+            Open the sign-off sheet
+          </a>
+          <span className="budgeting__of"> — printable, by tier and by character</span>
         </p>
       ) : null}
     </div>

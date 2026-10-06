@@ -49,6 +49,9 @@
 
 import { useEffect, useState } from 'react';
 
+import { apiUsd } from '../lib/money';
+import { MoneyFigure } from './MoneyFigure';
+
 export interface SpendTotal {
   totalUsd: number | null;
   unpricedEvents: number;
@@ -88,7 +91,13 @@ export function SpendMeter(): React.ReactElement | null {
   if (spend === null) return null;
 
   return (
-    <div className="spend" data-testid="spend-meter">
+    /*
+      DATA ATTRIBUTES, NO VISIBLE CHANGE. Three pages render this meter and
+      one of them (/costume) puts it above rupees; the attributes let that
+      page's audit prove every dollar figure is marked as API spend in USD
+      without this component's text moving under the other two.
+    */
+    <div className="spend" data-testid="spend-meter" data-money="api-spend" data-currency="USD" data-scope="org">
       <span className="spend__label">SPENT TO DATE · ALL SCRIPTS IN THIS ORGANISATION</span>
       {spend.totalUsd === null ? (
         <span className="spend__total" data-testid="spend-total">
@@ -96,7 +105,7 @@ export function SpendMeter(): React.ReactElement | null {
         </span>
       ) : (
         <span className="spend__total" data-testid="spend-total">
-          ${spend.totalUsd.toFixed(4)}
+          <MoneyFigure usd={apiUsd(spend.totalUsd)} kind="api-spend" />
         </span>
       )}
       {spend.byKind.length > 0 ? (
@@ -104,7 +113,9 @@ export function SpendMeter(): React.ReactElement | null {
           {spend.byKind.map((k) => (
             <span key={k.kind}>
               {k.events} {KIND[k.kind] ?? k.kind}
-              {k.usd === null ? ' · cost UNKNOWN' : ` · $${k.usd.toFixed(4)}`}
+              {k.usd === null
+                ? ' · cost UNKNOWN'
+                : <> · <MoneyFigure usd={apiUsd(k.usd)} kind="api-spend" /></>}
             </span>
           ))}
         </span>
@@ -117,7 +128,8 @@ export function SpendMeter(): React.ReactElement | null {
       ) : null}
       {spend.unaccountedUsd !== null && spend.unaccountedUsd > 0 ? (
         <span className="spend__unknown" data-testid="spend-unaccounted">
-          ⚠ ${spend.unaccountedUsd.toFixed(4)} was spent on work that did not save. The money
+          ⚠ <MoneyFigure usd={apiUsd(spend.unaccountedUsd)} kind="api-spend" /> was spent on
+          work that did not save. The money
           leaves when the model answers, not when the write commits.
         </span>
       ) : null}

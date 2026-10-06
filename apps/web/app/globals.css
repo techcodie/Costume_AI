@@ -80,12 +80,12 @@
  * @prefix editor       emb          factblock    factrow      field        flag
  * @prefix garment      generator    glossary     grid         guide        history
  * @prefix link
- * @prefix main         measure      measurement  meta         moodboards   nav
+ * @prefix main         measure      measurement  meta         money        moodboards   nav
  * @prefix no           page         palette      panel        phx          picker
  * @prefix pid          place        places       pom          popover      preview
  * @prefix print        profile      project      prompt       psw          ql
  * @prefix rates        record       roster       save         scene        script
- * @prefix section      sheet        shell        size         sizes        spec
+ * @prefix section      sheet        shell        signoff      size         sizes        spec
  * @prefix spend        stage        stages       stale        story        strip
  * @prefix summary      swatch       table        tagbar       tags         toolbar
  * @prefix unit         vasg         vendir       visually     warning      workspace
@@ -7165,3 +7165,111 @@ th.spec-table__base-col { background: var(--rule-strong); }
   margin: var(--space-xs) 0 var(--space-sm);
 }
 .print-sheet__sample b { letter-spacing: .8px; }
+
+/* ── money figures with provenance (web/costume-money, 2026-10-07) ──────────
+   APPENDED, never edited above: globals.css is shared with two other branches
+   in flight. Every token below is grepped in the first :root block before use
+   (--font-mono --size-micro --size-meta --size-body --size-h2 --ink --ink-body
+   --ink-tertiary --ink-muted --warn-ink --rule --rule-strong --space-xs/sm/md/
+   lg/xl --radius-sharp --surface). Prefixes `.money`, `.spend-region`,
+   `.signoff`, `.budget__row-tier`, `.budget__rates`, `.budgeting__sign` were
+   grepped and did not exist.
+
+   Rendered by components/MoneyFigure.tsx. ONE FACE for every money figure,
+   whatever its size: the /costume headline was serif while the rows under it
+   were mono, so the two could not be lined up by eye. Mood colour, where any,
+   is coloured mono TEXT — never a filled chip. */
+.money {
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.money__about { margin-right: .15em; color: var(--ink-tertiary); font-weight: 400; }
+/* The exact figure beside a rounded one. Same element, smaller face, so a
+   screen reader and a sighted reader get the two facts in the same order. */
+.money__exact {
+  display: block; font-size: var(--size-meta); font-weight: 400; color: var(--ink-tertiary);
+  letter-spacing: 0; line-height: 1.3; margin-top: 2px;
+}
+.budget__figure dd .money--approx { font-size: var(--size-h2); font-weight: 600; }
+.budget__row-tier {
+  display: block; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); text-align: right; letter-spacing: .4px;
+}
+/* The rates button lives in the header beside the ESTIMATE tag, in every state.
+   The header's own flex rule above is left as it is. */
+.budget__rates { margin-left: auto; }
+
+/* The USD meter on /costume, fenced from the rupees below it. Rendered by
+   components/CostumeWorkspace.tsx. */
+.spend-region {
+  border: 1px solid var(--rule-strong); border-left: 3px solid var(--ink-tertiary);
+  border-radius: var(--radius-sharp); padding: var(--space-xs) var(--space-md);
+  margin: var(--space-lg) 0 var(--space-md);
+}
+.spend-region__eyebrow {
+  display: block; font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .6px; color: var(--ink-tertiary);
+}
+.spend-region .spend { margin: var(--space-xs) 0 var(--space-sm); }
+
+/* /budget: the link to the sign-off sheet, and the signed word under a difference. */
+.budgeting__sign { margin: var(--space-lg) 0 0; font-size: var(--size-meta); }
+.budgeting__cell-num [data-sign] .budgeting__of { display: block; }
+
+/* ── the producer sign-off sheet (app/budget/sign-off) ────────────────────
+   Reuses .print-sheet for the paper; what is new is money-specific. */
+.signoff__kind {
+  font-family: var(--font-mono); font-size: var(--size-meta); letter-spacing: .6px;
+  color: var(--warn-ink); margin: var(--space-sm) 0 0;
+}
+.signoff__kind--own { color: var(--ink-body); }
+.signoff__figures {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-md); margin: var(--space-lg) 0;
+}
+.signoff__figures dt {
+  font-family: var(--font-mono); font-size: var(--size-micro); letter-spacing: .5px;
+  color: var(--ink-tertiary); text-transform: uppercase;
+}
+.signoff__figures dd { margin: 0; font-size: var(--size-body); }
+.signoff__figures dd .money { font-size: var(--size-h2); font-weight: 600; display: block; }
+.signoff__figures .signoff__sub {
+  display: block; font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary); margin-top: 2px;
+}
+.signoff__table td.is-num, .signoff__table th.is-num { text-align: right; }
+.signoff__table tr.is-sum td { font-weight: 700; border-top: 2px solid var(--ink); }
+.signoff__refusal {
+  border: 1px solid var(--rule-strong); border-left: 3px solid var(--warn-ink);
+  padding: var(--space-md) var(--space-lg); margin: var(--space-lg) 0;
+  font-size: var(--size-body); color: var(--ink-body);
+}
+.signoff__refusal b { font-family: var(--font-mono); color: var(--warn-ink); letter-spacing: .5px; }
+.signoff__counts {
+  font-family: var(--font-mono); font-size: var(--size-meta); color: var(--ink-tertiary);
+  margin: var(--space-sm) 0; line-height: 1.6;
+}
+.signoff__footer {
+  font-size: var(--size-micro); color: var(--ink-tertiary); margin: var(--space-xl) 0 0;
+  line-height: 1.5; border-top: 1px solid var(--rule); padding-top: var(--space-sm);
+}
+.signoff__sign { margin-top: var(--space-xl); }
+.signoff__sign dd {
+  margin: 0; border-bottom: 1px solid var(--ink); min-width: 160px; height: 1.6em;
+}
+@media print {
+  .signoff__table tr { break-inside: avoid; page-break-inside: avoid; }
+  .signoff__table thead { display: table-header-group; }
+  .signoff__sign { break-inside: avoid; page-break-inside: avoid; }
+}
+
+/* ── money labels: coloured mono TEXT, not filled chips (appended overrides) ──
+   `.budget__estimate-tag` was white-on-grey and `.budget__seeded` sat on a
+   filled warn background. The brief's rule for this surface is that a mood
+   colour is carried by mono text, never by a filled chip; these later rules
+   win on equal specificity and leave the originals above untouched. */
+.budget__estimate-tag {
+  background: transparent; color: var(--ink-tertiary);
+  border: 1px solid var(--ink-tertiary); padding: 0 5px;
+}
+.budget__seeded { background: transparent; }

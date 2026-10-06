@@ -32,67 +32,29 @@
 import { Fragment, useMemo, useState } from 'react';
 
 import type { BudgetResponse, CostumeView, LookEstimate } from '../lib/api';
+import { apiUsd, wardrobeMinor } from '../lib/money';
 import { MOOD } from '../lib/tokens';
+import { MoneyFigure } from './MoneyFigure';
 
 /**
- * A FIGURE MAY NOT CLAIM MORE PRECISION THAN THE MEASUREMENT SUPPORTS.
+ * ── ONE ROUNDED FIGURE ON THE PANEL, AND IT PRINTS ITS EXACT BESIDE IT ──
  *
- * ── AND THE REASON CHANGED, SO THE OLD ONE IS NOT LEFT HERE ──
+ * The headline used to be two significant figures with a lakh/crore suffix,
+ * and so was every other figure on the panel: subtotal, buffer, remaining,
+ * each row, each allocation — each rounded on its own. The arithmetic was
+ * exact to the paisa and the SCREEN did not add up: `₹5.9L + ₹88,000` under
+ * a headline of `₹6.7L`, nine rows of `₹29,000` for costumes worth ₹28,750.
+ * Correct to two digits everywhere and false as a whole, with no mark saying
+ * so. Measured on the demo seed, 2026-10-07 (docs/costume-money-2026-10-07.md §0).
  *
- * This was introduced because the total moved 26% between identical runs, so
- * four of its six digits were noise. That is no longer true: the money is the
- * parser's cast structure times the production's rates, and three consecutive
- * derivations return the same figure to the rupee.
- *
- * The rounding stays for a DIFFERENT reason, and the difference matters. The
- * total is now exactly REPRODUCIBLE; it is not exactly ACCURATE. It is a count
- * multiplied by rates a production entered as round numbers — ₹60,000 a
- * principal costume, not ₹60,000.00 — so printing ₹10,32,700 claims a precision
- * the inputs never had. Stability is not accuracy, and a headline that reads
- * like a quotation is exactly how the two get confused.
- *
- * TWO SIGNIFICANT FIGURES, and a lakh/crore suffix so the magnitude reads at a
- * glance. Anyone reconciling opens the rows, where nothing is rounded.
- *
- * ── WHERE THIS IS *NOT* USED ──
- *
- * The line items inside "why". Those are the audit trail — `garments × rate =
- * amount` — and a reader must be able to add them up and arrive at the total.
- * Rounding them would break that, which is the one property this panel has that
- * the prototype did not. Summaries round; arithmetic does not.
+ * The reason for rounding was real and is kept: the total is reproducible,
+ * not accurate — a count times rates entered as round numbers — and a
+ * headline that reads like a quotation gets mistaken for one. So the
+ * HEADLINE still reads `≈ ₹6.7L`, with `₹6,72,750 exactly` beside it, and
+ * everything else on the panel is exact, so that what a reader adds up
+ * arrives at what the headline stands for. `MoneyFigure` does the rounding
+ * and cannot be asked for the approximation without the exact.
  */
-function approx(minor: number, currency: string): string {
-  const major = minor / 100;
-  if (major === 0) return money(0, currency);
-  const digits = Math.floor(Math.log10(Math.abs(major)));
-  const step = 10 ** (digits - 1);
-  const rounded = Math.round(major / step) * step;
-
-  if (currency === 'INR') {
-    const CRORE = 10_000_000;
-    const LAKH = 100_000;
-    if (Math.abs(rounded) >= CRORE) return `₹${trim(rounded / CRORE)}Cr`;
-    if (Math.abs(rounded) >= LAKH) return `₹${trim(rounded / LAKH)}L`;
-  }
-  return money(Math.round(rounded * 100), currency);
-}
-
-/** `8.2` not `8.20`, `12` not `12.0`. */
-function trim(n: number): string {
-  return n.toFixed(n >= 10 ? 0 : 1).replace(/\.0$/, '');
-}
-
-/** Minor units to a readable amount. The currency comes from the rate card. */
-function money(minor: number, currency: string): string {
-  const major = minor / 100;
-  try {
-    return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
-      style: 'currency', currency, maximumFractionDigits: 0,
-    }).format(major);
-  } catch {
-    return `${currency} ${major.toLocaleString()}`;
-  }
-}
 
 /**
  * Where the money is, as the mock's donut.
@@ -389,7 +351,7 @@ export function BudgetPanel({
   if (data.budget.status === 'cannot_estimate') {
     return (
       <section className="budget" data-testid="budget-panel">
-        <BudgetHeader />
+        <BudgetHeader onEnterRates={onEnterRates} source={null} version={null} />
         <div className="budget__cannot" data-testid="budget-cannot-estimate">
           <h3>CANNOT ESTIMATE</h3>
           {/*
@@ -399,9 +361,17 @@ export function BudgetPanel({
             right.
           */}
           <p>{data.budget.detail}</p>
+          {/*
+            COSTUMES ONLY. This also said "and N garments are waiting on rates",
+            and the garment count is not a costing input — the tier is the
+            price — so on a production nobody has described it read "0
+            garments", a zero with no denominator that says the wardrobe is
+            empty. The costume count is from the derivation and is the number
+            rates would price.
+          */}
           <p className="budget__cannot-counts">
-            <b>{data.budget.costumes}</b> costumes and <b>{data.budget.garments}</b> garments
-            are waiting on rates.
+            <b>{data.budget.costumes}</b> costume{data.budget.costumes === 1 ? '' : 's'} from the
+            parse {data.budget.costumes === 1 ? 'is' : 'are'} waiting on rates.
           </p>
           <button type="button" className="button button--sm" onClick={onEnterRates} data-testid="budget-enter-rates">
             Enter this production&apos;s rates
@@ -434,6 +404,10 @@ export function BudgetPanel({
 
   const currency = budget.currency;
   const slices = byCategory(budget);
+  /* Branded at the edge, once. Every figure below is wardrobe money of the rate
+     card's currency; the API meter above the panel is the other kind. */
+  const W = wardrobeMinor;
+  const bufferPct = data.rateCard === null ? null : data.rateCard.bufferBps / 100;
   /*
    * NOTHING COSTED IS NOT ₹0, AND THE HEADLINE IS WHERE THAT GETS READ.
    *
@@ -455,7 +429,11 @@ export function BudgetPanel({
 
   return (
     <section className="budget" data-testid="budget-panel">
-      <BudgetHeader />
+      <BudgetHeader
+        onEnterRates={onEnterRates}
+        source={budget.rateCardSource}
+        version={budget.rateCardVersion}
+      />
 
       <div className="budget__totals">
         <div className="budget__figure">
@@ -463,7 +441,7 @@ export function BudgetPanel({
           <dd data-testid="budget-total" data-nothing-costed={nothingCosted ? 'true' : 'false'}>
             {nothingCosted
               ? <span className="budget__nothing">NOTHING COSTED YET</span>
-              : approx(budget.total, currency)}
+              : <MoneyFigure minor={W(budget.total)} currency={currency} kind="estimate" basis="approx" testid="budget-total-figure" />}
           </dd>
           {/*
             THE RANGE IS GONE, AND ITS ABSENCE IS THE HEADLINE.
@@ -499,11 +477,17 @@ export function BudgetPanel({
           <>
             <div className="budget__figure is-minor">
               <dt>Subtotal</dt>
-              <dd data-testid="budget-subtotal">{approx(budget.subtotal, currency)}</dd>
+              <dd data-testid="budget-subtotal">
+                <MoneyFigure minor={W(budget.subtotal)} currency={currency} kind="estimate" />
+              </dd>
             </div>
             <div className="budget__figure is-minor">
-              <dt>Buffer</dt>
-              <dd data-testid="budget-buffer">{approx(budget.buffer, currency)}</dd>
+              {/* The buffer says what it is — the stated percentage, applied
+                  per costume and floored — or it is a figure nobody can defend. */}
+              <dt>Buffer{bufferPct === null ? '' : ` (${bufferPct}% per costume)`}</dt>
+              <dd data-testid="budget-buffer">
+                <MoneyFigure minor={W(budget.buffer)} currency={currency} kind="estimate" />
+              </dd>
             </div>
             {/*
               A COUNT, AND DELIBERATELY NO MONEY.
@@ -537,21 +521,45 @@ export function BudgetPanel({
         {budget.totalBudget !== null ? (
           <>
             <div className="budget__figure is-minor">
-              <dt>Wardrobe budget</dt>
-              <dd>{approx(budget.totalBudget, currency)}</dd>
+              <dt>Wardrobe budget (ceiling, entered)</dt>
+              <dd data-testid="budget-ceiling">
+                <MoneyFigure minor={W(budget.totalBudget)} currency={currency} kind="ceiling" />
+              </dd>
             </div>
             {nothingCosted ? null : (
               <div className="budget__figure is-minor">
-                <dt>Remaining</dt>
+                {/*
+                  REMAINING AGAINST THE ESTIMATE, and the label says so. Beside
+                  a figure called "Estimated", "Remaining" reads as money not
+                  yet spent; nothing on this panel is spend.
+                */}
+                <dt>Ceiling − estimate</dt>
                 <dd data-testid="budget-remaining">
-                  {budget.remaining === null ? '—' : approx(budget.remaining, currency)}
+                  {budget.remaining === null
+                    ? '—'
+                    : <MoneyFigure minor={W(budget.remaining)} currency={currency} kind="difference" />}
                 </dd>
               </div>
             )}
           </>
         ) : null}
-        <span className="budget__version">
-          rate card v{budget.rateCardVersion} · {currency}
+        {/*
+          THE BASIS OF EVERY FIGURE ABOVE, in one line a supervisor can read
+          out: whose rates, which version, what currency, how many costumes,
+          and that the total is an estimate. Each fact is also a data
+          attribute, so a test can check the line says what the payload says.
+        */}
+        <span
+          className="budget__version"
+          data-testid="budget-basis"
+          data-rate-source={budget.rateCardSource}
+          data-rate-version={budget.rateCardVersion}
+          data-currency={currency}
+        >
+          ESTIMATE · {budget.costumesCosted} costume{budget.costumesCosted === 1 ? '' : 's'} from
+          the parse × rate card v{budget.rateCardVersion}
+          {budget.rateCardSource === 'seed' ? ' (EXAMPLE RATES)' : ' (this production’s)'}
+          {bufferPct === null ? '' : ` + ${bufferPct}% buffer`} · {currency}
         </span>
         {/*
           A SEEDED CARD PRODUCES PLAUSIBLE FIGURES NOBODY ENTERED, which is the
@@ -559,6 +567,11 @@ export function BudgetPanel({
           "Projects 12", the stock-photo scene card. It is tolerable only while
           it is impossible to mistake for the production's own, so it says so
           beside every total it produced, not in a tooltip.
+
+          AND THE SENTENCE NAMES A CONTROL THAT EXISTS. "Enter your own to
+          replace them" was printed for six weeks beside a panel with no way
+          to do it: the rates button rendered only in the CANNOT ESTIMATE
+          state. It is in the header now, in both states.
         */}
         {budget.rateCardSource === 'seed' ? (
           <span className="budget__seeded" data-testid="budget-seeded-rates">
@@ -696,7 +709,9 @@ export function BudgetPanel({
                       already multiplies; this says so, because a figure that
                       went up without explanation is a figure nobody trusts.
                     */}
-                    Re-asking costs about <b>${quote.estimate.costUsd.toFixed(4)}</b> —{' '}
+                    Re-asking costs about{' '}
+                    <b><MoneyFigure usd={apiUsd(quote.estimate.costUsd)} kind="api-spend" /></b>
+                    {' '}of API spend —{' '}
                     {quote.estimate.draws} draws each, because one answer from this model is
                     a sample rather than a measurement.
                   </>
@@ -841,7 +856,12 @@ export function BudgetPanel({
                   */}
                   <PlacesCell view={view} sceneCount={c.sceneCount} />
                   <td>{c.garmentCount}</td>
-                  <td className="is-num">{approx(c.total, currency)}</td>
+                  {/* EXACT, and the tier beside it, so two rows at ₹69,000 and
+                      ₹28,750 carry the reason for the gap on the row. */}
+                  <td className="is-num" data-testid="budget-row-estimate" data-tier={c.tier}>
+                    <MoneyFigure minor={W(c.total)} currency={currency} kind="estimate" />
+                    <span className="budget__row-tier">{c.tier}</span>
+                  </td>
                   {/*
                     THE FLEX IS ON AN INNER DIV, NOT ON THE CELL.
 
@@ -966,22 +986,33 @@ export function BudgetPanel({
                               <td>{l.label}</td>
                               <td className="is-num">{l.units}</td>
                               <td>×</td>
-                              <td className="is-num">{money(l.rate, currency)}</td>
+                              <td className="is-num">
+                                <MoneyFigure minor={W(l.rate)} currency={currency} kind="estimate" />
+                              </td>
                               <td>=</td>
-                              <td className="is-num">{money(l.amount, currency)}</td>
+                              <td className="is-num">
+                                <MoneyFigure minor={W(l.amount)} currency={currency} kind="estimate" />
+                              </td>
                             </tr>
                           ))}
                           <tr className="is-sum">
                             <td>subtotal</td><td /><td /><td /><td />
-                            <td className="is-num">{money(c.subtotal, currency)}</td>
+                            <td className="is-num">
+                              <MoneyFigure minor={W(c.subtotal)} currency={currency} kind="estimate" />
+                            </td>
                           </tr>
                           <tr className="is-sum">
-                            <td>buffer</td><td /><td /><td /><td />
-                            <td className="is-num">{money(c.buffer, currency)}</td>
+                            <td>buffer{bufferPct === null ? '' : ` (${bufferPct}%, floored)`}</td>
+                            <td /><td /><td /><td />
+                            <td className="is-num">
+                              <MoneyFigure minor={W(c.buffer)} currency={currency} kind="estimate" />
+                            </td>
                           </tr>
                           <tr className="is-sum is-total">
                             <td>total</td><td /><td /><td /><td />
-                            <td className="is-num">{money(c.total, currency)}</td>
+                            <td className="is-num">
+                              <MoneyFigure minor={W(c.total)} currency={currency} kind="estimate" />
+                            </td>
                           </tr>
                           {/*
                             Below the total, and outside it. A conditional
@@ -1053,7 +1084,13 @@ export function BudgetPanel({
                         ) : (
                           <>
                             Worn in {c.sceneCount} scenes —{' '}
-                            <b>{approx(Math.floor(c.total / c.sceneCount), currency)}</b>{' '}
+                            <b>
+                              <MoneyFigure
+                                minor={W(Math.floor(c.total / c.sceneCount))}
+                                currency={currency}
+                                kind="estimate"
+                              />
+                            </b>{' '}
                             allocated per scene. An allocation, not a per-scene cost.
                           </>
                         )}
@@ -1071,19 +1108,48 @@ export function BudgetPanel({
   );
 }
 
-function BudgetHeader(): React.ReactElement {
+function BudgetHeader(
+  { onEnterRates, source, version }: {
+    onEnterRates: () => void;
+    /** Null while there is no card at all. */
+    source: 'user' | 'seed' | null;
+    version: number | null;
+  },
+): React.ReactElement {
   return (
     <header className="budget__head">
       <h2>Wardrobe</h2>
-      {/*
-        Both facts, in the interface, permanently: these are estimates, and
-        this screen cannot yet be corrected. A read-only panel that does not
-        say so looks finished.
-      */}
+      {/* In the interface, permanently: these are estimates. */}
       <span className="budget__estimate-tag" data-testid="budget-estimate-tag">ESTIMATE</span>
+      {/*
+        THIS USED TO SAY "read-only — corrections are not built yet", and they
+        are: split, join, story-day split and the rate card all write the
+        operation log or a new rate card version, and every one of them moves
+        the total. A producer reading "read-only" concluded the figure could
+        not be argued with, which is the opposite of what the panel is for. It
+        now says what CAN be corrected, in the words of the controls below.
+      */}
       <span className="budget__readonly" data-testid="budget-readonly">
-        read-only — corrections are not built yet
+        corrected by split, join and the rate card — every change is logged
       </span>
+      {/*
+        THE RATES, REACHABLE IN EVERY STATE. This button rendered only under
+        CANNOT ESTIMATE; with a seeded card on screen the panel told a reader
+        to "enter your own" and offered no way to. Saving appends a version —
+        the figures already circulated against v1 stay reproducible.
+      */}
+      <button
+        type="button"
+        className="button button--ghost button--sm budget__rates"
+        data-testid="budget-rates"
+        onClick={onEnterRates}
+      >
+        {source === null
+          ? 'Enter this production’s rates'
+          : source === 'seed'
+            ? 'Replace the example rates'
+            : `Update rates (v${version === null ? '?' : version + 1})`}
+      </button>
     </header>
   );
 }
