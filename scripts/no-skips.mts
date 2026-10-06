@@ -351,6 +351,15 @@ for (const dir of SUITES) {
     failed = true;
     process.stdout.write(red(`  ${dir}  (${load})\n`));
     for (const problem of problems) process.stdout.write(red(`      ${problem}\n`));
+    /*
+     * A suite that produced NO results at all did not fail a test — it never
+     * reached one. The reason is in the runner's own stderr (a globalSetup
+     * throwing, a missing service), and the file list above cannot say it.
+     * One full api run read "56 files produced NO result" and nothing else.
+     */
+    if (total === 0) {
+      process.stdout.write(dim(`      runner stderr:\n${(run.stderr || run.stdout).slice(0, 1200)}\n`));
+    }
   } else {
     // The totals are REPORTED, never asserted: useful in a log, and nobody has
     // to update them.
