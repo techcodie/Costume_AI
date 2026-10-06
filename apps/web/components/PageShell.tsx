@@ -67,6 +67,7 @@
 import { DemoBanner } from './DemoBanner';
 import { DevBanner } from './DevBanner';
 import { Sidebar } from './Sidebar';
+import { ThemeSwitch } from './ThemeSwitch';
 
 export function PageShell({ active, title, crumb, children }: {
   /** The nav key this route lights up. Matched by `Sidebar` against its own
@@ -95,6 +96,12 @@ export function PageShell({ active, title, crumb, children }: {
         <header className="page-head">
           <h1 className="page-head__title">{title}</h1>
           <div className="page-head__crumb">{crumb}</div>
+          {/* GLOBAL, for the same reason the two banners above are: a switch
+              that exists on some pages and not others sends somebody hunting
+              for it. It is here rather than in `Sidebar` because the print
+              routes do not use `PageShell` — and a sheet meant for a tailor's
+              hands must not carry a theme toggle. */}
+          <ThemeSwitch />
         </header>
         {children}
       </main>

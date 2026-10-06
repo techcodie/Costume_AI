@@ -87,7 +87,8 @@
  * @prefix rates        record       roster       save         scene        script
  * @prefix section      sheet        shell        size         sizes        spec
  * @prefix spend        stage        stages       stale        story        strip
- * @prefix summary      swatch       table        tagbar       tags         toolbar
+ * @prefix summary      swatch       table        tagbar       tags         themeswitch
+ * @prefix toolbar
  * @prefix unit         vasg         vendir       visually     warning      workspace
  * @prefix wspend
  */
@@ -7125,3 +7126,184 @@ th.spec-table__base-col { background: var(--rule-strong); }
   margin: var(--space-xs) 0 var(--space-sm);
 }
 .print-sheet__sample b { letter-spacing: .8px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   THEME 2 — "funky". Opt-in, via :root[data-theme="funky"].
+   ═══════════════════════════════════════════════════════════════════════════
+
+   THE DEFAULT IS UNCHANGED. Every value above is the design as approved, and a
+   reader who never flips the switch sees exactly what they saw before. That is
+   the whole point: a one-way restyle destroys the thing being compared against,
+   and techcodie asked for a comparison — "if we got it good we can continue
+   with that only."
+
+   ── THE POINT OF VIEW ──
+
+   The default theme is a London production binder. This one is an Indian film
+   poster and a textile swatch book. Both are PRINT, and that is the argument: a
+   continuity binder and a fashion magazine share a lineage — serif display,
+   flat colour, square corners, no gradients — and differ in volume. So this is
+   not a different medium, it is the volume turned up.
+
+   Kept from the default, deliberately: the three-family split, mono for every
+   machine-generated value, flat colour, a tinted ground, and mood as coloured
+   text rather than a filled chip.
+
+   Rejected: rounded corners, glassy cards, purple-to-blue gradients, neon on
+   near-black, spring animation. That register is what this project spent three
+   weeks avoiding.
+
+   ── THIS BLOCK DECLARES ONLY WHAT THE THEME CHANGES, AND THAT IS DELIBERATE ──
+
+   A delta, not a second complete set. `--size-meta` is 12.5px in BOTH themes
+   because it carries 595 of roughly 1,200 sized elements and the half-pixel is
+   deliberate — that is a shared FACT, not a coincidence. Restating it here
+   would be two spellings of one fact, which this repo bans everywhere else for
+   the reason it would bite here: somebody changes the default and this theme
+   silently keeps the old value.
+
+   So the spacing scale, the three font families, and every size below
+   --size-title are absent on purpose. They inherit. What is here is what a
+   reader should be able to see changing.
+
+   ── THE GROUND BARELY MOVES, AND MEASUREMENT IS WHY ──
+
+   A dark ground was the first instinct and it is wrong twice over: "neon on
+   near-black" is the register the brief names to avoid, and every mood colour
+   is mid-tone, so a dark ground fails all seven at 4.5:1 at once.
+
+   But a SATURATED light ground fails too, and that was found by measuring
+   rather than by looking. A marigold #f2dfc4 put THREE moods below 4.5:1
+   against the current two — `intense` joins `tense` and `laughter` — and
+   mood-contrast.spec.ts fails on a third, correctly and by design.
+
+   THE MOOD COLOURS CANNOT BE CHANGED FROM HERE. They are applied as inline
+   `style={{ color: MOOD[tag] }}` in three components, the mood's identity is
+   NOT in the DOM as an attribute, so no CSS rule can reach one mood without
+   reaching all seven — and one of the three render sites is ScenePanel.tsx,
+   which is Ritik's. Re-colouring two of three would put one mood on screen in
+   two different colours, which is worse than leaving it.
+
+   So seven colours this theme does not control set the ground's luminance
+   budget. #fbf3e6 is lighter and warmer than the default, which IMPROVES them:
+   `laughter` rises from 4.13 to 4.54 and clears AA, leaving one failure where
+   there were two. The ground is therefore the quiet part of this theme, and the
+   boldness goes where it costs no contrast — type scale, the flat indigo
+   fields, and geometry. That is what editorial design does anyway: a magazine
+   page is mostly paper, with enormous type and one bleeding field of colour.
+
+   ── AND THE ACCENT IS NOT THE NAV'S ACTIVE MARKER ANY MORE ──
+
+   No accent survives an indigo rail. Vermilion on #1f2e6e measures 2.88:1 and
+   the hottest usable red measures 2.45:1 — below even the 3:1 floor. That is
+   not a palette problem to solve but a design instruction: on a saturated
+   field the active marker is the CREAM (11.71:1), not a second saturated hue.
+   Handled as a component treatment in Phase 4, not forced here.
+
+   `--accent: #cc3600` was SEARCHED for, not picked: the hottest, most orange
+   value that still clears the bar the current design sets (4.66:1 against
+   oxblood's 4.65:1 on its own ground). An earlier #e03c14 measured 3.95:1 and
+   would have been a regression dressed as a brighter colour.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root[data-theme="funky"] {
+  /* ── colour: a marigold ground, a hotter accent, and a cold counterweight ── */
+  --ground: #fbf3e6;
+  --surface: #fffdf8;
+  --inset: #f2e6d2;
+  /* The generator panel becomes a flat INDIGO FIELD. Colour as an area, not as
+     a 1px accent — this is where "saturated colour in large flat fields"
+     actually lands. */
+  --panel: #1f2e6e;
+  --on-accent: #fffdf8;
+
+  --ink: #14100c;
+  --ink-secondary: #221c14;
+  --ink-body: #2e261c;
+  --ink-muted: #3d3426;
+  --ink-tertiary: #5c5040;
+
+  --rule: #e0cfae;
+  --rule-strong: #d2bc94;
+  --rule-soft: #e8dabe;
+  --rule-faint: #f0e6d4;
+
+  /* Oxblood to vermilion. The single most visible move in the theme. */
+  --accent: #cc3600;
+  --accent-hover: #9e2600;
+  /* A TIGHT pair, not a gradient ramp. These two tokens exist because the
+     prototype had a gradient; keeping them close means any rule still using
+     them reads as a flat field rather than a sheen. */
+  --accent-from: #d44410;
+  --accent-to: #b02d00;
+
+  /* The rail stops being near-black ink and becomes the second accent as a
+     full-height colour field. */
+  --nav-ground: #1f2e6e;
+  --nav-text: #fff6e8;
+  --nav-rule: #3a4789;
+  --nav-meta: #b4bde4;
+  --nav-meta-dim: #9aa4d0;
+  --nav-item: #cdd3ee;
+
+  --warn-bg: #fde8d8;
+  --warn-ink: #a8260a;
+  --good-bg: #e4efdc;
+  --good-ink: #2f5c26;
+
+  /* ── type: the display end doubles, the functional end does NOT move ──
+     --size-meta stays 12.5px, so the display-to-meta ratio goes from 2.4x to
+     5.1x. That is pushing the existing contrast rather than flattening it, and
+     it protects the 595 elements 12.5px carries. */
+  --size-title: 22px;
+  --size-ledger: 26px;
+  --size-h3: 24px;
+  --size-h2: 34px;
+  /* DECLARED ONLY HERE. `SIZE.display` is on the mirror test's VOCABULARY_ONLY
+     allow-list because nothing in the default theme renders display type, and
+     that spec fails if an exempted token becomes declared in the FIRST :root
+     block. It is not declared there. This theme renders it. */
+  --size-display: 64px;
+
+  /* ── geometry: harder, not softer ──
+     The mirror spec asserts --radius: 2px survives in the stylesheet "because
+     it is what makes this a sharp-cornered document rather than a rounded SaaS
+     product". That guard exists to prevent SOFTENING. 0px is sharper, so it
+     honours the reason rather than evading the assertion — and the default
+     block still declares 2px, untouched. */
+  --radius: 0px;
+  --radius-sharp: 0px;
+
+  /* ── motion: quick and purposeful. 120ms, and honoured by the
+     prefers-reduced-motion block that already exists above. ── */
+  --motion-fast: 120ms;
+  --motion-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* ── the theme switch ──────────────────────────────────────────────────────
+   Chrome for a comparison, so it is deliberately quiet: mono, small, the same
+   treatment as any other machine-readable label on the page. It must be
+   findable without competing with the page title beside it.
+
+   Both options are named and neither is described. "Classic" and "Modern"
+   would be arguing for an answer; this is techcodie's comparison to make. */
+.themeswitch { display: flex; align-items: center; gap: var(--space-md); }
+.themeswitch__label {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .7px; color: var(--ink-tertiary);
+}
+.themeswitch__set { display: inline-flex; }
+.themeswitch__opt {
+  font-family: var(--font-mono); font-size: var(--size-micro);
+  letter-spacing: .5px; cursor: pointer; padding: var(--space-sm) var(--space-md);
+  color: var(--ink-tertiary); background: var(--inset);
+  border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.themeswitch__opt + .themeswitch__opt { border-left: 0; }
+.themeswitch__opt.is-active {
+  background: var(--accent); color: var(--on-accent); border-color: var(--accent);
+}
+/* VISIBLE FOCUS, per the accessibility floor this project holds — and on the
+   ring rather than the background, so it is visible on the active option too,
+   where a background change would be invisible against the accent. */
+.themeswitch__opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

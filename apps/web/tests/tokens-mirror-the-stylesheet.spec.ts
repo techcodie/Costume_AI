@@ -40,7 +40,9 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 
-import { COLOR, RADIUS, SIZE, SPACE } from '../lib/tokens';
+import {
+  COLOR, RADIUS, SIZE, SPACE, FUNKY, FUNKY_RADIUS, FUNKY_SIZE,
+} from '../lib/tokens';
 
 const CSS_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)), '../app/globals.css',
@@ -167,5 +169,122 @@ test.describe('the tokens module and the stylesheet agree', () => {
     expect(css, '--size-body-lg was rounded in the stylesheet')
       .toContain('--size-body-lg: 13.5px');
     expect(css, '--radius was softened in the stylesheet').toContain('--radius: 2px');
+  });
+});
+
+/**
+ * ══ THE SECOND THEME IS MIRRORED BY HAND TOO, SO IT NEEDS THE SAME GUARD ══
+ *
+ * `FUNKY`, `FUNKY_SIZE` and `FUNKY_RADIUS` in `tokens.ts` are typed twice into
+ * `:root[data-theme="funky"]` in `globals.css`, exactly as the default set is
+ * typed into `:root`. The drift is therefore exactly as invisible, and the
+ * reason for guarding it is exactly the same.
+ *
+ * ── WHY THIS IS A SECOND BLOCK READER AND NOT A RELAXED FIRST ONE ──
+ *
+ * `rootValues` finds the default block with `indexOf(':root {')`, which does
+ * NOT match `:root[data-theme="funky"] {`. That is lucky rather than designed,
+ * and it is the property that lets the default guard stay exactly as strict as
+ * it was while a second theme exists at all.
+ *
+ * The alternative — widening `rootValues` to collect custom properties from
+ * anywhere in the file — would have made both guards weaker: a value declared
+ * ONLY in the funky block would satisfy the default assertion, which is the
+ * drift the default guard exists to catch. So there are two readers and each
+ * sees one block.
+ *
+ * ── THE FUNKY SET IS A DELTA, AND THAT CHANGES WHAT "MISSING" MEANS ──
+ *
+ * The default set must be mirrored COMPLETELY, bar four enumerated vocabulary
+ * entries. The funky set is only what the theme overrides, so there is nothing
+ * to exempt: every value in it is there because the theme changes it, and any
+ * one of them absent from the block is drift.
+ */
+function themeValues(css: string, selector: string): Set<string> {
+  const open = css.indexOf(`${selector} {`);
+  expect(open, `no ${selector} block in globals.css`).toBeGreaterThan(-1);
+  const close = css.indexOf('\n}', open);
+  const block = css.slice(open, close);
+  const values = new Set<string>();
+  for (const m of block.matchAll(/^\s*--[a-z0-9-]+:\s*([^;]+);/gm)) {
+    values.add((m[1] ?? '').trim().toLowerCase());
+  }
+  return values;
+}
+
+test.describe('the funky theme and its stylesheet block agree', () => {
+  test('every FUNKY value is declared under :root[data-theme="funky"]', () => {
+    const css = readFileSync(CSS_PATH, 'utf8');
+    const declared = themeValues(css, ':root[data-theme="funky"]');
+
+    /*
+     * NON-VACUITY, and it has to be a value that could only come from THIS
+     * block. `#fbf3e6` is the funky ground and appears nowhere else, so a
+     * reader that accidentally parsed the default block fails here rather
+     * than reporting every funky token missing for the wrong reason.
+     */
+    expect(declared, 'the funky block parsed to nothing').toContain('#fbf3e6');
+    expect(declared, 'the funky block was parsed but the sizes were missed')
+      .toContain('64px');
+
+    const groups: ReadonlyArray<readonly [string, Record<string, string>]> = [
+      ['FUNKY', FUNKY], ['FUNKY_SIZE', FUNKY_SIZE], ['FUNKY_RADIUS', FUNKY_RADIUS],
+    ];
+    const missing: string[] = [];
+    for (const [group, table] of groups) {
+      for (const [key, value] of Object.entries(table)) {
+        if (!declared.has(value.toLowerCase())) missing.push(`${group}.${key} = ${value}`);
+      }
+    }
+
+    expect(
+      missing,
+      'lib/tokens.ts declares a funky value that :root[data-theme="funky"] does '
+      + 'not. The two are one surface mirrored by hand, so either the stylesheet '
+      + 'was edited without the module or the module without the stylesheet',
+    ).toEqual([]);
+  });
+
+  test('the default theme is untouched by the second one existing', () => {
+    /*
+     * ══ THE ASSERTION THIS WHOLE TASK RESTS ON ══
+     *
+     * techcodie asked for a comparison, and a comparison needs the thing being
+     * compared against to be unchanged. If adding a theme moved the default by
+     * one hex, the morning's decision would be between a new design and a
+     * SLIGHTLY DIFFERENT old one, and nobody would know.
+     *
+     * So the four values most likely to drift while editing the block below
+     * them are pinned by value, on both sides.
+     */
+    expect(COLOR.ground, 'the default ground moved').toBe('#efe9dd');
+    expect(COLOR.accent, 'the default accent moved').toBe('#b93c26');
+    expect(COLOR.navGround, 'the default rail moved').toBe('#1a1611');
+    expect(RADIUS.base, 'the default radius moved').toBe('2px');
+
+    const css = readFileSync(CSS_PATH, 'utf8');
+    const declared = themeValues(css, ':root');
+    expect(declared, '--ground is no longer #efe9dd in the first :root').toContain('#efe9dd');
+    expect(declared, '--accent is no longer #b93c26 in the first :root').toContain('#b93c26');
+    expect(declared, '--nav-ground is no longer #1a1611 in the first :root').toContain('#1a1611');
+    expect(declared, '--radius is no longer 2px in the first :root').toContain('2px');
+  });
+
+  test('the two themes actually differ, or there is nothing to compare', () => {
+    /*
+     * A theme whose every value matched the default would pass every assertion
+     * above and be worth nothing. This is the non-vacuity guard for the TASK
+     * rather than for a parse: the switch has to switch something.
+     */
+    const overlap = Object.entries(FUNKY)
+      .filter(([key, value]) => (COLOR as Record<string, string>)[key] === value)
+      .map(([key]) => key);
+
+    expect(
+      Object.keys(FUNKY).length - overlap.length,
+      'the funky set barely differs from the default, so the switch changes '
+      + `almost nothing — only ${String(Object.keys(FUNKY).length - overlap.length)} of `
+      + `${String(Object.keys(FUNKY).length)} values differ`,
+    ).toBeGreaterThan(12);
   });
 });

@@ -283,3 +283,130 @@ export const COPY = {
   /** NOT RENDERED. The prototype's loading line, which was never accurate for us. */
   thinking: 'Reading the script and finding scene boundaries, cast and page ranges…',
 } as const;
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * THEMES — a second token set, opt-in
+ * ───────────────────────────────────────────────────────────────────────── */
+
+/**
+ * ══ THE SECOND THEME IS A DELTA, NOT A SECOND COMPLETE SET ══
+ *
+ * techcodie finds the current UI "old fashioned" and asked for "more fun and
+ * funky", then said: *"if we got it good we can continue with that only."* That
+ * clause is why this is a SWITCH and not a restyle — a one-way change destroys
+ * the thing being compared against, and the comparison is the deliverable.
+ *
+ * THE DEFAULT IS UNCHANGED. Every export above this line is the design as
+ * approved. Nothing here alters one of them.
+ *
+ * ── WHY A DELTA ──
+ *
+ * `SIZE.meta` is 12.5px in BOTH themes because it carries 595 of roughly 1,200
+ * sized elements and the half-pixel is deliberate. That is a shared FACT, not a
+ * coincidence of two independent choices. Restating it in a second complete set
+ * would be two spellings of one fact — the thing this repo bans everywhere else
+ * — and it would bite in the obvious way: somebody edits the default and this
+ * theme silently keeps the old value.
+ *
+ * So only what CHANGES is listed. The spacing scale, the three font families
+ * and every size below `title` are absent on purpose; they inherit.
+ *
+ * ── WHAT IS NOT HERE, AND WHY IT COULD NOT BE ──
+ *
+ * `MOOD`. The seven mood colours reach the screen as inline
+ * `style={{ color: MOOD[tag] }}` in three components, and the mood's identity
+ * is NOT in the DOM as an attribute — so no CSS rule can reach one mood
+ * without reaching all seven. One of the three render sites is
+ * `ScenePanel.tsx`, which is Ritik's. Re-colouring the two that are not his
+ * would put a single mood on screen in two different colours, which is worse
+ * than leaving it alone.
+ *
+ * A measured, better palette exists and is recorded in
+ * `docs/theme-2026-10-07.md` against the one enabling change it needs. It is
+ * not applied here.
+ */
+export const THEMES = ['paper', 'funky'] as const;
+export type ThemeName = (typeof THEMES)[number];
+
+/** The default, and the one every consumer gets without opting in. */
+export const DEFAULT_THEME: ThemeName = 'paper';
+
+/** Where the choice is remembered. Read before first paint — see `layout.tsx`. */
+export const THEME_STORAGE_KEY = 'costume-theme';
+
+/**
+ * Every value the funky theme overrides, mirrored by hand into
+ * `:root[data-theme="funky"]` in `globals.css` and held there by
+ * `tokens-mirror-the-stylesheet.spec.ts`.
+ *
+ * `--accent` was SEARCHED for rather than chosen: the hottest, most orange
+ * value that still clears the bar the current design sets — 4.66:1 on this
+ * ground against oxblood's 4.65:1 on its own. An earlier, brighter #e03c14
+ * measured 3.95:1 and would have been a regression dressed as a better colour.
+ */
+export const FUNKY = {
+  ground: '#fbf3e6',
+  surface: '#fffdf8',
+  inset: '#f2e6d2',
+  /** A flat indigo field, not a warmer card. Colour as an AREA. */
+  panel: '#1f2e6e',
+  onAccent: '#fffdf8',
+
+  ink: '#14100c',
+  inkSecondary: '#221c14',
+  inkBody: '#2e261c',
+  inkMuted: '#3d3426',
+  inkTertiary: '#5c5040',
+
+  rule: '#e0cfae',
+  ruleStrong: '#d2bc94',
+  ruleSoft: '#e8dabe',
+  ruleFaint: '#f0e6d4',
+
+  accent: '#cc3600',
+  accentHover: '#9e2600',
+  accentGradientFrom: '#d44410',
+  accentGradientTo: '#b02d00',
+
+  /** The rail becomes the second accent as a full-height field. */
+  navGround: '#1f2e6e',
+  navText: '#fff6e8',
+  navRule: '#3a4789',
+  navMeta: '#b4bde4',
+  navMetaDim: '#9aa4d0',
+  navItem: '#cdd3ee',
+
+  warnBg: '#fde8d8',
+  warnInk: '#a8260a',
+  goodBg: '#e4efdc',
+  goodInk: '#2f5c26',
+} as const;
+
+/**
+ * Sizes the funky theme moves. `meta`, `micro`, `body` and `bodyLg` are
+ * deliberately ABSENT: holding the functional text exactly where it is while
+ * the display end doubles is what takes the display-to-meta ratio from 2.4x to
+ * 5.1x. That is pushing the existing contrast rather than flattening it.
+ */
+export const FUNKY_SIZE = {
+  title: '22px',
+  ledger: '26px',
+  h3: '24px',
+  h2: '34px',
+  /** Declared ONLY in the funky block. `SIZE.display` sits on the mirror
+   * spec's VOCABULARY_ONLY allow-list because nothing in the default theme
+   * renders display type, and that spec fails if an exempted token becomes
+   * declared in the first `:root`. This theme renders it. */
+  display: '64px',
+} as const;
+
+/**
+ * Geometry. 0px, which is SHARPER than the default's 2px.
+ *
+ * The mirror spec asserts `--radius: 2px` survives in the stylesheet "because
+ * it is what makes this a sharp-cornered document rather than a rounded SaaS
+ * product". That guard exists to prevent SOFTENING, so going to 0 honours its
+ * reason rather than evading its assertion — and the default block still
+ * declares 2px, untouched.
+ */
+export const FUNKY_RADIUS = { base: '0px', sharp: '0px' } as const;

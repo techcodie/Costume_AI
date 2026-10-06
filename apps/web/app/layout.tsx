@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Script from 'next/script';
 
 import './globals.css';
 
@@ -25,7 +26,33 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {/*
+          ══ THE THEME, SET BEFORE FIRST PAINT ══
+
+          The choice lives in localStorage, which the SERVER cannot see. So the
+          server renders the default, and anything that applied the stored
+          choice on mount would paint the default first and swap after hydration
+          — a visible flash of the wrong theme on every navigation.
+
+          This script is synchronous and runs before the body is painted, so
+          there is no frame in which the wrong theme is on screen.
+
+          It is `beforeInteractive` rather than a `<script>` in `<head>`:
+          Next.js hoists and dedupes it, and it is the documented way to run
+          something ahead of hydration without fighting the framework.
+
+          IT FAILS CLOSED. Any throw — storage disabled, private browsing, an
+          unexpected value — leaves the attribute unset, which IS the default
+          theme. A broken read can only ever give somebody the design that
+          shipped.
+        */}
+        <Script id="theme-preload" strategy="beforeInteractive">
+          {`try{var t=localStorage.getItem('costume-theme');`
+          + `if(t&&t!=='paper'){document.documentElement.setAttribute('data-theme',t)}}catch(e){}`}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }
