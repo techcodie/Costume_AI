@@ -396,4 +396,180 @@ trivial link was added. The two sweeps' false positives are a limit of
 text-matching template literals and are recorded so the next sweep does not
 re-discover them.
 
-*(§4–§10 appended as each phase lands.)*
+## 9 · The full gate
+
+Run on `ccbd75c` (the last code commit before the no-skips follow-ups), own
+stack and ports, with 32 containers from eleven stacks up and the Docker VM at
+130 % CPU — five idle MinIOs from other checkouts at ~26 % each. Load averages
+are the machine's, recorded beside each result.
+
+| step | runner line | time |
+|---|---|---|
+| `pnpm typecheck --force` | `Tasks:    9 successful, 9 total` · `Cached:    0 cached, 9 total` | within the 7 min to the test step |
+| `pnpm build --force` | `Tasks:    5 successful, 5 total` · `Cached:    0 cached, 5 total` | " |
+| `pnpm test` (turbo runs the four vitest suites AND Playwright concurrently) | **red**: `@costume/web:test: Error: Timed out waiting 60000ms from config.webServer.` · `Tasks:    4 successful, 9 total` · `Failed: @costume/web#test` | 08:29 → 08:46; load 13–14.5 |
+| `pnpm test:no-skips` (in the gate) | parser `21 files, 236 tests, 0 skipped` · llm `8 files, 216 tests` · db `8 files, 537 tests` · **api: `56 test file(s) produced NO result`** · web `86 spec files, 868 tests collected, 0 skipped` | 20 s |
+| `pnpm test:no-empty-tasks` | `every one of 5 turbo tasks has an implementer` | 1 s |
+| `pnpm corpus` | `overall   1.000  min 0.98  57 files  ok` · `CORPUS GREEN` | 2 s |
+| `pnpm corpus:lint` | `CORPUS LINT CLEAN` | 1 s |
+| `pnpm corpus:mutate` | `GUARDED: 19 of 23, 4 allowlisted gap(s), 0 unexpected` | 6 s |
+
+Two reds, both captured before anything was re-run, both run again alone:
+
+**The web timeout is concurrency, not the suite.** Under turbo the web
+`webServer` (prepare-db → API boot) had 60 s while four vitest suites, 32
+containers and a second checkout's Playwright were competing; it did not make
+it. `apps/web/test-results` was empty (no test had started), so
+`/tmp/int2-red-1` holds nothing. Run **alone** on 3200/3201 straight after:
+
+```
+867 passed (30.9m)      1 failed
+  ✘ 65 tests/body-custom-points-ui.spec.ts:574:3 › custom body points — still there after the tab is closed
+       › a moved, renamed, re-measured point keeps every edit across a reload (1.5m)
+    Error: expect(locator).toContainText(expected) failed
+    Locator: getByTestId('custom-point-save')   Expected substring: "Points stored"
+    Received string: "Points not yet stored."   Timeout: 15000ms     (spec line 581, the first STORED wait after addPoint)
+```
+
+Captured to `/tmp/int2-red-2/test-results/…every-edit-across-a-reload/`
+(`error-context.md`, `trace.zip`, `video.webm`, screenshot). **This is
+techcodie's body-simulation surface — reported, not touched, not re-run.**
+Last commit on the spec: `5688fc9 techcodie 2026-10-04`. Reading: the first
+save after adding a point did not land within 15 s during a test that took
+1.5 min at load 9–17; the §0 baseline on `integration/all` passed this spec at
+load 12–13, and nothing merged here touches it. Unattributed between a slow
+machine and a real intermittent; the trace is what decides it.
+
+**The api zero-result is a MinIO 403 that only appears under `no-skips`.**
+`global-setup.ts` → `ensureBucket(TEST_STORAGE)` → `could not create bucket
+costume-test: http 403`, tried `http://localhost:9030`. Twice (in the gate,
+and in a second `no-skips` run alone — which took **952 s** because the api
+suite's vitest sat in `globalSetup` retrying). Yet the same `ensureBucket`
+succeeds from `npx tsx`, from `pnpm exec tsx`, and the full api suite passed
+`887 passed (887)` at 08:05 against the same MinIO with the same env. Host and
+container clocks agree to 5 s. **Not explained.** 5c's follow-up (`d06935a`)
+is what made the cause visible at all — before it the line read "56 files
+produced NO result" and nothing else. A 15-second `ensureBucket` probe ran
+beside the web suite for 25 minutes to see whether the 403 is load-shaped:
+`probe done: 99 attempts, 0 failures`, at load 9–17. So it is not load, and
+not the credentials or the endpoint (both unchanged across every run). Three
+`no-skips` runs today: the 5c proof at 03:53 **passed** api (`880 tests`); the
+gate and the re-run **failed** it. Two of three under one spawn path, zero of
+101 under any other. `ensureBucket` discards MinIO's XML error code and keeps
+only `http 403` — `SignatureDoesNotMatch`, `AccessDenied` and
+`RequestTimeTooSkewed` all arrive as the same line — so the thing that would
+decide this was thrown away before it was seen. Listed for Ritik in §10; not
+changed here (apps/api), and not re-run until the message says more.
+
+**The slim worktree job.** `git worktree add /Users/anshbaheti/costume-ai-slim
+--detach integration/october` (at `e787ad3`), then:
+
+| step | result |
+|---|---|
+| `pnpm install --frozen-lockfile --no-optional` | `Done in 28s using pnpm v9.15.9` · exit 0 · two `WARN Failed to create bin … screenplay-parser` (the CLI bin points at an unbuilt `dist/cli.js` — a fresh clone has no dist; harmless, and pre-existing) |
+| canvas absent | `canvas dirs in .pnpm: 0` · `ls: node_modules/canvas: No such file or directory` |
+| `pnpm corpus` | `overall   1.000  min 0.98  57 files  ok` · `CORPUS GREEN` · exit 0 in 2 s — the parser's corpus run needs no optional dependency |
+
+The worktree was removed afterwards (`git worktree list` shows none).
+
+## 10 · Handover
+
+### State of the branch
+
+`integration/october`, **not pushed**, no CI run. Every commit is on top of
+`integration/all` at `222fe13` and carries three branches plus this run's own
+work. `web/theme-funky` is **deliberately unmerged** — and is not a ref in this
+repository at all (`git branch -a` finds no `theme`); if it exists elsewhere it
+was never fetched here.
+
+```
+git log --oneline 222fe13..integration/october
+```
+
+| what | commits |
+|---|---|
+| merges | `f9a5f05` concurrency (0076) · `0255f75` demo-seed (0077) · `e9f8017` llm/escalation-and-pricing |
+| dev tooling | `c4771e1` dev.mts connection gate · `486cf19` `pnpm stop` · `4d27d8e` + `d06935a` + `e787ad3` no-skips load / first failure / runner stderr / elapsed |
+| e2e harness | `874ad09` prepare-db alien-ledger reset |
+| **PROPOSALS** (Ritik's areas) | `b056c6c` 0078 deletion_audit + REVOKEs · `ccbd75c` `DELETE /v1/scripts/:id` + `Storage.delete` |
+| record | `cdd3069`, `a49eb4c`, `4515121`, `f6988fa`, and this commit |
+
+To start it on your machine: `COMPOSE_PROJECT_NAME=<anything> pnpm dev` now
+works with the variable unset too. To stop everything this checkout started
+and nothing else: `pnpm stop` (data kept; `--volumes` drops it).
+
+### For Ritik — ranked, highest consequence first
+
+1. **Append-only was never enforced (0009, 0023).** `ALTER DEFAULT PRIVILEGES`
+   in 0001 gives `costume_app` all four privileges on every new table; a later
+   `GRANT SELECT, INSERT` removes nothing. Proved live: as `costume_app`,
+   `UPDATE script_parse_events` and `DELETE FROM breakdown_operations` both
+   succeed on a 0077 database. 0078 fixes it with `REVOKE` (the 0004 shape) —
+   **accept, split out, or revert; it is one migration either way.** Worth a
+   sweep of every other table whose header claims a property its grant does
+   not deliver: `has_table_privilege('costume_app', t, 'DELETE')` was `true` for
+   all seven asked (incl. `rate_cards`, `costume_looks`, `production_houses`,
+   `wardrobe_spend`, `jobs_audit`).
+2. **0078 + `DELETE /v1/scripts/:id` (§7).** Scope is one script; moodboards
+   RESTRICT honoured as a 409; objects before rows; audit row in the same
+   transaction; `Storage.delete()` added to an interface you own. The route has
+   no UI and nothing calls it. Project- and org-level deletes need a storage
+   `list` for objects no row names — not built, not proposed beyond this note.
+3. **`portHolder()` in `dev.mts` still filters `docker ps` by `name=costume-`**
+   to decide a port is "ours". A different proxy from the one 5a removed (it
+   answers "is this a costume stack's port", not "is the database answering")
+   and it will say "ours" for another checkout's stack on the same port, after
+   which compose fails on the bind. Left alone; the compose
+   `working_dir` label (what `pnpm stop` uses) is the honest test.
+4. **`no-skips` red under load, parser `title-page-mechanism.test.ts`** (from
+   the §0 baseline; passed every run here). Not touched. If it recurs the
+   message now survives (5c).
+5. **Legacy `scene_id` columns** on `costumes` and `measurement_specifications`
+   (0070 / 0075 open question, carried forward). The delete path reports them
+   as `unlinked` because the cascade SET NULLs them — one more consumer that
+   has to know they are a legacy pointer beside a derived key.
+6. **Wire field `sceneId` naming** — carried forward unchanged from the
+   concurrency branch's notes; nothing here resolves it.
+7. **Haiku 4.5 retirement "not sooner than October 15, 2026" vs
+   `DEFAULT_MODEL`** — carried forward from `docs/llm-layer-2026-10-05.md`; the
+   escalation branch re-prices Sonnet 5 and gates on staleness, it does not
+   move the default. Nine days from this run.
+8. **`packages/db/migrations/meta/_journal.json` stops at 0006.** Drizzle's
+   journal has not been maintained since; `migrate.ts` reads the directory, so
+   nothing breaks, but the file is a stale artefact that reads as the truth.
+9. **`ensureBucket` keeps `http 403` and drops MinIO's error code** (§9). Two
+   of three `no-skips` runs lost the whole api suite to it; 101 other attempts
+   never saw it. Returning the XML `<Code>` in the thrown message is a one-line
+   change in `apps/api/src/storage.ts` that turns an unexplained failure into
+   an attributed one. Not made here.
+10. **`pnpm test` runs the Playwright suite concurrently with four vitest suites**
+   (turbo), and the `webServer` 60 s budget does not survive that on this
+   machine at load 12–14 — §9. The suite itself is green when run alone. Either
+   a `dependsOn` between the web test task and the others, or a documented
+   "run web alone", is a decision for whoever owns `turbo.json`.
+
+### For the second developer (the pages)
+
+- `DemoBanner` / `SamplePrintNote` and `.demo-banner` registry entry survived
+  the merge beside `.emb__places`; keep-both verified by content (§1–3).
+- The reachability sweep found **no dead ends** (§8); its two matcher false
+  negatives are recorded so they are not re-found.
+- `prepare-db.mts` now resets an alien ledger before the API boots (§6), so
+  switching branches under the e2e database no longer needs a manual drop.
+
+### Open questions, carried forward verbatim from the branches' own notes
+
+- legacy `scene_id` columns from 0070 / 0075 (above, item 5)
+- wire field `sceneId` naming (item 6)
+- Haiku 4.5 retirement date vs `DEFAULT_MODEL` (item 7)
+
+### What this run did not do, said plainly
+
+- No push; no CI; `gh` is not authenticated here and was not needed.
+- No UI for the delete route; no project/org delete; no storage `list`.
+- Did not touch `test/corpus/expected/`, `packages/llm/test/eval/`, `design/`,
+  the body-simulation surface, or any test's assertion to make it pass.
+- `web/theme-funky`: not merged, not found.
+- Did not explain the `no-skips` MinIO 403 (§9) or the one body-simulation red
+  (§9); both are captured and attributed as far as the evidence goes.
+
