@@ -148,3 +148,90 @@ the next phases arriving early, and five are a loaded host's timeouts on
 somebody else's surface. The three suites that are "must not move" (parser,
 llm, corpus) are re-run in the gate (§7) and compared to these lines.
 
+
+---
+
+## 1 · Trace of the total
+
+Doc only. The trace is `scratchpad/money/trace.mts` run over the captured
+`/v1/scripts/:id/budget` payload; it asserts the arithmetic's own
+impossibilities BEFORE printing a table (CLAUDE.md: a measurement that can
+produce a row the rule cannot is measuring something else), and it printed:
+
+```
+rate card v1 INR source=seed principalCount=3 bufferBps=1500 totalBudget=₹40,00,000 tiers: principal ₹60,000 · supporting ₹25,000 · incidental ₹8,000
+
+character → costume-scenes (from the views) → tier:
+  ALEXEI      6 scenes  principal
+  MARIA       4 scenes  principal
+  SERGEI      3 scenes  principal
+  VIKTORIA    3 scenes  supporting
+  DUBROV      3 scenes  supporting
+  YEVGENI     2 scenes  supporting
+  OSIPOV      2 scenes  supporting
+  PETYA       2 scenes  supporting
+
+Σ subtotal ₹5,85,000 · Σ buffer ₹87,750 (1500 bps effective vs 1500 stated; per-costume floors) · total ₹6,72,750
+  principal   6 costumes × (₹60,000 + buffer ₹9,000) = ₹4,14,000
+  supporting  9 costumes × (₹25,000 + buffer ₹3,750) = ₹2,58,750
+  incidental  0 costumes × (₹8,000 + buffer ₹1,200) = ₹0
+  perScene: 11 scenes, Σ ₹6,72,750 + unallocated ₹0 = total ✓ (allocation; rendered nowhere)
+
+what /costume prints (approx, 2 sig figs) vs the figure:
+  total            ₹6.7L        exact ₹6,72,750
+  subtotal         ₹5.9L        exact ₹5,85,000
+  buffer           ₹88,000      exact ₹87,750
+  remaining        ₹33L         exact ₹33,27,250
+  wardrobe budget  ₹40L         exact ₹40,00,000
+  Σ rows exact ₹6,72,750 · Σ rows as printed ₹6,75,000 · printed subtotal ₹5.9L + printed buffer ₹88,000 = ₹6,78,000 vs printed total ₹6.7L
+  a row of ₹28,750 prints as ₹29,000
+
+ALL IMPOSSIBILITIES HELD
+```
+
+### 1.1 · The chain, link by link
+
+1. **Parser → cast structure.** `standings()` (`apps/api/src/budget/tiers.ts`)
+   counts, per speaking character, the scenes they speak in — one vote per
+   scene — and ranks most-seen first, ties by first appearance, then by name.
+   Nothing from a model. (`SERGEI` and `VIKTORIA` both speak in 3 scenes;
+   `SERGEI` ranks 3rd because he appears first — rank 3 is the last principal
+   seat, so the tie-break is load-bearing on this script.)
+2. **Cast → tier.** `principalCount` (3, entered on the rate card — the script
+   has no natural break below the lead) makes ranks 1–3 `principal`; a
+   character who speaks in exactly one scene is `incidental` (none here);
+   everyone else `supporting`. The tier belongs to the CHARACTER: all six
+   `ALEXEI`/`MARIA`/`SERGEI` costumes are principal, including the four worn in
+   one scene. Asserted: no character's costumes sit in two tiers.
+3. **Tier → line.** One line per costume, `1 × rate[tier]`, from
+   `rate_cards` v1. Asserted on all 15: one line, units 1, rate = tier rate,
+   subtotal = rate, no garment line.
+4. **Buffer.** Per costume, `floor(subtotal × 1500 / 10000)` — ₹9,000 and
+   ₹3,750, no rounding loss on these rates; asserted equal to the stated bps
+   on every row and in sum (the floor is per costume, so on other rates the
+   effective bps can fall below the stated — the trace prints both).
+5. **Sums.** `total = Σ subtotal + Σ buffer`; `byTier` sums to the total and
+   its costume counts sum to `costumesCosted`; `costumesCosted + notCosted =
+   15 derived`; no tier subtotal exceeds the total; `perScene` sums to the
+   total exactly with `unallocated = 0`, every entry `kind: 'allocation'`,
+   over the 11 distinct scene rows the costumes cover; `remaining =
+   totalBudget − total`. All asserted.
+6. **Per-scene multiplication.** `perScene` is an allocation in the payload
+   and is rendered nowhere on either page (grep: no consumer of `perScene` in
+   `apps/web`); the only per-scene figure on screen is the "why" footer, which
+   divides and says so.
+7. **Rounding, on screen only.** The API is exact to the paisa. `approx()` on
+   `/costume` rounds to two significant figures at every site independently —
+   total, subtotal, buffer, remaining, each row, each allocation — so the
+   printed parts do not sum to the printed whole, and a ₹28,750 costume is
+   shown as ₹29,000. `/budget` prints exact figures. This is the one place
+   the chain breaks, and it breaks in the renderer.
+
+### 1.2 · What the trace cannot assert from the payload
+
+- That `standings()` ranked the characters the way the trace infers from the
+  costume views — the API returns no `cast` field, so the ranking is
+  reconstructed from scene counts and checked for consistency, not read. The
+  sign-off page (Phase 4) must get it from the API or say it is inferred.
+- That `principalCount = 3` is anything but the seed's choice; the brief and
+  the seed both say it is a number somebody picked.
