@@ -218,14 +218,20 @@ test.describe('the funky theme and its stylesheet block agree', () => {
     const declared = themeValues(css, ':root[data-theme="funky"]');
 
     /*
-     * NON-VACUITY, and it has to be a value that could only come from THIS
-     * block. `#fbf3e6` is the funky ground and appears nowhere else, so a
-     * reader that accidentally parsed the default block fails here rather
-     * than reporting every funky token missing for the wrong reason.
+     * NON-VACUITY, and it has to be a value that could ONLY come from this
+     * block. `#141317` is the funky ground and `72px` its display size;
+     * neither appears in the default. A reader that accidentally parsed the
+     * default block fails here rather than reporting every funky token
+     * missing for the wrong reason.
+     *
+     * These two are the sentinels, so they move whenever the theme's ground
+     * or display size moves — which is correct and is what just happened. A
+     * sentinel that named a value BOTH blocks share would pass while proving
+     * nothing, which is the failure this guard is shaped to avoid.
      */
-    expect(declared, 'the funky block parsed to nothing').toContain('#fbf3e6');
+    expect(declared, 'the funky block parsed to nothing').toContain('#141317');
     expect(declared, 'the funky block was parsed but the sizes were missed')
-      .toContain('64px');
+      .toContain('72px');
 
     const groups: ReadonlyArray<readonly [string, Record<string, string>]> = [
       ['FUNKY', FUNKY], ['FUNKY_SIZE', FUNKY_SIZE], ['FUNKY_RADIUS', FUNKY_RADIUS],

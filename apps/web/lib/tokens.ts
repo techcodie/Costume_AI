@@ -345,40 +345,33 @@ export const THEME_STORAGE_KEY = 'costume-theme';
  * measured 3.95:1 and would have been a regression dressed as a better colour.
  */
 export const FUNKY = {
-  ground: '#fbf3e6',
-  surface: '#fffdf8',
-  inset: '#f2e6d2',
-  /** A flat indigo field, not a warmer card. Colour as an AREA. */
-  panel: '#1f2e6e',
-  onAccent: '#fffdf8',
-
-  ink: '#14100c',
-  inkSecondary: '#221c14',
-  inkBody: '#2e261c',
-  inkMuted: '#3d3426',
-  inkTertiary: '#5c5040',
-
-  rule: '#e0cfae',
-  ruleStrong: '#d2bc94',
-  ruleSoft: '#e8dabe',
-  ruleFaint: '#f0e6d4',
-
-  accent: '#cc3600',
-  accentHover: '#9e2600',
-  accentGradientFrom: '#d44410',
-  accentGradientTo: '#b02d00',
-
-  /** The rail becomes the second accent as a full-height field. */
-  navGround: '#1f2e6e',
-  navText: '#fff6e8',
-  navRule: '#3a4789',
-  navMeta: '#b4bde4',
-  navMetaDim: '#9aa4d0',
-  navItem: '#cdd3ee',
-
-  warnBg: '#fde8d8',
-  warnInk: '#a8260a',
-  goodBg: '#e4efdc',
+  ground: '#141317',
+  surface: '#ffffff',
+  inset: '#f4f2ee',
+  panel: '#ffffff',
+  onAccent: '#ffffff',
+  ink: '#16141a',
+  inkSecondary: '#26232c',
+  inkBody: '#35313a',
+  inkMuted: '#4a4552',
+  inkTertiary: '#6b6572',
+  rule: '#e4e1da',
+  ruleStrong: '#d4d0c7',
+  ruleSoft: '#eeebe5',
+  ruleFaint: '#a8a29a',
+  accent: '#d93c0a',
+  accentHover: '#b82d00',
+  accentGradientFrom: '#e8491a',
+  accentGradientTo: '#c23000',
+  navGround: '#0b0a0d',
+  navText: '#f6f4f0',
+  navRule: '#26242b',
+  navMeta: '#948e86',
+  navMetaDim: '#85807a',
+  navItem: '#c4bfb6',
+  warnBg: '#fff1e8',
+  warnInk: '#9c2b06',
+  goodBg: '#eef4ea',
   goodInk: '#2f5c26',
 } as const;
 
@@ -390,14 +383,10 @@ export const FUNKY = {
  */
 export const FUNKY_SIZE = {
   title: '22px',
-  ledger: '26px',
+  ledger: '28px',
   h3: '24px',
-  h2: '34px',
-  /** Declared ONLY in the funky block. `SIZE.display` sits on the mirror
-   * spec's VOCABULARY_ONLY allow-list because nothing in the default theme
-   * renders display type, and that spec fails if an exempted token becomes
-   * declared in the first `:root`. This theme renders it. */
-  display: '64px',
+  h2: '36px',
+  display: '72px',
 } as const;
 
 /**
