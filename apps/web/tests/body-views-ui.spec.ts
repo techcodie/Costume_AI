@@ -9,6 +9,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { seedOrg, useSession } from './fixtures';
 import { bodyTypePreset } from '../lib/body-types';
 
@@ -172,7 +174,9 @@ test.describe('front and back — the surface', () => {
     await setInches(page, 'waist', 34);
     const f34 = await body(page);
     /* The front body changed. */
-    expect(hw(f34, 'waist') / hw(f32, 'waist')).toBeCloseTo(f34.measured['waist'] as number / (f32.measured['waist'] as number), 6);
+    /* By the girth model's FRONT factor between the two stored waists, not the tape's ratio. */
+    expect(hw(f34, 'waist') / hw(f32, 'waist'))
+      .toBeCloseTo(girthFactors('waist', f32.measured['waist'] as number, f34.measured['waist'] as number).width, 6);
     const frontTop = await topKnotY(page);
 
     const b34 = await view(page, 'back');

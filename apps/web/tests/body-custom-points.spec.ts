@@ -17,6 +17,8 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { bodyFromMeasurements, type EngineBody } from '../lib/body-engine';
 import { limbRadius, type DeformedBody } from '../lib/body-deform';
 import {
@@ -134,7 +136,8 @@ test.describe('custom body points — the model', () => {
        half-width on every body, which is where it was put. */
     expect((C - p32.x) / b32.halfWidth['waist']).toBeCloseTo(0.7, 9);
     expect((C - p34.x) / b34.halfWidth['waist']).toBeCloseTo(0.7, 9);
-    expect((C - p34.x) / (C - p32.x)).toBeCloseTo(34 / 32, 9);
+    /* The waist's FRONT widened by the girth model's factor, not the tape's ratio. */
+    expect((C - p34.x) / (C - p32.x)).toBeCloseTo(girthFactors('waist', 32 * IN, 34 * IN).width, 9);
     expect(p34.y).toBeCloseTo(b34.positions['waist'].y, 12);
     /* And the placement is untouched: a measurement moves where the body is
        drawn, never where the point was put on it. */
