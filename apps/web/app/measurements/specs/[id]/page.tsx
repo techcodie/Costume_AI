@@ -27,15 +27,25 @@ export default async function MeasurementSpecPage(
 
   let detail: MeasurementSpecificationDetail | null = null;
   let unreachable = false;
+  let missing = false;
   try {
     const result = await apiFetch<MeasurementSpecificationDetail>(
       session, `/v1/measurement-specifications/${id}`,
     );
-    if (result.status === 404) notFound();
+    /*
+     * DECIDED HERE, THROWN BELOW. `notFound()` works by throwing, and this
+     * used to call it inside the try — so the catch that exists for a dead
+     * API swallowed the not-found and rendered "Cannot reach the breakdown
+     * service · Start the API, then reload" for a specification that simply
+     * does not exist. The API had answered; the page said it had not. Found
+     * by driving a deep link to an unknown id.
+     */
+    missing = result.status === 404;
     detail = result.ok ? result.body : null;
   } catch {
     unreachable = true;
   }
+  if (missing) notFound();
 
   if (unreachable) {
     return (

@@ -172,17 +172,20 @@ reading `MeasurementSpecEditor.tsx:2013`, where `simulation={(view) =>
 <BodySimulationPanel .../>}` is passed down) — one component, two mounting
 points, one set of POMs, so the two cannot disagree with each other.
 
-It disagrees with §3.1 instead. `GIRTH_SPLIT` here splits a circumference
-*change* between a front-view width and a profile depth — a waist gain reads
-70% into the belly, 30% into the hips — where `body-engine.ts` scales the
-front width by the circumference ratio directly and has no depth axis to
-split against at all. The engine's own comment names this rather than hiding
-it: *"The croquis makes a different, depth-weighted choice (`GIRTH_SPLIT`, in
-BodySimulationPanel), sending most of a waist change into the belly. That
-disagreement between surfaces pre-dates this file and is reported rather than
-silently resolved here."* (`body-engine.ts`, immediately above
-`SECTION_DEPTH`). It still does. This document is the second place recording
-it, not the first.
+It used to disagree with §3.1. `GIRTH_SPLIT` here split a circumference
+*change* between a front-view width and a profile depth — a waist gain read
+70% into the belly, 30% into the hips — where `body-engine.ts` scaled the
+front width by the circumference ratio directly. The engine's own comment
+named it rather than hiding it, and this document was the second place
+recording it. **Resolved on `web/body-production-october` (2026-10-07):**
+`lib/body-girth.ts` is now the one girth model — an exact-perimeter ellipse
+with a stated anatomical depth share per region — and the engine's width
+drivers, the croquis's axis scales and both photo projections read it.
+Three reference bodies remain by design (the engine's standard figure, the
+croquis's man/woman/kid baselines) and are the same function evaluated at
+different circumferences. `tests/body-girth.spec.ts` holds the model to its
+impossibilities and the three paths to each other; see
+`docs/body-production-2026-10-07.md` §2 for the reasoning and the numbers.
 
 ### 3.3 · The photograph — `body` mode
 
@@ -365,22 +368,23 @@ displayed."** The fix re-fetches a fresh signed link rather than caching the
 first one; the test waits out a real sixty seconds because the expiry is the
 server's clock, not the browser's. — `apps/web/tests/photo-body-simulation.spec.ts:759`.
 
-**Unresolved, and outside this document's remit to touch** (CLAUDE.md: this
-surface is `techcodie`'s and active — report and stop): `MeasurementCanvas.tsx`'s
-`endDrag` carries a permanent, un-removed diagnostic for an intermittent
-defect. A CI run showed a drag that visually moved the figure and committed
-nothing — zero `PATCH /poms/` calls, the row reverted, ninety seconds of
-silence. Two of four hypotheses were eliminated by reading the code
-(`onMovePoints` cannot be unwired; `handleMovePoints` has no early return);
-two more by measurement (the handle cannot remount mid-drag; releasing the
-pointer outside the SVG still commits). What remains is one `if` guard with
-two failure modes indistinguishable in a trace — the handler never ran, or it
-ran and hit this line — so a permanent `console.warn` stays in place to tell
-them apart next time, because the failure has not reproduced locally in over
-a dozen runs. Exact text: `'[measurement-canvas] endDrag reached with
-nothing to commit —', 'dragging=…, this canvas=…. The drop is being
-discarded.'` (`MeasurementCanvas.tsx`, `endDrag`, the comment immediately
-above the guard at the function's start).
+**The discarded drop — resolved on `web/body-production-october`
+(2026-10-07).** `MeasurementCanvas.tsx`'s `endDrag` carried a permanent
+diagnostic for an intermittent defect: a CI run showed a drag that visually
+moved the figure and committed nothing. The mechanism was structural — the
+gesture lived in React state on the view panel and ended in the panel's own
+`onPointerUp`, so anything that re-created the panel between the press and
+the release (a remount of the section, a hot reload) left the release looking
+at a canvas whose state said no drag was in progress. Reproduced by driving
+the surface: two discards, both with a rebuild landing mid-gesture, with the
+warning's exact text. The gesture now belongs to the pointer (module-level
+state, window listeners from pointerdown to release, the commit routed
+through whichever panel instance is mounted at release); the `console.warn`
+is gone because the line it guarded is gone.
+`tests/measurement-drag-commits.spec.ts` asserts what became impossible — a
+drag spanning a remount of the whole canvas, a press/move/release in one
+task, a release over the other view, a release outside every canvas, a
+cancelled pointer — each as the PATCH received and the row stored.
 
 ---
 

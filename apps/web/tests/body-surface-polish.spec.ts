@@ -206,3 +206,24 @@ test.describe('a refused measurement stays on screen', () => {
     await expect(input).toHaveValue('92');
   });
 });
+
+test.describe('a specification that does not exist', () => {
+  /**
+   * `notFound()` works by throwing, and the page used to call it inside the
+   * try whose catch exists for a dead API — so an unknown id rendered
+   * "Cannot reach the breakdown service · Start the API, then reload" while
+   * the API had answered 404. Found by driving a deep link.
+   */
+  test('an unknown id is a 404 page, never "the API is unreachable"', async ({ page, context }) => {
+    const org = await seedOrg('spec-deep-link');
+    await useSession(context, org);
+    const response = await page.goto('/measurements/specs/11111111-1111-4111-8111-111111111111');
+    expect(response?.status()).toBe(404);
+    await expect(page.getByTestId('api-unreachable')).toHaveCount(0);
+    await expect(page.getByTestId('spec-editor')).toHaveCount(0);
+    /* And a specification that does exist still opens, so the 404 above is
+       not the page refusing everything. */
+    await page.goto('/measurements/specs');
+    await expect(page.getByTestId('spec-list')).toBeVisible();
+  });
+});

@@ -280,3 +280,263 @@ rules** (fixed-k scaling; a φ-split with a linearised perimeter). The second
 is Target 1; the first is a transform that has to be named rather than
 removed, because a man's, a woman's and a child's croquis are three different
 drawings on purpose.
+
+---
+
+## 2 · Target 1 — one girth model (Phase 2)
+
+### 2.1 · The question, and the answer
+
+When a waist goes from 36in to 38in, where does the extra 5.08 cm of loop go?
+A tape reads a perimeter; a front view shows a width; a profile shows a
+depth; the change has to be divided. The engine divided it one way (the
+section keeps its shape — a 5.56% loop is a 5.56% width), the croquis another
+(70% of the change into depth — a 3.5% width), and `body-engine.ts` said so
+in its own header. Two renderings of one body, **0.90 cm apart** at the front
+of that waist, **9 percentage points apart** at 74 → 88 cm.
+
+**The physical answer is the croquis's, made exact.** Across adult
+anthropometry the abdomen gains girth predominantly front-to-back: the
+breadth/depth ratio of the waist falls as the girth rises, which is why a
+fitting needs the side view at all. The ribcage changes in both axes with a
+little more in depth; the pelvis is skeletal and gluteal fat sits laterally,
+so hips broaden more than they deepen; thighs, necks, knees and ankles are
+near-round and divide evenly. The engine's fixed-shape rule was a split
+nobody had chosen — φ = k/(1+k), 0.419 at the waist — and the croquis's
+"perimeter ∝ a + b" shortcut was 0.26% off at the waist against Ramanujan.
+
+### 2.2 · What both surfaces now do — `apps/web/lib/body-girth.ts`
+
+One function. The section at a level is an ellipse (half-width a, half-depth
+b) with Ramanujan II for its perimeter; the reference section is the standard
+body's (a₀ = C₀/F(k), b₀ = k·a₀); a change moves (a, b) along a straight
+line from (a₀, b₀) with Δb/(Δa+Δb) = φ, and the point on that line is the one
+whose perimeter is EXACTLY the measured circumference (bisection, 1e-6 cm).
+`girthSection(region, cm)` is the model; `girthFactors(region, from, to)`
+is what every surface scales by:
+
+| region | k | φ | φ the engine implied |
+|---|---|---|---|
+| chest, upper bust | 0.78 | 0.55 | 0.438 |
+| under bust | 0.75 | 0.55 | 0.429 |
+| **waist** | 0.72 | **0.70** | 0.419 |
+| hip | 0.78 | 0.42 | 0.438 |
+| thigh | 0.90 | 0.50 | 0.474 |
+| neck · knee · ankle | 0.86 · 1.0 · 1.05 | 0.50 | — |
+
+- **engine** (`body-engine.ts`): a circumference's width driver is
+  `girthFactors(key, standard, value).width`; `projectedFrontWidthCm` is 2a.
+- **croquis** (`BodySimulationPanel.tsx`): `axisScales(region, baselineCm,
+  valueCm)` reads the same function; its own `SECTION_ASPECT` keeps only the
+  non-girth drawing depths (shoulder 0.46) and its `GIRTH_SPLIT` is gone.
+- **photo projection**, both paths: the Body tab's `photoWarp` inherits the
+  engine's landmark widths; the Live Body tab's `buildWarp` (`body-warp.ts`)
+  — a fourth path found by the run, still scaling bands by `current /
+  reference` — now reads `girthFactors(...).width`.
+
+**The transform between the surfaces, named.** Three reference bodies remain
+on purpose — the engine's 168/91.5/74/97 standard figure, the croquis's
+man/woman/kid `BASELINES` — and a man's, a woman's and a child's croquis are
+three drawings by design. They are the SAME function evaluated at different
+circumferences: the croquis's width at a man's 100 cm chest raised to 120 is
+a(120)/a(100); the engine's at 91.5 → 120 is a(120)/a(91.5); and because
+factors compose exactly (`girthFactors(x,y)·girthFactors(y,z) ===
+girthFactors(x,z)`, asserted to 1e-12), the two differ only by the baseline
+they are measured from, never by the model.
+
+### 2.3 · The impossibilities, asserted before any table — `tests/body-girth.spec.ts`
+
+| the rule cannot emit | asserted as |
+|---|---|
+| a section whose perimeter is not the circumference asked for | `|P(a,b) − C| < 1e-6 cm` at min, standard, mid, max, 36in and 38in of every engine girth, and at 0.6×/1×/1.6× of neck, knee, ankle — 45 sections, count asserted |
+| a change whose depth share is not φ | `Δb/(Δa+Δb) = φ` to 1e-9 for all nine regions |
+| a girth that widens while it shallows | both axes shrink for −2in, both grow for +2in |
+| a perimeter factor outside a ribbon's and a circle's | `4·max(1,k) < F(k) ≤ 2π·max(1,k)` |
+| a waist that quietly went back to shape-preserving | `φ_waist − k/(1+k) > 0.2` |
+| a two-step change that differs from the one-step | composition to 1e-12 |
+| a front wider than half the loop, or narrower than a circle's diameter | `C/π < 2a < C/2` |
+| a preset whose waist is wider than its hip, round or across | every `BODY_TYPES` entry, in cm and in front width, inside every `[minCm, maxCm]` |
+
+### 2.4 · The agreement, measured through the paths
+
+- Model level: engine landmark ratio at the waist, 74 → 88, `= girthFactors('waist',74,88).width` to 1e-9, and `photoWarp`'s waist band carries the same number — while `88/74` is more than 0.05 away.
+- In the browser (`body-girth.spec.ts`, last test): a man's croquis with one waist girth set to its 86 cm baseline, raised to 100; `data-metrics.waistW` ratio `= girthFactors('waist',86,100).width` to 3 places and `waistD` the depth factor; chest and hip untouched to 5 places.
+- Every pre-existing spec that pinned "width ratio = circumference ratio" now pins the model's factor instead and names it: `body-engine`, `body-types`, `body-views`, `body-measurement-deformation`, `body-photo-follows-measurements`, `photo-body-simulation`, `body-custom-points-ui`, `body-simulation` (whose hand-copied `girthAxes` is deleted), `garment-fit` (the drawn gap for a fixed ease is now within 1% across bodies rather than equal to four places — a section's front does not widen perfectly linearly in its loop; the centimetres are exact and asserted on the row).
+
+## 3 · Target 2 — the discarded drop (Phase 3)
+
+### 3.1 · What it was
+
+`MeasurementCanvas` held the drag in React state on the panel and ended it in
+the panel's own `onPointerUp`. Anything that re-created the panel between
+the press and the release — the section collapsing, a hot reload, any remount
+— left the release looking at a canvas whose state said no drag was in
+progress: `dragging=null`, the warning's exact text. The figure had moved
+(the body simulation reads the live value through the parent, which was not
+remounted) and nothing committed. Phase 0 reproduced it twice, both times
+with a Fast Refresh rebuild landing mid-gesture.
+
+### 3.2 · What is now impossible
+
+The gesture belongs to the pointer, not the panel: it lives at module level
+(`gesture`), its move/up/cancel handlers are WINDOW listeners registered at
+pointerdown and removed at release, and the commit goes through
+`panelHandles` — the handles of whichever instance of the panel is mounted at
+the moment of release. React state is written only so the preview renders;
+nothing reads it to decide whether a drag exists. One pointer at a time by
+construction; a second press is ignored. `pointercancel` and window `blur`
+end the gesture without a commit. The `console.warn` is gone because the
+line it guarded is gone.
+
+`tests/measurement-drag-commits.spec.ts` asserts the impossibilities, each as
+the PATCH the server received with its coordinates and then the stored row:
+a gesture spanning a remount of the whole canvas (the section collapsed and
+re-expanded with the button still down — toggled by `dispatchEvent('click')`
+so no synthetic release sneaks in); press/move/release dispatched in ONE
+task with no render between; a release over the SIDE canvas committing to
+the front measurement in front coordinates (clamped to x = 40, and the side
+canvas still has no line); a release far outside every canvas; a cancelled
+pointer committing nothing with the label back at 100cm.
+
+### 3.3 · `body-custom-points-ui.spec.ts:581`
+
+From the trace (§0.3) this was a host stall, not the save path. The spec now
+waits for the write's own round trip — `addPoint` and the last edit of the
+failing test await the `PUT …/custom-points/…` response (any status: the
+test that provokes a refusal reads the status itself) — and then asserts the
+words with the default timeout. A stall now fails as "no response in 30 s",
+which is what it is.
+
+---
+
+## 4 · Target 3 — the sheet a tailor cuts from (Phase 4)
+
+### 4.1 · Every figure, its source, and whether it is defensible
+
+| figure | where it comes from | default? | the sheet says so? (before → after) |
+|---|---|---|---|
+| body value (size chart cell) | `specification_pom_values`, calculated as base + steps × grade or hand-set per cell; the base is typed by a person | no default — a POM is created with the value the two clicks measured | before: implied by the table note. **After:** provenance list, first entry |
+| body value (character sheet) | the one stored value per POM | none | same |
+| grade | `grade_increment_cm`, typed per measurement (placeholder "ungraded") | **none** — null prints `—` and every size reads the base | before: "—" with no meaning stated. **After:** "A dash is ungraded … No default is applied." |
+| **tolerance** | `tolerance_cm`, typed per measurement (placeholder "none"); the API accepts 0–50 cm | **none** — null prints `—`, never ±0 | before: a bare `±1cm`, column header "Tolerance". **After:** header "Tolerance (±, as set)", each cell carries `data-source=person\|unset`, and the list says "this product has no default tolerance to apply" |
+| ease | `FIT_EASE_CM[fit][region] × easeScale` — a configured table whose own header says "ALL OF IT IS A CONFIGURABLE DEFAULT. None of it is claimed to be a standard" — or an override on the garment (†) or on this costume (*) | a documented product default, labelled as one | before: `*`/`†` markers and "allowances are configured defaults for this garment and fit" in each garment block. **After:** the same, plus the provenance entry "stated as a default, not as a standard" |
+| garment | `fitForPom`: body + ease, exact, rounded only at the `<td>` | derived | before: implied. **After:** "Derived: body + ease, exact … Never typed." |
+| date in the header | `new Date()` at render | — | before: labelled **Date**, which reads as the fitting date. **After:** labelled **Printed**; the fitting date is the pencil line |
+| Fitted by / Date | blank lines for a pencil | — | unchanged, by design |
+
+The demo seed's uniform `1.00` tolerance on six rows remains what it is —
+sample data, on a sheet that says SAMPLE DATA at the top — but it now prints
+under a header that says "as set" and a list that says no default exists,
+so a reader cannot take it for the product's number.
+
+**What was NOT done, said plainly.** A tolerance a tailor works to has a
+source beyond "a person typed it" — a house standard, a pattern block, a
+fabric — and the schema has no column for that (`specification_poms` has
+`tolerance_cm` and `notes`). Adding `tolerance_source` is a `packages/db`
+migration (0080) and Ritik's call; the Notes column is where a person can
+write it today, and the sheet prints Notes.
+
+### 4.2 · Every figure in mono
+
+`.print-sheet__value`, `.print-sheet__garment` and the new
+`.print-sheet__figure` (grade, tolerance, body-model values, the fit tables,
+the printed date) are set in `var(--font-mono)` — appended at the end of
+`globals.css`, every token grepped in `:root` first (`--font-mono`,
+`--ink-body`, `--ink-tertiary`, `--size-meta`, `--space-xs/md/lg`: one
+definition each), prefix `print` already registered, built after the change.
+`production-sheet.spec.ts` reads the COMPUTED font of every figure cell
+(`toHaveCSS('font-family', /JetBrains Mono/)`), counts the provenance list's
+five entries before reading its text, and pins the unset tolerance's dash and
+`data-source=unset`. Two header expectations in `measurement-specs.spec.ts`
+follow the renamed column.
+
+`@media print`: controls hidden, rows unbroken, header row repeated, no
+sidebar (the sheet route mounts no `PageShell`), `NoSessionPrint` with
+`password fields 0` when signed out — all already asserted and re-run green.
+
+## 5 · The surface (Phase 5)
+
+Worked from §0.1's harsh list. One commit per piece.
+
+| piece | commit | what changed | test |
+|---|---|---|---|
+| the demo seed is re-runnable | `b77d9c7` | marks look the reference up by (spec, view) | `pnpm seed:demo --no-analyse` on the driven database: exit 0, six marks on the replaced reference's id |
+| keyboard-operable sketch handles | `871115a` | A/B markers and the middle handle take focus (`tabIndex`, `role=button`), move on the arrow keys by a tenth of a square (Shift: a square) and COMMIT each press through the same `onMovePoints` a drag's release uses; the middle handle translates both points; a focused handle draws the accent stroke (`:focus-visible` only, appended CSS) | `body-surface-polish.spec.ts`: each press asserted as the PATCH and the stored row; a non-arrow and an arrow at the grid's edge write nothing (count asserted); the accessible name follows the stored position |
+| accessible names that make the visible claim | `871115a` | each panel is `role=group` named "`<view>` view: technical sketch grid, 1 square = `<scale>`" (+ "drawn over the uploaded reference photo" when one is) — the pill and the caption, spoken; each marker names its measurement, its letter and its grid position; the middle handle says what dragging and the keys each do | same spec |
+| a refusal that stays | `edef897` | a refused measurement (920 as a bust) keeps its text and its reason after blur until the next edit; nothing is stored (`data-body` still carries the old value) | `body-surface-polish.spec.ts` and the rewritten end of `body-measurements.spec.ts:288` ("refused, not clamped" used to assert the revert) |
+| custom-point placement "silently ignored" (§0.1) | — | **withdrawn**: `addCustomPoint` constrains any click onto the body and `toFrameSpace` only refuses when the frame is unmounted; the Phase 0 driver clicked before the placing state existed. Re-driven in §6 with the wait in place | — |
+
+**Decided and not changed, with the reason.**
+
+- *The middle handle collapses a long line on a small nudge.* It is the
+  designed and tested "stretch from the fixed centre"
+  (`measurement-specs.spec.ts:796`); from the keyboard it now TRANSLATES
+  instead, which is the safe operation; the drag semantics are listed under
+  "still not good enough" for techcodie to decide, not silently changed.
+- *The Live Body slider writes the stored measurement.* The file header
+  says so and the print sheet shows the result; a projection control that
+  edits the actor is a product decision, listed in §8, not reversed here.
+- *Canvases below a width.* The sketch row scrolls inside its own
+  `overflow-x: auto` container (`.canvas-row`), so the page never scrolls
+  sideways (`no-page-scrolls-sideways.spec` green at 720 px in §0); the body
+  canvas is an SVG that scales with its frame. The zoom-clipping scar
+  (§6 of the design doc) is already fixed by the figure-only transform.
+  Nothing refuses below a width, and nothing needs to.
+- *Three states.* The actor workspace has `actor-empty` / `actor-error`;
+  Live Body has `body-sim-loading` / `body-sim-no-image`; the spec page has
+  `ApiUnreachable` / `NoSession`, and the `failure-visibility` and
+  `unreadable-is-not-empty` suites hold the roster and the list to it. The
+  one bare string — `Could not load this specification.` on a non-404
+  failure of the spec page — is listed in §8.
+
+**And one defect the new model introduced and the run caught.** The first
+`girthSection` threw for a circumference below the thinnest section the
+split can reach; a side photograph calibrated in `actor-anchors.spec.ts:788`
+produces a 20 cm chest, the photo workspace asks the engine for the body on
+every render, the render threw and the workspace sat with its busy flag up —
+green on the baseline, red twice in isolation on the new model. Fixed in
+`305e5de`: below the floor the section scales down proportionally (positive,
+exact perimeter, monotone), asserted on a sorted ladder from 1 cm to the
+anchor for every region. Recorded because a model that is right about bodies
+and wrong about a test's 20 cm chest would still have taken the surface down.
+
+---
+
+## 6 · Driven again (Phase 6)
+
+Same driver, same demo organisation (as the Phase 0 drive left it), against
+the branch at `b2aba2c` with the servers started by `pnpm dev` (the seed
+having been re-run once through `b77d9c7`). Screenshots: **`/tmp/body-after/`**
+(43 PNGs, `drive.log`, `console.log`, `results.json`). **`48 ok / 0 failed ·
+endDrag warnings: 0 · PATCH /poms/: 47`** (Phase 0: 44 ok / 2 failed, 2
+warnings, 29 PATCHes — the two failures were the driver's own `__name`
+helper, since replaced by string-evaluated gestures).
+
+### 6.1 · Before and after, same harsh standard
+
+| feature | before (§0.1) | after | could a tailor cut from it now? |
+|---|---|---|---|
+| drag a handle — 8 mouse variants (middle ×4, outside the SVG, over the SIDE canvas, marker, no-step) | not measurable by the first driver; the probe showed every variant commits when the pointer is on the handle | **`PATCH +1` on every one of the eight**, `warn +0` throughout | the move a person makes is the move that is stored — yes |
+| press/move/release in ONE task | not run (driver error) | `dispatched; warn +0, PATCH +1`, then `×5 → PATCH +5` | — |
+| keyboard | no keyboard path at all | `focused=true · name "A-B, point B at 21.3, 20.8. Arrow keys move it a tenth of a square; Shift, a whole square." · PATCH +4` for ArrowRight ×3 + Shift+ArrowDown | a point can be set to the tenth of a square without a mouse — yes |
+| stored coordinates after the drags | `(11.9,22.4)–(27.9,22.4)`, never moved (the driver's fault) | `A: (17.5,21.2)–(21.6,21.8)` — every drag and key press landed; the new `C–D` placed this run at `(11.9,22.4)–(27.9,22.4)` is untouched | yes |
+| refuse 920 as a bust | refusal visible while typing, **gone on blur**, field snapped back to 112 | while typing `"Larger than any body this could describe — check the unit."` · after blur the **same text**, `aria-invalid=true`, field still `"920"`; stored bust unchanged | a typo is seen, not stored — yes |
+| fitting croquis | `6 of 11 regions measured`, callouts; width by the croquis's own split | same screen; the drawn widths now come from `body-girth.ts` (chest 110 ✧ / waist 100 ✧ / hip 120 ✧ clamped on this plus-size body, numbers unaffected) | the drawing agrees with the engine and the photograph — the number was always the table's |
+| custom point add + reload | not placed (driver clicked before the placing state existed) | `hint after click "Points not yet stored." · 2.5 s later "Points stored with this specification." · after reload: Belt line, Pocket opening` | — |
+| landmark drag + reload | persisted | `762,801 → 736,799 · after reload 737,…` persisted | — |
+| curves | `Storing the shaping…` | `Shaping stored with this specification.` | — |
+| print sheet, full | tolerance `±1cm` with no source; header "Date" | `8 POM rows` (the two sketch measurements added by driving print as `—`/`—` grade and tolerance), header `Tolerance (±, as set)`, provenance list, figures in mono, `Printed`; `password fields 0` | the tolerance column says what it is — **yes, as far as the schema allows** (§4.1) |
+| print sheet, empty | `No measurements recorded.` | same, header now `Tolerance (±, as set)` | n/a |
+| deep link, unknown uuid | `200` with the page shell — read as "the shell, id not found" | **the shell rendered "API UNREACHABLE · Cannot reach the breakdown service · Start the API, then reload"** for a specification that does not exist: `notFound()` throws, and the page called it inside the `try` whose `catch` exists for a dead API. Fixed in the Phase 6 commit; the API had answered and the page said it had not | — |
+| deep link, non-uuid | 404 | 404 | — |
+| 720 px | no sideways scroll | `scrollWidth 720` | — |
+| console | one hydration mismatch, not reproduced on clean loads | the same message once more on the spec page (full args captured this time; the diff is in object arguments the console does not stringify) — **still unattributed**; see §8 | — |
+
+### 6.2 · The reproduction attempt, repeated
+
+Twenty-one gestures across both canvases, four release targets, one
+synchronous storm, one keyboard pass: **zero** `[measurement-canvas]`
+lines in the console (the line no longer exists), 47 PATCHes, and the stored
+row moved every time it was meant to. Phase 0's two discards were Fast
+Refresh rebuilds mid-gesture; this drive ran under the same dev server with
+the same rebuilds and lost nothing.
