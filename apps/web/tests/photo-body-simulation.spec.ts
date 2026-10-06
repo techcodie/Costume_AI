@@ -18,6 +18,8 @@
  * original is still available beside it.
  */
 import { test, expect, type Page } from '@playwright/test';
+
+import { girthFactors } from '../lib/body-girth';
 import postgres from 'postgres';
 
 import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
@@ -248,7 +250,7 @@ test.describe('the actor photo, projected to a measurement', () => {
 
     await setRegion(page, 'chest', 105);
     await expect(page.getByTestId('body-sim-value-chest')).toHaveAttribute('data-cm', '105.00');
-    expect((await warp(page)).bands.find((b) => b.region === 'chest')?.ratio).toBeCloseTo(105 / 90, 2);
+    expect((await warp(page)).bands.find((b) => b.region === 'chest')?.ratio).toBeCloseTo(girthFactors('chest', 90, 105).width, 2);
 
     const afterChest = await drawnWidth(page, chestV, TORSO_ONLY);
     const afterHead = await drawnWidth(page, 0.1);
@@ -282,7 +284,7 @@ test.describe('the actor photo, projected to a measurement', () => {
       await setRegion(page, region, to);
 
       const after = await warp(page);
-      expect(after.bands.find((b) => b.region === region)?.ratio).toBeCloseTo(to / from, 2);
+      expect(after.bands.find((b) => b.region === region)?.ratio).toBeCloseTo(girthFactors(region, from, to).width, 2);
       /* Every OTHER region is still exactly its reference. A projection that
          let one slider move the rest would still widen the row being watched. */
       for (const other of after.bands) {
@@ -551,10 +553,12 @@ test.describe('the actor photo, projected to a measurement', () => {
       await setRegion(page, region, to);
       const after = await drawnHalfWidth(page, region, v);
       const drawnRatio = after / before;
-      const asked = to / from;
+      /* What the model says the FRONT widens by — not the circumference
+         ratio: a 90 -> 105 chest is 1.167x round and 1.111x across. */
+      const asked = girthFactors(region, from, to).width;
       expect(
         Math.abs(drawnRatio - asked),
-        `${region} ${from}→${to} is ${asked.toFixed(3)}× and the figure grew `
+        `${region} ${from}→${to} widens the front ${asked.toFixed(3)}× and the figure grew `
         + `${drawnRatio.toFixed(3)}×`,
       ).toBeLessThan(0.04);
 

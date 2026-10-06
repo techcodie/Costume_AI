@@ -19,11 +19,12 @@
  *
  * Nothing here can know how wide a person is in centimetres from a photograph.
  * What it can honestly do is show the SAME person at a different measurement:
- * if the chest goes from 90cm to 105cm, that is 1.167×, and the chest band is
- * drawn 16.7% wider. A circumference is not a width, and treating one as the
- * other assumes the cross-section keeps its shape — an approximation, stated
- * here rather than hidden, and the reason this is a demonstration surface and
- * not a pattern-drafting tool.
+ * if the chest goes from 90cm to 105cm, the chest band is drawn wider by what
+ * the girth model (`body-girth.ts`) says the FRONT of a chest section widens
+ * by — less than 1.167×, because part of a girth change is depth. One model,
+ * shared with the engine and the croquis, so the three renderings of one body
+ * agree; this used to scale the band by the circumference ratio itself, which
+ * assumed the section keeps its shape, and disagreed with the croquis.
  *
  * ── THE DISPLACEMENT IS HORIZONTAL, LOCAL, AND MONOTONIC ──
  *
@@ -35,11 +36,15 @@
  * keeps the mapping from folding the background over itself.
  */
 import type { BodyRegion } from './api';
+import { girthFactors, type GirthKey } from './body-girth';
 
 /** The regions this projection can move. A deliberate subset of `BodyRegion`:
  * these are the ones with a girth that reads as a width from the front. */
 export const WARP_REGIONS = ['shoulder', 'chest', 'waist', 'hip', 'thigh'] as const;
 export type WarpRegion = (typeof WARP_REGIONS)[number];
+
+/** The girth model's section for each warp region that IS a girth. */
+const GIRTH_OF: Partial<Record<WarpRegion, GirthKey>> = { chest: 'chest', waist: 'waist', hip: 'hip', thigh: 'thigh' };
 
 export function isWarpRegion(region: BodyRegion): region is WarpRegion {
   return (WARP_REGIONS as readonly string[]).includes(region);
@@ -270,7 +275,11 @@ export function buildWarp(
     if (reference === undefined || current === undefined) continue;
     if (!Number.isFinite(reference) || !Number.isFinite(current) || reference <= 0) continue;
     const place = geometry[region] ?? DEFAULT_BANDS[region];
-    bands.push({ region, y: place.y, halfWidth: place.halfWidth, ratio: current / reference });
+    /* A girth widens the front by the model's factor; the shoulder is a
+       breadth already and scales by its own ratio. */
+    const girth = GIRTH_OF[region];
+    const ratio = girth === undefined ? current / reference : girthFactors(girth, reference, current).width;
+    bands.push({ region, y: place.y, halfWidth: place.halfWidth, ratio });
   }
   return { cx, bands };
 }

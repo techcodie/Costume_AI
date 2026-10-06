@@ -351,8 +351,15 @@ test.describe('garment fit — the allowance is a number', () => {
       expect(row.ease, `the allowance changed at ${chest}cm`).toBeCloseTo(first.ease, 5);
       expect(row.garment, `garment is not body + ease at ${chest}cm`)
         .toBeCloseTo(Number(chest) + first.ease, 5);
-      expect(m.garment.chestW - m.chestW, `the drawn gap changed at ${chest}cm`)
-        .toBeCloseTo(firstGap, 4);
+      /* The allowance is added in CENTIMETRES before anything is drawn, so the
+         drawn gap is the width of (body + ease) minus the width of (body) under
+         the girth model — and a section's front does not widen perfectly
+         linearly in its circumference, so the gap at 120cm is 0.3% narrower
+         than at 100cm (4.242 against 4.254 drawn units, measured). Within one
+         percent is "the same allowance on a different body"; the exact
+         centimetres are asserted on the row above. */
+      expect(Math.abs(m.garment.chestW - m.chestW - firstGap) / firstGap, `the drawn gap changed at ${chest}cm`)
+        .toBeLessThan(0.01);
       // And the garment actually moved — otherwise a constant gap is only
       // saying two static shapes stayed static.
       expect(m.garment.chestW).toBeGreaterThan(0);

@@ -10,6 +10,8 @@
  */
 import { expect, test } from '@playwright/test';
 
+import { girthFactors } from '../lib/body-girth';
+
 import { bodyFromMeasurements, CROWN_ABOVE_NECK, type EngineBody } from '../lib/body-engine';
 import { bodyOutline } from '../lib/body-deform';
 import {
@@ -108,7 +110,7 @@ test.describe('front and back — the model', () => {
     const w34 = engine({ waist: 34 * IN });
     for (const view of ['front', 'back'] as const) {
       expect(viewBody(w34, view).halfWidth['waist'] / viewBody(w32, view).halfWidth['waist'], view)
-        .toBeCloseTo(34 / 32, 9);
+        .toBeCloseTo(girthFactors('waist', 32 * IN, 34 * IN).width, 9);
     }
 
     /* Hip 40 -> 42in: the seat widens with it. */
@@ -116,7 +118,7 @@ test.describe('front and back — the model', () => {
     const h42 = engine({ hip: 42 * IN });
     const g40 = backGeometry(h40, h40.vertical.crownY, ASPECT);
     const g42 = backGeometry(h42, h42.vertical.crownY, ASPECT);
-    expect(g42.seatReach / g40.seatReach).toBeCloseTo(42 / 40, 9);
+    expect(g42.seatReach / g40.seatReach).toBeCloseTo(girthFactors('hip', 40 * IN, 42 * IN).width, 9);
     expect(lastX(g42.seat.right) - C).toBeCloseTo(g42.seatReach, 4);
     expect(viewBody(h42, 'back').halfWidth['left-hip']).toBe(h42.halfWidth['left-hip']);
   });
@@ -142,7 +144,7 @@ test.describe('front and back — the model', () => {
   test('on the back the three bust levels stay separate, and bust 36 -> 38 is exact', () => {
     const b36 = viewBody(engine({ 'upper-bust': 86, 'under-bust': 76, bust: 36 * IN }), 'back');
     const b38 = viewBody(engine({ 'upper-bust': 86, 'under-bust': 76, bust: 38 * IN }), 'back');
-    expect(b38.halfWidth['bust'] / b36.halfWidth['bust']).toBeCloseTo(38 / 36, 9);
+    expect(b38.halfWidth['bust'] / b36.halfWidth['bust']).toBeCloseTo(girthFactors('chest', 36 * IN, 38 * IN).width, 9);
     expect(b38.halfWidth['upper-bust']).toBe(b36.halfWidth['upper-bust']);
     expect(b38.halfWidth['under-bust']).toBe(b36.halfWidth['under-bust']);
     expect(b38.halfWidth['left-hip']).toBe(b36.halfWidth['left-hip']);

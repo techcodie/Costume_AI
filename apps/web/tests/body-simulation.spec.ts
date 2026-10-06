@@ -23,6 +23,7 @@ import postgres from 'postgres';
 import { expect, test, type Page } from '@playwright/test';
 
 import { OWNER_URL, seedOrg, useSession, type Seeded } from './fixtures';
+import { girthFactors, type GirthKey } from '../lib/body-girth';
 
 /** One character, nothing else — the minimum Character mode needs to exist.
  * Seeded directly, matching this suite's convention of each spec file
@@ -144,39 +145,27 @@ async function metrics(page: Page): Promise<Metrics> {
 }
 
 /**
- * The drawing ratio a girth produces on the axis the view SHOWS — mirroring
- * `axisScales` in BodySimulationPanel.tsx.
- *
- * A duplicate of production arithmetic, which is a real cost, and it is here
- * for a reason worth the cost: without it these tests could only say "the
- * chest got wider", which passes against a body that scales globally. Pinning
- * the exact factor is what makes them able to fail when the split changes.
- *
- * It is kept honest by `the split is not a global scale` below, which asserts
- * the PROPERTY the formula exists to produce — that width and depth move by
- * different amounts — rather than the formula itself. If the two ever
- * disagree, that test fails whatever this function says.
+ * The drawing ratio a girth produces on the axis the view SHOWS — read from
+ * `lib/body-girth.ts`, the ONE model the croquis, the engine and the photo
+ * projection all draw from. This used to be a hand-copied mirror of the
+ * croquis's own arithmetic ("a duplicate of production arithmetic, which is a
+ * real cost"); the cost is gone because the arithmetic is no longer the
+ * croquis's to own. The clamps are the drawing's (`MIN_SCALE`/`MAX_SCALE` and
+ * the depth band in BodySimulationPanel) and stay here as the one thing the
+ * drawing adds.
  */
-const SECTION_ASPECT: Record<string, number> = {
-  neck: 0.86, chest: 0.78, waist: 0.72, hip: 0.78, thigh: 0.9,
-};
-const GIRTH_SPLIT: Record<string, number> = {
-  neck: 0.5, chest: 0.55, waist: 0.7, hip: 0.42, thigh: 0.5,
-};
-
-function girthAxes(region: string, valueRatio: number): { width: number; depth: number } {
-  const r = Math.min(1.6, Math.max(0.65, valueRatio));
-  const b = SECTION_ASPECT[region] ?? 1;
-  const phi = GIRTH_SPLIT[region] ?? 0.5;
-  const sum = 1 + b;
+function girthAxes(region: GirthKey, baselineCm: number, valueCm: number): { width: number; depth: number } {
+  const r = Math.min(1.6, Math.max(0.65, valueCm / baselineCm));
+  const f = girthFactors(region, baselineCm, baselineCm * r);
   return {
-    width: Math.min(1.6, Math.max(0.65, 1 + (r - 1) * (1 - phi) * sum)),
-    depth: Math.min(1.85, Math.max(0.55, 1 + (r - 1) * phi * (sum / b))),
+    width: Math.min(1.6, Math.max(0.65, f.width)),
+    depth: Math.min(1.85, Math.max(0.55, f.depth)),
   };
 }
 
+/** The chest's drawn width at `valueRatio` times the man's baseline chest. */
 function circumferenceDrawingRatio(valueRatio: number): number {
-  return girthAxes('chest', valueRatio).width;
+  return girthAxes('chest', MAN_BASELINE.chest, MAN_BASELINE.chest * valueRatio).width;
 }
 
 test.describe('body simulation — live, not eventual', () => {
@@ -1444,7 +1433,7 @@ test.describe('body simulation — one measurement moves one region', () => {
       const depths = { chest: 'chestD', waist: 'waistD', hip: 'hipD' } as const;
 
       // 1 · The subject moved, by the amount the split says.
-      const expected = girthAxes(subject, raised.ratio);
+      const expected = girthAxes(subject, MAN_BASELINE[subject], Number(raised.value));
       expect(after[widths[subject]] / before[widths[subject]], `${subject} width`)
         .toBeCloseTo(expected.width, 2);
       expect(after[depths[subject]] / before[depths[subject]], `${subject} depth`)
@@ -1500,7 +1489,10 @@ test.describe('body simulation — one measurement moves one region', () => {
 
     // A WAIST gains front-to-back. Its depth must outrun its width clearly —
     // not by a rounding margin, or the split is decoration.
-    expect(waistDepth, 'a waist gained no more depth than width').toBeGreaterThan(waistWidth * 1.25);
+    /* With the perimeter solved exactly (lib/body-girth.ts) a +25% waist draws
+       ×1.137 wide and ×1.393 deep: depth outruns width by 22%. The old linear
+       perimeter overstated the depth (×1.418) and this margin was tuned to it. */
+    expect(waistDepth, 'a waist gained no more depth than width').toBeGreaterThan(waistWidth * 1.15);
     // A HIP broadens laterally: width at least keeps up with depth. The two
     // regions therefore respond to the SAME +25% in opposite senses, which no
     // single scalar per region can produce.
