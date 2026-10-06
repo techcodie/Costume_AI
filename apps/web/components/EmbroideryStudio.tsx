@@ -50,6 +50,7 @@ import {
 import {
   DEFAULT_SETTINGS, PLACEMENT_PRESETS, STYLE_OPTIONS, THREADS,
   describeDesign, nearestThreadKey, placementLabel, presetPlacement, styleLabel, threadByKey,
+  measureDesign, aspectNote,
   defaultPlacement, newPlacementId, MAX_PLACEMENTS,
   type Density, type EmbroiderySettings, type EmbroideryStyle, type PaletteEntry,
   type Placement, type PlacementPreset, type StitchLength, type StitchPlan, type Thickness,
@@ -1059,8 +1060,32 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
     threads: threadCount,
     style: styleLabel(settings.style),
     density: DENSITIES.find((x) => x.key === settings.density)?.label ?? settings.density,
-    stitches: plan.stitches.length,
+    /*
+     * SPANS, NOT STITCHES, AND THE WORD IS THE POINT.
+     *
+     * One element of `plan.stitches` is a span — a centre, an angle and a
+     * length. The array is unordered and unconnected: no sequence, no travel
+     * between spans, no jumps, no tie-offs. A machine stitch count counts a
+     * PATH, so no scalar converts one into the other and this must never be
+     * called a stitch count.
+     */
+    spans: plan.stitches.length,
   };
+
+  /**
+   * ══ WHAT A WORKSHOP CAN BE TOLD, FOR THE SELECTED PLACEMENT ══
+   *
+   * Thread length, stitched area and coverage survive the absence of a path —
+   * they are properties of the SET of spans and do not care in what order the
+   * spans are worked. They also SCALE WITH THE PLACEMENT, which the span count
+   * does not: a sleeve badge and a back panel differ by sixteen times in area
+   * and used to report identical numbers.
+   */
+  const measured = plan === null ? null : measureDesign(plan, placement, settings);
+
+  /** Where this stitch length and thickness land against the engine's own
+   * span-to-width rule. Null inside commercial practice. */
+  const aspect = aspectNote(settings);
 
   const dropzone = (
     <label
@@ -1242,9 +1267,9 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                         </span>
                         {summary === null ? null : (
                           <span className="emb__place-count" data-testid="emb-placement-stitches">
-                            {summary.stitches.toLocaleString()}{' '}
+                            {summary.spans.toLocaleString()}{' '}
                             <span data-testid="emb-placement-stitch-qualifier">
-                              preview stitches
+                              spans
                             </span>
                           </span>
                         )}
@@ -1297,13 +1322,12 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                 {placements.length > 1 ? (
                   <p className="emb__muted" data-testid="emb-placements-note">
                     {`${String(placements.length)} placements, `}
-                    <b>{(summary?.stitches ?? 0) * placements.length > 0
-                      ? ((summary?.stitches ?? 0) * placements.length).toLocaleString()
-                      : '0'}</b>
-                    {' preview stitches in total. '}
-                    Every placement reports the same figure because the count does
-                    not change with size — a sleeve badge and a back panel are
-                    both this number. It is a preview figure, not a quote.
+                    <b>{((summary?.spans ?? 0) * placements.length).toLocaleString()}</b>
+                    {' spans in total. '}
+                    A span count is a property of the ARTWORK, so every placement
+                    reports the same one. The figures that DO change with size —
+                    thread length, stitched area — are per placement, for the one
+                    selected.
                   </p>
                 ) : null}
                 {shownPlacements.length !== placements.length ? (
@@ -1622,9 +1646,31 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
                   control below.
                 */}
                 <li>
-                  <b>{summary.stitches.toLocaleString()}</b>{' '}
-                  <span data-testid="emb-stitch-qualifier">preview stitches</span>
+                  <b>{summary.spans.toLocaleString()}</b>{' '}
+                  <span data-testid="emb-stitch-qualifier">spans</span>
                 </li>
+                {measured === null ? null : (
+                  <>
+                    <li>
+                      <b data-testid="emb-thread-total">
+                        {(measured.totalThreadMm / 1000).toFixed(2)} m
+                      </b>{' '}
+                      <span data-testid="emb-thread-qualifier">thread, all colours</span>
+                    </li>
+                    <li>
+                      <b data-testid="emb-area-total">
+                        {Math.round(measured.totalAreaMm2).toLocaleString()} mm²
+                      </b>{' '}
+                      <span>stitched area</span>
+                    </li>
+                    <li>
+                      <b data-testid="emb-placed-size">
+                        {Math.round(measured.widthMm)} × {Math.round(measured.heightMm)} mm
+                      </b>{' '}
+                      <span>as placed</span>
+                    </li>
+                  </>
+                )}
               </ul>
             )}
             <span className="emb__bottom-tools">
@@ -1643,10 +1689,12 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
             separate digitising step this does not do, so the export must not be
             sent to a machine shop as though it were one.{' '}
             <span data-testid="emb-count-caveat">
-              The stitch count above is this preview&rsquo;s, not a
-              machine&rsquo;s: the fill is drawn more openly than it would be
-              sewn, and it does not change when the design is scaled. Do not
-              quote from it.
+              <b>There is no machine stitch count here, and no run time.</b> A
+              span is one mark; a machine counts a PATH, with travel, jumps and
+              tie-offs this preview has no notion of. No factor converts one
+              into the other, so neither is reported rather than reported
+              loosely. Thread length, stitched area and size are properties of
+              the marks themselves and are quotable.
             </span>
           </p>
         </section>
@@ -1675,6 +1723,29 @@ export function EmbroideryStudio({ characters, deepLink }: EmbroideryStudioProps
               label="Thread thickness" value={settings.thickness} options={THICKNESSES}
               onPick={(v) => set('thickness', v as Thickness)} testId="emb-thickness"
             />
+            {/*
+              ══ WHERE THIS COMBINATION LANDS, SAID AT THE POINT OF CHOICE ══
+
+              The picker offers nine combinations of stitch length and
+              thickness, and FOUR of them fall below the ratio the engine's own
+              comment calls real satin — two below the ratio at which it says a
+              span "reads as a bead, not a stitch". Nothing said so, so a
+              designer could choose beadwork believing they had chosen
+              needlework.
+
+              It is a WARNING and not a refusal: the engine renders the result
+              perfectly well, this surface produces a picture and a
+              specification rather than a machine program that would jam, and a
+              designer may want a dense beaded look. What the tool owes is to
+              say where the choice lands, in the engine's own terms.
+
+              It sits HERE, under the two controls that decide it, rather than
+              with the output figures — the point of a warning is to reach
+              somebody before they act, not to explain afterwards.
+            */}
+            {aspect === null ? null : (
+              <p className="emb__warn" data-testid="emb-aspect-note">{aspect}</p>
+            )}
           </section>
 
           <section className="emb__block">

@@ -85,8 +85,18 @@ export type Thickness = 'fine' | 'standard' | 'heavy';
  * WHAT EACH SETTING MEANS IN PIXELS, at the working resolution below.
  *
  * Here rather than in the renderer because they are the definition of the
- * words on the controls — "Heavy" means a 3.2px thread and nothing else — and
- * a second copy in the drawing code would let the label and the picture drift.
+ * words on the controls, and a second copy in the drawing code would let the
+ * label and the picture drift.
+ *
+ * A sentence here used to define "Heavy" as one absolute pixel width. It was
+ * DELETED rather than corrected, and is described rather than quoted so a
+ * grep for the old claim finds nothing — because `GAUGE` below is a multiple of
+ * pitch and records why ("It was absolute, and that was wrong") — so heavy is
+ * 1.45 x pitch, between 5.22px and 10.15px, and can never be 3.2px. Two
+ * comments in one file disagreed about what one control means. Reconciling
+ * them would have left two spellings of one fact, which is the thing this
+ * repository bans everywhere else; GAUGE is the one that is true, so it is the
+ * only one that remains.
  */
 export const PITCH: Record<Density, number> = { low: 7, medium: 5, high: 3.6 };
 /**
@@ -112,6 +122,93 @@ export const SPAN: Record<StitchLength, number> = { short: 2.4, medium: 3.4, lon
  * makes satin read as a solid glossy surface rather than as hatching, and
  * `fine` still opens up enough to show the grain deliberately.
  */
+/**
+ * ══ HOW LONG A SPAN IS AGAINST HOW WIDE IT IS DRAWN ══
+ *
+ * `SPAN`'s comment states the rule: "a span 2.3x its own width reads as a
+ * bead, not a stitch", and "real satin runs roughly three to six times longer
+ * than it is wide".
+ *
+ * THAT RULE WAS A SENTENCE AND THE CONSTANTS DID NOT KEEP IT. Because span and
+ * gauge are BOTH multiples of pitch, pitch cancels and the ratio is
+ * SPAN/GAUGE — density-independent, so a designer cannot escape it by changing
+ * density:
+ *
+ *              fine 0.85   standard 1.1   heavy 1.45
+ *     short  2.4      2.82          2.18          1.66
+ *     medium 3.4      4.00          3.09          2.34
+ *     long   4.8      5.65          4.36          3.31
+ *
+ * Two of nine fall below 2.3 and FOUR of nine below 3.0, and the picker
+ * offered all nine with nothing said at the point of choice.
+ *
+ * ── THE DEFECT IS IN THE PICKER, NOT THE MODEL ──
+ *
+ * Neither the constants nor the rule is wrong. What was missing is that the UI
+ * never said where a combination lands, so a designer could pick beadwork
+ * while believing they had picked needlework.
+ *
+ * ── WHY THIS WARNS AND REFUSES NOTHING ──
+ *
+ * The two numbers are different KINDS of claim. 2.3 is categorical: below it
+ * the engine says the mark stops reading as a stitch at all. 3.0-6.0 is a band
+ * of commercial practice: outside it the work is unusual, not wrong.
+ *
+ * Refusing would override a designer on an AESTHETIC question, for a surface
+ * that renders the result perfectly well and produces a picture and a
+ * specification rather than a machine program that would jam. A designer may
+ * want a dense beaded look. What the tool owes is to say where the choice
+ * lands, in the engine's own terms, at the moment of choosing — which is the
+ * lesson of the 94-row provenance scar applied forward: mark the fact, do not
+ * remove the option.
+ */
+export const ASPECT_BEAD = 2.3;
+export const ASPECT_PRACTICE_LOW = 3;
+export const ASPECT_PRACTICE_HIGH = 6;
+
+export type AspectVerdict = 'bead' | 'below-practice' | 'commercial' | 'above-practice';
+
+/** Span length over drawn width. Pitch cancels, so density never enters. */
+export function aspectRatio(settings: Pick<EmbroiderySettings, 'stitchLength' | 'thickness'>): number {
+  return SPAN[settings.stitchLength] / GAUGE[settings.thickness];
+}
+
+export function aspectVerdict(
+  settings: Pick<EmbroiderySettings, 'stitchLength' | 'thickness'>,
+): AspectVerdict {
+  const r = aspectRatio(settings);
+  if (r < ASPECT_BEAD) return 'bead';
+  if (r < ASPECT_PRACTICE_LOW) return 'below-practice';
+  if (r > ASPECT_PRACTICE_HIGH) return 'above-practice';
+  return 'commercial';
+}
+
+/** What to say at the point of choice. Null where the combination sits inside
+ * commercial practice and there is nothing to report. */
+export function aspectNote(
+  settings: Pick<EmbroiderySettings, 'stitchLength' | 'thickness'>,
+): string | null {
+  const r = aspectRatio(settings).toFixed(2);
+  switch (aspectVerdict(settings)) {
+    case 'bead':
+      return `This stitch is ${r} times longer than it is wide. Below `
+        + `${String(ASPECT_BEAD)} a span reads as a BEAD rather than a stitch. `
+        + `Density will not change it — the ratio is length against width, and `
+        + `density moves both.`;
+    case 'below-practice':
+      return `This stitch is ${r} times longer than it is wide. Real satin runs `
+        + `${String(ASPECT_PRACTICE_LOW)} to ${String(ASPECT_PRACTICE_HIGH)} `
+        + `times, so this is below commercial practice. Density will not change `
+        + `it — the ratio is length against width, and density moves both.`;
+    case 'above-practice':
+      return `This stitch is ${r} times longer than it is wide, above the `
+        + `${String(ASPECT_PRACTICE_HIGH)} where satin usually stops. Long spans `
+        + `snag.`;
+    default:
+      return null;
+  }
+}
+
 export const GAUGE: Record<Thickness, number> = { fine: 0.85, standard: 1.1, heavy: 1.45 };
 
 /** The longest edge the artwork is resampled to before any of this runs. Big

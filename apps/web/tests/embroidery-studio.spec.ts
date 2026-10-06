@@ -164,23 +164,41 @@ test.describe('the embroidery studio', () => {
       const summary = page.getByTestId('emb-summary');
       await expect(summary).toBeVisible();
       /* Beside the number itself, not only in the caption below the export. */
-      await expect(summary.getByTestId('emb-stitch-qualifier')).toContainText('preview stitches');
+      /* SPANS, and the word is the claim. One element of the plan is a span —
+         a centre, an angle, a length — and the array is unordered and
+         unconnected. A machine counts a PATH, so calling this a stitch count
+         would be the wrong KIND of number rather than an imprecise one. */
+      await expect(summary.getByTestId('emb-stitch-qualifier')).toContainText('spans');
 
       const caveat = page.getByTestId('emb-count-caveat');
       await expect(caveat).toBeVisible();
-      await expect(caveat).toContainText('not a machine');
-      await expect(caveat).toContainText('does not change when the design is scaled');
-      await expect(caveat).toContainText('Do not quote from it');
+      await expect(caveat).toContainText('no machine stitch count');
+      await expect(caveat).toContainText('no run time');
+      /* And it says what IS quotable, or it reads as a disclaimer on
+         everything rather than on one figure. */
+      await expect(caveat).toContainText('quotable');
     });
 
   /**
-   * The second half of the claim above, asserted rather than described: the
-   * count is INVARIANT under placement scale. A real one would scale with
-   * area — sleeve to back is sixteen times — so this test pins the limitation
-   * the label states. If the engine ever learns the placement, this fails and
-   * the label is what needs revisiting.
+   * ── THIS TEST ANTICIPATED ITS OWN REPLACEMENT, AND IT WAS RIGHT ──
+   *
+   * It used to read: "If the engine ever learns the placement, this fails and
+   * the label is what needs revisiting." The engine has learned the placement,
+   * and the label did need revisiting.
+   *
+   * What is asserted now is the DIVIDING LINE, because both halves are true
+   * and they are easy to confuse:
+   *
+   *   the SPAN COUNT does not move with placement — correctly. Spans are a
+   *   property of the ARTWORK; placing the same design larger does not
+   *   subdivide it into more marks.
+   *
+   *   the PHYSICAL figures do move — thread length, stitched area, placed
+   *   size. Those are what a workshop reads, and they used to be absent
+   *   entirely, which is why the span count was being made to carry a job it
+   *   could not do.
    */
-  test('the count does not move when the design is scaled, which is why it is labelled',
+  test('the span count is invariant under placement, and the physical figures are not',
     async ({ page }) => {
       await upload(page);
       const before = (await plan(page)).stitches;
@@ -199,9 +217,9 @@ test.describe('the embroidery studio', () => {
          about the count. */
       const shown = async (): Promise<string> => {
         const text = await page.getByTestId('emb-summary').innerText();
-        return /([\d,]+)\s*preview stitches/.exec(text)?.[1] ?? '';
+        return /([\d,]+)\s*spans/.exec(text)?.[1] ?? '';
       };
-      await expect(page.getByTestId('emb-summary')).toContainText('preview stitches');
+      await expect(page.getByTestId('emb-summary')).toContainText('spans');
       const first = await shown();
       expect(first, 'no stitch figure was rendered').not.toBe('');
 
@@ -249,6 +267,39 @@ test.describe('the embroidery studio', () => {
     await page.getByRole('button', { name: /side by side/i }).click();
     /* The one a reader cannot guess: both pictures at once. */
     await expect(canvas).toHaveAttribute('aria-label', /beside/i);
+      /*
+       * ── AND NOW THE HALF THAT DID NOT EXIST ──
+       *
+       * The span count staying put is only honest if the figures a workshop
+       * reads DO move. Sleeve is 0.11 of the garment and back is 0.44, so the
+       * placed width should quadruple and the stitched area go up sixteenfold.
+       */
+      const sizeOf = async (): Promise<string> =>
+        (await page.getByTestId('emb-placed-size').innerText()).replace(/\s+/g, ' ');
+      const areaOf = async (): Promise<number> => Number(
+        (await page.getByTestId('emb-area-total').innerText()).replace(/[^\d]/g, ''),
+      );
+
+      await page.getByTestId('emb-placement-sleeve').click();
+      await expect(page.getByTestId('emb-placed-size')).toBeVisible();
+      const sleeveSize = await sizeOf();
+      const sleeveArea = await areaOf();
+      expect(sleeveArea, 'the sleeve reported no stitched area').toBeGreaterThan(0);
+
+      await page.getByTestId('emb-placement-back').click();
+      /* WAIT FOR THE FIGURE TO MOVE rather than reading after a guess: the
+         area is recomputed from the new placement and a read taken too early
+         returns the sleeve's, which would pass the ratio test by accident on
+         a slow machine and fail on a fast one. */
+      await expect.poll(async () => sizeOf()).not.toBe(sleeveSize);
+      const backArea = await areaOf();
+
+      expect(
+        backArea / sleeveArea,
+        'stitched area did not scale with the square of the placement — a sleeve '
+        + 'badge and a back panel are sixteen times apart in area',
+      ).toBeGreaterThan(10);
+
   });
 
   test('reduces the artwork to threads and redraws it as stitches', async ({ page }) => {

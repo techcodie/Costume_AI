@@ -25,6 +25,8 @@ import {
   FIELD_MM, PX_PER_MM, MM_PER_PX, WORKING_SIZE, SATIN_CAP_MM, SATIN_HALF_WIDTH,
   PITCH, SPAN, GAUGE, PENETRATION_MM, FABRIC_MM,
   buildPlan, measureDesign,
+  aspectRatio, aspectVerdict, aspectNote,
+  type AspectVerdict, type StitchLength, type Thickness,
   type EmbroiderySettings, type PaletteEntry, type RegionMap,
 } from '../lib/embroidery';
 
@@ -220,5 +222,69 @@ test.describe('every figure scales with the placement', () => {
        into more spans. Asserted so the two kinds of figure cannot be confused. */
     expect(back.totalSpans, 'the span count changed with placement, which it must not')
       .toBe(sleeve.totalSpans);
+  });
+});
+
+test.describe('the span-to-width band is held by code, not by a sentence', () => {
+  /*
+   * ══ WHY THIS IS A TEST AND NOT A COMMENT ══
+   *
+   * `SPAN`'s comment states the rule — 2.3 is where a span "reads as a bead",
+   * 3 to 6 is where real satin runs — and the constants did not keep it. Four
+   * of the nine combinations the picker offers fall below 3, and two below
+   * 2.3, with nothing said at the point of choice.
+   *
+   * A rule written in prose beside constants that break it is the shape this
+   * repository keeps finding. So the band is asserted here: the table below is
+   * the contract, and changing SPAN or GAUGE without revisiting it fails.
+   */
+  const TABLE: ReadonlyArray<readonly [StitchLength, Thickness, number, AspectVerdict]> = [
+    ['short', 'fine', 2.82, 'below-practice'],
+    ['short', 'standard', 2.18, 'bead'],
+    ['short', 'heavy', 1.66, 'bead'],
+    ['medium', 'fine', 4.00, 'commercial'],
+    ['medium', 'standard', 3.09, 'commercial'],
+    ['medium', 'heavy', 2.34, 'below-practice'],
+    ['long', 'fine', 5.65, 'commercial'],
+    ['long', 'standard', 4.36, 'commercial'],
+    ['long', 'heavy', 3.31, 'commercial'],
+  ];
+
+  test('every combination the picker offers lands where this table says', () => {
+    expect(TABLE, 'the table is empty, so everything below iterates nothing')
+      .toHaveLength(9);
+    for (const [stitchLength, thickness, ratio, verdict] of TABLE) {
+      const s = { stitchLength, thickness };
+      expect(aspectRatio(s), `${stitchLength}+${thickness} ratio`).toBeCloseTo(ratio, 2);
+      expect(aspectVerdict(s), `${stitchLength}+${thickness} verdict`).toBe(verdict);
+    }
+  });
+
+  test('density cannot rescue a combination, because pitch cancels', () => {
+    /*
+     * THE PROPERTY THAT MAKES THE WARNING HONEST. If density changed the
+     * ratio, the note would be wrong to say it cannot be escaped — and a
+     * designer told "density will not change it" who then found that it did
+     * would stop believing the rest of the screen.
+     */
+    const base = aspectRatio({ stitchLength: 'short', thickness: 'heavy' });
+    for (const density of ['low', 'medium', 'high'] as const) {
+      const s = { stitchLength: 'short', thickness: 'heavy', density } as const;
+      expect(aspectRatio(s), `density ${density} moved the ratio`).toBeCloseTo(base, 10);
+    }
+  });
+
+  test('a note is produced exactly where there is something to say', () => {
+    /* Both directions: silent inside commercial practice, and speaking outside
+       it. A note on every combination would be noise nobody reads; a note on
+       none would be the defect this exists to fix. */
+    expect(aspectNote({ stitchLength: 'medium', thickness: 'standard' }),
+      'a commercial combination should say nothing').toBeNull();
+    const bead = aspectNote({ stitchLength: 'short', thickness: 'heavy' });
+    expect(bead, 'the worst combination says nothing').not.toBeNull();
+    expect(bead).toContain('BEAD');
+    expect(bead, 'the note must say density cannot fix it').toContain('Density will not change it');
+    expect(aspectNote({ stitchLength: 'medium', thickness: 'heavy' }))
+      .toContain('below commercial practice');
   });
 });

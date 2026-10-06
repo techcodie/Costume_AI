@@ -117,7 +117,7 @@ test.describe('a design worked in more than one place', () => {
 
   test('opens with one placement and no total, because one is not a sum', async ({ page }) => {
     await expect(page.getByTestId('emb-placement-row')).toHaveCount(1);
-    /* A "1 placements, N preview stitches in total" line is arithmetic nobody
+    /* A "1 placements, N spans in total" line is arithmetic nobody
        asked for, and a total of one thing invites the reader to look for the
        other things. */
     await expect(page.getByTestId('emb-placements-note')).toHaveCount(0);
@@ -220,7 +220,7 @@ test.describe('a design worked in more than one place', () => {
     const qualifiers = page.getByTestId('emb-placement-stitch-qualifier');
     await expect(qualifiers).toHaveCount(3);
     for (let i = 0; i < 3; i += 1) {
-      await expect(qualifiers.nth(i)).toHaveText('preview stitches');
+      await expect(qualifiers.nth(i)).toHaveText('spans');
     }
 
     /* And the figures are the plan's own, not invented per row. */
@@ -228,7 +228,7 @@ test.describe('a design worked in more than one place', () => {
     expect(figures).toHaveLength(3);
     for (const text of figures) {
       expect(text).toContain(planned.toLocaleString('en-US'));
-      expect(text).toContain('preview stitches');
+      expect(text).toContain('spans');
     }
   });
 
@@ -244,14 +244,14 @@ test.describe('a design worked in more than one place', () => {
     const note = page.getByTestId('emb-placements-note');
     await expect(note).toBeVisible();
     await expect(note).toContainText('2 placements');
-    await expect(note).toContainText('preview stitches in total');
+    await expect(note).toContainText('spans in total');
 
     /* THE FIGURE IS KNOWN TO BE WRONG IN ONE DIRECTION AND SAYS SO HERE TOO,
        not only in the caption at the bottom of the page. Every placement
        reporting the same number is the visible symptom of that, and a reader
        who is not told why will conclude the two really do take equal work. */
-    await expect(note).toContainText('does not change with size');
-    await expect(note).toContainText('not a quote');
+    await expect(note).toContainText('property of the ARTWORK');
+    await expect(note).toContainText('thread length, stitched area');
 
     await expect(note).toContainText((planned * 2).toLocaleString('en-US'));
   });
