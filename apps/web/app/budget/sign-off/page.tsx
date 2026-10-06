@@ -193,7 +193,11 @@ export default async function SignOffSheet(
         </dd>
         <dt>Printed</dt>
         <dd data-testid="signoff-printed">
-          <span className="budgeting__num">{printed.toISOString().slice(0, 10)}</span>
+          {/* UTC, and labelled: the server's clock, not the producer's. A bare
+              date here printed 2026-10-06 at 03:00 IST on the 7th. */}
+          <span className="budgeting__num">
+            {printed.toISOString().slice(0, 16).replace('T', ' ')} UTC
+          </span>
           {' '}— the figures as stored at this moment, not a decision date
         </dd>
         <dt>Rate card</dt>
