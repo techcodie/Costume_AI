@@ -406,6 +406,162 @@ describe('images: category and note (0079)', () => {
   });
 });
 
+describe('annotations: a marked point on one reference image', () => {
+  let boardId = '';
+  let imageId = '';
+  beforeAll(async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/moodboards`, headers: auth(),
+      payload: { name: 'Annotation board', subjectKind: 'character', characterId },
+    });
+    boardId = (created.json() as { id: string }).id;
+    const digest = await uploadImage(png(5, 5, [40, 50, 60]));
+    const added = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images`, headers: auth(),
+      payload: { sha256: digest, mediaType: 'image/png' },
+    });
+    imageId = (added.json() as { id: string }).id;
+  });
+
+  it('creates an annotation and returns WHAT, WHERE and WHAT SHOULD HAPPEN', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'neckline', label: 'Neckline', comment: 'Convert this into a round neckline.', x: 0.5, y: 0.2 },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const body = created.json() as {
+      id: string; moodboardImageId: string; type: string; label: string; comment: string; x: number; y: number;
+    };
+    expect(body.moodboardImageId).toBe(imageId);
+    expect(body.type).toBe('neckline');
+    expect(body.label).toBe('Neckline');
+    expect(body.comment).toBe('Convert this into a round neckline.');
+    expect(body.x).toBe(0.5);
+    expect(body.y).toBe(0.2);
+  });
+
+  it('refuses a type outside the ten-value vocabulary', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'mood', label: 'x', comment: 'x', x: 0.1, y: 0.1 },
+    });
+    expect(created.statusCode).toBe(400);
+  });
+
+  it('refuses a blank comment — WHERE with no WHAT SHOULD HAPPEN is not a complete annotation', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'sleeve', label: 'Sleeve', comment: '   ', x: 0.3, y: 0.4 },
+    });
+    expect(created.statusCode).toBe(400);
+  });
+
+  it('refuses a point outside 0..1', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'detail', label: 'x', comment: 'x', x: 1.5, y: 0.1 },
+    });
+    expect(created.statusCode).toBe(400);
+  });
+
+  it('lists multiple annotations on the image, in the moodboard list response', async () => {
+    await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'embroidery', label: 'Embroidery area', comment: 'Keep this floral motif but reduce density.', x: 0.6, y: 0.5 },
+    });
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/projects/${projectId}/moodboards`, headers: auth(),
+    });
+    const board = (listed.json() as {
+      moodboards: { id: string; images: { id: string; annotations: { id: string }[] }[] }[];
+    }).moodboards.find((b) => b.id === boardId);
+    const image = board?.images.find((i) => i.id === imageId);
+    expect(image?.annotations.length, 'expected both annotations created above').toBeGreaterThanOrEqual(2);
+  });
+
+  it('edits an annotation — label, comment, type and position, independently or together', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'fabric', label: 'Fabric', comment: 'Heavier weight.', x: 0.2, y: 0.2 },
+    });
+    const annotationId = (created.json() as { id: string }).id;
+
+    const edited = await app.inject({
+      method: 'PATCH',
+      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`,
+      headers: auth(),
+      // MORE THAN ONE CHARACTER, into a real text field — this repo's own
+      // standing rule about a one-character edit passing by luck.
+      payload: { comment: 'Use a heavier wool, not the original cotton blend.' },
+    });
+    expect(edited.statusCode, edited.body).toBe(200);
+    const body = edited.json() as { comment: string; label: string; x: number };
+    expect(body.comment).toBe('Use a heavier wool, not the original cotton blend.');
+    // UNCHANGED — this request never mentioned label or position.
+    expect(body.label).toBe('Fabric');
+    expect(body.x).toBe(0.2);
+  });
+
+  it('refuses x without y and y without x — a point must move on both axes together', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'garment', label: 'Garment', comment: 'x', x: 0.1, y: 0.1 },
+    });
+    const annotationId = (created.json() as { id: string }).id;
+    const edited = await app.inject({
+      method: 'PATCH',
+      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`,
+      headers: auth(),
+      payload: { x: 0.9 },
+    });
+    expect(edited.statusCode).toBe(400);
+  });
+
+  it('deletes an annotation, and a deleted one no longer appears on the image', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'color', label: 'Color', comment: 'Use a darker maroon.', x: 0.4, y: 0.6 },
+    });
+    const annotationId = (created.json() as { id: string }).id;
+
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/v1/moodboards/${boardId}/images/${imageId}/annotations/${annotationId}`,
+      headers: auth(),
+    });
+    expect(deleted.statusCode).toBe(204);
+
+    const listed = await app.inject({
+      method: 'GET', url: `/v1/projects/${projectId}/moodboards`, headers: auth(),
+    });
+    const board = (listed.json() as {
+      moodboards: { id: string; images: { id: string; annotations: { id: string }[] }[] }[];
+    }).moodboards.find((b) => b.id === boardId);
+    const image = board?.images.find((i) => i.id === imageId);
+    expect(image?.annotations.some((a) => a.id === annotationId)).toBe(false);
+  });
+
+  it('404s an annotation reached through the wrong board', async () => {
+    const created = await app.inject({
+      method: 'POST', url: `/v1/moodboards/${boardId}/images/${imageId}/annotations`, headers: auth(),
+      payload: { type: 'other', label: 'x', comment: 'x', x: 0.1, y: 0.1 },
+    });
+    const annotationId = (created.json() as { id: string }).id;
+
+    const otherBoard = await app.inject({
+      method: 'POST', url: `/v1/projects/${projectId}/moodboards`, headers: auth(),
+      payload: { name: 'A different annotation board', subjectKind: 'character', characterId },
+    });
+    const otherBoardId = (otherBoard.json() as { id: string }).id;
+    const wrongBoard = await app.inject({
+      method: 'DELETE',
+      url: `/v1/moodboards/${otherBoardId}/images/${imageId}/annotations/${annotationId}`,
+      headers: auth(),
+    });
+    expect(wrongBoard.statusCode).toBe(404);
+  });
+});
+
 describe('orphans: a costume board whose key no longer resolves', () => {
   it('reports orphaned=true rather than dropping or re-keying the board', async () => {
     // A costume_key of the exact derived SHAPE, naming a costume that has

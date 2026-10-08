@@ -2050,6 +2050,169 @@ export const merchandiseDesigns = pgTable('merchandise_designs', {
   check('merchandise_designs_config_is_object', sql`jsonb_typeof(${t.config}) = 'object'`),
 ]);
 
+/**
+ * Reference -> Annotation -> Design Request -> (optional) Generated Concept
+ * (0081). See the migration's own header for the full reasoning; it is not
+ * repeated here. packages/db is Ritik's; this is a proposal, same
+ * discipline 0073/0080 already recorded for themselves.
+ */
+
+/** The ten-value closed vocabulary the brief names, shared with nothing
+ * else — a deliberately small, practical set, not the image's own
+ * category vocabulary (0079), which classifies the WHOLE reference rather
+ * than one marked point on it. */
+export const ANNOTATION_TYPES = [
+  'garment', 'silhouette', 'neckline', 'sleeve', 'fabric',
+  'print', 'embroidery', 'color', 'detail', 'other',
+] as const;
+
+/** A marked point on one reference image. Normalised (x, y) — see
+ * `specification_poms.anchor_ax`/`anchor_ay`'s own comment for the same
+ * convention, reused rather than reinvented: (0,0) top-left, (1,1)
+ * bottom-right, no viewport quantity stored. One point, not a span — the
+ * brief asks for a click/tap marker, a different question from a
+ * two-corner measurement region. */
+export const moodboardImageAnnotations = pgTable('moodboard_image_annotations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  moodboardImageId: uuid('moodboard_image_id').notNull()
+    .references(() => moodboardImages.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  label: text('label').notNull(),
+  /** The instruction. Required — a marker with no comment says WHERE
+   * without WHAT SHOULD HAPPEN, which this feature does not consider a
+   * complete annotation. */
+  comment: text('comment').notNull(),
+  x: numeric('x', { precision: 7, scale: 6 }).notNull(),
+  y: numeric('y', { precision: 7, scale: 6 }).notNull(),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('moodboard_image_annotations_org_idx').on(t.orgId),
+  index('moodboard_image_annotations_image_idx').on(t.moodboardImageId),
+  check('moodboard_image_annotations_type_valid', sql`${t.type} in (
+    'garment', 'silhouette', 'neckline', 'sleeve', 'fabric',
+    'print', 'embroidery', 'color', 'detail', 'other'
+  )`),
+  check('moodboard_image_annotations_label_present',
+    sql`length(btrim(${t.label})) > 0 and length(${t.label}) <= 120`),
+  check('moodboard_image_annotations_comment_present',
+    sql`length(btrim(${t.comment})) > 0 and length(${t.comment}) <= 1000`),
+  check('moodboard_image_annotations_x_in_range', sql`${t.x} >= 0 and ${t.x} <= 1`),
+  check('moodboard_image_annotations_y_in_range', sql`${t.y} >= 0 and ${t.y} <= 1`),
+]);
+
+export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
+
+/**
+ * The structured, user-editable request a designer builds from a reference
+ * and (optionally) its annotations. `requestedChanges` is free text, seeded
+ * from annotations client-side and then independently owned by this row —
+ * editing or deleting an annotation afterward must not retroactively
+ * rewrite what was asked for.
+ *
+ * The target is the SAME discriminated pair `moodboards` (0073) already
+ * uses for its costume path — `targetScriptId` + `targetCostumeKey`, never
+ * a `characters.id` alongside it, because the character is already encoded
+ * inside `changeKey()`'s own shape.
+ *
+ * No `status` column: whether a request has a generated concept is read
+ * from `designRequestConcepts`, never stored as a second field that could
+ * drift from the table it would be summarising.
+ */
+export const designRequests = pgTable('design_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** SET NULL, not cascade — a request is real work and must survive its
+   * reference being deleted. */
+  moodboardImageId: uuid('moodboard_image_id').references(() => moodboardImages.id, { onDelete: 'set null' }),
+  requestedChanges: text('requested_changes').notNull().default(''),
+  targetKind: text('target_kind').notNull().default('unset'),
+  targetMerchandiseProductId: uuid('target_merchandise_product_id')
+    .references(() => merchandiseProducts.id, { onDelete: 'set null' }),
+  targetScriptId: uuid('target_script_id').references(() => scripts.id, { onDelete: 'restrict' }),
+  targetCostumeKey: text('target_costume_key'),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+  updatedAt,
+}, (t) => [
+  index('design_requests_org_idx').on(t.orgId),
+  index('design_requests_project_idx').on(t.projectId),
+  index('design_requests_image_idx').on(t.moodboardImageId),
+  index('design_requests_target_product_idx').on(t.targetMerchandiseProductId),
+  check('design_requests_target_kind_valid', sql`${t.targetKind} in ('unset', 'merchandise', 'costume')`),
+  /** TOTAL BY CONSTRUCTION: `targetKind` is NOT NULL, so every arm is TRUE
+   * or FALSE — the same shape `moodboards_subject_matches_kind` uses,
+   * extended to a third arm rather than reinvented.
+   *
+   * THE MERCHANDISE ARM DOES NOT REQUIRE `targetMerchandiseProductId is not
+   * null`: that column has a live `ON DELETE SET NULL` FK, and demanding it
+   * be set would make deleting the targeted product fail the DELETE itself
+   * (SET NULL would violate this row's own CHECK). Shape is a write-time
+   * concern; whether a 'merchandise' target still resolves is read-time —
+   * an orphaned target (product_id gone NULL) is reported by the API, the
+   * same way moodboards already reports an unresolved costume board. */
+  check('design_requests_target_matches_kind', sql`
+    (${t.targetKind} = 'unset' and ${t.targetMerchandiseProductId} is null
+      and ${t.targetScriptId} is null and ${t.targetCostumeKey} is null)
+    or (${t.targetKind} = 'merchandise'
+      and ${t.targetScriptId} is null and ${t.targetCostumeKey} is null)
+    or (${t.targetKind} = 'costume' and ${t.targetMerchandiseProductId} is null
+      and ${t.targetScriptId} is not null and ${t.targetCostumeKey} is not null)`),
+  /** NULL first: an unset/merchandise request carries no costume key. */
+  check('design_requests_costume_key_shape',
+    sql`${t.targetCostumeKey} is null or ${t.targetCostumeKey} ~ '^c:[^:]+:(p|m|a):[0-9a-z]+$'`),
+  check('design_requests_requested_changes_shape', sql`length(${t.requestedChanges}) <= 4000`),
+]);
+
+/** Which annotations informed a request — a real join table with real
+ * foreign keys, not a uuid[] column. The cross-table invariant "this
+ * annotation belongs to the same image the request targets" cannot be a
+ * CHECK (a constraint cannot read another table) and is enforced where the
+ * link is created instead. */
+export const designRequestAnnotations = pgTable('design_request_annotations', {
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  designRequestId: uuid('design_request_id').notNull().references(() => designRequests.id, { onDelete: 'cascade' }),
+  annotationId: uuid('annotation_id').notNull()
+    .references(() => moodboardImageAnnotations.id, { onDelete: 'cascade' }),
+  createdAt,
+}, (t) => [
+  primaryKey({ columns: [t.designRequestId, t.annotationId] }),
+  index('design_request_annotations_org_idx').on(t.orgId),
+  index('design_request_annotations_annotation_idx').on(t.annotationId),
+]);
+
+/** Every generated attempt for a request — APPEND-ONLY, same reason and
+ * same shape `costumeImages` already uses: an image is what the provider
+ * actually returned, so editing the record would be editing evidence.
+ * Regeneration is a new row, never an overwrite. */
+export const designRequestConcepts = pgTable('design_request_concepts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => orgs.id, { onDelete: 'cascade' }),
+  designRequestId: uuid('design_request_id').notNull().references(() => designRequests.id, { onDelete: 'cascade' }),
+  storageKey: text('storage_key').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  prompt: text('prompt').notNull(),
+  inputTokens: integer('input_tokens'),
+  outputTokens: integer('output_tokens'),
+  costUsd: numeric('cost_usd', { precision: 12, scale: 8 }),
+  createdBy: uuid('created_by').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  createdAt,
+}, (t) => [
+  index('design_request_concepts_org_idx').on(t.orgId),
+  index('design_request_concepts_request_idx').on(t.designRequestId),
+  check('design_request_concepts_dimensions_positive', sql`${t.width} > 0 and ${t.height} > 0`),
+  check('design_request_concepts_prompt_present', sql`length(btrim(${t.prompt})) > 0`),
+  /** NULL first: cost is unknown, never assumed zero — same shape
+   * `costume_images_cost_non_negative` already uses. */
+  check('design_request_concepts_cost_non_negative', sql`${t.costUsd} is null or ${t.costUsd} >= 0`),
+]);
+
 export const ALL_TABLES = [
   orgs, users, memberships, projects, scripts, scenes,
   characters, characterAliases, sceneCharacters, characterMeasurements, costumes,
