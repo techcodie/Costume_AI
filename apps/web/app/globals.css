@@ -5636,14 +5636,80 @@ th.spec-table__base-col { background: var(--rule-strong); }
   background: var(--inset); cursor: pointer; font-family: var(--font-sans); line-height: 1;
 }
 .moodboards__detail-image {
-  aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
+  position: relative; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden;
   border: 1px solid var(--rule-soft); background: var(--inset);
 }
-.moodboards__detail-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.moodboards__detail-image.is-annotating { cursor: crosshair; }
+.moodboards__detail-image img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .moodboards__detail-board {
   font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-secondary);
 }
 .moodboards__detail-note { min-height: 80px; resize: vertical; }
+
+/* ── Reference -> Annotation -> Design Request ──────────────────────────── */
+
+.moodboards__detail-annotate-toggle { display: flex; align-items: center; gap: var(--space-sm); }
+.moodboards__detail-annotate-toggle .button.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.moodboards__detail-annotate-hint {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+}
+
+.moodboards__annotation-marker {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); border: 2px solid var(--on-accent);
+  font-family: var(--font-mono); font-size: var(--size-micro); font-weight: 700;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35); padding: 0;
+}
+.moodboards__annotation-marker.is-selected {
+  background: var(--on-accent); color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.moodboards__annotation-marker.is-pending {
+  background: var(--good-ink); cursor: default; pointer-events: none;
+}
+
+.moodboards__annotation-form {
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);
+}
+.moodboards__annotation-form-actions { display: flex; gap: var(--space-sm); }
+
+.moodboards__annotations-empty {
+  font-family: var(--font-sans); font-size: var(--size-meta); color: var(--ink-tertiary);
+}
+
+.moodboards__annotation-list {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-sm);
+}
+.moodboards__annotation-item {
+  border: 1px solid var(--rule-soft); border-radius: var(--radius); padding: var(--space-sm) var(--space-md);
+  background: var(--surface);
+}
+.moodboards__annotation-item.is-selected { border-color: var(--accent); }
+.moodboards__annotation-item-head { display: flex; align-items: center; gap: var(--space-sm); }
+.moodboards__annotation-item-number {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--rule-soft);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.moodboards__annotation-item-label { font-family: var(--font-sans); font-weight: 600; font-size: var(--size-body); }
+.moodboards__annotation-item-type {
+  font-family: var(--font-mono); font-size: var(--size-micro); color: var(--ink-tertiary);
+  text-transform: uppercase; letter-spacing: .4px; margin-left: auto;
+}
+.moodboards__annotation-item-comment {
+  font-size: var(--size-meta); color: var(--ink-body); margin: var(--space-xs) 0 var(--space-sm);
+}
+.moodboards__annotation-item-actions { display: flex; gap: var(--space-sm); }
+
+.moodboards__design-request-form {
+  background: var(--inset); border: 1px solid var(--rule-soft); border-radius: var(--radius);
+  padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-md);
+}
+.moodboards__design-request-checkbox {
+  display: flex; align-items: center; gap: var(--space-sm); font-size: var(--size-meta); color: var(--ink-body);
+}
 
 /* ── Movie Merchandise ──────────────────────────────────────────────────── */
 
@@ -5749,4 +5815,28 @@ th.spec-table__base-col { background: var(--rule-strong); }
 .merch-customizer__design-swatch {
   display: inline-block; width: 12px; height: 12px; border-radius: var(--radius); margin-right: var(--space-sm);
   border: 1px solid var(--rule-soft); vertical-align: middle;
+}
+
+/* ── Design Request page ────────────────────────────────────────────────── */
+
+.design-request__layout {
+  display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(280px, 1.1fr); gap: var(--space-xl);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .design-request__layout { grid-template-columns: 1fr; }
+}
+.design-request__reference, .design-request__controls {
+  display: flex; flex-direction: column; gap: var(--space-lg);
+}
+.design-request__concepts {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-md);
+}
+.design-request__concept {
+  margin: 0; border: 1px solid var(--rule-soft); border-radius: var(--radius); overflow: hidden; background: var(--inset);
+}
+.design-request__concept img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.design-request__concept figcaption {
+  padding: var(--space-xs) var(--space-sm); font-family: var(--font-mono); font-size: var(--size-micro);
+  color: var(--ink-tertiary);
 }

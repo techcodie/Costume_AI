@@ -1206,6 +1206,31 @@ export const MOODBOARD_IMAGE_CATEGORIES = [
 ] as const;
 export type MoodboardImageCategory = (typeof MOODBOARD_IMAGE_CATEGORIES)[number];
 
+/** The ten-value closed vocabulary 0081 adds — WHAT one marked point on a
+ * reference is about. Deliberately separate from `MOODBOARD_IMAGE_CATEGORIES`
+ * above: that classifies the WHOLE image, this classifies ONE point on it. */
+export const ANNOTATION_TYPES = [
+  'garment', 'silhouette', 'neckline', 'sleeve', 'fabric',
+  'print', 'embroidery', 'color', 'detail', 'other',
+] as const;
+export type AnnotationType = (typeof ANNOTATION_TYPES)[number];
+
+/** A marked point on one reference image — WHAT (type/label), WHERE (x, y,
+ * normalised 0-1 to the image, never a raw pixel coordinate so a marker
+ * stays attached when the image is resized), and WHAT SHOULD HAPPEN
+ * (comment, required). */
+export interface MoodboardImageAnnotation {
+  id: string;
+  moodboardImageId: string;
+  type: AnnotationType;
+  label: string;
+  comment: string;
+  x: number;
+  y: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MoodboardImage {
   id: string;
   contentHash: string;
@@ -1219,6 +1244,7 @@ export interface MoodboardImage {
    * broken <img>. */
   available: boolean;
   url: string | null;
+  annotations: MoodboardImageAnnotation[];
 }
 
 interface MoodboardBase {
@@ -1434,4 +1460,74 @@ export interface MerchandiseDesign {
 export interface MerchandiseDesignListResponse {
   product: MerchandiseProduct;
   designs: MerchandiseDesign[];
+}
+
+/**
+ * Reference -> Annotation -> Design Request -> (optional) Generated Concept.
+ * See packages/db migration 0081 and apps/api/src/routes/design-requests.ts.
+ */
+
+export const DESIGN_REQUEST_TARGET_KINDS = ['unset', 'merchandise', 'costume'] as const;
+export type DesignRequestTargetKind = (typeof DESIGN_REQUEST_TARGET_KINDS)[number];
+
+export interface DesignRequestReference {
+  id: string;
+  moodboardId: string;
+  moodboardName: string;
+  mediaType: string;
+  available: boolean;
+  url: string | null;
+}
+
+export interface DesignRequestAnnotation {
+  id: string;
+  type: AnnotationType;
+  label: string;
+  comment: string;
+  x: number;
+  y: number;
+}
+
+export interface DesignRequestConcept {
+  id: string;
+  width: number;
+  height: number;
+  provider: string;
+  model: string;
+  prompt: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  createdAt: string;
+  available: boolean;
+  url: string | null;
+}
+
+export interface DesignRequest {
+  id: string;
+  projectId: string;
+  /** Null when the request has no reference, or its reference was deleted —
+   * the two cases are not distinguished (see the API route's own comment on
+   * why a flag claiming to mean the second would mean the first just as
+   * often). The UI treats both as "no reference to show". */
+  reference: DesignRequestReference | null;
+  requestedChanges: string;
+  annotations: DesignRequestAnnotation[];
+  targetKind: DesignRequestTargetKind;
+  targetMerchandiseProductId: string | null;
+  targetMerchandiseProductName: string | null;
+  targetScriptId: string | null;
+  targetCostumeKey: string | null;
+  /** True only for a 'merchandise' target whose product was deleted —
+   * reported, never silently dropped or re-keyed, the same way a moodboard
+   * costume board reports an unresolved costume_key. */
+  targetOrphaned: boolean;
+  concepts: DesignRequestConcept[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DesignRequestListResponse {
+  projectId: string;
+  designRequests: DesignRequest[];
 }

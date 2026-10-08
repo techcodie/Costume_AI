@@ -386,3 +386,196 @@ test.describe('categories and reference details (0079)', () => {
     }
   });
 });
+
+test.describe('reference annotation — view, annotate, request design', () => {
+  test('clicking the image in annotate mode drops a marker, fills a form, and saves a real annotation', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('annotate-create');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Mirela');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Mirela — annotated');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Mirela' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Mirela — annotated');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'ref.png', mimeType: 'image/png', buffer: png(6, 6, [60, 90, 140]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+
+    await board.getByTestId('moodboards-image').click();
+    const detail = page.getByTestId('moodboards-detail');
+    await expect(detail).toBeVisible();
+    await expect(detail.getByTestId('moodboards-annotations-empty')).toBeVisible();
+
+    await detail.getByTestId('moodboards-annotate-toggle').click();
+    const stage = detail.getByTestId('moodboards-detail-image-stage');
+    const box = await stage.boundingBox();
+    if (box === null) throw new Error('no bounding box for the annotation stage');
+    await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.2);
+
+    const form = detail.getByTestId('moodboards-annotation-form');
+    await expect(form).toBeVisible();
+    await form.getByTestId('moodboards-annotation-type').selectOption({ label: 'Neckline' });
+    await form.getByTestId('moodboards-annotation-label').fill('Neckline');
+    // MORE THAN ONE CHARACTER, into a real text field — this repo's own
+    // standing rule against a one-character edit passing by luck.
+    await form.getByTestId('moodboards-annotation-comment').fill('Convert this into a round neckline.');
+    await form.getByTestId('moodboards-annotation-save').click();
+
+    await expect(detail.getByTestId('moodboards-annotation-marker')).toHaveCount(1);
+    const item = detail.getByTestId('moodboards-annotation-item');
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText('Neckline');
+    await expect(item).toContainText('Convert this into a round neckline.');
+  });
+
+  test('edits and deletes an annotation', async ({ page, context }) => {
+    const org = await seedOrg('annotate-edit-delete');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Oksana');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Oksana — edits');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Oksana' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Oksana — edits');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'ref.png', mimeType: 'image/png', buffer: png(6, 6, [90, 60, 40]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    await board.getByTestId('moodboards-image').click();
+
+    const detail = page.getByTestId('moodboards-detail');
+    await detail.getByTestId('moodboards-annotate-toggle').click();
+    const stage = detail.getByTestId('moodboards-detail-image-stage');
+    const box = await stage.boundingBox();
+    if (box === null) throw new Error('no bounding box');
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    const form = detail.getByTestId('moodboards-annotation-form');
+    await form.getByTestId('moodboards-annotation-label').fill('Sleeve');
+    await form.getByTestId('moodboards-annotation-comment').fill('Use this sleeve shape for the final costume.');
+    await form.getByTestId('moodboards-annotation-save').click();
+    await expect(detail.getByTestId('moodboards-annotation-item')).toHaveCount(1);
+
+    await detail.getByText('Edit', { exact: true }).click();
+    await expect(form).toBeVisible();
+    const commentField = form.getByTestId('moodboards-annotation-comment');
+    await commentField.fill('Use a narrower version of this sleeve shape.');
+    await form.getByTestId('moodboards-annotation-save').click();
+    await expect(detail.getByTestId('moodboards-annotation-item')).toContainText('narrower version');
+
+    await detail.getByTestId('moodboards-annotation-delete').click();
+    await expect(detail.getByTestId('moodboards-annotation-item')).toHaveCount(0);
+    await expect(detail.getByTestId('moodboards-annotations-empty')).toBeVisible();
+  });
+
+  test('creates a design request from a reference and its annotations, and opens it', async ({ page, context }) => {
+    const org = await seedOrg('design-request-create');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Teodora');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Teodora — request');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Teodora' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Teodora — request');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'ref.png', mimeType: 'image/png', buffer: png(6, 6, [40, 140, 90]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    await board.getByTestId('moodboards-image').click();
+
+    const detail = page.getByTestId('moodboards-detail');
+    await detail.getByTestId('moodboards-annotate-toggle').click();
+    const stage = detail.getByTestId('moodboards-detail-image-stage');
+    const box = await stage.boundingBox();
+    if (box === null) throw new Error('no bounding box');
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
+    const form = detail.getByTestId('moodboards-annotation-form');
+    await form.getByTestId('moodboards-annotation-label').fill('Embroidery area');
+    await form.getByTestId('moodboards-annotation-comment').fill('Keep this floral motif but reduce the density.');
+    await form.getByTestId('moodboards-annotation-save').click();
+    await expect(detail.getByTestId('moodboards-annotation-item')).toHaveCount(1);
+
+    await detail.getByTestId('moodboards-create-design-request').click();
+    const requestForm = detail.getByTestId('moodboards-design-request-form');
+    await expect(requestForm).toBeVisible();
+    await expect(requestForm.getByTestId('moodboards-design-request-changes')).toHaveValue(
+      /Embroidery area: Keep this floral motif but reduce the density\./,
+    );
+    await requestForm.getByTestId('moodboards-design-request-submit').click();
+
+    await expect(page).toHaveURL(/\/design-requests\//);
+    await expect(page.getByTestId('design-request-workspace')).toBeVisible();
+    await expect(page.getByTestId('design-request-annotation-list')).toContainText('Embroidery area');
+  });
+
+  test('generates a concept on the design request page, and the saved history grows on a second generation', async (
+    { page, context },
+  ) => {
+    const org = await seedOrg('design-request-generate');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Ruslan');
+    expect(characterId).not.toBe('');
+    await openMoodboards(page);
+
+    await page.getByTestId('moodboards-new-name').fill('Ruslan — generate');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Ruslan' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Ruslan — generate');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'ref.png', mimeType: 'image/png', buffer: png(6, 6, [140, 40, 60]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    await board.getByTestId('moodboards-image').click();
+
+    const detail = page.getByTestId('moodboards-detail');
+    await detail.getByTestId('moodboards-create-design-request').click();
+    const requestForm = detail.getByTestId('moodboards-design-request-form');
+    await requestForm.getByTestId('moodboards-design-request-changes').fill('Use a darker maroon overall.');
+    await requestForm.getByTestId('moodboards-design-request-submit').click();
+    await expect(page).toHaveURL(/\/design-requests\//);
+
+    await expect(page.getByTestId('design-request-no-concepts')).toBeVisible();
+    await page.getByTestId('design-request-generate').click();
+    // THE IMAGE-GENERATION ROUND TRIP IS REAL (IMAGE_PROVIDER=fake, see
+    // playwright.config.ts) — waiting for a real new element, never a
+    // fixed delay.
+    await expect(page.getByTestId('design-request-concepts')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('design-request-concepts').locator('img')).toHaveCount(1);
+
+    await page.getByTestId('design-request-generate').click();
+    await expect(page.getByTestId('design-request-concepts').locator('img')).toHaveCount(2, { timeout: 15_000 });
+  });
+
+  test('the annotation layer does not overflow horizontally at narrower widths', async ({ page, context }) => {
+    const org = await seedOrg('annotate-responsive');
+    await useSession(context, org);
+    const characterId = await seedCharacter(org, 'Vanja');
+    await openMoodboards(page);
+    await page.getByTestId('moodboards-new-name').fill('Vanja — responsive');
+    await page.getByTestId('moodboards-new-character').selectOption({ label: 'Vanja' });
+    await page.getByTestId('moodboards-create-submit').click();
+    const board = boardByName(page, 'Vanja — responsive');
+    await board.getByTestId('moodboards-file-input').setInputFiles({
+      name: 'ref.png', mimeType: 'image/png', buffer: png(6, 6, [90, 90, 40]),
+    });
+    await expect(board.getByTestId('moodboards-image')).toHaveCount(1);
+    await board.getByTestId('moodboards-image').click();
+    await expect(page.getByTestId('moodboards-detail')).toBeVisible();
+
+    for (const width of [1280, 1024, 900, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page.evaluate(() => (
+        document.documentElement.scrollWidth - document.documentElement.clientWidth
+      ));
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+});
